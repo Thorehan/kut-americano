@@ -311,6 +311,82 @@ Oynanış oturdu; mağaza sürümünden önce içerik ve kullanım deneyimi tama
 - Eski görünümde kalan ekranlar: el başı şeridi, yan taş isteği penceresi, balon bildirimleri, açılıştaki boş ekran.
 
 ### Uygulama sırası
-1. Kaldığın yerden devam · kısa oyun · bot hataları
-2. Günlük/haftalık görevler · rozetler · kozmetikler · kural istatistikleri · kalan eski ekranlar
+1. Kaldığın yerden devam · kısa oyun · bot hataları ✅
+2. Günlük/haftalık görevler · rozetler · kozmetikler · kural istatistikleri ✅ · kalan eski ekranlar
 3. İngilizce
+
+## 15. İstişare: masa ekonomisi, online maç bulma, ıstaka ve kural düzeltmeleri (2026-11-29)
+
+> Bu bölüm istişaredir: **onay gelmeden kodlanmaz.** Her madde numaralı; onay maddeler/fazlar halinde verilebilir.
+> Durum işaretleri: ✅ karar verildi · 🔧 hata (kanıtlandı) · 📐 tasarım önerisi (itiraz yoksa böyle yapılır)
+> Sayısal değerler (masa ücretleri, süreler, puanlar, kademe sayıları, "en fazla 6 yan taş") **önerimdir**; onay sırasında değiştirilebilir.
+
+### A. Oyun kuralı ve hata düzeltmeleri
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| A1 🔧 | **Rakibe koyduğun okeyi geri alınca rakip ceza yiyor** | Kök sebep: ceza, okeyi *kimin koyduğuna* bakmadan perin sahibine yazılıyor (`doSwapJoker`). Yeni kural: **okey, perin sahibi dışında biri tarafından işlendiyse** o okey alınınca ceza **yazılmaz**. Bu okeylerin üstünde küçük bir **"ceza yazılmaz" işareti** görünür (perin sahibi böyle bir cezayı kendi oluşturamaz). Perin sahibinin kendi koyduğu okey alınırsa +50 aynen sürer. |
+| A2 ✅ | **Yandan alınan taş aynı tur geri atılamaz** | Ceza değil, kural: atmaya çalışınca uyarı "Yandan aldığın taşı bu tur geri atamazsın." Motor (RuleError) + botlar uyar. |
+| A3 🔧 | **İşlek taşı pere sürüklerken yanlışlıkla atılıyor (ceza)** | Kök sebep: atma alanı (yarıçap 70) hem kendi per alanının sağ ucuyla hem Bot 1'in per alanıyla çakışıyor. Çözüm: atma yalnızca **atma yuvasının kendi dikdörtgenine** bırakınca olur; bir perin üstündeyse **per her zaman önceliklidir**; ikisi de değilse taş ıstakaya döner. Oyun yardım etmez (işlek uyarısı yok), sadece hareketin niyeti doğru okunur. |
+| A4 ✅ | **Okey işleme uyarısı genişliyor** | Okeyin gideceği yer hesaplanır: **kilitliyse** (yerini tuttuğu taşın iki kopyası da yerde/atılmışsa ya da 3'lü kütteyse) "Okey kilitli bir yere iniyor; kimse alamaz." **Kilitli değilse** "Okey X'in yerini tutacak; o taş başkasındaysa okeyi alabilir. İstersen okeyi başka bir yere koyabilirsin." Ayrıca elde okeyden başka az taş kaldıysa: "Okeyi işlersen **okeyle bitme** ihtimalini kaybedersin" (oyun başına **bir kez** gösterilir; oyuncu yine özgürdür). |
+
+### B. Istaka ve hazırlık (açılmamış per)
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| B1 ✅ | **Akıllı toplu serme** | Birden çok taş seçip bırakınca oyun, taşları **geçerli perlere bölmeyi** dener (ör. iki ayrı 4'lü küt, küt + seri). Kural: bölme **tek ve kesin** olmalı — her taş tam bir pere düşmeli, artık taş kalmamalı ve başka geçerli bir bölünme olmamalı. Belirsizse (birden çok yol varsa) tahmin etmez: taşlar hazırlık şeridine iner, oyuncu kendisi ayırır. |
+| B2 ✅ | **Hazırlık şeridi** | Açılmamış perler artık masadaki kendi alanında değil, **ıstakanın hemen üstünde belirgin bir şeritte** bekler; üstünde yanıp sönen **AÇILMADI** etiketi kalır. Sürükle-bırak kısayolu (geçerliyse hemen iner) sürer. Tur bitince (taş atılınca) şeritteki taşlar **ıstakaya geri döner**. |
+| B3 ✅ | **Istaka butonu** | Yandaki "Küt Diz / Seri Diz" butonu yerine tek **Istaka** butonu → küçük menü: **Kendi dizilimim** · **Seri diz** · **Küt diz**. "Kendi dizilimim" = oyuncunun **elle sürükleyerek** yaptığı son düzen; otomatik dizmeler bu kaydı bozmaz, oyuncu istediği an kendi düzenine döner. (Yeni gelen taşlar kendi düzende boş yuvaya eklenir.) |
+| B4 ✅ | **Taş yan çevirme** (oyuncunun kendi işareti) | Istakadaki taşa **çift dokununca** yan döner; üstünde küçük bir işaret ikonu olur. Oyun **hiç yorum yapmaz** (işlek olup olmadığını söylemez); tamamen oyuncunun not tutmasıdır. **Sınır: aynı anda en fazla 6 yan taş** (hesap aşağıda). |
+| B5 📐 | **Puan çipinin yeri** | Istakanın üstündeki "Sen · puan · kural açık" çipi kaldırılır; puan sağ üstteki **Puan** butonunun içinde gösterilir (ör. "Puan 42"), "kural açık/kapalı" bilgisi kural kartına taşınır. Istakanın üstünde sadece durum yazısı kalır. |
+| B6 📐 | **Alt kısım yukarı** (iPhone'da sekme hareketi) | Istaka ve butonlar ~28 px yukarı alınır; masa yüksekliği buna göre biraz kısalır. Ayrıca uygulamada ekranın alt **güvenli alanı** (home çubuğu) boş bırakılır. |
+
+**Yan çevirme sınırının hesabı (B4):**
+- Bir anda işlek olabilecek taş türleri masaya bağlıdır: her seri en fazla **2** tür kabul eder (alt ve üst uç), her 3'lü küt **1** tür (eksik renk), 4'lü küt **0**, okeyli perlerde okeyin yerini tutan **1** tür. Her türden **2** kopya vardır. Yani teorik üst sınır elin tamamıdır (masada çok seri varsa 14–21 taşın hepsi işlek olabilir) → sınırı kural değil **yer** belirler.
+- Yan taş yaklaşık **1,4 yuva** kaplar (genişlik 104 → boy 144). Istaka 2 × 15 = **30 yuva**; en kalabalık el ~21 taş. 21 + 0,4 × Y ≤ 30 → Y ≤ 22; ama tek satıra (15 yuva) sığma ve okunabilirlik için pratik sınır **6** (21 taşlık elde 6 yan taş = 23,4 yuva, iki satıra rahat dağılır).
+
+### C. Menü, modlar ve online maç bulma
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| C1 ✅ | **Ortadaki büyük buton = Online Oyna** | Basınca **sıraya girer**; buton "Rakip aranıyor 00:07" gibi **sayaçla** döner, tekrar basınca sıradan çıkar. |
+| C2 ✅ | **Maç bulundu penceresi** | 4 koltuk görünür (avatarlar katıldıkça dolar, reddeden çıkar), **Kabul / Reddet** butonları ve ~10 sn süre. Herkes kabul ederse masa açılır; biri reddederse diğerleri sıraya geri döner. |
+| C3 ✅ | **Botlarla Oyna** ayrı buton | Yanında ikinci buton; açılan küçük sayfada **Tekli/Takım · Kısa/Tam · Sıralı/Rastgele** seçilir (mevcut seçenekler aynen). |
+| C4 ✅ | **Rastgele yalnız kısa modda** | Tam (15 el) her zaman sıralı oynanır; Tam seçilince Rastgele kilitlenir, basınca "Tam modda rastgele oynanmaz" uyarısı. |
+| C5 ✅ | **Özel eller modu** | Kısa modun bir türü: yalnız **Elden Bitme ve Çift Eli** oynanır, **4 el** (sırayla). |
+| C6 ✅ | **İlk elde maçtan çıkış** | İlk el bitmeden çıkan **ceza almaz**, maç bozulur (diğerleri sıraya döner, girişler iade). Ama **60 dakika içinde 2. kez** yaparsa normal çıkış cezası (KP + kilit) uygulanır; hak **60 dk temiz kalınca** sıfırlanır. |
+| C7 ✅ | **Ceza sayacı ana ekranda** | Cezalıyken Online Oyna butonunun üstünde **geri sayım** (ör. "4:32") görünür; butona basınca ayrıntılı pencere. |
+| C8 ✅ | **İsim değiştirme video ile** | 1. değişiklik 1 video, 2. değişiklik 2 video, 3. ve sonrası 3 video (en fazla 3). İlk isim belirleme ücretsiz. |
+
+### D. Masa ekonomisi (yalnız online)
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| D1 ✅ | **Giriş ücretli masalar** | Yalnız online. Masa seviyeleri önerisi: **Çaylak 100 · Esnaf 500 · Usta 2.000 · Ağa 10.000 KP**. Yeni oyuncu dostu: Çaylak masası herkese açık; KP'si 100'ün altına düşene günde bir kez **"çay parası" 200 KP** destek. |
+| D2 ✅ | **Pot** | Girişler ortada toplanır, **birinci hepsini alır**; takımda kazanan takım ikiye böler. Kesinti yok. |
+| D3 ✅ | **Kaybedene video iadesi** | Kaybeden oyun sonunda **isteğe bağlı video** izleyerek giriş ücretinin **yarısını** geri alır (oyun başına bir kez). |
+| D4 ✅ | **Satış (gerçek para)** | **KP satılmaz.** Gerçek parayla yalnız **kozmetik + hediye paketleri** ve "Reklamsız": ör. "Çay Ocağı paketi" (20 çay + 5 gül hediyesi + özel çerçeve), "Lale seti" (taş + masa + çerçeve). KP sadece oynayarak kazanılır → masa ekonomisi kumar sınıfına girmez, yaş sınırı düşük kalır. |
+| D5 ✅ | **Hediye ısmarlama** (çay, kahve, gül, lokum…) | Online masada bir oyuncunun avatarına dokun → hediye seç (KP ile ya da paketten). Hediye kısa bir animasyonla avatarın yanında belirir, profilde **"aldığı hediyeler"** sayısı artar. **Alana KP gitmez** (hesaplar arası KP taşıma ve hile yolu kapalı). |
+
+### E. İlerleme, rozet ve haftanın oyuncusu
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| E1 ✅ | **Haftanın oyuncusu** | Sıralama puanı: her online oyunda **1. +10 · 2. +5 · 3. +2 · 4. +1**, okeyle bitiş +2 (eksi yok → yeni oyuncu dostu). Pazartesi sıfırlanır; ilk 3'e **"Haftanın Oyuncusu" rozeti + özel çerçeve + KP**. Menüde liderlik tablosu (ilk 50 + senin sıran). |
+| E2 ✅ | **Kademeli rozetler** | Tekrarlayan rozetler **bronz → gümüş → altın** (3 kademe): ör. Okey Avcısı 1 / 5 / 25 okey, Online Galibi 1 / 5 / 25 galibiyet, Bitirici 10 / 50 / 200 el. Kademe yükseldikçe madalyon rengi ve parıltısı değişir. |
+| E3 ✅ | **Zor rozetler** | Çift Eli'nde okeyle bit, çift okeyle bit, Elden Bitme'yi okeyle bit, bir oyunda 3 el bitir vb. |
+| E4 ✅ | **Rozetler herkese açık** | Online'da bir oyuncunun avatarına dokununca **profil kartı**: seviye, rozetler (en iyi 6 + tümü sekmesi), aldığı hediyeler, haftalık sıralama. |
+| E5 📐 | **Mağaza çeşitlenir** | Her türde 8–10 öğe (taş, masa, taş arkası, çerçeve); bir kısmı sadece rozet/haftanın oyuncusu ile açılır. |
+
+### F. Öğretici
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| F1 🔧 | **Okeyle bitiş örneği tutarsız** | Kural 3'lü Küt iken botların masasında yalnız seriler var (bir bot "3'lü seri ile açmış" gibi). Düzeltme: her botun yerde en az bir **3'lü kütü** olacak (açtığı kural), seriler sonradan dizilmiş görünecek. |
+| F2 ✅ | **Örnek daha oynanabilir** | Okeyle bitiş örneğinde en az **1 tur**: taş at → rakipler oynar → ortadan çek; bu sırada işlek gelir. Senaryo dışı hamleler (yandan almak vb.) öğreticide engellenir. |
+
+### Bağımlılık ve uygulama fazları
+Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediyeler **sunucuda hesap + bulut profil** ister (bkz. §13 adım 3). Profil şu an cihazda; sunucu olmadan KP/rozet/sıralama kolayca değiştirilebilir. Bu yüzden:
+
+| Faz | İçerik | Sunucu gerekir mi? |
+|---|---|---|
+| **Faz 1 — Kural ve hata** | A1 · A2 · A3 · A4 · F1 · F2 | Hayır (motor + istemci) |
+| **Faz 2 — Istaka ve ekran** | B1–B6 · C3 · C4 · C5 · C8 · E2 · E3 · E5 · kalan eski ekranlar | Hayır |
+| **Faz 3 — Hesap ve bulut profil** | Anonim hesap, Google/Apple ile giriş, profil/KP/rozet sunucuda, hesap silme | Evet (temel) |
+| **Faz 4 — Online ekonomi** | C1 · C2 · C6 · C7 · D1 · D2 · D3 · D5 · E1 · E4 | Evet |
+| **Faz 5 — Mağaza ve satış** | D4 (RevenueCat ile paketler), Reklamsız | Evet + mağaza hesapları |
+| **Faz 6 — İngilizce** | Tüm metinler TR + EN | Hayır |
