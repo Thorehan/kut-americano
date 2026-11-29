@@ -212,7 +212,12 @@ export function findFullPartition(hand: readonly Tile[], leftoverBudget = 1): Pa
 }
 
 /** Çift eli: eli çiftlere böler (en fazla 1 taş dışarıda, en az `minPairs` çift). */
-export function findPairPartition(hand: readonly Tile[], minPairs = 7): Partition | null {
+/** Elden çıkarılabilecek bütün çiftler (okeyler tek taşları tamamlar); artık taş sınırı yok. */
+export function findPairs(hand: readonly Tile[]): Partition {
+  return findPairPartition(hand, 0, Infinity)!;
+}
+
+export function findPairPartition(hand: readonly Tile[], minPairs = 7, maxLeftovers = 1): Partition | null {
   const groups = new Map<string, Tile[]>();
   const jokers: Tile[] = [];
   for (const t of hand) {
@@ -234,6 +239,6 @@ export function findPairPartition(hand: readonly Tile[], minPairs = 7): Partitio
   while (singles.length && jokers.length) melds.push([singles.pop()!, jokers.pop()!]);
   while (jokers.length >= 2) melds.push([jokers.pop()!, jokers.pop()!]);
   const leftovers = [...singles, ...jokers];
-  if (leftovers.length > 1 || melds.length < minPairs) return null;
+  if (leftovers.length > maxLeftovers || melds.length < minPairs) return null;
   return { melds, leftovers };
 }

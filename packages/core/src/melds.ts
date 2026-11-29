@@ -97,8 +97,11 @@ export function seriEnd(m: MeldShape): number {
 
 export type AddPosition = 'start' | 'end';
 
-/** Yerdeki pere bu taş işlenebilir mi? (Okey değiştirme yok — S7.) */
-export function addPosition(meld: MeldShape, tile: Tile): AddPosition | null {
+/**
+ * Yerdeki pere bu taş işlenebilir mi? (Okey değiştirme yok — S7.)
+ * prefer: okey bir serinin iki ucuna da gidebiliyorsa oyuncunun seçtiği uç (yoksa sona).
+ */
+export function addPosition(meld: MeldShape, tile: Tile, prefer?: AddPosition): AddPosition | null {
   if (meld.kind === 'kut') {
     if (meld.tiles.length >= 4) return null;
     if (tile.joker) return 'end';
@@ -108,7 +111,10 @@ export function addPosition(meld: MeldShape, tile: Tile): AddPosition | null {
   }
   if (meld.kind === 'seri') {
     const end = seriEnd(meld);
-    if (tile.joker) return end < MAX_VALUE ? 'end' : meld.value > 1 ? 'start' : null;
+    if (tile.joker) {
+      if (prefer === 'start' && meld.value > 1) return 'start';
+      return end < MAX_VALUE ? 'end' : meld.value > 1 ? 'start' : null;
+    }
     if (tile.color !== meld.color) return null;
     if (tile.value === end + 1 && end < MAX_VALUE) return 'end';
     if (tile.value === meld.value - 1 && meld.value > 1) return 'start';
@@ -118,8 +124,8 @@ export function addPosition(meld: MeldShape, tile: Tile): AddPosition | null {
 }
 
 /** Taş işlenmiş yeni peri döndürür (geçersizse null). */
-export function withTile<T extends MeldShape>(meld: T, tile: Tile): T | null {
-  const pos = addPosition(meld, tile);
+export function withTile<T extends MeldShape>(meld: T, tile: Tile, prefer?: AddPosition): T | null {
+  const pos = addPosition(meld, tile, prefer);
   if (!pos) return null;
   if (meld.kind === 'kut') {
     const shaped = asKut([...meld.tiles, tile]);

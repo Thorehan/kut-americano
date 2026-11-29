@@ -1,6 +1,6 @@
-import { Action, Game } from './game';
+import { Action, CIFT_OPEN_PAIRS, Game } from './game';
 import { MeldShape, addPosition, asAnyMeld, jokerSwapIndex, withTile } from './melds';
-import { findContractMelds, findFullPartition, findGreedyMelds, findPairPartition, without } from './solver';
+import { findContractMelds, findFullPartition, findGreedyMelds, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
 
 /**
@@ -140,9 +140,10 @@ export function decideBotAction(game: Game, seat: number): Action {
   } else if (c.mode === 'eldenBitme') {
     const part = findFullPartition(p.hand, 1);
     if (part && part.melds.length) return { type: 'lay', melds: ids(part.melds) };
-  } else {
-    const part = findPairPartition(p.hand, 7);
-    if (part) return { type: 'lay', melds: ids(part.melds) };
+  } else if (!p.openedThisTurn) {
+    // Çift Eli: en az 5 çiftle aç; açtıktan sonraki sıralarda yeni çiftleri diz.
+    const pairs = findPairs(p.hand).melds;
+    if (pairs.length >= (p.opened ? 1 : CIFT_OPEN_PAIRS)) return { type: 'lay', melds: ids(pairs) };
   }
 
   return { type: 'discard', tileId: chooseDiscard(game, seat).id };

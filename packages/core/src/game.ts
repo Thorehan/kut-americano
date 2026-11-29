@@ -1,5 +1,5 @@
 import { CONTRACTS, Contract, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, randomContractOrder } from './contracts';
-import { Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
+import { AddPosition, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
 
@@ -51,7 +51,15 @@ export interface ClaimState {
   from: number;
   /** Sırayla sorulacak oyuncular (sıra yönüne göre en yakın önce). */
   queue: number[];
+  /**
+   * Çift Eli'nde "çifti bende": atılan taşın eşi elinde olan oyuncuya, sıradakinden önce
+   * sorulur. Alırsa yan taş + ortadan 1 taş onundur; almazsa sıradaki normal oynar.
+   */
+  pair?: boolean;
 }
+
+/** Çift Eli'nde açmak için gereken en az çift sayısı. */
+export const CIFT_OPEN_PAIRS = 5;
 
 export interface RoundResult {
   roundIndex: number;
@@ -110,7 +118,8 @@ export type Action =
   | { type: 'takeDiscard' }
   | { type: 'claim'; want: boolean }
   | { type: 'lay'; melds: number[][] }
-  | { type: 'addToMeld'; tileId: number; meldId: number }
+  /** at: okey serinin iki ucuna da gidebiliyorsa hangi uca (başa/sona). */
+  | { type: 'addToMeld'; tileId: number; meldId: number; at?: 'start' | 'end' }
   /** Yerdeki perde okeyin tuttuğu taşı koyup okeyi almak. */
   | { type: 'swapJoker'; tileId: number; meldId: number }
   | { type: 'discard'; tileId: number }
@@ -142,6 +151,8 @@ export interface GameEvent {
   tile?: Tile;
   /** Olaydan etkilenen diğer oyuncu (ör. okeyi alınan). */
   target?: number;
+  /** Çift Eli'nde "çifti bende" ile alındı. */
+  pair?: boolean;
 }
 
 export type ActResult = { ok: true; events: GameEvent[] } | { ok: false; error: string };
@@ -353,7 +364,7 @@ export class Game {
       case 'swapJoker':
         return this.doSwapJoker(seat, a.tileId, a.meldId);
       case 'addToMeld':
-        return this.doAddToMeld(seat, a.tileId, a.meldId);
+        return this.doAddToMeld(seat, a.tileId, a.meldId, a.at);
       case 'discard':
         return this.doDiscard(seat, a.tileId);
       case 'finishDoubleOkey':
@@ -460,6 +471,7 @@ export class Game {
   private doClaim(seat: number, want: boolean): GameEvent[] {
     const s = this.state;
     const c = s.claim!;
+    if (c.pair) return this.doPairClaim(seat, want, c);
     if (!want) {
       c.queue.shift();
       if (c.queue.length === 0) {
@@ -483,6 +495,45 @@ export class Game {
       },
       ...this.drawFor(s.current),
     ];
+  }
+
+  /** "Çifti bende" cevabı: alırsa yan taş + ortadan 1 taş; almazsa sıradaki normal oynar (yan taşı alabilir). */
+  private doPairClaim(seat: number, want: boolean, c: ClaimState): GameEvent[] {
+    const s = this.state;
+    s.claim = null;
+    s.phase = 'draw';
+    if (!want) {
+      s.pendingDiscard = { tile: c.tile, from: c.from };
+      return [];
+    }
+    const p = s.players[seat];
+    this.takeFromDiscards({ tile: c.tile, from: c.from });
+    p.hand.push(c.tile);
+    const extra = s.deck.pop();
+    if (extra) p.hand.push(extra);
+    return [
+      {
+        type: 'claim',
+        seat,
+        tile: c.tile,
+        pair: true,
+        text: `${p.name}: "Çifti bende!" ${tileName(c.tile)} + ortadan 1 taş aldı.`,
+      },
+    ];
+  }
+
+  /**
+   * Çift Eli: atılan taşın eşi (aynı renk ve sayı) sıradaki dışında birindeyse ona önce sorulur.
+   * Taşın yalnız bir eşi olduğu için en fazla bir kişi "çifti bende" diyebilir.
+   */
+  private pairHolder(tile: Tile, from: number, next: number): number | null {
+    if (this.contract.mode !== 'ciftEli' || tile.joker || this.state.deck.length < 2) return null;
+    for (let k = 1; k < SEATS; k++) {
+      const q = (from + k) % SEATS;
+      if (q === next) continue;
+      if (this.state.players[q].hand.some((t) => !t.joker && t.color === tile.color && t.value === tile.value)) return q;
+    }
+    return null;
   }
 
   private doLay(seat: number, groups: number[][]): GameEvent[] {
@@ -533,13 +584,14 @@ export class Game {
         return sh;
       });
     } else {
-      if (tooMany) throw new RuleError('Çift elinde tüm çiftler tek seferde açılmalı (en fazla 1 taş atılır).');
+      // Çift Eli: en az 5 çiftle açılır; sonraki sıralarda kalan çiftler dizilir.
+      if (p.opened && p.openedThisTurn) throw new RuleError('Açtığın sırada başka çift dizilmez; sonraki sıranda dizebilirsin.');
       shapes = tileGroups.map((g) => {
         const sh = asCift(g);
         if (!sh) throw new RuleError('Geçersiz çift: aynı renk ve aynı sayı olmalı.');
         return sh;
       });
-      if (shapes.length < 7) throw new RuleError('Çift elinde en az 7 çift gerekli.');
+      if (!p.opened && shapes.length < CIFT_OPEN_PAIRS) throw new RuleError(`Çift Eli en az ${CIFT_OPEN_PAIRS} çiftle açılır.`);
     }
 
     const wasOpened = p.opened;
@@ -590,7 +642,7 @@ export class Game {
     ];
   }
 
-  private doAddToMeld(seat: number, tileId: number, meldId: number): GameEvent[] {
+  private doAddToMeld(seat: number, tileId: number, meldId: number, at?: AddPosition): GameEvent[] {
     const s = this.state;
     const p = s.players[seat];
     if (this.contract.mode !== 'normal') throw new RuleError('Bu elde işleme yok.');
@@ -600,7 +652,7 @@ export class Game {
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     const idx = s.melds.findIndex((m) => m.id === meldId);
     if (idx < 0) throw new RuleError('Per bulunamadı.');
-    const updated = withTile(s.melds[idx], tile);
+    const updated = withTile(s.melds[idx], tile, at === 'start' || at === 'end' ? at : undefined);
     if (!updated) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
     if (tile.joker && updated.owner !== seat) updated.foreignJokers = [...(updated.foreignJokers ?? []), tile.id];
     s.melds[idx] = updated;
@@ -678,6 +730,13 @@ export class Game {
       return events;
     }
     s.phase = 'draw';
+    const holder = this.pairHolder(tile, seat, s.current);
+    if (holder !== null) {
+      // çifti olan önce sorulur (sıradakinden de önce)
+      s.pendingDiscard = null;
+      s.claim = { tile, from: seat, queue: [holder], pair: true };
+      s.phase = 'claim';
+    }
     return events;
   }
 

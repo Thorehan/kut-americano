@@ -403,3 +403,21 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
   - **E2:** Kademeli rozetler: Okey Ustası 5/25/100 okey · Okey Avcıbaşı 10/30/100 okey alma · El Ustası 10/50/200 el · Şampiyon 3/25/100 birincilik · Online Galibi 1/5/25 · Gedikli 100/250/500 oyun. Her kademe ayrı rozet (bronz/gümüş/altın madalyon).
   - **E3:** Çift Eli Ustası (Çift Eli'nde okeyle bit), Tek Hamlede Okey (Elden Bitme'yi okeyle bit), Üçleme (bir oyunda 3 el), Özel Eller Ustası, Efsane (Çift Eli'nde çift okey).
   - **E5:** Her türde 9 öğe; her türden biri yalnız rozetle açılır (Yakut taş ← Şampiyon Bronz, Altın Çuha ← Okey Ustası Bronz, Sultan arka ← El Ustası Gümüş, Taç çerçeve ← Şampiyon Altın).
+
+## 16. Oyun testi geri bildirimleri (2026-11-30)
+
+### Uygulananlar
+| # | Konu | Karar |
+|---|---|---|
+| G1 ✅ | **Çift Eli 5 çiftle açılır** | En az 5 çiftle açılır (açılışta 5'ten fazla da inebilir); sonraki sıralarda kalan çiftler dizilir; son taş ortaya vurulup bitilir. Puanlar ×2 aynen. |
+| G2 ✅ | **Çift Eli: "çifti bende"** | Atılan taşın eşi (aynı renk + sayı) sıradakinden başka birindeyse ona **sıradakinden önce** sorulur; alırsa yan taş + ortadan 1 taş onundur, sıradaki ortadan çeker. Almazsa sıra normal akar (sıradaki yan taşı alabilir, sonra istek sırası). Eşi zaten sıradakindeyse ayrıca sorulmaz. Botlar da uyar. |
+| G3 ✅ | **Okeyi serinin istenen ucuna işleme** | Okey bir serinin iki ucuna da gidebiliyorsa: perin **sol yarısına** bırakılırsa/dokunulursa başa, **sağ yarısına** sona işlenir (3-4-5'e okey → 2 ya da 6). Onay penceresi hangi taşın yerine geçeceğini yazar. |
+| G4 ✅ | **Bot temposu** | ~%35 yavaş + küçük rastgele bekleme (insan gibi). |
+| G5 ✅ | **Oto dizme çiftleri seriye katıyordu** | Aynı taşın ikinci kopyası seriye/küte katılmaz, yanında ayrı grup olur (3-4-5-6-7-8 + 6). |
+| G6 ✅ | **Istaka dolunca alınan taş görünmüyordu** | Istaka dolunca yuvalar sıklaşır (sıra başına 15 → en fazla 24; taşlar biraz üst üste biner); her taş görünür kalır. Yeni elde ıstaka normale döner. |
+| G7 ✅ | **Sürüklerken boş "per dizmek için buraya bırak" şeridi** | Kaldırıldı; şerit yalnız hazırlıkta per varken görünür. |
+
+### İstişare (onay bekliyor) — Faz 4 online ile birlikte
+| # | Konu | Öneri |
+|---|---|---|
+| G8 📐 | **Online kural eleme (oy çokluğu)** | Online masa kurulurken (maç bulunduğunda) oyuncular 15 elden oynamak istemediklerini işaretler; **oy çokluğuyla** (4 kişide en az 3 oy) elenen eller çıkar, kalanlar oyun sonuna kadar sırayla oynanır. Öneriler: oy süresi 15 sn; en az 5 el kalmalı (fazla eleme engellenir); botlar oy kullanmaz (oy vermeyen "eleme" demiş sayılmaz). Oda kurulumunda (arkadaşlarla) kurucu da elemeyi önerir, odadakiler oylar. |

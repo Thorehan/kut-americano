@@ -25,7 +25,8 @@ import {
   findContractMelds,
   findFullPartition,
   findGreedyMelds,
-  findPairPartition,
+  findPairs,
+  CIFT_OPEN_PAIRS,
   teamOf,
   uniqueMeldSplit,
 } from '@kut/core';
@@ -83,7 +84,8 @@ import { playRewardedVideo } from '../ui/videoAd';
 type Obj = Phaser.GameObjects.GameObject;
 type Rect = Phaser.Geom.Rectangle;
 
-const SLOT_COUNT = RACK.cols * RACK.rows;
+/** Istaka dolunca sıra başına yuva sayısı bu sınıra kadar artar (taşlar biraz üst üste biner, hepsi görünür). */
+const MAX_COLS = 24;
 const CLAIM_SECONDS = 8;
 /** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
 const MAX_ROTATED = 6;
@@ -92,7 +94,54 @@ const ROTATED_SCALE = 0.43;
 /** Hazırlık şeridinin içi (taşların dizildiği alan). */
 const STRIP_ZONE: Zone = { x0: STRIP.x + 70, x1: STRIP.x + STRIP.w - 8, y0: STRIP.y + 4, y1: STRIP.y + STRIP.h - 2 };
 const ZONE_SCALES = [0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14];
-type OverlayKind = 'none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm';
+/**
+ * Istakayı dizmek için gruplar. Aynı taşın ikinci kopyası seriye/küte katılmaz (3-4-5-6-6-7-8
+ * değil, 3-4-5-6-7-8 ve yanında ayrı 6): ilk kopyalar grubu kurar, fazla kopyalar ayrı grup olur.
+ * Okeyler en sonda.
+ */
+export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
+  const jokers = tiles.filter((t) => t.joker);
+  const reals = [...tiles.filter((t) => !t.joker)].sort(by === 'seri' ? compareByColor : compareByValue);
+  const key = (t: Tile) => (by === 'seri' ? t.color! : String(t.value));
+  const buckets = new Map<string, Tile[]>();
+  for (const t of reals) {
+    const b = buckets.get(key(t));
+    if (b) b.push(t);
+    else buckets.set(key(t), [t]);
+  }
+  const groups: Tile[][] = [];
+  for (const bucket of buckets.values()) {
+    // aynı renk-sayıdan ilk kopya "ana" katmana, fazlası sonraki katmanlara
+    const layers: Tile[][] = [];
+    const seen = new Map<string, number>();
+    for (const t of bucket) {
+      const id = `${t.color}${t.value}`;
+      const n = seen.get(id) ?? 0;
+      seen.set(id, n + 1);
+      (layers[n] ??= []).push(t);
+    }
+    for (const layer of layers) {
+      if (by === 'kut') {
+        groups.push(layer);
+        continue;
+      }
+      // seri: ardışık sayılar bir grup
+      let cur: Tile[] = [];
+      for (const t of layer) {
+        if (cur.length && t.value - cur[cur.length - 1].value !== 1) {
+          groups.push(cur);
+          cur = [];
+        }
+        cur.push(t);
+      }
+      if (cur.length) groups.push(cur);
+    }
+  }
+  if (jokers.length) groups.push(jokers);
+  return groups;
+}
+
+type OverlayKind ='none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm';
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
@@ -103,6 +152,16 @@ export class TableScene extends Phaser.Scene {
   private tiles!: TileLayer;
   private seats: SeatView[] = [];
   private slots: (number | null)[] = [];
+  /** Sıra başına yuva (normalde 15; ıstaka dolunca artar, yeni elde 15'e döner). */
+  private cols = RACK.cols;
+  private get slotCount() {
+    return this.cols * RACK.rows;
+  }
+  /** Yuva aralığı: ıstakanın genişliği sabit, yuva sayısı artınca sıklaşır. */
+  private get slotW() {
+    // normalde 60; sıklaşınca ilk ve son taş ıstakanın içinde kalacak şekilde
+    return this.cols === RACK.cols ? RACK.slotW : (RACK.cols * RACK.slotW - 58) / (this.cols - 1);
+  }
   private selected = new Set<number>();
   private staged: number[][] = [];
   private sortBy: 'seri' | 'kut' = 'seri';
@@ -131,6 +190,7 @@ export class TableScene extends Phaser.Scene {
   private buttons!: Record<'group' | 'lay' | 'cancel' | 'discard' | 'hint' | 'sort' | 'scores' | 'menu', Button>;
   /** Oyuncunun elle (sürükleyerek) yaptığı son ıstaka düzeni: "Kendi dizilimim". Otomatik dizme bunu bozmaz. */
   private manualSlots: (number | null)[] | null = null;
+  private manualCols = RACK.cols;
   /** Oyuncunun kendi işareti olarak yan çevirdiği taşlar (oyun yorum yapmaz). */
   private rotated = new Set<number>();
   private lastTap = { id: -1, at: 0 };
@@ -175,7 +235,8 @@ export class TableScene extends Phaser.Scene {
     this.assist = !!data.tutorial;
     this.tutorial = null;
     this.seats = [];
-    this.slots = new Array(SLOT_COUNT).fill(null);
+    this.cols = RACK.cols;
+    this.slots = new Array(RACK.cols * RACK.rows).fill(null);
     this.selected = new Set();
     this.staged = [];
     this.sortBy = 'seri';
@@ -288,7 +349,6 @@ export class TableScene extends Phaser.Scene {
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       this.dragging = true;
       this.closeIstakaMenu();
-      this.drawStrip(); // sıran sendeyse şerit bırakma yeri olarak belirir
       const id = obj.getData('id') as number;
       // seçili birden çok taştan biri sürüklenirse hepsi birlikte gider (ıstakadaki sırasıyla)
       this.groupDrag = null;
@@ -309,7 +369,7 @@ export class TableScene extends Phaser.Scene {
       obj.setPosition(x, y);
       const gd = this.groupDrag;
       if (!gd) return;
-      const step = RACK.slotW * 0.98;
+      const step = this.slotW * 0.98;
       gd.ids.forEach((gid, i) => {
         if (i === gd.lead) return;
         this.tiles.get(gid)?.setPosition(x + (i - gd.lead) * step, y);
@@ -416,7 +476,7 @@ export class TableScene extends Phaser.Scene {
   private updateRuleState() {
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const lock = c.mode === 'normal' ? (me.opened ? 'Kural açık ✓' : 'Kural kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : '7 çift aç';
+    const lock = c.mode === 'normal' ? (me.opened ? 'Kural açık ✓' : 'Kural kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `${CIFT_OPEN_PAIRS} çiftle aç`;
     const team = this.s.mode === 'team' ? ' · Takım A' : '';
     this.ruleStateT.setText(lock + team);
     const x = 82 + this.ruleName.width + 10;
@@ -487,7 +547,8 @@ export class TableScene extends Phaser.Scene {
           this.tiles.clearAll(DECK);
           this.selected.clear();
           this.staged = [];
-          this.slots.fill(null);
+          this.cols = RACK.cols;
+          this.slots = new Array(this.slotCount).fill(null);
           this.manualSlots = null;
           this.rotated.clear();
           this.closeIstakaMenu();
@@ -510,7 +571,7 @@ export class TableScene extends Phaser.Scene {
           if (e.seat !== 0) this.bubble(e.seat, 'Yan taşı almadı', UI.panelHi, false);
           break;
         case 'claim':
-          this.bubble(e.seat, 'İSTEDİ! +1', UI.gold);
+          this.bubble(e.seat, e.pair ? 'ÇİFTİ BENDE! +1' : 'İSTEDİ! +1', UI.gold);
           if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 140);
           sfx.pop();
           haptic(20);
@@ -622,67 +683,68 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ ıstaka
 
   private slotPos(i: number) {
-    const col = i % RACK.cols;
-    const row = Math.floor(i / RACK.cols);
-    return { x: RACK.x0 + col * RACK.slotW + RACK.slotW / 2, y: RACK.rowY[row] };
+    const col = i % this.cols;
+    const row = Math.floor(i / this.cols);
+    const w = this.slotW;
+    // sıklaşınca taşların sol yarısı görünür kalsın diye ilk taş yuvanın soluna yaslanır
+    const x = this.cols === RACK.cols ? RACK.x0 + col * w + w / 2 : RACK.x0 + 29 + col * w;
+    return { x, y: RACK.rowY[row] };
   }
 
   private slotAt(x: number, y: number): number | null {
     const b = RACK.board;
     if (x < b.x || x > b.x + b.w || y < b.y - 30 || y > b.y + b.h + 10) return null;
-    const col = Phaser.Math.Clamp(Math.floor((x - RACK.x0) / RACK.slotW), 0, RACK.cols - 1);
+    const col =
+      this.cols === RACK.cols
+        ? Phaser.Math.Clamp(Math.floor((x - RACK.x0) / this.slotW), 0, this.cols - 1)
+        : Phaser.Math.Clamp(Math.round((x - RACK.x0 - 29) / this.slotW), 0, this.cols - 1);
     const row = y < (RACK.rowY[0] + RACK.rowY[1]) / 2 ? 0 : 1;
-    return row * RACK.cols + col;
+    return row * this.cols + col;
   }
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
   private arrange(by: 'seri' | 'kut') {
-    const hand = [...this.me.hand].sort(by === 'seri' ? compareByColor : compareByValue);
-    const groups: Tile[][] = [];
-    for (const t of hand) {
-      const g = groups[groups.length - 1];
-      const prev = g?.[g.length - 1];
-      const same =
-        prev &&
-        prev.joker === t.joker &&
-        (t.joker || (by === 'seri' ? prev.color === t.color && t.value - prev.value <= 1 : prev.value === t.value));
-      if (same) g.push(t);
-      else groups.push([t]);
-    }
-    const slots: (number | null)[] = new Array(SLOT_COUNT).fill(null);
-    let row = 0;
-    let col = 0;
-    let ok = true;
-    for (const g of groups) {
-      if (col > 0 && col + g.length > RACK.cols && g.length <= RACK.cols) {
-        row++;
-        col = 0;
-      }
-      for (const t of g) {
-        if (col >= RACK.cols) {
+    const groups = arrangeGroups(this.me.hand, by);
+    const hand = groups.flat();
+    const place = (cols: number): (number | null)[] | null => {
+      const slots: (number | null)[] = new Array(cols * RACK.rows).fill(null);
+      let row = 0;
+      let col = 0;
+      for (const g of groups) {
+        if (col > 0 && col + g.length > cols && g.length <= cols) {
           row++;
           col = 0;
         }
-        if (row >= RACK.rows) {
-          ok = false;
-          break;
+        for (const t of g) {
+          if (col >= cols) {
+            row++;
+            col = 0;
+          }
+          if (row >= RACK.rows) return null;
+          slots[row * cols + col++] = t.id;
         }
-        slots[row * RACK.cols + col++] = t.id;
+        col++;
       }
-      if (!ok) break;
-      col++;
+      return slots;
+    };
+    // önce normal ıstaka; sığmazsa yuvalar sıklaşır (taşlar görünür kalsın)
+    for (let cols = RACK.cols; cols <= MAX_COLS; cols += 3) {
+      const slots = place(cols);
+      if (slots) {
+        this.cols = cols;
+        this.slots = slots;
+        return;
+      }
     }
-    if (!ok) {
-      slots.fill(null);
-      hand.forEach((t, i) => (slots[i] = t.id));
-    }
-    this.slots = slots;
+    this.cols = MAX_COLS;
+    this.slots = new Array(this.slotCount).fill(null);
+    hand.forEach((t, i) => (this.slots[i] = t.id));
   }
 
   private syncSlots() {
     const hand = this.me.hand;
     const ids = new Set(hand.map((t) => t.id));
-    for (let i = 0; i < SLOT_COUNT; i++) {
+    for (let i = 0; i < this.slotCount; i++) {
       const id = this.slots[i];
       if (id !== null && !ids.has(id)) this.slots[i] = null;
     }
@@ -698,8 +760,30 @@ export class TableScene extends Phaser.Scene {
       });
       let idx = this.slots.findIndex((x, i) => x === null && i > last);
       if (idx < 0) idx = this.slots.findIndex((x) => x === null);
+      // ıstaka dolu: yuvaları sıklaştır, yeni taş görünür bir yere girsin
+      if (idx < 0 && this.growRack()) idx = this.slots.findIndex((x) => x === null);
       if (idx >= 0) this.slots[idx] = t.id;
     }
+  }
+
+  /** Aynı sıra/sütun düzenini koruyarak yuva düzenini başka bir sütun sayısına taşır. */
+  private static remapSlots(slots: (number | null)[], from: number, to: number): (number | null)[] {
+    const out: (number | null)[] = new Array(to * RACK.rows).fill(null);
+    slots.forEach((id, i) => {
+      const row = Math.floor(i / from);
+      const col = i % from;
+      if (col < to) out[row * to + col] = id;
+    });
+    return out;
+  }
+
+  /** Istakayı sıklaştır (her sıraya 3 yuva ekler). Sınıra geldiyse false. */
+  private growRack(): boolean {
+    if (this.cols >= MAX_COLS) return false;
+    const next = Math.min(MAX_COLS, this.cols + 3);
+    this.slots = TableScene.remapSlots(this.slots, this.cols, next);
+    this.cols = next;
+    return true;
   }
 
   private moveToSlot(id: number, target: number) {
@@ -710,8 +794,8 @@ export class TableScene extends Phaser.Scene {
       this.slots[target] = id;
       return;
     }
-    const rowStart = Math.floor(target / RACK.cols) * RACK.cols;
-    const rowEnd = rowStart + RACK.cols - 1;
+    const rowStart = Math.floor(target / this.cols) * this.cols;
+    const rowEnd = rowStart + this.cols - 1;
     let e = -1;
     for (let i = target + 1; i <= rowEnd; i++)
       if (this.slots[i] === null) {
@@ -775,7 +859,7 @@ export class TableScene extends Phaser.Scene {
     const hit = this.meldHits.find((h) => h.rect.contains(x, y));
     if (!hit) return;
     const sel = this.selectedSingle();
-    if (sel) this.meldAction(sel.id, hit.id);
+    if (sel) this.meldAction(sel.id, hit.id, x);
     else this.addGroupToMeld(this.slots.filter((x): x is number => x !== null && this.selected.has(x)), hit.id);
   }
 
@@ -812,7 +896,7 @@ export class TableScene extends Phaser.Scene {
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
-      if (hit && this.myAction) this.meldAction(id, hit.id);
+      if (hit && this.myAction) this.meldAction(id, hit.id, x);
       else if (this.isStageDrop(x, y) && this.myAction) {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
@@ -871,19 +955,19 @@ export class TableScene extends Phaser.Scene {
   private placeBlock(ids: number[], start: number) {
     const set = new Set(ids);
     this.slots = this.slots.map((x) => (x !== null && set.has(x) ? null : x));
-    const row = Math.floor(Phaser.Math.Clamp(start, 0, SLOT_COUNT - 1) / RACK.cols);
-    const rowStart = row * RACK.cols;
-    const rowEnd = rowStart + RACK.cols - 1;
+    const row = Math.floor(Phaser.Math.Clamp(start, 0, this.slotCount - 1) / this.cols);
+    const rowStart = row * this.cols;
+    const rowEnd = rowStart + this.cols - 1;
     let s = Phaser.Math.Clamp(start, rowStart, Math.max(rowStart, rowEnd - ids.length + 1));
     for (const id of ids) {
-      const target = Math.min(s++, SLOT_COUNT - 1);
+      const target = Math.min(s++, this.slotCount - 1);
       if (this.slots[target] === null) {
         this.slots[target] = id;
         continue;
       }
       // sağa doğru ilk boşluğa kadar kaydır (aynı satırda), yoksa herhangi bir boşluğa koy
-      const tr = Math.floor(target / RACK.cols);
-      const end = tr * RACK.cols + RACK.cols - 1;
+      const tr = Math.floor(target / this.cols);
+      const end = tr * this.cols + this.cols - 1;
       let e = -1;
       for (let i = target + 1; i <= end; i++)
         if (this.slots[i] === null) {
@@ -980,7 +1064,8 @@ export class TableScene extends Phaser.Scene {
     if (!this.myAction || !this.staged.length) return;
     const c = this.ctrl.game.contract;
     const me = this.me;
-    if (c.mode !== 'normal' || me.openedThisTurn) return; // elden bitme / çift eli: tüm el tek seferde, butonla
+    if (me.openedThisTurn || c.mode === 'eldenBitme') return; // elden bitme: tüm el tek seferde, butonla
+    if (c.mode === 'ciftEli' && !me.opened) return; // çift eli açılışı butonla (kaç çiftle açacağın senin seçimin)
     const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
     const ok = me.opened ? groups.every((g) => this.groupValid(g)) : groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
     if (ok) this.layStaged();
@@ -1070,10 +1155,10 @@ export class TableScene extends Phaser.Scene {
    * Okey bu pere işlenirse alınabilir mi? Okeyin yerini tutacağı taş hesaplanır:
    * 3'lü kütte (renk belirsiz) ya da o taşın iki kopyası da açıktaysa (yerde, atılmış, sende) kilitli.
    */
-  private okeyPlacement(meldId: number, joker: Tile): { locked: boolean; name: string | null } | null {
+  private okeyPlacement(meldId: number, joker: Tile, at?: 'start' | 'end'): { locked: boolean; name: string | null } | null {
     const m = this.s.melds.find((x) => x.id === meldId);
     if (!m) return null;
-    const next = withTile(m, joker);
+    const next = withTile(m, joker, at);
     if (!next) return null;
     const idx = next.tiles.findIndex((t) => t.id === joker.id);
     const slot = jokerSlots(next).find((sl) => sl.index === idx);
@@ -1091,8 +1176,8 @@ export class TableScene extends Phaser.Scene {
   private okeyFinishNoted = false;
 
   /** Okeyi yerdeki bir pere işlemeden önce sor (yanlışlıkla işlemek geri alınamaz). */
-  private confirmOkeyAdd(meldId: number, joker: Tile, onYes: () => void) {
-    const info = this.okeyPlacement(meldId, joker);
+  private confirmOkeyAdd(meldId: number, joker: Tile, onYes: () => void, at?: 'start' | 'end') {
+    const info = this.okeyPlacement(meldId, joker, at);
     const lines = ['Okeyi bu pere işlemek istediğine emin misin?'];
     if (info?.locked) lines.push(info.name ? `Okey ${info.name} yerine kilitli iniyor: iki kopyası da açıkta, kimse alamaz.` : 'Okey bu perde kilitli kalır: kimse alamaz.');
     else if (info?.name) lines.push(`Okey burada ${info.name} yerine geçecek; o taş başka birindeyse okeyi alabilir.\nİstersen okeyi başka bir yere koyabilirsin.`);
@@ -1140,13 +1225,19 @@ export class TableScene extends Phaser.Scene {
     this.humanAct({ type: 'discard', tileId: id });
   }
 
-  /** Taşı pere ver: okeyin yerine geçiyorsa okeyi al, değilse işle. */
-  private meldAction(tileId: number, meldId: number) {
+  /**
+   * Taşı pere ver: okeyin yerine geçiyorsa okeyi al, değilse işle. x: bırakılan/dokunulan nokta —
+   * okey bir serinin iki ucuna da gidebiliyorsa perin sol yarısı başa, sağ yarısı sona işler.
+   */
+  private meldAction(tileId: number, meldId: number, x?: number) {
     const t = this.tileById(tileId);
-    const m = this.s.melds.find((x) => x.id === meldId);
+    const m = this.s.melds.find((mm) => mm.id === meldId);
+    const hit = this.meldHits.find((h) => h.id === meldId);
+    const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
     if (t && m && jokerSwapIndex(m, t) !== null) this.humanAct({ type: 'swapJoker', tileId, meldId });
-    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0)) this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId }));
-    else this.humanAct({ type: 'addToMeld', tileId, meldId });
+    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0))
+      this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId, at }), at);
+    else this.humanAct({ type: 'addToMeld', tileId, meldId, at });
   }
 
   /**
@@ -1214,7 +1305,9 @@ export class TableScene extends Phaser.Scene {
   private restoreManual() {
     if (!this.manualSlots) return;
     const ids = new Set(this.me.hand.map((t) => t.id));
-    this.slots = this.manualSlots.map((id) => (id !== null && ids.has(id) ? id : null));
+    const saved = TableScene.remapSlots(this.manualSlots, this.manualCols, Math.max(this.cols, this.manualCols));
+    this.cols = Math.max(this.cols, this.manualCols);
+    this.slots = saved.map((id) => (id !== null && ids.has(id) ? id : null));
     this.syncSlots();
     sfx.shuffle();
     this.sync();
@@ -1223,6 +1316,7 @@ export class TableScene extends Phaser.Scene {
   /** Oyuncu ıstakada elle bir düzen yaptı: "Kendi dizilimim" olarak sakla. */
   private saveManual() {
     this.manualSlots = [...this.slots];
+    this.manualCols = this.cols;
   }
 
   private toggleSound() {
@@ -1240,7 +1334,10 @@ export class TableScene extends Phaser.Scene {
       const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
       melds = g.length ? g : null;
     } else if (c.mode === 'eldenBitme') melds = findFullPartition(me.hand, 1)?.melds ?? null;
-    else if (c.mode === 'ciftEli') melds = findPairPartition(me.hand, 7)?.melds ?? null;
+    else if (c.mode === 'ciftEli' && !me.openedThisTurn) {
+      const pairs = findPairs(me.hand).melds;
+      melds = pairs.length >= (me.opened ? 1 : CIFT_OPEN_PAIRS) ? pairs : null;
+    }
     if (!melds || !melds.length) {
       this.showError(
         c.mode === 'normal' && me.openedThisTurn
@@ -1429,31 +1526,27 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Hazırlık şeridi: hazırlıkta per varken (ya da sıran sende taş sürüklenirken bırakma yeri olarak)
-   * ıstakanın hemen üstünde görünür. Görünüyorsa true döner.
+   * Hazırlık şeridi: yalnız hazırlıkta per varken ıstakanın hemen üstünde görünür.
+   * (Taş sürüklerken boş şerit gösterilmez: kendi perlerini örtüp masayı karartıyordu.)
+   * Görünüyorsa true döner.
    */
   private drawStrip(): boolean {
     const g = this.stripGfx;
     g.clear();
     this.stripTag.removeAll(true);
-    const has = this.staged.length > 0;
-    const ghost = !has && this.dragging && this.myAction;
-    if (!has && !ghost) return false;
+    if (!this.staged.length) return false;
     const { x, y, w, h } = STRIP;
     g.fillStyle(0x000000, 0.28);
     g.fillRoundedRect(x + 2, y + 5, w, h, 16);
-    g.fillStyle(0x0b2f33, ghost ? 0.78 : 0.94);
+    g.fillStyle(0x0b2f33, 0.94);
     g.fillRoundedRect(x, y, w, h, 16);
-    g.lineStyle(2.5, UI.gold, ghost ? 0.55 : 0.95);
+    g.lineStyle(2.5, UI.gold, 0.95);
     g.strokeRoundedRect(x, y, w, h, 16);
     // solda dikey "HAZIRLIK" sekmesi
-    g.fillStyle(UI.gold, ghost ? 0.5 : 0.95);
+    g.fillStyle(UI.gold, 0.95);
     g.fillRoundedRect(x + 6, y + 6, 54, h - 12, 11);
     const label = txt(this, x + 33, y + h / 2, 'HAZIR\nLIK', 12, '#3a2600', 900, { align: 'center', lineSpacing: -3 }).setOrigin(0.5);
     this.stripTag.add(label);
-    if (ghost) {
-      this.stripTag.add(txt(this, x + w / 2 + 30, y + h / 2, 'Per dizmek için taşları buraya bırak', 16, UI.cream, 800).setOrigin(0.5).setAlpha(0.8));
-    }
     return true;
   }
 
@@ -1626,7 +1719,8 @@ export class TableScene extends Phaser.Scene {
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.staged.length && !me.opened) t = 'Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas';
-      else if (this.staged.length && c.mode === 'normal' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
+      else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
+      else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Kalanlar sonraki sırada · bir taş at' : 'Yeni çiftlerini diz · bir taş at') : `En az ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
       else if (!me.opened) t = `Sadece kuralı aç (${c.name}) ya da taş at`;
       else if (me.openedThisTurn) t = 'Kural açıldı! Fazlalıklar sonraki sırada · bir taş at';
@@ -1635,8 +1729,12 @@ export class TableScene extends Phaser.Scene {
     } else if (s.phase === 'claim') {
       this.setStatus(
         s.claim!.queue[0] === 0
-          ? 'Yan taşı istiyor musun?'
-          : s.current === 0
+          ? s.claim!.pair
+            ? 'Çifti sende! Atılan taşı alıyor musun?'
+            : 'Yan taşı istiyor musun?'
+          : s.claim!.pair
+            ? `${s.players[s.claim!.queue[0]].name}'e soruluyor: çifti onda…`
+            : s.current === 0
             ? 'Yan taşı almadın · diğerlerine soruluyor, sonra ortadan çekeceksin…'
             : 'Yan taş isteniyor mu…',
         'info',
@@ -1719,13 +1817,25 @@ export class TableScene extends Phaser.Scene {
     const c = this.openOverlay('claim', 470, 176, false, cy);
     c.add(this.add.image(cx - 170, cy - 2, tileKey(cl.tile)).setScale(0.66));
     c.add(txt(this, cx - 112, cy - 70, `${s.players[cl.from].name}'in taşı`, 20, '#fff', 900));
-    c.add(txt(this, cx - 112, cy - 40, 'Sıradaki almadı. İstersen yan taşı\nortadan 1 taşla birlikte alırsın (+2 taş).', 14, UI.muted, 700));
+    c.add(
+      txt(
+        this,
+        cx - 112,
+        cy - 40,
+        cl.pair
+          ? 'ÇİFTİ SENDE! Sıradakinden önce sen alırsın:\nyan taş + ortadan 1 taş (+2 taş).'
+          : 'Sıradaki almadı. İstersen yan taşı\nortadan 1 taşla birlikte alırsın (+2 taş).',
+        14,
+        cl.pair ? UI.goldHex : UI.muted,
+        cl.pair ? 900 : 700,
+      ),
+    );
     const answer = (want: boolean) => {
       if (this.overlayKind !== 'claim') return;
       this.closeOverlay();
       this.humanAct({ type: 'claim', want });
     };
-    c.add(new Button(this, cx + 10, cy + 42, 130, 50, 'İSTE', () => answer(true), UI.green, 19));
+    c.add(new Button(this, cx + 10, cy + 42, 130, 50, cl.pair ? 'ÇİFTİ BENDE' : 'İSTE', () => answer(true), UI.green, cl.pair ? 15 : 19));
     c.add(new Button(this, cx + 158, cy + 42, 130, 50, 'PAS', () => answer(false), UI.red, 19));
     const bar = this.add.graphics();
     c.add(bar);

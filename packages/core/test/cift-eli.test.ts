@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { CONTRACTS, Game, decideBotAction } from '../src';
+import { tiles } from './helpers';
+
+const CIFT = CONTRACTS.findIndex((c) => c.mode === 'ciftEli');
+
+function ok(r: ReturnType<Game['act']>) {
+  if (!r.ok) throw new Error(r.error);
+  return r;
+}
+
+/** Çift Eli, sıra koltuk 0'da (atma aşaması). */
+function setup() {
+  const g = new Game({ seed: 11, startRound: CIFT });
+  const s = g.state;
+  s.current = 0;
+  s.phase = 'action';
+  s.pendingDiscard = null;
+  s.claim = null;
+  return g;
+}
+
+describe('Çift Eli: açılış', () => {
+  it('5 çiftle açılır, 4 çiftle açılmaz; açtıktan sonraki sırada yeni çift dizilir', () => {
+    const g = setup();
+    const p = g.state.players[0];
+    p.hand = tiles('r1 r1 y2 y2 b3 b3 k4 k4 r5 r5 y9 k12 b13');
+    const pairs = (n: number) => Array.from({ length: n }, (_, i) => [p.hand[i * 2].id, p.hand[i * 2 + 1].id]);
+    expect(g.act(0, { type: 'lay', melds: pairs(4) }).ok).toBe(false);
+    ok(g.act(0, { type: 'lay', melds: pairs(5) }));
+    expect(p.opened).toBe(true);
+    expect(p.hand).toHaveLength(3);
+    // açtığı sırada başka çift dizilmez
+    p.hand.push(...tiles('y7 y7'));
+    const extra = [[p.hand[3].id, p.hand[4].id]];
+    expect(g.act(0, { type: 'lay', melds: extra }).ok).toBe(false);
+    p.openedThisTurn = false;
+    ok(g.act(0, { type: 'lay', melds: extra }));
+    expect(g.state.melds.filter((m) => m.owner === 0)).toHaveLength(6);
+  });
+});
+
+describe('Çift Eli: "çifti bende"', () => {
+  it('atılan taşın eşi sıradakinden başkasındaysa ona önce sorulur; alırsa +1 taş, sıradaki ortadan çeker', () => {
+    const g = setup();
+    const s = g.state;
+    s.players[0].hand = tiles('r5 k9 b2');
+    s.players[2].hand.push(...tiles('r5'));
+    s.players[1].hand = s.players[1].hand.filter((t) => !(t.color === 'red' && t.value === 5));
+    s.players[3].hand = s.players[3].hand.filter((t) => !(t.color === 'red' && t.value === 5));
+    const r5 = s.players[0].hand[0];
+    ok(g.act(0, { type: 'discard', tileId: r5.id }));
+    expect(s.phase).toBe('claim');
+    expect(s.claim).toMatchObject({ queue: [2], pair: true });
+    // sıradaki (1) bu sırada yan taşı alamaz
+    expect(g.act(1, { type: 'takeDiscard' }).ok).toBe(false);
+    const before = s.players[2].hand.length;
+    const deck = s.deck.length;
+    ok(g.act(2, { type: 'claim', want: true }));
+    expect(s.players[2].hand).toHaveLength(before + 2);
+    expect(s.players[2].hand).toContain(r5);
+    expect(s.deck).toHaveLength(deck - 1);
+    expect(s.phase).toBe('draw');
+    expect(s.current).toBe(1);
+    expect(s.pendingDiscard).toBeNull();
+  });
+
+  it('çifti olan almazsa sıradaki yan taşı normal alabilir', () => {
+    const g = setup();
+    const s = g.state;
+    s.players[0].hand = tiles('r5 k9 b2');
+    for (const q of [1, 3]) s.players[q].hand = s.players[q].hand.filter((t) => !(t.color === 'red' && t.value === 5));
+    s.players[2].hand.push(...tiles('r5'));
+    const r5 = s.players[0].hand[0];
+    ok(g.act(0, { type: 'discard', tileId: r5.id }));
+    ok(g.act(2, { type: 'claim', want: false }));
+    expect(s.phase).toBe('draw');
+    expect(s.pendingDiscard?.tile).toBe(r5);
+    ok(g.act(1, { type: 'takeDiscard' }));
+    expect(s.players[1].hand).toContain(r5);
+  });
+
+  it('eşi sıradakindeyse ayrıca sorulmaz (yan taşı zaten alabilir)', () => {
+    const g = setup();
+    const s = g.state;
+    s.players[0].hand = tiles('r5 k9 b2');
+    for (const q of [2, 3]) s.players[q].hand = s.players[q].hand.filter((t) => !(t.color === 'red' && t.value === 5));
+    s.players[1].hand.push(...tiles('r5'));
+    ok(g.act(0, { type: 'discard', tileId: s.players[0].hand[0].id }));
+    expect(s.phase).toBe('draw');
+    expect(s.claim).toBeNull();
+  });
+
+  it('4 bot Çift Eli elini hatasız bitirir', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const g = new Game({ seed, startRound: CIFT, endRound: CIFT, bots: [true, true, true, true] });
+      for (let i = 0; i < 5000 && g.state.phase !== 'roundOver' && g.state.phase !== 'gameOver'; i++) {
+        const s = g.state;
+        const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
+        ok(g.act(seat, decideBotAction(g, seat)));
+      }
+      expect(['roundOver', 'gameOver']).toContain(g.state.phase);
+    }
+  });
+});

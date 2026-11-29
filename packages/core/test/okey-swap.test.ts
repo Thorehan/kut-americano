@@ -260,3 +260,23 @@ describe('okey ile bitiş türleri', () => {
     expect(g2.state.history[0].deltas[0]).toBe(-400);
   });
 });
+
+describe('okeyi serinin istenen ucuna işleme', () => {
+  it("3-4-5 serisine okey: 'start' denirse 2'nin yerine başa, denmezse 6'nın yerine sona", () => {
+    const a = meld(1, 'r3 r4 r5', 'seri');
+    const g = setup({ hand: 'J J b9 k11', melds: [a] });
+    const [j1, j2] = g.state.players[0].hand;
+    ok(g.act(0, { type: 'addToMeld', tileId: j1.id, meldId: a.id, at: 'start' }));
+    expect(g.state.melds[0].value).toBe(2);
+    expect(g.state.melds[0].tiles[0]).toBe(j1);
+    ok(g.act(0, { type: 'addToMeld', tileId: j2.id, meldId: a.id }));
+    expect(g.state.melds[0].tiles[4]).toBe(j2);
+  });
+  it("1'den başlayan seride başa işlenemez, sona gider", () => {
+    const a = meld(1, 'b1 b2 b3', 'seri');
+    const g = setup({ hand: 'J b9 k11', melds: [a] });
+    ok(g.act(0, { type: 'addToMeld', tileId: g.state.players[0].hand[0].id, meldId: a.id, at: 'start' }));
+    expect(g.state.melds[0].value).toBe(1);
+    expect(g.state.melds[0].tiles).toHaveLength(4);
+  });
+});
