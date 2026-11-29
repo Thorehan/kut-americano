@@ -409,13 +409,16 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 ### Uygulananlar
 | # | Konu | Karar |
 |---|---|---|
-| G1 ✅ | **Çift Eli 5 çiftle açılır** | En az 5 çiftle açılır (açılışta 5'ten fazla da inebilir); sonraki sıralarda kalan çiftler dizilir; son taş ortaya vurulup bitilir. Puanlar ×2 aynen. |
+| G1 ✅ | **Çift Eli tam 5 çiftle açılır** | Açılışta **tam 5 çift** iner (fazlası o sırada inemez). Sonraki sıralarda çift, seri ve küt dizilir, yerdeki seri/küt perlerine işlenir (okey alma da açık); son taş ortaya vurulup bitilir. Puanlar ×2 aynen. |
 | G2 ✅ | **Çift Eli: "çifti bende"** | Atılan taşın eşi (aynı renk + sayı) sıradakinden başka birindeyse ona **sıradakinden önce** sorulur; alırsa yan taş + ortadan 1 taş onundur, sıradaki ortadan çeker. Almazsa sıra normal akar (sıradaki yan taşı alabilir, sonra istek sırası). Eşi zaten sıradakindeyse ayrıca sorulmaz. Botlar da uyar. |
 | G3 ✅ | **Okeyi serinin istenen ucuna işleme** | Okey bir serinin iki ucuna da gidebiliyorsa: perin **sol yarısına** bırakılırsa/dokunulursa başa, **sağ yarısına** sona işlenir (3-4-5'e okey → 2 ya da 6). Onay penceresi hangi taşın yerine geçeceğini yazar. |
 | G4 ✅ | **Bot temposu** | ~%35 yavaş + küçük rastgele bekleme (insan gibi). |
 | G5 ✅ | **Oto dizme çiftleri seriye katıyordu** | Aynı taşın ikinci kopyası seriye/küte katılmaz, yanında ayrı grup olur (3-4-5-6-7-8 + 6). |
-| G6 ✅ | **Istaka dolunca alınan taş görünmüyordu** | Istaka dolunca yuvalar sıklaşır (sıra başına 15 → en fazla 24; taşlar biraz üst üste biner); her taş görünür kalır. Yeni elde ıstaka normale döner. |
+| G6 ✅ | **Istaka dolunca alınan taş görünmüyordu** | Önce gruplar arası boşluklu dizilim; sığmazsa boşluksuz, taşlar yan yana (30 yuva). Taşlar **ancak 30'u aşınca** üst üste biner (sıra başına 18 → en fazla 24). Taş sayısı 30'a inince ve yeni elde ıstaka normale döner. |
 | G7 ✅ | **Sürüklerken boş "per dizmek için buraya bırak" şeridi** | Kaldırıldı; şerit yalnız hazırlıkta per varken görünür. |
+
+| G9 ✅ | **Öğreticide okeyi işleme** | Okey pere bırakılınca hamle yapılmaz; "OKEYİ ELDE TUT" penceresi nedenini anlatır (okeyle bitmeye çalışıyoruz, okey elde dururken işlemek önerilmez); okey ıstakaya döner. |
+| G10 ✅ | **Ana menü düzeni** | Ortada büyük ONLINE OYNA (sıra sayacı / ceza geri sayımı), altında küçük "Botlarla Oyna" ve seçim özeti. |
 
 ### İstişare (onay bekliyor) — Faz 4 online ile birlikte
 | # | Konu | Öneri |

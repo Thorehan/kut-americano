@@ -372,11 +372,12 @@ export class MenuScene extends Phaser.Scene {
    */
   private buildPlayArea() {
     // ortada online maç bulma (C1); botlarla oyun hemen altında (C3)
-    this.onlineBtn = new Button(this, GAME_W / 2, 340, 420, 100, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 36).setIcon(icon('globe'), 42);
-    this.onlineSub = txt(this, GAME_W / 2, 280, '', 16, UI.cream, 900).setOrigin(0.5);
-    const bots = new Button(this, GAME_W / 2, 438, 320, 64, 'Botlarla Oyna', () => this.showBotSheet(), UI.blue, 22).setIcon(icon('play'), 26);
-    void bots;
-    this.quickSub = txt(this, GAME_W / 2, 476, '', 17, UI.muted, 900).setOrigin(0.5, 0);
+    // birincil: online (büyük) · ikincil: botlarla (küçük, altında; seçenekleri alt sayfada)
+    this.onlineLookKey = '';
+    this.onlineBtn = new Button(this, GAME_W / 2, 336, 400, 96, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 34).setIcon(icon('globe'), 40);
+    this.onlineSub = txt(this, GAME_W / 2, 278, '', 16, UI.cream, 900).setOrigin(0.5);
+    new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.showBotSheet(), UI.blue, 18).setIcon(icon('play'), 20);
+    this.quickSub = txt(this, GAME_W / 2, 460, '', 15, UI.muted, 800).setOrigin(0.5, 0);
     this.unsubQueue?.();
     this.unsubQueue = matchQueue.on((e) => this.onQueueEvent(e));
     this.events.once('shutdown', () => {
@@ -430,14 +431,17 @@ export class MenuScene extends Phaser.Scene {
     };
     let sub = 'Gerçek oyuncularla · kısa maç (5 el)';
     if (left > 0) {
-      this.onlineBtn.setLabel(`CEZA ${mmss(left)}`).setColor(UI.slate).setIcon(icon('lock'), 36);
+      this.onlineBtn.setLabel(`CEZA ${mmss(left)}`);
+      this.onlineLook('lock', UI.slate);
       sub = 'Maçtan çıkış cezası · ayrıntı için dokun';
     } else if (matchQueue.active) {
-      this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`).setColor(UI.amber).setIcon(icon('globe'), 42);
+      this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`);
+      this.onlineLook('globe', UI.amber);
       const wait = Date.now() - matchQueue.since;
       sub = this.waiting > 1 ? `Sırada ${this.waiting} kişi · iptal için dokun` : wait > 60_000 ? 'Şu an az oyuncu var · istersen botlarla oyna' : 'Rakip aranıyor · iptal için dokun';
     } else {
-      this.onlineBtn.setLabel('ONLINE OYNA').setColor(UI.green).setIcon(icon('globe'), 42);
+      this.onlineBtn.setLabel('ONLINE OYNA');
+      this.onlineLook('globe', UI.green);
     }
     this.onlineSub.setText(sub);
     const pulse = matchQueue.active && left <= 0;
@@ -447,6 +451,16 @@ export class MenuScene extends Phaser.Scene {
       this.onlinePulse = null;
       this.onlineBtn.setScale(1);
     }
+  }
+
+  private onlineLookKey = '';
+
+  /** Buton rengi/ikonu yalnız durum değişince yenilenir (saniyelik sayaç yazıyı günceller). */
+  private onlineLook(ic: IconName, color: number) {
+    const key = ic + color;
+    if (key === this.onlineLookKey) return;
+    this.onlineLookKey = key;
+    this.onlineBtn.setColor(color).setIcon(icon(ic), 40);
   }
 
   private onQueueEvent(e: QueueEvent) {

@@ -332,7 +332,8 @@ export class Game {
 
   canAddToMelds(seat: number): boolean {
     const p = this.state.players[seat];
-    return this.contract.mode === 'normal' && p.opened && !p.openedThisTurn;
+    // Çift Eli'nde de açtıktan sonra yerdeki seri/küt perlerine işlenir
+    return this.contract.mode !== 'eldenBitme' && p.opened && !p.openedThisTurn;
   }
 
   // ------------------------------------------------------------------
@@ -584,14 +585,22 @@ export class Game {
         return sh;
       });
     } else {
-      // Çift Eli: en az 5 çiftle açılır; sonraki sıralarda kalan çiftler dizilir.
-      if (p.opened && p.openedThisTurn) throw new RuleError('Açtığın sırada başka çift dizilmez; sonraki sıranda dizebilirsin.');
-      shapes = tileGroups.map((g) => {
-        const sh = asCift(g);
-        if (!sh) throw new RuleError('Geçersiz çift: aynı renk ve aynı sayı olmalı.');
-        return sh;
-      });
-      if (!p.opened && shapes.length < CIFT_OPEN_PAIRS) throw new RuleError(`Çift Eli en az ${CIFT_OPEN_PAIRS} çiftle açılır.`);
+      // Çift Eli: tam 5 çiftle açılır; sonraki sıralarda çift, seri ya da küt dizilebilir.
+      if (p.opened && p.openedThisTurn) throw new RuleError('Açtığın sırada başka per dizilmez; sonraki sıranda dizebilirsin.');
+      if (!p.opened) {
+        if (tileGroups.length !== CIFT_OPEN_PAIRS) throw new RuleError(`Çift Eli tam ${CIFT_OPEN_PAIRS} çiftle açılır; diğer perlerin sonraki sıranda iner.`);
+        shapes = tileGroups.map((g) => {
+          const sh = asCift(g);
+          if (!sh) throw new RuleError('Geçersiz çift: aynı renk ve aynı sayı olmalı.');
+          return sh;
+        });
+      } else {
+        shapes = tileGroups.map((g) => {
+          const sh = asCift(g) ?? asSeri(g) ?? asKut(g);
+          if (!sh) throw new RuleError('Geçersiz per: çift, seri ya da küt olmalı.');
+          return sh;
+        });
+      }
     }
 
     const wasOpened = p.opened;
@@ -613,7 +622,7 @@ export class Game {
   private doSwapJoker(seat: number, tileId: number, meldId: number): GameEvent[] {
     const s = this.state;
     const p = s.players[seat];
-    if (this.contract.mode !== 'normal') throw new RuleError('Bu elde okey alınmaz.');
+    if (this.contract.mode === 'eldenBitme') throw new RuleError('Bu elde okey alınmaz.');
     if (!p.opened) throw new RuleError('Okeyi almak için önce kuralı açmalısın.');
     if (p.openedThisTurn) throw new RuleError('Kuralı açtığın sırada okey alınmaz; sonraki sıranda alabilirsin.');
     const tile = p.hand.find((t) => t.id === tileId);
@@ -645,7 +654,7 @@ export class Game {
   private doAddToMeld(seat: number, tileId: number, meldId: number, at?: AddPosition): GameEvent[] {
     const s = this.state;
     const p = s.players[seat];
-    if (this.contract.mode !== 'normal') throw new RuleError('Bu elde işleme yok.');
+    if (this.contract.mode === 'eldenBitme') throw new RuleError('Bu elde işleme yok.');
     if (!p.opened) throw new RuleError('İşlemek için önce kuralı açmalısın.');
     if (p.openedThisTurn) throw new RuleError('Kuralı açtığın sırada işleme yapılmaz; sonraki sıranda işleyebilirsin.');
     const tile = p.hand.find((t) => t.id === tileId);

@@ -490,7 +490,7 @@ export class TableScene extends Phaser.Scene {
   private updateRuleState() {
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const lock = c.mode === 'normal' ? (me.opened ? 'Kural açık ✓' : 'Kural kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `${CIFT_OPEN_PAIRS} çiftle aç`;
+    const lock = c.mode === 'normal' ? (me.opened ? 'Kural açık ✓' : 'Kural kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `Tam ${CIFT_OPEN_PAIRS} çiftle aç`;
     const team = this.s.mode === 'team' ? ' · Takım A' : '';
     this.ruleStateT.setText(lock + team);
     const x = 82 + this.ruleName.width + 10;
@@ -720,12 +720,13 @@ export class TableScene extends Phaser.Scene {
   private arrange(by: 'seri' | 'kut') {
     const groups = arrangeGroups(this.me.hand, by);
     const hand = groups.flat();
-    const place = (cols: number): (number | null)[] | null => {
+    // gap: gruplar arasında boşluk ve satır sonunda grubu bölmeme (en okunaklı dizilim)
+    const place = (cols: number, gap: boolean): (number | null)[] | null => {
       const slots: (number | null)[] = new Array(cols * RACK.rows).fill(null);
       let row = 0;
       let col = 0;
       for (const g of groups) {
-        if (col > 0 && col + g.length > cols && g.length <= cols) {
+        if (gap && col > 0 && col + g.length > cols && g.length <= cols) {
           row++;
           col = 0;
         }
@@ -737,13 +738,15 @@ export class TableScene extends Phaser.Scene {
           if (row >= RACK.rows) return null;
           slots[row * cols + col++] = t.id;
         }
-        col++;
+        if (gap) col++;
       }
       return slots;
     };
-    // önce normal ıstaka; sığmazsa yuvalar sıklaşır (taşlar görünür kalsın)
-    for (let cols = RACK.cols; cols <= MAX_COLS; cols += 3) {
-      const slots = place(cols);
+    // 1) boşluklu normal ıstaka 2) boşluksuz, taşlar yan yana (30 yuva) 3) ancak sığmazsa yuvalar sıklaşır
+    const tries: [number, boolean][] = [[RACK.cols, true], [RACK.cols, false]];
+    for (let cols = RACK.cols + 3; cols <= MAX_COLS; cols += 3) tries.push([cols, false]);
+    for (const [cols, gap] of tries) {
+      const slots = place(cols, gap);
       if (slots) {
         this.cols = cols;
         this.slots = slots;
@@ -777,6 +780,18 @@ export class TableScene extends Phaser.Scene {
       // ıstaka dolu: yuvaları sıklaştır, yeni taş görünür bir yere girsin
       if (idx < 0 && this.growRack()) idx = this.slots.findIndex((x) => x === null);
       if (idx >= 0) this.slots[idx] = t.id;
+    }
+    // taşlar azaldıysa (per indi, taş atıldı) sıkışık ıstaka normale döner: taşlar yan yana
+    if (this.cols > RACK.cols && hand.length <= RACK.cols * RACK.rows) {
+      const back = TableScene.remapSlots(this.slots, this.cols, RACK.cols);
+      const kept = new Set(back.filter((x): x is number => x !== null));
+      const order = this.slots.filter((x): x is number => x !== null);
+      if (order.every((id) => kept.has(id))) this.slots = back;
+      else {
+        this.slots = new Array(RACK.cols * RACK.rows).fill(null);
+        order.forEach((id, i) => (this.slots[i] = id));
+      }
+      this.cols = RACK.cols;
     }
   }
 
@@ -1037,6 +1052,7 @@ export class TableScene extends Phaser.Scene {
       this.showError('Bu taşlar bu pere işlenemez.');
       return;
     }
+    if (this.tutorial && order.some((t) => t.joker)) return this.tutorialOkeyHold();
     // grupta okey varsa önce sor
     if (!okeyConfirmed && !this.tutorial && order.some((t) => t.joker)) {
       this.confirmOkeyAdd(meldId, order.find((t) => t.joker)!, () => this.addGroupToMeld(ids, meldId, true));
@@ -1100,7 +1116,7 @@ export class TableScene extends Phaser.Scene {
   private stageGroup(ids: number[]) {
     const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
     if (tiles.length >= 4 && !this.groupValid(tiles)) {
-      const split = uniqueMeldSplit(tiles, this.ctrl.game.contract.mode === 'ciftEli');
+      const split = uniqueMeldSplit(tiles, this.ctrl.game.contract.mode === 'ciftEli' && !this.me.opened);
       if (split) {
         for (const g of split) this.staged.push(g.map((t) => t.id));
         return;
@@ -1186,6 +1202,23 @@ export class TableScene extends Phaser.Scene {
     return { locked: visible >= 2, name: tileName({ id: -1, color, value: slot.value, joker: false }) };
   }
 
+  /**
+   * Öğreticide okey işlenmez: okeyle bitmeye çalışıyoruz. Hamle yapılmaz, nedeni anlatılır,
+   * okey ıstakaya döner (senaryo kilitlenmesin).
+   */
+  private tutorialOkeyHold() {
+    const okeyStage = this.tutorial?.stage === 'okey';
+    sfx.error();
+    this.askConfirm(
+      'OKEYİ ELDE TUT',
+      okeyStage
+        ? 'Bu örnekte okeyle bitmeye çalışıyoruz:\nson taşın okey olursa el ×2 sayılır.\nOkeyi pere işlersen bu şansı kaybedersin;\nokey elde dururken onu işlemek önerilmez.'
+        : 'Okey her taşın yerine geçer; elde çok değerli.\nAz sonra sarı 12 ve sarı 13 ile seri yapacağız —\nokeyi şimdi bir pere işlersen elin zayıflar.',
+      [{ label: 'Okeyi elde tut', color: UI.green, ic: 'check', onTap: () => this.sync() }],
+    );
+    this.sync();
+  }
+
   /** Bu oyunda "okeyle bitme ihtimalini kaybedersin" notu gösterildi mi (oyun başına bir kez). */
   private okeyFinishNoted = false;
 
@@ -1245,6 +1278,7 @@ export class TableScene extends Phaser.Scene {
    */
   private meldAction(tileId: number, meldId: number, x?: number) {
     const t = this.tileById(tileId);
+    if (t?.joker && this.tutorial) return this.tutorialOkeyHold();
     const m = this.s.melds.find((mm) => mm.id === meldId);
     const hit = this.meldHits.find((h) => h.id === meldId);
     const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
@@ -1348,9 +1382,16 @@ export class TableScene extends Phaser.Scene {
       const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
       melds = g.length ? g : null;
     } else if (c.mode === 'eldenBitme') melds = findFullPartition(me.hand, 1)?.melds ?? null;
-    else if (c.mode === 'ciftEli' && !me.openedThisTurn) {
-      const pairs = findPairs(me.hand).melds;
-      melds = pairs.length >= (me.opened ? 1 : CIFT_OPEN_PAIRS) ? pairs : null;
+    else if (c.mode === 'ciftEli' && !me.opened) {
+      // tam 5 çift (gerçek çiftler önce)
+      const pairs = findPairs(me.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
+      melds = pairs.length >= CIFT_OPEN_PAIRS ? pairs.slice(0, CIFT_OPEN_PAIRS) : null;
+    } else if (c.mode === 'ciftEli' && !me.openedThisTurn) {
+      const real = me.hand.filter((t) => !t.joker);
+      const g = [...findPairs(real).melds];
+      const rest = real.filter((t) => !g.flat().includes(t));
+      g.push(...findGreedyMelds(rest, 0));
+      melds = g.length ? g : null;
     }
     if (!melds || !melds.length) {
       this.showError(
@@ -1377,7 +1418,8 @@ export class TableScene extends Phaser.Scene {
 
   private groupValid(tiles: Tile[]): boolean {
     if (tiles.some((t) => !t)) return false;
-    if (this.ctrl.game.contract.mode === 'ciftEli') return !!asCift(tiles);
+    // Çift Eli: açılışta yalnız çift; açtıktan sonra çift, seri ya da küt
+    if (this.ctrl.game.contract.mode === 'ciftEli') return !!asCift(tiles) || (this.me.opened && !!(asSeri(tiles) ?? asKut(tiles)));
     return !!(asSeri(tiles) ?? asKut(tiles));
   }
 
@@ -1734,7 +1776,7 @@ export class TableScene extends Phaser.Scene {
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.staged.length && !me.opened) t = 'Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas';
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
-      else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Kalanlar sonraki sırada · bir taş at' : 'Yeni çiftlerini diz · bir taş at') : `En az ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
+      else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
       else if (!me.opened) t = `Sadece kuralı aç (${c.name}) ya da taş at`;
       else if (me.openedThisTurn) t = 'Kural açıldı! Fazlalıklar sonraki sırada · bir taş at';

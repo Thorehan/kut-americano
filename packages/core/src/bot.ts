@@ -98,12 +98,21 @@ export function decideBotAction(game: Game, seat: number): Action {
 
   const ids = (groups: Tile[][]) => groups.map((g) => g.map((t) => t.id));
 
-  if (c.mode === 'normal') {
+  if (c.mode === 'ciftEli' && !p.opened) {
+    // Çift Eli: tam 5 çiftle aç (gerçek çiftler önce, okeyle tamamlananlar sonra)
+    const pairs = findPairs(p.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
+    if (pairs.length >= CIFT_OPEN_PAIRS) return { type: 'lay', melds: ids(pairs.slice(0, CIFT_OPEN_PAIRS)) };
+  } else if (c.mode === 'normal' || c.mode === 'ciftEli') {
     if (!p.opened) {
       // Açılışta yalnızca kural iner; fazlalıklar sonraki sırada.
       const open = findContractMelds(p.hand, c.reqs);
       if (open) return { type: 'lay', melds: ids(open) };
     } else if (!p.openedThisTurn) {
+      // Çift Eli açıldıktan sonra: elde kalan gerçek çiftleri diz
+      if (c.mode === 'ciftEli') {
+        const pairs = findPairs(p.hand.filter((t) => !t.joker)).melds;
+        if (pairs.length) return { type: 'lay', melds: ids(pairs) };
+      }
       // Okeyin yerine geçen taş elimdeyse: koy, okeyi al (rakibe +50).
       for (const t of p.hand) {
         const m = s.melds.find((m) => jokerSwapIndex(m, t) !== null);
@@ -140,10 +149,6 @@ export function decideBotAction(game: Game, seat: number): Action {
   } else if (c.mode === 'eldenBitme') {
     const part = findFullPartition(p.hand, 1);
     if (part && part.melds.length) return { type: 'lay', melds: ids(part.melds) };
-  } else if (!p.openedThisTurn) {
-    // Çift Eli: en az 5 çiftle aç; açtıktan sonraki sıralarda yeni çiftleri diz.
-    const pairs = findPairs(p.hand).melds;
-    if (pairs.length >= (p.opened ? 1 : CIFT_OPEN_PAIRS)) return { type: 'lay', melds: ids(pairs) };
   }
 
   return { type: 'discard', tileId: chooseDiscard(game, seat).id };

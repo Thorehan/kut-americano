@@ -21,22 +21,30 @@ function setup() {
 }
 
 describe('Çift Eli: açılış', () => {
-  it('5 çiftle açılır, 4 çiftle açılmaz; açtıktan sonraki sırada yeni çift dizilir', () => {
+  it('tam 5 çiftle açılır (4 ya da 6 olmaz); sonraki sırada çift, seri, küt dizilir', () => {
     const g = setup();
     const p = g.state.players[0];
-    p.hand = tiles('r1 r1 y2 y2 b3 b3 k4 k4 r5 r5 y9 k12 b13');
+    p.hand = tiles('r1 r1 y2 y2 b3 b3 k4 k4 r5 r5 y9 y9 k12 b13');
     const pairs = (n: number) => Array.from({ length: n }, (_, i) => [p.hand[i * 2].id, p.hand[i * 2 + 1].id]);
     expect(g.act(0, { type: 'lay', melds: pairs(4) }).ok).toBe(false);
+    expect(g.act(0, { type: 'lay', melds: pairs(6) }).ok).toBe(false);
     ok(g.act(0, { type: 'lay', melds: pairs(5) }));
     expect(p.opened).toBe(true);
-    expect(p.hand).toHaveLength(3);
+    expect(p.hand).toHaveLength(4);
     // açtığı sırada başka çift dizilmez
-    p.hand.push(...tiles('y7 y7'));
-    const extra = [[p.hand[3].id, p.hand[4].id]];
-    expect(g.act(0, { type: 'lay', melds: extra }).ok).toBe(false);
+    p.hand.push(...tiles('r7 y7 b7'));
+    const kut = [p.hand.slice(-3).map((t) => t.id)];
+    expect(g.act(0, { type: 'lay', melds: kut }).ok).toBe(false);
     p.openedThisTurn = false;
-    ok(g.act(0, { type: 'lay', melds: extra }));
+    ok(g.act(0, { type: 'lay', melds: kut }));
     expect(g.state.melds.filter((m) => m.owner === 0)).toHaveLength(6);
+    // kalan çift de dizilir; yerdeki küte işlenir
+    const y9s = p.hand.filter((t) => t.color === 'yellow' && t.value === 9).map((t) => t.id);
+    ok(g.act(0, { type: 'lay', melds: [y9s] }));
+    p.hand.push(...tiles('k7'));
+    const k7 = p.hand[p.hand.length - 1];
+    const kutMeld = g.state.melds.find((m) => m.kind === 'kut')!;
+    ok(g.act(0, { type: 'addToMeld', tileId: k7.id, meldId: kutMeld.id }));
   });
 });
 

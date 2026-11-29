@@ -462,7 +462,7 @@ export class TutorialRunner {
     private scene: Phaser.Scene,
     private getState: () => GameState,
     private ctx: SpotCtx,
-    private stage: TutorialStage,
+    readonly stage: TutorialStage,
     private onExit: (action: 'play' | 'menu' | 'example' | 'again') => void,
   ) {
     this.steps = stage === 'okey' ? OKEY : BASIC;

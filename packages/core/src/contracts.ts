@@ -33,7 +33,7 @@ export const CONTRACTS: readonly Contract[] = [
   { name: "5'li Seri + 3'lü Küt", mode: 'normal', reqs: [seri(5), kut(3)], description: "Bir 5'li seri ve bir 3'lü kütü aynı anda aç (8 taş)." },
   { name: "5'li Seri + 4'lü Küt", mode: 'normal', reqs: [seri(5), kut(4)], description: "Bir 5'li seri ve bir 4'lü kütü aynı anda aç (9 taş)." },
   { name: 'Elden Bitme', mode: 'eldenBitme', reqs: [], description: 'Hiç açmadan, tüm elini tek seferde küt/seri olarak dizip bit.' },
-  { name: 'Çift Eli', mode: 'ciftEli', reqs: [], description: '5 çiftle aç, kalanları sonra diz. Atılan taşın eşi sendeyse +1 taşla al. Puan ×2.' },
+  { name: 'Çift Eli', mode: 'ciftEli', reqs: [], description: 'Tam 5 çiftle aç; sonra çift, seri, küt diz ve işle. Atılan taşın eşi sendeyse +1 taşla al. ×2' },
 ];
 
 // ------------------------------------------------------------ oyun uzunluğu
