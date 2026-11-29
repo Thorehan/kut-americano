@@ -52,3 +52,18 @@ describe('kaydedilen oyunu sürdürme', () => {
     expect(r.state.history).toHaveLength(SHORT_ROUNDS);
   });
 });
+
+describe('özel eller modu (C5)', () => {
+  it('yalnız Elden Bitme ve Çift Eli sırayla, 4 el; rastgele seçilse de sıralı', () => {
+    const g = new Game({ seed: 4, length: 'special', ruleOrder: 'random' });
+    expect(g.totalRounds).toBe(4);
+    expect(g.state.ruleOrder).toBe('classic');
+    expect(g.state.contractOrder.map((i) => CONTRACTS[i].mode)).toEqual(['eldenBitme', 'ciftEli', 'eldenBitme', 'ciftEli']);
+  });
+  it('4 bot özel eller oyununu hatasız bitirir', () => {
+    const g = new Game({ seed: 9, length: 'special', bots: [true, true, true, true] });
+    play(g);
+    expect(g.state.phase).toBe('gameOver');
+    expect(g.state.history).toHaveLength(4);
+  });
+});

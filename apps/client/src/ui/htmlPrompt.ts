@@ -9,6 +9,8 @@ export function promptText(opts: {
   maxLength?: number;
   upper?: boolean;
   okLabel?: string;
+  /** Başlığın altında küçük açıklama (ör. bedeli). */
+  note?: string;
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const wrap = document.createElement('div');
@@ -46,7 +48,14 @@ export function promptText(opts: {
     const cancel = btn('İptal', false);
     const ok = btn(opts.okLabel ?? 'Tamam', true);
     row.append(cancel, ok);
-    box.append(h, input, row);
+    box.append(h);
+    if (opts.note) {
+      const n = document.createElement('div');
+      n.textContent = opts.note;
+      n.style.cssText = 'font-weight:800;font-size:14px;color:#a9d2cb;margin:-4px 0 12px;text-align:center';
+      box.append(n);
+    }
+    box.append(input, row);
     wrap.append(box);
     document.body.append(wrap);
     setTimeout(() => input.focus(), 30);

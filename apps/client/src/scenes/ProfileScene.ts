@@ -17,6 +17,7 @@ import {
   equipTheme,
   grant,
   levelOf,
+  nameChangeCost,
   profile,
   saveProfile,
   themeSlot,
@@ -229,8 +230,24 @@ export class ProfileScene extends Phaser.Scene {
     c.add(name);
     c.add(
       new Button(this, Math.min(410, cx + name.width / 2 + 34), 334, 46, 46, '', async () => {
-        const v = await promptText({ title: 'Oyuncu adın', value: p.name, maxLength: 16, okLabel: 'Kaydet' });
-        if (!v) return;
+        const cost = nameChangeCost();
+        const v = await promptText({
+          title: 'Oyuncu adın',
+          value: p.name,
+          maxLength: 16,
+          okLabel: cost ? `${cost} video izle` : 'Kaydet',
+          note: cost ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).` : 'İlk isim belirleme ücretsiz.',
+        });
+        if (!v || v.slice(0, 16) === p.name) return;
+        for (let i = 0; i < cost; i++) {
+          const ok = await playRewardedVideo(this, `İsim değişikliği · ${i + 1}/${cost}`);
+          if (!ok) {
+            showBubble(this, cx, 290, 'Video yarıda kaldı — isim değişmedi', UI.red, false);
+            return;
+          }
+        }
+        if (p.nameSet) p.nameChanges++;
+        p.nameSet = true;
         p.name = v.slice(0, 16);
         saveProfile();
         this.redraw();

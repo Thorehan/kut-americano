@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SHORT_ROUNDS, normalizeCode } from '@kut/core';
+import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { createTextures } from '../textures';
@@ -73,9 +73,9 @@ const VERSION = 'v0.5 · deneme sürümü';
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
   private lastMode: GameMode = 'solo';
-  private segClassic!: Button;
-  private segRandom!: Button;
-  private segHint!: Phaser.GameObjects.Text;
+  private segClassic: Button | null = null;
+  private segRandom: Button | null = null;
+  private segHint: Phaser.GameObjects.Text | null = null;
   private quickSub!: Phaser.GameObjects.Text;
   private overlay: Phaser.GameObjects.Container | null = null;
 
@@ -89,10 +89,14 @@ export class MenuScene extends Phaser.Scene {
     this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
     this.input.on('pointerdown', () => sfx.unlock());
     this.overlay = null;
+    this.clearSheetRefs();
 
     this.ruleOrder = urlRuleOrder() ?? (load('kut-rule-order') === 'random' ? 'random' : 'classic');
     this.lastMode = load('kut-last-mode') === 'team' ? 'team' : 'solo';
-    this.lastLength = load('kut-last-length') === 'short' ? 'short' : 'full';
+    const len = load('kut-last-length');
+    this.lastLength = len === 'short' || len === 'special' ? len : 'full';
+    // Rastgele yalnız kısa modda (C4)
+    if (this.lastLength !== 'short') this.ruleOrder = 'classic';
 
     this.buildTopBar();
     this.buildHero();
@@ -204,6 +208,7 @@ export class MenuScene extends Phaser.Scene {
     if (!this.overlay) return false;
     this.overlay.destroy();
     this.overlay = null;
+    this.clearSheetRefs();
     return true;
   }
 
@@ -288,50 +293,119 @@ export class MenuScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ oyna: mod + kural sırası + büyük buton
 
-  private segSolo!: Button;
-  private segTeam!: Button;
-
-  private segShort!: Button;
-  private segFull!: Button;
+  private segSolo: Button | null = null;
+  private segTeam: Button | null = null;
+  private segShort: Button | null = null;
+  private segFull: Button | null = null;
+  private segSpecial: Button | null = null;
   private lastLength: GameLength = 'full';
-  private hintInfo!: Button;
+  private hintInfo: Button | null = null;
 
+  /**
+   * Ana ekranın ortası: büyük "Botlarla Oyna" butonu + son seçimlerin özeti. Seçenekler
+   * (tekli/takım · uzunluk · kural sırası) butona basınca açılan alt sayfada (C3).
+   * Faz 4'te ortaya online maç bulma butonu gelecek; bu buton onun yanına geçer.
+   */
   private buildPlayArea() {
-    const y = 300;
-    // üç segmentli seçici (koyu oluklar içinde): mod · kural sırası · süre
-    const bw = 110;
-    const groupW = bw * 2 + 24;
-    const gap = 14;
-    const total = groupW * 3 + gap * 2;
-    const g = this.add.graphics();
-    const centers = [0, 1, 2].map((i) => GAME_W / 2 - total / 2 + groupW / 2 + i * (groupW + gap));
-    for (const cx of centers) {
-      g.fillStyle(0x06191b, 0.75);
-      g.fillRoundedRect(cx - groupW / 2, y - 34, groupW, 68, 24);
-      g.lineStyle(2, UI.stroke, 0.35);
-      g.strokeRoundedRect(cx - groupW / 2, y - 34, groupW, 68, 24);
-    }
-    const seg = (cx: number, side: -1 | 1, label: string, ic: IconName, fn: () => void) =>
-      new Button(this, cx + side * (bw / 2 + 2), y, bw, 54, label, fn, UI.slate, 18).setIcon(icon(ic), 22);
-    this.segSolo = seg(centers[0], -1, 'Tekli', 'user', () => this.setMode('solo'));
-    this.segTeam = seg(centers[0], 1, 'Takım', 'team', () => this.setMode('team'));
-    this.segClassic = seg(centers[1], -1, 'Sıralı', 'list', () => this.setOrder('classic'));
-    this.segRandom = seg(centers[1], 1, 'Rastgele', 'dice', () => this.setOrder('random'));
-    this.segShort = seg(centers[2], -1, 'Kısa', 'bolt', () => this.setLength('short'));
-    this.segFull = seg(centers[2], 1, 'Tam', 'star', () => this.setLength('full'));
-
-    const play = new Button(this, GAME_W / 2, 412, 360, 104, 'OYNA', () => this.play(), UI.green, 44).setIcon(icon('play'), 50);
+    const play = new Button(this, GAME_W / 2, 360, 420, 108, 'BOTLARLA OYNA', () => this.showBotSheet(), UI.green, 38).setIcon(icon('play'), 46);
     this.tweens.add({ targets: play, scale: 1.03, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.quickSub = txt(this, GAME_W / 2, 474, '', 20, UI.cream, 900).setOrigin(0.5, 0);
-    this.segHint = txt(this, GAME_W / 2, 504, '', 17, UI.muted, 800, { align: 'center' }).setOrigin(0.5, 0);
-    // kuralların ayrıntısı: ipucunun hemen yanında
-    this.hintInfo = new Button(this, 0, 515, 40, 40, '', () => this.showHowTo(this.ruleOrder === 'random' ? 3 : 1), UI.slate).setIcon(icon('book'), 20);
+    this.quickSub = txt(this, GAME_W / 2, 428, '', 20, UI.cream, 900).setOrigin(0.5, 0);
+  }
+
+  /** Botlarla Oyna alt sayfası: üç seçici, kısa açıklama ve Başla. */
+  private showBotSheet() {
+    this.overlay?.destroy();
+    const c = this.add.container(0, 0).setDepth(1000);
+    this.overlay = c;
+    const close = () => {
+      c.destroy();
+      this.overlay = null;
+      this.clearSheetRefs();
+    };
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
+    dim.on('pointerdown', close);
+    c.add(dim);
+    const W = 820;
+    const H = 476;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H - H + 24; // alttan yükselen sayfa
+    // sayfanın kendisine dokunmak kapatmasın
+    c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H + 20, 26, UI.panel, 0.99, UI.stroke, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'BOTLARLA OYNA'));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+
+    const inner = W - 236;
+    const row = (y: number, label: string) => {
+      c.add(txt(this, x0 + 36, y, label, 17, UI.muted, 900).setOrigin(0, 0.5));
+      const gg = this.add.graphics();
+      gg.fillStyle(0x06191b, 0.75);
+      gg.fillRoundedRect(x0 + 200, y - 33, inner, 66, 24);
+      c.add(gg);
+    };
+    const bw = 182;
+    const seg = (y: number, i: number, n: number, label: string, ic: IconName, fn: () => void) => {
+      const cx = x0 + 200 + inner / 2 + (i - (n - 1) / 2) * (bw + 8);
+      const b = new Button(this, cx, y, bw, 52, label, fn, UI.slate, 18).setIcon(icon(ic), 22);
+      c.add(b);
+      return b;
+    };
+    const y1 = y0 + 88;
+    const y2 = y1 + 84;
+    const y3 = y2 + 84;
+    row(y1, 'Oyuncular');
+    this.segSolo = seg(y1, 0, 2, 'Tekli', 'user', () => this.setMode('solo'));
+    this.segTeam = seg(y1, 1, 2, 'Takım', 'team', () => this.setMode('team'));
+    row(y2, 'Uzunluk');
+    this.segShort = seg(y2, 0, 3, 'Kısa · 5', 'bolt', () => this.setLength('short'));
+    this.segFull = seg(y2, 1, 3, 'Tam · 15', 'star', () => this.setLength('full'));
+    this.segSpecial = seg(y2, 2, 3, 'Özel Eller', 'trophy', () => this.setLength('special'));
+    row(y3, 'Kural sırası');
+    this.segClassic = seg(y3, 0, 2, 'Sıralı', 'list', () => this.setOrder('classic'));
+    this.segRandom = seg(y3, 1, 2, 'Rastgele', 'dice', () => this.setOrder('random'));
+    this.segHint = txt(this, GAME_W / 2 - 20, y3 + 50, '', 15, UI.muted, 800, { align: 'center' }).setOrigin(0.5, 0);
+    c.add(this.segHint);
+    this.hintInfo = new Button(this, 0, y3 + 61, 36, 36, '', () => this.showHowTo(this.ruleOrder === 'random' ? 3 : 1), UI.slate).setIcon(icon('book'), 18);
+    c.add(this.hintInfo);
+    c.add(
+      new Button(
+        this,
+        GAME_W / 2,
+        y0 + H - 70,
+        340,
+        76,
+        'BAŞLA',
+        () => {
+          close();
+          this.play();
+        },
+        UI.green,
+        30,
+      ).setIcon(icon('play'), 34),
+    );
+    this.renderOrder();
+    c.y = 60;
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, y: 0, alpha: 1, duration: 220, ease: 'Cubic.easeOut' });
+  }
+
+  /** Alt sayfa kapanınca (ya da sahne yeniden açılınca) seçicilere tutulan başvurular bırakılır. */
+  private clearSheetRefs() {
+    this.segSolo = this.segTeam = this.segClassic = this.segRandom = this.segShort = this.segFull = this.segSpecial = this.hintInfo = null;
+    this.segHint = null;
   }
 
   private setLength(l: GameLength) {
     if (this.lastLength === l) return;
     this.lastLength = l;
     save('kut-last-length', l);
+    // Tam ve Özel Eller her zaman sıralı (C4)
+    if (l !== 'short' && this.ruleOrder === 'random') {
+      this.ruleOrder = 'classic';
+      save('kut-rule-order', 'classic');
+    }
     this.renderOrder();
   }
 
@@ -343,6 +417,12 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private setOrder(o: RuleOrder) {
+    if (o === 'random' && this.lastLength !== 'short') {
+      sfx.error();
+      const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz — Kısa'yı seç" : 'Özel eller sırayla oynanır';
+      if (this.segRandom) showBubble(this, this.segRandom.x, this.segRandom.y - 44, msg, UI.gold);
+      return;
+    }
     if (this.ruleOrder === o) return;
     this.ruleOrder = o;
     save('kut-rule-order', o);
@@ -352,23 +432,30 @@ export class MenuScene extends Phaser.Scene {
   private renderOrder() {
     const random = this.ruleOrder === 'random';
     const team = this.lastMode === 'team';
+    const len = this.lastLength;
+    const rounds = roundsFor(len);
+    const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
+    const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
+    this.quickSub.setText(`${team ? "2'ye 2 takım" : '1 kişi + 3 bot'} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
+    if (!this.segSolo) return;
     this.segSolo.setSelected(!team, UI.slate);
-    this.segTeam.setSelected(team, UI.slate);
-    this.segClassic.setSelected(!random, UI.slate);
-    this.segRandom.setSelected(random, UI.slate);
-    const short = this.lastLength === 'short';
-    this.segShort.setSelected(short, UI.slate);
-    this.segFull.setSelected(!short, UI.slate);
-    const rounds = short ? SHORT_ROUNDS : CONTRACTS.length;
-    this.quickSub.setText(`${team ? "2'ye 2 takım" : '1 kişi + 3 bot'} · ${rounds} el · ~${short ? 15 : 50} dk`);
-    this.segHint.setText(
-      random
-        ? 'Rastgele: her elin kuralı oranlarla çekilir'
-        : short
-          ? "Sıralı kısa: 3'lü küt → 3'lü seri → 4'lü küt + 3'lü seri → 5'li seri → çift eli"
-          : `Sıralı: 3'lü küt → … → elden bitme → çift eli`,
+    this.segTeam!.setSelected(team, UI.slate);
+    this.segClassic!.setSelected(!random, UI.slate);
+    this.segRandom!.setSelected(random, UI.slate);
+    this.segRandom!.setAlpha(len === 'short' ? 1 : 0.5).setIcon(icon(len === 'short' ? 'dice' : 'lock'), 22);
+    this.segShort!.setSelected(len === 'short', UI.slate);
+    this.segFull!.setSelected(len === 'full', UI.slate);
+    this.segSpecial!.setSelected(len === 'special', UI.slate);
+    this.segHint!.setText(
+      len === 'special'
+        ? 'Özel eller: Elden Bitme → Çift Eli → Elden Bitme → Çift Eli'
+        : random
+          ? 'Rastgele: her elin kuralı oranlarla çekilir'
+          : len === 'short'
+            ? "Sıralı kısa: 3'lü küt → 3'lü seri → 4'lü küt + 3'lü seri → 5'li seri → çift eli"
+            : `Sıralı: 3'lü küt → … → elden bitme → çift eli`,
     );
-    this.hintInfo.setX(GAME_W / 2 + this.segHint.width / 2 + 30);
+    this.hintInfo!.setX(this.segHint!.x + this.segHint!.width / 2 + 28);
   }
 
   // ------------------------------------------------------------ oyna / kaldığın yerden devam

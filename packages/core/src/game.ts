@@ -1,4 +1,4 @@
-import { CONTRACTS, Contract, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, randomContractOrder } from './contracts';
+import { CONTRACTS, Contract, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, randomContractOrder } from './contracts';
 import { Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
@@ -225,15 +225,23 @@ export class Game {
     const names = opts.names ?? ['Sen', 'Bot 1', 'Bot 2', 'Bot 3'];
     const bots = opts.bots ?? [false, true, true, true];
     const short = opts.length === 'short';
-    const order = opts.ruleOrder === 'random' ? randomContractOrder(this.rand, short ? SHORT_ROUNDS : CONTRACTS.length) : short ? SHORT_ORDER.slice() : CONTRACTS.map((_, i) => i);
+    const special = opts.length === 'special';
+    // Özel eller her zaman sırayla oynanır (rastgele seçilmez).
+    const order = special
+      ? SPECIAL_ORDER.slice()
+      : opts.ruleOrder === 'random'
+        ? randomContractOrder(this.rand, short ? SHORT_ROUNDS : CONTRACTS.length)
+        : short
+          ? SHORT_ORDER.slice()
+          : CONTRACTS.map((_, i) => i);
     const firstRound = Math.max(0, Math.min(opts.startRound ?? 0, order.length - 1));
     const lastRound = Math.max(firstRound, Math.min(opts.endRound ?? order.length - 1, order.length - 1));
     this.state = {
       mode: opts.mode ?? 'solo',
       seed,
       jokerCount: opts.jokerCount ?? 2,
-      ruleOrder: opts.ruleOrder ?? 'classic',
-      length: short ? 'short' : 'full',
+      ruleOrder: special ? 'classic' : (opts.ruleOrder ?? 'classic'),
+      length: short ? 'short' : special ? 'special' : 'full',
       contractOrder: order,
       firstRound,
       lastRound,

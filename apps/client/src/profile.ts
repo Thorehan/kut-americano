@@ -60,6 +60,9 @@ export interface Profile {
   videos: { day: string; count: number };
   /** Online maçtan çıkış cezaları: art arda çıkışlarda ceza büyür, 24 saat temiz kalınca sıfırlanır. */
   leaves: { count: number; last: number; lockUntil: number };
+  /** İsim: ilk belirleme ücretsiz; sonraki değişiklikler video ister (1, 2, en fazla 3). */
+  nameSet: boolean;
+  nameChanges: number;
 }
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
@@ -201,7 +204,15 @@ function defaults(): Profile {
     daily: { last: '', streak: 0 },
     videos: { day: '', count: 0 },
     leaves: { count: 0, last: 0, lockUntil: 0 },
+    nameSet: false,
+    nameChanges: 0,
   };
+}
+
+/** Sıradaki isim değişikliği kaç video ister (ilk belirleme 0; sonra 1, 2, 3, 3…). */
+export function nameChangeCost(): number {
+  const p = profile();
+  return p.nameSet ? Math.min(3, p.nameChanges + 1) : 0;
 }
 
 let cache: Profile | null = null;

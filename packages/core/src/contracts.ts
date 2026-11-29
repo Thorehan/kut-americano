@@ -38,8 +38,8 @@ export const CONTRACTS: readonly Contract[] = [
 
 // ------------------------------------------------------------ oyun uzunluğu
 
-/** short: 5 el (mobilde kısa oturum) · full: 15 el */
-export type GameLength = 'short' | 'full';
+/** short: 5 el (mobilde kısa oturum) · full: 15 el · special: yalnız özel eller (4 el) */
+export type GameLength = 'short' | 'full' | 'special';
 
 /** Kısa oyunda el sayısı. */
 export const SHORT_ROUNDS = 5;
@@ -58,6 +58,15 @@ export const SHORT_ORDER: readonly number[] = [
   idx("5'li Seri"),
   idx('Çift Eli'),
 ];
+
+/** Özel eller modu (kısa modun bir türü): Elden Bitme ve Çift Eli sırayla, 4 el. */
+export const SPECIAL_ORDER: readonly number[] = [idx('Elden Bitme'), idx('Çift Eli'), idx('Elden Bitme'), idx('Çift Eli')];
+export const SPECIAL_ROUNDS = SPECIAL_ORDER.length;
+
+/** Bu uzunlukta kaç el oynanır. */
+export function roundsFor(length: GameLength): number {
+  return length === 'short' ? SHORT_ROUNDS : length === 'special' ? SPECIAL_ROUNDS : CONTRACTS.length;
+}
 
 // ------------------------------------------------------------ rastgele mod
 
