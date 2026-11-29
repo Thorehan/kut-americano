@@ -35,38 +35,41 @@ export const UI = {
 };
 
 /** Masa (çuha) alanı. */
-export const TABLE = { x: 150, y: 76, w: 980, h: 424, r: 46 };
+export const TABLE = { x: 150, y: 76, w: 980, h: 396, r: 46 };
 
 /** Orta deste — her zaman masanın tam ortasında. */
-export const DECK = { x: 640, y: 286 };
+export const DECK = { x: 640, y: 272 };
 
-/** Istaka: 2 sıra × 15 yuva */
+/**
+ * Istaka: 2 sıra × 15 yuva. Alt blok (ıstaka + butonlar) ekranın dibinden ~34 px yukarıda durur:
+ * iPhone'da alttaki ana ekran çubuğu (sekme hareketi) taşlara denk gelmesin.
+ */
 export const RACK = {
   cols: 15,
   rows: 2,
   slotW: 60,
   x0: 24,
-  rowY: [572, 660],
-  board: { x: 12, y: 516, w: 924, h: 198 },
+  rowY: [544, 632],
+  board: { x: 12, y: 488, w: 924, h: 198 },
   scale: 0.56,
 };
 
-export const BTN = { cols: [1032, 1190], rows: [551, 613, 675], w: 150, h: 54 };
+export const BTN = { cols: [1032, 1190], rows: [523, 585, 647], w: 150, h: 54 };
 
 /** Koltuklar: 0 = sen (alt), 1 = sağ, 2 = üst, 3 = sol. Sıra: 0 → 1 → 2 → 3. */
 export const SEAT_ANCHOR = [
-  { x: 474, y: 600 },
-  { x: 1206, y: 286 },
+  { x: 474, y: 572 },
+  { x: 1206, y: 272 },
   { x: 640, y: 40 },
-  { x: 74, y: 286 },
+  { x: 74, y: 272 },
 ];
 
 /** Atılan taşlar, sıradaki oyuncuya bakan köşede durur. */
 export const DISCARD_POS = [
-  { x: 1074, y: 444 },
+  { x: 1074, y: 416 },
   { x: 1074, y: 130 },
   { x: 206, y: 130 },
-  { x: 206, y: 444 },
+  { x: 206, y: 416 },
 ];
 export const DISCARD_SCALE = 0.44;
 
@@ -79,13 +82,23 @@ export interface Zone {
 
 /** Her oyuncunun açtığı perler kendi önündeki alanda durur. */
 export const MELD_ZONES: Zone[] = [
-  { x0: 268, x1: 1012, y0: 398, y1: 490 },
-  { x0: 808, x1: 1122, y0: 178, y1: 396 },
+  { x0: 268, x1: 1012, y0: 372, y1: 462 },
+  { x0: 808, x1: 1122, y0: 178, y1: 370 },
   { x0: 268, x1: 1012, y0: 84, y1: 176 },
-  { x0: 158, x1: 472, y0: 178, y1: 396 },
+  { x0: 158, x1: 472, y0: 178, y1: 370 },
 ];
 
-export const STATUS = { x: 640, y: 503 };
+export const STATUS = { x: 640, y: 475 };
+
+/**
+ * Hazırlık şeridi: dizilip henüz yere inmemiş perler ıstakanın hemen üstünde, masanın alt
+ * kenarına binen bu şeritte bekler (yalnız hazırlıkta per varken ya da sıran sende taş sürüklenirken
+ * görünür). İki yandaki atma yuvalarına değmez; durum yazısı şeridin hemen altında kalır.
+ * Şerit açıkken kendi per alanın yukarı sıkışır (MELD_ZONE_UP).
+ */
+export const STRIP = { x: 238, y: 388, w: 796, h: 74 };
+/** Şerit açıkken kendi perlerin: destenin altında, iki yandaki rakip alanlarının arasında. */
+export const MELD_ZONE_UP: Zone = { x0: 476, x1: 804, y0: 336, y1: 384 };
 
 /** Sol üstteki kural kartı. */
 export const RULE_CARD = { x: 10, y: 6, w: 452, h: 82 };

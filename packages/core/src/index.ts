@@ -8,3 +8,4 @@ export * from './rng';
 export * from './view';
 export * from './protocol';
 export * from './room';
+export * from './split';
