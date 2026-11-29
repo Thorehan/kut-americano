@@ -442,3 +442,9 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
   - Apple Developer hesabı (yıllık ücretli) ve "Sign in with Apple".
 - Sunucu tarafı: kimlik jetonları Google/Apple'ın açık anahtarlarıyla doğrulanır. Bir "dizin" Durable Object'i, sağlayıcı kimliğini hesap kimliğiyle eşler.
 - Ek öneri: hesap açmaya IP başına hız sınırı (Cloudflare Rate Limiting), gizlilik politikasına "bulut yedeği" maddesi.
+
+## 18. Faz 4a — online maç bulma (2026-11-30, yayında)
+- Sıra + sayaç (C1), Kabul/Reddet penceresi (C2), ilk elden çıkış kuralı (C6), ana ekranda ceza sayacı (C7).
+- Öneri değerleri (değiştirilebilir): kabul süresi 10 sn; en az 2 kişi 30 sn beklerse eksik koltuklar bot; odaya bağlanma süresi 20 sn (gelmeyenin yerine bot); maçlar Kısa (5 el, sıralı).
+- Sunucu: MatchmakerDO (tek, küresel), RoomDO.prepareMatch; worker sürümü 104b4fd9. Yayında iki deneme istemcisiyle eşleşme, kabul, oyun başlangıcı ve ilk elde çıkışla maçın bozulması doğrulandı.
+- Sırada: 4b masa ekonomisi (D1–D3), 4c haftanın oyuncusu / profil kartı / hediyeler (E1, E4, D5), 4d kural eleme oylaması (G8, onay bekliyor).
