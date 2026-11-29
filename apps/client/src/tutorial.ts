@@ -37,26 +37,34 @@ export function setupTutorialGame(game: Game, stage: TutorialStage = 'basic') {
   const bot1 = s.players[1];
 
   if (stage === 'okey') {
-    // Okeyle bitiş örneği: elde okey + mavi 6 + sarı 11. İkisi işlenir, okey ortaya vurulur.
-    me.hand = many('J b6 y11');
+    // Okeyle bitiş örneği (bir tur oynanır): elde okey + mavi 6 + işe yaramayan siyah 12.
+    // Siyah 12 atılır → rakipler oynar → ortadan işlek sarı 11 gelir → sarı 11 ve mavi 6 işlenir
+    // → elde tek okey kalır → ortaya vurulur: okeyle bitiş. Kural 3'lü Küt: açmış her botun
+    // yerde bir 3'lü kütü var (seriler sonradan dizilmiş).
+    me.hand = many('J b6 k12');
     me.opened = true;
     me.openedThisTurn = false;
     s.melds = [
       { ...asKut(many('r7 b7 k7'))!, id: 921, owner: 0 },
       { ...asSeri(many('y4 y5 y6'))!, id: 922, owner: 0 },
-      { ...asSeri(many('r1 r2 r3 r4'))!, id: 901, owner: 1 },
+      { ...asKut(many('r10 y10 k10'))!, id: 931, owner: 1 },
       { ...asSeri(many('b3 b4 b5'))!, id: 911, owner: 1 },
+      { ...asKut(many('r8 b8 k8'))!, id: 932, owner: 3 },
       { ...asSeri(many('y8 y9 y10'))!, id: 912, owner: 3 },
     ];
     for (const seat of [1, 3]) s.players[seat].opened = true;
-    const safe = (t: Tile) => !t.joker && !(t.color === 'blue' && (t.value === 2 || t.value === 6)) && !(t.color === 'yellow' && (t.value === 7 || t.value === 11)) && !(t.color === 'red' && t.value === 5);
+    const deckTop = take('y11'); // oyuncunun ortadan çekeceği işlek taş
+    // botlara (ve yan taş olarak sana gelecek) işlek olmayan taşlar
+    const islek = new Set(['b2', 'b6', 'b10', 'y3', 'y7', 'y8', 'y11']);
+    const letter: Record<Color, string> = { red: 'r', yellow: 'y', blue: 'b', black: 'k' };
+    const safe = (t: Tile) => !t.joker && !islek.has(`${letter[t.color!]}${t.value}`);
     const filler = pool.filter(safe);
     const rest = pool.filter((t) => !safe(t));
-    bot1.hand = filler.splice(0, 6);
-    s.players[2].hand = filler.splice(0, 8);
+    bot1.hand = filler.splice(0, 8);
+    s.players[2].hand = filler.splice(0, 14);
     s.players[3].hand = filler.splice(0, 8);
-    s.deck = [...rest, ...filler];
-    s.extraTile = me.hand[1];
+    s.deck = [...rest, ...filler, deckTop];
+    s.extraTile = me.hand[2];
     s.turnJokers = 1;
   } else {
     me.hand = many('r7 b7 k7 y4 y5 y6 r4 b9 y12 y13 k1');
@@ -89,16 +97,19 @@ export function setupTutorialGame(game: Game, stage: TutorialStage = 'basic') {
   s.claim = null;
 }
 
-/** Öğreticide botlar sade oynar: yan taşı alıp aynısını atar, istemez, açmaz. */
-export function tutorialBotAction(game: Game, seat: number, lastGot: Map<number, number>): Action {
+/**
+ * Öğreticide botlar sade oynar: yan taşı alır, istemez, açmaz; elindeki işe yaramaz bir taşı atar
+ * (yandan aldığı taşı aynı tur geri atamaz — kural).
+ */
+export function tutorialBotAction(game: Game, seat: number, _lastGot: Map<number, number>): Action {
   const s = game.state;
   if (s.phase === 'claim') return { type: 'claim', want: false };
   if (s.phase === 'draw') return s.pendingDiscard ? { type: 'takeDiscard' } : { type: 'drawDeck' };
   const hand = s.players[seat].hand;
+  const blocked = s.sideTaken?.seat === seat ? s.sideTaken.tileId : -1;
   // Bot 3 oyuncuya işe yaramayan siyah 11'i atar (öğretici "yan taşı alma" adımı için)
-  const scripted = seat === 3 ? hand.find((t) => !t.joker && t.color === 'black' && t.value === 11) : undefined;
-  const id = lastGot.get(seat);
-  const tile = scripted ?? hand.find((t) => t.id === id) ?? hand[hand.length - 1];
+  const scripted = seat === 3 ? hand.find((t) => !t.joker && t.color === 'black' && t.value === 11 && t.id !== blocked) : undefined;
+  const tile = scripted ?? hand.find((t) => !t.joker && t.id !== blocked) ?? hand[0];
   return { type: 'discard', tileId: tile.id };
 }
 
@@ -371,7 +382,7 @@ const BASIC: Step[] = [
 const OKEY: Step[] = [
   {
     title: 'Örnek · Okeyi saklamak',
-    text: 'Okeyi yere koymayıp elde tutmaya "okeyi saklamak" denir. Elinde okey, mavi 6 ve sarı 11 var.',
+    text: 'Okeyi yere koymayıp elde tutmaya "okeyi saklamak" denir. Kuralını açtın; elinde okey, mavi 6 ve siyah 12 var.',
     why: 'Son taşın okey olursa OKEYLE bitersin: o eldeki tüm puanlar ×2. Riski de var: el başkası bitirirse elinde kalan okey sana +50 ek ceza yazar.',
     info: true,
     tiles: ['J'],
@@ -379,16 +390,37 @@ const OKEY: Step[] = [
     done: () => false,
   },
   {
-    title: "1 · Sarı 11'i işle",
-    text: "Sarı 11'i seç → Bot 3'ün sarı 8-9-10 serisine dokun ya da sürükle.",
-    why: 'Okeyle bitmek için elinde okeyden başka taş kalmamalı. Sarı 11 o serinin sonuna uyuyor, işleyerek elinden çıkarıyoruz.',
+    title: '1 · İşe yaramayanı at',
+    text: "Siyah 12'yi seç → Taş At (ya da atma yerine sürükle).",
+    why: 'Siyah 12 hiçbir pere uymuyor. Okeyi atmıyoruz, mavi 6 da Bot 1\'in mavi 3-4-5 serisine işlenecek; o yüzden en gereksiz taş siyah 12.',
+    tiles: ['k12'],
+    target: 'discard',
+    done: (s) => !myAction(s),
+  },
+  {
+    title: 'Rakipler oynuyor…',
+    text: 'Sıra sırayla döner. Bekle, sıra sana gelecek.',
+    why: 'Masada her bot kuralı (3\'lü Küt) açmış; serilerini sonradan dizmişler. Sana gelecek taşları işleyebileceğin perler bunlar.',
+    done: (s) => s.phase === 'draw' && s.current === 0,
+  },
+  {
+    title: '2 · Ortadan çek',
+    text: 'Yan taş işine yaramıyor: almıyoruz, ortadaki desteye dokun.',
+    why: 'İşe yaramayan yan taşı alırsan elin kalabalıklaşır, okeyle bitmek uzar. Ortadan gelen taş belki bir pere uyar.',
+    target: 'deck',
+    done: (s) => myAction(s),
+  },
+  {
+    title: "3 · Sarı 11'i işle",
+    text: "Ortadan sarı 11 geldi! Seç → Bot 3'ün sarı 8-9-10 serisine dokun ya da sürükle.",
+    why: 'Sarı 11 o serinin sonuna uyan işlek bir taş. Okeyle bitmek için elinde okeyden başka taş kalmamalı; işleyerek elinden çıkarıyoruz.',
     tiles: ['y11'],
     melds: [912],
     target: 'meld',
     done: (s) => !has(s, 'y11'),
   },
   {
-    title: "2 · Mavi 6'yı işle",
+    title: "4 · Mavi 6'yı işle",
     text: "Mavi 6'yı seç → Bot 1'in mavi 3-4-5 serisine dokun ya da sürükle.",
     why: 'Mavi 6 da o serinin sonuna uyuyor. Bunu da işleyince elinde sadece okey kalacak.',
     tiles: ['b6'],
@@ -397,7 +429,7 @@ const OKEY: Step[] = [
     done: (s) => !has(s, 'b6'),
   },
   {
-    title: '3 · Okeyle bit!',
+    title: '5 · Okeyle bit!',
     text: 'Elinde sadece okey kaldı: ortaya vur → OKEYLE BİTTİN.',
     why: 'Okeyi bir pere işleyip başka bir taşla da bitebilirdin ama o normal bitiş (×1) olurdu. Okeyi son taş olarak vurmak puanları ×2 yapar.',
     tiles: ['J'],
@@ -471,6 +503,8 @@ export class TutorialRunner {
     const s = this.getState();
     const st = this.steps[this.step];
     const hand = s.players[0].hand;
+    if (a.type === 'takeDiscard') return 'Öğreticide yan taşı almıyoruz — ortadaki desteye dokun.';
+    if (a.type === 'claim' && a.want) return 'Öğreticide yan taş istemiyoruz.';
     if (a.type === 'discard') {
       if (hand.length === 1 || st.target === 'center') return null;
       if (st.target === 'discard') {

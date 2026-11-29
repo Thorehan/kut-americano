@@ -199,9 +199,13 @@ export function chooseDiscard(game: Game, seat: number): Tile {
   const inMeld = new Set(findGreedyMelds(hand, 0).flat().map((t) => t.id));
   // hata: bu sırada işlek taşı korumayı unutur (son taşta zaten ceza yok)
   const forget = hand.length > 1 && slipRoll(game, seat, 1) < BOT_SLIP.islek;
-  let worst = hand[0];
+  // yandan alınan taş bu tur geri atılamaz (kural)
+  const st = game.state.sideTaken;
+  const blocked = hand.length > 1 && st?.seat === seat ? st.tileId : -1;
+  let worst = hand.find((t) => t.id !== blocked) ?? hand[0];
   let worstScore = Infinity;
   for (const t of hand) {
+    if (t.id === blocked) continue;
     const sc = usefulness(game, seat, hand, t, inMeld, forget);
     if (sc < worstScore) {
       worst = t;

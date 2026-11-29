@@ -16,6 +16,11 @@ export interface MeldShape {
 export interface Meld extends MeldShape {
   id: number;
   owner: number;
+  /**
+   * Perin sahibi dışında biri tarafından işlenen okeylerin taş id'leri. Bu okeyler alınınca
+   * perin sahibine ceza yazılmaz (sahibi bu cezayı kendi oluşturmadı). Ekranda işaretlenir.
+   */
+  foreignJokers?: number[];
 }
 
 export const MELD_NAMES: Record<MeldKind, string> = { kut: 'Küt', seri: 'Seri', cift: 'Çift' };

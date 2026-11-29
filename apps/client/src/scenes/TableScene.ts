@@ -12,6 +12,8 @@ import {
   OKEY_SWAP_PENALTY,
   addPosition,
   jokerSwapIndex,
+  jokerSlots,
+  tileName,
   withTile,
   matchContract,
   Meld,
@@ -99,6 +101,8 @@ export class TableScene extends Phaser.Scene {
   private zoneGfx!: Phaser.GameObjects.Graphics;
   /** Hazırlıkta bekleyen (yere inmemiş) perlerin "AÇILMADI" etiketleri. */
   private stagedTags!: Phaser.GameObjects.Container;
+  /** Başkasının işlediği okeylerin "ceza yazılmaz" işaretleri. */
+  private jokerMarks!: Phaser.GameObjects.Container;
   private rackGlow!: Phaser.GameObjects.Graphics;
   private deckGlow!: Phaser.GameObjects.Graphics;
   private deckTop!: Phaser.GameObjects.Image;
@@ -163,6 +167,7 @@ export class TableScene extends Phaser.Scene {
     this.dealing = false;
     this.dragging = false;
     this.islekThisGame = 0;
+    this.okeyFinishNoted = false;
     this.groupDrag = null;
     this.wasMyTurn = false;
     this.spinning = false;
@@ -235,6 +240,7 @@ export class TableScene extends Phaser.Scene {
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind));
     this.zoneGfx = this.add.graphics().setDepth(5);
     this.stagedTags = this.add.container(0, 0).setDepth(170);
+    this.jokerMarks = this.add.container(0, 0).setDepth(160);
     this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.rackGlow = this.add.graphics().setDepth(-9);
     this.buildStaticTable();
@@ -728,8 +734,10 @@ export class TableScene extends Phaser.Scene {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
       else this.showError('Sıranı bekle.');
     } else if (
-      Phaser.Math.Distance.Between(x, y, DISCARD_POS[0].x, DISCARD_POS[0].y) < 70 ||
-      (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80)
+      // Atma yalnızca atma yuvasının kendisine bırakınca (bir perin üstündeyse per önceliklidir):
+      // işlek taşı pere götürürken yanlışlıkla atılmasın.
+      !onMeld &&
+      (this.onDiscardSlot(x, y) || (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80))
     ) {
       if (this.myAction) this.tryDiscard(id);
       else this.showError('Taş atmak için sıranı bekle.');
@@ -747,6 +755,12 @@ export class TableScene extends Phaser.Scene {
       }
     }
     this.sync();
+  }
+
+  /** Atma yuvasının dikdörtgeni (52×66) + küçük pay: sadece buraya bırakılan taş atılır. */
+  private onDiscardSlot(x: number, y: number) {
+    const p = DISCARD_POS[0];
+    return Math.abs(x - p.x) <= 36 && Math.abs(y - p.y) <= 44;
   }
 
   /** Seçili birden çok taş birlikte bırakıldı: ıstakada blok halinde taşınır, kendi alanında per olur, pere işlenir. */
@@ -772,7 +786,7 @@ export class TableScene extends Phaser.Scene {
         sfx.tok();
         this.autoLay();
       } else this.showError('Per dizmek için sıranı bekle.');
-    } else if (Phaser.Math.Distance.Between(x, y, DISCARD_POS[0].x, DISCARD_POS[0].y) < 70) {
+    } else if (this.onDiscardSlot(x, y)) {
       this.showError('Bir seferde tek taş atılır.');
     }
     this.sync();
@@ -856,7 +870,7 @@ export class TableScene extends Phaser.Scene {
     }
     // grupta okey varsa önce sor
     if (!okeyConfirmed && !this.tutorial && order.some((t) => t.joker)) {
-      this.confirmOkeyAdd(() => this.addGroupToMeld(ids, meldId, true));
+      this.confirmOkeyAdd(meldId, order.find((t) => t.joker)!, () => this.addGroupToMeld(ids, meldId, true));
       return;
     }
     for (const t of order) {
@@ -940,13 +954,15 @@ export class TableScene extends Phaser.Scene {
   private askConfirm(title: string, body: string, buttons: { label: string; color: number; ic?: IconName; onTap: () => void }[]) {
     if (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
     const cx = GAME_W / 2;
-    const W = Math.max(520, buttons.length * 200 + 40);
-    const H = 250;
+    const W = Math.max(560, buttons.length * 200 + 40);
+    // gövde metnine göre yükseklik (uzun uyarılar sığsın)
+    const bodyT = txt(this, cx, 0, body, 19, UI.cream, 800, { align: 'center', wordWrap: { width: W - 60 }, lineSpacing: 4 }).setOrigin(0.5, 0);
+    const H = Math.max(250, 150 + bodyT.height);
     const top = GAME_H / 2 - H / 2 - 30;
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
     (c.list[0] as Phaser.GameObjects.Rectangle).on('pointerdown', () => this.closeOverlay());
     c.add(header(this, cx, top, title, UI.gold));
-    c.add(txt(this, cx, top + 92, body, 19, UI.cream, 800, { align: 'center', wordWrap: { width: W - 60 }, lineSpacing: 4 }).setOrigin(0.5));
+    c.add(bodyT.setY(top + 44));
     const bw = Math.min(220, (W - 40) / buttons.length - 14);
     buttons.forEach((b, i) => {
       const x = cx + (i - (buttons.length - 1) / 2) * (bw + 14);
@@ -962,9 +978,41 @@ export class TableScene extends Phaser.Scene {
     haptic(15);
   }
 
+  /**
+   * Okey bu pere işlenirse alınabilir mi? Okeyin yerini tutacağı taş hesaplanır:
+   * 3'lü kütte (renk belirsiz) ya da o taşın iki kopyası da açıktaysa (yerde, atılmış, sende) kilitli.
+   */
+  private okeyPlacement(meldId: number, joker: Tile): { locked: boolean; name: string | null } | null {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    if (!m) return null;
+    const next = withTile(m, joker);
+    if (!next) return null;
+    const idx = next.tiles.findIndex((t) => t.id === joker.id);
+    const slot = jokerSlots(next).find((sl) => sl.index === idx);
+    if (!slot) return { locked: true, name: null };
+    const color = slot.colors[0];
+    const same = (t: Tile) => !t.joker && t.color === color && t.value === slot.value;
+    const visible =
+      this.s.melds.reduce((n, mm) => n + mm.tiles.filter(same).length, 0) +
+      this.s.players.reduce((n, p) => n + p.discards.filter(same).length, 0) +
+      this.me.hand.filter(same).length;
+    return { locked: visible >= 2, name: tileName({ id: -1, color, value: slot.value, joker: false }) };
+  }
+
+  /** Bu oyunda "okeyle bitme ihtimalini kaybedersin" notu gösterildi mi (oyun başına bir kez). */
+  private okeyFinishNoted = false;
+
   /** Okeyi yerdeki bir pere işlemeden önce sor (yanlışlıkla işlemek geri alınamaz). */
-  private confirmOkeyAdd(onYes: () => void) {
-    this.askConfirm('OKEYİ İŞLE?', 'Okeyi bu pere işlemek istediğine emin misin?\nYere inen okeyi rakipler yerini tutan taşla alabilir.', [
+  private confirmOkeyAdd(meldId: number, joker: Tile, onYes: () => void) {
+    const info = this.okeyPlacement(meldId, joker);
+    const lines = ['Okeyi bu pere işlemek istediğine emin misin?'];
+    if (info?.locked) lines.push(info.name ? `Okey ${info.name} yerine kilitli iniyor: iki kopyası da açıkta, kimse alamaz.` : 'Okey bu perde kilitli kalır: kimse alamaz.');
+    else if (info?.name) lines.push(`Okey burada ${info.name} yerine geçecek; o taş başka birindeyse okeyi alabilir.\nİstersen okeyi başka bir yere koyabilirsin.`);
+    if (!this.okeyFinishNoted && this.me.hand.filter((t) => t.joker).length === 1) {
+      lines.push('Okeyi işlersen okeyle bitme (×2) ihtimalini kaybedersin.');
+      this.okeyFinishNoted = true;
+    }
+    this.askConfirm('OKEYİ İŞLE?', lines.join('\n'), [
       { label: 'İşle', color: UI.amber, ic: 'check', onTap: onYes },
       { label: 'Vazgeç', color: UI.slate, ic: 'close', onTap: () => this.sync() },
     ]);
@@ -1009,7 +1057,7 @@ export class TableScene extends Phaser.Scene {
     const t = this.tileById(tileId);
     const m = this.s.melds.find((x) => x.id === meldId);
     if (t && m && jokerSwapIndex(m, t) !== null) this.humanAct({ type: 'swapJoker', tileId, meldId });
-    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0)) this.confirmOkeyAdd(() => this.humanAct({ type: 'addToMeld', tileId, meldId }));
+    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0)) this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId }));
     else this.humanAct({ type: 'addToMeld', tileId, meldId });
   }
 
@@ -1118,6 +1166,7 @@ export class TableScene extends Phaser.Scene {
     const sel = this.selectedSingle();
     const canAdd = this.myAction && this.ctrl.game.canAddToMelds(0);
     const stagedFrames: Phaser.Geom.Rectangle[] = [];
+    this.jokerMarks.removeAll(true);
     for (let seat = 0; seat < 4; seat++) {
       const melds = s.melds.filter((m) => m.owner === seat);
       const groups: { tiles: Tile[]; meldId?: number; staged?: number }[] = melds.map((m) => ({ tiles: m.tiles, meldId: m.id }));
@@ -1140,6 +1189,20 @@ export class TableScene extends Phaser.Scene {
           g.tiles.forEach((t, i) =>
             targets.set(t.id, { tile: t, kind: 'meld', place: { x: lay.pos[gi][i].x, y: lay.pos[gi][i].y, scale: lay.scale, depth: 100 + i } }),
           );
+          // başkasının işlediği okey: köşede "ceza yazılmaz" işareti
+          for (const jid of m.foreignJokers ?? []) {
+            const i = g.tiles.findIndex((t) => t.id === jid);
+            if (i < 0) continue;
+            const r = Math.max(7, 26 * lay.scale);
+            const px = lay.pos[gi][i].x + (TILE_W * lay.scale) / 2 - r * 0.6;
+            const py = lay.pos[gi][i].y - (TILE_H * lay.scale) / 2 + r * 0.6;
+            const mk = this.add.graphics();
+            mk.fillStyle(0x06191b, 1);
+            mk.fillCircle(px, py, r + 1.5);
+            mk.fillStyle(0x21a957, 1);
+            mk.fillCircle(px, py, r);
+            this.jokerMarks.add([mk, this.add.image(px, py, icon('check')).setScale((r * 1.5) / 96)]);
+          }
         } else {
           const valid = this.groupValid(g.tiles);
           this.zoneGfx.fillStyle(valid ? 0x5fd38a : 0xe0574a, 0.16);

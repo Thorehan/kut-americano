@@ -92,6 +92,8 @@ export interface GameState {
   extraTile: Tile | null;
   /** Az önce atılan, sıradakinin alabileceği yan taş. */
   pendingDiscard: PendingDiscard | null;
+  /** Bu tur yandan alınan taş: aynı tur yana geri atılamaz (kural, ceza değil). */
+  sideTaken?: { seat: number; tileId: number } | null;
   claim: ClaimState | null;
   /** Sıra başında eldeki okey sayısı (çift okey bitişi için). */
   turnJokers: number;
@@ -371,6 +373,7 @@ export class Game {
     s.extraPenalties = [0, 0, 0, 0];
     s.finishTiles = [];
     s.pendingDiscard = null;
+    s.sideTaken = null;
     s.claim = null;
     s.current = s.starter;
     this.enterAction(s.starter);
@@ -439,6 +442,7 @@ export class Game {
     this.takeFromDiscards(pd);
     s.players[seat].hand.push(pd.tile);
     s.pendingDiscard = null;
+    s.sideTaken = { seat, tileId: pd.tile.id };
     this.enterAction(seat);
     return [
       { type: 'takeDiscard', seat, tile: pd.tile, text: `${s.players[seat].name} yan taşı aldı (${tileName(pd.tile)}).` },
@@ -558,11 +562,13 @@ export class Game {
     if (idx < 0) throw new RuleError('Per bulunamadı.');
     const swapped = withJokerSwapped(s.melds[idx], tile);
     if (!swapped) throw new RuleError(`${tileName(tile)} bu perdeki okeyin yerine geçmez.`);
-    s.melds[idx] = swapped.meld;
+    // başkasının işlediği okey: alınınca perin sahibine ceza yazılmaz
+    const foreign = !!s.melds[idx].foreignJokers?.includes(swapped.joker.id);
+    s.melds[idx] = { ...swapped.meld, foreignJokers: s.melds[idx].foreignJokers?.filter((id) => id !== swapped.joker.id) };
     p.hand = p.hand.filter((t) => t !== tile);
     p.hand.push(swapped.joker);
     const owner = swapped.meld.owner;
-    const penalize = this.isOpponent(seat, owner);
+    const penalize = this.isOpponent(seat, owner) && !foreign;
     if (penalize) s.extraPenalties[owner] += OKEY_SWAP_PENALTY;
     const ownerName = owner === seat ? 'kendi' : `${s.players[owner].name}'in`;
     return [
@@ -588,6 +594,7 @@ export class Game {
     if (idx < 0) throw new RuleError('Per bulunamadı.');
     const updated = withTile(s.melds[idx], tile);
     if (!updated) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
+    if (tile.joker && updated.owner !== seat) updated.foreignJokers = [...(updated.foreignJokers ?? []), tile.id];
     s.melds[idx] = updated;
     p.hand = p.hand.filter((t) => t !== tile);
     const owner = s.players[updated.owner].name;
@@ -619,6 +626,11 @@ export class Game {
     const tile = p.hand.find((t) => t.id === tileId);
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     if (p.hand.length === 1 && !p.opened) throw new RuleError('Kuralı açmadan bitilemez.');
+    // Yandan alınan taş aynı tur yana geri atılamaz (son taş ortaya vurulduğu için hariç).
+    if (p.hand.length > 1 && s.sideTaken?.seat === seat && s.sideTaken.tileId === tileId) {
+      throw new RuleError('Yandan aldığın taşı bu tur geri atamazsın; başka bir taş at.');
+    }
+    s.sideTaken = null;
     if (p.hand.length === 1) {
       // Son taş: işlek olsa da ortaya vurulur ve el biter (yana atılmaz, ceza yok).
       p.hand = [];
