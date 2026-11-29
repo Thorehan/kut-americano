@@ -1,0 +1,145 @@
+/**
+ * Hesap ve bulut profil (İstişare §15 Faz 3). Sunucudan bağımsız saf mantık: Cloudflare
+ * Worker (her hesap bir Durable Object) ve yerel Node sunucusu aynı işleyiciyi kullanır.
+ *
+ * Kimlik: anonim hesap. İstemci ilk açılışta hesap ister; sunucu rastgele bir kimlik (id) ve
+ * gizli anahtar üretir, anahtarın yalnız SHA-256 özetini saklar. İstemci "id.anahtar"
+ * jetonunu cihazda tutar ve her istekte Authorization: Bearer ile gönderir.
+ *
+ * Uç noktalar (JSON):
+ *   POST   /v1/account  → 201 { id, token, rev: 0 }
+ *   GET    /v1/profile  → 200 { profile, rev, updatedAt }
+ *   PUT    /v1/profile  { profile, baseRev } → 200 { rev } · 409 { profile, rev } (sunucudaki daha yeni)
+ *   DELETE /v1/account  → 200 { ok: true }  (tüm veri kalıcı olarak silinir)
+ */
+
+export interface AccountRecord {
+  secretHash: string;
+  profile: unknown;
+  rev: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Tek bir hesabın deposu (Durable Object'in kendi deposu ya da bellekteki bir kayıt). */
+export interface AccountStore {
+  load(): Promise<AccountRecord | null>;
+  save(r: AccountRecord): Promise<void>;
+  wipe(): Promise<void>;
+}
+
+export interface ApiResult {
+  status: number;
+  body: unknown;
+}
+
+/** Profil JSON'u için üst sınır (bayt). */
+export const MAX_PROFILE_BYTES = 64 * 1024;
+const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+function randomString(len: number, alphabet = ID_ALPHABET): string {
+  const b = new Uint8Array(len);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => alphabet[x % alphabet.length]).join('');
+}
+
+/** Yeni hesap kimliği ve gizli anahtar. */
+export function newAccountCredentials(): { id: string; secret: string } {
+  return { id: 'k' + randomString(19), secret: randomString(40, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') };
+}
+
+export function isAccountId(id: string): boolean {
+  return /^k[a-z2-9]{19}$/.test(id);
+}
+
+/** "Bearer id.anahtar" → { id, secret } */
+export function parseToken(auth: string | null | undefined): { id: string; secret: string } | null {
+  const m = /^Bearer\s+(k[a-z2-9]{19})\.([A-Za-z0-9]{20,80})$/.exec(auth?.trim() ?? '');
+  return m ? { id: m[1], secret: m[2] } : null;
+}
+
+export async function sha256Hex(s: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** Sabit süreli karşılaştırma (zamanlama ile anahtar tahmini olmasın). */
+function sameHash(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+const err = (status: number, message: string): ApiResult => ({ status, body: { error: message } });
+
+/** Yeni hesap kaydı (kimlik ve anahtar çağıran tarafından üretilir; depo boş olmalı). */
+export async function createAccount(store: AccountStore, id: string, secret: string, now = Date.now()): Promise<ApiResult> {
+  if (await store.load()) return err(409, 'Hesap zaten var.');
+  await store.save({ secretHash: await sha256Hex(secret), profile: null, rev: 0, createdAt: now, updatedAt: now });
+  return { status: 201, body: { id, token: `${id}.${secret}`, rev: 0 } };
+}
+
+/** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
+export async function accountRequest(
+  store: AccountStore,
+  op: 'get' | 'put' | 'delete',
+  secret: string,
+  body: unknown,
+  now = Date.now(),
+): Promise<ApiResult> {
+  const rec = await store.load();
+  if (!rec || !sameHash(rec.secretHash, await sha256Hex(secret))) return err(401, 'Hesap bulunamadı.');
+  if (op === 'get') return { status: 200, body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt } };
+  if (op === 'delete') {
+    await store.wipe();
+    return { status: 200, body: { ok: true } };
+  }
+  const b = body as { profile?: unknown; baseRev?: unknown } | null;
+  if (!b || typeof b.profile !== 'object' || b.profile === null || Array.isArray(b.profile)) return err(400, 'Geçersiz profil.');
+  if (JSON.stringify(b.profile).length > MAX_PROFILE_BYTES) return err(413, 'Profil çok büyük.');
+  const baseRev = typeof b.baseRev === 'number' ? b.baseRev : -1;
+  // başka bir cihaz daha yeni bir sürüm yazmış: istemci önce onu almalı
+  if (baseRev < rec.rev) return { status: 409, body: { profile: rec.profile, rev: rec.rev } };
+  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now };
+  await store.save(next);
+  return { status: 200, body: { rev: next.rev } };
+}
+
+/** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */
+export function memoryAccounts() {
+  const map = new Map<string, AccountRecord>();
+  return {
+    map,
+    store(id: string): AccountStore {
+      return {
+        load: async () => map.get(id) ?? null,
+        save: async (r) => void map.set(id, r),
+        wipe: async () => void map.delete(id),
+      };
+    },
+  };
+}
+
+/**
+ * HTTP isteğini (yol, yöntem, başlıklar, gövde) hesap işlemine çevirir. Worker'da her hesap
+ * ayrı bir Durable Object olduğundan, depo `storeFor(id)` ile seçilir.
+ */
+export async function routeAccountApi(
+  method: string,
+  path: string,
+  auth: string | null,
+  body: unknown,
+  storeFor: (id: string) => AccountStore,
+): Promise<ApiResult | null> {
+  if (path === '/v1/account' && method === 'POST') {
+    const { id, secret } = newAccountCredentials();
+    return createAccount(storeFor(id), id, secret);
+  }
+  const isProfile = path === '/v1/profile' && (method === 'GET' || method === 'PUT');
+  const isDelete = path === '/v1/account' && method === 'DELETE';
+  if (!isProfile && !isDelete) return null;
+  const tok = parseToken(auth);
+  if (!tok) return err(401, 'Giriş gerekli.');
+  return accountRequest(storeFor(tok.id), isDelete ? 'delete' : method === 'GET' ? 'get' : 'put', tok.secret, body);
+}

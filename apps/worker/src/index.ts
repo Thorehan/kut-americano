@@ -1,17 +1,82 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CODE_ALPHABET, CODE_LENGTH, Client, ClientMsg, DEFAULT_TIMING, Room, ServerMsg, normalizeCode } from '@kut/core';
+import {
+  AccountRecord,
+  AccountStore,
+  ApiResult,
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  Client,
+  ClientMsg,
+  DEFAULT_TIMING,
+  MAX_PROFILE_BYTES,
+  Room,
+  ServerMsg,
+  accountRequest,
+  createAccount,
+  newAccountCredentials,
+  normalizeCode,
+  parseToken,
+} from '@kut/core';
 
 /**
  * Cloudflare Worker: bağlantıyı doğru odaya (Durable Object) yönlendirir.
  *   /ws?code=ABCD  → o odaya katıl / geri dön
  *   /ws?new=1      → yeni kod üret, o koda ait odaya bağlan (ilk mesaj 'create')
  *   /              → sağlık kontrolü
+ *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur.
  */
 
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomDO>;
+  ACCOUNTS: DurableObjectNamespace<AccountDO>;
   ALLOWED_ORIGINS?: string;
+}
+
+function allowedOrigins(env: Env): string[] {
+  return (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Hesap API'si: CORS, gövde sınırı, hesabın Durable Object'ine yönlendirme. */
+async function accountApi(req: Request, env: Env, path: string): Promise<Response> {
+  const origin = req.headers.get('Origin') ?? '';
+  const allowed = allowedOrigins(env);
+  const okOrigin = !origin || !allowed.length || allowed.includes(origin);
+  const cors: Record<string, string> = {
+    'access-control-allow-origin': okOrigin && origin ? origin : allowed[0] ?? '*',
+    'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-max-age': '86400',
+    vary: 'Origin',
+  };
+  const json = (r: ApiResult) => new Response(JSON.stringify(r.body), { status: r.status, headers: { ...cors, 'content-type': 'application/json; charset=utf-8' } });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (!okOrigin) return json({ status: 403, body: { error: 'origin not allowed' } });
+
+  let body: unknown = null;
+  if (req.method === 'PUT') {
+    const text = await req.text();
+    if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return json({ status: 400, body: { error: 'Geçersiz JSON.' } });
+    }
+  }
+  if (path === '/v1/account' && req.method === 'POST') {
+    const { id, secret } = newAccountCredentials();
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).create(id, secret));
+  }
+  const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
+  const isDelete = path === '/v1/account' && req.method === 'DELETE';
+  if (!isProfile && !isDelete) return json({ status: 404, body: { error: 'Bulunamadı.' } });
+  const tok = parseToken(req.headers.get('Authorization'));
+  if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
+  return json(await stub.request(isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body));
 }
 
 function newCode(): string {
@@ -23,13 +88,11 @@ function newCode(): string {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url.pathname);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
     }
-    const allowed = (env.ALLOWED_ORIGINS ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const allowed = allowedOrigins(env);
     const origin = req.headers.get('Origin') ?? '';
     if (allowed.length && !allowed.includes(origin)) return new Response('origin not allowed', { status: 403 });
 
@@ -127,5 +190,28 @@ export class RoomDO extends DurableObject<Env> {
       default:
         this.room?.handle(client, msg);
     }
+  }
+}
+
+/**
+ * Bir oyuncu hesabı: profilin bulut yedeği. Her hesap kendi Durable Object'idir (kimliğe göre),
+ * bu yüzden aynı hesaba gelen istekler sırayla işlenir ve kayıtlar birbirini ezmez.
+ */
+export class AccountDO extends DurableObject<Env> {
+  private store(): AccountStore {
+    const st = this.ctx.storage;
+    return {
+      load: async () => (await st.get<AccountRecord>('account')) ?? null,
+      save: async (r) => st.put('account', r),
+      wipe: async () => st.deleteAll(),
+    };
+  }
+
+  async create(id: string, secret: string): Promise<ApiResult> {
+    return createAccount(this.store(), id, secret);
+  }
+
+  async request(op: 'get' | 'put' | 'delete', secret: string, body: unknown): Promise<ApiResult> {
+    return accountRequest(this.store(), op, secret, body);
   }
 }

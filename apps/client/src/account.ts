@@ -1,0 +1,220 @@
+import { SERVER_URLS } from './net/connection';
+import { adoptProfile, onProfile, profile, resetProfile } from './profile';
+
+/**
+ * Hesap ve bulut yedeği (İstişare §15 Faz 3).
+ *
+ * İlk açılışta sunucudan sessizce anonim bir hesap alınır; jeton cihazda saklanır. Profil
+ * (isim, KP, rozetler, temalar, görevler…) her değiştiğinde birkaç saniye içinde buluta
+ * yazılır. Bağlantı yoksa oyun aynen çalışır, yedek sonra gönderilir. Hesap silinince
+ * sunucudaki veri ve cihazdaki ilerleme kalıcı olarak silinir.
+ */
+
+const KEY = 'kut-account';
+const PUSH_DELAY_MS = 4000;
+const TIMEOUT_MS = 8000;
+
+interface StoredAccount {
+  id: string;
+  token: string;
+  /** Sunucudaki son bilinen sürüm. */
+  rev: number;
+  /** Buluta gönderilmemiş değişiklik var mı. */
+  dirty: boolean;
+}
+
+export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline';
+
+let acc: StoredAccount | null = load();
+let state: SyncState = acc ? (acc.dirty ? 'pending' : 'synced') : 'none';
+let timer: ReturnType<typeof setTimeout> | null = null;
+let started = false;
+let busy: Promise<void> | null = null;
+
+/** HTTP adresleri: oyun sunucusuyla aynı yer (wss → https, ws → http). */
+const API_URLS = SERVER_URLS.map((u) => u.replace(/^ws/, 'http').replace(/\/$/, ''));
+
+function load(): StoredAccount | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as StoredAccount) : null;
+  } catch {
+    return null;
+  }
+}
+
+function store() {
+  try {
+    if (acc) localStorage.setItem(KEY, JSON.stringify(acc));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* depolama yok */
+  }
+}
+
+interface Reply {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+/** İsteği sırayla adreslere dener (asıl adres engelliyse yedek). Hiçbirine ulaşılamazsa null. */
+async function api(method: string, path: string, body?: unknown, keepalive = false): Promise<Reply | null> {
+  for (const base of API_URLS) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(base + path, {
+        method,
+        headers: {
+          ...(acc ? { authorization: `Bearer ${acc.token}` } : {}),
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+        keepalive,
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return { status: res.status, body: json };
+    } catch {
+      /* sıradaki adres */
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
+export function accountId(): string | null {
+  return acc?.id ?? null;
+}
+
+/** Ayarlarda gösterilen kısa kimlik (ör. K-7Q2M). */
+export function shortAccountId(): string | null {
+  return acc ? `K-${acc.id.slice(1, 5).toUpperCase()}` : null;
+}
+
+export function syncState(): SyncState {
+  return state;
+}
+
+/** Uygulama açılışında bir kez: hesabı hazırla, buluttakiyle karşılaştır, değişiklikleri izle. */
+export function initAccount() {
+  if (started) return;
+  started = true;
+  onProfile(() => {
+    if (!acc) return;
+    acc.dirty = true;
+    store();
+    state = 'pending';
+    schedulePush();
+  });
+  // uygulama arka plana alınırken bekleyen yedeği hemen gönder
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && acc?.dirty) void push(true);
+  });
+  void sync();
+}
+
+function schedulePush(delay = PUSH_DELAY_MS) {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    void push();
+  }, delay);
+}
+
+/** Sunucuya ulaşılamadı: bir dakika sonra tekrar dene (oyun etkilenmez). */
+function goOffline() {
+  state = 'offline';
+  setTimeout(() => void sync(), 60_000);
+}
+
+/** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
+async function sync(): Promise<void> {
+  if (busy) return busy;
+  busy = (async () => {
+    state = 'syncing';
+    if (acc) {
+      const r = await api('GET', '/v1/profile');
+      if (!r) {
+        goOffline();
+        return;
+      }
+      if (r.status === 401) {
+        // hesap sunucuda yok (silinmiş): yeni hesap açılır, ilerleme cihazda kalır
+        acc = null;
+        store();
+      } else {
+        const rev = Number(r.body.rev ?? 0);
+        if (rev > acc.rev && r.body.profile) {
+          adoptProfile(r.body.profile);
+          acc.rev = rev;
+          acc.dirty = false;
+          store();
+        } else if (rev === 0) acc.dirty = true;
+      }
+    }
+    if (!acc) {
+      const r = await api('POST', '/v1/account');
+      if (!r || r.status !== 201) {
+        goOffline();
+        return;
+      }
+      acc = { id: String(r.body.id), token: String(r.body.token), rev: 0, dirty: true };
+      store();
+    }
+    state = acc.dirty ? 'pending' : 'synced';
+  })().finally(() => {
+    busy = null;
+  });
+  await busy;
+  if (acc?.dirty) await push();
+}
+
+async function push(keepalive = false): Promise<void> {
+  if (!acc || !acc.dirty) return;
+  const sent = JSON.parse(JSON.stringify(profile())) as unknown;
+  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev }, keepalive);
+  if (!r) {
+    state = 'offline';
+    schedulePush(30_000); // sonra tekrar dene
+    return;
+  }
+  if (r.status === 200) {
+    acc.rev = Number(r.body.rev);
+    acc.dirty = false;
+    state = 'synced';
+  } else if (r.status === 409) {
+    // başka cihaz daha yeni yazmış: buluttakini al
+    if (r.body.profile) adoptProfile(r.body.profile);
+    acc.rev = Number(r.body.rev ?? acc.rev);
+    acc.dirty = false;
+    state = 'synced';
+  } else if (r.status === 401) {
+    acc = null;
+    state = 'none';
+    store();
+    void sync();
+    return;
+  } else {
+    state = 'offline';
+  }
+  store();
+}
+
+/**
+ * Hesabı kalıcı olarak sil: sunucudaki veri + cihazdaki ilerleme. Sunucuya ulaşılamazsa
+ * hiçbir şey silinmez ve false döner (yarım silme olmasın).
+ */
+export async function deleteAccount(): Promise<boolean> {
+  if (timer) clearTimeout(timer);
+  if (acc) {
+    const r = await api('DELETE', '/v1/account');
+    if (!r || (r.status !== 200 && r.status !== 401)) return false;
+  }
+  acc = null;
+  store();
+  state = 'none';
+  resetProfile();
+  return true;
+}

@@ -290,30 +290,60 @@ let cache: Profile | null = null;
 type Listener = (p: Profile) => void;
 const listeners = new Set<Listener>();
 
+/** Kayıtlı (eski sürümden de olabilir) profili, eksik alanları varsayılanlarla tamamlayarak açar. */
+function hydrate(p: Partial<Profile>): Profile {
+  const base = defaults();
+  return {
+    ...base,
+    ...p,
+    stats: { ...base.stats, ...p.stats, perContract: { ...p.stats?.perContract } },
+    daily: { ...base.daily, ...p.daily },
+    videos: { ...base.videos, ...p.videos },
+    leaves: { ...base.leaves, ...p.leaves },
+    tasks: { ...base.tasks, ...p.tasks },
+    // eski kayıtlarda yeni ücretsiz kozmetikler yok
+    ownedThemes: [...new Set([...base.ownedThemes, ...(p.ownedThemes ?? [])])],
+  };
+}
+
 export function profile(): Profile {
   if (cache) return cache;
-  const base = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<Profile>;
-      cache = {
-        ...base,
-        ...p,
-        stats: { ...base.stats, ...p.stats, perContract: { ...p.stats?.perContract } },
-        daily: { ...base.daily, ...p.daily },
-        videos: { ...base.videos, ...p.videos },
-        leaves: { ...base.leaves, ...p.leaves },
-        tasks: { ...base.tasks, ...p.tasks },
-        // eski kayıtlarda yeni ücretsiz kozmetikler yok
-        ownedThemes: [...new Set([...base.ownedThemes, ...(p.ownedThemes ?? [])])],
-      };
-    }
+    if (raw) cache = hydrate(JSON.parse(raw) as Partial<Profile>);
   } catch {
     /* bozuk kayıt: varsayılan */
   }
-  cache ??= base;
+  cache ??= defaults();
   return cache;
+}
+
+/**
+ * Buluttaki profili cihaza al (başka cihazda daha yeni sürüm yazılmışsa). Aynı nesne
+ * güncellenir ki ekrandaki başvurular eskimesin. Dinleyiciler çağrılmaz (geri gönderilmesin).
+ */
+export function adoptProfile(data: unknown) {
+  if (!data || typeof data !== 'object') return;
+  const next = hydrate(data as Partial<Profile>);
+  const p = profile();
+  for (const k of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[k];
+  Object.assign(p, next);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem('kut-name', p.name);
+  } catch {
+    /* depolama yok */
+  }
+}
+
+/** Hesap silindi: cihazdaki profil ve ilerleme sıfırlanır (yeni oyuncu gibi). */
+export function resetProfile() {
+  cache = null;
+  try {
+    for (const k of [KEY, 'kut-name', 'kut-save', 'kut-tutorial-done', 'kut-seen-howto']) localStorage.removeItem(k);
+  } catch {
+    /* depolama yok */
+  }
 }
 
 export function saveProfile() {

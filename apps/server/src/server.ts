@@ -1,6 +1,18 @@
 import { createServer, IncomingMessage, Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Client, ClientMsg, DEFAULT_TIMING, Room, RoomTiming, ServerMsg, makeCode, normalizeCode } from '@kut/core';
+import {
+  Client,
+  ClientMsg,
+  DEFAULT_TIMING,
+  MAX_PROFILE_BYTES,
+  Room,
+  RoomTiming,
+  ServerMsg,
+  makeCode,
+  memoryAccounts,
+  normalizeCode,
+  routeAccountApi,
+} from '@kut/core';
 
 export interface ServerOptions {
   port: number;
@@ -42,7 +54,42 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const rooms = new Map<string, Room>();
   const ttl = opts.roomTtlMs ?? 10 * 60_000;
 
+  // Hesap / bulut profil: yerel geliştirmede bellekte (Cloudflare'de her hesap bir Durable Object)
+  const accounts = memoryAccounts();
   const http = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    if (path.startsWith('/v1/')) {
+      const cors = {
+        'access-control-allow-origin': req.headers.origin ?? '*',
+        'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
+        'access-control-allow-headers': 'authorization, content-type',
+      };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
+      let raw = '';
+      req.on('data', (c: Buffer) => {
+        raw += c.toString('utf8');
+        if (raw.length > MAX_PROFILE_BYTES + 1024) req.destroy();
+      });
+      req.on('end', async () => {
+        let body: unknown = null;
+        try {
+          body = raw ? JSON.parse(raw) : null;
+        } catch {
+          body = null;
+        }
+        const r = (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id))) ?? {
+          status: 404,
+          body: { error: 'Bulunamadı.' },
+        };
+        res.writeHead(r.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(r.body));
+      });
+      return;
+    }
     // Sağlık kontrolü (barındırma servisleri için)
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
     res.end(`kut-server ok · ${rooms.size} oda\n`);

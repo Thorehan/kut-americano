@@ -421,3 +421,21 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 | # | Konu | Öneri |
 |---|---|---|
 | G8 📐 | **Online kural eleme (oy çokluğu)** | Online masa kurulurken (maç bulunduğunda) oyuncular 15 elden oynamak istemediklerini işaretler; **oy çokluğuyla** (4 kişide en az 3 oy) elenen eller çıkar, kalanlar oyun sonuna kadar sırayla oynanır. Öneriler: oy süresi 15 sn; en az 5 el kalmalı (fazla eleme engellenir); botlar oy kullanmaz (oy vermeyen "eleme" demiş sayılmaz). Oda kurulumunda (arkadaşlarla) kurucu da elemeyi önerir, odadakiler oylar. |
+
+## 17. Faz 3 — hesap ve bulut profil (2026-11-30)
+
+### 3a ✅ Anonim hesap + bulut yedeği + hesap silme (kodlandı, sunucuya dağıtım bekliyor)
+- İlk açılışta sessizce anonim hesap açılır (kimlik + gizli anahtar; sunucu anahtarın yalnız SHA-256 özetini saklar). Jeton cihazda.
+- Profil (isim, avatar, KP, XP, rozetler, temalar, görevler, istatistikler) değiştikçe ~4 sn içinde buluta yazılır; uygulama arka plana alınırken bekleyen yedek hemen gönderilir. Bağlantı yoksa oyun aynen çalışır, 1 dk sonra tekrar denenir.
+- Sürüm (rev) ile çakışma kontrolü: başka cihaz daha yeni yazdıysa buluttaki alınır (3b'de çoklu cihaz için).
+- **Ayarlar → Hesabı Sil**: onay penceresi ne silineceğini yazar; sunucu verisi ve cihazdaki ilerleme kalıcı silinir (App Store / Google Play kuralı). Sunucuya ulaşılamazsa hiçbir şey silinmez.
+- Sunucu: her hesap bir Durable Object (`AccountDO`, wrangler.jsonc migration v2). Uç noktalar: `POST /v1/account`, `GET/PUT /v1/profile`, `DELETE /v1/account`. Yerel Node sunucusu aynı API'yi bellekte sunar.
+- **Dağıtım gerekli:** `npm run deploy -w @kut/worker` (Cloudflare). Dağıtılana kadar yayındaki istemci hesap açamaz ("bağlantı yok" der, oyun etkilenmez).
+
+### 3b 📐 Google / Apple ile giriş (onay + hesap bilgisi bekliyor)
+- Amaç: telefon değişince ilerlemeyi geri yüklemek; anonim hesap Google/Apple kimliğine **bağlanır** (yeni hesap açılmaz).
+- Gerekenler (senin tarafında):
+  - Google Cloud Console'da OAuth istemci kimlikleri (Android + iOS + Web).
+  - Apple Developer hesabı (yıllık ücretli) ve "Sign in with Apple".
+- Sunucu tarafı: kimlik jetonları Google/Apple'ın açık anahtarlarıyla doğrulanır. Bir "dizin" Durable Object'i, sağlayıcı kimliğini hesap kimliğiyle eşler.
+- Ek öneri: hesap açmaya IP başına hız sınırı (Cloudflare Rate Limiting), gizlilik politikasına "bulut yedeği" maddesi.

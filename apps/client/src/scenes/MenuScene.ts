@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
+import { deleteAccount, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { createTextures } from '../textures';
@@ -220,13 +221,26 @@ export class MenuScene extends Phaser.Scene {
     this.overlay = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
     const W = 440;
-    const H = 400;
+    const H = 520;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
     const g = this.add.graphics();
     panel(g, x0, y0, W, H, 22, UI.panel, 0.98, UI.stroke, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
+    // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
+    const sep = this.add.graphics();
+    sep.fillStyle(0x06191b, 0.6);
+    sep.fillRoundedRect(x0 + 28, y0 + 316, W - 56, 2, 1);
+    c.add(sep);
+    const st = syncState();
+    const id = shortAccountId();
+    const line =
+      st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…';
+    c.add(txt(this, GAME_W / 2, y0 + 346, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+    c.add(
+      new Button(this, GAME_W / 2, y0 + 400, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
+    );
     const close = () => {
       this.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
       this.overlay = null;
@@ -243,6 +257,52 @@ export class MenuScene extends Phaser.Scene {
     c.add(new Button(this, GAME_W / 2, y0 + 190, 320, 60, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     c.add(new Button(this, GAME_W / 2, y0 + 270, 320, 60, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.amber, 20).setIcon(icon('cap'), 32));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
+    popIn(this, c);
+  }
+
+  /** Hesabı silme onayı: geri alınamaz, ne silineceği açıkça yazar. */
+  private confirmDeleteAccount() {
+    const c = this.add.container(0, 0).setDepth(1100);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
+    const W = 600;
+    const H = 330;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.red, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'HESABI SİL?', UI.red));
+    c.add(
+      txt(
+        this,
+        GAME_W / 2,
+        y0 + 60,
+        'Hesabın ve bulut yedeğin kalıcı olarak silinir.\nBu cihazdaki ilerlemen de (Küt Puanı, seviye, rozetler,\naçtığın temalar, görevler) sıfırlanır.\nBu işlem geri alınamaz.',
+        17,
+        UI.cream,
+        800,
+        { align: 'center', lineSpacing: 6 },
+      ).setOrigin(0.5, 0),
+    );
+    const status = txt(this, GAME_W / 2, y0 + H - 108, '', 15, UI.redHex, 800).setOrigin(0.5);
+    c.add(status);
+    let working = false;
+    c.add(
+      new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
+        if (working) return;
+        working = true;
+        status.setColor(UI.muted).setText('Siliniyor…');
+        const ok = await deleteAccount();
+        if (ok) {
+          // yeni oyuncu gibi baştan başla
+          location.reload();
+          return;
+        }
+        working = false;
+        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı — hiçbir şey silinmedi. İnternetini kontrol edip tekrar dene.');
+      }, UI.red, 17),
+    );
+    c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => c.destroy(), UI.slate, 18));
     popIn(this, c);
   }
 

@@ -9,3 +9,4 @@ export * from './view';
 export * from './protocol';
 export * from './room';
 export * from './split';
+export * from './account';

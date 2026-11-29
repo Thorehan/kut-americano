@@ -214,3 +214,21 @@ describe('kopma süresi', () => {
     b.close();
   });
 });
+
+describe('hesap API (HTTP)', () => {
+  it('hesap açar, profili yazar ve okur, siler', async () => {
+    const base = `http://localhost:${srv.port}`;
+    const c = await fetch(`${base}/v1/account`, { method: 'POST' });
+    expect(c.status).toBe(201);
+    const { token } = (await c.json()) as { token: string };
+    const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    const put = await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name: 'Ayşe' }, baseRev: 0 }) });
+    expect(put.status).toBe(200);
+    const get = await fetch(`${base}/v1/profile`, { headers: auth });
+    expect(await get.json()).toMatchObject({ profile: { name: 'Ayşe' }, rev: 1 });
+    const pre = await fetch(`${base}/v1/profile`, { method: 'OPTIONS', headers: { origin: 'http://localhost:5173' } });
+    expect(pre.status).toBe(204);
+    expect((await fetch(`${base}/v1/account`, { method: 'DELETE', headers: auth })).status).toBe(200);
+    expect((await fetch(`${base}/v1/profile`, { headers: auth })).status).toBe(401);
+  });
+});

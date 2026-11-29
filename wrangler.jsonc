@@ -6,10 +6,17 @@
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2025-09-01",
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomDO" },
+      // her oyuncu hesabı (bulut profil) bir Durable Object
+      { "name": "ACCOUNTS", "class_name": "AccountDO" }
+    ]
   },
   // Ücretsiz planda sadece SQLite tabanlı Durable Object kullanılabilir
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["AccountDO"] }
+  ],
   "vars": {
     // Virgülle ayrılmış izinli kökenler (boşsa hepsi). Yerel geliştirme için localhost da açık.
     "ALLOWED_ORIGINS": "https://thorehan.github.io,https://kuralokey.com,http://localhost:5173,capacitor://localhost,https://localhost"
