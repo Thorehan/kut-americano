@@ -424,13 +424,13 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 
 ## 17. Faz 3 — hesap ve bulut profil (2026-11-30)
 
-### 3a ✅ Anonim hesap + bulut yedeği + hesap silme (kodlandı, sunucuya dağıtım bekliyor)
+### 3a ✅ Anonim hesap + bulut yedeği + hesap silme (2026-11-30 yayında)
 - İlk açılışta sessizce anonim hesap açılır (kimlik + gizli anahtar; sunucu anahtarın yalnız SHA-256 özetini saklar). Jeton cihazda.
 - Profil (isim, avatar, KP, XP, rozetler, temalar, görevler, istatistikler) değiştikçe ~4 sn içinde buluta yazılır; uygulama arka plana alınırken bekleyen yedek hemen gönderilir. Bağlantı yoksa oyun aynen çalışır, 1 dk sonra tekrar denenir.
 - Sürüm (rev) ile çakışma kontrolü: başka cihaz daha yeni yazdıysa buluttaki alınır (3b'de çoklu cihaz için).
 - **Ayarlar → Hesabı Sil**: onay penceresi ne silineceğini yazar; sunucu verisi ve cihazdaki ilerleme kalıcı silinir (App Store / Google Play kuralı). Sunucuya ulaşılamazsa hiçbir şey silinmez.
 - Sunucu: her hesap bir Durable Object (`AccountDO`, wrangler.jsonc migration v2). Uç noktalar: `POST /v1/account`, `GET/PUT /v1/profile`, `DELETE /v1/account`. Yerel Node sunucusu aynı API'yi bellekte sunar.
-- **Dağıtım gerekli:** `npm run deploy -w @kut/worker` (Cloudflare). Dağıtılana kadar yayındaki istemci hesap açamaz ("bağlantı yok" der, oyun etkilenmez).
+- **Dağıtıldı** (`npm run deploy -w @kut/worker`, sürüm 2ccbc718): hesap API'si ve yeni Çift Eli kuralları api.kuralokey.com'da; deneme hesabıyla aç/yaz/oku/sil ve online oda açma doğrulandı. Sonraki sunucu değişikliklerinde aynı komut.
 
 ### 3b 📐 Google / Apple ile giriş (onay + hesap bilgisi bekliyor)
 - Amaç: telefon değişince ilerlemeyi geri yüklemek; anonim hesap Google/Apple kimliğine **bağlanır** (yeni hesap açılmaz).
