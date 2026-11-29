@@ -7,10 +7,12 @@ import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
-import { panel, txt } from '../ui/text';
+import { header, panel, txt } from '../ui/text';
+import { avatar } from '../ui/hud';
+import { renamePlayer } from '../ui/rename';
 import { showBubble } from '../view/SeatView';
 import { icon } from '../ui/icons';
-import { profile, saveProfile } from '../profile';
+import { profile } from '../profile';
 
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
@@ -77,12 +79,16 @@ export class LobbyScene extends Phaser.Scene {
 
     // üst çubuk
     new Button(this, 48, 44, 56, 56, '', () => this.backToMenu(), UI.slate).setIcon(icon('back'), 30);
-    txt(this, GAME_W / 2, 40, 'ONLINE ODA', 26, UI.goldHex, 900).setOrigin(0.5);
+    header(this, GAME_W / 2, 44, 'ONLINE ODA');
+    // oyuncu çipi: avatar + isim + düzenle (isim değişikliği video ister: C8)
+    const p = profile();
     const g = this.add.graphics();
-    panel(g, GAME_W - 296, 12, 280, 56, 28, UI.panel, 0.9, UI.stroke, 1);
-    this.nameT = txt(this, GAME_W - 280, 40, '', 17, '#fff', 900).setOrigin(0, 0.5);
-    new Button(this, GAME_W - 62, 40, 84, 40, 'Değiştir', () => this.editName(), UI.amber, 13);
-    this.nameT.setText(`${profile().avatar} ${playerName()}`);
+    panel(g, GAME_W - 316, 14, 300, 60, 30, UI.panel, 0.92, UI.stroke, 1);
+    const av = this.add.graphics();
+    avatar(this, av, GAME_W - 282, 44, 22, p.color, p.avatar, p.frame);
+    this.nameT = txt(this, GAME_W - 250, 44, '', 19, '#fff', 900).setOrigin(0, 0.5);
+    new Button(this, GAME_W - 46, 44, 44, 44, '', () => this.editName(), UI.amber).setIcon(icon('edit'), 22);
+    this.nameT.setText(playerName());
     this.status = txt(this, GAME_W / 2, 700, '', 15, UI.muted, 800).setOrigin(0.5, 1);
 
     this.events.once('shutdown', () => {
@@ -165,11 +171,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private async editName() {
-    const v = await promptText({ title: 'Oyuncu adın', value: playerName(), maxLength: 16, okLabel: 'Kaydet' });
-    if (!v) return;
-    profile().name = v.slice(0, 16);
-    saveProfile();
-    this.nameT.setText(`${profile().avatar} ${playerName()}`);
+    if (await renamePlayer(this, { x: GAME_W - 170, y: 100 })) this.nameT.setText(playerName());
   }
 
   // ---------------------------------------------------------------- görünümler
@@ -287,14 +289,20 @@ export class LobbyScene extends Phaser.Scene {
     panel(g, 90, 110, 520, 500, 26, UI.panel, 0.92, UI.green, 0.9);
     panel(g, 670, 110, 520, 500, 26, UI.panel, 0.92, UI.blue, 0.9);
     c.add(g);
-    c.add(txt(this, 350, 140, 'ODA KUR', 28, '#fff', 900).setOrigin(0.5, 0));
-    c.add(txt(this, 350, 184, 'Kodu arkadaşlarına gönder; boş koltuklarda bot oynar.', 15, UI.muted, 800).setOrigin(0.5, 0));
+    c.add(header(this, 350, 110, 'ODA KUR', UI.green));
+    c.add(txt(this, 350, 160, 'Kodu arkadaşlarına gönder; boş koltuklarda bot oynar.', 15, UI.cream, 800).setOrigin(0.5, 0));
+    const grooves = this.add.graphics();
+    for (const gy of [284, y + 68]) {
+      grooves.fillStyle(0x06191b, 0.75);
+      grooves.fillRoundedRect(150, gy - 33, 440, 66, 24);
+    }
+    c.add(grooves);
     c.add(txt(this, 140, 236, 'MOD', 13, UI.muted, 900));
-    const solo = new Button(this, 270, 284, 210, 52, 'Tekli', () => setMode('solo'), UI.slate, 17);
-    const team = new Button(this, 490, 284, 210, 52, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17);
+    const solo = new Button(this, 260, 284, 208, 52, 'Tekli', () => setMode('solo'), UI.slate, 17).setIcon(icon('user'), 22);
+    const team = new Button(this, 480, 284, 208, 52, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
     c.add(txt(this, 140, y + 20, 'KURALLAR', 13, UI.muted, 900));
-    const classic = new Button(this, 270, y + 68, 210, 52, 'Sıralı', () => setOrder('classic'), UI.slate, 17);
-    const random = new Button(this, 490, y + 68, 210, 52, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 24);
+    const classic = new Button(this, 260, y + 68, 208, 52, 'Sıralı', () => setOrder('classic'), UI.slate, 17).setIcon(icon('list'), 22);
+    const random = new Button(this, 480, y + 68, 208, 52, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
     const setMode = (m: GameMode) => {
       this.createMode = m;
       solo.setSelected(m === 'solo', UI.slate);
@@ -308,15 +316,15 @@ export class LobbyScene extends Phaser.Scene {
     setMode(this.createMode);
     setOrder(this.createOrder);
     c.add([solo, team, classic, random]);
-    c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.createRoom(), UI.green, 22));
+    c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.createRoom(), UI.green, 22).setIcon(icon('plus'), 26));
 
     // Katıl kartı
-    c.add(txt(this, 930, 140, 'ODAYA KATIL', 28, '#fff', 900).setOrigin(0.5, 0));
-    c.add(txt(this, 930, 184, 'Arkadaşının verdiği 4 harfli kodu gir.', 15, UI.muted, 800).setOrigin(0.5, 0));
+    c.add(header(this, 930, 110, 'ODAYA KATIL', UI.blue));
+    c.add(txt(this, 930, 160, 'Arkadaşının verdiği 4 harfli kodu gir.', 15, UI.cream, 800).setOrigin(0.5, 0));
     ['tile-red-1', 'tile-blue-2', 'tile-yellow-3', 'tile-black-4'].forEach((k, i) =>
       c.add(this.add.image(930 - 117 + i * 78, 330, k).setScale(0.5).setAngle((i - 1.5) * 4)),
     );
-    c.add(new Button(this, 930, 540, 300, 72, 'Kodu Gir', () => this.askCode(), UI.blue, 22));
+    c.add(new Button(this, 930, 540, 300, 72, 'Kodu Gir', () => this.askCode(), UI.blue, 22).setIcon(icon('edit'), 24));
   }
 
   private createRoom() {
@@ -376,10 +384,10 @@ export class LobbyScene extends Phaser.Scene {
       panel(g, x - 130, y - 92, 260, 184, 22, you ? 0x173f2e : UI.panel, 0.95, you ? UI.gold : s.human ? UI.green : UI.stroke, 1);
       c.add(g);
       const av = this.add.graphics();
-      av.fillStyle(s.human ? s.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i] : 0x4a4f57, 1);
-      av.fillCircle(x, y - 38, 30);
       c.add(av);
-      c.add(txt(this, x, y - 38, s.human ? s.avatar ?? s.name.slice(0, 1).toUpperCase() : '🤖', 26, '#fff', 900).setOrigin(0.5));
+      const color = s.human ? s.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i] : 0x4a4f57;
+      const emoji = s.human ? s.avatar ?? s.name.slice(0, 1).toUpperCase() : '🤖';
+      c.add(avatar(this, av, x, y - 38, 30, color, emoji, you ? profile().frame : 'frame-yok'));
       c.add(txt(this, x, y + 8, s.human ? s.name : 'Boş koltuk', 20, s.human ? '#fff' : UI.muted, 900).setOrigin(0.5, 0));
       const tag = s.human ? (s.connected ? (you ? 'Sen' : 'Hazır') : 'Bağlantı koptu') : 'Bot oynar';
       c.add(txt(this, x, y + 40, tag, 14, s.human && !s.connected ? UI.redHex : UI.muted, 800).setOrigin(0.5, 0));

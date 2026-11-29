@@ -17,7 +17,6 @@ import {
   equipTheme,
   grant,
   levelOf,
-  nameChangeCost,
   profile,
   saveProfile,
   themeSlot,
@@ -28,7 +27,7 @@ import { claimTask, claimableCount, refreshTasks, taskDef } from '../progress';
 import { haptic, sfx } from '../sfx';
 import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
-import { promptText } from '../ui/htmlPrompt';
+import { renamePlayer } from '../ui/rename';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { panel, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
@@ -72,6 +71,26 @@ const BADGE_ICON: Record<string, IconName | 'joker'> = {
   level10: 'star',
   collector: 'shop',
   tasks10: 'check',
+  ciftEliOkey: 'joker',
+  eldenOkey: 'joker',
+  hatTrick: 'star',
+  specialWin: 'trophy',
+  legend: 'trophy',
+  // kademeli rozetler (taban adına göre)
+  okeyMaster: 'joker',
+  thief: 'bolt',
+  closer: 'star',
+  champion: 'trophy',
+  onlineChamp: 'globe',
+  veteran: 'list',
+};
+
+/** Madalyon renkleri: normal rozet safran; kademeliler bronz · gümüş · altın (altın daha parlak). */
+const MEDAL: Record<number, { face: number; edge: number; shine: number }> = {
+  0: { face: 0xffc845, edge: 0xbd6d06, shine: 0.3 },
+  1: { face: 0xd08a4e, edge: 0x7a4317, shine: 0.25 },
+  2: { face: 0xe4e9ef, edge: 0x7f8a96, shine: 0.45 },
+  3: { face: 0xffd54a, edge: 0xb35f00, shine: 0.55 },
 };
 
 const SHOP_KINDS: { kind: ThemeKind; label: string }[] = [
@@ -89,6 +108,7 @@ interface ProfileData {
   tab?: number;
   /** Mağazada açık alt sekme. */
   shopKind?: ThemeKind;
+  shopPage?: number;
   /** Yeniden başlatma sonrası gösterilecek kısa bildirim (ör. tema açıldı). */
   toast?: string;
 }
@@ -104,6 +124,7 @@ export class ProfileScene extends Phaser.Scene {
   private profileSub: 'genel' | 'kurallar' | 'gorunum' = 'genel';
   private badgePage = 0;
   private shopKind: ThemeKind = 'tile';
+  private shopPage = 0;
 
   constructor() {
     super('profile');
@@ -123,6 +144,7 @@ export class ProfileScene extends Phaser.Scene {
     this.sheet = null;
     this.tabBtns = [];
     this.badgePage = 0;
+    this.shopPage = data?.shopPage ?? 0;
 
     // üst çubuk: geri · sekmeler (oluk içinde) · KP
     new Button(this, 48, 44, 56, 56, '', () => this.scene.start('menu'), UI.slate).setIcon(icon('back'), 30);
@@ -230,27 +252,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add(name);
     c.add(
       new Button(this, Math.min(410, cx + name.width / 2 + 34), 334, 46, 46, '', async () => {
-        const cost = nameChangeCost();
-        const v = await promptText({
-          title: 'Oyuncu adın',
-          value: p.name,
-          maxLength: 16,
-          okLabel: cost ? `${cost} video izle` : 'Kaydet',
-          note: cost ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).` : 'İlk isim belirleme ücretsiz.',
-        });
-        if (!v || v.slice(0, 16) === p.name) return;
-        for (let i = 0; i < cost; i++) {
-          const ok = await playRewardedVideo(this, `İsim değişikliği · ${i + 1}/${cost}`);
-          if (!ok) {
-            showBubble(this, cx, 290, 'Video yarıda kaldı — isim değişmedi', UI.red, false);
-            return;
-          }
-        }
-        if (p.nameSet) p.nameChanges++;
-        p.nameSet = true;
-        p.name = v.slice(0, 16);
-        saveProfile();
-        this.redraw();
+        if (await renamePlayer(this, { x: cx, y: 290 })) this.redraw();
       }, UI.amber).setIcon(icon('edit'), 22),
     );
 
@@ -573,21 +575,38 @@ export class ProfileScene extends Phaser.Scene {
       const my = y + 72;
       g.fillStyle(0x06191b, 1);
       star8(g, mx, my + 3, 56, 0.74);
+      const medal = MEDAL[b.tier ?? 0];
       if (earned) {
-        g.fillStyle(0xbd6d06, 1);
+        if (b.tier === 3) {
+          // altın kademe: dışta ince ışık halkası
+          g.fillStyle(0xfff1a8, 0.35);
+          star8(g, mx, my, 62, 0.74);
+        }
+        g.fillStyle(medal.edge, 1);
         star8(g, mx, my + 3, 52, 0.74);
-        g.fillStyle(UI.gold, 1);
+        g.fillStyle(medal.face, 1);
         star8(g, mx, my, 52, 0.74);
-        g.fillStyle(0xffffff, 0.3);
+        g.fillStyle(0xffffff, medal.shine);
         g.fillCircle(mx, my - 13, 20);
       } else {
         g.fillStyle(0x2a4d51, 1);
         star8(g, mx, my, 52, 0.74);
       }
       c.add(g);
-      const ic = BADGE_ICON[b.id] ?? 'star';
+      const ic = BADGE_ICON[b.id] ?? BADGE_ICON[b.id.split('_')[0]] ?? 'star';
+      if (b.tier) {
+        // kademe şeridi: I · II · III
+        const rg = this.add.graphics();
+        rg.fillStyle(0x06191b, 1);
+        rg.fillRoundedRect(mx - 26, y + 112, 52, 22, 11);
+        rg.fillStyle(earned ? medal.edge : 0x2a4d51, 1);
+        rg.fillRoundedRect(mx - 24, y + 114, 48, 18, 9);
+        c.add(rg);
+        c.add(txt(this, mx, y + 123, ['I', 'II', 'III'][b.tier - 1], 13, '#ffffff', 900).setOrigin(0.5));
+      }
       const img = ic === 'joker' ? this.add.image(mx, my, 'tile-joker').setScale(0.38) : this.add.image(mx, my, icon(ic)).setScale(0.48);
       if (!earned) img.setAlpha(0.35);
+      else if (b.tier === 2 && ic !== 'joker') img.setTint(0x55606c); // gümüşte beyaz ikon okunmuyor
       c.add(img);
       if (!earned) {
         const lk = this.add.graphics();
@@ -681,12 +700,37 @@ export class ProfileScene extends Phaser.Scene {
       this.shopKind,
       (k) => {
         this.shopKind = k;
+        this.shopPage = 0;
         this.redraw();
       },
       170,
     );
-    THEMES.filter((t) => t.kind === this.shopKind).forEach((t, i) => this.themeCard(c, t, 40 + i * 306, 288));
-    c.add(txt(this, GAME_W / 2, 684, 'Seçtiğin tema hemen kullanılır; açtıkların her zaman senin.', 15, UI.muted, 800).setOrigin(0.5));
+    const all = THEMES.filter((t) => t.kind === this.shopKind);
+    const per = 4;
+    const pages = Math.ceil(all.length / per);
+    this.shopPage = Phaser.Math.Clamp(this.shopPage, 0, pages - 1);
+    all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(c, t, 40 + i * 306, 280));
+    if (pages > 1) {
+      const y = 684;
+      const go = (d: number) => {
+        const n = Phaser.Math.Clamp(this.shopPage + d, 0, pages - 1);
+        if (n === this.shopPage) return;
+        this.shopPage = n;
+        sfx.select();
+        this.redraw();
+      };
+      const prev = new Button(this, GAME_W / 2 - 100, y, 52, 44, '', () => go(-1), UI.slate).setIcon(icon('back'), 22);
+      const next = new Button(this, GAME_W / 2 + 100, y, 52, 44, '', () => go(1), UI.slate).setIcon(icon('play'), 22);
+      prev.setEnabled(this.shopPage > 0);
+      next.setEnabled(this.shopPage < pages - 1);
+      c.add([prev, next]);
+      const dots = this.add.graphics();
+      for (let i = 0; i < pages; i++) {
+        dots.fillStyle(i === this.shopPage ? UI.gold : 0x3d5f63, 1);
+        dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.shopPage ? 8 : 6);
+      }
+      c.add(dots);
+    }
   }
 
   /** Temanın önizlemesi (kart penceresi ve onay sayfası). */
@@ -727,19 +771,27 @@ export class ProfileScene extends Phaser.Scene {
       c.add(this.add.image(x + w - 28, y + 28, icon('check')).setScale(0.21).setTint(0x5a3300));
     }
     c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
-    const priceText = owned ? 'Senin' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
+    // rozetle açılan öğe: KP ile satılmaz
+    const badge = t.requires ? BADGES.find((b) => b.id === t.requires) : undefined;
+    const locked = !owned && !!t.requires && !p.badges.includes(t.requires);
+    const priceText = owned ? 'Senin' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
     const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
     c.add(pt);
     if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 16, y + 246, 'coin').setScale(0.38));
 
     const poor = !owned && p.kp < t.price;
-    const label = using ? 'Kullanılıyor' : owned ? 'Kullan' : poor ? `${fmt(t.price - p.kp)} ${KP} eksik` : 'Aç';
+    const label = using ? 'Kullanılıyor' : owned ? 'Kullan' : locked ? 'Rozetle açılır' : poor ? `${fmt(t.price - p.kp)} ${KP} eksik` : 'Aç';
     const btn = new Button(this, x + w / 2, y + h - 40, w - 28, 54, label, () => {
       if (using) return;
       if (owned) {
         equipTheme(t.id);
         sfx.select();
-        this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, toast: `${t.name} kullanılıyor` } satisfies ProfileData);
+        this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} kullanılıyor` } satisfies ProfileData);
+        return;
+      }
+      if (locked) {
+        sfx.error();
+        showBubble(this, x + w / 2, y - 6, `"${badge?.name ?? t.requires}" rozetini kazanınca açılır · ${badge?.desc ?? ''}`, UI.gold);
         return;
       }
       if (poor) {
@@ -749,9 +801,9 @@ export class ProfileScene extends Phaser.Scene {
         return;
       }
       this.confirmBuy(t);
-    }, using ? 0xf5c451 : owned ? UI.blue : poor ? UI.slate : UI.green, 19);
+    }, using ? 0xf5c451 : owned ? UI.blue : poor || locked ? UI.slate : UI.green, 19);
     if (using) btn.setIcon(icon('check'), 22);
-    else if (poor) btn.setIcon(icon('lock'), 20);
+    else if (poor || locked) btn.setIcon(icon(locked ? 'trophy' : 'lock'), 20);
     c.add(btn);
   }
 
@@ -807,7 +859,7 @@ export class ProfileScene extends Phaser.Scene {
         }
         sfx.win();
         haptic(25);
-        this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData);
+        this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData);
       }, UI.green, 22).setIcon(icon('check'), 26),
     );
     dim.setAlpha(0);

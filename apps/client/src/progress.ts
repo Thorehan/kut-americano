@@ -1,5 +1,5 @@
 import { CONTRACTS } from '@kut/core';
-import { Badge, Gain, TaskProgress, award, grant, levelOf, profile, saveProfile, thisWeek, today } from './profile';
+import { Badge, Gain, TIERED_BADGES, TaskProgress, award, grant, levelOf, profile, saveProfile, thisWeek, today } from './profile';
 
 /**
  * İlerleme: görevler (günlük kolay / haftalık zor) ve sayaçla açılan rozetler.
@@ -137,6 +137,8 @@ export function checkBadges(): Badge[] {
     ['level10', lvl >= 10],
     ['collector', s.themesBought >= 1],
     ['tasks10', s.tasksDone >= 10],
+    // kademeli rozetler: her kademe kendi eşiğinde
+    ...TIERED_BADGES.flatMap((t) => t.counts.map((n, i): [string, boolean] => [`${t.id}_${i + 1}`, (s[t.stat] as number) >= n])),
   ];
   return conds
     .filter(([, ok]) => ok)

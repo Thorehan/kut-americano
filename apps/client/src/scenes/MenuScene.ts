@@ -745,6 +745,7 @@ export class MenuScene extends Phaser.Scene {
         '•  Takım: karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.',
         `•  ${CONTRACTS.length} el sonunda en düşük toplam puan kazanır.`,
         `•  Sıralı mod: kurallar 1→${CONTRACTS.length}. Rastgele mod: her el oranlarla çekilir, aynı kural art arda gelmez, en fazla ${RANDOM_MAX_REPEAT} kez gelir.`,
+        `•  Uzunluk: Tam ${CONTRACTS.length} el · Kısa 5 el · Özel Eller 4 el (Elden Bitme ve Çift Eli sırayla). Rastgele yalnız Kısa modda.`,
         `•  Oranlar: ${odds}`,
       ].join('\n'),
     ];

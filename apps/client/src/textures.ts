@@ -44,6 +44,39 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: { red: '#b8231a', yellow: '#7a4b00', blue: '#16489a', black: '#2a1d02' },
     okey: '#0f6e3a',
   },
+  'tile-gul': { body: '#a85a6a', face: ['#fff6f8', '#ffe4eb', '#f6cfd9'], stroke: 'rgba(150,70,90,0.45)', shine: 0.55, colors: BASE_COLORS, okey: '#18924f' },
+  'tile-buz': {
+    body: '#6d8fa8',
+    face: ['#f6fcff', '#e3f2fb', '#cfe5f4'],
+    stroke: 'rgba(80,120,150,0.45)',
+    shine: 0.7,
+    colors: { red: '#d0352b', yellow: '#c78a00', blue: '#1f63c4', black: '#14202b' },
+    okey: '#18924f',
+  },
+  'tile-kahve': {
+    body: '#2a170b',
+    face: ['#7a5236', '#5e3d27', '#4a2f1d'],
+    stroke: 'rgba(255,220,180,0.2)',
+    shine: 0.15,
+    colors: { red: '#ff8a70', yellow: '#ffd27a', blue: '#8cc8ff', black: '#fff3e0' },
+    okey: '#7be0a0',
+  },
+  'tile-zumrut': {
+    body: '#083d29',
+    face: ['#2fa877', '#1f8a5f', '#167049'],
+    stroke: 'rgba(220,255,235,0.25)',
+    shine: 0.3,
+    colors: { red: '#ffd0c8', yellow: '#ffe28a', blue: '#cfe6ff', black: '#062016' },
+    okey: '#fff3b0',
+  },
+  'tile-yakut': {
+    body: '#4a0910',
+    face: ['#c0303f', '#9c1f2e', '#7d1622'],
+    stroke: 'rgba(255,220,220,0.25)',
+    shine: 0.25,
+    colors: { red: '#ffd6c2', yellow: '#ffd75e', blue: '#a9d4ff', black: '#fff6ea' },
+    okey: '#8dffb6',
+  },
 };
 
 /** Masa çuhası renkleri: [orta, ara, kenar]. */
@@ -52,6 +85,11 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-lacivert': ['#2f6bb0', '#1f4c84', '#13315a'],
   'felt-bordo': ['#a83a4a', '#7a2333', '#4d1220'],
   'felt-mor': ['#7a4cb5', '#58338a', '#371f5a'],
+  'felt-turkuaz': ['#22a3a0', '#167a78', '#0d5352'],
+  'felt-kahve': ['#8a5a36', '#6b4327', '#4a2d19'],
+  'felt-gul': ['#c0587a', '#984160', '#6a2b43'],
+  'felt-gece': ['#34404f', '#232c38', '#151b23'],
+  'felt-altin': ['#c9a227', '#9c7a14', '#6b520a'],
 };
 
 let style: TileStyle = TILE_STYLES['tile-klasik'];
@@ -203,6 +241,11 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-lacivert': { top: '#3a6fc4', bottom: '#183c7a', edge: '#0d2148', motif: 'rgba(255,255,255,0.4)', star: true },
   'back-nar': { top: '#cf4a40', bottom: '#7a1f26', edge: '#4a0f14', motif: 'rgba(255,235,210,0.38)' },
   'back-altin': { top: '#f2cd6a', bottom: '#b07a1e', edge: '#6a4508', motif: 'rgba(90,51,0,0.45)', star: true },
+  'back-turkuaz': { top: '#3fc6c0', bottom: '#1a8582', edge: '#0d4d4b', motif: 'rgba(255,255,255,0.4)' },
+  'back-mor': { top: '#9a6ad6', bottom: '#5a338f', edge: '#331a57', motif: 'rgba(255,255,255,0.38)', star: true },
+  'back-gul': { top: '#f08aa6', bottom: '#b4486a', edge: '#6e2340', motif: 'rgba(255,255,255,0.42)' },
+  'back-gece': { top: '#2c3a4c', bottom: '#121a25', edge: '#070b10', motif: 'rgba(255,200,69,0.55)', star: true },
+  'back-sultan': { top: '#a3192c', bottom: '#5c0a17', edge: '#33040b', motif: 'rgba(255,205,90,0.6)', star: true },
 };
 
 function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle) {

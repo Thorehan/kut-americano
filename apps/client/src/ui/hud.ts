@@ -103,6 +103,75 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     g.fillCircle(x, y, r + w * 1.3);
     g.fillStyle(0x21a957, 1);
     g.fillCircle(x, y, r + w * 0.55);
+  } else if (frame === 'frame-gumus') {
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.2);
+    g.fillStyle(0x7f8a96, 1);
+    g.fillCircle(x, y, r + w * 1.8);
+    g.fillStyle(0xdfe5ec, 1);
+    g.fillCircle(x, y, r + w * 1.35);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(x, y, r + w * 0.6);
+  } else if (frame === 'frame-zumrut') {
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.2);
+    g.fillStyle(0x0e6b45, 1);
+    g.fillCircle(x, y, r + w * 1.8);
+    g.fillStyle(0x21c27a, 1);
+    g.fillCircle(x, y, r + w * 1.1);
+    g.fillStyle(UI.gold, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      g.fillCircle(x + Math.cos(a) * (r + w * 1.45), y + Math.sin(a) * (r + w * 1.45), w * 0.42);
+    }
+  } else if (frame === 'frame-nar') {
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.2);
+    g.fillStyle(0x7a1f26, 1);
+    g.fillCircle(x, y, r + w * 1.8);
+    g.fillStyle(0xcf4a40, 1);
+    g.fillCircle(x, y, r + w * 1.2);
+    g.fillStyle(0xffe1d6, 1);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.fillCircle(x + Math.cos(a) * (r + w * 1.5), y + Math.sin(a) * (r + w * 1.5), w * 0.28);
+    }
+  } else if (frame === 'frame-gul') {
+    // altı gül yaprağı
+    g.fillStyle(0x06191b, 1);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      g.fillCircle(x + Math.cos(a) * (r + w * 1.2), y + Math.sin(a) * (r + w * 1.2), w * 2.1);
+    }
+    g.fillStyle(0xe05d9a, 1);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      g.fillCircle(x + Math.cos(a) * (r + w * 1.2), y + Math.sin(a) * (r + w * 1.2), w * 1.7);
+    }
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 1.1);
+    g.fillStyle(0xffb3cf, 1);
+    g.fillCircle(x, y, r + w * 0.6);
+  } else if (frame === 'frame-tac') {
+    // altın halka + üstte taç
+    const cy = y - r - w * 1.2;
+    const crown = [
+      [-0.62, 0.25], [-0.62, -0.35], [-0.32, -0.05], [0, -0.52], [0.32, -0.05], [0.62, -0.35], [0.62, 0.25],
+    ].map(([dx, dy]) => new Phaser.Math.Vector2(x + dx * r, cy + dy * r));
+    g.fillStyle(0x06191b, 1);
+    g.fillPoints(crown.map((v) => new Phaser.Math.Vector2(v.x + (v.x - x) * 0.12, v.y + (v.y - cy) * 0.12)), true);
+    g.fillStyle(UI.gold, 1);
+    g.fillPoints(crown, true);
+    g.fillStyle(0xe8483c, 1);
+    g.fillCircle(x, cy - r * 0.05, w * 0.55);
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.4);
+    g.fillStyle(0xb35f00, 1);
+    g.fillCircle(x, y, r + w * 2);
+    g.fillStyle(0xffd54a, 1);
+    g.fillCircle(x, y, r + w * 1.5);
+    g.fillStyle(0xfff1b0, 1);
+    g.fillCircle(x, y, r + w * 0.6);
   } else {
     g.fillStyle(0x06191b, 1);
     g.fillCircle(x, y, r + w);

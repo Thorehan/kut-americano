@@ -16,6 +16,8 @@ export interface Stats {
   jokersTaken: number;
   islekPenalties: number;
   onlineGames: number;
+  /** Online oyunlarda birincilik. */
+  onlineWins: number;
   bestScore: number | null;
   ciftOkeyFinishes: number;
   eldenBitmeWins: number;
@@ -75,6 +77,8 @@ export interface ThemeItem {
   kind: ThemeKind;
   name: string;
   price: number;
+  /** Yalnız bu rozeti kazanınca açılır (KP ile satılmaz). */
+  requires?: string;
 }
 
 export const THEMES: ThemeItem[] = [
@@ -82,18 +86,38 @@ export const THEMES: ThemeItem[] = [
   { id: 'tile-gece', kind: 'tile', name: 'Gece', price: 1000 },
   { id: 'tile-mermer', kind: 'tile', name: 'Mermer', price: 1500 },
   { id: 'tile-altin', kind: 'tile', name: 'Altın', price: 3000 },
+  { id: 'tile-gul', kind: 'tile', name: 'Gül', price: 1200 },
+  { id: 'tile-buz', kind: 'tile', name: 'Buz', price: 1800 },
+  { id: 'tile-kahve', kind: 'tile', name: 'Türk Kahvesi', price: 2200 },
+  { id: 'tile-zumrut', kind: 'tile', name: 'Zümrüt', price: 2500 },
+  { id: 'tile-yakut', kind: 'tile', name: 'Yakut', price: 0, requires: 'champion_1' },
   { id: 'felt-yesil', kind: 'felt', name: 'Yeşil Çuha', price: 0 },
   { id: 'felt-lacivert', kind: 'felt', name: 'Lacivert', price: 800 },
   { id: 'felt-bordo', kind: 'felt', name: 'Bordo', price: 800 },
   { id: 'felt-mor', kind: 'felt', name: 'Mor', price: 800 },
+  { id: 'felt-turkuaz', kind: 'felt', name: 'Turkuaz', price: 900 },
+  { id: 'felt-kahve', kind: 'felt', name: 'Kahve', price: 1200 },
+  { id: 'felt-gul', kind: 'felt', name: 'Gül Kurusu', price: 1200 },
+  { id: 'felt-gece', kind: 'felt', name: 'Gece', price: 1500 },
+  { id: 'felt-altin', kind: 'felt', name: 'Altın Çuha', price: 0, requires: 'okeyMaster_1' },
   { id: 'back-cini', kind: 'back', name: 'Çini', price: 0 },
   { id: 'back-lacivert', kind: 'back', name: 'İznik Mavisi', price: 600 },
   { id: 'back-nar', kind: 'back', name: 'Nar', price: 600 },
   { id: 'back-altin', kind: 'back', name: 'Altın Yıldız', price: 1500 },
+  { id: 'back-turkuaz', kind: 'back', name: 'Turkuaz', price: 800 },
+  { id: 'back-mor', kind: 'back', name: 'Menekşe', price: 900 },
+  { id: 'back-gul', kind: 'back', name: 'Gül', price: 1000 },
+  { id: 'back-gece', kind: 'back', name: 'Gece Yıldızı', price: 1200 },
+  { id: 'back-sultan', kind: 'back', name: 'Sultan', price: 0, requires: 'closer_2' },
   { id: 'frame-yok', kind: 'frame', name: 'Sade', price: 0 },
   { id: 'frame-cini', kind: 'frame', name: 'Çini Halka', price: 500 },
   { id: 'frame-lale', kind: 'frame', name: 'Lale', price: 900 },
   { id: 'frame-altin', kind: 'frame', name: 'Altın Yıldız', price: 2000 },
+  { id: 'frame-gumus', kind: 'frame', name: 'Gümüş Halka', price: 700 },
+  { id: 'frame-zumrut', kind: 'frame', name: 'Zümrüt', price: 900 },
+  { id: 'frame-nar', kind: 'frame', name: 'Nar', price: 1200 },
+  { id: 'frame-gul', kind: 'frame', name: 'Gül', price: 1500 },
+  { id: 'frame-tac', kind: 'frame', name: 'Taç', price: 0, requires: 'champion_3' },
 ];
 
 /** Profilde temanın tutulduğu alan. */
@@ -107,6 +131,44 @@ export interface Badge {
   desc: string;
   icon: string;
   reward: number;
+  /** Kademeli rozetlerde 1 bronz · 2 gümüş · 3 altın. */
+  tier?: 1 | 2 | 3;
+}
+
+/** Kademeli (tekrarlayan) rozet: aynı başarının bronz → gümüş → altın kademeleri. */
+export interface TieredBadge {
+  id: string;
+  name: string;
+  icon: string;
+  stat: Exclude<keyof Stats, 'bestScore' | 'perContract'>;
+  counts: [number, number, number];
+  rewards: [number, number, number];
+  desc: (n: number) => string;
+}
+
+export const TIER_NAMES = ['Bronz', 'Gümüş', 'Altın'] as const;
+
+export const TIERED_BADGES: TieredBadge[] = [
+  { id: 'okeyMaster', name: 'Okey Ustası', icon: '🃏', stat: 'okeyFinishes', counts: [5, 25, 100], rewards: [300, 800, 2000], desc: (n) => `${n} kez okeyle bit` },
+  { id: 'thief', name: 'Okey Avcıbaşı', icon: '🦅', stat: 'jokersTaken', counts: [10, 30, 100], rewards: [300, 800, 2000], desc: (n) => `Rakiplerden ${n} okey al` },
+  { id: 'closer', name: 'El Ustası', icon: '✅', stat: 'roundsWon', counts: [10, 50, 200], rewards: [300, 800, 2000], desc: (n) => `${n} el bitir` },
+  { id: 'champion', name: 'Şampiyon', icon: '🏆', stat: 'gamesWon', counts: [3, 25, 100], rewards: [400, 1000, 2500], desc: (n) => `${n} oyunu birinci bitir` },
+  { id: 'onlineChamp', name: 'Online Galibi', icon: '🌐', stat: 'onlineWins', counts: [1, 5, 25], rewards: [300, 800, 2000], desc: (n) => `Online ${n} oyunu birinci bitir` },
+  { id: 'veteran', name: 'Gedikli', icon: '☕', stat: 'gamesPlayed', counts: [100, 250, 500], rewards: [500, 1200, 3000], desc: (n) => `${n} oyun bitir` },
+];
+
+/** Kademeli rozetlerin her kademesi ayrı bir rozettir (id: "okeyMaster_2" gibi). */
+function tierBadges(): Badge[] {
+  return TIERED_BADGES.flatMap((t) =>
+    t.counts.map((n, i) => ({
+      id: `${t.id}_${i + 1}`,
+      name: `${t.name} · ${TIER_NAMES[i]}`,
+      desc: t.desc(n),
+      icon: t.icon,
+      reward: t.rewards[i],
+      tier: (i + 1) as 1 | 2 | 3,
+    })),
+  );
 }
 
 export const BADGES: Badge[] = [
@@ -133,6 +195,14 @@ export const BADGES: Badge[] = [
   { id: 'level10', name: 'Kıdemli', desc: '10. seviyeye ulaş', icon: '⭐', reward: 800 },
   { id: 'collector', name: 'Koleksiyoncu', desc: 'Mağazadan bir tema aç', icon: '🛍', reward: 200 },
   { id: 'tasks10', name: 'Görev Adamı', desc: '10 görev tamamla', icon: '✔', reward: 400 },
+  // zor rozetler
+  { id: 'ciftEliOkey', name: 'Çift Eli Ustası', desc: "Çift Eli'nde okeyle bit", icon: '🃏', reward: 800 },
+  { id: 'eldenOkey', name: 'Tek Hamlede Okey', desc: "Elden Bitme'yi okeyle bit", icon: '⚡', reward: 800 },
+  { id: 'hatTrick', name: 'Üçleme', desc: 'Bir oyunda 3 el bitir', icon: '🎯', reward: 600 },
+  { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: '✳', reward: 600 },
+  { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: '👑', reward: 2000 },
+  // kademeli rozetler (bronz → gümüş → altın)
+  ...tierBadges(),
 ];
 
 export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 500];
@@ -185,6 +255,7 @@ function defaults(): Profile {
       jokersTaken: 0,
       islekPenalties: 0,
       onlineGames: 0,
+      onlineWins: 0,
       bestScore: null,
       ciftOkeyFinishes: 0,
       eldenBitmeWins: 0,
@@ -388,11 +459,12 @@ export function onlineLockLeft(): number {
 
 // ------------------------------------------------------------------ temalar
 
-export function buyTheme(id: string): 'ok' | 'owned' | 'poor' {
+export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   const p = profile();
   const t = THEMES.find((x) => x.id === id);
   if (!t) return 'poor';
   if (p.ownedThemes.includes(id)) return 'owned';
+  if (t.requires && !p.badges.includes(t.requires)) return 'locked';
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);
   p.stats.themesBought++;

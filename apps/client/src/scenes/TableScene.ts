@@ -190,6 +190,7 @@ export class TableScene extends Phaser.Scene {
     this.dealing = false;
     this.dragging = false;
     this.islekThisGame = 0;
+    this.roundsWonThisGame = 0;
     this.okeyFinishNoted = false;
     this.groupDrag = null;
     this.wasMyTurn = false;
@@ -2214,7 +2215,11 @@ export class TableScene extends Phaser.Scene {
         if (h.finishType === 'ciftOkey') {
           st.ciftOkeyFinishes++;
           badges.push(award('ciftOkey'));
+          if (contract.mode === 'ciftEli') badges.push(award('legend'));
         }
+        if (okey && contract.mode === 'ciftEli') badges.push(award('ciftEliOkey'));
+        if (okey && contract.mode === 'eldenBitme') badges.push(award('eldenOkey'));
+        if (++this.roundsWonThisGame >= 3) badges.push(award('hatTrick'));
         if (contract.mode === 'eldenBitme') {
           st.eldenBitmeWins++;
           badges.push(award('eldenBitme'));
@@ -2260,6 +2265,8 @@ export class TableScene extends Phaser.Scene {
           badges.push(award('teamWin'));
         }
         if (s.length === 'short') badges.push(award('shortWin'));
+        if (s.length === 'special') badges.push(award('specialWin'));
+        if (this.ctrl.online) st.onlineWins++;
       }
       if (this.islekThisGame === 0) badges.push(award('cleanGame'));
       st.bestScore = st.bestScore === null ? my : Math.min(st.bestScore, my);
@@ -2281,6 +2288,8 @@ export class TableScene extends Phaser.Scene {
 
   /** Bu oyunda yediğim işlek cezası (Temiz Masa rozeti için). */
   private islekThisGame = 0;
+  /** Bu oyunda bitirdiğim el sayısı (Üçleme rozeti için). */
+  private roundsWonThisGame = 0;
 
   /**
    * Oyun sonu: okey taşından kürsü. Basamaklar üzerinde dev 1-2-3 yazan taşlar (renkleri

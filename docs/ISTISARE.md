@@ -390,3 +390,16 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 | **Faz 4 — Online ekonomi** | C1 · C2 · C6 · C7 · D1 · D2 · D3 · D5 · E1 · E4 | Evet |
 | **Faz 5 — Mağaza ve satış** | D4 (RevenueCat ile paketler), Reklamsız | Evet + mağaza hesapları |
 | **Faz 6 — İngilizce** | Tüm metinler TR + EN | Hayır |
+
+### Uygulama durumu ve notlar (2026-11-29)
+- **Faz 1 ✅** (318ae09): A1–A4, F1–F2.
+- **Faz 2 ✅**: B1–B6, C3–C5, C8, E2, E3, E5, online lobi yeni görünümde.
+- Uygulamada verilen küçük kararlar (itiraz gelirse değişir):
+  - **B2:** Şerit yalnız hazırlıkta per varken ya da sıran sende taş sürüklenirken görünür; grup başına değil, şeridin köşesinde **tek** "AÇILMADI / YERE İNMEDİ" etiketi (küçük gruplarda etiketler üst üste biniyordu). Şerit açıkken kendi perlerin destenin altına sıkışır.
+  - **B4:** Ayrı bir işaret ikonu yerine taşın **yan dönmesinin kendisi** işarettir (ıstakada yer kaplamasın diye yan taş biraz küçük çizilir).
+  - **B5:** Puan, sağ üstteki puan butonunun içinde sayı olarak; "Kural açık/kapalı" kural kartında adın yanında rozet.
+  - **C3:** Faz 4'e kadar ortadaki büyük buton "Botlarla Oyna"dır; online maç bulma gelince ortaya o geçer, bu buton yanına kayar.
+  - **C8:** Online lobideki isim değiştirme de aynı video kuralına bağlandı.
+  - **E2:** Kademeli rozetler: Okey Ustası 5/25/100 okey · Okey Avcıbaşı 10/30/100 okey alma · El Ustası 10/50/200 el · Şampiyon 3/25/100 birincilik · Online Galibi 1/5/25 · Gedikli 100/250/500 oyun. Her kademe ayrı rozet (bronz/gümüş/altın madalyon).
+  - **E3:** Çift Eli Ustası (Çift Eli'nde okeyle bit), Tek Hamlede Okey (Elden Bitme'yi okeyle bit), Üçleme (bir oyunda 3 el), Özel Eller Ustası, Efsane (Çift Eli'nde çift okey).
+  - **E5:** Her türde 9 öğe; her türden biri yalnız rozetle açılır (Yakut taş ← Şampiyon Bronz, Altın Çuha ← Okey Ustası Bronz, Sultan arka ← El Ustası Gümüş, Taç çerçeve ← Şampiyon Altın).
