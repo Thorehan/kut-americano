@@ -3,7 +3,8 @@
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
 import { decideBotAction } from './bot';
-import { RuleOrder } from './contracts';
+import { GameLength, RuleOrder } from './contracts';
+import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, SEATS } from './game';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
@@ -67,6 +68,11 @@ export class Room {
   lastActive = Date.now();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private holdUntil = 0;
+  /** Oyun uzunluğu (maç odaları kısa oynar). */
+  length: GameLength = 'full';
+  /** Maç bulmayla kurulan oda: koltuklar biletle, herkes gelince (ya da süre dolunca) başlar. */
+  isMatch = false;
+  private matchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     readonly code: string,
@@ -86,8 +92,53 @@ export class Room {
     return this.seats.filter((s) => s?.client).length;
   }
 
-  /** Lobiye katıl: ilk boş koltuğa oturur. */
-  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown } = {}): number | string {
+  /**
+   * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
+   * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
+   */
+  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number): string[] {
+    this.isMatch = true;
+    this.length = length;
+    const tickets = players.map(() => newToken());
+    players.slice(0, SEATS).forEach((p, i) => {
+      this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p) };
+    });
+    this.hostSeat = 0;
+    this.matchTimer = setTimeout(() => this.startMatch(), joinMs * this.timing.scale);
+    return tickets;
+  }
+
+  /** Maç odasını başlat: gelmeyen oyuncuların koltuğu bota geçer. */
+  private startMatch() {
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    this.matchTimer = null;
+    if (this.game) return;
+    this.seats.forEach((s, i) => {
+      if (s && !s.client) this.seats[i] = null;
+    });
+    if (!this.seats.some((s) => s?.client)) return this.onEmpty(this);
+    this.start();
+  }
+
+  /** Lobiye katıl: ilk boş koltuğa oturur (maç odasında bilete göre). */
+  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown } = {}, ticket?: string): number | string {
+    if (this.isMatch) {
+      const seat = this.seats.findIndex((s) => !!ticket && s?.token === ticket);
+      if (seat < 0) return this.game ? 'Bu maç başladı.' : 'Geçersiz maç bileti.';
+      const s = this.seats[seat]!;
+      if (s.client && s.client !== client) s.client.close();
+      s.client = client;
+      client.send({ t: 'joined', code: this.code, token: s.token, seat });
+      this.touch();
+      if (this.game) {
+        this.broadcastPresence();
+        this.schedule();
+      } else {
+        this.broadcastLobby();
+        if (this.seats.every((x) => !x || x.client)) this.startMatch();
+      }
+      return seat;
+    }
     if (this.game) return 'Bu odada oyun başladı.';
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
@@ -133,6 +184,17 @@ export class Room {
   leave(client: Client) {
     const seat = this.seatOf(client);
     if (seat < 0) return;
+    // Maç odası, ilk el bitmeden çıkış: maç bozulur, diğerleri sıraya döner (C6)
+    if (this.isMatch && this.game && this.game.state.history.length === 0 && this.game.state.phase !== 'roundOver') {
+      client.send({ t: 'left', firstHand: true });
+      this.seats[seat]!.client = null;
+      for (const other of this.seats) other?.client?.send({ t: 'cancelled', message: 'Bir oyuncu ilk elde çıktı — maç bozuldu, sıraya dönüyorsun.' });
+      this.seats.forEach((x) => x && (x.client = null));
+      this.dispose();
+      this.game = null;
+      this.onEmpty(this);
+      return;
+    }
     client.send({ t: 'left' });
     if (this.game) {
       const s = this.seats[seat]!;
@@ -165,12 +227,13 @@ export class Room {
     this.touch();
     switch (msg.t) {
       case 'settings':
-        if (seat !== this.hostSeat || this.game) return;
+        if (seat !== this.hostSeat || this.game || this.isMatch) return;
         this.mode = msg.mode === 'team' ? 'team' : 'solo';
         this.ruleOrder = msg.ruleOrder === 'random' ? 'random' : 'classic';
         this.broadcastLobby();
         return;
       case 'start':
+        if (this.isMatch) return;
         // Kurucu bağlı değilse odadaki herhangi biri başlatabilir.
         if (seat !== this.hostSeat && this.seats[this.hostSeat]?.client) {
           return client.send({ t: 'error', message: 'Oyunu sadece odayı kuran başlatabilir.' });
@@ -192,7 +255,7 @@ export class Room {
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
     const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, names, bots, profiles });
+    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, names, bots, profiles });
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -315,6 +378,7 @@ export class Room {
       mode: this.mode,
       ruleOrder: this.ruleOrder,
       started: !!this.game && this.game.state.phase !== 'gameOver',
+      match: this.isMatch || undefined,
     };
   }
 
@@ -329,6 +393,8 @@ export class Room {
   dispose() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    this.matchTimer = null;
   }
 
   /** Görünüm koltuğunu gerçek koltuğa çevirir (istemci her zaman kendini 0 görür). */

@@ -61,7 +61,7 @@ export interface Profile {
   daily: { last: string; streak: number };
   videos: { day: string; count: number };
   /** Online maçtan çıkış cezaları: art arda çıkışlarda ceza büyür, 24 saat temiz kalınca sıfırlanır. */
-  leaves: { count: number; last: number; lockUntil: number };
+  leaves: { count: number; last: number; lockUntil: number; firstHandAt?: number };
   /** İsim: ilk belirleme ücretsiz; sonraki değişiklikler video ister (1, 2, en fazla 3). */
   nameSet: boolean;
   nameChanges: number;
@@ -478,6 +478,24 @@ export function recordLeave(): { kp: number; min: number } {
   const i = leaveStep();
   p.kp -= pen.kp;
   p.leaves = { count: i + 1, last: Date.now(), lockUntil: Date.now() + pen.min * 60_000 };
+  saveProfile();
+  return pen;
+}
+
+/** İlk elden cezasız çıkış hakkı bu süre temiz kalınca yenilenir (C6). */
+export const FIRST_HAND_WINDOW_MS = 60 * 60_000;
+
+/** Maç odasında ilk el bitmeden çıkış cezasız mı? (son 60 dk içinde böyle bir çıkış yoksa evet) */
+export function firstHandLeaveFree(): boolean {
+  const at = profile().leaves.firstHandAt ?? 0;
+  return Date.now() - at > FIRST_HAND_WINDOW_MS;
+}
+
+/** İlk elden çıkış: ilk seferde ceza yok (maç bozulur); 60 dk içinde ikincisinde normal ceza. */
+export function recordFirstHandLeave(): { kp: number; min: number } | null {
+  const free = firstHandLeaveFree();
+  const pen = free ? null : recordLeave();
+  profile().leaves.firstHandAt = Date.now();
   saveProfile();
   return pen;
 }

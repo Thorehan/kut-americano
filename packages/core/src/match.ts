@@ -1,0 +1,238 @@
+/**
+ * Online maç bulma (İstişare §15 C1/C2). Platformdan bağımsız: Cloudflare'de tek bir
+ * MatchmakerDO, yerelde Node sunucusu aynı sınıfı kullanır.
+ *
+ * Akış: oyuncu sıraya girer → 4 kişi bulununca herkese "maç bulundu" sorulur (Kabul/Reddet,
+ * ~10 sn) → herkes kabul ederse sunucu bir maç odası hazırlar ve her oyuncuya bilet verir;
+ * oyuncular odaya biletle bağlanır, oyun kendiliğinden başlar. Reddeden/cevap vermeyen
+ * sıradan çıkar; kabul edenler sıranın başına döner.
+ * Az oyuncu: sırada en az `minHumans` kişi `botFillMs` kadar beklediyse eksik koltuklara bot oturur.
+ */
+
+export interface MatchPlayer {
+  name: string;
+  avatar?: string;
+  color?: number;
+}
+
+export interface MatchSeat extends MatchPlayer {
+  /** null: henüz cevap yok. */
+  accepted: boolean | null;
+  bot?: boolean;
+}
+
+export type MMClientMsg =
+  | { t: 'queue'; name: string; avatar?: string; color?: number }
+  | { t: 'accept' }
+  | { t: 'decline' }
+  | { t: 'leaveQueue' }
+  | { t: 'ping' };
+
+export type MMServerMsg =
+  | { t: 'queued'; waiting: number }
+  | { t: 'match'; seats: MatchSeat[]; you: number; msLeft: number }
+  | { t: 'matchReady'; code: string; ticket: string }
+  | { t: 'matchFailed'; requeued: boolean; message: string }
+  | { t: 'pong' };
+
+export interface MMClient {
+  send(msg: MMServerMsg): void;
+}
+
+export interface MatchTiming {
+  /** Kabul/Reddet süresi. */
+  acceptMs: number;
+  /** Sırada bu kadar bekleyen varsa (ve en az minHumans kişi) eksik koltuklar botla dolar. */
+  botFillMs: number;
+  minHumans: number;
+  /** Sıra kontrolü aralığı. */
+  tickMs: number;
+}
+
+export const DEFAULT_MATCH_TIMING: MatchTiming = { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 1000 };
+
+/** Maç odası açar; her insan oyuncu için bir bilet döner (sırası players ile aynı). */
+export type CreateMatchRoom = (players: MatchPlayer[]) => Promise<{ code: string; tickets: string[] }>;
+
+interface Entry extends MatchPlayer {
+  client: MMClient;
+  since: number;
+}
+
+interface Pending {
+  entries: Entry[];
+  accepted: (boolean | null)[];
+  bots: number;
+  deadline: number;
+  starting: boolean;
+}
+
+const SEATS = 4;
+
+export class Matchmaker {
+  queue: Entry[] = [];
+  pending: Pending[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(
+    private createRoom: CreateMatchRoom,
+    private timing: MatchTiming = DEFAULT_MATCH_TIMING,
+    private now: () => number = () => Date.now(),
+  ) {}
+
+  handle(client: MMClient, msg: MMClientMsg) {
+    switch (msg.t) {
+      case 'ping':
+        client.send({ t: 'pong' });
+        return;
+      case 'queue': {
+        if (this.find(client)) return;
+        this.queue.push({ client, since: this.now(), ...cleanPlayer(msg) });
+        this.broadcastQueue();
+        this.tick();
+        this.ensureTimer();
+        return;
+      }
+      case 'leaveQueue':
+        this.remove(client);
+        return;
+      case 'accept':
+      case 'decline': {
+        const p = this.pending.find((x) => x.entries.some((e) => e.client === client));
+        if (!p || p.starting) return;
+        const i = p.entries.findIndex((e) => e.client === client);
+        if (msg.t === 'decline') return this.fail(p, i, 'Biri maçı reddetti — sıraya geri döndün.');
+        p.accepted[i] = true;
+        this.sendMatch(p);
+        if (p.accepted.every((a) => a)) void this.launch(p);
+        return;
+      }
+    }
+  }
+
+  /** Bağlantı koptu: sıradan çıkar; maç sorusundaysa reddetmiş sayılır. */
+  disconnect(client: MMClient) {
+    this.remove(client);
+  }
+
+  /** Sıradaki bir kişiyi çıkarır (kendi isteği ya da kopma). */
+  private remove(client: MMClient) {
+    const qi = this.queue.findIndex((e) => e.client === client);
+    if (qi >= 0) {
+      this.queue.splice(qi, 1);
+      this.broadcastQueue();
+    }
+    const p = this.pending.find((x) => x.entries.some((e) => e.client === client));
+    if (p && !p.starting) this.fail(p, p.entries.findIndex((e) => e.client === client), 'Bir oyuncu ayrıldı — sıraya geri döndün.');
+    this.stopTimerIfIdle();
+  }
+
+  private find(client: MMClient): boolean {
+    return this.queue.some((e) => e.client === client) || this.pending.some((p) => p.entries.some((e) => e.client === client));
+  }
+
+  /** Sırayı kontrol et: maç kur, süresi dolan soruları kapat. */
+  tick() {
+    const now = this.now();
+    for (const p of [...this.pending]) {
+      if (!p.starting && now >= p.deadline) {
+        const late = p.accepted.findIndex((a) => a !== true);
+        this.fail(p, late, 'Herkes zamanında kabul etmedi — sıraya geri döndün.', true);
+      }
+    }
+    while (this.queue.length >= SEATS) this.propose(this.queue.splice(0, SEATS), 0);
+    const oldest = this.queue[0];
+    if (oldest && this.queue.length >= this.timing.minHumans && now - oldest.since >= this.timing.botFillMs) {
+      const take = this.queue.splice(0, this.queue.length);
+      this.propose(take, SEATS - take.length);
+    }
+    this.stopTimerIfIdle();
+  }
+
+  private propose(entries: Entry[], bots: number) {
+    const p: Pending = { entries, accepted: entries.map(() => null), bots, deadline: this.now() + this.timing.acceptMs, starting: false };
+    this.pending.push(p);
+    this.sendMatch(p);
+    this.broadcastQueue();
+  }
+
+  private sendMatch(p: Pending) {
+    const seats: MatchSeat[] = [
+      ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i] })),
+      ...Array.from({ length: p.bots }, () => ({ name: 'Bot', avatar: '🤖', accepted: true, bot: true })),
+    ];
+    const msLeft = Math.max(0, p.deadline - this.now());
+    p.entries.forEach((e, you) => e.client.send({ t: 'match', seats, you, msLeft }));
+  }
+
+  /**
+   * Maç sorusu başarısız: `who` (reddeden / cevap vermeyen) sıradan çıkar. Zaman aşımında
+   * kabul etmeyen herkes çıkar. Kabul edenler sıranın başına döner (bekleme süreleri korunur).
+   */
+  private fail(p: Pending, who: number, message: string, timeout = false) {
+    this.pending = this.pending.filter((x) => x !== p);
+    const back: Entry[] = [];
+    p.entries.forEach((e, i) => {
+      const out = timeout ? p.accepted[i] !== true : i === who;
+      if (out) e.client.send({ t: 'matchFailed', requeued: false, message: timeout ? 'Süre doldu — sıradan çıktın.' : 'Maçı reddettin.' });
+      else {
+        back.push(e);
+        e.client.send({ t: 'matchFailed', requeued: true, message });
+      }
+    });
+    this.queue.unshift(...back);
+    this.broadcastQueue();
+    this.ensureTimer();
+  }
+
+  private async launch(p: Pending) {
+    p.starting = true;
+    try {
+      const { code, tickets } = await this.createRoom(p.entries.map(({ name, avatar, color }) => ({ name, avatar, color })));
+      p.entries.forEach((e, i) => e.client.send({ t: 'matchReady', code, ticket: tickets[i] }));
+    } catch {
+      p.entries.forEach((e) => e.client.send({ t: 'matchFailed', requeued: true, message: 'Masa kurulamadı — sıraya geri döndün.' }));
+      this.queue.unshift(...p.entries);
+    }
+    this.pending = this.pending.filter((x) => x !== p);
+    this.broadcastQueue();
+  }
+
+  private broadcastQueue() {
+    const waiting = this.queue.length;
+    for (const e of this.queue) e.client.send({ t: 'queued', waiting });
+  }
+
+  private ensureTimer() {
+    if (this.timer || (!this.queue.length && !this.pending.length)) return;
+    this.timer = setInterval(() => this.tick(), this.timing.tickMs);
+  }
+
+  private stopTimerIfIdle() {
+    if (this.timer && !this.queue.length && !this.pending.length) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  dispose() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
+
+function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown }): MatchPlayer {
+  const name =
+    String(m.name ?? '')
+      .replace(/[\u0000-\u001f<>]/g, '')
+      .trim()
+      .slice(0, 16) || 'Oyuncu';
+  const avatar = typeof m.avatar === 'string' && m.avatar.length <= 8 && !/[<>]/.test(m.avatar) ? m.avatar : undefined;
+  const color = typeof m.color === 'number' && Number.isInteger(m.color) && m.color >= 0 && m.color <= 0xffffff ? m.color : undefined;
+  return { name, avatar, color };
+}
+
+/** Maç odaları kısa (5 el, sıralı) oynanır: yabancılarla 15 el (~50 dk) uzun. */
+export const MATCH_LENGTH = 'short' as const;
+/** Maç bulunduktan sonra odaya bağlanmak için süre; gelmeyenin yerine bot oynar. */
+export const MATCH_JOIN_MS = 20_000;

@@ -17,6 +17,8 @@ import { profile } from '../profile';
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
   join?: string;
+  /** Maç bulmadan gelen oda + bilet: doğrudan maç odasına girilir. */
+  match?: { code: string; ticket: string };
 }
 
 function load(key: string): string | null {
@@ -118,6 +120,16 @@ export class LobbyScene extends Phaser.Scene {
       this.showBusy('Odaya geri dönülüyor…', () => connection.openRoom(session.code));
       if (connection.status === 'open') connection.send({ t: 'rejoin', ...session });
       else connection.openRoom(session.code);
+    } else if (data?.match) {
+      // maç bulundu: biletle maç odasına gir, herkes gelince oyun kendiliğinden başlar
+      this.clearView();
+      const { code: mc, ticket } = data.match;
+      const go = () => {
+        connection.openRoom(mc);
+        connection.send({ t: 'join', code: mc, name: playerName(), ticket, ...look() });
+      };
+      this.showBusy('Masa hazırlanıyor…', go);
+      go();
     } else if (code.length === 4) {
       this.showHome();
       this.join(code);
@@ -134,7 +146,15 @@ export class LobbyScene extends Phaser.Scene {
     if (m.t === 'lobby' || m.t === 'state' || m.t === 'error' || m.t === 'left') this.hideBusy();
     if (m.t === 'lobby') {
       this.lobby = m.lobby;
-      if (!m.lobby.started) this.showRoom(m.lobby);
+      // maç odası: kurucu/başlat yok, oyuncular bağlanınca kendiliğinden başlar
+      if (m.lobby.match) {
+        if (!m.lobby.started) {
+          this.showBusy('Oyuncular masaya oturuyor…', () => this.backToMenu());
+          // oda en geç ~20 sn içinde kendiliğinden başlar: 'ulaşılamadı' uyarısı çıkmasın
+          this.busyTimer?.remove(false);
+          this.busyTimer = null;
+        }
+      } else if (!m.lobby.started) this.showRoom(m.lobby);
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
@@ -152,7 +172,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private goTable(view: import('@kut/core').GameState, online: boolean[]) {
     const ctrl = new OnlineController(connection, { view, online });
-    this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl });
+    this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match });
   }
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
@@ -249,7 +269,8 @@ export class LobbyScene extends Phaser.Scene {
     connection.close();
     this.leaving = false;
     this.setStatus('');
-    if (!this.lobby) this.showHome();
+    if (this.lobby?.match) this.scene.start('menu');
+    else if (!this.lobby) this.showHome();
   }
 
   private clearView() {

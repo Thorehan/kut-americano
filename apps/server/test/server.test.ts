@@ -232,3 +232,52 @@ describe('hesap API (HTTP)', () => {
     expect((await fetch(`${base}/v1/profile`, { headers: auth })).status).toBe(401);
   });
 });
+
+describe('maç bulma (WebSocket /mm)', () => {
+  it('iki oyuncu sıraya girer, bot doldurmayla eşleşir, biletle odaya girip kısa oyuna başlar', async () => {
+    await srv.close();
+    srv = await startServer({
+      port: 0,
+      timing: { scale: 0.02, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500 },
+      roomTtlMs: 50,
+      matchTiming: { acceptMs: 5000, botFillMs: 50, minHumans: 2, tickMs: 20 },
+    });
+    const mm = async (name: string) => {
+      const ws = new WebSocket(`ws://localhost:${srv.port}/mm`);
+      const msgs: { t: string; [k: string]: unknown }[] = [];
+      ws.on('message', (d) => msgs.push(JSON.parse(String(d))));
+      await new Promise<void>((r) => ws.once('open', () => r()));
+      ws.send(JSON.stringify({ t: 'queue', name }));
+      const until = async (t: string) => {
+        for (let i = 0; i < 300; i++) {
+          const m = msgs.find((x) => x.t === t);
+          if (m) return m;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error('gelmedi: ' + t);
+      };
+      return { ws, msgs, until };
+    };
+    const a = await mm('Ali');
+    const b = await mm('Banu');
+    const ma = await a.until('match');
+    expect((ma.seats as unknown[]).length).toBe(4);
+    a.ws.send(JSON.stringify({ t: 'accept' }));
+    b.ws.send(JSON.stringify({ t: 'accept' }));
+    const ra = (await a.until('matchReady')) as unknown as { code: string; ticket: string };
+    const rb = (await b.until('matchReady')) as unknown as { code: string; ticket: string };
+    expect(ra.code).toBe(rb.code);
+    const ca = await client();
+    const cb = await client();
+    ca.send({ t: 'join', code: ra.code, name: 'Ali', ticket: ra.ticket });
+    cb.send({ t: 'join', code: rb.code, name: 'Banu', ticket: rb.ticket });
+    await ca.wait('state');
+    const st = ca.lastState()!;
+    expect(st.lastRound - st.firstRound + 1).toBe(5);
+    expect(st.players.filter((p) => p.isBot)).toHaveLength(2);
+    a.ws.close();
+    b.ws.close();
+    ca.close();
+    cb.close();
+  });
+});

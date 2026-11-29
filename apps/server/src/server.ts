@@ -4,7 +4,13 @@ import {
   Client,
   ClientMsg,
   DEFAULT_TIMING,
+  MATCH_JOIN_MS,
+  MATCH_LENGTH,
   MAX_PROFILE_BYTES,
+  MMClientMsg,
+  MMServerMsg,
+  MatchTiming,
+  Matchmaker,
   Room,
   RoomTiming,
   ServerMsg,
@@ -21,6 +27,8 @@ export interface ServerOptions {
   roomTtlMs?: number;
   /** İzin verilen tarayıcı kökenleri (boşsa hepsi). */
   allowedOrigins?: string[];
+  /** Maç bulma zamanlaması (testte kısaltılır). */
+  matchTiming?: MatchTiming;
 }
 
 export interface RunningServer {
@@ -112,7 +120,28 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     }, ttl);
   };
 
-  wss.on('connection', (ws) => {
+  // Maç bulma: tek sıra; maç kurulunca bellekte bir maç odası açılır
+  const matchmaker = new Matchmaker(async (players) => {
+    const code = makeCode((c) => rooms.has(c));
+    const room = new Room(code, 'solo', 'classic', timing, removeRoom);
+    rooms.set(code, room);
+    return { code, tickets: room.prepareMatch(players, MATCH_LENGTH, MATCH_JOIN_MS) };
+  }, opts.matchTiming);
+
+  wss.on('connection', (ws, req) => {
+    if ((req.url ?? '').startsWith('/mm')) {
+      const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
+      ws.on('message', (data) => {
+        try {
+          const m = JSON.parse(String(data)) as MMClientMsg;
+          if (m && typeof m === 'object') matchmaker.handle(mmc, m);
+        } catch {
+          /* bozuk mesaj */
+        }
+      });
+      ws.on('close', () => matchmaker.disconnect(mmc));
+      return;
+    }
     const client = new WsClient(ws);
     const live = ws as WebSocket & { __alive?: boolean };
     live.__alive = true;
@@ -154,7 +183,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
         if (!room) return client.send({ t: 'error', message: 'Böyle bir oda yok. Kodu kontrol et.', fatal: true });
         if (client.room && client.room !== room) client.room.leave(client);
-        const r = room.join(client, msg.name, msg);
+        const r = room.join(client, msg.name, msg, typeof msg.ticket === 'string' ? msg.ticket : undefined);
         if (typeof r === 'string') return client.send({ t: 'error', message: r, fatal: true });
         client.room = room;
         return;
@@ -198,6 +227,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
             clearInterval(heartbeat);
             for (const r of rooms.values()) r.dispose();
             for (const ws of wss.clients) ws.terminate();
+            matchmaker.dispose();
             wss.close(() => http.close(() => done()));
           }),
       });

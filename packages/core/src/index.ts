@@ -10,3 +10,4 @@ export * from './protocol';
 export * from './room';
 export * from './split';
 export * from './account';
+export * from './match';

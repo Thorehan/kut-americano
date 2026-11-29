@@ -72,8 +72,10 @@ import {
   ROUND_WIN_OKEY_KP,
   award,
   grant,
+  firstHandLeaveFree,
   leavePenalty,
   profile,
+  recordFirstHandLeave,
   recordLeave,
   saveProfile,
 } from '../profile';
@@ -320,6 +322,18 @@ export class TableScene extends Phaser.Scene {
       this.time.addEvent({ delay: 1000, loop: true, callback: () => this.updateStatus() });
     }
     this.ctrl.onChange((ev) => this.onEvents(ev));
+    if (this.ctrl.online) {
+      const off = connection.on((m) => {
+        if (m.t !== 'cancelled') return;
+        showBubble(this, GAME_W / 2, 220, m.message, UI.gold);
+        this.registry.set('requeue', true);
+        this.time.delayedCall(1800, () => {
+          connection.leave();
+          this.scene.start('menu');
+        });
+      });
+      this.events.once('shutdown', off);
+    }
     this.events.once('shutdown', () => this.ctrl.destroy());
 
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind));
@@ -2654,13 +2668,25 @@ export class TableScene extends Phaser.Scene {
     return this.ctrl.online && this.s.phase !== 'gameOver';
   }
 
+  /** Maç bulmayla kurulan maçta ilk el bitmedi mi (çıkarsa maç bozulur: C6). */
+  private get inFirstHand() {
+    return !!this.mode.match && this.ctrl.online && this.s.history.length === 0 && this.s.phase !== 'roundOver' && this.s.phase !== 'gameOver';
+  }
+
   private confirmExit() {
     const cx = GAME_W / 2;
     const cy = GAME_H / 2;
     const c = this.openOverlay('menu', 520, 330, true);
     c.add(txt(this, cx, cy - 140, 'Maçtan çıkmak istediğine emin misin?', 22, '#fff', 900).setOrigin(0.5, 0));
     let info: string;
-    if (this.leaveIsPenalized) {
+    if (this.inFirstHand && firstHandLeaveFree()) {
+      info = [
+        'İlk el bitmeden çıkarsan maç bozulur,',
+        'diğer oyuncular sıraya geri döner.',
+        'İlk seferde ceza yok; 60 dk içinde',
+        'ikinci kez olursa normal çıkış cezası alırsın.',
+      ].join('\n');
+    } else if (this.leaveIsPenalized) {
       const pen = leavePenalty();
       info = [
         'Masadan çıkarsan yerine bot oynar ve ceza alırsın:',
@@ -2681,7 +2707,10 @@ export class TableScene extends Phaser.Scene {
   private leaveMatch() {
     // botlu oyundan bilerek çıkış: yarım oyun kaydı silinir ("ilerlemen kaybolur")
     if (!this.ctrl.online && !this.tutorial && !this.mode.preview) clearSave();
-    if (this.leaveIsPenalized) {
+    if (this.inFirstHand) {
+      const pen = recordFirstHandLeave();
+      if (pen) this.registry.set('leavePenalty', pen);
+    } else if (this.leaveIsPenalized) {
       const pen = recordLeave();
       this.registry.set('leavePenalty', pen);
     }

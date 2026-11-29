@@ -3,6 +3,8 @@ import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_W
 import { deleteAccount, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
+import { QueueEvent, matchQueue } from '../net/matchmaking';
+import type { MatchSeat } from '@kut/core';
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { header, panel, popIn, star8, txt } from '../ui/text';
@@ -32,6 +34,8 @@ export interface TableData {
   length?: GameLength;
   /** Kayıttan devam edilecek yerel oyun. */
   resume?: GameState;
+  /** Maç bulmayla kurulan online maç (ilk elden çıkış kuralı için). */
+  match?: boolean;
   seed?: number;
   startRound?: number;
 }
@@ -367,9 +371,184 @@ export class MenuScene extends Phaser.Scene {
    * Faz 4'te ortaya online maç bulma butonu gelecek; bu buton onun yanına geçer.
    */
   private buildPlayArea() {
-    const play = new Button(this, GAME_W / 2, 360, 420, 108, 'BOTLARLA OYNA', () => this.showBotSheet(), UI.green, 38).setIcon(icon('play'), 46);
-    this.tweens.add({ targets: play, scale: 1.03, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.quickSub = txt(this, GAME_W / 2, 428, '', 20, UI.cream, 900).setOrigin(0.5, 0);
+    // ortada online maç bulma (C1); botlarla oyun hemen altında (C3)
+    this.onlineBtn = new Button(this, GAME_W / 2, 340, 420, 100, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 36).setIcon(icon('globe'), 42);
+    this.onlineSub = txt(this, GAME_W / 2, 280, '', 16, UI.cream, 900).setOrigin(0.5);
+    const bots = new Button(this, GAME_W / 2, 438, 320, 64, 'Botlarla Oyna', () => this.showBotSheet(), UI.blue, 22).setIcon(icon('play'), 26);
+    void bots;
+    this.quickSub = txt(this, GAME_W / 2, 476, '', 17, UI.muted, 900).setOrigin(0.5, 0);
+    this.unsubQueue?.();
+    this.unsubQueue = matchQueue.on((e) => this.onQueueEvent(e));
+    this.events.once('shutdown', () => {
+      this.unsubQueue?.();
+      this.unsubQueue = null;
+    });
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => this.renderOnline() });
+    this.renderOnline();
+    // ilk elde biri çıkıp maç bozulduysa: otomatik sıraya dön
+    if (this.registry.get('requeue')) {
+      this.registry.remove('requeue');
+      this.time.delayedCall(400, () => this.onlineTap());
+    }
+  }
+
+  // ------------------------------------------------------------ online maç bulma
+
+  private onlineBtn!: Button;
+  private onlineSub!: Phaser.GameObjects.Text;
+  private unsubQueue: (() => void) | null = null;
+  private waiting = 0;
+  private onlinePulse: Phaser.Tweens.Tween | null = null;
+  private matchBox: Phaser.GameObjects.Container | null = null;
+
+  private onlineTap() {
+    if (!connection.available) {
+      showBubble(this, GAME_W / 2, 270, 'Online sunucu henüz yayında değil', UI.gold);
+      return;
+    }
+    const left = onlineLockLeft();
+    if (left > 0) return this.showPenalty();
+    if (matchQueue.active) {
+      matchQueue.stop();
+      sfx.select();
+    } else {
+      const p = profile();
+      this.waiting = 0;
+      matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color });
+      haptic(12);
+    }
+    this.renderOnline();
+  }
+
+  /** Online butonu: boşta · sırada (sayaç) · cezalı (geri sayım) (C1, C7). */
+  private renderOnline() {
+    if (!this.onlineBtn?.active) return;
+    const left = onlineLockLeft();
+    const mmss = (ms: number) => {
+      const t = Math.max(0, Math.ceil(ms / 1000));
+      return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    };
+    let sub = 'Gerçek oyuncularla · kısa maç (5 el)';
+    if (left > 0) {
+      this.onlineBtn.setLabel(`CEZA ${mmss(left)}`).setColor(UI.slate).setIcon(icon('lock'), 36);
+      sub = 'Maçtan çıkış cezası · ayrıntı için dokun';
+    } else if (matchQueue.active) {
+      this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`).setColor(UI.amber).setIcon(icon('globe'), 42);
+      const wait = Date.now() - matchQueue.since;
+      sub = this.waiting > 1 ? `Sırada ${this.waiting} kişi · iptal için dokun` : wait > 60_000 ? 'Şu an az oyuncu var · istersen botlarla oyna' : 'Rakip aranıyor · iptal için dokun';
+    } else {
+      this.onlineBtn.setLabel('ONLINE OYNA').setColor(UI.green).setIcon(icon('globe'), 42);
+    }
+    this.onlineSub.setText(sub);
+    const pulse = matchQueue.active && left <= 0;
+    if (pulse && !this.onlinePulse) this.onlinePulse = this.tweens.add({ targets: this.onlineBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    else if (!pulse && this.onlinePulse) {
+      this.onlinePulse.remove();
+      this.onlinePulse = null;
+      this.onlineBtn.setScale(1);
+    }
+  }
+
+  private onQueueEvent(e: QueueEvent) {
+    if ('kind' in e) {
+      if (e.kind === 'queued') this.waiting = e.waiting;
+      else if (e.kind === 'closed') {
+        this.closeMatchBox();
+        showBubble(this, GAME_W / 2, 270, 'Sunucuya bağlanılamadı · biraz sonra tekrar dene', UI.red, false);
+      }
+      this.renderOnline();
+      return;
+    }
+    if (e.t === 'match') this.showMatchFound(e.seats, e.you, e.msLeft);
+    else if (e.t === 'matchFailed') {
+      this.closeMatchBox();
+      showBubble(this, GAME_W / 2, 270, e.message, e.requeued ? UI.gold : UI.red, false);
+      this.renderOnline();
+    } else if (e.t === 'matchReady') {
+      matchQueue.stop();
+      this.closeMatchBox();
+      haptic(25);
+      sfx.win();
+      this.cameras.main.fadeOut(220, 7, 29, 21);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('lobby', { match: { code: e.code, ticket: e.ticket } }));
+    }
+  }
+
+  private closeMatchBox() {
+    this.matchBox?.destroy();
+    this.matchBox = null;
+  }
+
+  /** Maç bulundu: 4 koltuk, Kabul / Reddet ve süre çubuğu (C2). Aynı maç güncellenirse yeniden çizilir. */
+  private showMatchFound(seats: MatchSeat[], you: number, msLeft: number) {
+    const fresh = !this.matchBox;
+    this.closeMatchBox();
+    const c = this.add.container(0, 0).setDepth(1500);
+    this.matchBox = c;
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.7).setOrigin(0).setInteractive());
+    const W = 820;
+    const H = 400;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'MAÇ BULUNDU!'));
+    seats.forEach((s, i) => {
+      const x = GAME_W / 2 + (i - 1.5) * 190;
+      const y = y0 + 140;
+      const av = this.add.graphics();
+      c.add(av);
+      c.add(avatar(this, av, x, y, 42, s.bot ? 0x4a4f57 : s.color ?? 0x3b8fe6, s.avatar ?? s.name.slice(0, 1)));
+      c.add(txt(this, x, y + 58, i === you ? `${s.name} (sen)` : s.name, 18, i === you ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0));
+      const tag = s.bot ? 'Bot oynar' : s.accepted ? 'Hazır ✓' : 'Bekleniyor…';
+      c.add(txt(this, x, y + 84, tag, 15, s.accepted ? UI.greenHex : UI.muted, 800).setOrigin(0.5, 0));
+    });
+    const mine = seats[you]?.accepted;
+    if (mine) {
+      c.add(txt(this, GAME_W / 2, y0 + H - 70, 'Diğer oyuncular bekleniyor…', 20, UI.cream, 900).setOrigin(0.5));
+    } else {
+      c.add(
+        new Button(this, GAME_W / 2 - 130, y0 + H - 74, 230, 64, 'Kabul Et', () => {
+          matchQueue.accept();
+          haptic(15);
+        }, UI.green, 22).setIcon(icon('check'), 26),
+      );
+      c.add(
+        new Button(this, GAME_W / 2 + 130, y0 + H - 74, 200, 64, 'Reddet', () => {
+          matchQueue.decline();
+          this.closeMatchBox();
+        }, UI.red, 20),
+      );
+    }
+    // süre çubuğu
+    const bar = this.add.graphics();
+    c.add(bar);
+    const prog = { v: 1 };
+    const total = Math.max(1, msLeft);
+    const draw = () => {
+      bar.clear();
+      bar.fillStyle(0xffffff, 0.12);
+      bar.fillRoundedRect(x0 + 40, y0 + H - 26, W - 80, 8, 4);
+      bar.fillStyle(prog.v > 0.3 ? UI.gold : UI.red, 1);
+      bar.fillRoundedRect(x0 + 40, y0 + H - 26, (W - 80) * prog.v, 8, 4);
+    };
+    draw();
+    this.tweens.add({ targets: prog, v: 0, duration: total, onUpdate: draw });
+    if (fresh) {
+      sfx.pop();
+      haptic(30);
+      popIn(this, c);
+    }
+  }
+
+  /** Ceza ayrıntısı: kalan süre ve neden (C7). */
+  private showPenalty() {
+    const left = onlineLockLeft();
+    const m = Math.floor(left / 60_000);
+    const sec = Math.ceil((left % 60_000) / 1000);
+    sfx.error();
+    showBubble(this, GAME_W / 2, 270, `Maçtan çıktığın için ${m > 0 ? `${m} dk ` : ''}${sec} sn online oyuna giremezsin · botlarla oynayabilirsin`, UI.red, false);
   }
 
   /** Botlarla Oyna alt sayfası: üç seçici, kısa açıklama ve Başla. */
@@ -598,7 +777,7 @@ export class MenuScene extends Phaser.Scene {
 
   private buildSideCards() {
     const online = connection.available;
-    this.tileCard(146, 400, 'Online', 'Arkadaşlarınla\noda kur', 'globe', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
+    this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
       const left = onlineLockLeft();
       if (left > 0) {
         const m = Math.floor(left / 60_000);

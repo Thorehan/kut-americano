@@ -8,7 +8,13 @@ import {
   Client,
   ClientMsg,
   DEFAULT_TIMING,
+  MATCH_JOIN_MS,
+  MATCH_LENGTH,
   MAX_PROFILE_BYTES,
+  MMClientMsg,
+  MMServerMsg,
+  MatchPlayer,
+  Matchmaker,
   Room,
   ServerMsg,
   accountRequest,
@@ -23,6 +29,7 @@ import {
  *   /ws?code=ABCD  → o odaya katıl / geri dön
  *   /ws?new=1      → yeni kod üret, o koda ait odaya bağlan (ilk mesaj 'create')
  *   /              → sağlık kontrolü
+ *   /mm            → maç bulma sırası (tek MatchmakerDO)
  *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur.
  */
@@ -30,6 +37,7 @@ import {
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomDO>;
   ACCOUNTS: DurableObjectNamespace<AccountDO>;
+  MATCH: DurableObjectNamespace<MatchmakerDO>;
   ALLOWED_ORIGINS?: string;
 }
 
@@ -96,6 +104,7 @@ export default {
     const origin = req.headers.get('Origin') ?? '';
     if (allowed.length && !allowed.includes(origin)) return new Response('origin not allowed', { status: 403 });
 
+    if (url.pathname === '/mm') return env.MATCH.get(env.MATCH.idFromName('global')).fetch(req);
     const code = url.searchParams.get('new') ? newCode() : normalizeCode(url.searchParams.get('code') ?? '');
     if (code.length !== CODE_LENGTH) return new Response('bad room code', { status: 400 });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
@@ -129,6 +138,17 @@ const MAX_MSG = 8 * 1024;
 export class RoomDO extends DurableObject<Env> {
   private room: Room | null = null;
   private code = '';
+
+  /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
+  async prepareMatch(code: string, players: MatchPlayer[]): Promise<string[]> {
+    if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
+    this.code = code;
+    this.room?.dispose();
+    this.room = new Room(code, 'solo', 'classic', DEFAULT_TIMING, () => {
+      /* herkes çıkınca Durable Object kendiliğinden uyur */
+    });
+    return this.room.prepareMatch(players, MATCH_LENGTH, MATCH_JOIN_MS);
+  }
 
   async fetch(req: Request): Promise<Response> {
     this.code = req.headers.get('x-room-code') ?? this.code;
@@ -178,7 +198,7 @@ export class RoomDO extends DurableObject<Env> {
       }
       case 'join': {
         if (!this.room) return client.send({ t: 'error', message: 'Böyle bir oda yok. Kodu kontrol et.', fatal: true });
-        const r = this.room.join(client, msg.name, msg);
+        const r = this.room.join(client, msg.name, msg, typeof msg.ticket === 'string' ? msg.ticket : undefined);
         if (typeof r === 'string') client.send({ t: 'error', message: r, fatal: true });
         return;
       }
@@ -213,5 +233,44 @@ export class AccountDO extends DurableObject<Env> {
 
   async request(op: 'get' | 'put' | 'delete', secret: string, body: unknown): Promise<ApiResult> {
     return accountRequest(this.store(), op, secret, body);
+  }
+}
+
+/** Maç bulma sırası: tek bir küresel Durable Object (bağlantılar açık kaldıkça bellekte). */
+export class MatchmakerDO extends DurableObject<Env> {
+  private mm = new Matchmaker(async (players) => {
+    const code = newCode();
+    const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players);
+    return { code, tickets };
+  });
+
+  async fetch(req: Request): Promise<Response> {
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket gerekli', { status: 426 });
+    const pair = new WebSocketPair();
+    const [clientSide, serverSide] = Object.values(pair) as [WebSocket, WebSocket];
+    serverSide.accept();
+    const client = {
+      send: (m: MMServerMsg) => {
+        try {
+          serverSide.send(JSON.stringify(m));
+        } catch {
+          /* kapanmış */
+        }
+      },
+    };
+    serverSide.addEventListener('message', (e) => {
+      const data = typeof e.data === 'string' ? e.data : '';
+      if (!data || data.length > MAX_MSG) return;
+      try {
+        const m = JSON.parse(data) as MMClientMsg;
+        if (m && typeof m === 'object') this.mm.handle(client, m);
+      } catch {
+        /* bozuk mesaj */
+      }
+    });
+    const gone = () => this.mm.disconnect(client);
+    serverSide.addEventListener('close', gone);
+    serverSide.addEventListener('error', gone);
+    return new Response(null, { status: 101, webSocket: clientSide });
   }
 }

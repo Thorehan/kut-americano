@@ -22,11 +22,14 @@ export interface LobbyInfo {
   mode: GameMode;
   ruleOrder: RuleOrder;
   started: boolean;
+  /** Maç bulmayla kurulan oda (kurucu yok, kendiliğinden başlar). */
+  match?: boolean;
 }
 
 export type ClientMsg =
   | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number }
-  | { t: 'join'; code: string; name: string; avatar?: string; color?: number }
+  /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
+  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; ticket?: string }
   | { t: 'rejoin'; code: string; token: string }
   | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder }
   | { t: 'start' }
@@ -40,7 +43,10 @@ export type ServerMsg =
   /** Görünüm: alıcı her zaman koltuk 0. online[] da görünüm sırasıyla. */
   | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[] }
   | { t: 'error'; message: string; fatal?: boolean }
-  | { t: 'left' }
+  /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
+  | { t: 'left'; firstHand?: boolean }
+  /** Maç bozuldu (biri ilk elde çıktı): oyuncular sıraya döner. */
+  | { t: 'cancelled'; message: string }
   | { t: 'pong' };
 
 /** Oda kodu: karışabilecek harfler (O/0, I/1) yok. */
