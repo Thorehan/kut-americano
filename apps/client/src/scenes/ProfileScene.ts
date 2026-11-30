@@ -34,7 +34,7 @@ import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
-import { header, panel, popIn, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { avatar, creamTile, groove, kpPill, sectionTitle } from '../ui/hud';
@@ -648,7 +648,8 @@ export class ProfileScene extends Phaser.Scene {
       }
       // dokununca ayrıntı penceresi
       const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
-      hit.on('pointerup', () => this.showBadgeInfo(card));
+      // dokunuş bu kartta başlayıp bitmeli (açık pencereyi kapatan parmak kalkışı yeni pencere açmasın)
+      onTap(hit, () => this.showBadgeInfo(card));
       c.add(hit);
     });
 
@@ -756,7 +757,7 @@ export class ProfileScene extends Phaser.Scene {
     const view = this.badgeView(card);
     const c = this.add.container(0, 0).setDepth(2500);
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
-    dim.on('pointerup', () => c.destroy());
+    onTap(dim, () => c.destroy());
     c.add(dim);
     const tierCard = card.kind === 'tier';
     const W = 620;
@@ -828,8 +829,8 @@ export class ProfileScene extends Phaser.Scene {
     panel(g, 40, 96, 1200, 92, 22, UI.panel, 0.92, UI.gold, 0.8);
     c.add(g);
     c.add(this.add.image(90, 142, 'coin').setScale(0.9));
-    c.add(txt(this, 128, 124, 'KÜT PUANIN', 14, UI.muted, 900));
-    c.add(txt(this, 128, 150, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5));
+    c.add(txt(this, 128, 106, 'KÜT PUANIN', 14, UI.muted, 900));
+    c.add(txt(this, 128, 156, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5));
     c.add(
       txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nGerçek parayla satılmaz; temaları açmak için harcanır.', 16, UI.cream, 800, {
         lineSpacing: 5,

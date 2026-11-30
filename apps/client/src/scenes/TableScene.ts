@@ -516,6 +516,8 @@ export class TableScene extends Phaser.Scene {
     const zone = this.add.zone(DECK.x, DECK.y, 90, 110).setInteractive({ useHandCursor: true }).setDepth(13);
     zone.on('pointerdown', () => {
       if (this.myDraw) this.humanAct({ type: 'drawDeck' });
+      // son taş: desteye dokunmak da ortaya vurmaktır
+      else if (this.lastTileFinish()) this.tryDiscard(this.me.hand[0].id);
     });
     zone.on('pointerover', () => this.myDraw && this.tweens.add({ targets: this.deckTop, y: DECK.y - 8, duration: 120 }));
     zone.on('pointerout', () => this.tweens.add({ targets: this.deckTop, y: DECK.y, duration: 120 }));
@@ -878,7 +880,17 @@ export class TableScene extends Phaser.Scene {
     }
   }
 
+  /** Elde tek taş kaldı ve kural açık: o taş her durumda ortaya vurulup el biter. */
+  private lastTileFinish() {
+    return this.myAction && this.me.opened && this.me.hand.length === 1;
+  }
+
   private onTablePointer(x: number, y: number) {
+    // son taş: ortaya (deste / atma yeri) dokunmak da yeter, sürüklemek şart değil
+    if (this.lastTileFinish() && this.isCenterDrop(x, y)) {
+      this.tryDiscard(this.me.hand[0].id);
+      return;
+    }
     // iki okey seçiliyken ortaya / atma yerine dokunmak = çift okey
     if (this.myAction && this.doubleOkeyReady() && this.selected.size === 2 && this.isCenterDrop(x, y)) {
       this.humanAct({ type: 'finishDoubleOkey' });
@@ -899,6 +911,12 @@ export class TableScene extends Phaser.Scene {
 
   private onDrop(id: number, x: number, y: number) {
     const slot = this.slotAt(x, y);
+    // son taş masanın neresine bırakılırsa bırakılsın (per, kendi alanın, orta): ortaya vurulup el biter
+    if (slot === null && this.lastTileFinish() && this.isOnTable(x, y)) {
+      this.tryDiscard(id);
+      this.sync();
+      return;
+    }
     const dropped = this.tileById(id);
     const onMeld = this.meldHits.some((h) => h.rect.contains(x, y));
     if (slot !== null) {
@@ -1278,6 +1296,8 @@ export class TableScene extends Phaser.Scene {
    */
   private meldAction(tileId: number, meldId: number, x?: number) {
     const t = this.tileById(tileId);
+    // son taş pere işlenmez: ortaya vurulup el biter (okeyse okeyle bitiş ×2 kaybolmasın)
+    if (this.lastTileFinish()) return this.tryDiscard(tileId);
     if (t?.joker && this.tutorial) return this.tutorialOkeyHold();
     const m = this.s.melds.find((mm) => mm.id === meldId);
     const hit = this.meldHits.find((h) => h.id === meldId);
@@ -2679,6 +2699,7 @@ export class TableScene extends Phaser.Scene {
     const H = tut ? 410 : 340;
     const top = GAME_H / 2 - H / 2;
     const c = this.openOverlay('menu', 420, H, true);
+    this.closeOnOutside(c, 420, H);
     c.add(header(this, cx, top, 'MENÜ'));
     let y = top + 82;
     const sound = new Button(this, cx, y, 320, 58, '', () => {
@@ -2701,8 +2722,24 @@ export class TableScene extends Phaser.Scene {
     }
     y += 72;
     c.add(new Button(this, cx, y, 320, 58, 'Maçtan Çık', () => this.confirmExit(), UI.red, 20).setIcon(icon('exit'), 26));
-    c.setScale(0.94).setPosition(cx * 0.06, (GAME_H / 2) * 0.06);
-    this.tweens.add({ targets: c, scale: 1, x: 0, y: 0, duration: 200, ease: 'Back.easeOut' });
+  }
+
+  /**
+   * Pencerenin dışına (karartmaya) dokununca kapanır; panelin kendisine dokunmak kapatmaz.
+   * Oyun içi menü ve çıkış onayı için (dışarı dokunmak = Vazgeç).
+   */
+  private closeOnOutside(c: Phaser.GameObjects.Container, w: number, h: number, cy = GAME_H / 2) {
+    const dim = c.list.find((o) => o instanceof Phaser.GameObjects.Rectangle) as Phaser.GameObjects.Rectangle | undefined;
+    if (!dim) return;
+    const block = this.add.zone(GAME_W / 2, cy, w, h).setInteractive();
+    c.addAt(block, c.getIndex(dim) + 1);
+    // menüyü açan dokunuşun parmak kalkışı kapatmasın: basış da karartmada başlamalı
+    let downHere = false;
+    dim.on('pointerdown', () => (downHere = true));
+    dim.on('pointerup', () => {
+      if (downHere && this.overlay === c) this.closeOverlay();
+      downHere = false;
+    });
   }
 
   /** Online maç sürerken çıkan ceza alır; botlu oyunda, öğreticide ve oyun bitmişse ceza yok. */
@@ -2719,6 +2756,7 @@ export class TableScene extends Phaser.Scene {
     const cx = GAME_W / 2;
     const cy = GAME_H / 2;
     const c = this.openOverlay('menu', 520, 330, true);
+    this.closeOnOutside(c, 520, 330);
     c.add(txt(this, cx, cy - 140, 'Maçtan çıkmak istediğine emin misin?', 22, '#fff', 900).setOrigin(0.5, 0));
     let info: string;
     if (this.leaveIsPenalized && profile().tester) {

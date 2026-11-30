@@ -285,6 +285,7 @@ function defaults(): Profile {
 /** Sıradaki isim değişikliği kaç video ister (ilk belirleme 0; sonra 1, 2, 3, 3…). */
 export function nameChangeCost(): number {
   const p = profile();
+  if (p.tester) return 0; // test oyuncusu isim değiştirmeyi sınırsız ve ücretsiz yapar
   return p.nameSet ? Math.min(3, p.nameChanges + 1) : 0;
 }
 

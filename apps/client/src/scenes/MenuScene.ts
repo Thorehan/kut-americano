@@ -472,7 +472,7 @@ export class MenuScene extends Phaser.Scene {
     this.searchState = null;
     this.onlineBtn = new Button(this, GAME_W / 2, 336, 400, 96, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 34).setIcon(icon('globe'), 40);
     this.onlineSub = txt(this, GAME_W / 2, 278, '', 16, UI.cream, 900).setOrigin(0.5);
-    new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.showBotSheet(), UI.blue, 18).setIcon(icon('play'), 20);
+    new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.botsTap(), UI.blue, 18).setIcon(icon('play'), 20);
     this.quickSub = txt(this, GAME_W / 2, 460, '', 15, UI.muted, 800).setOrigin(0.5, 0);
     this.unsubQueue?.();
     this.unsubQueue = matchQueue.on((e) => this.onQueueEvent(e));
@@ -722,11 +722,12 @@ export class MenuScene extends Phaser.Scene {
     const W = 820;
     const H = 476;
     const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H - H + 24; // alttan yükselen sayfa
+    // ekranın ortasında (alt kenara yakın dokunuş iPhone'da ana ekran hareketini tetiklemesin)
+    const y0 = GAME_H / 2 - H / 2 - 12;
     // sayfanın kendisine dokunmak kapatmasın
     c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
     const g = this.add.graphics();
-    panel(g, x0, y0, W, H + 20, 26, UI.panel, 0.99, UI.stroke, 1);
+    panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'BOTLARLA OYNA'));
     c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
@@ -854,6 +855,16 @@ export class MenuScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ oyna / kaldığın yerden devam
 
+  /**
+   * Botlarla Oyna: yarım kalan botlu oyun varsa önce sorulur (Devam Et / Yeni oyun başlat).
+   * Yeni oyun seçilirse eski kayıt silinir — yarım oyunlar birikmez.
+   */
+  private botsTap() {
+    const saved = loadSave();
+    if (saved) this.showResume(saved.state, saved.at, true);
+    else this.showBotSheet();
+  }
+
   /** OYNA: yarım kalan oyun varsa önce sorulur. */
   private play() {
     const saved = loadSave();
@@ -914,7 +925,7 @@ export class MenuScene extends Phaser.Scene {
         new Button(this, GAME_W / 2, y0 + 306, 320, 52, 'Yeni oyun başlat', () => {
           clearSave();
           close();
-          this.start(this.lastMode);
+          this.showBotSheet(); // seçenekleri seçip yeni oyun
         }, UI.slate, 18),
       );
     } else {
@@ -1026,7 +1037,7 @@ export class MenuScene extends Phaser.Scene {
     const step = 128;
     const w = step * items.length + 24;
     const x0 = GAME_W / 2 - w / 2;
-    const y = 656;
+    const y = 640; // alt kenardan uzak (iPhone ana ekran çubuğu)
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.3);
     g.fillRoundedRect(x0, y - 40 + 6, w, 84, 30);

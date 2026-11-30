@@ -148,6 +148,8 @@ export class Button extends Phaser.GameObjects.Container {
   private enabled = true;
   private hover = false;
   private pulseTween: Phaser.Tweens.Tween | null = null;
+  /** Basış bu butonda başladı mı (eylem parmak kalkınca). */
+  private pressed = false;
   private labelColorFixed: string | null = null;
 
   constructor(
@@ -183,17 +185,27 @@ export class Button extends Phaser.GameObjects.Container {
     });
     this.on('pointerout', () => {
       this.hover = false;
+      this.pressed = false; // parmak butondan kaydıysa basış sayılmaz
       this.draw();
       this.scene.tweens.add({ targets: this, scale: 1, duration: 90 });
     });
+    // Basış hissi parmak değince; eylem parmak kalkınca ve yalnız basış da bu butonda başladıysa.
+    // (Basışta çalışınca pencere kapanıyor, parmak kalkışı arkadaki karta/butona gidiyordu.)
     this.on('pointerdown', () => {
       if (!this.enabled) {
         sfx.error();
         this.scene.tweens.add({ targets: this, x: this.x + 4, duration: 40, yoyo: true, repeat: 1 });
         return;
       }
+      this.pressed = true;
+      this.scene.tweens.add({ targets: this, scale: 0.94, duration: 60, ease: 'Quad.easeOut' });
+    });
+    this.on('pointerup', () => {
+      if (!this.pressed) return;
+      this.pressed = false;
+      this.scene.tweens.add({ targets: this, scale: 1, duration: 90, ease: 'Back.easeOut' });
+      if (!this.enabled) return;
       sfx.select();
-      this.scene.tweens.add({ targets: this, scale: 0.94, y: this.y + 2, duration: 60, yoyo: true, ease: 'Quad.easeOut' });
       this.onClick();
     });
     this.draw();

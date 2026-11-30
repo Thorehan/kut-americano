@@ -18,7 +18,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
     value: p.name,
     maxLength: 16,
     okLabel: cost ? `${cost} video izle` : 'Kaydet',
-    note: cost ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).` : 'İlk isim belirleme ücretsiz.',
+    note: cost ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).` : p.tester ? 'Test oyuncusu: isim değiştirme ücretsiz.' : 'İlk isim belirleme ücretsiz.',
   });
   const name = v?.slice(0, 16);
   if (!name || name === p.name) return false;

@@ -475,7 +475,8 @@ export class TutorialRunner {
     this.whyT = txt(scene, -BOX_W / 2 + 84, 0, '', 14, UI.cream, 700, { wordWrap: { width: 616 }, lineSpacing: 3 });
     this.countT = txt(scene, BOX_W / 2 - 20, 13, '', 12, UI.muted, 800).setOrigin(1, 0);
     this.next = new Button(scene, BOX_W / 2 - 85, 0, 130, 46, 'Devam', () => this.advance(), UI.green, 17);
-    this.example = new Button(scene, BOX_W / 2 - 85, 0, 140, 46, 'Okeyle Bitiş', () => this.onExit('example'), UI.amber, 15);
+    this.example = new Button(scene, BOX_W / 2 - 85, 0, 140, 46, 'Okeyle Bitiş', () => this.confirmExample(), UI.amber, 15);
+    this.swipe = scene.add.graphics().setDepth(1503);
     this.box.add([this.boxBg, this.titleT, this.bodyT, this.whyLabel, this.whyT, this.countT, this.next, this.example]);
     this.box.setAlpha(0).setScale(0.95);
     this.visibleAt = scene.time.now + 2700;
@@ -485,6 +486,64 @@ export class TutorialRunner {
     scene.events.on('update', tick);
     scene.events.once('shutdown', () => scene.events.off('update', tick));
     this.render();
+  }
+
+  /** Kaydırma ipucu (parmak taştan hedefe kayar); sürüklemenin nasıl yapıldığını gösterir. */
+  private swipe: Phaser.GameObjects.Graphics;
+
+  private drawSwipe(from: { x: number; y: number } | null, to: { x: number; y: number } | null) {
+    const g = this.swipe;
+    g.clear();
+    if (!from || !to) return;
+    const cycle = 1700;
+    const t = (this.scene.time.now % cycle) / cycle;
+    const p = Phaser.Math.Easing.Cubic.InOut(Math.min(1, Math.max(0, (t - 0.12) / 0.66)));
+    const a = t < 0.1 ? t / 0.1 : t > 0.86 ? Math.max(0, 1 - (t - 0.86) / 0.14) : 1;
+    const x = Phaser.Math.Linear(from.x, to.x, p);
+    const y = Phaser.Math.Linear(from.y, to.y, p) - Math.sin(p * Math.PI) * 40;
+    // iz
+    for (let i = 1; i <= 6; i++) {
+      const q = Math.max(0, p - i * 0.045);
+      const tx = Phaser.Math.Linear(from.x, to.x, q);
+      const ty = Phaser.Math.Linear(from.y, to.y, q) - Math.sin(q * Math.PI) * 40;
+      g.fillStyle(0xffffff, a * 0.18 * (1 - i / 7));
+      g.fillCircle(tx, ty, 13 - i);
+    }
+    // parmak ucu
+    g.fillStyle(0x000000, a * 0.3);
+    g.fillCircle(x + 3, y + 5, 17);
+    g.fillStyle(0xffffff, a * 0.95);
+    g.fillCircle(x, y, 15);
+    g.lineStyle(3, UI.gold, a);
+    g.strokeCircle(x, y, 15);
+  }
+
+  /** Öğretici bitmeden okeyle bitiş örneğine geçmek: uyar (hiç okey oynamamış biri de olabilir). */
+  private confirmExample() {
+    const sc = this.scene;
+    const c = sc.add.container(0, 0).setDepth(4100);
+    const dim = sc.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
+    c.add(dim);
+    const W = 600;
+    const H = 290;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = sc.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.gold, 1);
+    c.add(g);
+    c.add(txt(sc, GAME_W / 2, y0 + 30, 'Öğretici henüz bitmedi', 24, UI.goldHex, 900).setOrigin(0.5, 0));
+    c.add(
+      txt(sc, GAME_W / 2, y0 + 76, 'Önce bu eli bitirmeni öneririz: son taşı ortaya vurmak\nyeter. Okeyle bitiş örneği bundan sonra daha kolay anlaşılır.', 16, UI.cream, 800, {
+        align: 'center',
+        lineSpacing: 6,
+      }).setOrigin(0.5, 0),
+    );
+    c.add([
+      new Button(sc, GAME_W / 2 - 140, y0 + H - 56, 250, 58, 'Öğreticiye devam', () => c.destroy(), UI.green, 18),
+      new Button(sc, GAME_W / 2 + 140, y0 + H - 56, 260, 58, 'Anladım, okeyle bitişe geç', () => this.onExit('example'), UI.amber, 15),
+    ]);
+    c.setAlpha(0);
+    sc.tweens.add({ targets: c, alpha: 1, duration: 160 });
   }
 
   private advance() {
@@ -625,18 +684,45 @@ export class TutorialRunner {
     }
     if (st.target === 'discard') {
       out.push(...tileSpots(pick));
-      if (allSel) out.push(lbl(dot(c.discardSpot(), 52), 'Buraya at'), around(c.button('discard'), 6));
+      if (allSel) out.push(lbl(dot(c.discardSpot(), 52), 'Buraya sürükle'), lbl(around(c.button('discard'), 6), 'ya da bas'));
       return out;
     }
     if (st.target === 'center') {
-      out.push(...tileSpots(), deckSpot('Ortaya vur'), around(c.button('discard'), 6));
+      out.push(...tileSpots(), deckSpot('Ortaya sürükle ya da dokun'), around(c.button('discard'), 6));
       return out;
     }
     return out;
   }
 
+  /** Bu adımda sürükleme nereden nereye (kaydırma ipucu için). */
+  private swipePath(): [{ x: number; y: number } | null, { x: number; y: number } | null] {
+    if (this.finished || this.scene.time.now < this.visibleAt) return [null, null];
+    const s = this.getState();
+    const st = this.steps[this.step];
+    if (!myAction(s) || !st.target) return [null, null];
+    const c = this.ctx;
+    const ids = [...this.highlights];
+    const from = ids.length ? c.tilePos(ids[0]) : null;
+    const sel = c.selected();
+    const allSel = ids.length > 0 && ids.every((id) => sel.has(id));
+    if (st.target === 'center') return [from, c.deck()];
+    if (!allSel) return [null, null];
+    if (st.target === 'discard') return [from, c.discardSpot()];
+    if (st.target === 'lay' && c.stagedCount() === 0) {
+      const z = c.myZone();
+      return [from, { x: z.x + z.w / 2, y: z.y + z.h / 2 }];
+    }
+    if (st.target === 'meld') {
+      const r = (st.melds ?? []).map((id) => c.meld(id)).find(Boolean);
+      return [from, r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null];
+    }
+    return [null, null];
+  }
+
   private drawSpots() {
     this.spot.draw(this.spots());
+    const [from, to] = this.swipePath();
+    this.drawSwipe(from, to);
     // Rakipler oynarken kutu soluklaşır: atılan taşlar ve hamleler rahat görünsün
     if (!this.finished && this.scene.time.now > this.visibleAt + 300) {
       const s = this.getState();

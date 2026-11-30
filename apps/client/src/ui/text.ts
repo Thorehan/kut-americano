@@ -115,3 +115,17 @@ export function panel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: n
     star8(g, x + w - 16, y + 16, 5.5);
   }
 }
+
+/**
+ * Dokunma: basış ve parmak kalkışı aynı nesnede olmalı. Başka bir pencereyi kapatan dokunuşun
+ * parmak kalkışı altta kalan nesneyi tetiklemesin (Button da aynı kuralla çalışır).
+ */
+export function onTap(obj: Phaser.GameObjects.GameObject, fn: () => void) {
+  let down = false;
+  obj.on('pointerdown', () => (down = true));
+  obj.on('pointerout', () => (down = false));
+  obj.on('pointerup', () => {
+    if (down) fn();
+    down = false;
+  });
+}
