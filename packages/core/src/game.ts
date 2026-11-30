@@ -1,5 +1,5 @@
 import { CONTRACTS, Contract, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, randomContractOrder } from './contracts';
-import { AddPosition, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
+import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
 
@@ -102,6 +102,8 @@ export interface GameState {
   pendingDiscard: PendingDiscard | null;
   /** Bu tur yandan alınan taş: aynı tur yana geri atılamaz (kural, ceza değil). */
   sideTaken?: { seat: number; tileId: number } | null;
+  /** Bu sırada dizilen perler (dizildiği sırada seri 5 taştan uzatılamaz). */
+  laidThisTurn?: number[];
   claim: ClaimState | null;
   /** Sıra başında eldeki okey sayısı (çift okey bitişi için). */
   turnJokers: number;
@@ -324,7 +326,13 @@ export class Game {
    * perdeki okeyin yerine geçebilen taş. Atan +50 ceza yer.
    */
   isIslek(tile: Tile): boolean {
-    return !tile.joker && this.state.melds.some((m) => jokerSwapIndex(m, tile) !== null || addPosition(m, tile) !== null);
+    // bu sırada dizilmiş dolu (5'li) seriye o sırada işlenemez: ona uyan taş işlek sayılmaz
+    return !tile.joker && this.state.melds.some((m) => jokerSwapIndex(m, tile) !== null || (addPosition(m, tile) !== null && !this.freshFullSeri(m)));
+  }
+
+  /** Bu sırada dizilmiş ve 5 taşa ulaşmış seri: o sırada daha uzatılamaz. */
+  freshFullSeri(m: Meld): boolean {
+    return m.kind === 'seri' && m.tiles.length >= MAX_SERI_LAY && !!this.state.laidThisTurn?.includes(m.id);
   }
 
   /** Bu taş yerdeki bir perde okeyin yerine geçebilir mi? */
@@ -420,6 +428,7 @@ export class Game {
     const s = this.state;
     s.phase = 'action';
     s.players[seat].openedThisTurn = false;
+    s.laidThisTurn = [];
     s.turnJokers = s.players[seat].hand.filter((t) => t.joker).length;
   }
 
@@ -611,9 +620,17 @@ export class Game {
       }
     }
 
+    // seri sınırı: taşlar elden düşülmeden önce kontrol
+    if (shapes.some((sh) => sh.kind === 'seri' && sh.tiles.length > MAX_SERI_LAY)) {
+      throw new RuleError(`Seri en fazla ${MAX_SERI_LAY} taşla dizilir; fazlasını ayrı per yap (ör. 5'li + 3'lü) ya da sonraki sıranda işle.`);
+    }
     const wasOpened = p.opened;
     p.hand = p.hand.filter((t) => !seen.has(t.id));
-    for (const sh of shapes) s.melds.push({ ...sh, id: this.nextMeldId++, owner: seat });
+    for (const sh of shapes) {
+      const id = this.nextMeldId++;
+      s.melds.push({ ...sh, id, owner: seat });
+      (s.laidThisTurn ??= []).push(id);
+    }
     const desc = shapes.map((sh) => `${sh.tiles.length}'lü ${MELD_NAMES[sh.kind].toLowerCase()}`).join(', ');
     const events: GameEvent[] = [];
     if (!wasOpened) {
@@ -669,6 +686,7 @@ export class Game {
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     const idx = s.melds.findIndex((m) => m.id === meldId);
     if (idx < 0) throw new RuleError('Per bulunamadı.');
+    if (this.freshFullSeri(s.melds[idx])) throw new RuleError(`Bu seriyi bu sırada dizdin: ${MAX_SERI_LAY} taştan uzatamazsın, sonraki sıranda işleyebilirsin.`);
     const updated = withTile(s.melds[idx], tile, at === 'start' || at === 'end' ? at : undefined);
     if (!updated) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
     if (tile.joker && updated.owner !== seat) updated.foreignJokers = [...(updated.foreignJokers ?? []), tile.id];

@@ -70,3 +70,46 @@ describe('yandan alınan taş (A2)', () => {
     expect(s.sideTaken).toBeNull();
   });
 });
+
+describe('seri en fazla 5 taşla dizilir', () => {
+  function opened(hand: string) {
+    const g = new Game({ seed: 5, mode: 'solo' });
+    const p = g.state.players[0];
+    p.hand = tiles(hand);
+    p.opened = true;
+    p.openedThisTurn = false;
+    g.state.melds = [];
+    g.state.laidThisTurn = [];
+    return g;
+  }
+  const ids = (g: Game, spec: string[]) =>
+    spec.map((v) => g.state.players[0].hand.find((t) => `${t.color[0]}${t.value}` === v)!.id);
+
+  it('1-2-3-4-5-6-7 tek seri olarak dizilemez; 5li + 3lü dizilir', () => {
+    const g = opened('r1 r2 r3 r4 r5 r6 r7 r8 k12');
+    const seven = [ids(g, ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'])];
+    expect(g.act(0, { type: 'lay', melds: seven }).ok).toBe(false);
+    ok(g.act(0, { type: 'lay', melds: [ids(g, ['r1', 'r2', 'r3', 'r4', 'r5']), ids(g, ['r6', 'r7', 'r8'])] }));
+    expect(g.state.melds.map((m) => m.tiles.length)).toEqual([5, 3]);
+  });
+
+  it('dizildiği sırada 5li seriye işlenemez (o taş işlek de sayılmaz); sonraki sırada işlenir', () => {
+    const g = opened('r1 r2 r3 r4 r5 r6 k12 b9');
+    ok(g.act(0, { type: 'lay', melds: [ids(g, ['r1', 'r2', 'r3', 'r4', 'r5'])] }));
+    const r6 = g.state.players[0].hand.find((t) => t.value === 6)!;
+    const meld = g.state.melds[0];
+    expect(g.act(0, { type: 'addToMeld', tileId: r6.id, meldId: meld.id }).ok).toBe(false);
+    expect(g.isIslek(r6)).toBe(false);
+    // sonraki sıra: işlenir
+    g.state.laidThisTurn = [];
+    expect(g.isIslek(r6)).toBe(true);
+    ok(g.act(0, { type: 'addToMeld', tileId: r6.id, meldId: meld.id }));
+    expect(g.state.melds[0].tiles).toHaveLength(6);
+  });
+
+  it('öneri ve botlar 5ten uzun seri önermez', async () => {
+    const { findGreedyMelds } = await import('../src');
+    const melds = findGreedyMelds(tiles('r1 r2 r3 r4 r5 r6 r7'));
+    expect(Math.max(...melds.map((m) => m.length))).toBeLessThanOrEqual(5);
+  });
+});

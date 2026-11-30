@@ -25,6 +25,13 @@ export interface Meld extends MeldShape {
 
 export const MELD_NAMES: Record<MeldKind, string> = { kut: 'Küt', seri: 'Seri', cift: 'Çift' };
 
+/**
+ * Yere dizilen seri en fazla bu kadar taş olur (ör. 1-2-3-4-5-6-7 olmaz; 1-2-3-4 + 5-6-7 ya da
+ * 1-2-3-4-5 + 6-7-8 dizilir). Dizildiği sırada da bu sınırın ötesine işlenemez; sonraki sıralarda
+ * yerdeki seri işlemeyle uzayabilir.
+ */
+export const MAX_SERI_LAY = 5;
+
 function split(tiles: readonly Tile[]) {
   const reals: Tile[] = [];
   const jokers: Tile[] = [];

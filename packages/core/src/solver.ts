@@ -1,4 +1,5 @@
 import { COLORS, MAX_VALUE, Tile, compareByColor } from './tiles';
+import { MAX_SERI_LAY } from './melds';
 import { Requirement } from './contracts';
 
 /** Eldeki taşlardan per arayan yardımcılar (botlar ve ipuçları için). */
@@ -110,7 +111,7 @@ function bestMeld(pool: readonly Tile[], maxJokers: number): Tile[] | null {
       bestJokers = j;
     }
   };
-  for (let size = MAX_VALUE; size >= 3; size--) consider(seriCandidates(pool, size, maxJokers)[0]);
+  for (let size = MAX_SERI_LAY; size >= 3; size--) consider(seriCandidates(pool, size, maxJokers)[0]);
   consider(kutCandidates(pool, 4, maxJokers)[0]);
   consider(kutCandidates(pool, 3, maxJokers)[0]);
   return best;
@@ -160,7 +161,7 @@ function candidatesContaining(t: Tile, pool: readonly Tile[]): Tile[][] {
     if (x.joker || x === t || x.color !== t.color || x.value === t.value) continue;
     if (!sameColor.has(x.value)) sameColor.set(x.value, x);
   }
-  for (let len = MAX_VALUE; len >= 3; len--) {
+  for (let len = MAX_SERI_LAY; len >= 3; len--) {
     for (let start = Math.max(1, t.value - len + 1); start <= Math.min(t.value, MAX_VALUE - len + 1); start++) {
       const tiles = [t];
       let used = 0;

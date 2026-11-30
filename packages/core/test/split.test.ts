@@ -22,8 +22,11 @@ describe('akıllı toplu serme (B1)', () => {
   it('artık taş kalırsa bölmez', () => {
     expect(uniqueMeldSplit(tiles('r7 y7 b7 k1 k2 k3 r12'))).toBeNull();
   });
-  it('tek per olarak geçerliyse (ör. 6lı seri) bölmeye çalışmaz', () => {
-    expect(uniqueMeldSplit(tiles('r1 r2 r3 r4 r5 r6'))).toBeNull();
+  it('6lı seri tek per olamaz (en fazla 5): tek ve kesin şekilde 3lü + 3lü bölünür', () => {
+    expect(show(uniqueMeldSplit(tiles('r1 r2 r3 r4 r5 r6')))).toEqual(['r1 r2 r3', 'r4 r5 r6']);
+  });
+  it('7li seri birden çok şekilde bölünebilir (4+3, 3+4): tahmin etmez', () => {
+    expect(uniqueMeldSplit(tiles('r1 r2 r3 r4 r5 r6 r7'))).toBeNull();
   });
   it('çift elinde çiftlere böler', () => {
     expect(show(uniqueMeldSplit(tiles('r5 r5 b9 b9'), true))).toEqual(['b9 b9', 'r5 r5']);

@@ -1,4 +1,4 @@
-import { asCift, asKut, asSeri } from './melds';
+import { MAX_SERI_LAY, asCift, asKut, asSeri } from './melds';
 import { Tile } from './tiles';
 
 /**
@@ -13,7 +13,7 @@ import { Tile } from './tiles';
  */
 export function uniqueMeldSplit(tiles: readonly Tile[], pairs = false): Tile[][] | null {
   if (tiles.length < (pairs ? 4 : 6)) return null;
-  const valid = (g: Tile[]) => (pairs ? !!asCift(g) : !!(asSeri(g) ?? asKut(g)));
+  const valid = (g: Tile[]) => (pairs ? !!asCift(g) : !!((g.length <= MAX_SERI_LAY && asSeri(g)) || asKut(g)));
   const sig = (g: Tile[]) =>
     g
       .map((t) => (t.joker ? 'J' : `${t.color}${t.value}`))

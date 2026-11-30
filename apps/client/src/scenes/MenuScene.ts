@@ -1213,7 +1213,7 @@ export class MenuScene extends Phaser.Scene {
       [
         '•  Taşlar: 4 renk, 1–13, her taştan iki tane + sahte okey simgeli 2 okey (joker).',
         '•  Küt: aynı sayı, farklı renk (kırmızı 7 · sarı 7 · mavi 7).',
-        '•  Seri: aynı renk, ardışık (mavi 4-5-6). Başa sarma yok: 12-13-1 olmaz.',
+        '•  Seri: aynı renk, ardışık (mavi 4-5-6). Başa sarma yok: 12-13-1 olmaz. Yere en fazla 5 taşla dizilir (1–8 → 5\'li + 3\'lü).',
         '•  Herkese 14 taş; başlayana 15. Başlayanın fazlalık taşı herkese gösterilir.',
         '•  Sıran gelince ortadaki desteden ya da soldakinin attığı taştan çek, oyna, bir taş at. Yandan aldığın taşı aynı tur geri atamazsın.',
         '•  İstek: sıradaki yan taşı almazsa diğerleri ortadaki üst taşla birlikte isteyebilir; sıradaki sonra ortadan çeker.',

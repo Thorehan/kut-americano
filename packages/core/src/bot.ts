@@ -141,7 +141,7 @@ export function decideBotAction(game: Game, seat: number): Action {
       if (game.canAddToMelds(seat)) {
         const ordered = [...usable].sort((a, b) => Number(a.joker) - Number(b.joker));
         for (const t of ordered) {
-          const m = s.melds.find((m) => addPosition(m, t));
+          const m = s.melds.find((m) => addPosition(m, t) && !game.freshFullSeri(m));
           if (m) return { type: 'addToMeld', tileId: t.id, meldId: m.id };
         }
       }

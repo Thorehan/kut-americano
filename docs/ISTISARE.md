@@ -486,3 +486,8 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 | K2 📐 | **İzleyici** | Online odada bir oyuncuyu izleme isteği; izlenen oyuncu onaylarsa izleyici yalnız onun gözünden (eli dahil) masayı görür. İzleyici hamle/emote/sohbet yapamaz. Masada izlenen oyuncunun yanında küçük "👁 1" işareti. Öneri: en fazla 3 izleyici, izlenen istediği an izleyiciyi çıkarabilir, izleyici 1 tur gecikmeli görür (hile olmasın). |
 | K3 📐 | **Emote ve çay ikramı** | Masada avatarına dokun → hazır kısa ifadeler (Selam, Tebrikler, Hadi!, Şans…) ve hediye (çay, kahve, gül, lokum: KP ile ya da paketten). Hediye animasyonla avatarın yanında belirir, profilde "aldığı hediyeler" sayılır; alana KP gitmez (D5). Spam sınırı: 10 sn'de bir emote. |
 | K4 ❓ | **Online kilitlenme bildirimi** | "Sıra bana geçti, taş alamıyorum, kilitlendi" (tek kişi + botlar, online oda). Gerçek sunucu mantığıyla 3 tam oyunda (Çift Eli, Elden Bitme, 5 farklı el; insan gibi çeken, yan taş alan, isteğe cevap veren test oyuncusu) yeniden üretilemedi. Bilgi gerekli: hangi el/kural, ekranda hangi yazı vardı, deste ışıklı mıydı, bir pencere açık mıydı. Önlem olarak pencerelerin dokunuşu yutmasına yol açan hatalar (J1, hediye kodu penceresi) düzeltildi. |
+
+## 21. Kural: seri en fazla 5 taşla dizilir (2026-12-01)
+- Yere dizilen seri en fazla **5 taş** (1-2-3-4-5-6-7 tek seri olmaz). 1–8 gibi uzun dizilim 5'li + 3'lü olarak ikiye bölünür; 7 taş 4'lü + 3'lü.
+- Dizildiği sırada 5'li seri daha uzatılamaz (o sırada ona uyan taş işlek de sayılmaz, atınca ceza yok). Sonraki sıralarda yerdeki seriye işleme serbest (seri uzayabilir).
+- "Öner", botlar ve akıllı toplu serme en fazla 5'li seri kurar; 6'lı seri bırakılırsa tek ve kesin şekilde 3'lü + 3'lü bölünür.

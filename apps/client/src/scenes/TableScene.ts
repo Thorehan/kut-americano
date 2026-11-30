@@ -29,6 +29,7 @@ import {
   findPairs,
   CIFT_OPEN_PAIRS,
   teamOf,
+  MAX_SERI_LAY,
   uniqueMeldSplit,
 } from '@kut/core';
 import { GameController, LocalController } from '../controller';
@@ -1179,7 +1180,8 @@ export class TableScene extends Phaser.Scene {
         for (const g of split) this.staged.push(g.map((t) => t.id));
         return;
       }
-      if (tiles.length >= 6) this.showError('Taşlar tek ve kesin bir şekilde perlere ayrılamadı — perleri ayrı ayrı bırak.');
+      if (tiles.length > MAX_SERI_LAY && asSeri(tiles)) this.showError(`Seri en fazla ${MAX_SERI_LAY} taş: 5'li + 3'lü gibi ikiye böl (perleri ayrı ayrı bırak).`);
+      else if (tiles.length >= 6) this.showError('Taşlar tek ve kesin bir şekilde perlere ayrılamadı — perleri ayrı ayrı bırak.');
     }
     this.staged.push(ids);
   }
@@ -1557,8 +1559,10 @@ export class TableScene extends Phaser.Scene {
   private groupValid(tiles: Tile[]): boolean {
     if (tiles.some((t) => !t)) return false;
     // Çift Eli: açılışta yalnız çift; açtıktan sonra çift, seri ya da küt
-    if (this.ctrl.game.contract.mode === 'ciftEli') return !!asCift(tiles) || (this.me.opened && !!(asSeri(tiles) ?? asKut(tiles)));
-    return !!(asSeri(tiles) ?? asKut(tiles));
+    // seri en fazla 5 taşla dizilir (MAX_SERI_LAY)
+    const meld = () => !!((tiles.length <= MAX_SERI_LAY && asSeri(tiles)) || asKut(tiles));
+    if (this.ctrl.game.contract.mode === 'ciftEli') return !!asCift(tiles) || (this.me.opened && meld());
+    return meld();
   }
 
   // ================================================================ çizim
