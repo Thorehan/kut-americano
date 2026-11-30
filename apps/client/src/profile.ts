@@ -69,6 +69,8 @@ export interface Profile {
   tester?: boolean;
   /** Rozet düzeninin sürümü (2: seviyeli rozetler birleştirildi). */
   badgeVersion?: number;
+  /** Çay parası en son hangi gün verildi. */
+  teaDay?: string;
 }
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
@@ -615,4 +617,20 @@ export function tierState(def: TieredBadge): { tier: number; value: number } {
   let tier = 0;
   for (let i = 1; i <= def.counts.length; i++) if (p.badges.includes(`${def.id}_${i}`)) tier = i;
   return { tier, value: p.stats[def.stat] as number };
+}
+
+// ------------------------------------------------------------------ çay parası
+
+/** KP bu sınırın altına düşen oyuncuya günde bir kez destek verilir (Çaylak masasına dönebilsin). */
+export const TEA_MONEY = 200;
+export const TEA_THRESHOLD = 100;
+
+/** Çay parası: KP 100'ün altındaysa günde bir kez +200 KP. Verilen miktarı döner (0 = yok). */
+export function claimTeaMoney(): number {
+  const p = profile();
+  if (p.kp >= TEA_THRESHOLD || p.teaDay === today()) return 0;
+  p.teaDay = today();
+  p.kp += TEA_MONEY;
+  saveProfile();
+  return TEA_MONEY;
 }

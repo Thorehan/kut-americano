@@ -10,6 +10,7 @@ import { TableScene } from './scenes/TableScene';
 import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
 import { setupNative } from './native';
 import { initAccount } from './account';
+import { initEconomy } from './net/economy';
 import { setPromptInputGuard } from './ui/htmlPrompt';
 
 /** Yazı tipi yüklenmeden taş dokuları çizilmesin (sayılar yanlış fontla çıkmasın). */
@@ -40,6 +41,8 @@ void loadFonts().then(() => {
   });
   // anonim hesap + bulut yedeği (sessizce; bağlantı yoksa oyun aynen çalışır)
   initAccount();
+  // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
+  initEconomy();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok).
   if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
 });

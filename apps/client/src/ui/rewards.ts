@@ -23,7 +23,7 @@ export function showGain(scene: Phaser.Scene, g: Gain | null, x = GAME_W / 2, y 
     sfx.pop();
   }
   if (g.levelUp) scene.time.delayedCall(700, () => banner(scene, `SEVİYE ${g.levelUp}!`, `Seviye ödülü dahil`, '⭐'));
-  g.badges.forEach((b, i) => scene.time.delayedCall(1200 + i * 1600, () => showBadge(scene, b)));
+  (g.badges ?? []).forEach((b, i) => scene.time.delayedCall(1200 + i * 1600, () => showBadge(scene, b)));
 }
 
 export function showBadge(scene: Phaser.Scene, b: Badge) {

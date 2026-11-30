@@ -83,7 +83,7 @@ describe('seri en fazla 5 taşla dizilir', () => {
     return g;
   }
   const ids = (g: Game, spec: string[]) =>
-    spec.map((v) => g.state.players[0].hand.find((t) => `${t.color[0]}${t.value}` === v)!.id);
+    spec.map((v) => g.state.players[0].hand.find((t) => `${t.color?.[0]}${t.value}` === v)!.id);
 
   it('1-2-3-4-5-6-7 tek seri olarak dizilemez; 5li + 3lü dizilir', () => {
     const g = opened('r1 r2 r3 r4 r5 r6 r7 r8 k12');

@@ -52,6 +52,12 @@ export type ServerMsg =
   | { t: 'error'; message: string; fatal?: boolean }
   /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
   | { t: 'left'; firstHand?: boolean }
+  /**
+   * Masa ekonomisi (yalnız online maç): fee = giriş ücreti kesildi · pot = pot kazanıldı ·
+   * refund = ücret iade (maç bozuldu) · lost = kaybettin (video ile yarısı geri alınabilir).
+   * KP cihazdaki profile işlenir.
+   */
+  | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string }
   /** Maç bozuldu (biri ilk elde çıktı): oyuncular sıraya döner. */
   | { t: 'cancelled'; message: string }
   | { t: 'pong' };

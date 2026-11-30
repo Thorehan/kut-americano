@@ -4,7 +4,9 @@ import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
-import type { MatchPref, MatchSeat } from '@kut/core';
+import { TABLES, tableFee } from '@kut/core';
+import type { MatchPref, MatchSeat, TableId } from '@kut/core';
+import { tableName } from '../net/economy';
 
 /** Online maç türleri (ad · açıklama · ikon). */
 const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }> = {
@@ -19,7 +21,7 @@ import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { KP, VIDEO_DAILY_LIMIT, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptText } from '../ui/htmlPrompt';
@@ -141,6 +143,19 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
+    // çay parası: KP 100'ün altına düştüyse günde bir kez destek (Çaylak masasına dönebilsin)
+    const tea = claimTeaMoney();
+    if (tea) {
+      // açılıştaki pencereler (günlük ödül, devam et, nasıl oynanır) kapanınca göster — üst üste binmesin
+      const showTea = () => {
+        const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500);
+        if (modalOpen) return void this.time.delayedCall(400, showTea);
+        showGain(this, { kp: tea, xp: 0, badges: [] });
+        showBubble(this, GAME_W / 2, 270, `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`, UI.green, false);
+        this.refreshVideo();
+      };
+      this.time.delayedCall(1500, showTea);
+    }
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');
@@ -324,7 +339,7 @@ export class MenuScene extends Phaser.Scene {
   /** Kod sonucu: test oyuncusu penceresi ya da kısa bildirim. */
   private showGiftResult(reward: { label: string; tester?: boolean; kp?: number }) {
     if (!reward.tester) {
-      if (reward.kp) showGain(this, { kp: reward.kp, xp: 0 } as Parameters<typeof showGain>[1]);
+      if (reward.kp) showGain(this, { kp: reward.kp, xp: 0, badges: [] });
       showBubble(this, GAME_W / 2, 200, `Kod kullanıldı: ${reward.label}`, UI.green, false);
       return;
     }
@@ -510,7 +525,8 @@ export class MenuScene extends Phaser.Scene {
         if (matchQueue.active || onlineLockLeft() > 0) return this.renderOnline();
         const p = profile();
         const pref = (load('kut-online-pref') as MatchPref) || 'short';
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, PREF_INFO[pref] ? pref : 'short');
+        const tbl = (load('kut-online-table') as TableId) || 'caylak';
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, PREF_INFO[pref] ? pref : 'short', tableFee(tbl) <= p.kp ? tbl : 'caylak');
         this.renderOnline();
       });
     }
@@ -555,7 +571,7 @@ export class MenuScene extends Phaser.Scene {
     onTap(dim, close);
     c.add(dim);
     const W = 760;
-    const H = 430;
+    const H = 530;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2 - 16;
     c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
@@ -585,13 +601,44 @@ export class MenuScene extends Phaser.Scene {
       c.add(txt(this, bx - 100, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
     });
     paint();
+    // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
+    const kp = profile().kp;
+    let table: TableId = (load('kut-online-table') as TableId) || 'caylak';
+    if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp) table = 'caylak';
+    c.add(txt(this, GAME_W / 2, y0 + 296, 'MASA · giriş ücreti, kazanan potu alır', 14, UI.muted, 900).setOrigin(0.5));
+    const tbtns: Button[] = [];
+    const tpaint = () => tbtns.forEach((b, i) => b.setSelected(TABLES[i].id === table, UI.slate));
+    TABLES.forEach((t, i) => {
+      const bx = GAME_W / 2 + (i - 1.5) * 172;
+      const by = y0 + 348;
+      const poor = t.fee > kp;
+      const b = new Button(this, bx, by, 160, 64, '', () => {
+        if (poor) {
+          showBubble(this, bx, by - 46, `${fmt(t.fee - kp)} ${KP} daha gerekli`, UI.gold);
+          return;
+        }
+        table = t.id;
+        tpaint();
+      }, UI.slate, 16);
+      tbtns.push(b);
+      c.add(b);
+      c.add(txt(this, bx, by - 11, t.name, 18, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4).setAlpha(poor ? 0.5 : 1));
+      c.add(txt(this, bx, by + 13, `${fmt(t.fee)} ${KP}`, 14, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 3).setAlpha(poor ? 0.5 : 1));
+      if (poor) c.add(this.add.image(bx + 62, by - 20, icon('lock')).setScale(0.18));
+    });
+    tpaint();
     c.add(
       new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
+        if (tableFee(table) > profile().kp) {
+          showBubble(this, GAME_W / 2, y0 + H - 110, 'Bu masa için KP yetmiyor', UI.red, false);
+          return;
+        }
         save('kut-online-pref', pref);
+        save('kut-online-table', table);
         close();
         const p = profile();
         this.waiting = 0;
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, pref);
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, pref, table);
         haptic(12);
         this.renderOnline();
       }, UI.green, 26).setIcon(icon('globe'), 30),
@@ -616,7 +663,7 @@ export class MenuScene extends Phaser.Scene {
       this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`);
       this.onlineLook('globe', UI.amber);
       const wait = Date.now() - matchQueue.since;
-      const kind = PREF_INFO[matchQueue.pref]?.name ?? 'Maç';
+      const kind = `${PREF_INFO[matchQueue.pref]?.name ?? 'Maç'} · ${tableName(matchQueue.table)}`;
       sub = this.waiting > 1 ? `${kind} · sırada ${this.waiting} kişi · iptal için dokun` : wait > 60_000 ? `${kind} · şu an az oyuncu var · istersen botlarla oyna` : `${kind} aranıyor · iptal için dokun`;
     } else {
       this.onlineBtn.setLabel('ONLINE OYNA');

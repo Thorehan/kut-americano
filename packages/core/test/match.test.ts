@@ -182,3 +182,53 @@ describe('maç türü seçimi', () => {
     room.dispose();
   });
 });
+
+describe('masa ekonomisi', () => {
+  const T = { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 };
+  const econ = (c: FakeClient) => c.msgs.filter((m) => m.t === 'economy') as Extract<ServerMsg, { t: 'economy' }>[];
+
+  it('ücret gelenlerden kesilir; pot en düşük puanlı insana gider, diğerine "kaybettin"', () => {
+    const room = new Room('ECO1', 'solo', 'classic', T);
+    const [ta, tb] = room.prepareMatch([{ name: 'A' }, { name: 'B' }, { name: 'C' }], 'short', 20_000, undefined, 500, 'esnaf');
+    const a = new FakeClient();
+    const b = new FakeClient();
+    room.join(a, 'A', {}, ta);
+    room.join(b, 'B', {}, tb);
+    // C gelmedi: süre dolunca başlar, C'nin yerine bot (ücret yok)
+    (room as unknown as { startMatch(): void }).startMatch();
+    expect(econ(a)).toEqual([{ t: 'economy', kind: 'fee', amount: 500, table: 'esnaf' }]);
+    const g = room.game!;
+    g.state.players[0].score = 40;
+    g.state.players[1].score = 10;
+    g.state.players[2].score = -50; // bot daha iyi olsa da pot insana
+    g.state.phase = 'gameOver';
+    (room as unknown as { payOut(): void }).payOut();
+    expect(econ(b).at(-1)).toMatchObject({ kind: 'pot', amount: 1000 });
+    expect(econ(a).at(-1)).toMatchObject({ kind: 'lost', amount: 500 });
+    room.dispose();
+  });
+
+  it('ilk elde maç bozulursa herkese iade', () => {
+    const room = new Room('ECO2', 'solo', 'classic', T, () => {});
+    const [ta, tb] = room.prepareMatch([{ name: 'A' }, { name: 'B' }], 'short', 20_000, undefined, 100, 'caylak');
+    const a = new FakeClient();
+    const b = new FakeClient();
+    room.join(a, 'A', {}, ta);
+    room.join(b, 'B', {}, tb);
+    room.leave(b);
+    expect(econ(a).map((m) => m.kind)).toEqual(['fee', 'refund']);
+    expect(econ(b).map((m) => m.kind)).toEqual(['fee', 'refund']);
+    room.dispose();
+  });
+
+  it('farklı masalar aynı maça düşmez', () => {
+    setup();
+    const cs = [0, 1, 2, 3].map((i) => {
+      const c = new FakeMM();
+      mm.handle(c, { t: 'queue', name: `P${i}`, pref: 'short', table: i < 2 ? 'caylak' : 'usta' });
+      return c;
+    });
+    expect(cs.filter((c) => c.last('match')).length).toBe(0);
+    expect(cs[0].last('queued')?.waiting).toBe(2);
+  });
+});

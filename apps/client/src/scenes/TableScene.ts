@@ -35,6 +35,7 @@ import {
 import { GameController, LocalController } from '../controller';
 import { clearSave } from '../savegame';
 import { connection } from '../net/connection';
+import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
   DECK,
@@ -324,6 +325,10 @@ export class TableScene extends Phaser.Scene {
       this.time.addEvent({ delay: 1000, loop: true, callback: () => this.updateStatus() });
     }
     this.ctrl.onChange((ev) => this.onEvents(ev));
+    if (this.ctrl.online) {
+      // masa ekonomisi bildirimleri (ücret · pot · iade); KP zaten profile işlendi
+      this.time.addEvent({ delay: 500, loop: true, callback: () => this.showEconomyNotices() });
+    }
     if (this.ctrl.online) {
       const off = connection.on((m) => {
         if (m.t !== 'cancelled') return;
@@ -2718,6 +2723,20 @@ export class TableScene extends Phaser.Scene {
       c.add(dbl);
     }
 
+    // online masada kaybettin: video izle, giriş ücretinin yarısı geri (oyun başına bir kez)
+    const half = this.ctrl.online ? refundableFee() : 0;
+    if (half > 0) {
+      const rb = new Button(this, cx + W / 2 - 150, top + 44, 260, 50, `Ücretin yarısı · +${fmt(half)}`, async () => {
+        const ok = await playRewardedVideo(this, `+${fmt(half)} ${KP} iade`);
+        if (!ok) return;
+        const got = claimHalfRefund();
+        if (got) showGain(this, { kp: got, xp: 0, badges: [] });
+        rb.setLabel('İade alındı ✓').setEnabled(false).setPulse(false);
+      }, UI.amber, 16);
+      rb.setIcon(icon('video'), 22).setPulse(true);
+      c.add(rb);
+    }
+
     // butonlar: yeni oyun / lobi · puan tablosu · menü
     const by = top + H - 48;
     if (this.ctrl.online) {
@@ -2862,6 +2881,17 @@ export class TableScene extends Phaser.Scene {
       if (downHere && this.overlay === c) this.closeOverlay();
       downHere = false;
     });
+  }
+
+  private showEconomyNotices() {
+    for (const n of takeEconomyNotices()) {
+      const t = tableName(n.table);
+      if (n.kind === 'fee') showBubble(this, GAME_W / 2, 200, `Masa ücreti${t ? ` (${t})` : ''}: −${fmt(n.amount)} ${KP} · pot kazananın`, UI.gold, false);
+      else if (n.kind === 'pot') {
+        showGain(this, { kp: n.amount, xp: 0, badges: [] });
+        showBubble(this, GAME_W / 2, 200, `Pot senin! +${fmt(n.amount)} ${KP}`, UI.green, false);
+      } else if (n.kind === 'refund') showBubble(this, GAME_W / 2, 200, `Maç bozuldu: masa ücretin iade (+${fmt(n.amount)} ${KP})`, UI.green, false);
+    }
   }
 
   /** Online maç sürerken çıkan ceza alır; botlu oyunda, öğreticide ve oyun bitmişse ceza yok. */

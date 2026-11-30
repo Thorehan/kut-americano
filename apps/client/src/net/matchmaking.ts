@@ -1,4 +1,4 @@
-import { MMClientMsg, MMServerMsg, MatchPref } from '@kut/core';
+import { MMClientMsg, MMServerMsg, MatchPref, TableId } from '@kut/core';
 import { SERVER_URLS } from './connection';
 
 /**
@@ -39,11 +39,15 @@ export class MatchQueue {
   /** Aranan maç türü. */
   pref: MatchPref = 'short';
 
-  join(me: { name: string; avatar?: string; color?: number }, pref: MatchPref = 'short') {
+  /** Seçilen masa (giriş ücreti). */
+  table: TableId = 'caylak';
+
+  join(me: { name: string; avatar?: string; color?: number }, pref: MatchPref = 'short', table: TableId = 'caylak') {
     if (this.active) return;
     this.active = true;
     this.me = me;
     this.pref = pref;
+    this.table = table;
     this.since = Date.now();
     this.open();
   }
@@ -64,7 +68,7 @@ export class MatchQueue {
     ws.onopen = () => {
       opened = true;
       clearTimeout(timeout);
-      this.send({ t: 'queue', ...this.me!, pref: this.pref });
+      this.send({ t: 'queue', ...this.me!, pref: this.pref, table: this.table });
       this.ping = setInterval(() => this.send({ t: 'ping' }), 20_000);
     };
     ws.onmessage = (e) => {

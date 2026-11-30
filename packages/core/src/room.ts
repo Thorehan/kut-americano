@@ -78,6 +78,11 @@ export class Room {
   rules: number[] | null = null;
   /** Maç türünün sabit el sırası (ör. 4 kez Çift Eli). */
   private fixedOrder: number[] | null = null;
+  /** Masa ekonomisi: giriş ücreti, ücreti kesilen koltuklar, pot ödendi mi. */
+  private fee = 0;
+  private table = '';
+  private charged: number[] = [];
+  private paidOut = false;
   /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
   private countdown: ReturnType<typeof setTimeout> | null = null;
@@ -106,8 +111,10 @@ export class Room {
    * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
    */
-  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[]): string[] {
+  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = ''): string[] {
     this.isMatch = true;
+    this.fee = fee;
+    this.table = table;
     this.length = length;
     this.fixedOrder = fixedOrder ?? null;
     const tickets = players.map(() => newToken());
@@ -129,6 +136,11 @@ export class Room {
     });
     if (!this.seats.some((s) => s?.client)) return this.onEmpty(this);
     this.start();
+    // giriş ücreti yalnız masaya gelenlerden (gelmeyenin yerine bot oynar, ücret alınmaz)
+    if (this.fee > 0) {
+      this.charged = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
+      for (const i of this.charged) this.seats[i]!.client!.send({ t: 'economy', kind: 'fee', amount: this.fee, table: this.table });
+    }
   }
 
   /** Lobiye katıl: ilk boş koltuğa oturur (maç odasında bilete göre). */
@@ -197,6 +209,9 @@ export class Room {
     if (seat < 0) return;
     // Maç odası, ilk el bitmeden çıkış: maç bozulur, diğerleri sıraya döner (C6)
     if (this.isMatch && this.game && this.game.state.history.length === 0 && this.game.state.phase !== 'roundOver') {
+      // maç bozuldu: herkesin giriş ücreti iade (çıkan dahil — bağlantısı kesilmeden önce)
+      if (this.fee > 0) for (const i of this.charged) this.seats[i]?.client?.send({ t: 'economy', kind: 'refund', amount: this.fee, table: this.table });
+      this.charged = [];
       client.send({ t: 'left', firstHand: true });
       this.seats[seat]!.client = null;
       for (const other of this.seats) other?.client?.send({ t: 'cancelled', message: 'Bir oyuncu ilk elde çıktı — maç bozuldu, sıraya dönüyorsun.' });
@@ -285,6 +300,26 @@ export class Room {
     this.schedule();
   }
 
+  /**
+   * Oyun bitti: pot (ücreti kesilen oyuncuların girişleri) bu oyuncular arasında en düşük puanı
+   * alanındır (botlar pot kazanmaz; eşitlikte bölünür). Diğerlerine "kaybettin" bildirilir.
+   */
+  private payOut() {
+    const g = this.game;
+    if (this.paidOut || !g || g.state.phase !== 'gameOver' || this.fee <= 0 || !this.charged.length) return;
+    this.paidOut = true;
+    const pot = this.fee * this.charged.length;
+    const score = (i: number) => g.state.players[i].score;
+    const best = Math.min(...this.charged.map(score));
+    const winners = this.charged.filter((i) => score(i) === best);
+    const share = Math.floor(pot / winners.length);
+    for (const i of this.charged) {
+      const c = this.seats[i]?.client;
+      if (winners.includes(i)) c?.send({ t: 'economy', kind: 'pot', amount: share, table: this.table });
+      else c?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
+    }
+  }
+
   private act(seat: number, action: Action, client: Client | null) {
     const g = this.game;
     if (!g) return;
@@ -295,6 +330,7 @@ export class Room {
     }
     if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcast(r.events);
+    this.payOut();
     this.schedule();
   }
 
@@ -352,9 +388,11 @@ export class Room {
       const r2 = g.act(seat, fallback);
       if (!r2.ok) return;
       this.broadcast(r2.events);
+      this.payOut();
     } else {
       if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
       this.broadcast(r.events);
+      this.payOut();
     }
     this.schedule();
   }

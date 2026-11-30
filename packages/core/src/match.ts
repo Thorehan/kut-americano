@@ -25,6 +25,23 @@ export interface MatchSeat extends MatchPlayer {
 export type MatchPref = 'short' | 'full' | 'elden' | 'cift';
 export const MATCH_PREFS: MatchPref[] = ['short', 'full', 'elden', 'cift'];
 
+/** Online masa seviyeleri: giriş ücreti (KP). Pot (girişlerin toplamı) en iyi dereceyi alan oyuncunundur. */
+export type TableId = 'caylak' | 'esnaf' | 'usta' | 'aga';
+export const TABLES: { id: TableId; name: string; fee: number }[] = [
+  { id: 'caylak', name: 'Çaylak', fee: 100 },
+  { id: 'esnaf', name: 'Esnaf', fee: 500 },
+  { id: 'usta', name: 'Usta', fee: 2000 },
+  { id: 'aga', name: 'Ağa', fee: 10000 },
+];
+
+export function cleanTable(t: unknown): TableId {
+  return TABLES.some((x) => x.id === t) ? (t as TableId) : 'caylak';
+}
+
+export function tableFee(t: TableId): number {
+  return TABLES.find((x) => x.id === t)?.fee ?? 0;
+}
+
 export function cleanPref(p: unknown): MatchPref {
   return MATCH_PREFS.includes(p as MatchPref) ? (p as MatchPref) : 'short';
 }
@@ -38,7 +55,7 @@ export function prefGameOptions(pref: MatchPref): { length: 'short' | 'full'; fi
 }
 
 export type MMClientMsg =
-  | { t: 'queue'; name: string; avatar?: string; color?: number; pref?: MatchPref }
+  | { t: 'queue'; name: string; avatar?: string; color?: number; pref?: MatchPref; table?: TableId }
   | { t: 'accept' }
   | { t: 'decline' }
   | { t: 'leaveQueue' }
@@ -68,16 +85,18 @@ export interface MatchTiming {
 export const DEFAULT_MATCH_TIMING: MatchTiming = { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 1000 };
 
 /** Maç odası açar; her insan oyuncu için bir bilet döner (sırası players ile aynı). */
-export type CreateMatchRoom = (players: MatchPlayer[], pref: MatchPref) => Promise<{ code: string; tickets: string[] }>;
+export type CreateMatchRoom = (players: MatchPlayer[], pref: MatchPref, table: TableId) => Promise<{ code: string; tickets: string[] }>;
 
 interface Entry extends MatchPlayer {
   client: MMClient;
   since: number;
   pref: MatchPref;
+  table: TableId;
 }
 
 interface Pending {
   pref: MatchPref;
+  table: TableId;
   entries: Entry[];
   accepted: (boolean | null)[];
   bots: number;
@@ -105,7 +124,7 @@ export class Matchmaker {
         return;
       case 'queue': {
         if (this.find(client)) return;
-        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), ...cleanPlayer(msg) });
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg) });
         this.broadcastQueue();
         this.tick();
         this.ensureTimer();
@@ -159,15 +178,15 @@ export class Matchmaker {
       }
     }
     // her maç türü kendi sırasında eşleşir
-    for (const pref of MATCH_PREFS) {
+    for (const pref of MATCH_PREFS) for (const { id: table } of TABLES) {
       const take = (n: number) => {
         const out: Entry[] = [];
-        for (const e of this.queue) if (e.pref === pref && out.length < n) out.push(e);
+        for (const e of this.queue) if (e.pref === pref && e.table === table && out.length < n) out.push(e);
         this.queue = this.queue.filter((e) => !out.includes(e));
         return out;
       };
-      while (this.queue.filter((e) => e.pref === pref).length >= SEATS) this.propose(take(SEATS), 0);
-      const same = this.queue.filter((e) => e.pref === pref);
+      while (this.queue.filter((e) => e.pref === pref && e.table === table).length >= SEATS) this.propose(take(SEATS), 0);
+      const same = this.queue.filter((e) => e.pref === pref && e.table === table);
       if (same.length >= this.timing.minHumans && now - same[0].since >= this.timing.botFillMs) {
         const got = take(same.length);
         this.propose(got, SEATS - got.length);
@@ -177,7 +196,7 @@ export class Matchmaker {
   }
 
   private propose(entries: Entry[], bots: number) {
-    const p: Pending = { pref: entries[0].pref, entries, accepted: entries.map(() => null), bots, deadline: this.now() + this.timing.acceptMs, starting: false };
+    const p: Pending = { pref: entries[0].pref, table: entries[0].table, entries, accepted: entries.map(() => null), bots, deadline: this.now() + this.timing.acceptMs, starting: false };
     this.pending.push(p);
     this.sendMatch(p);
     this.broadcastQueue();
@@ -218,6 +237,7 @@ export class Matchmaker {
       const { code, tickets } = await this.createRoom(
         p.entries.map(({ name, avatar, color }) => ({ name, avatar, color })),
         p.pref,
+        p.table,
       );
       p.entries.forEach((e, i) => e.client.send({ t: 'matchReady', code, ticket: tickets[i] }));
     } catch {
@@ -230,7 +250,7 @@ export class Matchmaker {
 
   private broadcastQueue() {
     // her oyuncuya kendi maç türünün sırasındaki kişi sayısı
-    for (const e of this.queue) e.client.send({ t: 'queued', waiting: this.queue.filter((x) => x.pref === e.pref).length });
+    for (const e of this.queue) e.client.send({ t: 'queued', waiting: this.queue.filter((x) => x.pref === e.pref && x.table === e.table).length });
   }
 
   private ensureTimer() {

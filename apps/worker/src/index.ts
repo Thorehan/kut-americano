@@ -11,6 +11,8 @@ import {
   MATCH_JOIN_MS,
   MatchPref,
   prefGameOptions,
+  TableId,
+  tableFee,
   MAX_PROFILE_BYTES,
   MMClientMsg,
   MMServerMsg,
@@ -143,7 +145,7 @@ export class RoomDO extends DurableObject<Env> {
   private code = '';
 
   /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
-  async prepareMatch(code: string, players: MatchPlayer[], pref: MatchPref = 'short'): Promise<string[]> {
+  async prepareMatch(code: string, players: MatchPlayer[], pref: MatchPref = 'short', table: TableId = 'caylak'): Promise<string[]> {
     if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
     this.code = code;
     this.room?.dispose();
@@ -151,7 +153,7 @@ export class RoomDO extends DurableObject<Env> {
       /* herkes çıkınca Durable Object kendiliğinden uyur */
     });
     const o = prefGameOptions(pref);
-    return this.room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder);
+    return this.room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -244,9 +246,9 @@ export class AccountDO extends DurableObject<Env> {
 
 /** Maç bulma sırası: tek bir küresel Durable Object (bağlantılar açık kaldıkça bellekte). */
 export class MatchmakerDO extends DurableObject<Env> {
-  private mm = new Matchmaker(async (players, pref) => {
+  private mm = new Matchmaker(async (players, pref, table) => {
     const code = newCode();
-    const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players, pref);
+    const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players, pref, table);
     return { code, tickets };
   });
 

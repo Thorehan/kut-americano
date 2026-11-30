@@ -492,3 +492,12 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Dizildiği sırada 5'li seri daha uzatılamaz (o sırada ona uyan taş işlek de sayılmaz, atınca ceza yok). Sonraki sıralarda yerdeki seriye işleme serbest (seri uzayabilir).
 - "Öner", botlar ve akıllı toplu serme en fazla 5'li seri kurar; 6'lı seri bırakılırsa tek ve kesin şekilde 3'lü + 3'lü bölünür.
 - **Yayında** (worker 5f20a50d): online maçlarda da geçerli.
+
+## 22. Faz 4b — masa ekonomisi (2026-12-01)
+- **Masalar** (Online seçicide "MASA" satırı): Çaylak 100 · Esnaf 500 · Usta 2.000 · Ağa 10.000 KP giriş. KP'si yetmeyen masa kilitli görünür; seçim hatırlanır. Eşleşme hem maç türüne hem masaya göre yapılır (farklı masalar eşleşmez).
+- **Ücret** oyun başlarken yalnız masaya gelen gerçek oyunculardan kesilir (gelmeyenin yerine bot oynar, ondan ücret alınmaz).
+- **Pot** = kesilen ücretlerin toplamı; oyun sonunda ücreti kesilenler arasında en düşük puanlı oyuncunundur (botlar pot almaz; eşitlikte bölünür).
+- **Maç bozulursa** (biri ilk elde çıkarsa) herkesin ücreti iade edilir, çıkan dahil.
+- **Kaybeden** oyun sonunda bir kez video izleyip ücretinin yarısını geri alabilir.
+- **Çay parası**: KP 100'ün altındaysa günde bir kez +200 KP (Çaylak masasına dönülebilsin). Açılıştaki pencereler kapanınca gösterilir.
+- **Bilinen sınır:** KP hâlâ cihazda tutuluyor; sunucu ücreti/potu bildirir ama bakiyeyi doğrulayamaz (ör. değiştirilmiş istemci KP'si olmadan yüksek masaya girebilir). Tam koruma için KP'nin hesapla birlikte sunucuya taşınması gerekir (AccountDO'da cüzdan; ücret ve pot sunucuda işlenir) — mağaza/satış (Faz 5) öncesi yapılmalı.
