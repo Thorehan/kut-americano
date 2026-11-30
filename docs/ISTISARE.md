@@ -461,3 +461,28 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - **Yayında** (worker sürümü 2db136a4): hediye kodu (yanlış / doğru / ikinci kullanım) ve seçili ellerle oda + Hazırım gerçek sunucuda doğrulandı.
 | H7 ✅ | **El seçme ekranı + hazır geri sayımı** | Her satır: solda işaret kutusu, üstte küçük "TUR n", altında sola hizalı el adı. Herkes hazır olunca 3 sn geri sayım ("Başlıyor 3… · iptal"); bu sürede biri hazırlığını geri alırsa, odaya biri girer/çıkarsa ya da kurucu ayar değiştirirse başlama iptal olur. |
 | H8 ✅ | **Rozet ekranı: kademeli rozet tek kart + ilerleme** | Okey Ustası gibi kademeli rozetler tek kartta; madalyon kazanılan en yüksek kademenin renginde, altında I·II·III işaretleri (sonrakiler sönük: devamı olduğu görünür). Kilitli kartta biraz ilerleme varsa mini ilerleme çubuğu (ör. 3 / 10), hiç yoksa yalnız kilit + ödül. Karta dokununca ayrıntı: durum, ilerleme ve kalan, ödül, Bronz → Gümüş → Altın merdiveni. |
+
+## 20. Geri bildirim (2026-11-30, akşam)
+
+### Uygulananlar
+| # | Konu | Karar |
+|---|---|---|
+| J1 ✅ | **Pencere kapatınca arkaya tıklama** | Butonlar parmak kalkınca ve basış da aynı butonda başladıysa çalışır; rozet kartı, atma yerleri, pencere arka planları da aynı kural (onTap). Kapat'a basmak arkadaki kartı açmaz. |
+| J2 ✅ | **Son taş** | Son taş pere ya da masanın herhangi bir yerine bırakılınca işlenmez; ortaya vurulup el biter (okeyse ×2). Desteye/ortaya/atma yuvasına dokunmak da yeter. |
+| J3 ✅ | **Öğretici** | Sürükleme yerlerinde kayan parmak ipucu; bitmeden "Okeyle Bitiş" seçilirse uyarı (Anladım, okeyle bitişe geç / Öğreticiye devam). Öğretici istatistik saymaz (yalnız bir kez "İlk Adım" rozeti). |
+| J4 ✅ | **Yarım oyun** | Yalnız botlu oyun kaydedilir. "Botlarla Oyna"ya basınca kayıt varsa Devam Et / Yeni oyun başlat (yeni oyun eski kaydı siler). |
+| J5 ✅ | **Ödüllü video** | Kademeli: 100 → 120 → 150 → 180 → 220 KP (günde 5); ana ekranda 5 noktalık ilerleme; son videodan sonra ödül yok ve yazar. İsim değiştirme videoları günlük haktan düşmez. |
+| J6 ✅ | **Online maç türü** | ONLINE OYNA → Kısa (5 el) · Tam (15 el) · Sadece Elden Bitme (4 el) · Sadece Çift Eli (4 el); her tür kendi sırasında eşleşir. (Sunucu dağıtımı bekliyor; o zamana kadar tek sıra.) |
+| J7 ✅ | **Rozet birleştirme** | Aynı işi sayan rozetler tek rozetin seviyeleri (I–V: Bronz·Gümüş·Altın·Zümrüt·Elmas). Okey Avcısı 1·5·15·40·100 vb. Mevcut profiller bir kez dönüştürülür (KP tekrar verilmez). |
+| J8 ✅ | **Atılan taşlar** | Atma yerine dokununca o oyuncunun attığı taşlar (2+ taş varsa). |
+| J9 ✅ | **Okeyi yerleştirme** | Okey serinin iki ucuna da gidebiliyorsa: seri büyütülür, uç seçilir, "Buraya İşle" ile onaylanır. |
+| J10 ✅ | **Taş temaları** | Göz yormayan desenler; Türk Kahvesi yeniden (krem + kahve + fincan); yeni Çini, Lale, Saray. |
+| J11 ✅ | **Diğer** | Test oyuncusu ismi ücretsiz/sınırsız değiştirir; mağazada "KÜT PUANIN" ile sayı üst üste binmiyor; Botlarla Oyna penceresi ortada, alt menü alt kenardan uzak; oyun içi menü dışına dokununca kapanır. |
+
+### İstişare (onay bekliyor) — Faz 4c sosyal
+| # | Konu | Öneri |
+|---|---|---|
+| K1 📐 | **Arkadaşlar** | Profil kartında "Arkadaş ekle" (istek → onay). Arkadaşlar ekranı: çevrimiçi durumu, profilini ziyaret (seviye, rozetler, hediyeler), "odama davet et". Sunucuda arkadaş listesi hesapta (AccountDO) + istek kutusu. |
+| K2 📐 | **İzleyici** | Online odada bir oyuncuyu izleme isteği; izlenen oyuncu onaylarsa izleyici yalnız onun gözünden (eli dahil) masayı görür. İzleyici hamle/emote/sohbet yapamaz. Masada izlenen oyuncunun yanında küçük "👁 1" işareti. Öneri: en fazla 3 izleyici, izlenen istediği an izleyiciyi çıkarabilir, izleyici 1 tur gecikmeli görür (hile olmasın). |
+| K3 📐 | **Emote ve çay ikramı** | Masada avatarına dokun → hazır kısa ifadeler (Selam, Tebrikler, Hadi!, Şans…) ve hediye (çay, kahve, gül, lokum: KP ile ya da paketten). Hediye animasyonla avatarın yanında belirir, profilde "aldığı hediyeler" sayılır; alana KP gitmez (D5). Spam sınırı: 10 sn'de bir emote. |
+| K4 ❓ | **Online kilitlenme bildirimi** | "Sıra bana geçti, taş alamıyorum, kilitlendi" (tek kişi + botlar, online oda). Gerçek sunucu mantığıyla 3 tam oyunda (Çift Eli, Elden Bitme, 5 farklı el; insan gibi çeken, yan taş alan, isteğe cevap veren test oyuncusu) yeniden üretilemedi. Bilgi gerekli: hangi el/kural, ekranda hangi yazı vardı, deste ışıklı mıydı, bir pencere açık mıydı. Önlem olarak pencerelerin dokunuşu yutmasına yol açan hatalar (J1, hediye kodu penceresi) düzeltildi. |
