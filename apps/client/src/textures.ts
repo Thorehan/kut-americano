@@ -13,6 +13,12 @@ interface TileStyle {
   colors: Record<Color, string>;
   okey: string;
   vein?: string;
+  /**
+   * Göz yormayan desen: yalnız yüzün kenarlarında/köşelerinde, sayıya ve renk noktasına değmez.
+   * cini: köşelerde küçük çini yıldızları · frame: ince çift çerçeve · dots: alt bantta nokta dizisi
+   * · tulip: altta küçük lale · cup: köşelerde kahve fincanı motifi
+   */
+  pattern?: { kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup'; color: string };
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -44,7 +50,42 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: { red: '#b8231a', yellow: '#7a4b00', blue: '#16489a', black: '#2a1d02' },
     okey: '#0f6e3a',
   },
-  'tile-gul': { body: '#a85a6a', face: ['#fff6f8', '#ffe4eb', '#f6cfd9'], stroke: 'rgba(150,70,90,0.45)', shine: 0.55, colors: BASE_COLORS, okey: '#18924f' },
+  'tile-gul': {
+    body: '#a85a6a',
+    face: ['#fff6f8', '#ffe4eb', '#f6cfd9'],
+    stroke: 'rgba(150,70,90,0.45)',
+    shine: 0.55,
+    colors: BASE_COLORS,
+    okey: '#18924f',
+    pattern: { kind: 'dots', color: 'rgba(190,80,110,0.35)' },
+  },
+  'tile-cini': {
+    body: '#7d93ad',
+    face: ['#ffffff', '#f4f8fc', '#e6eef6'],
+    stroke: 'rgba(40,80,140,0.4)',
+    shine: 0.6,
+    colors: { red: '#c8352b', yellow: '#cf8f00', blue: '#1d5bb8', black: '#16263d' },
+    okey: '#18924f',
+    pattern: { kind: 'cini', color: 'rgba(29,91,184,0.42)' },
+  },
+  'tile-lale': {
+    body: '#b09166',
+    face: ['#fffaf0', '#f8edda', '#efdfc1'],
+    stroke: 'rgba(140,105,60,0.45)',
+    shine: 0.55,
+    colors: BASE_COLORS,
+    okey: '#18924f',
+    pattern: { kind: 'tulip', color: 'rgba(200,53,43,0.5)' },
+  },
+  'tile-saray': {
+    body: '#8a6a2a',
+    face: ['#fffbea', '#f7edcf', '#ecdcae'],
+    stroke: 'rgba(150,110,30,0.6)',
+    shine: 0.6,
+    colors: { red: '#b52a1f', yellow: '#a86b00', blue: '#1a4b9a', black: '#2a1d02' },
+    okey: '#0f6e3a',
+    pattern: { kind: 'frame', color: 'rgba(176,128,30,0.65)' },
+  },
   'tile-buz': {
     body: '#6d8fa8',
     face: ['#f6fcff', '#e3f2fb', '#cfe5f4'],
@@ -52,14 +93,17 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     shine: 0.7,
     colors: { red: '#d0352b', yellow: '#c78a00', blue: '#1f63c4', black: '#14202b' },
     okey: '#18924f',
+    pattern: { kind: 'frame', color: 'rgba(90,140,180,0.45)' },
   },
+  // Türk Kahvesi: krem yüz, kahve kenar ve sayılar, köşelerde fincan (eskisi koyu kahveydi, okunmuyordu)
   'tile-kahve': {
-    body: '#2a170b',
-    face: ['#7a5236', '#5e3d27', '#4a2f1d'],
-    stroke: 'rgba(255,220,180,0.2)',
-    shine: 0.15,
-    colors: { red: '#ff8a70', yellow: '#ffd27a', blue: '#8cc8ff', black: '#fff3e0' },
-    okey: '#7be0a0',
+    body: '#6b4327',
+    face: ['#fbf3e6', '#f3e4cd', '#e8d4b3'],
+    stroke: 'rgba(107,67,39,0.55)',
+    shine: 0.5,
+    colors: { red: '#a8321f', yellow: '#b8790a', blue: '#1f4f8a', black: '#3b2414' },
+    okey: '#1f7a45',
+    pattern: { kind: 'cup', color: 'rgba(107,67,39,0.38)' },
   },
   'tile-zumrut': {
     body: '#083d29',
@@ -160,10 +204,91 @@ function tileBody(ctx: CanvasRenderingContext2D) {
     }
     ctx.restore();
   }
+  if (style.pattern) drawTilePattern(ctx, style.pattern.kind, style.pattern.color);
   // üst parlama
   roundRect(ctx, 10, 7, w - 20, 18, 9);
   ctx.fillStyle = `rgba(255,255,255,${style.shine})`;
   ctx.fill();
+}
+
+/** Taş yüzünde hafif desen (sayının ve renk noktasının çevresini boş bırakır). */
+function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup', color: string) {
+  const w = TILE_W;
+  const h = TILE_H;
+  ctx.save();
+  roundRect(ctx, 4, 3, w - 8, h - 14, 14);
+  ctx.clip();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  const star = (cx: number, cy: number, r: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8 - Math.PI / 2;
+      const rr = i % 2 === 0 ? r : r * 0.55;
+      const x = cx + Math.cos(a) * rr;
+      const y = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (kind === 'cini') {
+    for (const [x, y] of [
+      [16, 30],
+      [w - 16, 30],
+      [16, h - 26],
+      [w - 16, h - 26],
+    ])
+      star(x, y, 7);
+  } else if (kind === 'frame') {
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, 9, 8, w - 18, h - 24, 10);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    roundRect(ctx, 13, 12, w - 26, h - 32, 8);
+    ctx.stroke();
+  } else if (kind === 'dots') {
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc(20 + i * ((w - 40) / 6), h - 22, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'tulip') {
+    // altta, renk noktasının iki yanında küçük laleler
+    for (const x of [24, w - 24]) {
+      const y = h - 30;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x - 5, y + 1, 3.5, 6.5, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(x + 5, y + 1, 3.5, 6.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(x - 0.8, y + 6, 1.6, 8);
+    }
+  } else if (kind === 'cup') {
+    // köşelerde küçük kahve fincanı (tabak + fincan + buhar)
+    for (const x of [20, w - 20]) {
+      const y = h - 28;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 7, 9, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      roundRect(ctx, x - 6, y - 3, 12, 9, 3);
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x + 7, y + 1, 2.6, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 2, y - 6);
+      ctx.quadraticCurveTo(x - 4, y - 10, x - 1, y - 13);
+      ctx.moveTo(x + 2, y - 6);
+      ctx.quadraticCurveTo(x, y - 10, x + 3, y - 13);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 function drawRosette(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, center = '#fffdf7') {
