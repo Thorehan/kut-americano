@@ -472,7 +472,7 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 | J3 ✅ | **Öğretici** | Sürükleme yerlerinde kayan parmak ipucu; bitmeden "Okeyle Bitiş" seçilirse uyarı (Anladım, okeyle bitişe geç / Öğreticiye devam). Öğretici istatistik saymaz (yalnız bir kez "İlk Adım" rozeti). |
 | J4 ✅ | **Yarım oyun** | Yalnız botlu oyun kaydedilir. "Botlarla Oyna"ya basınca kayıt varsa Devam Et / Yeni oyun başlat (yeni oyun eski kaydı siler). |
 | J5 ✅ | **Ödüllü video** | Kademeli: 100 → 120 → 150 → 180 → 220 KP (günde 5); ana ekranda 5 noktalık ilerleme; son videodan sonra ödül yok ve yazar. İsim değiştirme videoları günlük haktan düşmez. |
-| J6 ✅ | **Online maç türü** | ONLINE OYNA → Kısa (5 el) · Tam (15 el) · Sadece Elden Bitme (4 el) · Sadece Çift Eli (4 el); her tür kendi sırasında eşleşir. (Sunucu dağıtımı bekliyor; o zamana kadar tek sıra.) |
+| J6 ✅ | **Online maç türü** | ONLINE OYNA → Kısa (5 el) · Tam (15 el) · Sadece Elden Bitme (4 el) · Sadece Çift Eli (4 el); her tür kendi sırasında eşleşir. Yayında (worker 7d07ebeb): iki "Sadece Çift Eli" oyuncusu eşleşti, 4 el Çift Eli açıldı; "Kısa" bekleyen onlara karışmadı. |
 | J7 ✅ | **Rozet birleştirme** | Aynı işi sayan rozetler tek rozetin seviyeleri (I–V: Bronz·Gümüş·Altın·Zümrüt·Elmas). Okey Avcısı 1·5·15·40·100 vb. Mevcut profiller bir kez dönüştürülür (KP tekrar verilmez). |
 | J8 ✅ | **Atılan taşlar** | Atma yerine dokununca o oyuncunun attığı taşlar (2+ taş varsa). |
 | J9 ✅ | **Okeyi yerleştirme** | Okey serinin iki ucuna da gidebiliyorsa: seri büyütülür, uç seçilir, "Buraya İşle" ile onaylanır. |
