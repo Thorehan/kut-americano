@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GameMode, LobbyInfo, RuleOrder, ServerMsg, normalizeCode } from '@kut/core';
+import { CONTRACTS, GameMode, LobbyInfo, RuleOrder, ServerMsg, normalizeCode } from '@kut/core';
 import { OnlineController } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { connection } from '../net/connection';
@@ -7,7 +7,7 @@ import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
-import { header, panel, txt } from '../ui/text';
+import { header, panel, popIn, txt } from '../ui/text';
 import { avatar } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
 import { showBubble } from '../view/SeatView';
@@ -55,6 +55,9 @@ export class LobbyScene extends Phaser.Scene {
   private unsub: (() => void)[] = [];
   private createMode: GameMode = 'solo';
   private createOrder: RuleOrder = 'classic';
+  /** Oda kurarken seçilen eller (null = tüm eller). */
+  private createRules: number[] | null = null;
+  private picker: Phaser.GameObjects.Container | null = null;
   private leaving = false;
   /** "Odaya giriliyor…" açılır penceresi ve zaman aşımı. */
   private busy: Phaser.GameObjects.Container | null = null;
@@ -303,7 +306,6 @@ export class LobbyScene extends Phaser.Scene {
   private showHome() {
     this.lobby = null;
     const c = this.clearView();
-    const y = 330;
 
     // Oda kur kartı
     const g = this.add.graphics();
@@ -312,31 +314,48 @@ export class LobbyScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, 350, 110, 'ODA KUR', UI.green));
     c.add(txt(this, 350, 160, 'Kodu arkadaşlarına gönder; boş koltuklarda bot oynar.', 15, UI.cream, 800).setOrigin(0.5, 0));
+    const rows = [262, 352, 442];
     const grooves = this.add.graphics();
-    for (const gy of [284, y + 68]) {
+    for (const gy of rows) {
       grooves.fillStyle(0x06191b, 0.75);
-      grooves.fillRoundedRect(150, gy - 33, 440, 66, 24);
+      grooves.fillRoundedRect(150, gy - 31, 440, 62, 24);
     }
     c.add(grooves);
-    c.add(txt(this, 140, 236, 'MOD', 13, UI.muted, 900));
-    const solo = new Button(this, 260, 284, 208, 52, 'Tekli', () => setMode('solo'), UI.slate, 17).setIcon(icon('user'), 22);
-    const team = new Button(this, 480, 284, 208, 52, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
-    c.add(txt(this, 140, y + 20, 'KURALLAR', 13, UI.muted, 900));
-    const classic = new Button(this, 260, y + 68, 208, 52, 'Sıralı', () => setOrder('classic'), UI.slate, 17).setIcon(icon('list'), 22);
-    const random = new Button(this, 480, y + 68, 208, 52, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
+    c.add(txt(this, 140, rows[0] - 46, 'MOD', 13, UI.muted, 900));
+    const solo = new Button(this, 260, rows[0], 208, 50, 'Tekli', () => setMode('solo'), UI.slate, 17).setIcon(icon('user'), 22);
+    const team = new Button(this, 480, rows[0], 208, 50, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
+    c.add(txt(this, 140, rows[1] - 46, 'SIRA', 13, UI.muted, 900));
+    const classic = new Button(this, 260, rows[1], 208, 50, 'Sıralı', () => setOrder('classic'), UI.slate, 17).setIcon(icon('list'), 22);
+    const random = new Button(this, 480, rows[1], 208, 50, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
+    c.add(txt(this, 140, rows[2] - 46, 'ELLER', 13, UI.muted, 900));
+    const all = new Button(this, 260, rows[2], 208, 50, 'Tüm eller', () => setRules(null), UI.slate, 17).setIcon(icon('star'), 22);
+    const pick = new Button(this, 480, rows[2], 208, 50, '', () => this.pickRules(this.createRules, (r) => setRules(r)), UI.slate, 17).setIcon(icon('check'), 22);
     const setMode = (m: GameMode) => {
       this.createMode = m;
       solo.setSelected(m === 'solo', UI.slate);
       team.setSelected(m === 'team', UI.slate);
     };
     const setOrder = (o: RuleOrder) => {
+      // seçili eller her zaman sırayla oynanır
+      if (o === 'random' && this.createRules) {
+        showBubble(this, 480, rows[1] - 44, 'Seçili eller sırayla oynanır', UI.gold);
+        return;
+      }
       this.createOrder = o;
       classic.setSelected(o === 'classic', UI.slate);
       random.setSelected(o === 'random', UI.slate);
     };
+    const setRules = (r: number[] | null) => {
+      this.createRules = r;
+      all.setSelected(!r, UI.slate);
+      pick.setSelected(!!r, UI.slate).setLabel(r ? `Seçili · ${r.length} el` : 'Elleri seç');
+      if (r) setOrder('classic');
+      random.setAlpha(r ? 0.5 : 1);
+    };
     setMode(this.createMode);
     setOrder(this.createOrder);
-    c.add([solo, team, classic, random]);
+    setRules(this.createRules);
+    c.add([solo, team, classic, random, all, pick]);
     c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.createRoom(), UI.green, 22).setIcon(icon('plus'), 26));
 
     // Katıl kartı
@@ -354,7 +373,7 @@ export class LobbyScene extends Phaser.Scene {
     this.setStatus('Oda kuruluyor…');
     const go = () => {
       connection.openNew();
-      connection.send({ t: 'create', name: playerName(), mode: this.createMode, ruleOrder: this.createOrder, ...look() });
+      connection.send({ t: 'create', name: playerName(), mode: this.createMode, ruleOrder: this.createOrder, rules: this.createRules, ...look() });
     };
     this.showBusy('Oda kuruluyor…', go);
     go();
@@ -410,8 +429,8 @@ export class LobbyScene extends Phaser.Scene {
       const emoji = s.human ? s.avatar ?? s.name.slice(0, 1).toUpperCase() : '🤖';
       c.add(avatar(this, av, x, y - 38, 30, color, emoji, you ? profile().frame : 'frame-yok'));
       c.add(txt(this, x, y + 8, s.human ? s.name : 'Boş koltuk', 20, s.human ? '#fff' : UI.muted, 900).setOrigin(0.5, 0));
-      const tag = s.human ? (s.connected ? (you ? 'Sen' : 'Hazır') : 'Bağlantı koptu') : 'Bot oynar';
-      c.add(txt(this, x, y + 40, tag, 14, s.human && !s.connected ? UI.redHex : UI.muted, 800).setOrigin(0.5, 0));
+      const tag = s.human ? (s.connected ? (s.ready ? 'Hazır ✓' : you ? 'Sen · hazır değil' : 'Hazır değil') : 'Bağlantı koptu') : 'Bot oynar';
+      c.add(txt(this, x, y + 40, tag, 14, s.human && !s.connected ? UI.redHex : s.ready ? UI.greenHex : UI.muted, 800).setOrigin(0.5, 0));
       if (i === l.hostSeat) c.add(txt(this, x, y - 104, '👑 KURUCU', 13, UI.goldHex, 900).setOrigin(0.5, 0.5));
       if (l.mode === 'team') {
         const team = i % 2 === 0 ? 'A' : 'B';
@@ -419,34 +438,100 @@ export class LobbyScene extends Phaser.Scene {
       }
     });
 
-    const modeText = `${l.mode === 'team' ? "Takım 2'ye 2 (karşılıklı oturanlar ortak)" : 'Tekli'} · ${l.ruleOrder === 'random' ? '🎲 Rastgele kurallar' : 'Sıralı kurallar'}`;
-    c.add(txt(this, GAME_W / 2, 446, modeText, 17, UI.cream, 800).setOrigin(0.5, 0));
+    const modeText = `${l.mode === 'team' ? "Takım 2'ye 2 (karşılıklı oturanlar ortak)" : 'Tekli'} · ${l.rules ? `Seçili ${l.rules.length} el (sırayla)` : l.ruleOrder === 'random' ? '🎲 Rastgele kurallar' : 'Sıralı · tüm eller (15)'}`;
+    c.add(txt(this, GAME_W / 2, 434, modeText, 17, UI.cream, 800).setOrigin(0.5, 0));
+    // odadaki herkes oynanacak elleri görsün
+    const ruleNames = (l.rules ?? CONTRACTS.map((_, i) => i)).map((i) => CONTRACTS[i]?.name).filter(Boolean);
+    c.add(
+      txt(this, GAME_W / 2, 460, l.rules || l.ruleOrder !== 'random' ? ruleNames.join(' · ') : 'Her elin kuralı oranlarla çekilir', 13, UI.muted, 800, {
+        align: 'center',
+        wordWrap: { width: 1080 },
+      }).setOrigin(0.5, 0),
+    );
 
     if (isHost) {
-      const solo = new Button(this, GAME_W / 2 - 330, 512, 150, 46, 'Tekli', () => this.settings('solo', l.ruleOrder), UI.slate, 15);
-      const team = new Button(this, GAME_W / 2 - 170, 512, 150, 46, 'Takım', () => this.settings('team', l.ruleOrder), UI.slate, 15);
-      const cl = new Button(this, GAME_W / 2 + 170, 512, 150, 46, 'Sıralı', () => this.settings(l.mode, 'classic'), UI.slate, 15);
-      const rn = new Button(this, GAME_W / 2 + 330, 512, 150, 46, 'Rastgele', () => this.settings(l.mode, 'random'), UI.slate, 15).setIcon(icon('dice'), 20);
+      const rules = l.rules ?? null;
+      const by = 520;
+      const solo = new Button(this, GAME_W / 2 - 420, by, 140, 44, 'Tekli', () => this.settings('solo', l.ruleOrder, rules), UI.slate, 15);
+      const team = new Button(this, GAME_W / 2 - 270, by, 140, 44, 'Takım', () => this.settings('team', l.ruleOrder, rules), UI.slate, 15);
+      const cl = new Button(this, GAME_W / 2 - 80, by, 140, 44, 'Sıralı', () => this.settings(l.mode, 'classic', rules), UI.slate, 15);
+      const rn = new Button(this, GAME_W / 2 + 70, by, 140, 44, 'Rastgele', () => (rules ? showBubble(this, GAME_W / 2 + 70, by - 40, 'Seçili eller sırayla oynanır', UI.gold) : this.settings(l.mode, 'random', null)), UI.slate, 15).setIcon(icon('dice'), 18);
+      const pick = new Button(this, GAME_W / 2 + 280, by, 220, 44, rules ? `Eller · ${rules.length}` : 'Elleri seç', () => this.pickRules(rules, (r) => this.settings(l.mode, 'classic', r)), UI.slate, 15).setIcon(icon('check'), 18);
       solo.setSelected(l.mode === 'solo', UI.slate);
       team.setSelected(l.mode === 'team', UI.slate);
       cl.setSelected(l.ruleOrder === 'classic', UI.slate);
-      rn.setSelected(l.ruleOrder === 'random', UI.slate);
-      c.add([solo, team, cl, rn]);
-      const humans = l.seats.filter((s) => s.human).length;
-      const start = new Button(this, GAME_W / 2, 600, 340, 76, humans < 4 ? `Başlat (${4 - humans} bot)` : 'Başlat', () => {
-        connection.send({ t: 'start' });
-        this.setStatus('Oyun başlıyor…');
-      }, UI.green, 24);
-      c.add(start);
-    } else {
-      c.add(txt(this, GAME_W / 2, 590, 'Kurucunun oyunu başlatması bekleniyor…', 20, UI.cream, 800).setOrigin(0.5));
+      rn.setSelected(l.ruleOrder === 'random', UI.slate).setAlpha(rules ? 0.5 : 1);
+      pick.setSelected(!!rules, UI.slate);
+      c.add([solo, team, cl, rn, pick]);
     }
+    // herkes "Hazırım" der; bağlı herkes hazır olunca oyun kendiliğinden başlar
+    const me = l.seats[l.yourSeat];
+    const readyBtn = new Button(this, GAME_W / 2, 606, 320, 70, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => connection.send({ t: 'ready', ready: !me?.ready }), me?.ready ? UI.slate : UI.green, me?.ready ? 18 : 24);
+    if (!me?.ready) readyBtn.setPulse(true);
+    c.add(readyBtn);
+    const humans = l.seats.filter((s) => s.human && s.connected);
+    const readyN = humans.filter((s) => s.ready).length;
+    const bots = 4 - l.seats.filter((s) => s.human).length;
+    c.add(txt(this, GAME_W / 2, 654, `Hazır: ${readyN}/${humans.length}${bots ? ` · ${bots} koltukta bot oynar` : ''} · herkes hazır olunca başlar`, 14, UI.muted, 800).setOrigin(0.5, 0));
     c.add(new Button(this, 110, 600, 170, 56, 'Odadan Çık', () => this.leaveRoom(), UI.red, 16));
     this.setStatus('');
   }
 
-  private settings(mode: GameMode, ruleOrder: RuleOrder) {
-    connection.send({ t: 'settings', mode, ruleOrder });
+  private settings(mode: GameMode, ruleOrder: RuleOrder, rules: number[] | null) {
+    connection.send({ t: 'settings', mode, ruleOrder, rules });
+  }
+
+  /** Oynanacak elleri seç: 15 kural, dokunarak işaretle; en az 1 el. */
+  private pickRules(current: number[] | null, onDone: (r: number[] | null) => void) {
+    this.picker?.destroy();
+    const sel = new Set(current ?? CONTRACTS.map((_, i) => i));
+    const c = this.add.container(0, 0).setDepth(4000);
+    this.picker = c;
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
+    const W = 1000;
+    const H = 600;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'OYNANACAK ELLER'));
+    const countT = txt(this, GAME_W / 2, y0 + 44, '', 15, UI.cream, 800).setOrigin(0.5);
+    c.add(countT);
+    const btns: Button[] = [];
+    const paint = () => {
+      btns.forEach((b, i) => b.setSelected(sel.has(i), UI.slate).setIcon(icon(sel.has(i) ? 'check' : 'close'), 16));
+      countT.setText(`${sel.size} el seçili · seçilenler bu sırayla oynanır`);
+    };
+    CONTRACTS.forEach((k, i) => {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 56, `${i + 1}. ${k.name}`, () => {
+        if (sel.has(i)) {
+          if (sel.size > 1) sel.delete(i);
+          else showBubble(this, b.x, b.y - 36, 'En az bir el seçili olmalı', UI.gold);
+        } else sel.add(i);
+        paint();
+      }, UI.slate, 15);
+      btns.push(b);
+      c.add(b);
+    });
+    const close = () => {
+      c.destroy();
+      this.picker = null;
+    };
+    c.add(new Button(this, x0 + 150, y0 + H - 46, 200, 52, 'Tümünü seç', () => {
+      CONTRACTS.forEach((_, i) => sel.add(i));
+      paint();
+    }, UI.slate, 16));
+    c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 46, 200, 56, 'Tamam', () => {
+      const list = [...sel].sort((a, b) => a - b);
+      close();
+      onDone(list.length === CONTRACTS.length ? null : list);
+    }, UI.green, 20).setIcon(icon('check'), 22));
+    c.add(new Button(this, GAME_W / 2 - 80, y0 + H - 46, 160, 52, 'Vazgeç', close, UI.slate, 16));
+    paint();
+    popIn(this, c);
   }
 
   private leaveRoom() {

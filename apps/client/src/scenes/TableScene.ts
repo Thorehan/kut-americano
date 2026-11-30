@@ -2721,7 +2721,9 @@ export class TableScene extends Phaser.Scene {
     const c = this.openOverlay('menu', 520, 330, true);
     c.add(txt(this, cx, cy - 140, 'Maçtan çıkmak istediğine emin misin?', 22, '#fff', 900).setOrigin(0.5, 0));
     let info: string;
-    if (this.inFirstHand && firstHandLeaveFree()) {
+    if (this.leaveIsPenalized && profile().tester) {
+      info = 'Test oyuncususun: çıkarsan yerine bot oynar,\nceza almazsın.';
+    } else if (this.inFirstHand && firstHandLeaveFree()) {
       info = [
         'İlk el bitmeden çıkarsan maç bozulur,',
         'diğer oyuncular sıraya geri döner.',

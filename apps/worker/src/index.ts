@@ -18,6 +18,7 @@ import {
   Room,
   ServerMsg,
   accountRequest,
+  cleanContractList,
   createAccount,
   newAccountCredentials,
   normalizeCode,
@@ -65,7 +66,7 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
   if (!okOrigin) return json({ status: 403, body: { error: 'origin not allowed' } });
 
   let body: unknown = null;
-  if (req.method === 'PUT') {
+  if (req.method === 'PUT' || (req.method === 'POST' && path === '/v1/redeem')) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -80,11 +81,12 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
-  if (!isProfile && !isDelete) return json({ status: 404, body: { error: 'Bulunamadı.' } });
+  const isRedeem = path === '/v1/redeem' && req.method === 'POST';
+  if (!isProfile && !isDelete && !isRedeem) return json({ status: 404, body: { error: 'Bulunamadı.' } });
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
-  return json(await stub.request(isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body));
+  return json(await stub.request(isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body));
 }
 
 function newCode(): string {
@@ -193,6 +195,8 @@ export class RoomDO extends DurableObject<Env> {
         this.room = new Room(this.code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', DEFAULT_TIMING, () => {
           /* herkes çıkınca Durable Object kendiliğinden uyur; oda bellekle birlikte gider */
         });
+        this.room.rules = cleanContractList(msg.rules);
+        if (this.room.rules) this.room.ruleOrder = 'classic';
         this.room.join(client, msg.name, msg);
         return;
       }
@@ -231,7 +235,7 @@ export class AccountDO extends DurableObject<Env> {
     return createAccount(this.store(), id, secret);
   }
 
-  async request(op: 'get' | 'put' | 'delete', secret: string, body: unknown): Promise<ApiResult> {
+  async request(op: 'get' | 'put' | 'delete' | 'redeem', secret: string, body: unknown): Promise<ApiResult> {
     return accountRequest(this.store(), op, secret, body);
   }
 }

@@ -11,6 +11,8 @@ export interface LobbySeat {
   human: boolean;
   connected: boolean;
   you: boolean;
+  /** "Hazırım" dedi mi (herkes hazır olunca oyun başlar). */
+  ready?: boolean;
 }
 
 export interface LobbyInfo {
@@ -24,14 +26,17 @@ export interface LobbyInfo {
   started: boolean;
   /** Maç bulmayla kurulan oda (kurucu yok, kendiliğinden başlar). */
   match?: boolean;
+  /** Kurucunun seçtiği eller (kural sıra numaraları); null = tüm eller. */
+  rules?: number[] | null;
 }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number }
+  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; rules?: number[] | null }
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
   | { t: 'join'; code: string; name: string; avatar?: string; color?: number; ticket?: string }
   | { t: 'rejoin'; code: string; token: string }
-  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder }
+  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null }
+  | { t: 'ready'; ready: boolean }
   | { t: 'start' }
   | { t: 'act'; action: Action }
   | { t: 'leave' }

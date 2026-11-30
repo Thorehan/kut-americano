@@ -5,7 +5,7 @@
 import { decideBotAction } from './bot';
 import { GameLength, RuleOrder } from './contracts';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, SEATS } from './game';
+import { Action, Game, GameEvent, GameMode, SEATS, cleanContractList } from './game';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 
@@ -72,6 +72,10 @@ export class Room {
   length: GameLength = 'full';
   /** Maç bulmayla kurulan oda: koltuklar biletle, herkes gelince (ya da süre dolunca) başlar. */
   isMatch = false;
+  /** Kurucunun seçtiği eller (null = tümü). */
+  rules: number[] | null = null;
+  /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca oyun başlar. */
+  private ready = new Set<number>();
   private matchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -206,6 +210,7 @@ export class Room {
       this.schedule();
     } else {
       this.seats[seat] = null;
+      this.ready.delete(seat);
     }
     if (seat === this.hostSeat) {
       const next = this.seats.findIndex((s) => s?.human && s.client);
@@ -227,11 +232,26 @@ export class Room {
     this.touch();
     switch (msg.t) {
       case 'settings':
-        if (seat !== this.hostSeat || this.game || this.isMatch) return;
+        if (seat !== this.hostSeat || (this.game && this.game.state.phase !== 'gameOver') || this.isMatch) return;
         this.mode = msg.mode === 'team' ? 'team' : 'solo';
-        this.ruleOrder = msg.ruleOrder === 'random' ? 'random' : 'classic';
+        if (msg.rules !== undefined) this.rules = cleanContractList(msg.rules);
+        // seçili eller sırayla oynanır
+        this.ruleOrder = !this.rules && msg.ruleOrder === 'random' ? 'random' : 'classic';
+        // ayar değişti: herkes yeniden onaylasın
+        this.ready.clear();
         this.broadcastLobby();
         return;
+      case 'ready': {
+        if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
+        if (msg.ready) this.ready.add(seat);
+        else this.ready.delete(seat);
+        const humans = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
+        if (humans.length && humans.every((i) => this.ready.has(i))) {
+          this.ready.clear();
+          this.start();
+        } else this.broadcastLobby();
+        return;
+      }
       case 'start':
         if (this.isMatch) return;
         // Kurucu bağlı değilse odadaki herhangi biri başlatabilir.
@@ -255,7 +275,7 @@ export class Room {
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
     const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, names, bots, profiles });
+    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, names, bots, profiles });
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -372,6 +392,7 @@ export class Room {
         human: !!s?.human,
         connected: !!s?.client,
         you: i === seat,
+        ready: this.ready.has(i),
       })),
       hostSeat: this.hostSeat,
       yourSeat: seat,
@@ -379,6 +400,7 @@ export class Room {
       ruleOrder: this.ruleOrder,
       started: !!this.game && this.game.state.phase !== 'gameOver',
       match: this.isMatch || undefined,
+      rules: this.rules,
     };
   }
 

@@ -14,6 +14,7 @@ import {
   Room,
   RoomTiming,
   ServerMsg,
+  cleanContractList,
   makeCode,
   memoryAccounts,
   normalizeCode,
@@ -176,6 +177,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const room = new Room(code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', timing, removeRoom);
         rooms.set(code, room);
         client.room = room;
+        room.rules = cleanContractList(msg.rules);
+        if (room.rules) room.ruleOrder = 'classic';
         room.join(client, msg.name, msg);
         return;
       }

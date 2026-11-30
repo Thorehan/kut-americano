@@ -65,6 +65,8 @@ export interface Profile {
   /** İsim: ilk belirleme ücretsiz; sonraki değişiklikler video ister (1, 2, en fazla 3). */
   nameSet: boolean;
   nameChanges: number;
+  /** Test oyuncusu (hediye kodu ile): profilde işaret; maçtan çıkış vb. cezaları almaz. */
+  tester?: boolean;
 }
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
@@ -467,6 +469,7 @@ function leaveStep(): number {
 
 /** Şimdi çıkarsa alacağı ceza (onay sorusunda gösterilir). */
 export function leavePenalty(): { kp: number; min: number } {
+  if (profile().tester) return { kp: 0, min: 0 };
   const i = leaveStep();
   return { kp: Math.min(LEAVE_KP[i], profile().kp), min: LEAVE_LOCK_MIN[i] };
 }
@@ -474,6 +477,7 @@ export function leavePenalty(): { kp: number; min: number } {
 /** Online maçı terk etti: KP kesilir (sıfırın altına inmez), online oyun bir süre kilitlenir. */
 export function recordLeave(): { kp: number; min: number } {
   const pen = leavePenalty();
+  if (profile().tester) return pen; // test oyuncusu cezalanmaz
   const p = profile();
   const i = leaveStep();
   p.kp -= pen.kp;
@@ -493,6 +497,7 @@ export function firstHandLeaveFree(): boolean {
 
 /** İlk elden çıkış: ilk seferde ceza yok (maç bozulur); 60 dk içinde ikincisinde normal ceza. */
 export function recordFirstHandLeave(): { kp: number; min: number } | null {
+  if (profile().tester) return null; // test oyuncusu cezalanmaz
   const free = firstHandLeaveFree();
   const pen = free ? null : recordLeave();
   profile().leaves.firstHandAt = Date.now();

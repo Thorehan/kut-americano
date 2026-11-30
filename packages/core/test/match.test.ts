@@ -124,3 +124,29 @@ describe('maç odası', () => {
     room.dispose();
   });
 });
+
+describe('arkadaş odası: seçili eller + hazırım', () => {
+  it('kurucunun seçtiği eller sırayla oynanır; herkes hazır olunca başlar; ayar değişince hazırlık sıfırlanır', () => {
+    const room = new Room('QWER', 'solo', 'random', { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 });
+    const a = new FakeClient();
+    const b = new FakeClient();
+    room.join(a, 'Ali');
+    room.join(b, 'Banu');
+    room.handle(a, { t: 'settings', mode: 'solo', ruleOrder: 'random', rules: [14, 0, 5, 5, 99] });
+    expect(room.rules).toEqual([0, 5, 14]);
+    expect(room.ruleOrder).toBe('classic');
+    room.handle(a, { t: 'ready', ready: true });
+    expect(room.game).toBeNull();
+    const lobby = [...b.msgs].reverse().find((m) => m.t === 'lobby');
+    expect(lobby && lobby.t === 'lobby' && lobby.lobby.seats[0].ready).toBe(true);
+    // kurucu ayarı değiştirirse herkes yeniden onaylar
+    room.handle(a, { t: 'settings', mode: 'team', ruleOrder: 'classic', rules: [0, 5, 14] });
+    room.handle(b, { t: 'ready', ready: true });
+    expect(room.game).toBeNull();
+    room.handle(a, { t: 'ready', ready: true });
+    expect(room.game).not.toBeNull();
+    expect(room.game!.state.contractOrder).toEqual([0, 5, 14]);
+    expect(room.game!.totalRounds).toBe(3);
+    room.dispose();
+  });
+});

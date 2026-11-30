@@ -11,7 +11,9 @@
  *   GET    /v1/profile  → 200 { profile, rev, updatedAt }
  *   PUT    /v1/profile  { profile, baseRev } → 200 { rev } · 409 { profile, rev } (sunucudaki daha yeni)
  *   DELETE /v1/account  → 200 { ok: true }  (tüm veri kalıcı olarak silinir)
+ *   POST   /v1/redeem   { code } → 200 { reward } · 404 geçersiz · 409 kullanılmış · 429 çok deneme
  */
+import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
 
 export interface AccountRecord {
   secretHash: string;
@@ -19,6 +21,10 @@ export interface AccountRecord {
   rev: number;
   createdAt: number;
   updatedAt: number;
+  /** Kullanılan hediye kodlarının özetleri. */
+  redeemed?: string[];
+  /** Yanlış kod denemeleri (kaba denemeye karşı). */
+  redeemFails?: { count: number; since: number };
 }
 
 /** Tek bir hesabın deposu (Durable Object'in kendi deposu ya da bellekteki bir kayıt). */
@@ -83,7 +89,7 @@ export async function createAccount(store: AccountStore, id: string, secret: str
 /** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
 export async function accountRequest(
   store: AccountStore,
-  op: 'get' | 'put' | 'delete',
+  op: 'get' | 'put' | 'delete' | 'redeem',
   secret: string,
   body: unknown,
   now = Date.now(),
@@ -94,6 +100,20 @@ export async function accountRequest(
   if (op === 'delete') {
     await store.wipe();
     return { status: 200, body: { ok: true } };
+  }
+  if (op === 'redeem') {
+    const fails = rec.redeemFails && now - rec.redeemFails.since < REDEEM_LOCK_MS ? rec.redeemFails : { count: 0, since: now };
+    if (fails.count >= REDEEM_MAX_FAILS) return err(429, 'Çok fazla yanlış deneme — biraz sonra tekrar dene.');
+    const code = normalizeRedeemCode(String((body as { code?: unknown } | null)?.code ?? ''));
+    const hash = await sha256Hex(code);
+    const entry = code.length >= 6 ? REDEEM_CODES.find((c) => c.hash === hash) : undefined;
+    if (!entry) {
+      await store.save({ ...rec, redeemFails: { count: fails.count + 1, since: fails.since } });
+      return err(404, 'Kod geçersiz.');
+    }
+    if (rec.redeemed?.includes(hash)) return err(409, 'Bu kodu zaten kullandın.');
+    await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
+    return { status: 200, body: { reward: entry.reward } };
   }
   const b = body as { profile?: unknown; baseRev?: unknown } | null;
   if (!b || typeof b.profile !== 'object' || b.profile === null || Array.isArray(b.profile)) return err(400, 'Geçersiz profil.');
@@ -138,8 +158,9 @@ export async function routeAccountApi(
   }
   const isProfile = path === '/v1/profile' && (method === 'GET' || method === 'PUT');
   const isDelete = path === '/v1/account' && method === 'DELETE';
-  if (!isProfile && !isDelete) return null;
+  const isRedeem = path === '/v1/redeem' && method === 'POST';
+  if (!isProfile && !isDelete && !isRedeem) return null;
   const tok = parseToken(auth);
   if (!tok) return err(401, 'Giriş gerekli.');
-  return accountRequest(storeFor(tok.id), isDelete ? 'delete' : method === 'GET' ? 'get' : 'put', tok.secret, body);
+  return accountRequest(storeFor(tok.id), isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put', tok.secret, body);
 }

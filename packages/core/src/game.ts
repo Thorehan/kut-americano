@@ -169,6 +169,8 @@ export interface GameOptions {
   jokerCount?: number;
   /** İlk oynanacak el (0 tabanlı) — deneme için ör. 9 = Elden Bitme. */
   startRound?: number;
+  /** Oda kurucusunun seçtiği eller (kural sıra numaraları, bu sırayla oynanır). */
+  customOrder?: number[];
   /** Son oynanacak el (0 tabanlı, dahil). */
   endRound?: number;
   /** 'random': her elin kuralı oranlarla rastgele seçilir. */
@@ -237,8 +239,11 @@ export class Game {
     const bots = opts.bots ?? [false, true, true, true];
     const short = opts.length === 'short';
     const special = opts.length === 'special';
-    // Özel eller her zaman sırayla oynanır (rastgele seçilmez).
-    const order = special
+    const custom = cleanContractList(opts.customOrder);
+    // Özel eller ve seçili eller her zaman sırayla oynanır (rastgele seçilmez).
+    const order = custom
+      ? custom
+      : special
       ? SPECIAL_ORDER.slice()
       : opts.ruleOrder === 'random'
         ? randomContractOrder(this.rand, short ? SHORT_ROUNDS : CONTRACTS.length)
@@ -251,7 +256,7 @@ export class Game {
       mode: opts.mode ?? 'solo',
       seed,
       jokerCount: opts.jokerCount ?? 2,
-      ruleOrder: special ? 'classic' : (opts.ruleOrder ?? 'classic'),
+      ruleOrder: special || custom ? 'classic' : (opts.ruleOrder ?? 'classic'),
       length: short ? 'short' : special ? 'special' : 'full',
       contractOrder: order,
       firstRound,
@@ -808,4 +813,11 @@ export class Game {
     if (last) events.push({ type: 'gameEnd', seat: -1, text: 'Oyun bitti!' });
     return events;
   }
+}
+
+/** Seçili el listesini doğrular: geçerli kural numaraları, tekrarsız, sıralı. Geçersizse null. */
+export function cleanContractList(list: unknown): number[] | null {
+  if (!Array.isArray(list)) return null;
+  const ok = [...new Set(list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length))].sort((a, b) => a - b);
+  return ok.length ? ok : null;
 }

@@ -47,9 +47,26 @@ export function header(scene: Phaser.Scene, cx: number, top: number, title: stri
 }
 
 /** Pencereyi ortadan hafif büyüyerek açar (container 0,0'da, tam ekran). */
+/**
+ * Pencere açılışı: arka karartma yalnızca solarak gelir (ölçeklenmez — dışarıdan "nefes alma"
+ * gibi görünüyordu); panel ve içeriği hafifçe büyüyerek açılır.
+ */
 export function popIn(scene: Phaser.Scene, c: Phaser.GameObjects.Container, w = 1280, h = 720) {
-  c.setAlpha(0).setScale(0.92).setPosition((w / 2) * 0.08, (h / 2) * 0.08);
-  scene.tweens.add({ targets: c, alpha: 1, scale: 1, x: 0, y: 0, duration: 220, ease: 'Back.easeOut' });
+  const isDim = (o: Phaser.GameObjects.GameObject) => o instanceof Phaser.GameObjects.Rectangle && o.width >= w && o.height >= h;
+  const rest = c.list.filter((o) => !isDim(o));
+  const inner = scene.add.container(w / 2, h / 2);
+  for (const o of rest) {
+    c.remove(o);
+    const p = o as unknown as { x: number; y: number };
+    p.x -= w / 2;
+    p.y -= h / 2;
+    inner.add(o);
+  }
+  c.add(inner);
+  c.setAlpha(0);
+  scene.tweens.add({ targets: c, alpha: 1, duration: 180, ease: 'Quad.easeOut' });
+  inner.setScale(0.95);
+  scene.tweens.add({ targets: inner, scale: 1, duration: 220, ease: 'Back.easeOut' });
 }
 
 /** 8 köşeli çini yıldızı (Graphics). */

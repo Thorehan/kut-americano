@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
-import { deleteAccount, shortAccountId, syncState } from '../account';
+import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
@@ -11,9 +11,10 @@ import { header, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { KP, VIDEO_REWARD, grant, levelOf, onlineLockLeft, profile, videosLeft, xpForLevel } from '../profile';
+import { KP, VIDEO_REWARD, grant, levelOf, onlineLockLeft, profile, saveProfile, videosLeft, xpForLevel } from '../profile';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
+import { promptText } from '../ui/htmlPrompt';
 import { showBubble } from '../view/SeatView';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
@@ -132,6 +133,12 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
+    const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
+    if (gift) {
+      this.registry.remove('giftResult');
+      this.time.delayedCall(300, () => this.showGiftResult(gift));
+      return;
+    }
 
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
@@ -164,7 +171,17 @@ export class MenuScene extends Phaser.Scene {
     st.fillStyle(UI.gold, 1);
     star8(st, 72, 64, 12.5, 0.7);
     txt(this, 72, 65, String(lvl), 12, '#5a3300', 900).setOrigin(0.5);
-    txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
+    const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
+    if (p.tester) {
+      // test oyuncusu işareti
+      const tx = Math.min(92 + nameT.width + 8, 254);
+      const tg = this.add.graphics();
+      tg.fillStyle(0x06191b, 1);
+      tg.fillRoundedRect(tx - 1, 21, 50, 22, 11);
+      tg.fillStyle(0x8a55ec, 1);
+      tg.fillRoundedRect(tx, 22, 48, 20, 10);
+      txt(this, tx + 24, 32, 'TEST', 12, '#ffffff', 900).setOrigin(0.5);
+    }
     const frac = (p.xp - xpForLevel(lvl)) / (xpForLevel(lvl + 1) - xpForLevel(lvl));
     const xb = this.add.graphics();
     xb.fillStyle(0x06191b, 0.85);
@@ -225,32 +242,34 @@ export class MenuScene extends Phaser.Scene {
     this.overlay = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
     const W = 440;
-    const H = 520;
+    const H = 580;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
     const g = this.add.graphics();
     panel(g, x0, y0, W, H, 22, UI.panel, 0.98, UI.stroke, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
+    // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
+    c.add(new Button(this, GAME_W / 2, y0 + 316, 320, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);
-    sep.fillRoundedRect(x0 + 28, y0 + 316, W - 56, 2, 1);
+    sep.fillRoundedRect(x0 + 28, y0 + 372, W - 56, 2, 1);
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
     const line =
       st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…';
-    c.add(txt(this, GAME_W / 2, y0 + 346, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+    c.add(txt(this, GAME_W / 2, y0 + 402, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
     c.add(
-      new Button(this, GAME_W / 2, y0 + 400, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
+      new Button(this, GAME_W / 2, y0 + 456, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
     );
     const close = () => {
       this.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
       this.overlay = null;
     };
     c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
-    const sound = new Button(this, GAME_W / 2, y0 + 110, 320, 60, '', () => {
+    const sound = new Button(this, GAME_W / 2, y0 + 90, 320, 56, '', () => {
       sfx.setMuted(!sfx.muted);
       sfx.unlock();
       paint();
@@ -258,9 +277,63 @@ export class MenuScene extends Phaser.Scene {
     const paint = () => sound.setLabel(sfx.muted ? 'Ses: Kapalı' : 'Ses: Açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 30);
     paint();
     c.add(sound);
-    c.add(new Button(this, GAME_W / 2, y0 + 190, 320, 60, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
-    c.add(new Button(this, GAME_W / 2, y0 + 270, 320, 60, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.amber, 20).setIcon(icon('cap'), 32));
+    c.add(new Button(this, GAME_W / 2, y0 + 166, 320, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
+    c.add(new Button(this, GAME_W / 2, y0 + 242, 320, 56, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.amber, 20).setIcon(icon('cap'), 32));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
+    popIn(this, c);
+  }
+
+  /** Hediye kodu gir: sunucu doğrular, ödül profile işlenir (test oyuncusu, KP…). */
+  private async enterGiftCode() {
+    const v = await promptText({ title: 'HEDİYE KODU', note: 'Sana verilen kodu yaz (büyük/küçük harf fark etmez).', placeholder: 'KUT-XXXX-XXXX', maxLength: 32, upper: true, okLabel: 'Kullan' });
+    if (!v) return;
+    const r = await redeemCode(v);
+    if (!r.ok) {
+      sfx.error();
+      showBubble(this, GAME_W / 2, 200, r.message, UI.red, false);
+      return;
+    }
+    const p = profile();
+    if (r.reward.tester) p.tester = true;
+    if (r.reward.kp) p.kp += r.reward.kp;
+    saveProfile();
+    sfx.win();
+    // menü yeniden çizilir (profil çipinde işaret), sonuç açılışta gösterilir
+    this.registry.set('giftResult', r.reward);
+    this.scene.restart();
+  }
+
+  /** Kod sonucu: test oyuncusu penceresi ya da kısa bildirim. */
+  private showGiftResult(reward: { label: string; tester?: boolean; kp?: number }) {
+    if (!reward.tester) {
+      if (reward.kp) showGain(this, { kp: reward.kp, xp: 0 } as Parameters<typeof showGain>[1]);
+      showBubble(this, GAME_W / 2, 200, `Kod kullanıldı: ${reward.label}`, UI.green, false);
+      return;
+    }
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const W = 600;
+    const H = 360;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.gold, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'TEST OYUNCUSU'));
+    c.add(this.add.image(GAME_W / 2, y0 + 92, icon('star')).setScale(0.7).setTint(0xffc845));
+    c.add(
+      txt(
+        this,
+        GAME_W / 2,
+        y0 + 142,
+        'Teşekkürler! Artık test oyuncususun.\nProfilinde "TEST" işareti görünür.\nMaçtan çıkma gibi durumlarda ceza almazsın;\nhataları ve fikirlerini bize iletmeyi unutma.',
+        17,
+        UI.cream,
+        800,
+        { align: 'center', lineSpacing: 6 },
+      ).setOrigin(0.5, 0),
+    );
+    c.add(new Button(this, GAME_W / 2, y0 + H - 50, 220, 58, 'Harika!', () => c.destroy(), UI.green, 20).setIcon(icon('check'), 24));
     popIn(this, c);
   }
 
@@ -294,6 +367,20 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
         if (working) return;
+        // ikinci onay: oyuncu adını aynen yazmadan silinmez
+        const name = profile().name;
+        const typed = await promptText({
+          title: 'SON ONAY',
+          note: `Emin misin? Silmek için oyuncu adını aynen yaz: ${name}`,
+          placeholder: name,
+          maxLength: 16,
+          okLabel: 'Hesabı Sil',
+        });
+        if (typed === null) return;
+        if (typed.trim() !== name) {
+          status.setColor(UI.redHex).setText('Ad eşleşmedi — hiçbir şey silinmedi.');
+          return;
+        }
         working = true;
         status.setColor(UI.muted).setText('Siliniyor…');
         const ok = await deleteAccount();
@@ -374,6 +461,10 @@ export class MenuScene extends Phaser.Scene {
     // ortada online maç bulma (C1); botlarla oyun hemen altında (C3)
     // birincil: online (büyük) · ikincil: botlarla (küçük, altında; seçenekleri alt sayfada)
     this.onlineLookKey = '';
+    // sahne yeniden açıldı: önceki aramanın efekt başvuruları bırakılır
+    this.onlinePulse = null;
+    this.searchFx = [];
+    this.searchState = null;
     this.onlineBtn = new Button(this, GAME_W / 2, 336, 400, 96, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 34).setIcon(icon('globe'), 40);
     this.onlineSub = txt(this, GAME_W / 2, 278, '', 16, UI.cream, 900).setOrigin(0.5);
     new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.showBotSheet(), UI.blue, 18).setIcon(icon('play'), 20);
@@ -444,13 +535,58 @@ export class MenuScene extends Phaser.Scene {
       this.onlineLook('globe', UI.green);
     }
     this.onlineSub.setText(sub);
-    const pulse = matchQueue.active && left <= 0;
-    if (pulse && !this.onlinePulse) this.onlinePulse = this.tweens.add({ targets: this.onlineBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    else if (!pulse && this.onlinePulse) {
-      this.onlinePulse.remove();
-      this.onlinePulse = null;
-      this.onlineBtn.setScale(1);
-    }
+    const searching = matchQueue.active && left <= 0;
+    if (searching && !this.onlinePulse) this.startSearchGlow();
+    else if (!searching && this.onlinePulse) this.stopSearchGlow();
+  }
+
+  /** Aranırken: butonun çevresinde parıldayan çerçeve + üstünden geçen ışık; nefes alma çok hafif. */
+  private searchFx: Phaser.GameObjects.GameObject[] = [];
+  private searchState: { a: number; t: number } | null = null;
+  private startSearchGlow() {
+    const b = this.onlineBtn;
+    const w = b.width + 16;
+    const h = b.height + 16;
+    const frame = this.add.graphics().setDepth(b.depth + 1); // arka plan görselinin üstünde kalsın
+    const state = { a: 0.35, t: 0 };
+    this.searchState = state;
+    const draw = () => {
+      frame.clear();
+      frame.lineStyle(10, UI.gold, state.a * 0.25);
+      frame.strokeRoundedRect(b.x - w / 2 - 4, b.y - h / 2 - 4, w + 8, h + 8, 30);
+      frame.lineStyle(3, 0xfff1b0, state.a);
+      frame.strokeRoundedRect(b.x - w / 2, b.y - h / 2, w, h, 26);
+      // çerçevenin üstünde dolaşan parlak nokta
+      const per = 2 * (w + h);
+      let d = (state.t % 1) * per;
+      let px: number;
+      let py: number;
+      if (d < w) [px, py] = [b.x - w / 2 + d, b.y - h / 2];
+      else if ((d -= w) < h) [px, py] = [b.x + w / 2, b.y - h / 2 + d];
+      else if ((d -= h) < w) [px, py] = [b.x + w / 2 - d, b.y + h / 2];
+      else [px, py] = [b.x - w / 2, b.y + h / 2 - (d - w)];
+      frame.fillStyle(0xffffff, 0.9);
+      frame.fillCircle(px, py, 4);
+      frame.fillStyle(UI.gold, 0.35);
+      frame.fillCircle(px, py, 9);
+    };
+    draw();
+    this.searchFx = [frame];
+    this.onlinePulse = this.tweens.add({ targets: state, a: 1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', onUpdate: draw });
+    this.tweens.add({ targets: state, t: 1, duration: 2400, repeat: -1, onUpdate: draw });
+    // nefes alma: yalnızca çok hafif
+    this.tweens.add({ targets: b, scale: 1.012, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  private stopSearchGlow() {
+    this.onlinePulse?.remove();
+    this.onlinePulse = null;
+    if (this.searchState) this.tweens.killTweensOf(this.searchState);
+    this.searchState = null;
+    this.tweens.killTweensOf(this.onlineBtn);
+    this.onlineBtn.setScale(1);
+    this.searchFx.forEach((o) => o.destroy());
+    this.searchFx = [];
   }
 
   private onlineLookKey = '';

@@ -218,3 +218,16 @@ export async function deleteAccount(): Promise<boolean> {
   resetProfile();
   return true;
 }
+
+/**
+ * Hediye kodu kullan (sunucuda doğrulanır; her hesap bir kodu bir kez). Ödül profile işlenir.
+ */
+export async function redeemCode(code: string): Promise<{ ok: true; reward: { label: string; tester?: boolean; kp?: number } } | { ok: false; message: string }> {
+  if (!acc) await sync();
+  if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  const r = await api('POST', '/v1/redeem', { code });
+  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
+  const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
+  return { ok: true, reward };
+}

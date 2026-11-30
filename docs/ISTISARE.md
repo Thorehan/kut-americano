@@ -448,3 +448,13 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Öneri değerleri (değiştirilebilir): kabul süresi 10 sn; en az 2 kişi 30 sn beklerse eksik koltuklar bot; odaya bağlanma süresi 20 sn (gelmeyenin yerine bot); maçlar Kısa (5 el, sıralı).
 - Sunucu: MatchmakerDO (tek, küresel), RoomDO.prepareMatch; worker sürümü 104b4fd9. Yayında iki deneme istemcisiyle eşleşme, kabul, oyun başlangıcı ve ilk elde çıkışla maçın bozulması doğrulandı.
 - Sırada: 4b masa ekonomisi (D1–D3), 4c haftanın oyuncusu / profil kartı / hediyeler (E1, E4, D5), 4d kural eleme oylaması (G8, onay bekliyor).
+
+## 19. Geri bildirim (2026-11-30): hediye kodu, test oyuncusu, seçili eller
+| # | Konu | Karar |
+|---|---|---|
+| H1 ✅ | **Maç arama görünümü** | Nefes alma yerine butonun çevresinde parıldayan altın çerçeve + çerçevede dolaşan ışık; nefes alma çok hafif (%1). |
+| H2 ✅ | **Pencere açılışı** | Arka karartma yalnız solarak gelir (ölçeklenmez); panel hafifçe açılır. Tüm `popIn` pencereleri. |
+| H3 ✅ | **Hesap silme ikinci onay** | "Kalıcı Olarak Sil"den sonra "SON ONAY": oyuncu adını aynen yazmadan silinmez. |
+| H4 ✅ | **Hediye kodu** | Ayarlar → Hediye Kodu. Kodlar sunucuda doğrulanır (depoda yalnız SHA-256 özeti, \`core/redeem.ts\`); her hesap bir kodu bir kez kullanır; 8 yanlış denemede 1 saat bekleme. Ödül: test oyuncusu ve/veya KP. Yeni kod = özetini ekle + sunucuyu dağıt. |
+| H5 ✅ | **Test oyuncusu** | Tester kodu girilince profil çipinde "TEST", profil ekranında "★ TEST OYUNCUSU" etiketi ve karşılama penceresi. Maçtan çıkış / ilk elden çıkış cezası ve online kilidi uygulanmaz. Oyun içi kurallar (işlek +50 vb.) herkes için aynı. |
+| H6 ✅ | **Arkadaş odası: seçili eller + Hazırım** | Oda kurarken ELLER: Tüm eller / Elleri seç (15 elden işaretle, en az 1; seçilenler sırayla oynanır, rastgele kapalı). Odada seçilen eller listelenir; kurucu odada da değiştirebilir. "Başlat" yerine herkes "Hazırım" der; bağlı herkes hazır olunca oyun başlar; kurucu ayar değiştirince hazırlık sıfırlanır. |

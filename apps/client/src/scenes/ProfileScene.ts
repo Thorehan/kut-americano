@@ -250,6 +250,17 @@ export class ProfileScene extends Phaser.Scene {
 
     const name = txt(this, cx, 334, p.name, 30, DARK, 900).setOrigin(0.5);
     c.add(name);
+    if (p.tester) {
+      // test oyuncusu: isim altında belirgin etiket (dokununca açıklama)
+      const tg = this.add.graphics();
+      tg.fillStyle(0x8a55ec, 1);
+      tg.fillRoundedRect(cx - 70, 352, 140, 24, 12);
+      c.add(tg);
+      c.add(txt(this, cx, 364, '★ TEST OYUNCUSU', 12, '#ffffff', 900).setOrigin(0.5));
+      const z = this.add.zone(cx, 364, 140, 24).setInteractive({ useHandCursor: true });
+      z.on('pointerdown', () => showBubble(this, cx, 330, 'Test oyuncusu: maçtan çıkış gibi cezalar uygulanmaz', UI.gold));
+      c.add(z);
+    }
     c.add(
       new Button(this, Math.min(410, cx + name.width / 2 + 34), 334, 46, 46, '', async () => {
         if (await renamePlayer(this, { x: cx, y: 290 })) this.redraw();

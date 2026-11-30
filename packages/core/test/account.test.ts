@@ -36,3 +36,25 @@ describe('hesap ve bulut profil', () => {
     expect((await call('GET', '/v1/profile', auth))!.status).toBe(401);
   });
 });
+
+describe('hediye kodu', () => {
+  it('geçerli kod bir kez kullanılır; yanlış denemeler sınırlanır', async () => {
+    const { REDEEM_CODES, sha256Hex, REDEEM_MAX_FAILS } = await import('../src');
+    const entry = { hash: await sha256Hex('DENEMEKOD123'), reward: { label: 'Deneme', kp: 500 } };
+    REDEEM_CODES.push(entry);
+    try {
+      const acc = memoryAccounts();
+      const call = (m: string, p: string, auth: string | null, body: unknown = null) => routeAccountApi(m, p, auth, body, (id) => acc.store(id));
+      const { token } = (await call('POST', '/v1/account', null))!.body as { token: string };
+      const auth = `Bearer ${token}`;
+      const ok = (await call('POST', '/v1/redeem', auth, { code: 'deneme-kod 123' }))!;
+      expect(ok).toMatchObject({ status: 200, body: { reward: { kp: 500 } } });
+      expect((await call('POST', '/v1/redeem', auth, { code: 'DENEMEKOD123' }))!.status).toBe(409);
+      for (let i = 0; i < REDEEM_MAX_FAILS; i++) expect((await call('POST', '/v1/redeem', auth, { code: 'YANLIS' + i + 'XX' }))!.status).toBe(404);
+      expect((await call('POST', '/v1/redeem', auth, { code: 'YANLISYANLIS' }))!.status).toBe(429);
+      expect((await call('POST', '/v1/redeem', null, { code: 'DENEMEKOD123' }))!.status).toBe(401);
+    } finally {
+      REDEEM_CODES.splice(REDEEM_CODES.indexOf(entry), 1);
+    }
+  });
+});
