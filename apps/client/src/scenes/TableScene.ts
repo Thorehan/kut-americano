@@ -15,6 +15,7 @@ import {
   jokerSlots,
   tileName,
   withTile,
+  seriEnd,
   matchContract,
   Meld,
   asCift,
@@ -55,7 +56,7 @@ import {
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { header, panel, star8, txt } from '../ui/text';
+import { header, onTap, panel, star8, txt } from '../ui/text';
 import { avatar, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
@@ -521,10 +522,49 @@ export class TableScene extends Phaser.Scene {
     });
     zone.on('pointerover', () => this.myDraw && this.tweens.add({ targets: this.deckTop, y: DECK.y - 8, duration: 120 }));
     zone.on('pointerout', () => this.tweens.add({ targets: this.deckTop, y: DECK.y, duration: 120 }));
-    const take = this.add.zone(DISCARD_POS[3].x, DISCARD_POS[3].y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400);
-    take.on('pointerdown', () => {
-      if (this.myDraw && this.s.pendingDiscard) this.humanAct({ type: 'takeDiscard' });
+    // Her atma yeri: dokununca o oyuncunun attığı taşlar (en az 2 taş varsa). Soldaki yığın sıran
+    // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
+    DISCARD_POS.forEach((p, seat) => {
+      const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400);
+      onTap(z, () => {
+        if (seat === 3 && this.myDraw && this.s.pendingDiscard) return void this.humanAct({ type: 'takeDiscard' });
+        if (seat === 0 && this.lastTileFinish()) return this.tryDiscard(this.me.hand[0].id);
+        if (this.s.players[seat].discards.length > 1) this.showDiscardPile(seat);
+      });
     });
+  }
+
+  /** Bir oyuncunun attığı taşlar (sırayla; en son atılan sağda ve vurgulu). */
+  private showDiscardPile(seat: number) {
+    if (this.overlayKind !== 'none') return;
+    const pile = this.s.players[seat].discards;
+    const cx = GAME_W / 2;
+    const perRow = 12;
+    const rows = Math.ceil(pile.length / perRow);
+    const W = 860;
+    const H = 150 + rows * 76;
+    const top = GAME_H / 2 - H / 2 - 20;
+    const c = this.openOverlay('confirm', W, H, true, top + H / 2);
+    this.closeOnOutside(c, W, H, top + H / 2);
+    const name = seat === 0 ? 'Senin' : `${this.s.players[seat].name}'in`;
+    c.add(header(this, cx, top, `${name.toUpperCase()} ATTIKLARI`));
+    c.add(txt(this, cx, top + 40, `${pile.length} taş · soldan sağa atılış sırası (en son atılan sağda)`, 15, UI.muted, 800).setOrigin(0.5, 0));
+    pile.forEach((t, i) => {
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
+      const inRow = Math.min(perRow, pile.length - row * perRow);
+      const x = cx + (col - (inRow - 1) / 2) * 62;
+      const y = top + 112 + row * 76;
+      const img = this.add.image(x, y, tileKey(t)).setScale(0.5);
+      if (i === pile.length - 1) {
+        const g = this.add.graphics();
+        g.lineStyle(3, UI.gold, 1);
+        g.strokeRoundedRect(x - 30, y - 38, 60, 76, 10);
+        c.add(g);
+      }
+      c.add(img);
+    });
+    c.add(new Button(this, cx, top + H - 40, 180, 50, 'Kapat', () => this.closeOverlay(), UI.slate, 18));
   }
 
   private buildStatus() {
@@ -1181,7 +1221,7 @@ export class TableScene extends Phaser.Scene {
     const H = Math.max(250, 150 + bodyT.height);
     const top = GAME_H / 2 - H / 2 - 30;
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
-    (c.list[0] as Phaser.GameObjects.Rectangle).on('pointerdown', () => this.closeOverlay());
+    this.closeOnOutside(c, W, H, top + H / 2);
     c.add(header(this, cx, top, title, UI.gold));
     c.add(bodyT.setY(top + 44));
     const bw = Math.min(220, (W - 40) / buttons.length - 14);
@@ -1194,8 +1234,84 @@ export class TableScene extends Phaser.Scene {
       if (b.ic) btn.setIcon(icon(b.ic), 24);
       c.add(btn);
     });
-    c.setScale(0.94).setPosition(cx * 0.06, (top + H / 2) * 0.06);
-    this.tweens.add({ targets: c, scale: 1, x: 0, y: 0, duration: 180, ease: 'Back.easeOut' });
+    haptic(15);
+  }
+
+  /** Okey bu serinin iki ucuna da gidebiliyor mu (başa ve sona)? */
+  private okeyBothEnds(meldId: number): boolean {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    return !!m && m.kind === 'seri' && m.value > 1 && seriEnd(m) < 13;
+  }
+
+  /**
+   * Okeyi yerleştirme: seri ekranın ortasında büyütülür, iki uçta "okey buraya" yuvaları;
+   * oyuncu birini seçip "Buraya İşle" ile onaylar (okey istenen yere gitsin).
+   */
+  private showOkeyPlacer(meldId: number, joker: Tile, onYes: (at: 'start' | 'end') => void) {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    if (!m || this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
+    const cx = GAME_W / 2;
+    const W = 940;
+    const H = 400;
+    const top = GAME_H / 2 - H / 2 - 30;
+    const c = this.openOverlay('confirm', W, H, true, top + H / 2);
+    this.closeOnOutside(c, W, H, top + H / 2);
+    c.add(header(this, cx, top, 'OKEYİ NEREYE İŞLEYELİM?'));
+    const sc = 0.62;
+    const step = 66;
+    const n = m.tiles.length + 2;
+    const y = top + 132;
+    const x0 = cx - ((n - 1) * step) / 2;
+    m.tiles.forEach((t, i) => c.add(this.add.image(x0 + (i + 1) * step, y, tileKey(t)).setScale(sc)));
+    const startName = tileName({ id: -1, color: m.color, value: m.value - 1, joker: false });
+    const endName = tileName({ id: -1, color: m.color, value: seriEnd(m) + 1, joker: false });
+    let at: 'start' | 'end' | null = null;
+    const ghosts: Phaser.GameObjects.Image[] = [];
+    const frames = this.add.graphics();
+    c.add(frames);
+    const info = txt(this, cx, y + 92, 'Okeyin gideceği ucu seç', 17, UI.cream, 800, { align: 'center' }).setOrigin(0.5, 0);
+    c.add(info);
+    const ok = new Button(this, cx + 120, top + H - 52, 230, 60, 'Buraya İşle', () => {
+      if (!at) return;
+      this.closeOverlay();
+      onYes(at);
+    }, UI.amber, 19).setIcon(icon('check'), 22);
+    ok.setEnabled(false);
+    const paint = () => {
+      frames.clear();
+      (['start', 'end'] as const).forEach((side, k) => {
+        const gx = k === 0 ? x0 : x0 + (n - 1) * step;
+        const chosen = at === side;
+        frames.lineStyle(chosen ? 4 : 2, chosen ? UI.gold : 0xffffff, chosen ? 1 : 0.5);
+        frames.strokeRoundedRect(gx - 38, y - 50, 76, 100, 14);
+        ghosts[k]?.setAlpha(chosen ? 1 : 0.35);
+      });
+      if (at) {
+        const pl = this.okeyPlacement(meldId, joker, at);
+        const where = at === 'start' ? startName : endName;
+        info.setText(
+          `Okey ${where} yerine geçecek.` +
+            (pl?.locked ? '\nİki kopyası da açıkta: kilitli, kimse alamaz.' : '\nO taş başka birindeyse okeyi alabilir.'),
+        );
+        ok.setEnabled(true);
+      }
+    };
+    (['start', 'end'] as const).forEach((side, k) => {
+      const gx = k === 0 ? x0 : x0 + (n - 1) * step;
+      const img = this.add.image(gx, y, tileKey(joker)).setScale(sc).setAlpha(0.35);
+      ghosts.push(img);
+      c.add(img);
+      c.add(txt(this, gx, y + 52, k === 0 ? `← ${startName}` : `${endName} →`, 13, UI.muted, 900).setOrigin(0.5, 0));
+      const z = this.add.zone(gx, y, 76, 96).setInteractive({ useHandCursor: true });
+      onTap(z, () => {
+        at = side;
+        sfx.select();
+        paint();
+      });
+      c.add(z);
+    });
+    c.add([ok, new Button(this, cx - 130, top + H - 52, 200, 60, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19)]);
+    paint();
     haptic(15);
   }
 
@@ -1303,8 +1419,10 @@ export class TableScene extends Phaser.Scene {
     const hit = this.meldHits.find((h) => h.id === meldId);
     const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
     if (t && m && jokerSwapIndex(m, t) !== null) this.humanAct({ type: 'swapJoker', tileId, meldId });
-    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0))
-      this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId, at }), at);
+    else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0)) {
+      if (this.okeyBothEnds(meldId)) this.showOkeyPlacer(meldId, t, (side) => this.humanAct({ type: 'addToMeld', tileId, meldId, at: side }));
+      else this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId, at }), at);
+    }
     else this.humanAct({ type: 'addToMeld', tileId, meldId, at });
   }
 
