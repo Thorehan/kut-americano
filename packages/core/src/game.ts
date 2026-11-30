@@ -171,6 +171,8 @@ export interface GameOptions {
   startRound?: number;
   /** Oda kurucusunun seçtiği eller (kural sıra numaraları, bu sırayla oynanır). */
   customOrder?: number[];
+  /** Sabit el sırası (tekrar edebilir; ör. 4 kez Elden Bitme). Sunucu verir, oyuncudan gelmez. */
+  fixedOrder?: number[];
   /** Son oynanacak el (0 tabanlı, dahil). */
   endRound?: number;
   /** 'random': her elin kuralı oranlarla rastgele seçilir. */
@@ -239,7 +241,8 @@ export class Game {
     const bots = opts.bots ?? [false, true, true, true];
     const short = opts.length === 'short';
     const special = opts.length === 'special';
-    const custom = cleanContractList(opts.customOrder);
+    const fixed = opts.fixedOrder?.filter((i) => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length);
+    const custom = fixed?.length ? fixed : cleanContractList(opts.customOrder);
     // Özel eller ve seçili eller her zaman sırayla oynanır (rastgele seçilmez).
     const order = custom
       ? custom

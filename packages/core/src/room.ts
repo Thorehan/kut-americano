@@ -76,6 +76,8 @@ export class Room {
   isMatch = false;
   /** Kurucunun seçtiği eller (null = tümü). */
   rules: number[] | null = null;
+  /** Maç türünün sabit el sırası (ör. 4 kez Çift Eli). */
+  private fixedOrder: number[] | null = null;
   /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
   private countdown: ReturnType<typeof setTimeout> | null = null;
@@ -104,9 +106,10 @@ export class Room {
    * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
    */
-  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number): string[] {
+  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[]): string[] {
     this.isMatch = true;
     this.length = length;
+    this.fixedOrder = fixedOrder ?? null;
     const tickets = players.map(() => newToken());
     players.slice(0, SEATS).forEach((p, i) => {
       this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p) };
@@ -275,7 +278,7 @@ export class Room {
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
     const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, names, bots, profiles });
+    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, fixedOrder: this.fixedOrder ?? undefined, names, bots, profiles });
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));

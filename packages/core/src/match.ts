@@ -21,8 +21,24 @@ export interface MatchSeat extends MatchPlayer {
   bot?: boolean;
 }
 
+/** Online maç türü: kısa (5 el) · tam (15 el) · yalnız Elden Bitme · yalnız Çift Eli. */
+export type MatchPref = 'short' | 'full' | 'elden' | 'cift';
+export const MATCH_PREFS: MatchPref[] = ['short', 'full', 'elden', 'cift'];
+
+export function cleanPref(p: unknown): MatchPref {
+  return MATCH_PREFS.includes(p as MatchPref) ? (p as MatchPref) : 'short';
+}
+
+/** Maç türünün oyun ayarı (oda bu ayarla açılır). */
+export function prefGameOptions(pref: MatchPref): { length: 'short' | 'full'; fixedOrder?: number[] } {
+  if (pref === 'full') return { length: 'full' };
+  if (pref === 'elden') return { length: 'full', fixedOrder: [13, 13, 13, 13] };
+  if (pref === 'cift') return { length: 'full', fixedOrder: [14, 14, 14, 14] };
+  return { length: 'short' };
+}
+
 export type MMClientMsg =
-  | { t: 'queue'; name: string; avatar?: string; color?: number }
+  | { t: 'queue'; name: string; avatar?: string; color?: number; pref?: MatchPref }
   | { t: 'accept' }
   | { t: 'decline' }
   | { t: 'leaveQueue' }
@@ -52,14 +68,16 @@ export interface MatchTiming {
 export const DEFAULT_MATCH_TIMING: MatchTiming = { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 1000 };
 
 /** Maç odası açar; her insan oyuncu için bir bilet döner (sırası players ile aynı). */
-export type CreateMatchRoom = (players: MatchPlayer[]) => Promise<{ code: string; tickets: string[] }>;
+export type CreateMatchRoom = (players: MatchPlayer[], pref: MatchPref) => Promise<{ code: string; tickets: string[] }>;
 
 interface Entry extends MatchPlayer {
   client: MMClient;
   since: number;
+  pref: MatchPref;
 }
 
 interface Pending {
+  pref: MatchPref;
   entries: Entry[];
   accepted: (boolean | null)[];
   bots: number;
@@ -87,7 +105,7 @@ export class Matchmaker {
         return;
       case 'queue': {
         if (this.find(client)) return;
-        this.queue.push({ client, since: this.now(), ...cleanPlayer(msg) });
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), ...cleanPlayer(msg) });
         this.broadcastQueue();
         this.tick();
         this.ensureTimer();
@@ -140,17 +158,26 @@ export class Matchmaker {
         this.fail(p, late, 'Herkes zamanında kabul etmedi — sıraya geri döndün.', true);
       }
     }
-    while (this.queue.length >= SEATS) this.propose(this.queue.splice(0, SEATS), 0);
-    const oldest = this.queue[0];
-    if (oldest && this.queue.length >= this.timing.minHumans && now - oldest.since >= this.timing.botFillMs) {
-      const take = this.queue.splice(0, this.queue.length);
-      this.propose(take, SEATS - take.length);
+    // her maç türü kendi sırasında eşleşir
+    for (const pref of MATCH_PREFS) {
+      const take = (n: number) => {
+        const out: Entry[] = [];
+        for (const e of this.queue) if (e.pref === pref && out.length < n) out.push(e);
+        this.queue = this.queue.filter((e) => !out.includes(e));
+        return out;
+      };
+      while (this.queue.filter((e) => e.pref === pref).length >= SEATS) this.propose(take(SEATS), 0);
+      const same = this.queue.filter((e) => e.pref === pref);
+      if (same.length >= this.timing.minHumans && now - same[0].since >= this.timing.botFillMs) {
+        const got = take(same.length);
+        this.propose(got, SEATS - got.length);
+      }
     }
     this.stopTimerIfIdle();
   }
 
   private propose(entries: Entry[], bots: number) {
-    const p: Pending = { entries, accepted: entries.map(() => null), bots, deadline: this.now() + this.timing.acceptMs, starting: false };
+    const p: Pending = { pref: entries[0].pref, entries, accepted: entries.map(() => null), bots, deadline: this.now() + this.timing.acceptMs, starting: false };
     this.pending.push(p);
     this.sendMatch(p);
     this.broadcastQueue();
@@ -188,7 +215,10 @@ export class Matchmaker {
   private async launch(p: Pending) {
     p.starting = true;
     try {
-      const { code, tickets } = await this.createRoom(p.entries.map(({ name, avatar, color }) => ({ name, avatar, color })));
+      const { code, tickets } = await this.createRoom(
+        p.entries.map(({ name, avatar, color }) => ({ name, avatar, color })),
+        p.pref,
+      );
       p.entries.forEach((e, i) => e.client.send({ t: 'matchReady', code, ticket: tickets[i] }));
     } catch {
       p.entries.forEach((e) => e.client.send({ t: 'matchFailed', requeued: true, message: 'Masa kurulamadı — sıraya geri döndün.' }));
@@ -199,8 +229,8 @@ export class Matchmaker {
   }
 
   private broadcastQueue() {
-    const waiting = this.queue.length;
-    for (const e of this.queue) e.client.send({ t: 'queued', waiting });
+    // her oyuncuya kendi maç türünün sırasındaki kişi sayısı
+    for (const e of this.queue) e.client.send({ t: 'queued', waiting: this.queue.filter((x) => x.pref === e.pref).length });
   }
 
   private ensureTimer() {

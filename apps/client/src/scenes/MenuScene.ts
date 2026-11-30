@@ -4,10 +4,18 @@ import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
-import type { MatchSeat } from '@kut/core';
+import type { MatchPref, MatchSeat } from '@kut/core';
+
+/** Online maç türleri (ad · açıklama · ikon). */
+const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }> = {
+  short: { name: 'Kısa Maç', desc: '5 el · ~15 dk', ic: 'bolt' },
+  full: { name: 'Tam Maç', desc: '15 el · ~50 dk', ic: 'star' },
+  elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt' },
+  cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy' },
+};
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
-import { header, panel, popIn, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
@@ -497,7 +505,14 @@ export class MenuScene extends Phaser.Scene {
     // ilk elde biri çıkıp maç bozulduysa: otomatik sıraya dön
     if (this.registry.get('requeue')) {
       this.registry.remove('requeue');
-      this.time.delayedCall(400, () => this.onlineTap());
+      this.time.delayedCall(400, () => {
+        // maç bozuldu: son seçilen türle doğrudan sıraya dön (pencere açılmaz)
+        if (matchQueue.active || onlineLockLeft() > 0) return this.renderOnline();
+        const p = profile();
+        const pref = (load('kut-online-pref') as MatchPref) || 'short';
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, PREF_INFO[pref] ? pref : 'short');
+        this.renderOnline();
+      });
     }
   }
 
@@ -521,12 +536,67 @@ export class MenuScene extends Phaser.Scene {
       matchQueue.stop();
       sfx.select();
     } else {
-      const p = profile();
-      this.waiting = 0;
-      matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color });
-      haptic(12);
+      // önce ne oynamak istediğini seç, sonra ara
+      return this.showOnlinePicker();
     }
     this.renderOnline();
+  }
+
+  /** Online maç türü seçimi: Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli → Maç Ara. */
+  private showOnlinePicker() {
+    this.overlay?.destroy();
+    const c = this.add.container(0, 0).setDepth(1000);
+    this.overlay = c;
+    const close = () => {
+      c.destroy();
+      this.overlay = null;
+    };
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
+    onTap(dim, close);
+    c.add(dim);
+    const W = 760;
+    const H = 430;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2 - 16;
+    c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'ONLINE MAÇ'));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+    c.add(txt(this, GAME_W / 2, y0 + 46, 'Ne oynamak istiyorsun? Aynı türü seçenlerle eşleşirsin.', 16, UI.cream, 800).setOrigin(0.5, 0));
+    let pref: MatchPref = (load('kut-online-pref') as MatchPref) || 'short';
+    if (!PREF_INFO[pref]) pref = 'short';
+    const order: MatchPref[] = ['short', 'full', 'elden', 'cift'];
+    const btns: Button[] = [];
+    const paint = () => btns.forEach((b, i) => b.setSelected(order[i] === pref, UI.slate));
+    order.forEach((k, i) => {
+      const bx = GAME_W / 2 + (i % 2 === 0 ? -170 : 170);
+      const by = y0 + 128 + Math.floor(i / 2) * 92;
+      const info = PREF_INFO[k];
+      const b = new Button(this, bx, by, 320, 76, '', () => {
+        pref = k;
+        paint();
+      }, UI.slate, 18);
+      btns.push(b);
+      c.add(b);
+      c.add(this.add.image(bx - 128, by - 3, icon(info.ic)).setScale(0.3));
+      c.add(txt(this, bx - 100, by - 15, info.name, 19, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
+      c.add(txt(this, bx - 100, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
+    });
+    paint();
+    c.add(
+      new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
+        save('kut-online-pref', pref);
+        close();
+        const p = profile();
+        this.waiting = 0;
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, pref);
+        haptic(12);
+        this.renderOnline();
+      }, UI.green, 26).setIcon(icon('globe'), 30),
+    );
+    popIn(this, c);
   }
 
   /** Online butonu: boşta · sırada (sayaç) · cezalı (geri sayım) (C1, C7). */
@@ -537,7 +607,7 @@ export class MenuScene extends Phaser.Scene {
       const t = Math.max(0, Math.ceil(ms / 1000));
       return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     };
-    let sub = 'Gerçek oyuncularla · kısa maç (5 el)';
+    let sub = 'Gerçek oyuncularla · türü sen seç';
     if (left > 0) {
       this.onlineBtn.setLabel(`CEZA ${mmss(left)}`);
       this.onlineLook('lock', UI.slate);
@@ -546,7 +616,8 @@ export class MenuScene extends Phaser.Scene {
       this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`);
       this.onlineLook('globe', UI.amber);
       const wait = Date.now() - matchQueue.since;
-      sub = this.waiting > 1 ? `Sırada ${this.waiting} kişi · iptal için dokun` : wait > 60_000 ? 'Şu an az oyuncu var · istersen botlarla oyna' : 'Rakip aranıyor · iptal için dokun';
+      const kind = PREF_INFO[matchQueue.pref]?.name ?? 'Maç';
+      sub = this.waiting > 1 ? `${kind} · sırada ${this.waiting} kişi · iptal için dokun` : wait > 60_000 ? `${kind} · şu an az oyuncu var · istersen botlarla oyna` : `${kind} aranıyor · iptal için dokun`;
     } else {
       this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('globe', UI.green);

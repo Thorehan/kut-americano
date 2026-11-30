@@ -159,3 +159,26 @@ describe('arkadaş odası: seçili eller + hazırım', () => {
     room.dispose();
   });
 });
+
+describe('maç türü seçimi', () => {
+  it('farklı türler aynı maça düşmez; tür odanın el sırasını belirler', async () => {
+    setup();
+    const prefs = ['short', 'cift', 'short', 'cift', 'short', 'cift', 'short'] as const;
+    const cs = prefs.map((pref, i) => {
+      const c = new FakeMM();
+      mm.handle(c, { t: 'queue', name: `P${i}`, pref });
+      return c;
+    });
+    // 4 kısa maçlık oyuncu eşleşti, 3 çift elci hâlâ sırada
+    expect(cs.filter((c) => c.last('match')).length).toBe(4);
+    expect(mm.queue.map((e) => e.pref)).toEqual(['cift', 'cift', 'cift']);
+    const { prefGameOptions } = await import('../src');
+    expect(prefGameOptions('cift').fixedOrder).toEqual([14, 14, 14, 14]);
+    const room = new Room('ZZZZ', 'solo', 'classic', { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 });
+    const o = prefGameOptions('elden');
+    const [t0] = room.prepareMatch([{ name: 'A' }], o.length, 20_000, o.fixedOrder);
+    room.join(new FakeClient(), 'A', {}, t0);
+    expect(room.game!.state.contractOrder).toEqual([13, 13, 13, 13]);
+    room.dispose();
+  });
+});

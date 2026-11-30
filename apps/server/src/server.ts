@@ -5,7 +5,7 @@ import {
   ClientMsg,
   DEFAULT_TIMING,
   MATCH_JOIN_MS,
-  MATCH_LENGTH,
+  prefGameOptions,
   MAX_PROFILE_BYTES,
   MMClientMsg,
   MMServerMsg,
@@ -122,11 +122,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   // Maç bulma: tek sıra; maç kurulunca bellekte bir maç odası açılır
-  const matchmaker = new Matchmaker(async (players) => {
+  const matchmaker = new Matchmaker(async (players, pref) => {
     const code = makeCode((c) => rooms.has(c));
     const room = new Room(code, 'solo', 'classic', timing, removeRoom);
     rooms.set(code, room);
-    return { code, tickets: room.prepareMatch(players, MATCH_LENGTH, MATCH_JOIN_MS) };
+    const o = prefGameOptions(pref);
+    return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder) };
   }, opts.matchTiming);
 
   wss.on('connection', (ws, req) => {
