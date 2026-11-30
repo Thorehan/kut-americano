@@ -28,6 +28,8 @@ export interface LobbyInfo {
   match?: boolean;
   /** Kurucunun seçtiği eller (kural sıra numaraları); null = tüm eller. */
   rules?: number[] | null;
+  /** Herkes hazır: oyun bu kadar ms sonra başlar (geri sayım; iptal edilebilir). */
+  startsIn?: number;
 }
 
 export type ClientMsg =

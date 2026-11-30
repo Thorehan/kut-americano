@@ -50,6 +50,8 @@ export const DEFAULT_TIMING: RoomTiming = {
 };
 
 const BOT_NAMES = ['Bot Ayla', 'Bot Cem', 'Bot Derya', 'Bot Emre'];
+/** Herkes hazır olunca oyun başlamadan önceki geri sayım. */
+export const READY_COUNTDOWN_MS = 3000;
 
 function randomBytes(n: number): Uint8Array {
   const b = new Uint8Array(n);
@@ -74,8 +76,10 @@ export class Room {
   isMatch = false;
   /** Kurucunun seçtiği eller (null = tümü). */
   rules: number[] | null = null;
-  /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca oyun başlar. */
+  /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
+  private countdown: ReturnType<typeof setTimeout> | null = null;
+  private startAt = 0;
   private matchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -245,11 +249,7 @@ export class Room {
         if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
         if (msg.ready) this.ready.add(seat);
         else this.ready.delete(seat);
-        const humans = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
-        if (humans.length && humans.every((i) => this.ready.has(i))) {
-          this.ready.clear();
-          this.start();
-        } else this.broadcastLobby();
+        this.broadcastLobby(); // geri sayımı başlatır ya da iptal eder
         return;
       }
       case 'start':
@@ -401,11 +401,44 @@ export class Room {
       started: !!this.game && this.game.state.phase !== 'gameOver',
       match: this.isMatch || undefined,
       rules: this.rules,
+      startsIn: this.startAt ? Math.max(0, this.startAt - Date.now()) : undefined,
     };
   }
 
   private broadcastLobby() {
+    this.checkCountdown();
     this.seats.forEach((s, i) => s?.client?.send({ t: 'lobby', lobby: this.lobbyFor(i) }));
+  }
+
+  /** Bağlı herkes hazır mı (en az bir insan). */
+  private allReady(): boolean {
+    const humans = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
+    return humans.length > 0 && humans.every((i) => this.ready.has(i));
+  }
+
+  /**
+   * Herkes hazırsa 3 sn geri sayım başlar; bu sürede biri hazırlığını geri alırsa, odaya biri
+   * girer/çıkarsa ya da kurucu ayar değiştirirse geri sayım iptal olur.
+   */
+  private checkCountdown() {
+    if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return this.cancelCountdown();
+    if (!this.allReady()) return this.cancelCountdown();
+    if (this.countdown) return;
+    const ms = READY_COUNTDOWN_MS * this.timing.scale;
+    this.startAt = Date.now() + ms;
+    this.countdown = setTimeout(() => {
+      this.countdown = null;
+      this.startAt = 0;
+      if (!this.allReady()) return this.broadcastLobby();
+      this.ready.clear();
+      this.start();
+    }, ms);
+  }
+
+  private cancelCountdown() {
+    if (this.countdown) clearTimeout(this.countdown);
+    this.countdown = null;
+    this.startAt = 0;
   }
 
   private touch() {
@@ -417,6 +450,7 @@ export class Room {
     this.timer = null;
     if (this.matchTimer) clearTimeout(this.matchTimer);
     this.matchTimer = null;
+    this.cancelCountdown();
   }
 
   /** Görünüm koltuğunu gerçek koltuğa çevirir (istemci her zaman kendini 0 görür). */

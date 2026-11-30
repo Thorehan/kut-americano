@@ -472,7 +472,22 @@ export class LobbyScene extends Phaser.Scene {
     const humans = l.seats.filter((s) => s.human && s.connected);
     const readyN = humans.filter((s) => s.ready).length;
     const bots = 4 - l.seats.filter((s) => s.human).length;
-    c.add(txt(this, GAME_W / 2, 654, `Hazır: ${readyN}/${humans.length}${bots ? ` · ${bots} koltukta bot oynar` : ''} · herkes hazır olunca başlar`, 14, UI.muted, 800).setOrigin(0.5, 0));
+    const hint = txt(this, GAME_W / 2, 654, `Hazır: ${readyN}/${humans.length}${bots ? ` · ${bots} koltukta bot oynar` : ''} · herkes hazır olunca başlar`, 14, UI.muted, 800).setOrigin(0.5, 0);
+    c.add(hint);
+    // herkes hazır: 3 sn geri sayım; bu sürede hazırlığını geri alan (butona basan) başlamayı iptal eder
+    if (l.startsIn !== undefined) {
+      const until = Date.now() + l.startsIn;
+      readyBtn.setColor(UI.amber).setPulse(false);
+      hint.setText('Herkes hazır — oyun birazdan başlıyor · iptal etmek için butona bas').setColor(UI.goldHex);
+      const tick = () => {
+        const sec = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+        readyBtn.setLabel(`Başlıyor ${sec}… · iptal`);
+      };
+      tick();
+      sfx.tok();
+      const ev = this.time.addEvent({ delay: 150, loop: true, callback: tick });
+      c.once('destroy', () => ev.remove(false));
+    }
     c.add(new Button(this, 110, 600, 170, 56, 'Odadan Çık', () => this.leaveRoom(), UI.red, 16));
     this.setStatus('');
   }
@@ -498,23 +513,41 @@ export class LobbyScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'OYNANACAK ELLER'));
     const countT = txt(this, GAME_W / 2, y0 + 44, '', 15, UI.cream, 800).setOrigin(0.5);
     c.add(countT);
-    const btns: Button[] = [];
+    // Her satır: solda işaret kutusu, üstte küçük "TUR n", altında el adı — sola hizalı (okunaklı)
+    const rows: { b: Button; box: Phaser.GameObjects.Graphics; mark: Phaser.GameObjects.Image; tur: Phaser.GameObjects.Text; name: Phaser.GameObjects.Text }[] = [];
     const paint = () => {
-      btns.forEach((b, i) => b.setSelected(sel.has(i), UI.slate).setIcon(icon(sel.has(i) ? 'check' : 'close'), 16));
-      countT.setText(`${sel.size} el seçili · seçilenler bu sırayla oynanır`);
+      rows.forEach((r, i) => {
+        const on = sel.has(i);
+        r.b.setSelected(on, UI.slate);
+        const bx = r.b.x - r.b.width / 2 + 16;
+        r.box.clear();
+        r.box.fillStyle(0x06191b, on ? 0.35 : 0.6);
+        r.box.fillRoundedRect(bx, r.b.y - 15, 28, 28, 8);
+        r.box.lineStyle(2, on ? 0x5a3300 : 0xa9d2cb, on ? 0.9 : 0.6);
+        r.box.strokeRoundedRect(bx, r.b.y - 15, 28, 28, 8);
+        r.mark.setVisible(on);
+        r.tur.setColor(on ? '#6b4300' : UI.muted);
+        r.name.setColor(on ? '#3a2600' : '#ffffff');
+      });
+      countT.setText(`${sel.size} el seçili · seçilenler tur sırasıyla oynanır`);
     };
     CONTRACTS.forEach((k, i) => {
       const col = i % 3;
       const row = Math.floor(i / 3);
-      const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 56, `${i + 1}. ${k.name}`, () => {
+      const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 58, '', () => {
         if (sel.has(i)) {
           if (sel.size > 1) sel.delete(i);
           else showBubble(this, b.x, b.y - 36, 'En az bir el seçili olmalı', UI.gold);
         } else sel.add(i);
         paint();
       }, UI.slate, 15);
-      btns.push(b);
-      c.add(b);
+      const left = b.x - b.width / 2;
+      const box = this.add.graphics();
+      const mark = this.add.image(left + 30, b.y - 1, icon('check')).setScale(0.2).setTint(0x3a2600);
+      const tur = txt(this, left + 56, b.y - 13, `TUR ${i + 1}`, 11, UI.muted, 900).setOrigin(0, 0.5);
+      const name = txt(this, left + 56, b.y + 7, k.name, 16, '#ffffff', 900).setOrigin(0, 0.5);
+      rows.push({ b, box, mark, tur, name });
+      c.add([b, box, mark, tur, name]);
     });
     const close = () => {
       c.destroy();

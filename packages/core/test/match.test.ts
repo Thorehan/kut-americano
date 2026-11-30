@@ -126,7 +126,7 @@ describe('maç odası', () => {
 });
 
 describe('arkadaş odası: seçili eller + hazırım', () => {
-  it('kurucunun seçtiği eller sırayla oynanır; herkes hazır olunca başlar; ayar değişince hazırlık sıfırlanır', () => {
+  it('kurucunun seçtiği eller sırayla oynanır; herkes hazır olunca geri sayımla başlar; iptal edilebilir', async () => {
     const room = new Room('QWER', 'solo', 'random', { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 });
     const a = new FakeClient();
     const b = new FakeClient();
@@ -144,6 +144,15 @@ describe('arkadaş odası: seçili eller + hazırım', () => {
     room.handle(b, { t: 'ready', ready: true });
     expect(room.game).toBeNull();
     room.handle(a, { t: 'ready', ready: true });
+    // geri sayım (3 sn × ölçek): hemen başlamaz; biri hazırlığı geri alırsa iptal
+    expect(room.game).toBeNull();
+    const cd = [...a.msgs].reverse().find((m) => m.t === 'lobby');
+    expect(cd && cd.t === 'lobby' && cd.lobby.startsIn).toBeGreaterThanOrEqual(0);
+    room.handle(b, { t: 'ready', ready: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(room.game).toBeNull();
+    room.handle(b, { t: 'ready', ready: true });
+    await new Promise((r) => setTimeout(r, 20));
     expect(room.game).not.toBeNull();
     expect(room.game!.state.contractOrder).toEqual([0, 5, 14]);
     expect(room.game!.totalRounds).toBe(3);
