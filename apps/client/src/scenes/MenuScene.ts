@@ -11,7 +11,7 @@ import { header, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { KP, VIDEO_REWARD, grant, levelOf, onlineLockLeft, profile, saveProfile, videosLeft, xpForLevel } from '../profile';
+import { KP, VIDEO_DAILY_LIMIT, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptText } from '../ui/htmlPrompt';
@@ -204,24 +204,29 @@ export class MenuScene extends Phaser.Scene {
     new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), UI.green).setIcon(icon('plus'), 22);
 
     // ücretsiz KP (ödüllü video) + ayarlar
-    this.videoBtn = new Button(this, 1100, 44, 176, 56, '', () => this.watchVideo(), UI.amber, 18).setIcon(icon('video'), 30);
-    this.videoBadge = this.add.container(1180, 20);
-    const bb = this.add.graphics();
-    bb.fillStyle(0x06191b, 1);
-    bb.fillCircle(0, 0, 13);
-    bb.fillStyle(0xe8483c, 1);
-    bb.fillCircle(0, 0, 11);
-    this.videoBadgeT = txt(this, 0, 0.5, '', 12, '#fff', 900).setOrigin(0.5);
-    this.videoBadge.add([bb, this.videoBadgeT]).setDepth(5);
+    this.videoBtn = new Button(this, 1100, 40, 176, 52, '', () => this.watchVideo(), UI.amber, 18).setIcon(icon('video'), 28);
+    // günün video ilerlemesi: izlenenler dolu nokta
+    this.videoBadge = this.add.container(1100, 78).setDepth(5);
+    this.videoBadgeT = txt(this, 0, 0, '', 1, '#fff', 900).setVisible(false);
     new Button(this, 1236, 44, 56, 56, '', () => this.showSettings(), UI.slate).setIcon(icon('gear'), 32);
     this.refreshVideo();
   }
 
   private refreshVideo() {
-    const left = videosLeft();
-    this.videoBtn.setLabel(left > 0 ? `+${VIDEO_REWARD}` : 'Yarın').setEnabled(left > 0);
-    this.videoBadge.setVisible(left > 0);
-    this.videoBadgeT.setText(String(left));
+    const next = nextVideoReward();
+    this.videoBtn.setLabel(next > 0 ? `+${next}` : 'Yarın').setAlpha(next > 0 ? 1 : 0.55);
+    // ilerleme noktaları
+    this.videoBadge.removeAll(true);
+    const done = videosWatched();
+    const pg = this.add.graphics();
+    for (let i = 0; i < VIDEO_DAILY_LIMIT; i++) {
+      const x = (i - (VIDEO_DAILY_LIMIT - 1) / 2) * 16;
+      pg.fillStyle(0x06191b, 1);
+      pg.fillCircle(x, 0, 6.5);
+      pg.fillStyle(i < done ? UI.gold : 0x2a4d51, 1);
+      pg.fillCircle(x, 0, 5);
+    }
+    this.videoBadge.add(pg);
     this.kpText.setText(fmt(profile().kp));
   }
 
@@ -403,10 +408,17 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private async watchVideo() {
-    if (videosLeft() <= 0) return;
-    const ok = await playRewardedVideo(this, `+${VIDEO_REWARD} ${KP}`);
-    if (ok) showGain(this, grant(VIDEO_REWARD));
+    const amount = nextVideoReward();
+    if (amount <= 0) {
+      sfx.error();
+      showBubble(this, 1100, 104, 'Bugünkü video ödülleri bitti — yarın yenilenir', UI.gold);
+      return;
+    }
+    const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
+    if (ok) showGain(this, grant(amount));
     this.refreshVideo();
+    if (ok && videosLeft() > 0) showBubble(this, 1100, 104, `Sıradaki video: +${nextVideoReward()} ${KP}`, UI.gold);
+    else if (ok) showBubble(this, 1100, 104, 'Günün son video ödülünü aldın — yarın yenilenir', UI.gold);
   }
 
   // ------------------------------------------------------------ başlık

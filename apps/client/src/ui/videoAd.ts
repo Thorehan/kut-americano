@@ -14,7 +14,10 @@ import { txt } from './text';
  */
 export const VIDEO_SECONDS = 15;
 
-export function playRewardedVideo(scene: Phaser.Scene, rewardText: string): Promise<boolean> {
+/**
+ * Ödüllü video. countDaily=false: günlük KP video hakkından düşmez (ör. isim değiştirme videoları).
+ */
+export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, countDaily = true): Promise<boolean> {
   return new Promise((resolve) => {
     const c = scene.add.container(0, 0).setDepth(9000);
     const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.92).setOrigin(0).setInteractive();
@@ -68,7 +71,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string): Prom
       timer.remove();
       scene.tweens.add({ targets: c, alpha: 0, duration: 180, onComplete: () => c.destroy() });
       if (ok) {
-        countVideo();
+        if (countDaily) countVideo();
         record('video');
         const b = award('video');
         if (b) scene.time.delayedCall(1600, () => showBadge(scene, b));

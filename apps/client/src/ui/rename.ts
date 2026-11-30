@@ -23,7 +23,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   const name = v?.slice(0, 16);
   if (!name || name === p.name) return false;
   for (let i = 0; i < cost; i++) {
-    const ok = await playRewardedVideo(scene, `İsim değişikliği · ${i + 1}/${cost}`);
+    const ok = await playRewardedVideo(scene, `İsim değişikliği · ${i + 1}/${cost}`, false);
     if (!ok) {
       showBubble(scene, bubbleAt.x, bubbleAt.y, 'Video yarıda kaldı — isim değişmedi', UI.red, false);
       return false;

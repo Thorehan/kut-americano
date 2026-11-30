@@ -16,7 +16,7 @@ import {
   ThemeItem,
   ThemeKind,
   VIDEO_DAILY_LIMIT,
-  VIDEO_REWARD,
+  nextVideoReward,
   buyTheme,
   dailyAvailable,
   equipTheme,
@@ -496,11 +496,22 @@ export class ProfileScene extends Phaser.Scene {
     c.add(sectionTitle(this, 868, 446, 'ÖDÜLLÜ VİDEO'));
     const left = videosLeft();
     c.add(
-      txt(this, 1043, 520, `Her video +${VIDEO_REWARD} ${KP}\nBugün kalan: ${left}/${VIDEO_DAILY_LIMIT}`, 18, UI.cream, 800, { align: 'center', lineSpacing: 6 }).setOrigin(0.5),
+      txt(
+        this,
+        1043,
+        520,
+        left > 0 ? `Sıradaki video +${nextVideoReward()} ${KP}\nHer video biraz daha fazla · kalan ${left}/${VIDEO_DAILY_LIMIT}` : 'Bugünkü video ödülleri bitti\nYarın yenilenir',
+        17,
+        UI.cream,
+        800,
+        { align: 'center', lineSpacing: 6 },
+      ).setOrigin(0.5),
     );
-    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? `İzle · +${VIDEO_REWARD}` : 'Yarın', async () => {
-      const ok = await playRewardedVideo(this, `+${VIDEO_REWARD} ${KP}`);
-      if (ok) showGain(this, grant(VIDEO_REWARD));
+    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? `İzle · +${nextVideoReward()}` : 'Yarın', async () => {
+      const amount = nextVideoReward();
+      if (amount <= 0) return;
+      const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
+      if (ok) showGain(this, grant(amount));
       this.redraw();
     }, UI.green, 20).setIcon(icon('video'), 28);
     vb.setEnabled(left > 0);
@@ -837,9 +848,11 @@ export class ProfileScene extends Phaser.Scene {
       }).setOrigin(0, 0.5),
     );
     const left = videosLeft();
-    const vb = new Button(this, 1124, 142, 210, 62, left > 0 ? `+${VIDEO_REWARD} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
-      const ok = await playRewardedVideo(this, `+${VIDEO_REWARD} ${KP}`);
-      if (ok) showGain(this, grant(VIDEO_REWARD));
+    const vb = new Button(this, 1124, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
+      const amount = nextVideoReward();
+      if (amount <= 0) return;
+      const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
+      if (ok) showGain(this, grant(amount));
       this.redraw();
     }, UI.green, 19);
     vb.setIcon(icon('video'), 28).setEnabled(left > 0);

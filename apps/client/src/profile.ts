@@ -208,8 +208,10 @@ export const BADGES: Badge[] = [
 ];
 
 export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 500];
-export const VIDEO_REWARD = 100;
-export const VIDEO_DAILY_LIMIT = 5;
+/** Günün videoları sırayla biraz daha fazla verir (aşırıya kaçmadan); son videodan sonra ödül yok. */
+export const VIDEO_REWARDS = [100, 120, 150, 180, 220];
+export const VIDEO_REWARD = VIDEO_REWARDS[0];
+export const VIDEO_DAILY_LIMIT = VIDEO_REWARDS.length;
 export const ROUND_WIN_KP = 25;
 export const ROUND_WIN_OKEY_KP = 50;
 export const PLACE_KP = [300, 150, 75, 25];
@@ -445,6 +447,16 @@ export function claimDaily(multiplier = 1): Gain | null {
 export function videosLeft(): number {
   const p = profile();
   return p.videos.day === today() ? Math.max(0, VIDEO_DAILY_LIMIT - p.videos.count) : VIDEO_DAILY_LIMIT;
+}
+
+/** Bugün izlenen ödüllü video sayısı. */
+export function videosWatched(): number {
+  return VIDEO_DAILY_LIMIT - videosLeft();
+}
+
+/** Sıradaki videonun ödülü (0 = bugünkü ödüller bitti). */
+export function nextVideoReward(): number {
+  return videosLeft() > 0 ? VIDEO_REWARDS[videosWatched()] : 0;
 }
 
 export function countVideo() {
