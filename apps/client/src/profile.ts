@@ -533,3 +533,54 @@ export function equipTheme(id: string) {
   p[themeSlot(t.kind)] = id;
   saveProfile();
 }
+
+// ------------------------------------------------------------------ rozet ilerlemesi
+
+/** Tek (kademesiz) rozetlerin ilerlemesi: şu an / hedef (ölçülemeyenler null). */
+export function badgeProgress(id: string): { cur: number; goal: number } | null {
+  const p = profile();
+  const s = p.stats;
+  const lvl = levelOf(p.xp);
+  const rulesWon = Object.values(s.perContract).filter((c) => c.won > 0).length;
+  const map: Record<string, [number, number]> = {
+    firstWin: [s.gamesWon, 1],
+    roundWin: [s.roundsWon, 1],
+    okeyFinish: [s.okeyFinishes, 1],
+    jokerThief: [s.jokersTaken, 1],
+    online: [s.onlineGames, 1],
+    games10: [s.gamesPlayed, 10],
+    ciftOkey: [s.ciftOkeyFinishes, 1],
+    eldenBitme: [s.eldenBitmeWins, 1],
+    ciftEli: [s.ciftEliWins, 1],
+    teamWin: [s.teamWins, 1],
+    jokerThief5: [s.jokersTaken, 5],
+    wins10: [s.gamesWon, 10],
+    games50: [s.gamesPlayed, 50],
+    allRules: [rulesWon, 15],
+    streak7: [p.daily.streak, 7],
+    level5: [lvl, 5],
+    level10: [lvl, 10],
+    collector: [s.themesBought, 1],
+    tasks10: [s.tasksDone, 10],
+  };
+  const v = map[id];
+  return v ? { cur: Math.min(v[0], v[1]), goal: v[1] } : null;
+}
+
+/** Rozet ekranındaki bir kart: tek rozet ya da kademeli rozetin tamamı (bronz/gümüş/altın tek kartta). */
+export type BadgeCard = { kind: 'single'; badge: Badge } | { kind: 'tier'; def: TieredBadge };
+
+export function badgeCards(): BadgeCard[] {
+  return [
+    ...BADGES.filter((b) => !b.tier).map((badge) => ({ kind: 'single' as const, badge })),
+    ...TIERED_BADGES.map((def) => ({ kind: 'tier' as const, def })),
+  ];
+}
+
+/** Kademeli rozette kazanılan en yüksek kademe (0 = hiçbiri) ve istatistik değeri. */
+export function tierState(def: TieredBadge): { tier: 0 | 1 | 2 | 3; value: number } {
+  const p = profile();
+  let tier: 0 | 1 | 2 | 3 = 0;
+  for (let i = 1; i <= 3; i++) if (p.badges.includes(`${def.id}_${i}`)) tier = i as 1 | 2 | 3;
+  return { tier, value: p.stats[def.stat] as number };
+}

@@ -5,6 +5,11 @@ import {
   AVATARS,
   AVATAR_COLORS,
   BADGES,
+  BadgeCard,
+  TIER_NAMES,
+  badgeCards,
+  badgeProgress,
+  tierState,
   DAILY_REWARDS,
   KP,
   THEMES,
@@ -29,7 +34,7 @@ import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
-import { panel, star8, txt } from '../ui/text';
+import { header, panel, popIn, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { avatar, creamTile, groove, kpPill, sectionTitle } from '../ui/hud';
@@ -554,7 +559,7 @@ export class ProfileScene extends Phaser.Scene {
   private renderBadges(c: Phaser.GameObjects.Container) {
     const p = profile();
     const got = p.badges.length;
-    const pages = Math.ceil(BADGES.length / BADGES_PER_PAGE);
+    const pages = Math.ceil(badgeCards().length / BADGES_PER_PAGE);
     this.badgePage = Math.min(this.badgePage, pages - 1);
     // ilerleme
     const pg = this.add.graphics();
@@ -562,7 +567,7 @@ export class ProfileScene extends Phaser.Scene {
     pg.fillStyle(UI.gold, 1);
     if (got) pg.fillRoundedRect(GAME_W / 2 - 246, 108, Math.max(22, (492 * got) / BADGES.length), 22, 11);
     c.add(pg);
-    c.add(txt(this, GAME_W / 2, 119, `${got} / ${BADGES.length} rozet`, 17, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
+    c.add(txt(this, GAME_W / 2, 119, `${got} / ${BADGES.length} rozet · kademeler dahil`, 17, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
     if (!got) {
       c.add(txt(this, GAME_W / 2 - 270, 119, 'Henüz rozetin yok', 17, UI.cream, 900).setOrigin(1, 0.5));
       c.add(
@@ -573,52 +578,38 @@ export class ProfileScene extends Phaser.Scene {
       );
     }
 
-    const list = BADGES.slice(this.badgePage * BADGES_PER_PAGE, (this.badgePage + 1) * BADGES_PER_PAGE);
-    list.forEach((b, i) => {
+    const cards = badgeCards();
+    const list = cards.slice(this.badgePage * BADGES_PER_PAGE, (this.badgePage + 1) * BADGES_PER_PAGE);
+    list.forEach((card, i) => {
       const w = 272;
       const h = 236;
       const x = 52 + (i % 4) * (w + 22);
       const y = 150 + Math.floor(i / 4) * (h + 14);
-      const earned = p.badges.includes(b.id);
+      const view = this.badgeView(card);
+      const earned = view.tier > 0 || view.earned;
       const g = this.add.graphics();
       panel(g, x, y, w, h, 22, earned ? 0x123c41 : UI.panel, earned ? 0.95 : 0.75, earned ? UI.gold : 0x2c5a5f, 1);
       const mx = x + w / 2;
-      const my = y + 72;
-      g.fillStyle(0x06191b, 1);
-      star8(g, mx, my + 3, 56, 0.74);
-      const medal = MEDAL[b.tier ?? 0];
-      if (earned) {
-        if (b.tier === 3) {
-          // altın kademe: dışta ince ışık halkası
-          g.fillStyle(0xfff1a8, 0.35);
-          star8(g, mx, my, 62, 0.74);
-        }
-        g.fillStyle(medal.edge, 1);
-        star8(g, mx, my + 3, 52, 0.74);
-        g.fillStyle(medal.face, 1);
-        star8(g, mx, my, 52, 0.74);
-        g.fillStyle(0xffffff, medal.shine);
-        g.fillCircle(mx, my - 13, 20);
-      } else {
-        g.fillStyle(0x2a4d51, 1);
-        star8(g, mx, my, 52, 0.74);
-      }
+      const my = y + 70;
+      this.drawMedal(g, mx, my, earned ? view.tier || 0 : -1);
       c.add(g);
-      const ic = BADGE_ICON[b.id] ?? BADGE_ICON[b.id.split('_')[0]] ?? 'star';
-      if (b.tier) {
-        // kademe şeridi: I · II · III
-        const rg = this.add.graphics();
-        rg.fillStyle(0x06191b, 1);
-        rg.fillRoundedRect(mx - 26, y + 112, 52, 22, 11);
-        rg.fillStyle(earned ? medal.edge : 0x2a4d51, 1);
-        rg.fillRoundedRect(mx - 24, y + 114, 48, 18, 9);
-        c.add(rg);
-        c.add(txt(this, mx, y + 123, ['I', 'II', 'III'][b.tier - 1], 13, '#ffffff', 900).setOrigin(0.5));
-      }
-      const img = ic === 'joker' ? this.add.image(mx, my, 'tile-joker').setScale(0.38) : this.add.image(mx, my, icon(ic)).setScale(0.48);
+      const img = view.icon === 'joker' ? this.add.image(mx, my, 'tile-joker').setScale(0.38) : this.add.image(mx, my, icon(view.icon)).setScale(0.48);
       if (!earned) img.setAlpha(0.35);
-      else if (b.tier === 2 && ic !== 'joker') img.setTint(0x55606c); // gümüşte beyaz ikon okunmuyor
+      else if (view.tier === 2 && view.icon !== 'joker') img.setTint(0x55606c); // gümüşte beyaz ikon okunmuyor
       c.add(img);
+      if (card.kind === 'tier') {
+        // kademe şeridi: I · II · III — kazanılanlar renkli, sonrakiler sönük (devamı olduğu görünsün)
+        const rg = this.add.graphics();
+        [1, 2, 3].forEach((t) => {
+          const px = mx + (t - 2) * 30;
+          rg.fillStyle(0x06191b, 1);
+          rg.fillRoundedRect(px - 14, y + 110, 28, 20, 10);
+          rg.fillStyle(view.tier >= t ? MEDAL[t].edge : 0x24474b, 1);
+          rg.fillRoundedRect(px - 13, y + 111, 26, 18, 9);
+        });
+        c.add(rg);
+        [1, 2, 3].forEach((t) => c.add(txt(this, mx + (t - 2) * 30, y + 120, ['I', 'II', 'III'][t - 1], 11, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
+      }
       if (!earned) {
         const lk = this.add.graphics();
         lk.fillStyle(0x06191b, 1);
@@ -628,22 +619,37 @@ export class ProfileScene extends Phaser.Scene {
         c.add(lk);
         c.add(this.add.image(mx + 38, my + 33, icon('lock')).setScale(0.2));
       }
-      c.add(txt(this, mx, y + 142, b.name, 20, earned ? UI.goldHex : '#ffffff', 900).setOrigin(0.5));
-      c.add(txt(this, mx, y + 160, b.desc, 14, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
+      c.add(txt(this, mx, y + 144, view.title, 19, earned ? UI.goldHex : '#ffffff', 900).setOrigin(0.5));
+      c.add(txt(this, mx, y + 161, view.desc, 13, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
+      // alt şerit: kazanıldı · mini ilerleme (bir miktar yapıldıysa) · ödül
       const chip = this.add.graphics();
-      const cw = 150;
+      const cw = 170;
+      const cy = y + h - 26;
       chip.fillStyle(0x06191b, 1);
-      chip.fillRoundedRect(mx - cw / 2 - 2, y + h - 42, cw + 4, 32, 16);
-      chip.fillStyle(earned ? 0x21a957 : 0x184a50, 1);
-      chip.fillRoundedRect(mx - cw / 2, y + h - 40, cw, 28, 14);
+      chip.fillRoundedRect(mx - cw / 2 - 2, cy - 16, cw + 4, 32, 16);
       c.add(chip);
-      if (earned) {
-        c.add(this.add.image(mx - 48, y + h - 26, icon('check')).setScale(0.22));
-        c.add(txt(this, mx + 10, y + h - 26, 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5));
+      if (view.complete) {
+        chip.fillStyle(0x21a957, 1);
+        chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
+        c.add(this.add.image(mx - 54, cy, icon('check')).setScale(0.22));
+        c.add(txt(this, mx + 8, cy, card.kind === 'tier' ? 'Altın · tamam' : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5));
+      } else if (view.progress && view.progress.cur > 0) {
+        const { cur, goal } = view.progress;
+        chip.fillStyle(0x184a50, 1);
+        chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
+        chip.fillStyle(0x5fe08a, 1);
+        chip.fillRoundedRect(mx - cw / 2 + 2, cy - 12, Math.max(14, (cw - 4) * (cur / goal)), 24, 12);
+        c.add(txt(this, mx, cy, `${fmt(cur)} / ${fmt(goal)}`, 14, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       } else {
-        c.add(this.add.image(mx - 44, y + h - 26, 'coin').setScale(0.34));
-        c.add(txt(this, mx + 10, y + h - 26, `+${fmt(b.reward)} ${KP}`, 15, UI.goldHex, 900).setOrigin(0.5));
+        chip.fillStyle(0x184a50, 1);
+        chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
+        c.add(this.add.image(mx - 48, cy, 'coin').setScale(0.34));
+        c.add(txt(this, mx + 10, cy, `+${fmt(view.reward)} ${KP}`, 15, UI.goldHex, 900).setOrigin(0.5));
       }
+      // dokununca ayrıntı penceresi
+      const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => this.showBadgeInfo(card));
+      c.add(hit);
     });
 
     // sayfalar: oklar + noktalar + yana kaydırma
@@ -680,6 +686,141 @@ export class ProfileScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- mağaza
+
+  /** Kartın görünen hâli: başlık, açıklama, ilerleme, ödül, kazanıldı mı. */
+  private badgeView(card: BadgeCard): {
+    title: string;
+    desc: string;
+    icon: IconName | 'joker';
+    tier: 0 | 1 | 2 | 3;
+    earned: boolean;
+    complete: boolean;
+    progress: { cur: number; goal: number } | null;
+    reward: number;
+  } {
+    const p = profile();
+    if (card.kind === 'single') {
+      const b = card.badge;
+      const earned = p.badges.includes(b.id);
+      return {
+        title: b.name,
+        desc: b.desc,
+        icon: BADGE_ICON[b.id] ?? 'star',
+        tier: 0,
+        earned,
+        complete: earned,
+        progress: earned ? null : badgeProgress(b.id),
+        reward: b.reward,
+      };
+    }
+    const d = card.def;
+    const { tier, value } = tierState(d);
+    const next: number | null = tier < 3 ? (d.counts as number[])[tier] : null;
+    return {
+      title: d.name,
+      desc: next !== null ? `${tier ? 'Sonraki kademe: ' : ''}${d.desc(next)}` : `En üst kademe: ${d.desc(d.counts[2])}`,
+      icon: BADGE_ICON[d.id] ?? 'star',
+      tier,
+      earned: tier > 0,
+      complete: tier === 3,
+      progress: next !== null ? { cur: Math.min(value, next), goal: next } : null,
+      reward: tier < 3 ? (d.rewards as number[])[tier] : 0,
+    };
+  }
+
+  /** Çini yıldız madalyon. tier: -1 kilitli · 0 normal rozet · 1/2/3 bronz/gümüş/altın. */
+  private drawMedal(g: Phaser.GameObjects.Graphics, mx: number, my: number, tier: number, r = 52) {
+    g.fillStyle(0x06191b, 1);
+    star8(g, mx, my + 3, r + 4, 0.74);
+    if (tier < 0) {
+      g.fillStyle(0x2a4d51, 1);
+      star8(g, mx, my, r, 0.74);
+      return;
+    }
+    const medal = MEDAL[tier];
+    if (tier === 3) {
+      g.fillStyle(0xfff1a8, 0.35);
+      star8(g, mx, my, r + 10, 0.74);
+    }
+    g.fillStyle(medal.edge, 1);
+    star8(g, mx, my + 3, r, 0.74);
+    g.fillStyle(medal.face, 1);
+    star8(g, mx, my, r, 0.74);
+    g.fillStyle(0xffffff, medal.shine);
+    g.fillCircle(mx, my - r * 0.25, r * 0.38);
+  }
+
+  /** Rozet ayrıntısı: ilerleme, kalan, kademeler ve ödülleri (kademeli rozet nasıl gelişir). */
+  private showBadgeInfo(card: BadgeCard) {
+    sfx.select();
+    const view = this.badgeView(card);
+    const c = this.add.container(0, 0).setDepth(2500);
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
+    dim.on('pointerup', () => c.destroy());
+    c.add(dim);
+    const tierCard = card.kind === 'tier';
+    const W = 620;
+    const H = tierCard ? 470 : 340;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 24, UI.panel, 0.99, view.earned ? UI.gold : UI.stroke, 1);
+    // panelin kendisine dokunmak kapatmasın
+    const block = this.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive();
+    c.add([block, g]);
+    c.add(header(this, GAME_W / 2, y0, view.title.toUpperCase()));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => c.destroy(), UI.red).setIcon(icon('close'), 20));
+    // madalyon + açıklama
+    const mg = this.add.graphics();
+    this.drawMedal(mg, x0 + 90, y0 + 104, view.earned ? view.tier : -1, 40);
+    c.add(mg);
+    c.add(
+      view.icon === 'joker'
+        ? this.add.image(x0 + 90, y0 + 104, 'tile-joker').setScale(0.3).setAlpha(view.earned ? 1 : 0.4)
+        : this.add.image(x0 + 90, y0 + 104, icon(view.icon)).setScale(0.38).setAlpha(view.earned ? 1 : 0.4),
+    );
+    const status = view.complete ? (tierCard ? 'En üst kademe (Altın) kazanıldı ✓' : 'Kazanıldı ✓') : view.earned ? `${TIER_NAMES[view.tier - 1]} kademe kazanıldı` : 'Henüz kazanılmadı';
+    c.add(txt(this, x0 + 160, y0 + 70, status, 16, view.earned ? UI.greenHex : UI.muted, 900));
+    c.add(txt(this, x0 + 160, y0 + 96, view.desc, 18, '#ffffff', 900, { wordWrap: { width: W - 190 } }));
+    // ilerleme çubuğu
+    let py = y0 + 168;
+    if (view.progress) {
+      const { cur, goal } = view.progress;
+      const bw = W - 80;
+      const pb = this.add.graphics();
+      groove(pb, x0 + 40, py, bw, 30, 15, 0.9);
+      if (cur > 0) {
+        pb.fillStyle(0x5fe08a, 1);
+        pb.fillRoundedRect(x0 + 44, py + 4, Math.max(22, (bw - 8) * (cur / goal)), 22, 11);
+      }
+      c.add(pb);
+      c.add(txt(this, GAME_W / 2, py + 15, `${fmt(cur)} / ${fmt(goal)}`, 16, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
+      const left = goal - cur;
+      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : 'Tamamlandı — ödül hemen verilir', 15, UI.cream, 800).setOrigin(0.5, 0));
+      py += 82;
+    }
+    if (card.kind === 'tier') {
+      // kademe merdiveni: bronz → gümüş → altın
+      const d = card.def;
+      c.add(txt(this, x0 + 40, py, 'Bu rozet kazandıkça gelişir: Bronz → Gümüş → Altın', 15, UI.muted, 900));
+      d.counts.forEach((n, i) => {
+        const t = (i + 1) as 1 | 2 | 3;
+        const ry = py + 36 + i * 46;
+        const done = view.tier >= t;
+        const rowG = this.add.graphics();
+        rowG.fillStyle(done ? 0x173f2e : 0x0d2c30, 0.9);
+        rowG.fillRoundedRect(x0 + 32, ry - 19, W - 64, 38, 14);
+        rowG.fillStyle(MEDAL[t].edge, 1);
+        star8(rowG, x0 + 58, ry + 1, 14, 0.74);
+        rowG.fillStyle(MEDAL[t].face, 1);
+        star8(rowG, x0 + 58, ry, 14, 0.74);
+        c.add(rowG);
+        c.add(txt(this, x0 + 84, ry, `${TIER_NAMES[i]} · ${d.desc(n)}`, 15, done ? '#ffffff' : UI.cream, 900).setOrigin(0, 0.5));
+        c.add(txt(this, x0 + W - 48, ry, done ? 'Kazanıldı ✓' : `+${fmt(d.rewards[i])} ${KP}`, 14, done ? UI.greenHex : UI.goldHex, 900).setOrigin(1, 0.5));
+      });
+    }
+    popIn(this, c);
+  }
 
   private renderShop(c: Phaser.GameObjects.Container) {
     const p = profile();
