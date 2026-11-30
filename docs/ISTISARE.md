@@ -501,3 +501,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - **Kaybeden** oyun sonunda bir kez video izleyip ücretinin yarısını geri alabilir.
 - **Çay parası**: KP 100'ün altındaysa günde bir kez +200 KP (Çaylak masasına dönülebilsin). Açılıştaki pencereler kapanınca gösterilir.
 - **Bilinen sınır:** KP hâlâ cihazda tutuluyor; sunucu ücreti/potu bildirir ama bakiyeyi doğrulayamaz (ör. değiştirilmiş istemci KP'si olmadan yüksek masaya girebilir). Tam koruma için KP'nin hesapla birlikte sunucuya taşınması gerekir (AccountDO'da cüzdan; ücret ve pot sunucuda işlenir) — mağaza/satış (Faz 5) öncesi yapılmalı.
+- **Yayında** (worker 44f88a8d): online maçlarda masa ücreti, pot ve iade işler.
