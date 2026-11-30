@@ -491,3 +491,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Yere dizilen seri en fazla **5 taş** (1-2-3-4-5-6-7 tek seri olmaz). 1–8 gibi uzun dizilim 5'li + 3'lü olarak ikiye bölünür; 7 taş 4'lü + 3'lü.
 - Dizildiği sırada 5'li seri daha uzatılamaz (o sırada ona uyan taş işlek de sayılmaz, atınca ceza yok). Sonraki sıralarda yerdeki seriye işleme serbest (seri uzayabilir).
 - "Öner", botlar ve akıllı toplu serme en fazla 5'li seri kurar; 6'lı seri bırakılırsa tek ve kesin şekilde 3'lü + 3'lü bölünür.
+- **Yayında** (worker 5f20a50d): online maçlarda da geçerli.
