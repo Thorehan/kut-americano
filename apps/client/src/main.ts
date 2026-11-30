@@ -10,6 +10,7 @@ import { TableScene } from './scenes/TableScene';
 import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
 import { setupNative } from './native';
 import { initAccount } from './account';
+import { setPromptInputGuard } from './ui/htmlPrompt';
 
 /** Yazı tipi yüklenmeden taş dokuları çizilmesin (sayılar yanlış fontla çıkmasın). */
 async function loadFonts() {
@@ -33,6 +34,10 @@ void loadFonts().then(() => {
       : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene],
   });
   setupNative(game);
+  // HTML pencere (isim, hediye kodu, oda kodu) açıkken oyun dokunuşları almasın
+  setPromptInputGuard((open) => {
+    game.input.enabled = !open;
+  });
   // anonim hesap + bulut yedeği (sessizce; bağlantı yoksa oyun aynen çalışır)
   initAccount();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok).

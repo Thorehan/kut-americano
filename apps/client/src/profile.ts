@@ -507,6 +507,7 @@ export function recordFirstHandLeave(): { kp: number; min: number } | null {
 
 /** Online kilidinin kalan süresi (ms); 0 = serbest. */
 export function onlineLockLeft(): number {
+  if (profile().tester) return 0; // test oyuncusu kilitlenmez
   return Math.max(0, profile().leaves.lockUntil - Date.now());
 }
 

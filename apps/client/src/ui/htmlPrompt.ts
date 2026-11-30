@@ -1,6 +1,33 @@
 /**
+ * HTML pencereleri açıkken oyunun girdisini kapatır. Phaser dokunuşları pencere (window) düzeyinde
+ * de dinler: telefonda HTML kutusuna dokunmak arkadaki oyun butonlarına da basıyordu.
+ * main.ts bu kancayı oyunun girdisine bağlar.
+ */
+let inputGuard: (open: boolean) => void = () => {};
+let openCount = 0;
+export function setPromptInputGuard(fn: (open: boolean) => void) {
+  inputGuard = fn;
+}
+
+/** HTML katmanındaki dokunma/fare olaylarının oyuna (window dinleyicilerine) ulaşmasını engeller. */
+function shield(el: HTMLElement) {
+  for (const type of ['touchstart', 'touchend', 'touchmove', 'touchcancel', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel']) {
+    el.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+  }
+  for (const type of ['keydown', 'keyup']) el.addEventListener(type, (e) => e.stopPropagation());
+  openCount++;
+  inputGuard(true);
+}
+
+function unshield() {
+  openCount = Math.max(0, openCount - 1);
+  if (!openCount) inputGuard(false);
+}
+
+/**
  * Telefon klavyesiyle yazı girmek için küçük HTML penceresi (Phaser'da yerleşik metin kutusu yok).
  * Tuvalin üstünde ortalanır; Tamam/Enter ile değeri, İptal/Esc ile null döner.
+ * Açıkken oyunun girdisi kapalıdır (arkadaki butonlara basılmaz).
  */
 export function promptText(opts: {
   title: string;
@@ -31,7 +58,8 @@ export function promptText(opts: {
     if (opts.upper) {
       input.autocapitalize = 'characters';
       input.style.textTransform = 'uppercase';
-      input.style.letterSpacing = '6px';
+      // kısa oda kodu geniş aralıklı; uzun kodlar (hediye kodu) kutuya sığsın
+      input.style.letterSpacing = (opts.maxLength ?? 16) > 8 ? '1px' : '6px';
       input.style.textAlign = 'center';
     }
     input.style.cssText +=
@@ -58,10 +86,15 @@ export function promptText(opts: {
     box.append(input, row);
     wrap.append(box);
     document.body.append(wrap);
+    shield(wrap);
     setTimeout(() => input.focus(), 30);
 
+    let finished = false;
     const done = (v: string | null) => {
+      if (finished) return;
+      finished = true;
       wrap.remove();
+      unshield();
       resolve(v);
     };
     box.onsubmit = (e) => {

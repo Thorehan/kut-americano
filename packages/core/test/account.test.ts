@@ -49,7 +49,7 @@ describe('hediye kodu', () => {
       const auth = `Bearer ${token}`;
       const ok = (await call('POST', '/v1/redeem', auth, { code: 'deneme-kod 123' }))!;
       expect(ok).toMatchObject({ status: 200, body: { reward: { kp: 500 } } });
-      expect((await call('POST', '/v1/redeem', auth, { code: 'DENEMEKOD123' }))!.status).toBe(409);
+      expect((await call('POST', '/v1/redeem', auth, { code: 'DENEMEKOD123' }))!).toMatchObject({ status: 200, body: { already: true } });
       for (let i = 0; i < REDEEM_MAX_FAILS; i++) expect((await call('POST', '/v1/redeem', auth, { code: 'YANLIS' + i + 'XX' }))!.status).toBe(404);
       expect((await call('POST', '/v1/redeem', auth, { code: 'YANLISYANLIS' }))!.status).toBe(429);
       expect((await call('POST', '/v1/redeem', null, { code: 'DENEMEKOD123' }))!.status).toBe(401);

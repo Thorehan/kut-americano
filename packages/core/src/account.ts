@@ -11,7 +11,7 @@
  *   GET    /v1/profile  → 200 { profile, rev, updatedAt }
  *   PUT    /v1/profile  { profile, baseRev } → 200 { rev } · 409 { profile, rev } (sunucudaki daha yeni)
  *   DELETE /v1/account  → 200 { ok: true }  (tüm veri kalıcı olarak silinir)
- *   POST   /v1/redeem   { code } → 200 { reward } · 404 geçersiz · 409 kullanılmış · 429 çok deneme
+ *   POST   /v1/redeem   { code } → 200 { reward, already? } · 404 geçersiz · 429 çok deneme
  */
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
 
@@ -111,7 +111,8 @@ export async function accountRequest(
       await store.save({ ...rec, redeemFails: { count: fails.count + 1, since: fails.since } });
       return err(404, 'Kod geçersiz.');
     }
-    if (rec.redeemed?.includes(hash)) return err(409, 'Bu kodu zaten kullandın.');
+    // zaten kullanılmış: ödül yeniden bildirilir (istemci yalnız kalıcı işaretleri geri yükler, KP tekrar verilmez)
+    if (rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
     await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
     return { status: 200, body: { reward: entry.reward } };
   }

@@ -294,12 +294,17 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     const p = profile();
-    if (r.reward.tester) p.tester = true;
-    if (r.reward.kp) p.kp += r.reward.kp;
+    if (r.reward.tester) {
+      p.tester = true;
+      // test oyuncusu olunca mevcut çıkış cezası ve ceza basamağı da kalkar
+      p.leaves = { count: 0, last: 0, lockUntil: 0 };
+    }
+    // daha önce kullanılmış kod: yalnız kalıcı işaret (test oyuncusu) geri yüklenir, KP tekrar verilmez
+    if (r.reward.kp && !r.already) p.kp += r.reward.kp;
     saveProfile();
     sfx.win();
     // menü yeniden çizilir (profil çipinde işaret), sonuç açılışta gösterilir
-    this.registry.set('giftResult', r.reward);
+    this.registry.set('giftResult', r.already ? { ...r.reward, kp: 0, label: `${r.reward.label} (zaten kullanılmış — geri yüklendi)` } : r.reward);
     this.scene.restart();
   }
 
