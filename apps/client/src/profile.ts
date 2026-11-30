@@ -67,6 +67,8 @@ export interface Profile {
   nameChanges: number;
   /** Test oyuncusu (hediye kodu ile): profilde işaret; maçtan çıkış vb. cezaları almaz. */
   tester?: boolean;
+  /** Rozet düzeninin sürümü (2: seviyeli rozetler birleştirildi). */
+  badgeVersion?: number;
 }
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
@@ -134,7 +136,7 @@ export interface Badge {
   icon: string;
   reward: number;
   /** Kademeli rozetlerde 1 bronz · 2 gümüş · 3 altın. */
-  tier?: 1 | 2 | 3;
+  tier?: 1 | 2 | 3 | 4 | 5;
 }
 
 /** Kademeli (tekrarlayan) rozet: aynı başarının bronz → gümüş → altın kademeleri. */
@@ -143,23 +145,33 @@ export interface TieredBadge {
   name: string;
   icon: string;
   stat: Exclude<keyof Stats, 'bestScore' | 'perContract'>;
-  counts: [number, number, number];
-  rewards: [number, number, number];
+  /** Seviye eşikleri (3–5 seviye) ve ödülleri. */
+  counts: number[];
+  rewards: number[];
   desc: (n: number) => string;
 }
 
-export const TIER_NAMES = ['Bronz', 'Gümüş', 'Altın'] as const;
+/** Seviye adları: Bronz → Gümüş → Altın → Zümrüt → Elmas. */
+export const TIER_NAMES = ['Bronz', 'Gümüş', 'Altın', 'Zümrüt', 'Elmas'] as const;
 
+/**
+ * Seviyeli (tekrarlanan) rozetler. Aynı şeyi sayan eski ayrı rozetler (Okey Avcısı, Okey Kartalı,
+ * Okey Avcıbaşı…) tek rozetin seviyeleri oldu.
+ */
 export const TIERED_BADGES: TieredBadge[] = [
-  { id: 'okeyMaster', name: 'Okey Ustası', icon: '🃏', stat: 'okeyFinishes', counts: [5, 25, 100], rewards: [300, 800, 2000], desc: (n) => `${n} kez okeyle bit` },
-  { id: 'thief', name: 'Okey Avcıbaşı', icon: '🦅', stat: 'jokersTaken', counts: [10, 30, 100], rewards: [300, 800, 2000], desc: (n) => `Rakiplerden ${n} okey al` },
-  { id: 'closer', name: 'El Ustası', icon: '✅', stat: 'roundsWon', counts: [10, 50, 200], rewards: [300, 800, 2000], desc: (n) => `${n} el bitir` },
-  { id: 'champion', name: 'Şampiyon', icon: '🏆', stat: 'gamesWon', counts: [3, 25, 100], rewards: [400, 1000, 2500], desc: (n) => `${n} oyunu birinci bitir` },
-  { id: 'onlineChamp', name: 'Online Galibi', icon: '🌐', stat: 'onlineWins', counts: [1, 5, 25], rewards: [300, 800, 2000], desc: (n) => `Online ${n} oyunu birinci bitir` },
-  { id: 'veteran', name: 'Gedikli', icon: '☕', stat: 'gamesPlayed', counts: [100, 250, 500], rewards: [500, 1200, 3000], desc: (n) => `${n} oyun bitir` },
+  { id: 'thief', name: 'Okey Avcısı', icon: '🦅', stat: 'jokersTaken', counts: [1, 5, 15, 40, 100], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Rakibin okeyini al' : `Rakiplerden ${n} okey al`) },
+  { id: 'okeyMaster', name: 'Okeyci', icon: '🃏', stat: 'okeyFinishes', counts: [1, 5, 25, 60, 150], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Okeyle bit' : `${n} kez okeyle bit`) },
+  { id: 'closer', name: 'Bitirici', icon: '✅', stat: 'roundsWon', counts: [1, 10, 50, 150, 400], rewards: [100, 300, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Bir eli bitir' : `${n} el bitir`) },
+  { id: 'champion', name: 'Şampiyon', icon: '🏆', stat: 'gamesWon', counts: [1, 10, 25, 60, 150], rewards: [300, 600, 1000, 2000, 4000], desc: (n) => (n === 1 ? 'Bir oyunu birinci bitir' : `${n} oyunu birinci bitir`) },
+  { id: 'veteran', name: 'Müdavim', icon: '☕', stat: 'gamesPlayed', counts: [10, 50, 100, 250, 500], rewards: [300, 800, 1200, 2000, 3500], desc: (n) => `${n} oyun bitir` },
+  { id: 'onlineChamp', name: 'Online Galibi', icon: '🌐', stat: 'onlineWins', counts: [1, 5, 25, 60, 150], rewards: [300, 600, 1200, 2000, 4000], desc: (n) => `Online ${n} oyunu birinci bitir` },
+  { id: 'tasks', name: 'Görev Adamı', icon: '✔', stat: 'tasksDone', counts: [10, 30, 100, 250], rewards: [400, 800, 1500, 3000], desc: (n) => `${n} görev tamamla` },
+  { id: 'eldenT', name: 'Tek Hamle', icon: '⚡', stat: 'eldenBitmeWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Elden Bitme'yi sen bitir" : `${n} kez Elden Bitme'yi sen bitir`) },
+  { id: 'ciftEliT', name: 'Çiftçi', icon: '✳', stat: 'ciftEliWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Çift Eli'ni sen bitir" : `${n} kez Çift Eli'ni sen bitir`) },
+  { id: 'ciftOkeyT', name: 'Çifte Kavrulmuş', icon: '🃏', stat: 'ciftOkeyFinishes', counts: [1, 3, 10], rewards: [500, 1200, 3000], desc: (n) => (n === 1 ? 'Çift okeyle bit' : `${n} kez çift okeyle bit`) },
 ];
 
-/** Kademeli rozetlerin her kademesi ayrı bir rozettir (id: "okeyMaster_2" gibi). */
+/** Seviyeli rozetlerin her seviyesi ayrı bir rozet kaydıdır (id: "thief_2" gibi); ekranda tek kart. */
 function tierBadges(): Badge[] {
   return TIERED_BADGES.flatMap((t) =>
     t.counts.map((n, i) => ({
@@ -168,42 +180,51 @@ function tierBadges(): Badge[] {
       desc: t.desc(n),
       icon: t.icon,
       reward: t.rewards[i],
-      tier: (i + 1) as 1 | 2 | 3,
+      tier: (i + 1) as 1 | 2 | 3 | 4 | 5,
     })),
   );
 }
 
+/** Seviyeli rozetlere katılan eski tek rozetler (profillerden temizlenir). */
+const MERGED_BADGES = ['firstWin', 'roundWin', 'okeyFinish', 'jokerThief', 'jokerThief5', 'games10', 'games50', 'wins10', 'tasks10', 'ciftOkey', 'eldenBitme', 'ciftEli'];
+
+/**
+ * Rozet birleştirmesi (bir kez): eski tek rozetler kaldırılır; seviyeler istatistiğe göre
+ * sessizce açılır — daha önce ödülü alınmış başarılar için KP ikinci kez verilmez.
+ */
+function migrateBadges(p: Profile) {
+  if (p.badgeVersion === 2) return;
+  const valid = new Set<string>();
+  p.badges = p.badges.filter((id) => !MERGED_BADGES.includes(id) && !/_\d$/.test(id));
+  for (const t of TIERED_BADGES) {
+    const v = p.stats[t.stat] as number;
+    t.counts.forEach((n, i) => {
+      if (v >= n) valid.add(`${t.id}_${i + 1}`);
+    });
+  }
+  p.badges.push(...valid);
+  p.badgeVersion = 2;
+}
+
 export const BADGES: Badge[] = [
   { id: 'tutorial', name: 'İlk Adım', desc: 'Öğreticiyi bitir', icon: '🎓', reward: 300 },
-  { id: 'firstWin', name: 'İlk Zafer', desc: 'Bir oyunu birinci bitir', icon: '🏆', reward: 300 },
-  { id: 'roundWin', name: 'Bitirici', desc: 'Bir eli bitir', icon: '✅', reward: 100 },
-  { id: 'okeyFinish', name: 'Okeyci', desc: 'Okey ile bitir', icon: '🃏', reward: 200 },
-  { id: 'jokerThief', name: 'Okey Avcısı', desc: 'Rakibin okeyini al', icon: '🦅', reward: 200 },
   { id: 'online', name: 'Masada', desc: 'Bir online oyunu bitir', icon: '🌐', reward: 200 },
-  { id: 'games10', name: 'Müdavim', desc: '10 oyun bitir', icon: '☕', reward: 300 },
   { id: 'video', name: 'Destekçi', desc: 'Bir ödüllü video izle', icon: '🎬', reward: 100 },
-  { id: 'ciftOkey', name: 'Çifte Kavrulmuş', desc: 'Çift okeyle bit', icon: '🃏', reward: 500 },
-  { id: 'eldenBitme', name: 'Tek Hamle', desc: "Elden Bitme'yi sen bitir", icon: '⚡', reward: 400 },
-  { id: 'ciftEli', name: 'Çiftçi', desc: "Çift Eli'ni sen bitir", icon: '✳', reward: 400 },
   { id: 'teamWin', name: 'Ortaklık', desc: 'Takım oyununu kazan', icon: '🤝', reward: 300 },
   { id: 'shortWin', name: 'Çabuk El', desc: 'Kısa oyunu birinci bitir', icon: '⚡', reward: 200 },
   { id: 'cleanGame', name: 'Temiz Masa', desc: 'Bir oyunu hiç işlek cezası almadan bitir', icon: '✔', reward: 300 },
-  { id: 'jokerThief5', name: 'Okey Kartalı', desc: 'Rakiplerden toplam 5 okey al', icon: '🦅', reward: 400 },
-  { id: 'wins10', name: 'Usta', desc: '10 oyunu birinci bitir', icon: '🏆', reward: 600 },
-  { id: 'games50', name: 'Kahvehane Demirbaşı', desc: '50 oyun bitir', icon: '☕', reward: 800 },
   { id: 'allRules', name: 'Kural Hocası', desc: 'Her kuralda en az bir el bitir', icon: '📖', reward: 1000 },
   { id: 'streak7', name: 'Sadık Oyuncu', desc: '7 gün üst üste giriş yap', icon: '📅', reward: 500 },
   { id: 'level5', name: 'Yükselen', desc: '5. seviyeye ulaş', icon: '⭐', reward: 300 },
   { id: 'level10', name: 'Kıdemli', desc: '10. seviyeye ulaş', icon: '⭐', reward: 800 },
   { id: 'collector', name: 'Koleksiyoncu', desc: 'Mağazadan bir tema aç', icon: '🛍', reward: 200 },
-  { id: 'tasks10', name: 'Görev Adamı', desc: '10 görev tamamla', icon: '✔', reward: 400 },
   // zor rozetler
   { id: 'ciftEliOkey', name: 'Çift Eli Ustası', desc: "Çift Eli'nde okeyle bit", icon: '🃏', reward: 800 },
   { id: 'eldenOkey', name: 'Tek Hamlede Okey', desc: "Elden Bitme'yi okeyle bit", icon: '⚡', reward: 800 },
   { id: 'hatTrick', name: 'Üçleme', desc: 'Bir oyunda 3 el bitir', icon: '🎯', reward: 600 },
   { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: '✳', reward: 600 },
   { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: '👑', reward: 2000 },
-  // kademeli rozetler (bronz → gümüş → altın)
+  // seviyeli rozetler (bronz → gümüş → altın → zümrüt → elmas)
   ...tierBadges(),
 ];
 
@@ -315,11 +336,17 @@ export function profile(): Profile {
   if (cache) return cache;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) cache = hydrate(JSON.parse(raw) as Partial<Profile>);
+    if (raw) {
+      cache = hydrate(JSON.parse(raw) as Partial<Profile>);
+      migrateBadges(cache);
+    }
   } catch {
     /* bozuk kayıt: varsayılan */
   }
-  cache ??= defaults();
+  if (!cache) {
+    cache = defaults();
+    cache.badgeVersion = 2;
+  }
   return cache;
 }
 
@@ -333,6 +360,7 @@ export function adoptProfile(data: unknown) {
   const p = profile();
   for (const k of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[k];
   Object.assign(p, next);
+  migrateBadges(p);
   try {
     localStorage.setItem(KEY, JSON.stringify(p));
     localStorage.setItem('kut-name', p.name);
@@ -556,25 +584,13 @@ export function badgeProgress(id: string): { cur: number; goal: number } | null 
   const lvl = levelOf(p.xp);
   const rulesWon = Object.values(s.perContract).filter((c) => c.won > 0).length;
   const map: Record<string, [number, number]> = {
-    firstWin: [s.gamesWon, 1],
-    roundWin: [s.roundsWon, 1],
-    okeyFinish: [s.okeyFinishes, 1],
-    jokerThief: [s.jokersTaken, 1],
     online: [s.onlineGames, 1],
-    games10: [s.gamesPlayed, 10],
-    ciftOkey: [s.ciftOkeyFinishes, 1],
-    eldenBitme: [s.eldenBitmeWins, 1],
-    ciftEli: [s.ciftEliWins, 1],
     teamWin: [s.teamWins, 1],
-    jokerThief5: [s.jokersTaken, 5],
-    wins10: [s.gamesWon, 10],
-    games50: [s.gamesPlayed, 50],
     allRules: [rulesWon, 15],
     streak7: [p.daily.streak, 7],
     level5: [lvl, 5],
     level10: [lvl, 10],
     collector: [s.themesBought, 1],
-    tasks10: [s.tasksDone, 10],
   };
   const v = map[id];
   return v ? { cur: Math.min(v[0], v[1]), goal: v[1] } : null;
@@ -591,9 +607,9 @@ export function badgeCards(): BadgeCard[] {
 }
 
 /** Kademeli rozette kazanılan en yüksek kademe (0 = hiçbiri) ve istatistik değeri. */
-export function tierState(def: TieredBadge): { tier: 0 | 1 | 2 | 3; value: number } {
+export function tierState(def: TieredBadge): { tier: number; value: number } {
   const p = profile();
-  let tier: 0 | 1 | 2 | 3 = 0;
-  for (let i = 1; i <= 3; i++) if (p.badges.includes(`${def.id}_${i}`)) tier = i as 1 | 2 | 3;
+  let tier = 0;
+  for (let i = 1; i <= def.counts.length; i++) if (p.badges.includes(`${def.id}_${i}`)) tier = i;
   return { tier, value: p.stats[def.stat] as number };
 }

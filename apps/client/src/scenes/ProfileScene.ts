@@ -88,14 +88,22 @@ const BADGE_ICON: Record<string, IconName | 'joker'> = {
   champion: 'trophy',
   onlineChamp: 'globe',
   veteran: 'list',
+  tasks: 'check',
+  eldenT: 'bolt',
+  ciftEliT: 'star',
+  ciftOkeyT: 'joker',
 };
 
 /** Madalyon renkleri: normal rozet safran; kademeliler bronz · gümüş · altın (altın daha parlak). */
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+
 const MEDAL: Record<number, { face: number; edge: number; shine: number }> = {
   0: { face: 0xffc845, edge: 0xbd6d06, shine: 0.3 },
   1: { face: 0xd08a4e, edge: 0x7a4317, shine: 0.25 },
   2: { face: 0xe4e9ef, edge: 0x7f8a96, shine: 0.45 },
   3: { face: 0xffd54a, edge: 0xb35f00, shine: 0.55 },
+  4: { face: 0x4fe0b8, edge: 0x0d7a5e, shine: 0.5 },
+  5: { face: 0xc9a8ff, edge: 0x5b2fa8, shine: 0.6 },
 };
 
 const SHOP_KINDS: { kind: ThemeKind; label: string }[] = [
@@ -578,7 +586,7 @@ export class ProfileScene extends Phaser.Scene {
     pg.fillStyle(UI.gold, 1);
     if (got) pg.fillRoundedRect(GAME_W / 2 - 246, 108, Math.max(22, (492 * got) / BADGES.length), 22, 11);
     c.add(pg);
-    c.add(txt(this, GAME_W / 2, 119, `${got} / ${BADGES.length} rozet · kademeler dahil`, 17, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
+    c.add(txt(this, GAME_W / 2, 119, `${got} / ${BADGES.length} rozet · seviyeler dahil`, 17, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
     if (!got) {
       c.add(txt(this, GAME_W / 2 - 270, 119, 'Henüz rozetin yok', 17, UI.cream, 900).setOrigin(1, 0.5));
       c.add(
@@ -611,15 +619,18 @@ export class ProfileScene extends Phaser.Scene {
       if (card.kind === 'tier') {
         // kademe şeridi: I · II · III — kazanılanlar renkli, sonrakiler sönük (devamı olduğu görünsün)
         const rg = this.add.graphics();
-        [1, 2, 3].forEach((t) => {
-          const px = mx + (t - 2) * 30;
+        const levels = card.def.counts.length;
+        const mid = (levels + 1) / 2;
+        const lv = Array.from({ length: levels }, (_, i) => i + 1);
+        lv.forEach((t) => {
+          const px = mx + (t - mid) * 30;
           rg.fillStyle(0x06191b, 1);
           rg.fillRoundedRect(px - 14, y + 110, 28, 20, 10);
           rg.fillStyle(view.tier >= t ? MEDAL[t].edge : 0x24474b, 1);
           rg.fillRoundedRect(px - 13, y + 111, 26, 18, 9);
         });
         c.add(rg);
-        [1, 2, 3].forEach((t) => c.add(txt(this, mx + (t - 2) * 30, y + 120, ['I', 'II', 'III'][t - 1], 11, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
+        lv.forEach((t) => c.add(txt(this, mx + (t - mid) * 30, y + 120, ROMAN[t - 1], 11, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
       }
       if (!earned) {
         const lk = this.add.graphics();
@@ -643,7 +654,7 @@ export class ProfileScene extends Phaser.Scene {
         chip.fillStyle(0x21a957, 1);
         chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
         c.add(this.add.image(mx - 54, cy, icon('check')).setScale(0.22));
-        c.add(txt(this, mx + 8, cy, card.kind === 'tier' ? 'Altın · tamam' : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5));
+        c.add(txt(this, mx + 8, cy, card.kind === 'tier' ? `${TIER_NAMES[card.def.counts.length - 1]} · tamam` : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5));
       } else if (view.progress && view.progress.cur > 0) {
         const { cur, goal } = view.progress;
         chip.fillStyle(0x184a50, 1);
@@ -704,7 +715,7 @@ export class ProfileScene extends Phaser.Scene {
     title: string;
     desc: string;
     icon: IconName | 'joker';
-    tier: 0 | 1 | 2 | 3;
+    tier: number;
     earned: boolean;
     complete: boolean;
     progress: { cur: number; goal: number } | null;
@@ -727,16 +738,17 @@ export class ProfileScene extends Phaser.Scene {
     }
     const d = card.def;
     const { tier, value } = tierState(d);
-    const next: number | null = tier < 3 ? (d.counts as number[])[tier] : null;
+    const levels = d.counts.length;
+    const next: number | null = tier < levels ? d.counts[tier] : null;
     return {
       title: d.name,
-      desc: next !== null ? `${tier ? 'Sonraki kademe: ' : ''}${d.desc(next)}` : `En üst kademe: ${d.desc(d.counts[2])}`,
+      desc: next !== null ? `${tier ? 'Sonraki seviye: ' : ''}${d.desc(next)}` : `En üst seviye: ${d.desc(d.counts[levels - 1])}`,
       icon: BADGE_ICON[d.id] ?? 'star',
       tier,
       earned: tier > 0,
-      complete: tier === 3,
+      complete: tier === levels,
       progress: next !== null ? { cur: Math.min(value, next), goal: next } : null,
-      reward: tier < 3 ? (d.rewards as number[])[tier] : 0,
+      reward: tier < levels ? d.rewards[tier] : 0,
     };
   }
 
@@ -772,7 +784,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add(dim);
     const tierCard = card.kind === 'tier';
     const W = 620;
-    const H = tierCard ? 470 : 340;
+    const H = tierCard ? 330 + card.def.counts.length * 46 : 340;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
     const g = this.add.graphics();
@@ -791,7 +803,13 @@ export class ProfileScene extends Phaser.Scene {
         ? this.add.image(x0 + 90, y0 + 104, 'tile-joker').setScale(0.3).setAlpha(view.earned ? 1 : 0.4)
         : this.add.image(x0 + 90, y0 + 104, icon(view.icon)).setScale(0.38).setAlpha(view.earned ? 1 : 0.4),
     );
-    const status = view.complete ? (tierCard ? 'En üst kademe (Altın) kazanıldı ✓' : 'Kazanıldı ✓') : view.earned ? `${TIER_NAMES[view.tier - 1]} kademe kazanıldı` : 'Henüz kazanılmadı';
+    const status = view.complete
+      ? tierCard
+        ? `En üst seviye (${TIER_NAMES[card.def.counts.length - 1]}) kazanıldı ✓`
+        : 'Kazanıldı ✓'
+      : view.earned
+        ? `Seviye ${ROMAN[view.tier - 1]} · ${TIER_NAMES[view.tier - 1]} kazanıldı`
+        : 'Henüz kazanılmadı';
     c.add(txt(this, x0 + 160, y0 + 70, status, 16, view.earned ? UI.greenHex : UI.muted, 900));
     c.add(txt(this, x0 + 160, y0 + 96, view.desc, 18, '#ffffff', 900, { wordWrap: { width: W - 190 } }));
     // ilerleme çubuğu
@@ -814,7 +832,7 @@ export class ProfileScene extends Phaser.Scene {
     if (card.kind === 'tier') {
       // kademe merdiveni: bronz → gümüş → altın
       const d = card.def;
-      c.add(txt(this, x0 + 40, py, 'Bu rozet kazandıkça gelişir: Bronz → Gümüş → Altın', 15, UI.muted, 900));
+      c.add(txt(this, x0 + 40, py, `Bu rozet kazandıkça gelişir: ${d.counts.length} seviye (${TIER_NAMES.slice(0, d.counts.length).join(' → ')})`, 14, UI.muted, 900));
       d.counts.forEach((n, i) => {
         const t = (i + 1) as 1 | 2 | 3;
         const ry = py + 36 + i * 46;
@@ -827,7 +845,7 @@ export class ProfileScene extends Phaser.Scene {
         rowG.fillStyle(MEDAL[t].face, 1);
         star8(rowG, x0 + 58, ry, 14, 0.74);
         c.add(rowG);
-        c.add(txt(this, x0 + 84, ry, `${TIER_NAMES[i]} · ${d.desc(n)}`, 15, done ? '#ffffff' : UI.cream, 900).setOrigin(0, 0.5));
+        c.add(txt(this, x0 + 84, ry, `${ROMAN[i]} · ${TIER_NAMES[i]} · ${d.desc(n)}`, 15, done ? '#ffffff' : UI.cream, 900).setOrigin(0, 0.5));
         c.add(txt(this, x0 + W - 48, ry, done ? 'Kazanıldı ✓' : `+${fmt(d.rewards[i])} ${KP}`, 14, done ? UI.greenHex : UI.goldHex, 900).setOrigin(1, 0.5));
       });
     }
