@@ -166,6 +166,12 @@ export function jokerSlots(meld: MeldShape): JokerSlot[] {
     if (meld.tiles.length < 4 || missing.length !== 1) return [];
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value, colors: missing }] : []));
   }
+  if (meld.kind === 'cift') {
+    // Çift Eli: "kırmızı 5 – okey" çiftinde okey ikinci kırmızı 5'in yerini tutar → o taşla alınabilir.
+    // İki okeyden oluşan çiftte okeyin yerini tuttuğu taş belli değil → alınamaz.
+    if (meld.color === null || meld.tiles.every((t) => t.joker)) return [];
+    return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value, colors: [meld.color!] }] : []));
+  }
   return [];
 }
 

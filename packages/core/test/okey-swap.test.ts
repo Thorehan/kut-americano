@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, Meld, asKut, asSeri, jokerSlots, jokerSwapIndex } from '../src';
+import { CONTRACTS, Game, Meld, asCift, asKut, asSeri, jokerSlots, jokerSwapIndex } from '../src';
 import { tiles } from './helpers';
 
 function ok(r: ReturnType<Game['act']>) {
@@ -278,5 +278,38 @@ describe('okeyi serinin istenen ucuna işleme', () => {
     ok(g.act(0, { type: 'addToMeld', tileId: g.state.players[0].hand[0].id, meldId: a.id, at: 'start' }));
     expect(g.state.melds[0].value).toBe(1);
     expect(g.state.melds[0].tiles).toHaveLength(4);
+  });
+});
+
+describe('Çift Eli: çiftteki okeyi alma', () => {
+  const cift = (owner: number, spec: string): Meld => {
+    const sh = asCift(tiles(spec));
+    if (!sh) throw new Error('geçersiz çift: ' + spec);
+    return { ...sh, id: meldId++, owner };
+  };
+
+  it('"kırmızı 5 – okey" çiftindeki okey ikinci kırmızı 5 ile alınır; çift okey çifti alınamaz', () => {
+    expect(jokerSlots(cift(1, 'r5 J'))).toEqual([{ index: 1, value: 5, colors: ['red'] }]);
+    expect(jokerSwapIndex(cift(1, 'r5 J'), tiles('r5')[0])).toBe(1);
+    expect(jokerSwapIndex(cift(1, 'r5 J'), tiles('b5')[0])).toBeNull();
+    expect(jokerSlots(cift(1, 'J J'))).toEqual([]);
+  });
+
+  it('rakibin çiftine taşı koyunca okey elime gelir, rakibe +50; o taş işlek sayılır', () => {
+    const g = new Game({ seed: 21, startRound: CONTRACTS.findIndex((c) => c.mode === 'ciftEli') });
+    const s = g.state;
+    const seat = 0;
+    const p = s.players[seat];
+    const owner = 1;
+    const m = cift(owner, 'r5 J');
+    p.hand = tiles('r5 b9 k11');
+    p.opened = true;
+    p.openedThisTurn = false;
+    s.melds = [m];
+    expect(g.isIslek(p.hand[0])).toBe(true);
+    ok(g.act(seat, { type: 'swapJoker', tileId: p.hand[0].id, meldId: m.id }));
+    expect(s.melds[0].tiles.some((t) => t.joker)).toBe(false);
+    expect(p.hand.some((t) => t.joker)).toBe(true);
+    expect(s.extraPenalties[owner]).toBe(50);
   });
 });

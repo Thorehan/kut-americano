@@ -502,3 +502,8 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - **Çay parası**: KP 100'ün altındaysa günde bir kez +200 KP (Çaylak masasına dönülebilsin). Açılıştaki pencereler kapanınca gösterilir.
 - **Bilinen sınır:** KP hâlâ cihazda tutuluyor; sunucu ücreti/potu bildirir ama bakiyeyi doğrulayamaz (ör. değiştirilmiş istemci KP'si olmadan yüksek masaya girebilir). Tam koruma için KP'nin hesapla birlikte sunucuya taşınması gerekir (AccountDO'da cüzdan; ücret ve pot sunucuda işlenir) — mağaza/satış (Faz 5) öncesi yapılmalı.
 - **Yayında** (worker 44f88a8d): online maçlarda masa ücreti, pot ve iade işler.
+
+## 23. Düzeltme: Çift Eli'nde çiftteki okey alınır (2026-12-01)
+- "Kırmızı 5 – okey" çiftindeki okey, ikinci kırmızı 5 ile alınabilir (okeyi alınan çiftin sahibine +50, kural §2 ile aynı). Bu taş işlek sayılır: atılırsa işlek cezası.
+- İki okeyden oluşan çiftte okeyin yerini tuttuğu taş belli olmadığından alınamaz (3'lü kütteki okey gibi).
+- Hata: okeyin yerini tuttuğu taş hesabı yalnız seri ve kütte yapılıyordu; çiftte okey hiç alınamıyordu.
