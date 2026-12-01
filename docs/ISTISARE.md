@@ -528,3 +528,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 ## 25. Düzeltme: son taş her zaman ortaya vurulur (2026-12-01)
 - Hata: son taş bir perdeki okeyin yerini tutuyorsa (işlek), taş pere konup okey ele geçiyor ve oyun devam ediyordu. İstemci bunu bazı yollarda engelliyordu ama kural çekirdekte yoktu; botlar ve süre dolunca sunucunun oyuncu yerine oynadığı hamle bunu yapabiliyordu.
 - Kural (çekirdekte, her yerde geçerli): elde tek taş kaldıysa pere işleme ya da okeyle değiştirme denemesi **ortaya vurma** sayılır, el biter. Yana atma zaten ortaya vurmaydı (işlek cezası yok). Botlar son taşla okey almaz.
+- **Yayında** (worker 8b7e8882): online maçlarda da geçerli.
