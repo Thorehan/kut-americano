@@ -507,3 +507,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - "Kırmızı 5 – okey" çiftindeki okey, ikinci kırmızı 5 ile alınabilir (okeyi alınan çiftin sahibine +50, kural §2 ile aynı). Bu taş işlek sayılır: atılırsa işlek cezası.
 - İki okeyden oluşan çiftte okeyin yerini tuttuğu taş belli olmadığından alınamaz (3'lü kütteki okey gibi).
 - Hata: okeyin yerini tuttuğu taş hesabı yalnız seri ve kütte yapılıyordu; çiftte okey hiç alınamıyordu.
+- **Yayında** (worker ef10dc59): online maçlarda da geçerli.
