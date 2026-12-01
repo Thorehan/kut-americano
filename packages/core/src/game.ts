@@ -24,6 +24,22 @@ export const FINISH_NAMES: Record<FinishType, string> = {
 };
 export const FINISH_MULT: Record<FinishType, number> = { normal: 1, okey: 2, ciftOkey: 4 };
 
+/** Oyun içi profil kartında görünen özet (oyuncunun cihazından; yalnız gösterim). */
+export interface PlayerCard {
+  level: number;
+  badges: number;
+  games: number;
+  wins: number;
+}
+
+/** Ağdan gelen kartı temizler (geçersizse yok sayılır). */
+export function cleanCard(c: unknown): PlayerCard | undefined {
+  if (!c || typeof c !== 'object') return undefined;
+  const o = c as Record<string, unknown>;
+  const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
+  return { level: Math.max(1, n(o.level, 999)), badges: n(o.badges, 999), games: n(o.games, 1e6), wins: n(o.wins, 1e6) };
+}
+
 export interface PlayerState {
   seat: number;
   name: string;
@@ -31,6 +47,8 @@ export interface PlayerState {
   /** Profil avatarı (emoji) ve rengi — sadece görünüm. */
   avatar?: string;
   color?: number;
+  /** Profil kartı (bot ise yok). */
+  card?: PlayerCard;
   hand: Tile[];
   /** Bu elin kuralı açıldı mı (kural kilidi). */
   opened: boolean;
@@ -44,6 +62,8 @@ export interface PlayerState {
 export interface PendingDiscard {
   tile: Tile;
   from: number;
+  /** Çift Eli: "çifti bende" sorusuna hayır diyen; yan taş isteğinde ona tekrar sorulmaz. */
+  declined?: number;
 }
 
 export interface ClaimState {
@@ -166,7 +186,7 @@ export interface GameOptions {
   names?: string[];
   bots?: boolean[];
   /** Koltuk başına avatar/renk (görünüm). */
-  profiles?: { avatar?: string; color?: number }[];
+  profiles?: { avatar?: string; color?: number; card?: PlayerCard }[];
   seed?: number;
   jokerCount?: number;
   /** İlk oynanacak el (0 tabanlı) — deneme için ör. 9 = Elden Bitme. */
@@ -273,6 +293,7 @@ export class Game {
         isBot: bots[seat] ?? true,
         avatar: opts.profiles?.[seat]?.avatar,
         color: opts.profiles?.[seat]?.color,
+        card: opts.profiles?.[seat]?.card,
         hand: [],
         opened: false,
         openedThisTurn: false,
@@ -446,7 +467,7 @@ export class Game {
       const queue: number[] = [];
       for (let k = 1; k < SEATS; k++) {
         const q = (seat + k) % SEATS;
-        if (q !== pd.from) queue.push(q);
+        if (q !== pd.from && q !== pd.declined) queue.push(q);
       }
       if (queue.length) {
         s.claim = { tile: pd.tile, from: pd.from, queue };
@@ -521,7 +542,7 @@ export class Game {
     s.claim = null;
     s.phase = 'draw';
     if (!want) {
-      s.pendingDiscard = { tile: c.tile, from: c.from };
+      s.pendingDiscard = { tile: c.tile, from: c.from, declined: seat };
       return [];
     }
     const p = s.players[seat];

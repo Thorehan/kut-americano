@@ -88,6 +88,23 @@ describe('Çift Eli: "çifti bende"', () => {
     expect(s.players[1].hand).toContain(r5);
   });
 
+  it('çifti olan almadıysa, sıradaki ortadan çekince yan taş isteğinde ona tekrar sorulmaz', () => {
+    const g = setup();
+    const s = g.state;
+    s.players[0].hand = tiles('r5 k9 b2');
+    for (const q of [1, 3]) s.players[q].hand = s.players[q].hand.filter((t) => !(t.color === 'red' && t.value === 5));
+    s.players[2].hand.push(...tiles('r5'));
+    ok(g.act(0, { type: 'discard', tileId: s.players[0].hand[0].id }));
+    ok(g.act(2, { type: 'claim', want: false }));
+    ok(g.act(1, { type: 'drawDeck' }));
+    // yalnız 3 sorulur (0 taşı atan, 2 zaten "hayır" dedi)
+    expect(s.phase).toBe('claim');
+    expect(s.claim?.queue).toEqual([3]);
+    ok(g.act(3, { type: 'claim', want: false }));
+    expect(s.phase).toBe('action');
+    expect(s.current).toBe(1);
+  });
+
   it('eşi sıradakindeyse ayrıca sorulmaz (yan taşı zaten alabilir)', () => {
     const g = setup();
     const s = g.state;

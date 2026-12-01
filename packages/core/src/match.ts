@@ -8,11 +8,13 @@
  * sıradan çıkar; kabul edenler sıranın başına döner.
  * Az oyuncu: sırada en az `minHumans` kişi `botFillMs` kadar beklediyse eksik koltuklara bot oturur.
  */
+import { PlayerCard, cleanCard } from './game';
 
 export interface MatchPlayer {
   name: string;
   avatar?: string;
   color?: number;
+  card?: PlayerCard;
 }
 
 export interface MatchSeat extends MatchPlayer {
@@ -55,7 +57,7 @@ export function prefGameOptions(pref: MatchPref): { length: 'short' | 'full'; fi
 }
 
 export type MMClientMsg =
-  | { t: 'queue'; name: string; avatar?: string; color?: number; pref?: MatchPref; table?: TableId }
+  | { t: 'queue'; name: string; avatar?: string; color?: number; card?: PlayerCard; pref?: MatchPref; table?: TableId }
   | { t: 'accept' }
   | { t: 'decline' }
   | { t: 'leaveQueue' }
@@ -271,7 +273,7 @@ export class Matchmaker {
   }
 }
 
-function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown }): MatchPlayer {
+function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown; card?: unknown }): MatchPlayer {
   const name =
     String(m.name ?? '')
       .replace(/[\u0000-\u001f<>]/g, '')
@@ -279,7 +281,7 @@ function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown }): 
       .slice(0, 16) || 'Oyuncu';
   const avatar = typeof m.avatar === 'string' && m.avatar.length <= 8 && !/[<>]/.test(m.avatar) ? m.avatar : undefined;
   const color = typeof m.color === 'number' && Number.isInteger(m.color) && m.color >= 0 && m.color <= 0xffffff ? m.color : undefined;
-  return { name, avatar, color };
+  return { name, avatar, color, card: cleanCard(m.card) };
 }
 
 /** Maç odaları kısa (5 el, sıralı) oynanır: yabancılarla 15 el (~50 dk) uzun. */

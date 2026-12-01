@@ -26,6 +26,9 @@ import {
   newAccountCredentials,
   normalizeCode,
   parseToken,
+  ROOM_SUMMARY_TTL_MS,
+  RoomSummary,
+  testerPassOk,
 } from '@kut/core';
 
 /**
@@ -69,7 +72,7 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
   if (!okOrigin) return json({ status: 403, body: { error: 'origin not allowed' } });
 
   let body: unknown = null;
-  if (req.method === 'PUT' || (req.method === 'POST' && path === '/v1/redeem')) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms'))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -82,6 +85,11 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
     const { id, secret } = newAccountCredentials();
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).create(id, secret));
   }
+  // test oyuncusu: süren odaların listesi (hesap + şifre sunucuda doğrulanır)
+  if (path === '/v1/rooms' && req.method === 'POST') {
+    if (!(await isTester(env, req.headers.get('Authorization'), (body as { pass?: unknown } | null)?.pass))) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    return json({ status: 200, body: { rooms: await env.MATCH.get(env.MATCH.idFromName('global')).listRooms() } });
+  }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
   const isRedeem = path === '/v1/redeem' && req.method === 'POST';
@@ -90,6 +98,15 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
   return json(await stub.request(isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body));
+}
+
+/** Test oyuncusu mu: şifre + hesabın test kodunu kullanmış olması (AccountDO'da). */
+async function isTester(env: Env, auth: string | null, pass: unknown): Promise<boolean> {
+  if (!(await testerPassOk(pass))) return false;
+  const tok = parseToken(auth);
+  if (!tok) return false;
+  const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
+  return r.status === 200 && !!(r.body as { tester?: boolean }).tester;
 }
 
 function newCode(): string {
@@ -149,9 +166,9 @@ export class RoomDO extends DurableObject<Env> {
     if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
     this.code = code;
     this.room?.dispose();
-    this.room = new Room(code, 'solo', 'classic', DEFAULT_TIMING, () => {
-      /* herkes çıkınca Durable Object kendiliğinden uyur */
-    });
+    this.room = this.wire(
+      new Room(code, 'solo', 'classic', DEFAULT_TIMING, () => this.unlist()),
+    );
     const o = prefGameOptions(pref);
     return this.room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table);
   }
@@ -184,8 +201,32 @@ export class RoomDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: clientSide });
   }
 
+  /** Oda listesi (test oyuncuları): oyun başlayınca / el değişince kaydol, boşalınca düş. */
+  private wire(room: Room): Room {
+    room.onUpdate = (r) => {
+      const sm = r.summary();
+      if (sm) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).listRoom(sm).catch(() => {});
+    };
+    return room;
+  }
+
+  private unlist() {
+    if (this.code) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).unlistRoom(this.code).catch(() => {});
+  }
+
+  private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown }) {
+    const ok = await isTester(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass);
+    if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
+    if (!this.room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
+    const err = this.room.spectate(client);
+    if (err) client.send({ t: 'error', message: err, fatal: true });
+  }
+
   private onMessage(client: SocketClient, msg: ClientMsg) {
     switch (msg.t) {
+      case 'spectate':
+        void this.spectate(client, msg);
+        return;
       case 'ping':
         client.send({ t: 'pong' });
         return;
@@ -196,9 +237,10 @@ export class RoomDO extends DurableObject<Env> {
           return;
         }
         this.room?.dispose();
-        this.room = new Room(this.code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', DEFAULT_TIMING, () => {
-          /* herkes çıkınca Durable Object kendiliğinden uyur; oda bellekle birlikte gider */
-        });
+        // herkes çıkınca Durable Object kendiliğinden uyur; oda bellekle birlikte gider
+        this.room = this.wire(
+          new Room(this.code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', DEFAULT_TIMING, () => this.unlist()),
+        );
         this.room.rules = cleanContractList(msg.rules);
         if (this.room.rules) this.room.ruleOrder = 'classic';
         this.room.join(client, msg.name, msg);
@@ -239,7 +281,7 @@ export class AccountDO extends DurableObject<Env> {
     return createAccount(this.store(), id, secret);
   }
 
-  async request(op: 'get' | 'put' | 'delete' | 'redeem', secret: string, body: unknown): Promise<ApiResult> {
+  async request(op: 'get' | 'put' | 'delete' | 'redeem' | 'tester', secret: string, body: unknown): Promise<ApiResult> {
     return accountRequest(this.store(), op, secret, body);
   }
 }
@@ -251,6 +293,23 @@ export class MatchmakerDO extends DurableObject<Env> {
     const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players, pref, table);
     return { code, tickets };
   });
+
+  /** Süren odalar (test oyuncusu listesi). Bellekte; DO uyursa odalar sonraki elde yeniden kaydolur. */
+  private rooms = new Map<string, RoomSummary>();
+
+  async listRoom(sm: RoomSummary) {
+    this.rooms.set(sm.code, sm);
+  }
+
+  async unlistRoom(code: string) {
+    this.rooms.delete(code);
+  }
+
+  async listRooms(): Promise<RoomSummary[]> {
+    const now = Date.now();
+    for (const [k, v] of this.rooms) if (now - v.updatedAt > ROOM_SUMMARY_TTL_MS || v.phase === 'gameOver') this.rooms.delete(k);
+    return [...this.rooms.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket gerekli', { status: 426 });

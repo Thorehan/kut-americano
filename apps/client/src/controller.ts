@@ -1,8 +1,8 @@
-import { Action, Game, GameEvent, GameLength, GameMode, GameState, RuleOrder, ServerMsg, decideBotAction } from '@kut/core';
+import { Action, Game, GameEvent, GameLength, GameMode, GameState, RackLayout, RuleOrder, ServerMsg, decideBotAction } from '@kut/core';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
 import { TutorialStage, setupTutorialGame, tutorialBotAction } from './tutorial';
-import { profile } from './profile';
+import { playerCard, profile } from './profile';
 import { PreviewSpec, setupPreviewGame, CIFT_ELI_ROUND } from './preview';
 
 export type ChangeListener = (events: GameEvent[]) => void;
@@ -16,6 +16,10 @@ export interface GameController {
   readonly presence: boolean[];
   /** Hamle; yerelde hata hemen döner, online'da hata onError ile gelir. */
   act(action: Action): string | null;
+  /** Online: el sonunda gelen ıstaka dizilimleri (görünüm sırasıyla). */
+  readonly racks?: (RackLayout | null)[] | null;
+  /** Online: kendi ıstaka dizilimini sunucuya bildir (el sonu ekranı ve test oyuncusu izlemesi). */
+  sendRack?(r: RackLayout): void;
   onChange(fn: ChangeListener): void;
   onError(fn: ErrorListener): void;
   start(): void;
@@ -56,7 +60,7 @@ export class LocalController implements GameController {
     const me = profile();
     const grey = 0x4a4f57;
     const profiles = [
-      { avatar: me.avatar, color: me.color },
+      { avatar: me.avatar, color: me.color, card: playerCard() },
       { avatar: '🤖', color: grey },
       opts.mode === 'team' ? { avatar: '🤝', color: me.color } : { avatar: '🎲', color: grey },
       { avatar: '👾', color: grey },
@@ -180,6 +184,7 @@ export class OnlineController implements GameController {
   readonly game: Game;
   readonly online = true;
   presence: boolean[];
+  racks: (RackLayout | null)[] | null = null;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -194,6 +199,7 @@ export class OnlineController implements GameController {
       if (m.t === 'state') {
         this.game.state = m.view;
         this.presence = m.online;
+        this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
         for (const l of this.errorListeners) l(m.message);
@@ -204,6 +210,9 @@ export class OnlineController implements GameController {
   act(action: Action): string | null {
     this.conn.send({ t: 'act', action });
     return null;
+  }
+  sendRack(r: RackLayout) {
+    this.conn.send({ t: 'rack', cols: r.cols, slots: r.slots });
   }
   onChange(fn: ChangeListener) {
     this.listeners.add(fn);

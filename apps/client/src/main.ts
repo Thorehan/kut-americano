@@ -7,6 +7,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { PreviewScene } from './scenes/PreviewScene';
 import { ProfileScene } from './scenes/ProfileScene';
 import { TableScene } from './scenes/TableScene';
+import { SpectateScene } from './scenes/SpectateScene';
 import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
 import { setupNative } from './native';
 import { initAccount } from './account';
@@ -31,8 +32,8 @@ void loadFonts().then(() => {
     input: { activePointers: 2 },
     // ?onizleme → bitiş ekranları önizlemesiyle açılır
     scene: new URLSearchParams(location.search).has('onizleme')
-      ? [PreviewScene, MenuScene, LobbyScene, ProfileScene, TableScene]
-      : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene],
+      ? [PreviewScene, MenuScene, LobbyScene, ProfileScene, TableScene, SpectateScene]
+      : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene, SpectateScene],
   });
   setupNative(game);
   // HTML pencere (isim, hediye kodu, oda kodu) açıkken oyun dokunuşları almasın

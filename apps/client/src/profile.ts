@@ -1,3 +1,4 @@
+import type { PlayerCard } from '@kut/core';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
  * temalar, günlük ödül ve video sınırları. Şimdilik cihazda (localStorage) saklanır.
@@ -71,6 +72,8 @@ export interface Profile {
   badgeVersion?: number;
   /** Çay parası en son hangi gün verildi. */
   teaDay?: string;
+  /** Test oyuncusu 100.000 KP'sini aldı mı (bir kez). */
+  testerKp?: boolean;
 }
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
@@ -633,4 +636,22 @@ export function claimTeaMoney(): number {
   p.kp += TEA_MONEY;
   saveProfile();
   return TEA_MONEY;
+}
+
+/** Oyun içi profil kartı: masadaki diğer oyunculara görünen özet. */
+export function playerCard(): PlayerCard {
+  const p = profile();
+  return { level: levelOf(p.xp), badges: p.badges.length, games: p.stats.gamesPlayed, wins: p.stats.gamesWon };
+}
+
+export const TESTER_KP = 100_000;
+
+/** Test oyuncusuna bir kez 100.000 KP (masaları ve mağazayı rahat denesin). Verilen miktar. */
+export function grantTesterKp(): number {
+  const p = profile();
+  if (!p.tester || p.testerKp) return 0;
+  p.testerKp = true;
+  p.kp += TESTER_KP;
+  saveProfile();
+  return TESTER_KP;
 }

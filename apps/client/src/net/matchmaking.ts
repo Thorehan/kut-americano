@@ -1,4 +1,4 @@
-import { MMClientMsg, MMServerMsg, MatchPref, TableId } from '@kut/core';
+import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TableId } from '@kut/core';
 import { SERVER_URLS } from './connection';
 
 /**
@@ -24,7 +24,7 @@ export class MatchQueue {
   /** Sıraya girildiği an (sayaç için). */
   since = 0;
   active = false;
-  private me: { name: string; avatar?: string; color?: number } | null = null;
+  private me: MatchPlayer | null = null;
 
   on(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -42,7 +42,7 @@ export class MatchQueue {
   /** Seçilen masa (giriş ücreti). */
   table: TableId = 'caylak';
 
-  join(me: { name: string; avatar?: string; color?: number }, pref: MatchPref = 'short', table: TableId = 'caylak') {
+  join(me: MatchPlayer, pref: MatchPref = 'short', table: TableId = 'caylak') {
     if (this.active) return;
     this.active = true;
     this.me = me;

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
-import { panel, txt } from '../ui/text';
+import { onTap, panel, txt } from '../ui/text';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -83,6 +83,13 @@ export class SeatView {
     av.fillCircle(x, y, 21);
     av.fillStyle(0xffffff, 0.18);
     av.fillCircle(x, y - 6, 14);
+  }
+
+  /** Oyuncu kartına dokununca (profil penceresi). */
+  onTap(fn: () => void) {
+    const z = this.scene.add.zone(0, 0, this.w + 8, this.h + 8).setInteractive({ useHandCursor: true });
+    this.root.add(z);
+    onTap(z, fn);
   }
 
   get anchor() {

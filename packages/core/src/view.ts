@@ -35,8 +35,9 @@ export function rotateEvents(events: readonly GameEvent[], me: number): GameEven
   return events.map((e) => ({ ...e, seat: toView(e.seat, me), target: e.target === undefined ? undefined : toView(e.target, me) }));
 }
 
-export function viewFor(state: GameState, me: number): GameState {
-  const reveal = state.phase === 'roundOver' || state.phase === 'gameOver';
+/** @param revealAll Test oyuncusu izleyicisi: herkesin eli açık. */
+export function viewFor(state: GameState, me: number, revealAll = false): GameState {
+  const reveal = revealAll || state.phase === 'roundOver' || state.phase === 'gameOver';
   const players: PlayerState[] = rotate(state.players, me).map((p, v) => ({
     ...p,
     seat: v,
@@ -51,7 +52,7 @@ export function viewFor(state: GameState, me: number): GameState {
     melds: state.melds.map((m) => ({ ...m, owner: toView(m.owner, me), tiles: m.tiles.slice() })),
     starter: toView(state.starter, me),
     current: toView(state.current, me),
-    pendingDiscard: state.pendingDiscard ? { ...state.pendingDiscard, from: toView(state.pendingDiscard.from, me) } : null,
+    pendingDiscard: state.pendingDiscard ? { ...state.pendingDiscard, from: toView(state.pendingDiscard.from, me), declined: state.pendingDiscard.declined === undefined ? undefined : toView(state.pendingDiscard.declined, me) } : null,
     claim: state.claim
       ? { ...state.claim, from: toView(state.claim.from, me), queue: state.claim.queue.map((q) => toView(q, me)) }
       : null,

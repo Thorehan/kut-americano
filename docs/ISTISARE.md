@@ -508,3 +508,18 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - İki okeyden oluşan çiftte okeyin yerini tuttuğu taş belli olmadığından alınamaz (3'lü kütteki okey gibi).
 - Hata: okeyin yerini tuttuğu taş hesabı yalnız seri ve kütte yapılıyordu; çiftte okey hiç alınamıyordu.
 - **Yayında** (worker ef10dc59): online maçlarda da geçerli.
+
+## 24. Geri bildirim (2026-12-01, akşam)
+| # | Durum | Konu | Ne yapıldı |
+|---|---|---|---|
+| H1 | ✅ | **Çift Eli: istemediğin taş tekrar sorulmuyor** | "Çifti bende"ye hayır diyen oyuncuya, sıradaki ortadan çekince yan taş isteğinde aynı taş tekrar sorulmaz. |
+| H2 | ✅ | **Elden Bitme'de yere dizme yok** | "Per Ekle"/"Geri Al" gizli, hazırlık alanına bırakılmaz. "Elden Bit" eli kendisi perlere böler ve biter (seçili tek taş varsa o atılır; yoksa okey atılabiliyorsa okeyle bitilir). "Öner" yalnız ıstakayı perlere göre dizer. |
+| H3 | ✅ | **Çift Eli butonu** | Açtıktan sonra "Per Koy" / "Çift Koy" / "Per/Çift Koy" (hazırlanana göre). Yerdeki çiftler önce, perler sonra; yer varsa ayrı satırda, yoksa aralarında belirgin boşluk. |
+| H4 | ✅ | **Yan çevrilen taş** | Küçülmez; alt kenarı ıstaka sırasıyla hizalı. |
+| H5 | ✅ | **Oyun içi profil** | Oyuncu kartına dokun → seviye, rozet, oyun, galibiyet + bu oyundaki puanı. Dışarı dokununca ya da "Kapat" ile kapanır. Online'da kart bilgisi oyuncunun cihazından gelir (yalnız gösterim). |
+| H6 | ✅ | **Kural kartı** | Yukarı kaydır (ya da tutamağa dokun) → küçük şerit; şeridi aşağı çek ya da dokun → geri açılır. Tercih hatırlanır. |
+| H7 | ✅ | **Geri sayım** | Online'da son 10 sn ıstakanın sağ üstünde uyarı rozeti sayar; son 5 sn kırmızı, büyüyüp küçülür, tık sesi ve titreşim, ıstaka çerçevesi kızarır. |
+| H8 | ✅ | **El sonu: ıstakayı gör** | Elde kalan taşlar yerine ıstaka simgesi ("14 taş · Istakayı gör"); dokununca o oyuncunun ıstakası, oyuncunun dizdiği gibi (online istemciler dizilimini sunucuya bildirir; botlarda perlere göre). |
+| H9 | ✅ | **Test oyuncusu araçları** | Bir kez +100.000 KP. Ayarlar'da yalnız test oyuncusuna görünen gizli düğme → şifre → "+100.000 KP", "Rozet Aç" (istenen rozet / bir sonraki seviye), "Odaları Gizlice İzle" (süren odalar → oyunculara görünmeden dört ıstaka, perler, son atılan taş). İsim değiştirme zaten sınırsız. |
+
+**Güvenlik (H9):** şifre depoda yok (yalnız SHA-256 özeti). Oda listesi ve izleme sunucuda iki koşulla açılır: hesabın test kodunu kullanmış olması (AccountDO kaydı) **ve** şifre. İzleyici odanın koltuklarında görünmez, hamle yapamaz.

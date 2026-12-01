@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {
+  RackLayout,
   Action,
   FINISH_BONUS,
   FINISH_MULT,
@@ -94,8 +95,11 @@ const MAX_COLS = 24;
 const CLAIM_SECONDS = 8;
 /** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
 const MAX_ROTATED = 6;
-/** Yan çevrilmiş taşın ölçeği: boyu bir yuvaya (60 px) sığsın. */
-const ROTATED_SCALE = 0.43;
+/**
+ * Yan çevrilmiş taş diğerleriyle aynı boyda kalır (küçülmez) ve ıstaka sırasına oturur: alt kenarı
+ * diğer taşların alt kenarıyla hizalı (havada durmaz). Yuvadan biraz taşar, komşuların kenarına biner.
+ */
+const ROTATED_DROP = ((TILE_H - TILE_W) * RACK.scale) / 2;
 /** Hazırlık şeridinin içi (taşların dizildiği alan). */
 const STRIP_ZONE: Zone = { x0: STRIP.x + 70, x1: STRIP.x + STRIP.w - 8, y0: STRIP.y + 4, y1: STRIP.y + STRIP.h - 2 };
 const ZONE_SCALES = [0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14];
@@ -104,6 +108,39 @@ const ZONE_SCALES = [0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14];
  * değil, 3-4-5-6-7-8 ve yanında ayrı 6): ilk kopyalar grubu kurar, fazla kopyalar ayrı grup olur.
  * Okeyler en sonda.
  */
+/** Dizilim yoksa: per gruplarına göre, aralarında boşlukla, 2 satır. */
+export function autoRack(hand: Tile[], cols = 15): RackLayout {
+  const groups = arrangeGroups(hand, 'seri');
+  for (const c of [cols, cols + 3, cols + 6, cols + 9]) {
+    const slots: (number | null)[] = new Array(c * 2).fill(null);
+    let row = 0;
+    let col = 0;
+    let ok = true;
+    for (const g of groups) {
+      if (col > 0 && col + g.length > c && g.length <= c) {
+        row++;
+        col = 0;
+      }
+      for (const t of g) {
+        if (col >= c) {
+          row++;
+          col = 0;
+        }
+        if (row >= 2) {
+          ok = false;
+          break;
+        }
+        slots[row * c + col++] = t.id;
+      }
+      if (!ok) break;
+      col++;
+    }
+    if (ok) return { cols: c, slots };
+  }
+  const c = Math.max(cols, Math.ceil(hand.length / 2));
+  return { cols: c, slots: hand.map((t) => t.id) };
+}
+
 export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
   const jokers = tiles.filter((t) => t.joker);
   const reals = [...tiles.filter((t) => !t.joker)].sort(by === 'seri' ? compareByColor : compareByValue);
@@ -146,7 +183,7 @@ export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[
   return groups;
 }
 
-type OverlayKind ='none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm';
+type OverlayKind = 'none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm' | 'player';
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
@@ -323,6 +360,7 @@ export class TableScene extends Phaser.Scene {
     if (this.ctrl.online) {
       // sıra sayacı ve bağlantı durumu için saniyede bir tazele
       this.time.addEvent({ delay: 1000, loop: true, callback: () => this.updateStatus() });
+      this.time.addEvent({ delay: 200, loop: true, callback: () => this.updateClockBadge() });
     }
     this.ctrl.onChange((ev) => this.onEvents(ev));
     if (this.ctrl.online) {
@@ -360,6 +398,7 @@ export class TableScene extends Phaser.Scene {
     for (let seat = 1; seat < 4; seat++) {
       const a = SEAT_ANCHOR[seat];
       this.seats[seat] = new SeatView(this, seat, a.x, a.y, seat !== 2);
+      this.seats[seat].onTap(() => this.showPlayerCard(seat));
     }
 
     this.input.dragDistanceThreshold = 8;
@@ -491,6 +530,92 @@ export class TableScene extends Phaser.Scene {
     this.ruleStateBg = this.add.graphics();
     this.ruleStateT = txt(this, 0, 22, '', 12, '#ffffff', 900).setOrigin(0, 0.5);
     c.add([g, this.ruleChip, this.ruleName, this.ruleDesc, this.ruleExtra, extraT, this.ruleStateBg, this.ruleStateT]);
+    // tutamak: yukarı kaydır (ya da tutamağa dokun) → kart yukarı çekilir, küçük şerit kalır
+    const grip = this.add.graphics();
+    grip.fillStyle(0x7a8c88, 0.8);
+    grip.fillRoundedRect(w / 2 - 26, h - 16, 52, 6, 3);
+    c.add(grip);
+    this.ruleCard = c;
+    // küçük şerit: aşağı çek ya da dokun → kart geri açılır
+    const pill = this.add.container(x, 6).setDepth(60);
+    const pg = this.add.graphics();
+    pg.fillStyle(0x06191b, 1);
+    pg.fillRoundedRect(-2, -2, 264, 42, 21);
+    pg.fillStyle(0xfff8ea, 1);
+    pg.fillRoundedRect(0, 0, 260, 38, 19);
+    pg.fillStyle(0x7a8c88, 0.8);
+    pg.fillRoundedRect(130 - 18, 31, 36, 4, 2);
+    this.rulePillT = txt(this, 14, 17, '', 16, '#123c41', 900).setOrigin(0, 0.5);
+    const pz = this.add.zone(130, 19, 264, 46).setInteractive({ useHandCursor: true });
+    pill.add([pg, this.rulePillT, txt(this, 246, 17, '▾', 18, '#4d6b68', 900).setOrigin(0.5), pz]);
+    pill.setVisible(false);
+    this.rulePill = pill;
+    // kart: yukarı kaydırma ya da tutamağa dokunma kapatır
+    const cz = this.add.zone(w / 2, h / 2, w, h).setInteractive();
+    c.add(cz);
+    // kaydırma parmak hareket ederken algılanır (parmak ekran/tuval dışında kalksa da çalışsın)
+    let swipe: { y0: number; target: 'card' | 'pill' } | null = null;
+    cz.on('pointerdown', (p: Phaser.Input.Pointer) => (swipe = { y0: p.worldY, target: 'card' }));
+    pz.on('pointerdown', (p: Phaser.Input.Pointer) => (swipe = { y0: p.worldY, target: 'pill' }));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!swipe || !p.isDown) return;
+      const dy = p.worldY - swipe.y0;
+      if (swipe.target === 'card' && dy < -24) {
+        swipe = null;
+        this.setRuleCollapsed(true);
+      } else if (swipe.target === 'pill' && dy > 14) {
+        swipe = null;
+        this.setRuleCollapsed(false);
+      }
+    });
+    const end = (p: Phaser.Input.Pointer) => {
+      const sw = swipe;
+      swipe = null;
+      if (!sw || Math.abs(p.worldY - sw.y0) >= 8) return;
+      // dokunma: şerit açar; kartta yalnız tutamağa dokunmak kapatır
+      if (sw.target === 'pill') this.setRuleCollapsed(false);
+      else if (p.worldY - c.y > h - 26 && Math.abs(p.worldX - (c.x + w / 2)) < 60) this.setRuleCollapsed(true);
+    };
+    this.input.on('pointerup', end);
+    this.input.on('pointerupoutside', end);
+    let saved = false;
+    try {
+      saved = localStorage.getItem('kut-rule-collapsed') === '1';
+    } catch {
+      /* depolama yok */
+    }
+    if (saved && !this.mode.tutorial) this.setRuleCollapsed(true, false);
+  }
+
+  private ruleCard!: Phaser.GameObjects.Container;
+  private rulePill!: Phaser.GameObjects.Container;
+  private rulePillT!: Phaser.GameObjects.Text;
+  private ruleCollapsed = false;
+
+  /** Kural kartını yukarı çek (yer açılsın) ya da geri aç. Tercih hatırlanır. */
+  private setRuleCollapsed(on: boolean, animate = true) {
+    if (this.mode.tutorial && on) return; // öğretici kural kartını gösterir
+    if (this.ruleCollapsed === on) return;
+    this.ruleCollapsed = on;
+    try {
+      localStorage.setItem('kut-rule-collapsed', on ? '1' : '0');
+    } catch {
+      /* depolama yok */
+    }
+    const { y, h } = RULE_CARD;
+    this.tweens.killTweensOf([this.ruleCard, this.rulePill]);
+    if (on) {
+      this.rulePill.setVisible(true).setAlpha(animate ? 0 : 1);
+      if (animate) {
+        this.tweens.add({ targets: this.ruleCard, y: -h - 12, duration: 220, ease: 'Cubic.easeIn', onComplete: () => this.ruleCard.setVisible(false) });
+        this.tweens.add({ targets: this.rulePill, alpha: 1, duration: 180, delay: 160 });
+      } else this.ruleCard.setY(-h - 12).setVisible(false);
+    } else {
+      this.ruleCard.setVisible(true);
+      this.tweens.add({ targets: this.ruleCard, y, duration: animate ? 240 : 0, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: this.rulePill, alpha: 0, duration: 120, onComplete: () => this.rulePill.setVisible(false) });
+    }
+    if (animate) sfx.select();
   }
 
   /** Kural kartındaki durum rozeti: kural açık/kapalı (+ takım). */
@@ -585,7 +710,7 @@ export class TableScene extends Phaser.Scene {
     const { w, h } = BTN;
     this.buttons = {
       group: new Button(this, c0, r0, w, h, 'Per Ekle', () => this.stageSelected(), UI.blue),
-      lay: new Button(this, c1, r0, w, h, 'Kuralı Aç', () => this.layStaged(), UI.green),
+      lay: new Button(this, c1, r0, w, h, 'Kuralı Aç', () => (this.ctrl.game.contract.mode === 'eldenBitme' ? this.eldenFinish() : this.layStaged()), UI.green),
       cancel: new Button(this, c0, r1, w, h, 'Geri Al', () => this.unstageAll(), UI.slate),
       discard: new Button(this, c1, r1, w, h, 'Taş At', () => this.discardSelected(), UI.red),
       hint: new Button(this, c0, r2, w, h, 'Öner', () => this.suggest(), UI.amber),
@@ -765,8 +890,8 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
-  private arrange(by: 'seri' | 'kut') {
-    const groups = arrangeGroups(this.me.hand, by);
+  private arrange(by: 'seri' | 'kut', given?: Tile[][]) {
+    const groups = given ?? arrangeGroups(this.me.hand, by);
     const hand = groups.flat();
     // gap: gruplar arasında boşluk ve satır sonunda grubu bölmeme (en okunaklı dizilim)
     const place = (cols: number, gap: boolean): (number | null)[] | null => {
@@ -804,6 +929,21 @@ export class TableScene extends Phaser.Scene {
     this.cols = MAX_COLS;
     this.slots = new Array(this.slotCount).fill(null);
     hand.forEach((t, i) => (this.slots[i] = t.id));
+  }
+
+  private rackSent = '';
+  private rackTimer: Phaser.Time.TimerEvent | null = null;
+
+  /** Online: ıstaka dizilimi değiştiyse (kısa gecikmeyle) sunucuya bildir. */
+  private reportRack() {
+    if (!this.ctrl?.sendRack || this.tutorial) return;
+    const key = `${this.cols}|${this.slots.join(',')}`;
+    if (key === this.rackSent) return;
+    this.rackTimer?.remove(false);
+    this.rackTimer = this.time.delayedCall(700, () => {
+      this.rackSent = key;
+      this.ctrl.sendRack?.({ cols: this.cols, slots: this.slots.slice(0, this.cols * RACK.rows) });
+    });
   }
 
   private syncSlots() {
@@ -990,7 +1130,7 @@ export class TableScene extends Phaser.Scene {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
-      else if (this.isStageDrop(x, y) && this.myAction) {
+      else if (this.isStageDrop(x, y) && this.myAction && this.ctrl.game.contract.mode !== 'eldenBitme') {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
@@ -1027,6 +1167,8 @@ export class TableScene extends Phaser.Scene {
     } else if (hit) {
       if (this.myAction) this.addGroupToMeld(ids, hit.id);
       else this.showError('İşlemek için sıranı bekle.');
+    } else if (this.isStageDrop(x, y) && this.ctrl.game.contract.mode === 'eldenBitme') {
+      this.showError("Elden Bitme'de yere taş dizilmez · elin hazır olunca Elden Bit'e bas.");
     } else if (this.isStageDrop(x, y)) {
       if (this.myAction) {
         this.stageGroup(ids);
@@ -1166,7 +1308,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private stageSelected() {
-    if (this.selected.size < 1) return;
+    if (this.selected.size < 1 || this.ctrl.game.contract.mode === 'eldenBitme') return;
     const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
     this.stageGroup(order);
     this.selected.clear();
@@ -1189,6 +1331,44 @@ export class TableScene extends Phaser.Scene {
       else if (tiles.length >= 6) this.showError('Taşlar tek ve kesin bir şekilde perlere ayrılamadı — perleri ayrı ayrı bırak.');
     }
     this.staged.push(ids);
+  }
+
+  /**
+   * Elden Bitme: yere dizme yok; el tek seferde biter. Elin perlere bölünüşü otomatik bulunur:
+   * seçili tek taş varsa o atılır, yoksa okey atılabiliyorsa okey (okeyle bitiş ×2), yoksa artan taş.
+   */
+  private eldenPartition(): { melds: Tile[][]; leftover: Tile | null } | null {
+    const hand = this.me.hand;
+    const key = hand.map((t) => t.id).sort((a, b) => a - b).join(',') + '|' + (this.selectedSingle()?.id ?? '');
+    if (this.eldenCache?.key === key) return this.eldenCache.value;
+    const without = (t: Tile) => {
+      const p = findFullPartition(hand.filter((x) => x !== t), 0);
+      return p ? { melds: p.melds, leftover: t } : null;
+    };
+    const sel = this.selectedSingle();
+    const joker = hand.find((t) => t.joker);
+    let value = (sel && without(sel)) || (joker && without(joker)) || null;
+    if (!value) {
+      const p = findFullPartition(hand, 1);
+      value = p ? { melds: p.melds, leftover: p.leftovers[0] ?? null } : null;
+    }
+    this.eldenCache = { key, value };
+    return value;
+  }
+
+  private eldenCache: { key: string; value: { melds: Tile[][]; leftover: Tile | null } | null } | null = null;
+
+  private eldenFinish() {
+    if (!this.myAction) return;
+    const r = this.eldenPartition();
+    if (!r) {
+      this.showError('Elin henüz tek seferde bitmiyor: tüm taşlar perlere ayrılmalı (en fazla 1 taş atılır).');
+      return;
+    }
+    this.staged = [];
+    this.selected.clear();
+    if (!this.humanAct({ type: 'lay', melds: r.melds.map((m) => m.map((t) => t.id)) })) return;
+    if (r.leftover) this.humanAct({ type: 'discard', tileId: r.leftover.id });
   }
 
   private unstageAll() {
@@ -1526,7 +1706,17 @@ export class TableScene extends Phaser.Scene {
     else if (c.mode === 'normal' && !me.openedThisTurn) {
       const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
       melds = g.length ? g : null;
-    } else if (c.mode === 'eldenBitme') melds = findFullPartition(me.hand, 1)?.melds ?? null;
+    } else if (c.mode === 'eldenBitme') {
+      // yere dizme yok: elin bölünüşünü ıstakada gruplar halinde göster
+      const r = this.eldenPartition();
+      if (!r) return this.showError('Elin henüz tek seferde bitmiyor · biraz daha taş topla.');
+      this.arrange('seri', [...r.melds, ...(r.leftover ? [[r.leftover]] : [])]);
+      this.saveManual();
+      sfx.shuffle();
+      this.setStatus('Elin hazır! "Elden Bit"e bas' + (r.leftover ? ` · ${tileName(r.leftover)} atılacak` : ''), 'turn');
+      this.sync();
+      return;
+    }
     else if (c.mode === 'ciftEli' && !me.opened) {
       // tam 5 çift (gerçek çiftler önce)
       const pairs = findPairs(me.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
@@ -1557,7 +1747,15 @@ export class TableScene extends Phaser.Scene {
   private layLabel() {
     const c = this.ctrl.game.contract;
     if (c.mode === 'eldenBitme') return 'Elden Bit';
-    if (c.mode === 'ciftEli') return 'Çiftleri Aç';
+    if (c.mode === 'ciftEli') {
+      if (!this.me.opened) return 'Çiftleri Aç';
+      // açtıktan sonra çift, seri ya da küt dizilebilir: etiket hazırlanana göre
+      const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
+      const pairs = groups.filter((g) => !!asCift(g)).length;
+      if (groups.length && pairs === groups.length) return 'Çift Koy';
+      if (groups.length && pairs === 0) return 'Per Koy';
+      return 'Per/Çift Koy';
+    }
     return this.me.opened ? 'Yere Koy' : 'Kuralı Aç';
   }
 
@@ -1575,6 +1773,7 @@ export class TableScene extends Phaser.Scene {
   /** Tek giriş noktası: durumdan görünümü hesaplar, taşları hedeflerine kaydırır. */
   private sync() {
     if (!this.ctrl) return;
+    this.reportRack();
     this.tutorial?.update(); // öğretici adımı önce ilerlesin ki doğru taşlar parlasın
     const s = this.s;
     const targets = new Map<number, Target>();
@@ -1599,7 +1798,7 @@ export class TableScene extends Phaser.Scene {
         selected: sel,
         hint,
         focus,
-        place: { x, y: sel ? y - 16 : y, scale: rot ? ROTATED_SCALE : RACK.scale, depth: 200 + i, angle: rot ? 90 : 0 },
+        place: { x, y: (sel ? y - 16 : y) + (rot ? ROTATED_DROP : 0), scale: RACK.scale, depth: 200 + i, angle: rot ? 90 : 0 },
       });
     });
 
@@ -1634,12 +1833,16 @@ export class TableScene extends Phaser.Scene {
     this.jokerMarks.removeAll(true);
     const stripOn = this.drawStrip();
     for (let seat = 0; seat < 4; seat++) {
-      const melds = s.melds.filter((m) => m.owner === seat);
+      // çiftler önce, perler (seri/küt) sonra ve ayrı satırda: ortalık düzgün görünsün
+      const own = s.melds.filter((m) => m.owner === seat);
+      const melds = [...own.filter((m) => m.kind === 'cift'), ...own.filter((m) => m.kind !== 'cift')];
+      const firstPer = melds.findIndex((m) => m.kind !== 'cift');
+      const breakAt = firstPer > 0 ? firstPer : -1;
       const groups: { tiles: Tile[]; meldId?: number; staged?: number }[] = melds.map((m) => ({ tiles: m.tiles, meldId: m.id }));
       if (seat === 0) this.staged.forEach((g, gi) => groups.push({ tiles: g.map((id) => byId.get(id)!).filter(Boolean), staged: gi }));
       if (!groups.length) continue;
       // yerdeki perler kendi alanında; hazırlananlar ıstakanın üstündeki şeritte
-      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length));
+      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt);
       const layS = this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
       groups.forEach((g, gi) => {
         const isMeld = g.meldId !== undefined;
@@ -1783,29 +1986,41 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Bir oyuncunun per alanına grupları yerleştirir; sığan en büyük ölçeği seçer. */
-  private layoutZone(z: Zone, lens: number[]) {
+  /**
+   * @param breakAt Bu gruptan itibaren yeni satıra geç (Çift Eli: çiftler bir satırda, perler
+   *   ayrı satırda). Sığmazsa (taşlar küçülecekse) satır ayrımından vazgeçilir, sıra aynı kalır.
+   */
+  private layoutZone(z: Zone, lens: number[], breakAt = -1) {
     const zw = z.x1 - z.x0 - 12;
     const zh = z.y1 - z.y0 - 8;
     let chosen = ZONE_SCALES[ZONE_SCALES.length - 1];
     let rows: number[][] = [];
-    for (const sc of ZONE_SCALES) {
-      const step = (TILE_W - 8) * sc;
-      const rowH = TILE_H * sc + 8;
-      rows = [];
+    // aynı satırdaysa çiftlerle perler arasında belirgin boşluk
+    const gap = (gi: number) => (gi === breakAt ? 34 : 10);
+    const build = (step: number, brk: boolean) => {
+      const out: number[][] = [];
       let cur: number[] = [];
       let w = 0;
       lens.forEach((len, gi) => {
         const gw = len * step;
-        if (cur.length && w + 10 + gw > zw) {
-          rows.push(cur);
+        if (cur.length && (w + gap(gi) + gw > zw || (brk && gi === breakAt))) {
+          out.push(cur);
           cur = [];
           w = 0;
         }
-        w += (cur.length ? 10 : 0) + gw;
+        w += (cur.length ? gap(gi) : 0) + gw;
         cur.push(gi);
       });
-      if (cur.length) rows.push(cur);
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    for (const sc of ZONE_SCALES) {
+      const step = (TILE_W - 8) * sc;
+      const rowH = TILE_H * sc + 8;
       chosen = sc;
+      rows = build(step, breakAt > 0);
+      if (rows.length * rowH <= zh) break;
+      rows = build(step, false);
       if (rows.length * rowH <= zh) break;
     }
     const sc = chosen;
@@ -1818,10 +2033,11 @@ export class TableScene extends Phaser.Scene {
     const pos: { x: number; y: number }[][] = [];
     const frames: Rect[] = [];
     rows.forEach((row, ri) => {
-      const rowW = row.reduce((a, gi) => a + lens[gi] * step, 0) + 10 * (row.length - 1);
+      const rowW = row.reduce((a, gi, k) => a + lens[gi] * step + (k ? gap(gi) : 0), 0);
       let x = cx - rowW / 2;
       const y = cy - totalH / 2 + ri * rowH + th / 2;
-      for (const gi of row) {
+      for (const [k, gi] of row.entries()) {
+        if (k) x += gap(gi) - 10;
         pos[gi] = [];
         for (let i = 0; i < lens[gi]; i++) pos[gi].push({ x: x + i * step + step / 2, y });
         frames[gi] = new Phaser.Geom.Rectangle(x - 4, y - th / 2 - 3, lens[gi] * step + 8, th + 4);
@@ -1842,6 +2058,8 @@ export class TableScene extends Phaser.Scene {
     this.ruleChip.setFontSize(g.roundNumber >= 10 ? 15 : 17);
     this.ruleName.setText(this.spinning ? 'Kural seçiliyor…' : c.name);
     this.ruleDesc.setText(this.spinning ? 'Rastgele mod: çark dönüyor' : c.description);
+    this.rulePillT.setText(`${g.roundNumber}${s.ruleOrder === 'random' ? '' : `/${g.totalRounds}`} · ${this.spinning ? 'Kural seçiliyor…' : c.name}`);
+    this.rulePillT.setFontSize(this.rulePillT.text.length > 24 ? 14 : 16);
     if (s.extraTile) this.ruleExtra.setTexture(tileKey(s.extraTile));
 
     // rakipler
@@ -1924,6 +2142,7 @@ export class TableScene extends Phaser.Scene {
       else if (this.staged.length && !me.opened) t = 'Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas';
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
+      else if (c.mode === 'eldenBitme') t = this.eldenPartition() ? 'Elin hazır! "Elden Bit"e bas' : 'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)';
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
       else if (!me.opened) t = `Sadece kuralı aç (${c.name}) ya da taş at`;
       else if (me.openedThisTurn) t = 'Kural açıldı! Fazlalıklar sonraki sırada · bir taş at';
@@ -1954,10 +2173,20 @@ export class TableScene extends Phaser.Scene {
     const c = this.ctrl.game.contract;
     const me = this.me;
     const stagedValid = this.staged.length > 0 && this.staged.every((g) => this.groupValid(g.map((id) => this.tileById(id)!)));
-    b.group.setLabel(c.mode === 'ciftEli' ? 'Çift Ekle' : 'Per Ekle').setEnabled(this.selected.size >= 2);
-    b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn);
-    b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn);
+    const elden = c.mode === 'eldenBitme';
+    // Elden Bitme'de yere dizme yok: "Per Ekle" / "Geri Al" gizli, "Elden Bit" eli kendisi böler
+    b.group.setVisible(!elden);
+    b.cancel.setVisible(!elden);
+    b.group.setLabel(c.mode === 'ciftEli' && (!me.opened || this.selected.size === 2) ? 'Çift Ekle' : 'Per Ekle').setEnabled(this.selected.size >= 2);
     b.cancel.setEnabled(this.staged.length > 0);
+    if (elden) {
+      const ready = this.myAction && this.s.phase === 'action' && !!this.eldenPartition();
+      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.s.phase === 'action');
+      b.lay.setPulse(ready);
+    } else {
+      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn);
+      b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn);
+    }
     const dbl = this.doubleOkeyReady();
     const lastTile = this.me.hand.length === 1 || dbl;
     b.discard
@@ -2196,8 +2425,21 @@ export class TableScene extends Phaser.Scene {
       c.add(txt(this, x0 + 70, y - 9, p.name, 20, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
       const subline = isWinner ? 'BİTİRDİ' : p.hand.length ? `${p.hand.length} taş kaldı` : '';
       c.add(txt(this, x0 + 70, y + 14, [team, subline].filter(Boolean).join(' · '), 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
-      // elde kalan taşlar
-      p.hand.slice(0, 15).forEach((t, k) => c.add(this.add.image(x0 + 262 + k * 21, y, tileKey(t)).setScale(0.22)));
+      // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük görünür); dokununca ıstaka görünümü
+      if (p.hand.length) {
+        const rx = x0 + 254;
+        rows.fillStyle(0x3a2412, 1);
+        rows.fillRoundedRect(rx, y - 22, 196, 40, 8);
+        rows.fillStyle(0x7a5130, 1);
+        rows.fillRoundedRect(rx + 3, y - 19, 190, 32, 6);
+        const n = Math.min(p.hand.length, 15);
+        for (let k = 0; k < n; k++) c.add(this.add.image(rx + 14 + k * 12.4, y - 3, 'tile-back').setScale(0.13));
+        c.add(txt(this, rx + 212, y - 10, `${p.hand.length} taş`, 15, '#fff', 900).setOrigin(0, 0.5));
+        c.add(txt(this, rx + 212, y + 10, 'Istakayı gör ›', 13, UI.goldHex, 900).setOrigin(0, 0.5));
+        const z = this.add.zone(rx + 160, y, 330, 56).setInteractive({ useHandCursor: true });
+        c.add(z);
+        onTap(z, () => this.showRackView(i));
+      }
       // bu el: renkli hap + altında hesap
       const d = r.deltas[i];
       const ex = r.extras?.[i] ?? 0;
@@ -2231,6 +2473,71 @@ export class TableScene extends Phaser.Scene {
         else this.humanAct({ type: 'nextRound' });
       }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30),
     );
+  }
+
+  /**
+   * El sonunda bir oyuncunun ıstakası: taşlar oyuncunun dizdiği gibi (online'da sunucudan gelen
+   * dizilim; botlarda per gruplarına göre). Sonuç ekranının üstünde açılır, dokununca kapanır.
+   */
+  private showRackView(seat: number) {
+    const p = this.s.players[seat];
+    if (!p?.hand.length) return;
+    sfx.select();
+    const ids = new Set(p.hand.map((t) => t.id));
+    let lay: { cols: number; slots: (number | null)[] } | null =
+      seat === 0 ? { cols: this.cols, slots: this.slots.slice() } : (this.ctrl.racks?.[seat] ?? null);
+    if (lay) {
+      const slots = lay.slots.map((x) => (x !== null && ids.has(x) ? x : null));
+      const placed = new Set(slots.filter((x): x is number => x !== null));
+      for (const t of p.hand) {
+        if (placed.has(t.id)) continue;
+        const k = slots.findIndex((x) => x === null);
+        if (k >= 0) slots[k] = t.id;
+        else slots.push(t.id);
+      }
+      lay = { cols: Math.max(lay.cols, Math.ceil(slots.length / 2)), slots };
+    } else lay = autoRack(p.hand);
+    const c = this.add.container(0, 0).setDepth(4600);
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
+    c.add(dim);
+    const W = 980;
+    const H = 330;
+    const cx = GAME_W / 2;
+    const top = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, cx - W / 2, top, W, H, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
+    c.add(g);
+    c.add(header(this, cx, top, `${p.name.toLocaleUpperCase('tr')} · ISTAKA`));
+    const known = seat === 0 || !!this.ctrl.racks?.[seat];
+    const note = known ? '' : p.isBot ? ' · bot: perlere göre dizili' : ' · dizilimi gelmedi, perlere göre dizildi';
+    c.add(txt(this, cx, top + 44, `${p.hand.length} taş kaldı${note}`, 15, UI.muted, 800).setOrigin(0.5, 0));
+    // ıstaka tahtası
+    const bw = W - 60;
+    g.fillStyle(0x3a2412, 1);
+    g.fillRoundedRect(cx - bw / 2, top + 76, bw, 190, 14);
+    g.fillStyle(0x7a5130, 1);
+    g.fillRoundedRect(cx - bw / 2 + 5, top + 81, bw - 10, 180, 12);
+    g.fillStyle(0x5a3a1c, 1);
+    g.fillRect(cx - bw / 2 + 5, top + 170, bw - 10, 4);
+    const pitch = Math.min(60, (bw - 30) / lay.cols);
+    const sc = Math.min(RACK.scale, (pitch - 2) / (TILE_W - 8));
+    const x0 = cx - (lay.cols * pitch) / 2 + pitch / 2;
+    lay.slots.forEach((id, k) => {
+      if (id === null) return;
+      const t = p.hand.find((h) => h.id === id);
+      if (!t) return;
+      const col = k % lay!.cols;
+      const row = Math.floor(k / lay!.cols);
+      c.add(this.add.image(x0 + col * pitch, top + 126 + row * 88, tileKey(t)).setScale(sc));
+    });
+    c.add(txt(this, cx, top + H - 34, 'Kapatmak için dokun', 14, UI.muted, 800).setOrigin(0.5));
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: 150 });
+    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
+    onTap(dim, close);
+    const z = this.add.zone(cx, GAME_H / 2, W, H).setInteractive();
+    c.add(z);
+    onTap(z, close);
   }
 
   /** "[okey taşları] Okey ile bitiş ×2 · Çift Eli ×2 = ×4" rozet şeridi. */
@@ -2814,11 +3121,66 @@ export class TableScene extends Phaser.Scene {
     );
   }
 
-  /** Online'da son 15 saniyede geri sayım (süre dolarsa sunucu otomatik oynar). */
+  /** Online'da 15–11 sn arası durum satırında süre; son 10 sn uyarı rozeti sayar (süre dolarsa sunucu otomatik oynar). */
   private turnClock(): string {
-    if (!this.ctrl.online || !this.turnStartedAt) return '';
-    const left = 45 - Math.floor((Date.now() - this.turnStartedAt) / 1000);
-    return left <= 15 ? ` · ⏱ ${Math.max(0, left)} sn` : '';
+    const left = this.turnLeft();
+    return left !== null && left <= 15 && left > 10 ? ` · ⏱ ${left} sn` : '';
+  }
+
+  private turnLeft(): number | null {
+    if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn) return null;
+    return Math.max(0, 45 - Math.floor((Date.now() - this.turnStartedAt) / 1000));
+  }
+
+  private clockBadge: Phaser.GameObjects.Container | null = null;
+  private clockShown = -1;
+
+  /**
+   * Son 10 saniye: ıstakanın sağ üstünde uyarı rozeti geri sayar (amber). Son 5 saniyede kırmızı,
+   * her saniye büyüyüp küçülür, tık sesi ve titreşim; ıstaka çerçevesi kızarır.
+   */
+  private updateClockBadge() {
+    const left = this.turnLeft();
+    if (left === null || left > 10) {
+      this.clockBadge?.setVisible(false);
+      this.clockShown = -1;
+      return;
+    }
+    if (!this.clockBadge) {
+      const nb = this.add.container(RACK.board.x + RACK.board.w - 40, RACK.board.y - 4).setDepth(190);
+      nb.add([this.add.graphics(), txt(this, 0, 2, '', 26, '#fff', 900).setOrigin(0.5), txt(this, 0, -40, '', 12, '#fff', 900).setOrigin(0.5).setStroke('#06191b', 4)]);
+      this.clockBadge = nb;
+    }
+    const b = this.clockBadge.setVisible(true);
+    if (left === this.clockShown) return;
+    this.clockShown = left;
+    const urgent = left <= 5;
+    const [g, t, cap] = b.list as [Phaser.GameObjects.Graphics, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
+    const r = urgent ? 32 : 26;
+    g.clear();
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(0, 0, r + 4);
+    g.fillStyle(urgent ? 0xd93a3a : 0xe0962a, 1);
+    g.fillCircle(0, 0, r);
+    // küçük uyarı üçgeni (sağ üstte)
+    g.fillStyle(0x06191b, 1);
+    g.fillTriangle(r - 2, -r - 10, r + 14, -r + 14, r - 18, -r + 14);
+    g.fillStyle(0xf5c451, 1);
+    g.fillTriangle(r - 2, -r - 6, r + 10, -r + 11, r - 14, -r + 11);
+    g.fillStyle(0x06191b, 1);
+    g.fillRect(r - 3, -r - 1, 2.5, 6);
+    g.fillRect(r - 3, -r + 7, 2.5, 2.5);
+    t.setText(`${left}`).setFontSize(urgent ? 32 : 26);
+    cap.setText(urgent ? 'ACELE ET!' : 'SÜRE').setY(-r - 16);
+    if (urgent) {
+      this.tweens.add({ targets: b, scale: { from: 1.35, to: 1 }, duration: 380, ease: 'Back.easeOut' });
+      sfx.tok();
+      haptic(25);
+      this.rackGlow.clear();
+      const rb = RACK.board;
+      this.rackGlow.lineStyle(5, 0xd93a3a, 0.95);
+      this.rackGlow.strokeRoundedRect(rb.x - 3, rb.y - 3, rb.w + 6, rb.h + 6, 22);
+    } else if (left === 10) this.tweens.add({ targets: b, scale: { from: 0.4, to: 1 }, duration: 260, ease: 'Back.easeOut' });
   }
 
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
@@ -2869,6 +3231,59 @@ export class TableScene extends Phaser.Scene {
    * Pencerenin dışına (karartmaya) dokununca kapanır; panelin kendisine dokunmak kapatmaz.
    * Oyun içi menü ve çıkış onayı için (dışarı dokunmak = Vazgeç).
    */
+  /** Oyun içinde oyuncunun profil penceresi (koltuğuna dokununca). Dışarı dokununca ya da "Kapat" ile kapanır. */
+  private showPlayerCard(seat: number) {
+    if (this.overlayKind !== 'none' && this.overlayKind !== 'player') return; // el sonu, istek vb. açıkken açılmaz
+    const s = this.s;
+    const p = s.players[seat];
+    if (!p) return;
+    sfx.select();
+    const W = 520;
+    const H = 400;
+    const cx = GAME_W / 2;
+    const cy = GAME_H / 2 - 10;
+    const top = cy - H / 2;
+    const c = this.openOverlay('player', W, H, true, cy);
+    this.closeOnOutside(c, W, H, cy);
+    const g = this.add.graphics();
+    c.add(g);
+    const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
+    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1)));
+    c.add(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900));
+    const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
+    const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
+    const lvl = p.card ? `Seviye ${p.card.level}` : '';
+    c.add(txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800));
+    // kart: seviye / rozet / oyun / galibiyet (bot ise yalnız bu oyun)
+    const won = s.history.filter((h) => h.winner === seat).length;
+    const cells: [string, string][] = p.card
+      ? [
+          ['Rozet', `${p.card.badges}`],
+          ['Oyun', `${p.card.games}`],
+          ['Galibiyet', `${p.card.wins}`],
+          ['Oran', p.card.games ? `%${Math.round((p.card.wins / p.card.games) * 100)}` : '—'],
+        ]
+      : [
+          ['Tür', 'Bilgisayar'],
+          ['Zorluk', 'Normal'],
+        ];
+    const cw = (W - 60) / cells.length;
+    cells.forEach(([k, v], i) => {
+      const x = cx - W / 2 + 30 + i * cw;
+      g.fillStyle(0x06191b, 0.7);
+      g.fillRoundedRect(x + 4, top + 128, cw - 8, 78, 14);
+      c.add(txt(this, x + cw / 2, top + 140, k, 14, UI.muted, 900).setOrigin(0.5, 0));
+      c.add(txt(this, x + cw / 2, top + 164, v, 24, UI.goldHex, 900).setOrigin(0.5, 0));
+    });
+    // bu oyun
+    c.add(txt(this, cx, top + 226, 'BU OYUN', 14, UI.muted, 900).setOrigin(0.5, 0));
+    const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
+    c.add(txt(this, cx, top + 250, now.slice(0, 2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
+    c.add(txt(this, cx, top + 280, now.slice(2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
+    c.add(new Button(this, cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
+    haptic(10);
+  }
+
   private closeOnOutside(c: Phaser.GameObjects.Container, w: number, h: number, cy = GAME_H / 2) {
     const dim = c.list.find((o) => o instanceof Phaser.GameObjects.Rectangle) as Phaser.GameObjects.Rectangle | undefined;
     if (!dim) return;

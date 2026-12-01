@@ -14,6 +14,7 @@
  *   POST   /v1/redeem   { code } → 200 { reward, already? } · 404 geçersiz · 429 çok deneme
  */
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
+import { isTesterRecord } from './spectate';
 
 export interface AccountRecord {
   secretHash: string;
@@ -89,13 +90,14 @@ export async function createAccount(store: AccountStore, id: string, secret: str
 /** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
 export async function accountRequest(
   store: AccountStore,
-  op: 'get' | 'put' | 'delete' | 'redeem',
+  op: 'get' | 'put' | 'delete' | 'redeem' | 'tester',
   secret: string,
   body: unknown,
   now = Date.now(),
 ): Promise<ApiResult> {
   const rec = await store.load();
   if (!rec || !sameHash(rec.secretHash, await sha256Hex(secret))) return err(401, 'Hesap bulunamadı.');
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec) } };
   if (op === 'get') return { status: 200, body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt } };
   if (op === 'delete') {
     await store.wipe();

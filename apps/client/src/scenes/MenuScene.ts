@@ -21,10 +21,11 @@ import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptText } from '../ui/htmlPrompt';
+import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { showBubble } from '../view/SeatView';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
@@ -143,6 +144,12 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
+    // test oyuncusu: bir kez 100.000 KP
+    const tkp = grantTesterKp();
+    if (tkp) {
+      this.refreshVideo();
+      this.time.delayedCall(700, () => showBubble(this, GAME_W / 2, 270, `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`, 0x8a55ec, false));
+    }
     // çay parası: KP 100'ün altına düştüyse günde bir kez destek (Çaylak masasına dönebilsin)
     const tea = claimTeaMoney();
     if (tea) {
@@ -308,6 +315,15 @@ export class MenuScene extends Phaser.Scene {
     c.add(new Button(this, GAME_W / 2, y0 + 166, 320, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     c.add(new Button(this, GAME_W / 2, y0 + 242, 320, 56, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.amber, 20).setIcon(icon('cap'), 32));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
+    // gizli test düğmesi: yalnız test oyuncularına görünür, şifre sorar
+    if (profile().tester) {
+      c.add(
+        new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
+          if (await unlockTesterTools()) showTesterTools(this, () => this.refreshVideo());
+          else showBubble(this, GAME_W / 2, y0 + H - 90, 'Şifre yanlış.', UI.red, false);
+        }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
+      );
+    }
     popIn(this, c);
   }
 
@@ -526,7 +542,7 @@ export class MenuScene extends Phaser.Scene {
         const p = profile();
         const pref = (load('kut-online-pref') as MatchPref) || 'short';
         const tbl = (load('kut-online-table') as TableId) || 'caylak';
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, PREF_INFO[pref] ? pref : 'short', tableFee(tbl) <= p.kp ? tbl : 'caylak');
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, PREF_INFO[pref] ? pref : 'short', tableFee(tbl) <= p.kp ? tbl : 'caylak');
         this.renderOnline();
       });
     }
@@ -638,7 +654,7 @@ export class MenuScene extends Phaser.Scene {
         close();
         const p = profile();
         this.waiting = 0;
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color }, pref, table);
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pref, table);
         haptic(12);
         this.renderOnline();
       }, UI.green, 26).setIcon(icon('globe'), 30),

@@ -1,5 +1,6 @@
-import { Action, GameEvent, GameMode, GameState } from './game';
+import { Action, GameEvent, GameMode, GameState, PlayerCard } from './game';
 import { RuleOrder } from './contracts';
+import type { RackLayout } from './spectate';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -33,14 +34,18 @@ export interface LobbyInfo {
 }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; rules?: number[] | null }
+  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null }
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
-  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; ticket?: string }
+  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string }
   | { t: 'rejoin'; code: string; token: string }
   | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null }
   | { t: 'ready'; ready: boolean }
   | { t: 'start' }
   | { t: 'act'; action: Action }
+  /** Istaka dizilimi (el sonunda ve test oyuncusu izlerken gösterilir). */
+  | { t: 'rack'; cols: number; slots: (number | null)[] }
+  /** Test oyuncusu: odayı gizlice izle (hesap anahtarı + şifre sunucuda doğrulanır). */
+  | { t: 'spectate'; code: string; token: string; pass: string }
   | { t: 'leave' }
   | { t: 'ping' };
 
@@ -48,7 +53,9 @@ export type ServerMsg =
   | { t: 'joined'; code: string; token: string; seat: number }
   | { t: 'lobby'; lobby: LobbyInfo }
   /** Görünüm: alıcı her zaman koltuk 0. online[] da görünüm sırasıyla. */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[] }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[] }
+  /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
+  | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
   | { t: 'error'; message: string; fatal?: boolean }
   /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
   | { t: 'left'; firstHand?: boolean }

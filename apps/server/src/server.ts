@@ -19,7 +19,10 @@ import {
   makeCode,
   memoryAccounts,
   normalizeCode,
+  parseToken,
   routeAccountApi,
+  accountRequest,
+  testerPassOk,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -91,6 +94,16 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         } catch {
           body = null;
         }
+        // test oyuncusu: süren odaların listesi (hesap + şifre)
+        if (path === '/v1/rooms' && req.method === 'POST') {
+          const ok = await isTester(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass);
+          const out = ok
+            ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
+            : { status: 403, body: { error: 'Yetki yok.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         const r = (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id))) ?? {
           status: 404,
           body: { error: 'Bulunamadı.' },
@@ -104,6 +117,15 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
     res.end(`kut-server ok · ${rooms.size} oda\n`);
   });
+
+  /** Test oyuncusu mu: hesap anahtarı (sunucuda kayıtlı test kodu) + şifre. */
+  async function isTester(auth: string | null, pass: unknown): Promise<boolean> {
+    if (!(await testerPassOk(pass))) return false;
+    const tok = parseToken(auth);
+    if (!tok) return false;
+    const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
+    return r.status === 200 && !!(r.body as { tester?: boolean }).tester;
+  }
 
   const wss = new WebSocketServer({
     server: http,
@@ -191,6 +213,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const r = room.join(client, msg.name, msg, typeof msg.ticket === 'string' ? msg.ticket : undefined);
         if (typeof r === 'string') return client.send({ t: 'error', message: r, fatal: true });
         client.room = room;
+        return;
+      }
+      case 'spectate': {
+        const room = rooms.get(normalizeCode(String(msg.code ?? '')));
+        void isTester(`Bearer ${String(msg.token ?? '')}`, msg.pass).then((ok) => {
+          if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
+          if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
+          const err = room.spectate(client);
+          if (err) return client.send({ t: 'error', message: err, fatal: true });
+          client.room = room;
+        });
         return;
       }
       case 'rejoin': {

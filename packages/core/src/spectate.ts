@@ -1,0 +1,75 @@
+import type { GameMode, Phase } from './game';
+import { REDEEM_CODES } from './redeem';
+import type { Tile } from './tiles';
+
+/**
+ * Test oyuncusu araçları (İstişare §24): gizli izleme. Yalnız test oyuncusu hesabı + şifre ile.
+ * Şifrenin kendisi depoda durmaz; yalnız SHA-256 özeti (küçük harf, NFC, baştaki/sondaki boşluk yok).
+ */
+export const TESTER_PASS_HASH = '1a2617c9af5c308674e1eafcc0b0f24fc6d83a8d5c5eac996c194f60cc8d2915';
+
+export function normalizeTesterPass(s: unknown): string {
+  return String(s ?? '')
+    .trim()
+    .normalize('NFC')
+    .toLocaleLowerCase('tr')
+    .slice(0, 64);
+}
+
+/** Hesap kaydı test oyuncusu kodunu kullanmış mı (sunucu tarafı doğrulama). */
+export function isTesterRecord(rec: { redeemed?: string[] } | null | undefined): boolean {
+  return !!rec?.redeemed?.some((h) => REDEEM_CODES.find((c) => c.hash === h)?.reward.tester);
+}
+
+/** Bir oyuncunun ıstaka dizilimi: satır başına `cols` yuva, 2 satır; boş yuva null. */
+export interface RackLayout {
+  cols: number;
+  slots: (number | null)[];
+}
+
+/** Gelen dizilimi temizler: yalnız eldeki taşlar, makul boyut. */
+export function cleanRack(r: unknown, hand: readonly Tile[]): RackLayout | null {
+  if (!r || typeof r !== 'object') return null;
+  const o = r as { cols?: unknown; slots?: unknown };
+  const cols = typeof o.cols === 'number' && Number.isInteger(o.cols) && o.cols >= 8 && o.cols <= 40 ? o.cols : 0;
+  if (!cols || !Array.isArray(o.slots) || o.slots.length > cols * 2) return null;
+  const ids = new Set(hand.map((t) => t.id));
+  const seen = new Set<number>();
+  const slots = o.slots.map((x) => {
+    if (typeof x !== 'number' || !ids.has(x) || seen.has(x)) return null;
+    seen.add(x);
+    return x;
+  });
+  return { cols, slots };
+}
+
+/** Dizilimi güncel ele göre süzer (elde olmayan taş boş yuva olur). */
+export function rackForHand(r: RackLayout | null, hand: readonly Tile[]): RackLayout | null {
+  if (!r) return null;
+  const ids = new Set(hand.map((t) => t.id));
+  return { cols: r.cols, slots: r.slots.map((x) => (x !== null && ids.has(x) ? x : null)) };
+}
+
+/** Test oyuncusunun oda listesinde görünen özet. */
+export interface RoomSummary {
+  code: string;
+  mode: GameMode;
+  match: boolean;
+  table?: string;
+  players: { name: string; human: boolean; online: boolean; score: number }[];
+  round: number;
+  total: number;
+  contract: string;
+  phase: Phase;
+  updatedAt: number;
+}
+
+/** Şifre doğru mu (yalnız özet karşılaştırılır). */
+export async function testerPassOk(pass: unknown): Promise<boolean> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizeTesterPass(pass)));
+  const hex = Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
+  return hex === TESTER_PASS_HASH;
+}
+
+/** Oda listesindeki eski kayıtlar (güncellenmeyen oda) bu süreden sonra düşer. */
+export const ROOM_SUMMARY_TTL_MS = 2 * 60 * 60_000;

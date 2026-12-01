@@ -5,9 +5,10 @@
 import { decideBotAction } from './bot';
 import { GameLength, RuleOrder } from './contracts';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, SEATS, cleanContractList } from './game';
+import { Action, Game, GameEvent, GameMode, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
+import { RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -19,6 +20,7 @@ interface Seat {
   name: string;
   avatar?: string;
   color?: number;
+  card?: PlayerCard;
   token: string;
   client: Client | null;
   /** Bağlantısı kopsa da koltuk bu oyuncunun (yeniden bağlanabilir). */
@@ -107,6 +109,56 @@ export class Room {
     return this.seats.filter((s) => s?.client).length;
   }
 
+  // ---------------------------------------------------------------- test oyuncusu: gizli izleme
+
+  /** Gizli izleyiciler (test oyuncuları): oyunculara görünmez, herkesin elini görür. */
+  private spectators = new Set<Client>();
+  /** Oyuncuların ıstaka dizilimleri (gerçek koltuk sırası). */
+  private racks: (RackLayout | null)[] = [null, null, null, null];
+  /** Oyun başladı / el değişti / bitti: oda listesi (test oyuncuları) için. */
+  onUpdate: (room: Room) => void = () => {};
+
+  /** Kimliği sunucuda doğrulanmış test oyuncusu izlemeye başlar. */
+  spectate(client: Client): string | null {
+    if (!this.game) return 'Bu odada oyun henüz başlamadı.';
+    this.spectators.add(client);
+    this.sendSpectator(client, []);
+    return null;
+  }
+
+  isSpectator(client: Client): boolean {
+    return this.spectators.has(client);
+  }
+
+  private racksNow(): (RackLayout | null)[] {
+    const g = this.game;
+    return this.racks.map((r, i) => (g ? rackForHand(r, g.state.players[i].hand) : null));
+  }
+
+  private sendSpectator(c: Client, events: GameEvent[]) {
+    if (!this.game) return;
+    c.send({ t: 'spectate', code: this.code, view: viewFor(this.game.state, 0, true), events, online: this.online(), racks: this.racksNow() });
+  }
+
+  /** Oda listesi özeti (oyun yoksa null). */
+  summary(now = Date.now()): RoomSummary | null {
+    const g = this.game;
+    if (!g) return null;
+    const online = this.online();
+    return {
+      code: this.code,
+      mode: this.mode,
+      match: this.isMatch,
+      table: this.table || undefined,
+      players: g.state.players.map((p, i) => ({ name: p.name, human: !!this.seats[i]?.human, online: online[i], score: p.score })),
+      round: g.roundNumber,
+      total: g.totalRounds,
+      contract: g.contract.name,
+      phase: g.state.phase,
+      updatedAt: now,
+    };
+  }
+
   /**
    * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
@@ -144,7 +196,7 @@ export class Room {
   }
 
   /** Lobiye katıl: ilk boş koltuğa oturur (maç odasında bilete göre). */
-  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown } = {}, ticket?: string): number | string {
+  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown; card?: unknown } = {}, ticket?: string): number | string {
     if (this.isMatch) {
       const seat = this.seats.findIndex((s) => !!ticket && s?.token === ticket);
       if (seat < 0) return this.game ? 'Bu maç başladı.' : 'Geçersiz maç bileti.';
@@ -192,6 +244,7 @@ export class Room {
 
   /** Bağlantı koptu: koltuk korunur, sırası gelirse bot oynar. */
   disconnect(client: Client) {
+    if (this.spectators.delete(client)) return;
     const seat = this.seatOf(client);
     if (seat < 0) return;
     this.seats[seat]!.client = null;
@@ -282,6 +335,12 @@ export class Room {
       case 'act':
         this.act(seat, msg.action, client);
         return;
+      case 'rack': {
+        if (!this.game) return;
+        this.racks[seat] = cleanRack(msg, this.game.state.players[seat].hand);
+        for (const c of this.spectators) this.sendSpectator(c, []);
+        return;
+      }
       case 'leave':
         this.leave(client);
         return;
@@ -292,7 +351,7 @@ export class Room {
     let b = 0;
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
-    const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
+    const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color, card: s.card } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
     this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, fixedOrder: this.fixedOrder ?? undefined, names, bots, profiles });
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
@@ -407,16 +466,22 @@ export class Room {
     const s = this.seats[seat];
     if (!s?.client || !this.game) return;
     const online = this.online();
+    const ph = this.game.state.phase;
+    // el bitince herkesin dizilimi de açılır (sonuç ekranında "ıstakayı gör")
+    const racks = ph === 'roundOver' || ph === 'gameOver' ? this.racksNow() : undefined;
     s.client.send({
       t: 'state',
       view: viewFor(this.game.state, seat),
       events: rotateEvents(events, seat),
       online: online.map((_, v) => online[(v + seat) % SEATS]),
+      racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
     });
   }
 
   private broadcast(events: GameEvent[]) {
     for (let seat = 0; seat < SEATS; seat++) this.sendState(seat, events);
+    for (const c of this.spectators) this.sendSpectator(c, events);
+    if (events.some((e) => e.type === 'roundStart' || e.type === 'roundEnd' || e.type === 'gameEnd')) this.onUpdate(this);
   }
 
   private broadcastPresence() {
@@ -502,10 +567,10 @@ export class Room {
 
 const BOT_AVATARS = ['🤖', '👾', '🎲', '🎮'];
 
-function cleanLook(look: { avatar?: unknown; color?: unknown }): { avatar?: string; color?: number } {
+function cleanLook(look: { avatar?: unknown; color?: unknown; card?: unknown }): { avatar?: string; color?: number; card?: PlayerCard } {
   const avatar = typeof look.avatar === 'string' && look.avatar.length <= 8 && !/[<>]/.test(look.avatar) ? look.avatar : undefined;
   const color = typeof look.color === 'number' && Number.isInteger(look.color) && look.color >= 0 && look.color <= 0xffffff ? look.color : undefined;
-  return { avatar, color };
+  return { avatar, color, card: cleanCard(look.card) };
 }
 
 function cleanName(name: string, seat: number): string {

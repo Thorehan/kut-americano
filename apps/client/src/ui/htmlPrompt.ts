@@ -38,6 +38,8 @@ export function promptText(opts: {
   okLabel?: string;
   /** Başlığın altında küçük açıklama (ör. bedeli). */
   note?: string;
+  /** Şifre alanı (yazılanlar gizli). */
+  password?: boolean;
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const wrap = document.createElement('div');
@@ -54,6 +56,7 @@ export function promptText(opts: {
     input.placeholder = opts.placeholder ?? '';
     input.maxLength = opts.maxLength ?? 16;
     input.autocomplete = 'off';
+    if (opts.password) input.type = 'password';
     input.spellcheck = false;
     if (opts.upper) {
       input.autocapitalize = 'characters';

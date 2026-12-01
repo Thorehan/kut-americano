@@ -12,7 +12,7 @@ import { avatar } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
 import { showBubble } from '../view/SeatView';
 import { icon } from '../ui/icons';
-import { profile } from '../profile';
+import { playerCard, profile } from '../profile';
 
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
@@ -43,7 +43,7 @@ export function playerName(): string {
 /** Online odada görünen avatar ve renk (profilden). */
 function look() {
   const p = profile();
-  return { avatar: p.avatar, color: p.color };
+  return { avatar: p.avatar, color: p.color, card: playerCard() };
 }
 
 /** Online lobi: oda kur / koda katıl / odada bekle, kurucu başlatır. */

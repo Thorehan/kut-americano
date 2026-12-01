@@ -1,3 +1,4 @@
+import type { RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
 import { adoptProfile, onProfile, profile, resetProfile } from './profile';
 
@@ -232,4 +233,19 @@ export async function redeemCode(
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
   const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
   return { ok: true, already: !!r.body.already, reward };
+}
+
+/** Hesap anahtarı (test oyuncusu izleme bağlantısında sunucuya gönderilir). */
+export function accountToken(): string | null {
+  return acc?.token ?? null;
+}
+
+/** Test oyuncusu: süren odalar (hesap + şifre sunucuda doğrulanır). */
+export async function testerRooms(pass: string): Promise<{ ok: true; rooms: RoomSummary[] } | { ok: false; message: string }> {
+  if (!acc) await sync();
+  if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı.' };
+  const r = await api('POST', '/v1/rooms', { pass });
+  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı.' };
+  if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Liste alınamadı.') };
+  return { ok: true, rooms: (r.body.rooms as RoomSummary[]) ?? [] };
 }
