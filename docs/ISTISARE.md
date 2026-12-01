@@ -523,3 +523,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 | H9 | ✅ | **Test oyuncusu araçları** | Bir kez +100.000 KP. Ayarlar'da yalnız test oyuncusuna görünen gizli düğme → şifre → "+100.000 KP", "Rozet Aç" (istenen rozet / bir sonraki seviye), "Odaları Gizlice İzle" (süren odalar → oyunculara görünmeden dört ıstaka, perler, son atılan taş). İsim değiştirme zaten sınırsız. |
 
 **Güvenlik (H9):** şifre depoda yok (yalnız SHA-256 özeti). Oda listesi ve izleme sunucuda iki koşulla açılır: hesabın test kodunu kullanmış olması (AccountDO kaydı) **ve** şifre. İzleyici odanın koltuklarında görünmez, hamle yapamaz.
+- **Yayında** (worker 5f9be056): online'da çift sorusu düzeltmesi, ıstaka dizilimi, oyuncu kartı ve test oyuncusu izleme.
