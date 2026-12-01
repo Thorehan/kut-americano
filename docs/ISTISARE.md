@@ -524,3 +524,7 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 
 **Güvenlik (H9):** şifre depoda yok (yalnız SHA-256 özeti). Oda listesi ve izleme sunucuda iki koşulla açılır: hesabın test kodunu kullanmış olması (AccountDO kaydı) **ve** şifre. İzleyici odanın koltuklarında görünmez, hamle yapamaz.
 - **Yayında** (worker 5f9be056): online'da çift sorusu düzeltmesi, ıstaka dizilimi, oyuncu kartı ve test oyuncusu izleme.
+
+## 25. Düzeltme: son taş her zaman ortaya vurulur (2026-12-01)
+- Hata: son taş bir perdeki okeyin yerini tutuyorsa (işlek), taş pere konup okey ele geçiyor ve oyun devam ediyordu. İstemci bunu bazı yollarda engelliyordu ama kural çekirdekte yoktu; botlar ve süre dolunca sunucunun oyuncu yerine oynadığı hamle bunu yapabiliyordu.
+- Kural (çekirdekte, her yerde geçerli): elde tek taş kaldıysa pere işleme ya da okeyle değiştirme denemesi **ortaya vurma** sayılır, el biter. Yana atma zaten ortaya vurmaydı (işlek cezası yok). Botlar son taşla okey almaz.

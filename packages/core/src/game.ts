@@ -396,6 +396,9 @@ export class Game {
       if (a.type === 'takeDiscard') return this.doTakeDiscard(seat);
       throw new RuleError('Önce ortadan çek ya da yan taşı al.');
     }
+    // Son taş: işlek olsa da pere işlenmez, okeyle değiştirilmez — ortaya vurulur ve el biter.
+    const me = s.players[seat];
+    if ((a.type === 'addToMeld' || a.type === 'swapJoker') && me.opened && me.hand.length === 1 && me.hand[0].id === a.tileId) return this.doDiscard(seat, a.tileId);
     switch (a.type) {
       case 'lay':
         return this.doLay(seat, a.melds);

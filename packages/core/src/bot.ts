@@ -114,7 +114,8 @@ export function decideBotAction(game: Game, seat: number): Action {
         if (pairs.length) return { type: 'lay', melds: ids(pairs) };
       }
       // Okeyin yerine geçen taş elimdeyse: koy, okeyi al (rakibe +50).
-      for (const t of p.hand) {
+      // (son taş okeyle değiştirilmez: ortaya vurulur)
+      for (const t of p.hand.length > 1 ? p.hand : []) {
         const m = s.melds.find((m) => jokerSwapIndex(m, t) !== null);
         if (m) return { type: 'swapJoker', tileId: t.id, meldId: m.id };
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, Meld, asCift, asKut, asSeri, jokerSlots, jokerSwapIndex } from '../src';
+import { CONTRACTS, Game, Meld, asCift, asKut, asSeri, decideBotAction, jokerSlots, jokerSwapIndex } from '../src';
 import { tiles } from './helpers';
 
 function ok(r: ReturnType<Game['act']>) {
@@ -169,6 +169,36 @@ describe('işlek taş', () => {
     expect(s.finishTiles).toEqual([r2]);
     expect(s.players[0].discards).not.toContain(r2);
     expect(s.pendingDiscard).toBeNull();
+  });
+
+  it('son taş okeyin yerini tutsa da pere konmaz: ortaya vurulur, el biter (okey alınmaz)', () => {
+    const m = meld(1, 'r1 J r3', 'seri');
+    const g = setup({ hand: 'r2', melds: [m] });
+    const s = g.state;
+    const [r2] = s.players[0].hand;
+    ok(g.act(0, { type: 'swapJoker', tileId: r2.id, meldId: m.id }));
+    expect(s.phase).toBe('roundOver');
+    expect(s.history[0].winner).toBe(0);
+    expect(s.history[0].finishType).toBe('normal');
+    expect(s.melds[0].tiles.some((t) => t.joker)).toBe(true);
+    expect(s.log.some((e) => e.type === 'swapJoker')).toBe(false); // okey alınmadı, perin sahibine +50 yok
+  });
+
+  it('son taş pere işlenmeye çalışılsa da ortaya vurulur, el biter', () => {
+    const m = meld(1, 'r1 r2 r3', 'seri');
+    const g = setup({ hand: 'r4', melds: [m] });
+    const s = g.state;
+    ok(g.act(0, { type: 'addToMeld', tileId: s.players[0].hand[0].id, meldId: m.id }));
+    expect(s.phase).toBe('roundOver');
+    expect(s.history[0].winner).toBe(0);
+    expect(s.melds[0].tiles).toHaveLength(3);
+  });
+
+  it('bot son taşla okey almaz, ortaya vurup biter', () => {
+    const m = meld(2, 'r1 J r3', 'seri');
+    const g = setup({ hand: 'r2', melds: [m] });
+    const a = decideBotAction(g, 0);
+    expect(a.type).toBe('discard');
   });
 
   it('ek cezalar el sonu puanına çarpansız eklenir', () => {
