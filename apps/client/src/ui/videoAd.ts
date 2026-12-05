@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HAPTIC } from './tokens';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { award, countVideo } from '../profile';
 import { record } from '../progress';
@@ -104,7 +105,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
         scene.tweens.add({ targets: claim, scale: 1, duration: 260, ease: 'Back.easeOut' });
         claim.setPulse(true);
         sfx.chime();
-        haptic(20);
+        haptic(HAPTIC.medium);
       },
     });
     c.setAlpha(0);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HAPTIC } from './ui/tokens';
 import { Action, Color, Game, GameState, Tile, addPosition, asKut, asSeri, tileName } from '@kut/core';
 import { GAME_H, GAME_W, UI } from './layout';
 import { haptic, sfx } from './sfx';
@@ -1265,7 +1266,7 @@ export class TutorialRunner {
     }
     if (moved) {
       sfx.select();
-      haptic(12);
+      haptic(HAPTIC.light);
       this.scene.tweens.add({ targets: this.box, scale: { from: 1.04, to: 1 }, duration: 220, ease: 'Back.easeOut' });
     }
     this.render();

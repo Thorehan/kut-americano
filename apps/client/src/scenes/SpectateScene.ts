@@ -3,6 +3,7 @@ import { CONTRACTS, GameState, RackLayout, ServerMsg, Tile } from '@kut/core';
 import { autoRack } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
+import { applyMotion } from '../ui/tokens';
 import { SERVER_URLS } from '../net/connection';
 import { TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
@@ -35,6 +36,7 @@ export class SpectateScene extends Phaser.Scene {
   create() {
     createTextures(this);
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
     this.add.rectangle(0, 0, GAME_W, GAME_H, 0x0a2a2e).setOrigin(0);
     this.body = this.add.container(0, 0);
     this.status = txt(this, GAME_W / 2, GAME_H / 2, 'Bağlanıyor…', 20, UI.muted, 800).setOrigin(0.5);

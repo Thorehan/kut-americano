@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
+import { applyMotion } from '../ui/tokens';
 import { CIFT_ELI_ROUND, PREVIEWS, PreviewSpec } from '../preview';
 import { sfx } from '../sfx';
 import { createTextures } from '../textures';
@@ -15,6 +16,7 @@ export class PreviewScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
     this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
     this.input.on('pointerdown', () => sfx.unlock());

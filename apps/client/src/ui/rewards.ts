@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HAPTIC } from './tokens';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { Badge, DAILY_REWARDS, Gain, KP, claimDaily, dailyAvailable } from '../profile';
 import { haptic, sfx } from '../sfx';
@@ -42,7 +43,7 @@ export function banner(scene: Phaser.Scene, title: string, sub: string, icon: st
   scene.tweens.add({ targets: c, y: 70, duration: 380, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: c, y: -80, delay: 2400, duration: 300, ease: 'Cubic.easeIn', onComplete: () => c.destroy() });
   sfx.chime();
-  haptic(20);
+  haptic(HAPTIC.medium);
 }
 
 /** Günlük ödül penceresi: al ya da video izleyip 2 kat al. */

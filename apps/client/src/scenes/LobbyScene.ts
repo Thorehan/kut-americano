@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CONTRACTS, GameMode, LobbyInfo, RuleOrder, ServerMsg, normalizeCode } from '@kut/core';
 import { OnlineController } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
+import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
 import { connection } from '../net/connection';
 import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
@@ -70,7 +71,8 @@ export class LobbyScene extends Phaser.Scene {
 
   create(data: LobbyData) {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
-    this.cameras.main.fadeIn(200, 7, 29, 21);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
+    this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
     this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
     this.input.on('pointerdown', () => sfx.unlock());
@@ -164,7 +166,7 @@ export class LobbyScene extends Phaser.Scene {
       this.goTable(m.view, m.online);
     } else if (m.t === 'error') {
       sfx.error();
-      haptic(30);
+      haptic(HAPTIC.strong);
       this.setStatus(m.message, true);
       if (m.fatal && !this.lobby) this.showHome();
     } else if (m.t === 'left') {

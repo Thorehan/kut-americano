@@ -78,6 +78,8 @@ export interface Profile {
   experience?: Experience;
   /** Uzun öğreticide tamamlanan bölüm sayısı (kaldığı yerden sürer). */
   tutorialLong?: number;
+  /** Animasyonları azalt (Ayarlar). Seçilmediyse cihazın "hareketi azalt" tercihi geçerli. */
+  reduceMotion?: boolean;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
