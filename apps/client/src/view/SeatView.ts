@@ -23,6 +23,9 @@ export class SeatView {
   private h: number;
   private last = '';
   private teamTag: Phaser.GameObjects.Container | null = null;
+  /** Online süre halkası (avatarın çevresinde dolar; §26 G3). */
+  private clock: Phaser.GameObjects.Graphics;
+  private clockEvt: Phaser.Time.TimerEvent | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -72,7 +75,9 @@ export class SeatView {
       this.badgeT = txt(scene, w / 2 - 52, 17, '', 12, '#fff', 900).setOrigin(0.5);
     }
     this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setStroke('#06191b', 4);
-    this.root.add([this.ring, this.bg, av, initial, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
+    this.clock = scene.add.graphics();
+    this.root.add([this.ring, this.bg, av, this.clock, initial, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
+    scene.events.once('shutdown', () => this.clockEvt?.remove());
   }
 
   private paintAvatar(color: number) {
@@ -146,6 +151,33 @@ export class SeatView {
       this.ringTween.pause();
       this.ring.setAlpha(0);
     }
+  }
+
+  /**
+   * Online süre halkası: `start`tan itibaren `totalMs` içinde avatarın çevresinde saat yönünde dolar;
+   * son 10 sn kırmızı. null: gizle. Gerçek saate göre çizilir (animasyon hızından bağımsız).
+   */
+  setTimer(start: number | null, totalMs = 45_000) {
+    this.clockEvt?.remove();
+    this.clockEvt = null;
+    this.clock.clear();
+    if (start === null) return;
+    const { x, y } = this.root.getData('avPos') as { x: number; y: number };
+    const draw = () => {
+      const left = Math.max(0, totalMs - (Date.now() - start));
+      const f = 1 - left / totalMs;
+      const g = this.clock;
+      g.clear();
+      g.lineStyle(5, 0x06191b, 0.85);
+      g.strokeCircle(x, y, 28);
+      if (f <= 0) return;
+      g.lineStyle(4, left <= 10_000 ? 0xff5a4a : UI.gold, 1);
+      g.beginPath();
+      g.arc(x, y, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false);
+      g.strokePath();
+    };
+    draw();
+    this.clockEvt = this.scene.time.addEvent({ delay: 200, loop: true, callback: draw });
   }
 
   /** Kısa süreli konuşma balonu (ör. "İSTEDİ!"). */

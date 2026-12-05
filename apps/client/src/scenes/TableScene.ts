@@ -9,6 +9,7 @@ import {
   GameEvent,
   Tile,
   CONTRACTS,
+  DEFAULT_TIMING,
   ISLEK_PENALTY,
   OKEY_SWAP_PENALTY,
   addPosition,
@@ -204,6 +205,10 @@ function arrangeRest(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
 }
 
 type OverlayKind = 'none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm' | 'player';
+
+/** Sunucunun insan oyuncuya verdiği süreler (online süre halkası). */
+const TURN_MS = DEFAULT_TIMING.turnMs;
+const CLAIM_MS = DEFAULT_TIMING.claimMs;
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
@@ -969,6 +974,7 @@ export class TableScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: ty - 46, alpha: 0, delay: 500, duration: 500, ease: EASE.out, onComplete: () => t.destroy() });
   }
 
+  private ringKey: string[] = ['', '', '', ''];
   private turnLight: Phaser.GameObjects.Image | null = null;
   private lastTurnSeat = -1;
 
@@ -2352,6 +2358,14 @@ export class TableScene extends Phaser.Scene {
             ? 'yan taşı düşünüyor…'
             : '';
       this.seats[seat].update(s.players[seat], active, s.mode, thinking);
+      // online süre halkası: sırası (ya da yan taş sorusu) gelen bağlı insan rakipte (§26 G3)
+      const claimTurn = s.phase === 'claim' && s.claim!.queue[0] === seat;
+      const human = this.ctrl.online && !s.players[seat].isBot && this.ctrl.presence[seat] !== false;
+      const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : 't') : '';
+      if (key !== this.ringKey[seat]) {
+        this.ringKey[seat] = key;
+        this.seats[seat].setTimer(key ? Date.now() : null, claimTurn ? CLAIM_MS : TURN_MS);
+      }
     }
 
     // deste
