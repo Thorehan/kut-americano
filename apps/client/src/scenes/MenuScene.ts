@@ -351,12 +351,15 @@ export class MenuScene extends Phaser.Scene {
     const H = 580;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
+    // satırlar 380 px: yarım düğmeler 186 px (telefonda "Animasyon: tam" Ses ile aynı boyda okunur)
+    const half = 186;
+    const dx = 97;
     const g = this.add.graphics();
     panel(g, x0, y0, W, H, 22, UI.panel, 0.98, UI.stroke, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
     // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
-    c.add(new Button(this, GAME_W / 2, y0 + 316, 320, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
+    c.add(new Button(this, GAME_W / 2, y0 + 316, 2 * dx + half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);
@@ -376,27 +379,27 @@ export class MenuScene extends Phaser.Scene {
     };
     c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
     // ses + animasyon (§26 G6: "Animasyonları azalt"; seçilmediyse cihazın tercihi geçerli)
-    const sound = new Button(this, GAME_W / 2 - 82, y0 + 90, 156, 56, '', () => {
+    const sound = new Button(this, GAME_W / 2 - dx, y0 + 90, half, 56, '', () => {
       sfx.setMuted(!sfx.muted);
       sfx.unlock();
       paint();
     }, UI.slate, 17);
-    const motion = new Button(this, GAME_W / 2 + 82, y0 + 90, 156, 56, '', () => {
+    const motion = new Button(this, GAME_W / 2 + dx, y0 + 90, half, 56, '', () => {
       profile().reduceMotion = !motionReduced();
       saveProfile();
       applyMotion(this);
       paint();
-    }, UI.slate, 15);
+    }, UI.slate, 17);
     const paint = () => {
       sound.setLabel(sfx.muted ? 'Ses kapalı' : 'Ses açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 24);
       motion.setLabel(motionReduced() ? 'Animasyon: az' : 'Animasyon: tam');
     };
     paint();
     c.add([sound, motion]);
-    c.add(new Button(this, GAME_W / 2, y0 + 166, 320, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
+    c.add(new Button(this, GAME_W / 2, y0 + 166, 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
-    c.add(new Button(this, GAME_W / 2 - 82, y0 + 242, 156, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
-    c.add(new Button(this, GAME_W / 2 + 82, y0 + 242, 156, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
+    c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
+    c.add(new Button(this, GAME_W / 2 + dx, y0 + 242, half, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
     // gizli test düğmesi: yalnız test oyuncularına görünür, şifre sorar
     if (profile().tester) {
