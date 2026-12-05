@@ -722,6 +722,24 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Açık soru:** yok.
 
+### Uygulama durumu — Paket 4 adım 1 (2026-12-05, yerelde; push yok — ekran görüntüleri onay bekliyor)
+**Kapsam:** G5 token'lar + G1 "çökme" basışı + G6 "Animasyonları azalt". Ekran düzenleri (yazı boyları, buton yükseklikleri) bu adımda değişmedi; onlar ekran ekran sonraki adımlarda token'lara taşınacak.
+
+| Madde | Durum |
+|---|---|
+| G5 token'lar | ✅ `apps/client/src/ui/tokens.ts`: `DUR` (120/180/250/900), `EASE` (out/spring/inOut), `TYPE` (12…56), `BTN_H` (44/56/64), `space(n)=8n`, `HAPTIC` (light 8 · medium 15 · strong 30 · error 40 · celebrate 60). Tüm `haptic(sayı)` çağrıları token'a geçti (10/12→light, 15/20/25→medium, 30→strong, 40→error, 60/70/90→celebrate). |
+| G1 çökme basışı | ✅ Buton parmak değince yüz 3 px aşağı iner, dudak 5→2 px incelir, gölge daralır (ayrı "basılı" dokusu); yazı/ikon yüzle iner, bırakınca hafif geri sekmeyle yerine gelir. Basışta kısa tık + hafif titreşim, eylem parmak kalkınca (tek ses). Parmak butondan kayarsa eylem yok. Kapalı buton: hata sesi + hata titreşimi + sallanma. Eski %94 küçülme kaldırıldı. Buton olmayan dokunulabilirler (`pressable`): rozet kartları, ıstaka/atma/okey bölgeleri, oyuncu kartları, test odası satırları, deneyim kartları basılıyken hafif kararır. Menünün büyük kartları da artık parmak kalkınca açılır (kayınca iptal). |
+| G6 Animasyonları azalt | ✅ Ayarlar'da ses düğmesinin yanında "Animasyon: tam / az" (`profile.reduceMotion`; hiç seçilmediyse cihazın "hareketi azalt" ayarı). Azaltılmışta tüm sahne tween'leri 3× hızlı, giriş/sallanma gibi süs hareketleri kapalı, sahne geçişleri anlık. |
+| Birleştirmeler | Pencere açılışı tek yol: karartmalı pencereler `popIn`, karartmasızlar 180 ms solma. Sahne geçiş solmaları 200 ms (Profil 160→200, Menü 220→200). |
+
+**Görünür farklar:** Ayarlar'daki ses satırı ikiye bölündü (Ses · Animasyon); titreşim şiddetleri birkaç yerde değişti (ör. 20→15, 70/90→60); Profil ve Menü geçişi biraz farklı süreli.
+
+**Denendi (tarayıcı):** 1280×720, telefon 812×375 ve tablet 1024×768'de ana menü, Botlarla Oyna, Ayarlar, masa ve el sonu açıldı, taşma/kayma yok. Basış: basılı doku, yazının inip yaylanarak dönmesi, tek tetikleme, parmak kayınca iptal doğrulandı. Animasyon ayarı açılıp kapandı (hız 3× ↔ 1×, kaydedildi). Tipler temiz; çekirdek 135 + sunucu 8 test geçiyor.
+
+**Ekran görüntüleri** (`docs/ui-cila/adim1/`): öncesi `oncesi-1-ana-menu`, `oncesi-2a-buton-normal`, `oncesi-2b-buton-basili`, `oncesi-3-botlarla-oyna`, `oncesi-4-ayarlar`, `oncesi-5-masa`, `oncesi-6-el-sonu`; sonrası `sonrasi-2b-buton-basili` ve her ekran için `-1280`, `-telefon`, `-tablet` (`sonrasi-1-ana-menu`, `-3-botlarla-oyna`, `-4-ayarlar`, `-5-masa`, `-6-el-sonu`).
+
+**Açık soru:** yok.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
