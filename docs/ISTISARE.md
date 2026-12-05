@@ -665,7 +665,7 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Çalışma ağacı notu (giderildi — §27 kaydedildi ve yayında):** bu istişare yazılırken depoda kaydedilmemiş değişiklikler vardı (`bot.ts`, `game.ts`, `TableScene.ts`, `test/finish-rule.test.ts`: "elin tamamı yere inemez, bir taş ortaya vurulur" işi). Bu bölüm onlara dokunmadı; Paket 1 aynı dosyaları değiştireceği için önce o iş bitirilip kaydedilmeli.
 
-### Uygulama durumu — Paket 1 (2026-12-05, kodlandı; dağıtıma hazır, henüz yayında değil)
+### Uygulama durumu — Paket 1 (2026-12-05, yayında: worker e06fc74d)
 | Madde | Durum | Commit |
 |---|---|---|
 | C1–C3 son 5 taş | ✅ `CLAIM_CLOSED_AT = 5`; yan taş isteği ve Çift Eli "çifti bende" ortada ≤5 taşta sorulmaz. Eşiğe inince bir kez duyuru ("Son 5 taş: yan taş isteği kapandı") + destenin altında kalıcı "İSTEK YOK" rozeti. Testler: 6'da sorulur, 5'te sorulmaz, Çift Eli 5'te çift sorusu yok. | e53b9c2 |
