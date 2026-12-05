@@ -795,6 +795,79 @@ Dört ayrı commit; her biri tek başına geri alınabilir: edfd1f8 (yay/gölge 
 
 **Ekran görüntüleri** (`docs/ui-cila/adim4/`): `1280-cift-okey-x4-damga-ara-kare`, `1280-okey-x2`, `1280-cift-eli-x4`, `1280-oyun-sonu`, `telefon-kimse-bitiremedi`, `telefon-takim-bloklar-yer-degistiriyor`, `telefon-takim-el-sonu`, `tablet-cift-okey-x4`, `tablet-kursu-yukseliyor-ara-kare`, `tablet-kursu-birinci-kivilcim`, `tablet-takim-kursu-ara-kare`, `tablet-takim-oyun-sonu`.
 
+### Uygulama durumu — Paket 4 adım 5: G5 emoji → çizim ikon (2026-12-05, yayında: istemci; worker gerekmez — çekirdek/sunucu değişmedi)
+İki ayrı commit: 549fbd3 (rozetler) · 4dd4a36 (botlar ve kalan emojiler). Paket 4'ün son adımı.
+
+| Rozet | Önce | Şimdi |
+|---|---|---|
+| İlk Adım · Masada · Destekçi · Kural Hocası · Koleksiyoncu · Yükselen · Şampiyon · Tek Hamle | 🎓 🌐 🎬 📖 🛍 ⭐ 🏆 ⚡ | kep · küre · video · kitap · çanta · yıldız · kupa · şimşek (mevcut ikonlar) |
+| Ortaklık | 🤝 | iki kişi + yıldız |
+| Çabuk El | ⚡ | kronometre |
+| Temiz Masa | ✔ | tikli kalkan |
+| Sadık Oyuncu | 📅 | üstünde 7 olan takvim |
+| Kıdemli | ⭐ | üç yıldız |
+| Çift Eli Ustası | 🃏 | iki eş taş, öndekinde yıldız |
+| Tek Hamlede Okey | ⚡ | şimşekli taş |
+| Üçleme | 🎯 | saplanmış oklu hedef |
+| Özel Eller Ustası | ✳ | parıltı |
+| Efsane | 👑 | taç |
+| Okey Avcısı | 🦅 | kartal başı |
+| Okeyci | 🃏 | okey taşı (oyunun kendi taşı) |
+| Bitirici | ✅ | daire içinde tik |
+| Müdavim | ☕ | ince belli çay bardağı |
+| Online Galibi | 🌐 | küre + yıldız |
+| Görev Adamı | ✔ | tikli pano |
+| Çiftçi | ✳ | iki eş taş |
+| Çifte Kavrulmuş | 🃏 | iki okey taşı |
+
+Önce aynı emojiyi paylaşan rozetler (🃏 ×4, ⚡ ×3, ⭐ ×2, ✔ ×2, ✳ ×2, 🌐 ×2) artık birbirinden ayrı. Rozet adları, açıklamaları, ödülleri ve kimlikleri değişmedi. Çizimler `ui/icons.ts` çizgisinde (96'lık beyaz glif, alt gölge) ve özgün. Rozet verisi artık emoji değil, ikon adı tutuyor.
+
+**Botlar:** 🤖 robot · 👾 tek gözlü kubbe yaratık · 🎲 zar · 🎮 oyun kolu · takım ortağı 🤝 → takım. Masa koltuğu, oyuncu kartı, el sonu tablosu, kürsü ve lobide görünüyor. Veri değişmedi: sunucunun `BOT_AVATARS` değerleri ve kayıtlı oyunlar istemcide ikona eşleniyor. Worker'a gerek yok.
+
+**Diğer:**
+- Lobide "👑 KURUCU" → çizim taç.
+- Öğretici bitiş başlıklarında 🎉 → iki yanda çizim parıltı.
+- "🎲 Kural seçiliyor…" ve "⚠ bağlantı koptu" yazılarından emoji kaldırıldı.
+- "✔ Görev tamamlandı" → "✓".
+- Test aracında 🤖 yerine "(bot)", izleme ekranında ◀ yerine "·".
+
+**Kalan emojiler (bilerek):**
+- Oyuncu avatarları (`AVATARS`: 🦊 🐺 🦁 … "Emoji kalsın").
+- Bot kimliği olarak veri içindeki 🤖 👾 🎲 🎮 🤝: yalnız anahtar olarak duruyor, ekranda çizim çıkıyor.
+- Yazı içi tipografik işaretler: ✓ ✗ ★ ● ○ ▲ ▼ ▾ ← → ↔ • ×. Bunlar emoji değil, yazı tipinden geliyor.
+
+**Denendi (tarayıcı, 1280×720 / 812×375 / 1024×768):**
+- Rozet ekranının 4 sayfası:
+  - kilitli/açık;
+  - bronz, gümüş (koyu boyalı ikon), altın, zümrüt;
+  - ilerleme çubuğu.
+- Detay penceresi.
+- Rozet bildirimi (Efsane).
+- Takım masası (Ortak kartı).
+- Tekli el sonu tablosu, kürsü.
+- Yerel botlarla bütün bot yüzleri.
+- Eski biçimli kayıtlı profil (birleşmiş eski rozet kimlikleri, `badgeVersion` yok): açıldı, rozetler seviyelere taşındı, ekran hatasız.
+- Konsolda hata yok.
+- Testler 135 + 8 geçiyor, tipler temiz.
+
+**Ölçülemeyen:**
+- Gerçek iOS/Android cihazda görünüm.
+- Test aracındaki "Rozet Aç" listesi ekranda açılmadı (test oyuncusu şifresi gerekiyor). Aynı `badgeIcon()` yardımcısını kullanıyor; tip denetimi temiz.
+- Altın madalyada beyaz ikonlar az kontrastlı. Bu önceden de böyleydi (gümüşteki gibi koyu boyama eklenmedi).
+
+**Ekran görüntüleri** (`docs/ui-cila/adim5/`):
+- Önce / sonra:
+  - `oncesi-` / `sonrasi-rozetler-1…3`;
+  - `-rozetler-4-bildirim`;
+  - `-takim-ortak-kart`.
+- Önce: `oncesi-masa-botlar`.
+- Sonra:
+  - `sonrasi-rozet-detay`;
+  - `sonrasi-telefon-rozetler`;
+  - `sonrasi-telefon-el-sonu-botlar`;
+  - `sonrasi-telefon-kursu-botlar`;
+  - `sonrasi-eski-kayitli-profil`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
