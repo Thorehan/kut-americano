@@ -757,6 +757,25 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Açık soru:** yok. FPS ölçümü gerçek orta sınıf telefonda yapılmadı (G6 bütçesi; kullanıcının telefonunda bakılacak).
 
+### Uygulama durumu — Paket 4 adım 3: G3 masa (2026-12-05, yayında: istemci; worker gerekmez — çekirdek/sunucu değişmedi)
+Dört ayrı commit; her biri tek başına geri alınabilir: edfd1f8 (yay/gölge + per oturması + ses) · f108690 (okey/ceza vurgusu) · a454991 (sıra ışığı) · 472f029 (online süre halkası).
+
+| Madde | Durum |
+|---|---|
+| Yay ve gölge | ✅ Desteden/yandan çekilen, atılan ve pere inen taş hafif yay çizer (yükseklik en çok 46 px), altında yumuşak gölge gider, yere değince 2 px oturur. Istaka içi dizme ve sürükleme düz kalır. Süre değişmedi (380 ms). `TileLayer.halt` sürükleme başlarken yayı da durdurur. |
+| Per oturması + ses | ✅ Yere inen perin taşları soldan sağa 40 ms arayla oturur (toplam en çok 400 ms). Atma "tok" ve per "tık" sesleri artık taş yere değince çalar (olay anında değil); her per taşında perde hafif yükselir; üst üste binen sesler seyreltilir. |
+| Okey alma / ceza | ✅ Okeyi alanın kartı altın yanar; okey cezası ve işlek cezasında ilgili kart (ben: ıstaka) kırmızı yanar, "+50" süzülüp kaybolur. Balonlar aynen. |
+| Sıra ışığı | ✅ Sıra geçince altın ışık önceki oyuncudan sıradakine 250 ms'de kayar, söner. |
+| Online süre halkası | ✅ Sırası ya da yan taş sorusu gelen **bağlı insan** rakibin avatarı çevresinde süreyle dolan halka (sıra 45 sn, soru 9 sn; sunucunun `DEFAULT_TIMING` değerleri), son 10 sn kırmızı. Gerçek saate göre çizilir (animasyon ayarından bağımsız). Botlarda ve bağlantısı kopanda yok. Kendi son 10 sn rozetim aynen. |
+
+**Tempo:** hiçbir oyun adımı animasyonu beklemiyor (bot zamanlayıcısı, `ctrl.hold`, sunucu süreleri değişmedi); el süresi aynı. Per sıralaması yalnız görsel.
+
+**Denendi (tarayıcı, botlu el baştan sona):** 1280×720, telefon 812×375 ve tablet 1024×768'de birer el bitene kadar oynandı: çekme, atma, yan taş alma, isteme, kural açma, per dizme, işleme (20'ye kadar), okey alma, el sonu; işlek cezası ayrıca tetiklendi (+50 göründü). Her elin sonunda 47–76 taşta takılan (hâlâ hareket eden), ekran dışı, görünmez taş ve artık gölge **0**. "Animasyon: az" modunda 40 hamlede yay, gölge ve sıra ışığı **0**. Online halka yerel sunucuyla (oda + ikinci insan oyuncu) denendi: halka doldu; sunucu süre dolunca oynayıp yeni süre verince halka yeniden başladı. Testler 135 + 8 geçiyor, tipler temiz.
+
+**Ölçülemeyen:** gerçek telefonda fps. Halkanın ilk turunda sunucunun el başı bekleme payı (~3.5 sn) halkaya eklenmiyor (halka o kadar erken dolar; sıra yine sunucuda).
+
+**Ekran görüntüleri** (`docs/ui-cila/adim3/`): `1280-per-sirayla-iniyor`, `1280-islek-cezasi-50`, `1280-el-sonu`, `telefon-masa`, `telefon-el-sonu`, `tablet-masa`, `tablet-el-sonu`, `online-sure-halkasi`, `online-sure-halkasi-yakin`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
