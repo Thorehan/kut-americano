@@ -91,7 +91,7 @@ import {
 import { fmt, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { TEAMS, teamBadge } from '../ui/team';
-import { HAPTIC, DUR, EASE, applyMotion, dur } from '../ui/tokens';
+import { HAPTIC, DUR, EASE, applyMotion, decorative, dur } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -857,8 +857,10 @@ export class TableScene extends Phaser.Scene {
           break;
         case 'swapJoker':
           this.bubble(e.seat, 'OKEYİ ALDI!', UI.gold);
+          this.seatFlash(e.seat, UI.gold);
           if (e.target !== undefined && this.ctrl.game.isOpponent(e.seat, e.target)) {
             this.time.delayedCall(260, () => this.bubble(e.target!, `+${OKEY_SWAP_PENALTY} ceza`, UI.red, false));
+            this.time.delayedCall(260, () => this.penaltyFx(e.target!, OKEY_SWAP_PENALTY));
           }
           sfx.swap();
           haptic(HAPTIC.medium);
@@ -868,6 +870,7 @@ export class TableScene extends Phaser.Scene {
           break;
         case 'islek':
           this.bubble(e.seat, `İŞLEK! Geri aldı +1 · +${ISLEK_PENALTY}`, UI.red, false);
+          this.penaltyFx(e.seat, ISLEK_PENALTY);
           if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 120);
           else {
             this.selected.clear();
@@ -935,6 +938,35 @@ export class TableScene extends Phaser.Scene {
     if (seat < 0) return;
     if (seat === 0) showBubble(this, DECK.x, 382, text, color, dark);
     else this.seats[seat].bubble(text, color, dark);
+  }
+
+  /** Oyuncu kartında (ben: ıstakada) kısa vurgu çerçevesi (§26 G3). Animasyonlar azaltılmışsa yok. */
+  private seatFlash(seat: number, color: number) {
+    if (!decorative()) return;
+    const b = seat === 0 ? RACK.board : null;
+    const sv = this.seats[seat];
+    const { x, y } = this.anchor(seat);
+    const w = b ? b.w + 10 : (sv?.size.w ?? 140) + 12;
+    const h = b ? b.h + 10 : (sv?.size.h ?? 146) + 12;
+    const cx = b ? b.x + b.w / 2 : x;
+    const cy = b ? b.y + b.h / 2 : y;
+    const g = this.add.graphics().setDepth(2900).setPosition(cx, cy);
+    g.lineStyle(6, color, 1);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, 20);
+    g.fillStyle(color, 0.16);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, 20);
+    this.tweens.add({ targets: g, alpha: 0, scale: 1.06, duration: 520, ease: EASE.out, onComplete: () => g.destroy() });
+  }
+
+  /** Ceza: kart kırmızı yanar, "+50" kartın üstünden süzülüp kaybolur (§26 G3). */
+  private penaltyFx(seat: number, amount: number) {
+    this.seatFlash(seat, UI.red);
+    if (!decorative()) return;
+    const { x, y } = this.anchor(seat);
+    const ty = seat === 0 ? RACK.board.y - 10 : y - 10;
+    const t = txt(this, x, ty, `+${amount}`, 30, '#ff6a5c', 900).setOrigin(0.5).setStroke('#06191b', 6).setDepth(3100).setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: DUR.slow, ease: EASE.spring });
+    this.tweens.add({ targets: t, y: ty - 46, alpha: 0, delay: 500, duration: 500, ease: EASE.out, onComplete: () => t.destroy() });
   }
 
   private anchor(seat: number): Point {

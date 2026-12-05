@@ -94,6 +94,10 @@ export class SeatView {
     pressable(z, fn, 16);
   }
 
+  get size() {
+    return { w: this.w, h: this.h };
+  }
+
   get anchor() {
     return { x: this.root.x, y: this.root.y };
   }
