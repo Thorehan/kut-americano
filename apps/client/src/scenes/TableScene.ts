@@ -100,6 +100,8 @@ const MAX_COLS = 24;
 const CLAIM_SECONDS = 8;
 /** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
 const MAX_ROTATED = 6;
+/** Temel öğreticide okey tek başına pere işlenmeye çalışılınca (pencere yerine kısa yönlendirme). */
+const TUTORIAL_OKEY_HINT = 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.';
 /**
  * Yan çevrilmiş taş diğerleriyle aynı boyda kalır (küçülmez) ve ıstaka sırasına oturur: alt kenarı
  * diğer taşların alt kenarıyla hizalı (havada durmaz). Yuvadan biraz taşar, komşuların kenarına biner.
@@ -1274,7 +1276,22 @@ export class TableScene extends Phaser.Scene {
       this.showError('Bu taşlar bu pere işlenemez.');
       return;
     }
-    if (this.tutorial && order.some((t) => t.joker)) return this.tutorialOkeyHold();
+    if (this.tutorial && order.some((t) => t.joker)) {
+      // okeyle bitiş örneği: okey elde tutulmalı (pencere). Temel öğretici: okeyli grup kendi başına
+      // geçerli bir perse yeni per olarak hazırlanır; değilse pencere açmadan kısa yönlendirme (§26 A4).
+      if (this.tutorial.stage === 'okey') return this.tutorialOkeyHold();
+      const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
+      if (tiles.length >= 3 && this.groupValid(tiles)) {
+        this.stageGroup(ids);
+        this.selected.clear();
+        sfx.tok();
+        this.autoLay();
+        this.sync();
+        return;
+      }
+      this.showError(TUTORIAL_OKEY_HINT);
+      return;
+    }
     // grupta okey varsa önce sor
     if (!okeyConfirmed && !this.tutorial && order.some((t) => t.joker)) {
       this.confirmOkeyAdd(meldId, order.find((t) => t.joker)!, () => this.addGroupToMeld(ids, meldId, true));
@@ -1619,7 +1636,7 @@ export class TableScene extends Phaser.Scene {
     const t = this.tileById(tileId);
     // son taş pere işlenmez: ortaya vurulup el biter (okeyse okeyle bitiş ×2 kaybolmasın)
     if (this.lastTileFinish()) return this.tryDiscard(tileId);
-    if (t?.joker && this.tutorial) return this.tutorialOkeyHold();
+    if (t?.joker && this.tutorial) return this.tutorial.stage === 'okey' ? this.tutorialOkeyHold() : this.showError(TUTORIAL_OKEY_HINT);
     const m = this.s.melds.find((mm) => mm.id === meldId);
     const hit = this.meldHits.find((h) => h.id === meldId);
     const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
