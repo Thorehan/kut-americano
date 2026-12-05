@@ -529,3 +529,8 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Hata: son taş bir perdeki okeyin yerini tutuyorsa (işlek), taş pere konup okey ele geçiyor ve oyun devam ediyordu. İstemci bunu bazı yollarda engelliyordu ama kural çekirdekte yoktu; botlar ve süre dolunca sunucunun oyuncu yerine oynadığı hamle bunu yapabiliyordu.
 - Kural (çekirdekte, her yerde geçerli): elde tek taş kaldıysa pere işleme ya da okeyle değiştirme denemesi **ortaya vurma** sayılır, el biter. Yana atma zaten ortaya vurmaydı (işlek cezası yok). Botlar son taşla okey almaz.
 - **Yayında** (worker 8b7e8882): online maçlarda da geçerli.
+
+## 26. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
+- Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
+- Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
+- "Öner" eli tamamen hazırlamaz (4+ taşlı perden bir taş, okey varsa okey geri kalır). Botlar ve süre dolunca sunucunun oynadığı hamle de aynı kurala uyar.

@@ -598,6 +598,14 @@ export class Game {
     // Elde dışarıda kalan tam iki okeyse sayılmaz: onlarla "çift okey" bitişi yapılabilir.
     const leftJokersOnly = remaining === 2 && p.hand.filter((t) => !seen.has(t.id)).every((t) => t.joker);
     const tooMany = remaining > 1 && !leftJokersOnly;
+    // Bitiş her zaman son taşı ortaya vurarak olur: elin tamamı yere inemez, atılacak bir taş kalmalı.
+    if (remaining === 0) {
+      throw new RuleError(
+        c.mode === 'eldenBitme'
+          ? 'Elden bitmede taşların hepsi dizilmez: 1 taş ortaya vurulur (elinde atacak bir taş kalmalı).'
+          : 'Elinin hepsini yere indiremezsin: bitmek için son taşı ortaya vurman gerekir. Bir taşı elinde bırak.',
+      );
+    }
     let shapes: MeldShape[];
 
     if (c.mode === 'normal') {
@@ -619,7 +627,7 @@ export class Game {
         });
       }
     } else if (c.mode === 'eldenBitme') {
-      if (tooMany) throw new RuleError('Elden bitmede tüm taşlar tek seferde dizilmeli (en fazla 1 taş atılır).');
+      if (tooMany) throw new RuleError('Elden bitmede taşlar tek seferde dizilir, yalnız 1 taş ortaya vurulur.');
       shapes = tileGroups.map((g) => {
         const sh = asSeri(g) ?? asKut(g);
         if (!sh) throw new RuleError('Geçersiz per: küt ya da seri olmalı.');

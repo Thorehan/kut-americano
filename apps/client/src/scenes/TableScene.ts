@@ -26,6 +26,7 @@ import {
   compareByValue,
   findContractMelds,
   findFullPartition,
+  keepOneTile,
   findGreedyMelds,
   findPairs,
   CIFT_OPEN_PAIRS,
@@ -1334,10 +1335,10 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Elden Bitme: yere dizme yok; el tek seferde biter. Elin perlere bölünüşü otomatik bulunur:
-   * seçili tek taş varsa o atılır, yoksa okey atılabiliyorsa okey (okeyle bitiş ×2), yoksa artan taş.
+   * Elden Bitme: yere dizme yok; el tek seferde biter. Elin perlere bölünüşü otomatik bulunur ve
+   * her zaman 1 taş ortaya vurulur: seçili tek taş varsa o, yoksa okey (okeyle bitiş ×2), yoksa artan taş.
    */
-  private eldenPartition(): { melds: Tile[][]; leftover: Tile | null } | null {
+  private eldenPartition(): { melds: Tile[][]; leftover: Tile } | null {
     const hand = this.me.hand;
     const key = hand.map((t) => t.id).sort((a, b) => a - b).join(',') + '|' + (this.selectedSingle()?.id ?? '');
     if (this.eldenCache?.key === key) return this.eldenCache.value;
@@ -1350,25 +1351,27 @@ export class TableScene extends Phaser.Scene {
     let value = (sel && without(sel)) || (joker && without(joker)) || null;
     if (!value) {
       const p = findFullPartition(hand, 1);
-      value = p ? { melds: p.melds, leftover: p.leftovers[0] ?? null } : null;
+      if (p?.leftovers.length === 1) value = { melds: p.melds, leftover: p.leftovers[0] };
+      // el tamamen perlere bölündü: atılacak taş bırakan bir bölünüş ara
+      else if (p) for (const t of hand) if ((value = without(t))) break;
     }
     this.eldenCache = { key, value };
     return value;
   }
 
-  private eldenCache: { key: string; value: { melds: Tile[][]; leftover: Tile | null } | null } | null = null;
+  private eldenCache: { key: string; value: { melds: Tile[][]; leftover: Tile } | null } | null = null;
 
   private eldenFinish() {
     if (!this.myAction) return;
     const r = this.eldenPartition();
     if (!r) {
-      this.showError('Elin henüz tek seferde bitmiyor: tüm taşlar perlere ayrılmalı (en fazla 1 taş atılır).');
+      this.showError('Elin henüz tek seferde bitmiyor: 1 taş dışında hepsi perlere ayrılmalı (o taş ortaya vurulur).');
       return;
     }
     this.staged = [];
     this.selected.clear();
     if (!this.humanAct({ type: 'lay', melds: r.melds.map((m) => m.map((t) => t.id)) })) return;
-    if (r.leftover) this.humanAct({ type: 'discard', tileId: r.leftover.id });
+    this.humanAct({ type: 'discard', tileId: r.leftover.id });
   }
 
   private unstageAll() {
@@ -1739,7 +1742,12 @@ export class TableScene extends Phaser.Scene {
       return;
     }
     this.selected.clear();
-    this.staged = melds.map((m) => m.map((t) => t.id));
+    // bitiş son taşı ortaya vurarak olur: hazırlanan perler elin tamamını kapsamasın
+    this.staged = keepOneTile(me.hand, melds.map((m) => m.map((t) => t.id)));
+    if (!this.staged.length) {
+      this.showError('Elinin hepsini yere indiremezsin: bitmek için bir taşı ortaya vurmalısın.');
+      return;
+    }
     sfx.select();
     this.sync();
   }

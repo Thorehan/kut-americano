@@ -1,5 +1,5 @@
 import { Action, CIFT_OPEN_PAIRS, Game } from './game';
-import { MeldShape, addPosition, asAnyMeld, jokerSwapIndex, withTile } from './melds';
+import { MeldShape, addPosition, asAnyMeld, asCift, jokerSwapIndex, withTile } from './melds';
 import { findContractMelds, findFullPartition, findGreedyMelds, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
 
@@ -82,6 +82,41 @@ export function canFinishThisTurn(game: Game, seat: number, reserve = 0): boolea
 
 /** Her çağrıda tek bir hamle döndürür. */
 export function decideBotAction(game: Game, seat: number): Action {
+  const a = decideRaw(game, seat);
+  if (a.type !== 'lay') return a;
+  const melds = keepOneTile(game.state.players[seat].hand, a.melds);
+  return melds.length ? { type: 'lay', melds } : { type: 'discard', tileId: chooseDiscard(game, seat).id };
+}
+
+/**
+ * Bitiş her zaman son taşı ortaya vurarak olur: perler elin tamamını kapsıyorsa bir taş elde kalır.
+ * Önce 4+ taşlı bir perden bir taş (okey varsa okey: okeyle bitiş) çıkarılır; olmazsa son per elde kalır.
+ */
+export function keepOneTile(hand: readonly Tile[], melds: number[][]): number[][] {
+  const used = melds.reduce((n, m) => n + m.length, 0);
+  if (used < hand.length) return melds;
+  const byId = new Map(hand.map((t) => [t.id, t]));
+  const valid = (ids: number[]) => {
+    const ts = ids.map((id) => byId.get(id)!);
+    return !!(asAnyMeld(ts) || (ts.length === 2 && asCift(ts)));
+  };
+  let best: { mi: number; id: number; joker: boolean } | null = null;
+  melds.forEach((m, mi) => {
+    if (m.length < 4) return;
+    for (const id of m) {
+      if (!valid(m.filter((x) => x !== id))) continue;
+      const joker = !!byId.get(id)?.joker;
+      if (!best || (joker && !best.joker)) best = { mi, id, joker };
+    }
+  });
+  if (best) {
+    const b = best as { mi: number; id: number };
+    return melds.map((m, i) => (i === b.mi ? m.filter((x) => x !== b.id) : m));
+  }
+  return melds.slice(0, -1);
+}
+
+function decideRaw(game: Game, seat: number): Action {
   const s = game.state;
   const p = s.players[seat];
   const c = game.contract;
@@ -148,8 +183,15 @@ export function decideBotAction(game: Game, seat: number): Action {
       }
     }
   } else if (c.mode === 'eldenBitme') {
+    // tek seferde: 1 taş dışında hepsi perlere (o taş ortaya vurulur; okey varsa okey: okeyle bitiş)
     const part = findFullPartition(p.hand, 1);
-    if (part && part.melds.length) return { type: 'lay', melds: ids(part.melds) };
+    if (part?.leftovers.length === 1) return { type: 'lay', melds: ids(part.melds) };
+    if (part) {
+      for (const t of [...p.hand].sort((a, b) => Number(b.joker) - Number(a.joker))) {
+        const q = findFullPartition(without(p.hand, [t]), 0);
+        if (q) return { type: 'lay', melds: ids(q.melds) };
+      }
+    }
   }
 
   return { type: 'discard', tileId: chooseDiscard(game, seat).id };
