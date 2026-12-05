@@ -665,6 +665,25 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Çalışma ağacı notu (giderildi — §27 kaydedildi ve yayında):** bu istişare yazılırken depoda kaydedilmemiş değişiklikler vardı (`bot.ts`, `game.ts`, `TableScene.ts`, `test/finish-rule.test.ts`: "elin tamamı yere inemez, bir taş ortaya vurulur" işi). Bu bölüm onlara dokunmadı; Paket 1 aynı dosyaları değiştireceği için önce o iş bitirilip kaydedilmeli.
 
+### Uygulama durumu — Paket 1 (2026-12-05, kodlandı; dağıtıma hazır, henüz yayında değil)
+| Madde | Durum | Commit |
+|---|---|---|
+| C1–C3 son 5 taş | ✅ `CLAIM_CLOSED_AT = 5`; yan taş isteği ve Çift Eli "çifti bende" ortada ≤5 taşta sorulmaz. Eşiğe inince bir kez duyuru ("Son 5 taş: yan taş isteği kapandı") + destenin altında kalıcı "İSTEK YOK" rozeti. Testler: 6'da sorulur, 5'te sorulmaz, Çift Eli 5'te çift sorusu yok. | e53b9c2 |
+| D1–D5 çözücü | ✅ `findMeldPlans` (dal-sınır, ölçüt D2), `findGreedyMelds` artık en iyi bölünüşü verir (arama sınırı aşılırsa açgözlüye düşer), `findContractOptions` (D3), Öner'e tekrar basınca "Öneri 2/3" (D4), Seri/Küt diz önce en iyi bölünüşü gruplar (D5). Kabul testi geçti (7-8-9 + 5-5-5 + 6-6-6). 400 rastgele elde (15–22 taş) toplam ~0.5 sn. | d8920b4 |
+| B1–B8 botlar | ✅ (bir istisna) — ölçüm §12'de. İstek kararı, okeyle açma temkini, okey yerleşimi yeni. Karışık masada yeni botlar eskilerden iyi (1800'er elde −1.2 ve −5.8 puan/el). | e713738 |
+
+**Verilen küçük kararlar:**
+- **Yan taş alma (sırası gelen, `wantsDiscard`) eski kuralda kaldı.** §26 B2'deki "el değeri" ile alma simülasyonda belirgin kötü çıktı (+2.9 puan/el, eski+yeni birleşimi de +2.5 / +3.1). Yeni kural `BOT_TUNING.takes` ile açılabilir.
+- **İstek eşiği** (erken evre, el değeri artışı) 1.4 × koltuk iştahı (0.85–1.15). 1.0 da "kötü değil" çıktı ama daha zayıf (−1.5'e karşı −3.5 ortalama).
+- **El değeri** = 3 × perdeki taş (+ açmışsa yerdeki pere işlenebilen) + 3 × okey + 1.5 × yarım per (görünmeyen kopya ağırlıklı) − 0.08 × elde kalan ceza.
+- **Orta evre** isteği: yalnız per tamamlayan (perdeki taş +3) ve değeri 10'dan küçük taş; **geç evre**: yalnız kuralı açtıran.
+- **Okeyle açma (B6):** "4+ sıradır açamıyor" = bu elde 4+ taş atmış ve elde ceza ≥ 60; "bitebilecek" = açınca kalan taşlardan en fazla 2'si pere girmiyor; deste ≤ 20 de açtırır.
+- **Okey yerleşimi (B7):** okey pere giriyorsa ve daha çok ceza indiriyorsa eskisi gibi pere girer; girmiyorsa sıra kilitli yer > başkasının peri > kendi peri.
+- Öner seçenekleri en fazla 3; durum satırında "Öneri 2/3 · tekrar bas: sonraki".
+
+**Açık soru (istişareye):**
+- **B1'in örnek durumu tam karşılanmıyor:** elde mavi 12 varken atılan kırmızı 12, yüksek ceza puanı yüzünden hâlâ istenmiyor (yarım per kazancı < eşik). Seçenekler: (a) böyle kalsın — botlar puanca güçlü, istek sayısı zaten %60 arttı (önerim); (b) yarım per için cezayı yok sayıp daha "insansı" istesinler — simülasyonda eşik 1.0 bile bu durumu tetiklemiyor, daha cömert ayar puanı kötüleştirebilir.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
