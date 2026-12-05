@@ -684,7 +684,7 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 **Açık soru (istişareye):**
 - **B1'in örnek durumu tam karşılanmıyor:** elde mavi 12 varken atılan kırmızı 12, yüksek ceza puanı yüzünden hâlâ istenmiyor (yarım per kazancı < eşik). Seçenekler: (a) böyle kalsın — botlar puanca güçlü, istek sayısı zaten %60 arttı (önerim); (b) yarım per için cezayı yok sayıp daha "insansı" istesinler — simülasyonda eşik 1.0 bile bu durumu tetiklemiyor, daha cömert ayar puanı kötüleştirebilir.
 
-### Uygulama durumu — Paket 2 (2026-12-05, kodlandı; istemci, commitli, push yok)
+### Uygulama durumu — Paket 2 (2026-12-05, yayında: istemci, worker gerekmez)
 **Tasarım yaklaşımı:** mevcut görünüm korunur, hiçbir özellik kaldırılmaz. El sonu tablosu aynı satır kartlarıyla yeniden sıralanır; takım kimliği tek bir yerde (`ui/team.ts`) tanımlanıp her ekranda aynı renk + harf rozeti olarak kullanılır; basılı tutma mevcut sürükleme altyapısının üstüne eklenir (yeni bir hareket sistemi yok).
 
 | Madde | Durum | Commit |
