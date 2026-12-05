@@ -2606,7 +2606,7 @@ export class TableScene extends Phaser.Scene {
       c.add(txt(this, x, y - (hasPrev && prevRank !== rank ? 7 : 0), `${rank}`, 20, rank === 1 ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
       if (hasPrev && prevRank !== rank) {
         const up = rank < prevRank;
-        c.add(txt(this, x, y + 13, up ? '▲' : '▼', 12, up ? UI.greenHex : UI.redHex, 900).setOrigin(0.5));
+        c.add(txt(this, x, y + 13, up ? '▲' : '▼', 14, up ? UI.greenHex : UI.redHex, 900).setOrigin(0.5));
       }
     };
     const order = <T,>(items: T[], total: (x: T) => number, now: (x: T) => number) => {
@@ -2647,7 +2647,7 @@ export class TableScene extends Phaser.Scene {
         rows.fillRoundedRect(rx + 3, y - 21, 144, 24, 5);
         const n = Math.min(p.hand.length, 15);
         for (let k = 0; k < n; k++) c.add(this.add.image(rx + 11 + k * 9.2, y - 9, 'tile-back').setScale(0.1));
-        c.add(txt(this, rx + 75, y + 16, `${p.hand.length} taş · Istakayı gör ›`, 12, UI.goldHex, 900).setOrigin(0.5));
+        c.add(txt(this, rx + 75, y + 17, `${p.hand.length} taş · Istakayı gör ›`, 14, UI.goldHex, 900).setOrigin(0.5));
         const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
         c.add(z);
         onTap(z, () => this.showRackView(i));
