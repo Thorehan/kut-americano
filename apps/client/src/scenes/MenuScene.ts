@@ -32,7 +32,7 @@ import { showBubble } from '../view/SeatView';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
-import { avatar } from '../ui/hud';
+import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import type { PreviewSpec } from '../preview';
 
 export interface TableData {
@@ -108,7 +108,7 @@ export class MenuScene extends Phaser.Scene {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
-    this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
+    menuBackdrop(this, true); // çini deseni çok yavaş kayar (§26 G2)
     this.input.on('pointerdown', () => sfx.unlock());
     this.overlay = null;
     this.clearSheetRefs();
@@ -120,11 +120,16 @@ export class MenuScene extends Phaser.Scene {
     // Rastgele yalnız kısa modda (C4)
     if (this.lastLength !== 'short') this.ruleOrder = 'classic';
 
-    this.buildTopBar();
+    // Açılış tek zamanlamada (§26 G2): üst çubuk → logo → oyna alanı → kartlar (60 ms arayla) → alt çubuk
+    const top = this.grab(() => this.buildTopBar());
     this.buildHero();
-    this.buildPlayArea();
+    const play = this.grab(() => this.buildPlayArea());
     this.buildSideCards();
-    this.buildDock();
+    const dock = this.grab(() => this.buildDock());
+    this.enter(top, 0, -16);
+    this.enter(play, 600, 16);
+    this.enter(dock, 780, 20);
+    this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 11, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
 
     this.renderOrder();
@@ -185,9 +190,68 @@ export class MenuScene extends Phaser.Scene {
     else this.time.delayedCall(900, () => showDailyPopup(this, () => this.refreshVideo()));
   }
 
+  /** `build` sırasında sahneye eklenen nesneler (açılış zamanlaması için). */
+  private grab(build: () => void): Phaser.GameObjects.GameObject[] {
+    const n = this.children.list.length;
+    build();
+    return this.children.list.slice(n);
+  }
+
+  /** Nesneler `dy` kadar öteden solarak yerine gelir (250 ms); animasyonlar azaltılmışsa hemen yerinde. */
+  private enter(objs: Phaser.GameObjects.GameObject[], delay: number, dy: number) {
+    if (!decorative()) return;
+    for (const o of objs) {
+      const go = o as Phaser.GameObjects.GameObject & { alpha?: number; y?: number; setAlpha?: (a: number) => unknown };
+      if (typeof go.alpha !== 'number' || typeof go.y !== 'number' || !go.setAlpha) continue;
+      const a = go.alpha;
+      const y = go.y;
+      go.setAlpha(0);
+      go.y = y + dy;
+      this.tweens.add({ targets: go, alpha: a, y, duration: DUR.slow, delay, ease: EASE.out });
+    }
+  }
+
+  /** "Online Oyna"nın yüzünden 6 sn'de bir geçen çapraz ışık (700 ms; boşta iken, §26 G2). */
+  private buildShine() {
+    if (!decorative()) return;
+    const b = this.onlineBtn;
+    const w = 400;
+    const h = 96;
+    const S = RENDER_SCALE;
+    const key = 'shine-band';
+    if (!this.textures.exists(key)) {
+      const bw = 70;
+      const bh = 180;
+      const tex = this.textures.createCanvas(key, bw * S, bh * S);
+      if (!tex) return;
+      const ctx = tex.getContext();
+      const gr = ctx.createLinearGradient(0, 0, bw * S, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, bw * S, bh * S);
+      tex.refresh();
+    }
+    const band = this.add.image(b.x - w / 2 - 80, b.y, key).setScale(1 / S).setAngle(20).setAlpha(0);
+    const m = this.make.graphics({}, false);
+    m.fillStyle(0xffffff, 1);
+    m.fillRoundedRect(b.x - w / 2 + 2, b.y - h / 2 + 2, w - 4, h - 8, 18); // yalnız yüz (alt dudak hariç)
+    band.setMask(m.createGeometryMask());
+    this.events.once('shutdown', () => m.destroy());
+    const sweep = () => {
+      if (!band.active || matchQueue.active || onlineLockLeft() > 0 || this.overlay) return;
+      band.setPosition(b.x - w / 2 - 80, b.y).setAlpha(1);
+      this.tweens.add({ targets: band, x: b.x + w / 2 + 80, duration: 700, ease: EASE.inOut, onComplete: () => band.setAlpha(0) });
+    };
+    this.time.delayedCall(1400, sweep);
+    this.time.addEvent({ delay: 6000, loop: true, callback: sweep });
+  }
+
   // ------------------------------------------------------------ üst çubuk
 
   private kpText!: Phaser.GameObjects.Text;
+  private setKp: (v: number) => void = () => {};
   private videoBtn!: Button;
   private videoBadge!: Phaser.GameObjects.Container;
   private videoBadgeT!: Phaser.GameObjects.Text;
@@ -234,8 +298,9 @@ export class MenuScene extends Phaser.Scene {
     kg.fillRoundedRect(328, 22, 206, 44, 22);
     kg.lineStyle(2, UI.gold, 0.55);
     kg.strokeRoundedRect(328, 22, 206, 44, 22);
-    this.add.image(340, 44, 'coin').setScale(0.66);
+    const coin = this.add.image(340, 44, 'coin').setScale(0.66);
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+    this.setKp = kpCounter(this, this.kpText, coin, p.kp); // KP sayarak artar (§26 G2)
     this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }));
     new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), UI.green).setIcon(icon('plus'), 22);
 
@@ -263,7 +328,7 @@ export class MenuScene extends Phaser.Scene {
       pg.fillCircle(x, 0, 5);
     }
     this.videoBadge.add(pg);
-    this.kpText.setText(fmt(profile().kp));
+    this.setKp(profile().kp);
   }
 
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
@@ -484,24 +549,26 @@ export class MenuScene extends Phaser.Scene {
     // Logo: K-Ü-T basılı üç büyük okey taşı; arkada yan yatmış bir okey. Sırayla masaya "küt" diye iner.
     const cy = 148;
     const joker = this.add.image(GAME_W / 2 + 142, cy - 4, 'tile-joker').setScale(0.5).setAngle(16).setAlpha(0);
-    this.tweens.add({ targets: joker, alpha: 1, angle: 20, duration: 500, delay: 760, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: joker, alpha: 1, angle: 20, duration: dur(400), delay: dur(480), ease: EASE.spring });
     const shadow = this.add.graphics();
     shadow.fillStyle(0x000000, 0.28);
     shadow.fillEllipse(GAME_W / 2, cy + 64, 300, 26);
     ['logo-K', 'logo-Ü', 'logo-T'].forEach((k, i) => {
+      const restY = cy + Math.abs(i - 1) * 6;
       const img = this.add
-        .image(GAME_W / 2 + (i - 1) * 84, -120, k)
+        .image(GAME_W / 2 + (i - 1) * 84, decorative() ? -120 : restY, k)
         .setScale(0.74)
         .setAngle((i - 1) * 5);
+      if (!decorative()) return;
       this.tweens.add({
         targets: img,
-        y: cy + Math.abs(i - 1) * 6,
-        duration: 420,
-        delay: 140 + i * 160,
+        y: restY,
+        duration: 380,
+        delay: 120 + i * 110,
         ease: 'Bounce.easeOut',
-        onStart: () => this.time.delayedCall(260, () => sfx.tok()),
+        onStart: () => this.time.delayedCall(230, () => sfx.tok()),
       });
-      this.tweens.add({ targets: img, y: '+=3', duration: 1800 + i * 150, delay: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: img, y: '+=3', duration: 1800 + i * 150, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
     });
     // alt başlık: küçük turkuaz şerit
     const sub = this.add.container(GAME_W / 2, 236);
@@ -514,6 +581,7 @@ export class MenuScene extends Phaser.Scene {
     star8(sg, -100, 0, 5);
     star8(sg, 100, 0, 5);
     sub.add([sg, txt(this, 0, 1, 'KURAL OKEY', 17, UI.cream, 900, { letterSpacing: 5 } as Phaser.Types.GameObjects.Text.TextStyle).setOrigin(0.5)]);
+    this.enter([sub], 520, 10);
   }
 
   // ------------------------------------------------------------ oyna: mod + kural sırası + büyük buton
@@ -1137,7 +1205,7 @@ export class MenuScene extends Phaser.Scene {
   ) {
     const w = 196;
     const h = 236;
-    const c = this.add.container(x, y + 40).setAlpha(0);
+    const c = this.add.container(x, decorative() ? y + 24 : y).setAlpha(decorative() ? 0 : 1);
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.35);
     g.fillRoundedRect(-w / 2 + 2, -h / 2 + 10, w, h, 26);
@@ -1170,7 +1238,6 @@ export class MenuScene extends Phaser.Scene {
       c.add(bg);
       c.add(txt(this, w / 2 - 33, -h / 2 + 2, tag, 12, '#fff', 900).setOrigin(0.5));
     }
-    if (locked) c.setAlpha(0.75);
     c.setSize(w, h);
     c.setInteractive({ useHandCursor: !locked });
     // basış hissi parmak değince, eylem parmak kalkınca ve basış da bu kartta başladıysa (§26 G1;
@@ -1199,9 +1266,12 @@ export class MenuScene extends Phaser.Scene {
       unpress();
       onTap();
     });
-    this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: dur(420), delay: dur(600 + i * 120), ease: EASE.spring });
-    // hafif süzülme (süs; animasyonlar azaltılmışsa yok)
-    if (decorative()) this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
+    if (locked) c.setAlpha(decorative() ? 0 : 0.75);
+    // giriş: oyna alanından hemen sonra, kartlar 60 ms arayla (§26 G2); süzülme süs (azaltılmışta yok)
+    if (decorative()) {
+      this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: DUR.slow, delay: 660 + i * 60, ease: EASE.spring });
+      this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
+    }
   }
 
   // ------------------------------------------------------------ alt sekme çubuğu
