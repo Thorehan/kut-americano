@@ -3,6 +3,7 @@ import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { CINI_CELL } from '../textures';
 import { Button } from './Button';
 import { icon } from './icons';
+import { botFace } from './badgeIcons';
 import { txt } from './text';
 import { fmt } from './rewards';
 import { EASE, decorative } from './tokens';
@@ -233,7 +234,14 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
   g.fillCircle(x, y, r);
   g.fillStyle(0xffffff, 0.2);
   g.fillCircle(x, y - r * 0.28, r * 0.66);
-  return txt(scene, x, y + 1, emoji, Math.round(r * 1.05), '#fff', 900).setOrigin(0.5);
+  return avatarFace(scene, x, y, r, emoji);
+}
+
+/** Avatarın içi: oyuncu emojisi (ya da harfi) yazı; bot ise çizim ikon (§26 G5). */
+export function avatarFace(scene: Phaser.Scene, x: number, y: number, r: number, look: string): Phaser.GameObjects.Text | Phaser.GameObjects.Image {
+  const bot = botFace(look);
+  if (bot) return scene.add.image(x, y, icon(bot)).setScale((r * 1.45) / 96);
+  return txt(scene, x, y + 1, look, Math.round(r * 1.05), '#fff', 900).setOrigin(0.5);
 }
 
 /** Bölüm başlığı: safran küçük yıldız + büyük harf etiket. */

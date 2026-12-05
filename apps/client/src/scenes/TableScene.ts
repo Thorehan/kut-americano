@@ -66,7 +66,7 @@ import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
-import { avatar, creamTile } from '../ui/hud';
+import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import type { TableData } from './MenuScene';
@@ -2356,7 +2356,7 @@ export class TableScene extends Phaser.Scene {
       const active = (s.phase === 'draw' || s.phase === 'action') && s.current === seat;
       const thinking =
         this.ctrl.presence[seat] === false && !s.players[seat].isBot
-          ? '⚠ bağlantı koptu · bot oynuyor'
+          ? 'bağlantı koptu · bot oynuyor'
           : s.phase === 'claim' && s.claim!.queue[0] === seat
             ? 'yan taşı düşünüyor…'
             : '';
@@ -2430,7 +2430,7 @@ export class TableScene extends Phaser.Scene {
   private updateStatus() {
     if (this.time.now < this.errorUntil) return;
     if (this.spinning) {
-      this.setStatus('🎲 Bu elin kuralı seçiliyor…', 'info');
+      this.setStatus('Bu elin kuralı seçiliyor…', 'info');
       return;
     }
     const s = this.s;
@@ -2637,7 +2637,7 @@ export class TableScene extends Phaser.Scene {
   /** Rastgele modda kural adı çark gibi döner, yavaşlayıp gerçek kurala oturur. */
   private spinContract(nameT: Phaser.GameObjects.Text, descT: Phaser.GameObjects.Text, finalName: string) {
     descT.setAlpha(0);
-    nameT.setText('🎲 Kural seçiliyor…');
+    nameT.setText('Kural seçiliyor…');
     this.spinning = true;
     this.updateHud();
     const names = CONTRACTS.map((c) => c.name);
@@ -3367,7 +3367,7 @@ export class TableScene extends Phaser.Scene {
     badges.filter((b): b is Badge => !!b).forEach((b, i) => this.time.delayedCall(1500 + i * 2800, () => showBadge(this, b)));
     // görev tamamlandı: kısa bildirim (ödül Profil → Görevler'den alınır)
     tasks.forEach((t, i) =>
-      this.time.delayedCall(900 + i * 1600, () => showBubble(this, GAME_W / 2, 150, `✔ Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`, UI.green, false)),
+      this.time.delayedCall(900 + i * 1600, () => showBubble(this, GAME_W / 2, 150, `✓ Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`, UI.green, false)),
     );
   }
 
@@ -3469,7 +3469,7 @@ export class TableScene extends Phaser.Scene {
       ag.fillCircle(x, ay, place === 0 ? 36 : 30);
       ag.fillStyle(0xffffff, 0.2);
       ag.fillCircle(x, ay - 9, place === 0 ? 22 : 18);
-      grp.add(txt(this, x, ay + 1, e.avatar, place === 0 ? 36 : 30, '#fff', 900).setOrigin(0.5));
+      grp.add(avatarFace(this, x, ay, place === 0 ? 34 : 29, e.avatar));
       if (e.mine) {
         ag.fillStyle(0x06191b, 1);
         ag.fillRoundedRect(x - 30, ay - (place === 0 ? 62 : 56), 60, 22, 11);

@@ -124,7 +124,7 @@ export class SpectateScene extends Phaser.Scene {
       const claim = s.phase === 'claim' && s.claim?.queue[0] === seat;
       panel(g, x, y, W, H, 18, UI.panel, 0.95, turn || claim ? UI.gold : UI.stroke, turn || claim ? 1 : 0.5);
       const state = [p.isBot ? 'Bot' : online[seat] ? 'Bağlı' : 'Bağlantı yok', p.opened ? 'Açtı ✓' : 'Açmadı', `${p.score} puan`].join(' · ');
-      this.body.add(txt(this, x + 16, y + 10, `${p.name}${turn ? '  ◀ SIRA' : claim ? '  ◀ İSTEK' : ''}`, 19, turn || claim ? UI.goldHex : '#fff', 900));
+      this.body.add(txt(this, x + 16, y + 10, `${p.name}${turn ? '  · SIRA' : claim ? '  · İSTEK' : ''}`, 19, turn || claim ? UI.goldHex : '#fff', 900));
       this.body.add(txt(this, x + 16, y + 36, state, 14, UI.muted, 800));
       // ıstaka (oyuncunun dizdiği gibi)
       const lay = this.layoutFor(p.hand, racks[seat]);

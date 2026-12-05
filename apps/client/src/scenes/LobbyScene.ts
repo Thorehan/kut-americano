@@ -433,7 +433,12 @@ export class LobbyScene extends Phaser.Scene {
       c.add(txt(this, x, y + 8, s.human ? s.name : 'Boş koltuk', 20, s.human ? '#fff' : UI.muted, 900).setOrigin(0.5, 0));
       const tag = s.human ? (s.connected ? (s.ready ? 'Hazır ✓' : you ? 'Sen · hazır değil' : 'Hazır değil') : 'Bağlantı koptu') : 'Bot oynar';
       c.add(txt(this, x, y + 40, tag, 14, s.human && !s.connected ? UI.redHex : s.ready ? UI.greenHex : UI.muted, 800).setOrigin(0.5, 0));
-      if (i === l.hostSeat) c.add(txt(this, x, y - 104, '👑 KURUCU', 13, UI.goldHex, 900).setOrigin(0.5, 0.5));
+      if (i === l.hostSeat) {
+        // kurucu: çizim taç + yazı (§26 G5)
+        const kt = txt(this, x + 11, y - 104, 'KURUCU', 13, UI.goldHex, 900).setOrigin(0.5, 0.5);
+        c.add(kt);
+        c.add(this.add.image(kt.x - kt.width / 2 - 12, y - 105, icon('crown')).setScale(20 / 96).setTint(UI.gold));
+      }
       if (l.mode === 'team') {
         const team = i % 2 === 0 ? 'A' : 'B';
         c.add(txt(this, x, y + 66, `Takım ${team}`, 13, i % 2 === 0 ? '#7cc0ff' : '#ffb27c', 900).setOrigin(0.5, 0));

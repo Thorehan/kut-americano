@@ -7,6 +7,7 @@ import { award, profile, saveProfile } from './profile';
 import { showBadge } from './ui/rewards';
 import { Button } from './ui/Button';
 import { panel, txt } from './ui/text';
+import { icon } from './ui/icons';
 
 /**
  * Öğreticiler (İstişare §26 A):
@@ -1519,11 +1520,14 @@ export class TutorialRunner {
     const g = sc.add.graphics();
     panel(g, GAME_W / 2 - 330, 190, 660, 340, 24, 0x0c2c21, 0.98, UI.gold, 1);
     c.add(g);
-    const title = last ? 'Uzun öğretici bitti! 🎉' : `Bölüm ${this.section + 1} tamam ✓`;
+    const title = last ? 'Uzun öğretici bitti!' : `Bölüm ${this.section + 1} tamam ✓`;
     const lines = last
       ? ['Okeyin bütün temel hamlelerini kendi elinle yaptın:', 'taş almak, per dizmek, kuralı açmak, işlemek, yan çevirmek,', 'istemek, okeyi almak ve son taşla bitirmek.']
       : [`"${LONG[this.section].title}" bitti.`, '', `Sıradaki: ${LONG[this.section + 1].title}`];
-    c.add(txt(sc, GAME_W / 2, 220, title, 30, UI.goldHex, 900).setOrigin(0.5, 0));
+    const titleT = txt(sc, GAME_W / 2, 220, title, 30, UI.goldHex, 900).setOrigin(0.5, 0);
+    c.add(titleT);
+    // kutlama parıltıları (emoji yerine çizim; §26 G5)
+    for (const k of [-1, 1]) c.add(sc.add.image(GAME_W / 2 + k * (titleT.width / 2 + 26), 220 + titleT.height / 2, icon('sparkle')).setScale(30 / 96).setTint(UI.gold));
     c.add(txt(sc, GAME_W / 2, 276, lines.join('\n'), 17, UI.cream, 700, { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0));
     if (last) {
       c.add(new Button(sc, GAME_W / 2 - 120, 460, 220, 62, 'Gerçek Oyun', () => this.onExit('play'), UI.green, 18));
@@ -1558,7 +1562,7 @@ export class TutorialRunner {
     panel(g, GAME_W / 2 - 330, 170, 660, 380, 24, 0x0c2c21, 0.98, UI.gold, 1);
     c.add(g);
     const title =
-      this.stage === 'okey' ? (okeyFinish ? 'Okeyle bittin! ×2 🎉' : 'Normal bittin! 🎉') : 'Tebrikler, eli bitirdin! 🎉';
+      this.stage === 'okey' ? (okeyFinish ? 'Okeyle bittin! ×2' : 'Normal bittin!') : 'Tebrikler, eli bitirdin!';
     const lines =
       this.stage === 'okey'
         ? okeyFinish
@@ -1571,7 +1575,10 @@ export class TutorialRunner {
             'Gerçek oyunda ipucu yok: işlenebilir taşlar parlamaz ve',
             'işlek taşı atarsan uyarı gelmez, doğrudan +50 ceza yersin.',
           ];
-    c.add(txt(sc, GAME_W / 2, 200, title, 32, UI.goldHex, 900).setOrigin(0.5, 0));
+    const titleT = txt(sc, GAME_W / 2, 200, title, 32, UI.goldHex, 900).setOrigin(0.5, 0);
+    c.add(titleT);
+    // kutlama parıltıları (emoji yerine çizim; §26 G5)
+    for (const k of [-1, 1]) c.add(sc.add.image(GAME_W / 2 + k * (titleT.width / 2 + 26), 200 + titleT.height / 2, icon('sparkle')).setScale(30 / 96).setTint(UI.gold));
     c.add(txt(sc, GAME_W / 2, 258, lines.join('\n'), 17, UI.cream, 700, { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0));
     if (this.stage === 'okey') {
       c.add(new Button(sc, GAME_W / 2 - 220, 480, 200, 62, 'Gerçek Oyun', () => this.onExit('play'), UI.green, 18));

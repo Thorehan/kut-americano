@@ -3,6 +3,8 @@ import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
 import { panel, pressable, txt } from '../ui/text';
 import { TEAMS, teamBadge } from '../ui/team';
+import { icon } from '../ui/icons';
+import { botFace } from '../ui/badgeIcons';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -56,6 +58,9 @@ export class SeatView {
     av.fillCircle(ax, ay, 21);
     const initial = txt(scene, ax, ay, '', 20, '#fff', 900).setOrigin(0.5);
     this.root.setData('initial', initial);
+    // bot yüzü: emoji yerine çizim ikon (§26 G5)
+    const face = scene.add.image(ax, ay, icon('botRobot')).setScale(30 / 96).setVisible(false);
+    this.root.setData('face', face);
     this.root.setData('av', av);
     this.root.setData('avPos', { x: ax, y: ay });
 
@@ -76,7 +81,7 @@ export class SeatView {
     }
     this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setStroke('#06191b', 4);
     this.clock = scene.add.graphics();
-    this.root.add([this.ring, this.bg, av, this.clock, initial, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
+    this.root.add([this.ring, this.bg, av, this.clock, initial, face, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
     scene.events.once('shutdown', () => this.clockEvt?.remove());
   }
 
@@ -113,9 +118,12 @@ export class SeatView {
     if (sig === this.last) return;
     this.last = sig;
 
-    (this.root.getData('initial') as Phaser.GameObjects.Text).setText(
-      p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toUpperCase()),
-    );
+    const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toUpperCase());
+    const bot = botFace(look);
+    (this.root.getData('initial') as Phaser.GameObjects.Text).setText(bot ? '' : look);
+    const face = this.root.getData('face') as Phaser.GameObjects.Image;
+    face.setVisible(!!bot);
+    if (bot) face.setTexture(icon(bot));
     if (p.color !== undefined) this.paintAvatar(p.color);
     this.nameT.setText(p.name);
     this.countT.setText(`${p.hand.length}`);
