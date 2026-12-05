@@ -21,11 +21,12 @@ import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
+import { LONG_SECTIONS } from '../tutorial';
 import { showBubble } from '../view/SeatView';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
@@ -177,7 +178,8 @@ export class MenuScene extends Phaser.Scene {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
       this.registry.set('resumeOffered', true);
       this.time.delayedCall(700, () => this.showResume(saved.state, saved.at, false, () => showDailyPopup(this, () => this.refreshVideo())));
-    } else if (load('kut-seen-howto') !== '1') this.time.delayedCall(900, () => this.showHowTo());
+    } else if (!profile().experience && this.isFreshPlayer()) this.time.delayedCall(900, () => this.showExperience());
+    else if (load('kut-seen-howto') !== '1') this.time.delayedCall(900, () => this.showHowTo());
     else this.time.delayedCall(900, () => showDailyPopup(this, () => this.refreshVideo()));
   }
 
@@ -315,7 +317,9 @@ export class MenuScene extends Phaser.Scene {
     paint();
     c.add(sound);
     c.add(new Button(this, GAME_W / 2, y0 + 166, 320, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
-    c.add(new Button(this, GAME_W / 2, y0 + 242, 320, 56, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.amber, 20).setIcon(icon('cap'), 32));
+    // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
+    c.add(new Button(this, GAME_W / 2 - 82, y0 + 242, 156, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
+    c.add(new Button(this, GAME_W / 2 + 82, y0 + 242, 156, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
     // gizli test düğmesi: yalnız test oyuncularına görünür, şifre sorar
     if (profile().tester) {
@@ -1103,7 +1107,7 @@ export class MenuScene extends Phaser.Scene {
       this.scene.start('lobby', {});
     });
     const done = load('kut-tutorial-done') === '1';
-    this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.startTutorial(), done ? undefined : '2 DK');
+    this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.showTutorialChoice(), done ? undefined : 'YENİ');
   }
 
   /** Büyük okey taşı gibi görünen kart: krem yüz, alt kalınlık, renkli ikon yuvarlağı. */
@@ -1209,10 +1213,156 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  private startTutorial() {
+  /** Kısa öğretici ('basic') ya da uzun öğreticinin bir bölümü ('long'). */
+  private startTutorial(kind: 'basic' | 'long' = 'basic', section = 0) {
     haptic(12);
     this.cameras.main.fadeOut(220, 7, 29, 21);
-    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('table', { mode: 'solo', tutorial: true } satisfies TableData));
+    this.cameras.main.once('camerafadeoutcomplete', () =>
+      this.scene.start('table', { mode: 'solo', tutorial: kind, tutorialSection: kind === 'long' ? section : undefined } satisfies TableData),
+    );
+  }
+
+  /** Hiç oynamamış, öğretici görmemiş oyuncu (mevcut oyunculara deneyim sorusu sorulmaz). */
+  private isFreshPlayer(): boolean {
+    const p = profile();
+    return p.stats.gamesPlayed === 0 && !p.badges.includes('tutorial') && load('kut-tutorial-done') !== '1' && !(p.tutorialLong ?? 0);
+  }
+
+  /** Uzun öğreticide kaldığın bölüm (hepsi bittiyse 0: baştan). */
+  private longSection(): number {
+    const n = profile().tutorialLong ?? 0;
+    return n >= LONG_SECTIONS.length ? 0 : n;
+  }
+
+  /**
+   * Deneyim seçimi (§26 A1): Tamamen yeniyim → uzun öğretici · Okey biliyorum → kısa ·
+   * Küt biliyorum → kısa öğretici teklif edilir, "Atla" ile menü. Ayarlar'dan açılınca yalnız kaydeder.
+   */
+  private showExperience(fromSettings = false) {
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.7).setOrigin(0).setInteractive());
+    const W = 980;
+    const H = 470;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 24, 0x0c2c21, 0.98, UI.gold, 0.9);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, fromSettings ? 'DENEYİMİN' : 'HOŞ GELDİN!'));
+    c.add(txt(this, GAME_W / 2, y0 + 46, 'Okey biliyor musun? Sana uygun öğreticiyi seçelim.', 22, UI.cream, 800).setOrigin(0.5, 0));
+    c.add(txt(this, GAME_W / 2, y0 + 80, "Seçimini sonra Ayarlar'dan değiştirebilirsin.", 16, UI.muted, 800).setOrigin(0.5, 0));
+    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    const cur = profile().experience;
+    const cards: { k: Experience; ic: IconName; color: number; sub: string; tut: string }[] = [
+      { k: 'new', ic: 'cap', color: 0x2e9a5c, sub: 'Hiç okey oynamadım', tut: 'Uzun öğretici · 12 kısa bölüm' },
+      { k: 'okey', ic: 'play', color: 0x3b8fe6, sub: "Okey oynadım,\nKüt'ü bilmiyorum", tut: 'Kısa öğretici · ~3 dk' },
+      { k: 'kut', ic: 'trophy', color: 0xe0962a, sub: "Kural Okey'i\nbiliyorum", tut: 'Kısa öğretici ya da atla' },
+    ];
+    cards.forEach((it, i) => {
+      const cx = GAME_W / 2 + (i - 1) * 310;
+      const cy = y0 + 270;
+      const cw = 280;
+      const ch = 260;
+      const cg = this.add.graphics();
+      cg.fillStyle(0x06191b, 1);
+      cg.fillRoundedRect(cx - cw / 2 - 2, cy - ch / 2 - 2, cw + 4, ch + 4, 24);
+      cg.fillStyle(0xcdb98e, 1);
+      cg.fillRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch, 22);
+      cg.fillStyle(0xfff8ea, 1);
+      cg.fillRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch - 8, 22);
+      if (fromSettings && cur === it.k) {
+        cg.lineStyle(5, UI.gold, 1);
+        cg.strokeRoundedRect(cx - cw / 2 - 4, cy - ch / 2 - 4, cw + 8, ch + 8, 26);
+      }
+      cg.fillStyle(it.color, 1);
+      cg.fillCircle(cx, cy - 66, 40);
+      cg.fillStyle(0xffffff, 0.22);
+      cg.fillCircle(cx, cy - 78, 26);
+      c.add(cg);
+      c.add(this.add.image(cx, cy - 66, icon(it.ic)).setScale(0.5));
+      c.add(txt(this, cx, cy + 4, EXPERIENCE_LABELS[it.k], 24, '#123c41', 900).setOrigin(0.5));
+      c.add(txt(this, cx, cy + 30, it.sub, 17, '#4d6b68', 800, { align: 'center', lineSpacing: 2 }).setOrigin(0.5, 0));
+      c.add(txt(this, cx, cy + ch / 2 - 30, it.tut, 15, '#8a5a00', 900).setOrigin(0.5));
+      const z = this.add.zone(cx, cy, cw, ch).setInteractive({ useHandCursor: true });
+      c.add(z);
+      onTap(z, () => {
+        const p = profile();
+        p.experience = it.k;
+        saveProfile();
+        sfx.select();
+        close();
+        if (fromSettings) return showBubble(this, GAME_W / 2, 200, `Deneyim: ${EXPERIENCE_LABELS[it.k]}`, UI.green, false);
+        if (it.k === 'new') this.startTutorial('long', this.longSection());
+        else if (it.k === 'okey') this.startTutorial('basic');
+        else this.showKutOffer();
+      });
+    });
+    if (fromSettings) c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+    popIn(this, c);
+  }
+
+  /** Küt bilen oyuncu: yeni hamleleri gösteren kısa öğretici ya da atla. */
+  private showKutOffer() {
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const W = 600;
+    const H = 300;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'KISA ÖĞRETİCİ'));
+    c.add(
+      txt(this, GAME_W / 2, y0 + 56, "Küt'ü biliyorsun! Bu oyundaki kısayolları\n(basılı tutup per taşıma, yan çevirme, Öner, istek)\n3 dakikada göstermemizi ister misin?", 18, UI.cream, 800, {
+        align: 'center',
+        lineSpacing: 6,
+      }).setOrigin(0.5, 0),
+    );
+    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    c.add(new Button(this, GAME_W / 2 - 130, y0 + H - 52, 230, 58, 'Kısa öğretici', () => this.startTutorial('basic'), UI.green, 18).setIcon(icon('cap'), 26));
+    c.add(
+      new Button(this, GAME_W / 2 + 130, y0 + H - 52, 230, 58, 'Atla', () => {
+        close();
+        this.time.delayedCall(200, () => showDailyPopup(this, () => this.refreshVideo()));
+      }, UI.slate, 18),
+    );
+    popIn(this, c);
+  }
+
+  /** Öğretici kartı: uzun (kaldığın bölümden) ya da kısa öğretici. */
+  private showTutorialChoice() {
+    this.overlay?.destroy();
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const W = 620;
+    const H = 420;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'ÖĞRETİCİ'));
+    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    const n = profile().tutorialLong ?? 0;
+    const total = LONG_SECTIONS.length;
+    const sec = this.longSection();
+    const longSub = n >= total ? 'Tamamlandı ✓ · baştan oyna' : n > 0 ? `Kaldığın yer: Bölüm ${sec + 1}/${total} · ${LONG_SECTIONS[sec]}` : `Hiç okey oynamamış biri için · ${total} kısa bölüm`;
+    const exp = profile().experience;
+    const rec = exp === 'new' ? 'long' : exp ? 'basic' : null;
+    const row = (y: number, title: string, sub: string, color: number, ic: IconName, onPick: () => void, recommended: boolean) => {
+      const b = new Button(this, GAME_W / 2, y, W - 80, 74, '', onPick, color, 20);
+      c.add(b);
+      c.add(this.add.image(x0 + 80, y, icon(ic)).setScale(0.42));
+      c.add(txt(this, x0 + 116, y - 14, title + (recommended ? '  · sana önerilen' : ''), 20, '#ffffff', 900).setOrigin(0, 0.5));
+      c.add(txt(this, x0 + 116, y + 14, sub, 15, '#e8f3ef', 800).setOrigin(0, 0.5));
+    };
+    row(y0 + 110, 'Uzun öğretici', longSub, UI.green, 'cap', () => this.startTutorial('long', sec), rec === 'long');
+    row(y0 + 206, 'Kısa öğretici', '~3 dk · okey ya da Küt bilen için', UI.blue, 'bolt', () => this.startTutorial('basic'), rec === 'basic');
+    if (n > 0 && n < total)
+      c.add(new Button(this, GAME_W / 2, y0 + 290, 300, 46, 'Uzun öğreticiyi baştan başlat', () => this.startTutorial('long', 0), UI.slate, 15));
+    c.add(new Button(this, GAME_W / 2, y0 + H - 46, 200, 54, 'Kapat', close, UI.slate, 18).setIcon(icon('close'), 22));
+    popIn(this, c);
   }
 
   private start(mode: GameMode) {
@@ -1265,7 +1415,7 @@ export class MenuScene extends Phaser.Scene {
       }, UI.slate, 20),
     );
     c.add(
-      new Button(this, GAME_W / 2 + 130, y0 + H - 46, 230, 58, 'Öğreticiyi Oyna', () => this.startTutorial(), UI.green, 18).setIcon(icon('cap'), 28),
+      new Button(this, GAME_W / 2 + 130, y0 + H - 46, 230, 58, 'Öğreticiyi Oyna', () => this.showTutorialChoice(), UI.green, 18).setIcon(icon('cap'), 28),
     );
     show(page);
     c.setAlpha(0);
