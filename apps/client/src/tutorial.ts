@@ -1,115 +1,202 @@
 import Phaser from 'phaser';
-import { Action, Color, Game, GameState, Tile, asKut, asSeri } from '@kut/core';
+import { Action, Color, Game, GameState, Tile, addPosition, asKut, asSeri, tileName } from '@kut/core';
 import { GAME_H, GAME_W, UI } from './layout';
 import { haptic, sfx } from './sfx';
-import { award } from './profile';
+import { award, profile, saveProfile } from './profile';
 import { showBadge } from './ui/rewards';
 import { Button } from './ui/Button';
 import { panel, txt } from './ui/text';
 
 /**
- * Kısa öğretici (~2 dk): hazır dağıtılmış bir 3'lü Küt eli. Oyuncu sırasıyla
- * kuralı açar, taş atar, çeker, per dizer, işler, okeyi alır ve son taşla biter.
- * Her adımda ekran kararır; seçilecek taş ve gidilecek yer yuvarlak ışıkla gösterilir.
- * Karartma dokunmayı engellemez: oyuncu yine istediği gibi oynayabilir.
- * Son adımda isteğe bağlı "okeyle bitiş" örneği açılır (stage 'okey').
+ * Öğreticiler (İstişare §26 A):
+ * - **Kısa** ('basic', ~3 dk): hazır bir 3'lü Küt eli. Yan çevirme, kuralı açma, taş atma, yan taş
+ *   isteme, ortadan çekme, Istaka menüsü, basılı tutup per taşıma / Öner, işleme, okeyi alma, okeyle
+ *   per ve son taşla bitiş. Sonda isteğe bağlı "okeyle bitiş" örneği ('okey').
+ * - **Uzun** ('long', hiç okey oynamamış biri için, 12 bölüm): her bölüm kendi hazır masasıyla
+ *   başlar ve bitince kaydedilir; yarıda bırakan kaldığı bölümden sürer.
+ * Her adımda ekran kararır; seçilecek taş ve gidilecek yer yuvarlak ışıkla gösterilir. Oyuncu
+ * yanlış bir şey yaparsa (eksik/fazla/yanlış taş, yanlış yere bırakma, uzun süre hareketsizlik)
+ * kutunun altında kısa bir yönlendirme çıkar; senaryo hiçbir durumda kilitlenmez.
  */
 
-export type TutorialStage = 'basic' | 'okey';
+export type TutorialStage = 'basic' | 'okey' | 'long';
 
 const C: Record<string, Color> = { r: 'red', y: 'yellow', b: 'blue', k: 'black' };
 /** Öğretici kutusunun üst kenarı ve genişliği (kural panelinin altında, destenin üstünde). */
 const BOX_TOP = 84;
 /** Üst köşelerdeki atılan taş yığınları (x≈206 ve x≈1074) açıkta kalsın diye dar. */
 const BOX_W = 760;
+/** Bu kadar süre hareketsiz kalınca parmak ipucu yeniden oynar (§26 A5). */
+const IDLE_HINT_MS = 20_000;
 
-/** Öğretici eli: taşlar gerçek taş setinden seçilir (id'ler benzersiz kalsın). */
-export function setupTutorialGame(game: Game, stage: TutorialStage = 'basic') {
-  const s = game.state;
-  const pool: Tile[] = [...s.deck, ...s.players.flatMap((p) => p.hand)];
-  const take = (spec: string): Tile => {
-    const i = pool.findIndex((t) => (spec === 'J' ? t.joker : !t.joker && t.color === C[spec[0]] && t.value === Number(spec.slice(1))));
-    if (i < 0) throw new Error('öğretici taşı yok: ' + spec);
-    return pool.splice(i, 1)[0];
-  };
-  const many = (spec: string) => spec.split(' ').map(take);
-  const me = s.players[0];
-  const bot1 = s.players[1];
+// ------------------------------------------------------------------ hazır masalar
 
-  if (stage === 'okey') {
-    // Okeyle bitiş örneği (bir tur oynanır): elde okey + mavi 6 + işe yaramayan siyah 12.
-    // Siyah 12 atılır → rakipler oynar → ortadan işlek sarı 11 gelir → sarı 11 ve mavi 6 işlenir
-    // → elde tek okey kalır → ortaya vurulur: okeyle bitiş. Kural 3'lü Küt: açmış her botun
-    // yerde bir 3'lü kütü var (seriler sonradan dizilmiş).
-    me.hand = many('J b6 k12');
-    me.opened = true;
-    me.openedThisTurn = false;
-    s.melds = [
-      { ...asKut(many('r7 b7 k7'))!, id: 921, owner: 0 },
-      { ...asSeri(many('y4 y5 y6'))!, id: 922, owner: 0 },
-      { ...asKut(many('r10 y10 k10'))!, id: 931, owner: 1 },
-      { ...asSeri(many('b3 b4 b5'))!, id: 911, owner: 1 },
-      { ...asKut(many('r8 b8 k8'))!, id: 932, owner: 3 },
-      { ...asSeri(many('y8 y9 y10'))!, id: 912, owner: 3 },
-    ];
-    for (const seat of [1, 3]) s.players[seat].opened = true;
-    const deckTop = take('y11'); // oyuncunun ortadan çekeceği işlek taş
-    // botlara (ve yan taş olarak sana gelecek) işlek olmayan taşlar
-    const islek = new Set(['b2', 'b6', 'b10', 'y3', 'y7', 'y8', 'y11']);
-    const letter: Record<Color, string> = { red: 'r', yellow: 'y', blue: 'b', black: 'k' };
-    const safe = (t: Tile) => !t.joker && !islek.has(`${letter[t.color!]}${t.value}`);
-    const filler = pool.filter(safe);
-    const rest = pool.filter((t) => !safe(t));
-    bot1.hand = filler.splice(0, 8);
-    s.players[2].hand = filler.splice(0, 14);
-    s.players[3].hand = filler.splice(0, 8);
-    s.deck = [...rest, ...filler, deckTop];
-    s.extraTile = me.hand[2];
-    s.turnJokers = 1;
-  } else {
-    me.hand = many('r7 b7 k7 y4 y5 y6 r4 b9 y12 y13 k1');
-    me.opened = false;
-    // Bot 1 kuralını açmış: kırmızı 1-2-3 serisi ve okeyli 9 kütü yerde.
-    bot1.opened = true;
-    const seri = asSeri(many('r1 r2 r3'))!;
-    const kut = asKut(many('y9 k9 r9 J'))!;
-    s.melds = [
-      { ...seri, id: 901, owner: 1 },
-      { ...kut, id: 902, owner: 1 },
-    ];
-    const deckTop = take('k2'); // oyuncunun çekeceği taş
-    const side = take('k11'); // Bot 3'ün oyuncuya atacağı, işe yaramayan yan taş
-    // Botlara işe yaramaz (işlek olmayan) taşlar ver
-    const safe = (t: Tile) => !t.joker && !(t.color === 'red' && t.value <= 5) && t.value !== 9 && !(t.color === 'yellow' && (t.value === 3 || t.value === 7 || t.value === 11));
-    const filler = pool.filter(safe);
-    const rest = pool.filter((t) => !safe(t));
-    bot1.hand = filler.splice(0, 8);
-    s.players[2].hand = filler.splice(0, 14);
-    s.players[3].hand = [...filler.splice(0, 13), side];
-    s.deck = [...rest, ...filler, deckTop]; // pop() → en sondaki çekilir
-    s.extraTile = me.hand[me.hand.length - 1];
-    s.turnJokers = 0;
+/** Taş havuzu: hazır elleri gerçek taş setinden kurar (id'ler benzersiz kalır). */
+class Pool {
+  tiles: Tile[];
+  constructor(s: GameState) {
+    this.tiles = [...s.deck, ...s.players.flatMap((p) => [...p.hand, ...p.discards]), ...s.melds.flatMap((m) => m.tiles)];
   }
+  take(spec: string): Tile {
+    const i = this.tiles.findIndex((t) => (spec === 'J' ? t.joker : !t.joker && t.color === C[spec[0]] && t.value === Number(spec.slice(1))));
+    if (i < 0) throw new Error('öğretici taşı yok: ' + spec);
+    return this.tiles.splice(i, 1)[0];
+  }
+  many(spec: string): Tile[] {
+    return spec.split(' ').map((x) => this.take(x));
+  }
+}
+
+interface DealSpec {
+  /** Senin elin. */
+  me: string;
+  opened?: boolean;
+  melds?: { owner: number; kind: 'kut' | 'seri'; spec: string; id: number }[];
+  /** Botların elinde olması gereken taşlar (geri kalanı işe yaramaz taşla dolar). */
+  bots?: Partial<Record<number, string>>;
+  /** Ortadan sırayla çekilecek taşlar (ilk eleman ilk çekilir). */
+  draws?: string[];
+  /** Sana atılmış yan taş. */
+  pending?: { from: number; spec: string };
+  current?: number;
+  phase?: 'action' | 'draw';
+}
+
+/** Hazır masa kurar: senin elin, yerdeki perler, botlar (sana işe yaramaz taşlarla), deste sırası. */
+function deal(game: Game, d: DealSpec) {
+  const s = game.state;
+  const pool = new Pool(s);
+  const me = s.players[0];
+  me.hand = pool.many(d.me);
+  me.opened = !!d.opened;
+  me.openedThisTurn = false;
+  s.melds = (d.melds ?? []).map((m) => ({ ...(m.kind === 'kut' ? asKut(pool.many(m.spec)) : asSeri(pool.many(m.spec)))!, id: m.id, owner: m.owner }));
+  const draws = (d.draws ?? []).map((x) => pool.take(x));
+  const pend = d.pending ? pool.take(d.pending.spec) : null;
+  const fixed: Record<number, Tile[]> = { 1: [], 2: [], 3: [] };
+  for (const q of [1, 2, 3]) if (d.bots?.[q]) fixed[q] = pool.many(d.bots[q]!);
+  // botlara verilen (ve sana yan taş olarak gelecek) taşlar: yerdeki perlere uymaz, senin elinle per kurmaz
+  const mine = [...me.hand, ...draws, ...(pend ? [pend] : [])];
+  const useful = (t: Tile) =>
+    t.joker || s.melds.some((m) => addPosition(m, t)) || mine.some((o) => !o.joker && (o.value === t.value || (o.color === t.color && Math.abs(o.value - t.value) <= 2)));
+  // önce sana tamamen işe yaramazlar; yetmezse okey ve yerdeki pere uyanlar dışındakiler
+  const risky = (t: Tile) => t.joker || s.melds.some((m) => addPosition(m, t));
+  const safe = [...pool.tiles.filter((t) => !useful(t)), ...pool.tiles.filter((t) => useful(t) && !risky(t))];
+  const rest = pool.tiles.filter(risky);
+  for (const q of [1, 2, 3]) {
+    const p = s.players[q];
+    p.opened = s.melds.some((m) => m.owner === q);
+    p.openedThisTurn = false;
+    const size = p.opened ? 8 : 14;
+    p.hand = [...fixed[q], ...safe.splice(0, Math.max(0, size - fixed[q].length))];
+  }
+  s.players.forEach((p) => (p.discards = []));
+  if (pend && d.pending) {
+    s.players[d.pending.from].discards.push(pend);
+    s.pendingDiscard = { tile: pend, from: d.pending.from };
+  } else s.pendingDiscard = null;
+  s.deck = [...rest, ...safe, ...draws.reverse()]; // pop() → en sondaki çekilir
+  s.extraTile = me.hand[me.hand.length - 1];
+  s.turnJokers = me.hand.filter((t) => t.joker).length;
   s.starter = 0;
-  s.current = 0;
-  s.phase = 'action';
-  s.pendingDiscard = null;
+  s.current = d.current ?? 0;
+  s.phase = d.phase ?? 'action';
   s.claim = null;
+  s.sideTaken = null;
+  s.laidThisTurn = [];
+}
+
+/** Botların senaryoya özel hamlesi (null: sade davranış). */
+type BotScript = (game: Game, seat: number) => Action | null;
+let script: BotScript | null = null;
+
+const holds = (game: Game, seat: number, spec: string) =>
+  game.state.players[seat].hand.find((t) => !t.joker && t.color === C[spec[0]] && t.value === Number(spec.slice(1)));
+const pendingIs = (game: Game, spec: string) => {
+  const pd = game.state.pendingDiscard;
+  return !!pd && !pd.tile.joker && pd.tile.color === C[spec[0]] && pd.tile.value === Number(spec.slice(1));
+};
+
+/** Kısa öğretici: Bot 1 sarı 3 atar, Bot 2 almaz (sen istersin), Bot 3 sana işe yaramaz siyah 11'i atar. */
+const BASIC_SCRIPT: BotScript = (game, seat) => {
+  const s = game.state;
+  if (s.phase === 'action' && seat === 1) {
+    const y3 = holds(game, 1, 'y3');
+    if (y3) return { type: 'discard', tileId: y3.id };
+  }
+  if (s.phase === 'draw' && seat === 2 && pendingIs(game, 'y3')) return { type: 'drawDeck' };
+  if (s.phase === 'action' && seat === 3) {
+    const k11 = holds(game, 3, 'k11');
+    if (k11 && s.sideTaken?.tileId !== k11.id) return { type: 'discard', tileId: k11.id };
+  }
+  return null;
+};
+
+function setupBasic(game: Game) {
+  deal(game, {
+    me: 'r7 b7 k7 y4 y5 y6 r4 b9 y12 y13 k1',
+    // Bot 1 kuralını açmış: kırmızı 1-2-3 serisi ve okeyli 9 kütü yerde.
+    melds: [
+      { owner: 1, kind: 'seri', spec: 'r1 r2 r3', id: 901 },
+      { owner: 1, kind: 'kut', spec: 'y9 k9 r9 J', id: 902 },
+    ],
+    bots: { 1: 'y3', 3: 'k11' },
+    // sırayla: isteyince gelen ek taş (kırmızı 5), Bot 2'nin çektiği, senin çektiğin (siyah 2)
+    draws: ['r5', 'b13', 'k2'],
+  });
+  script = BASIC_SCRIPT;
+}
+
+function setupOkey(game: Game) {
+  // Okeyle bitiş örneği (bir tur oynanır): elde okey + mavi 6 + işe yaramayan siyah 12.
+  // Siyah 12 atılır → rakipler oynar → ortadan işlek sarı 11 gelir → sarı 11 ve mavi 6 işlenir
+  // → elde tek okey kalır → ortaya vurulur: okeyle bitiş.
+  deal(game, {
+    me: 'J b6 k12',
+    opened: true,
+    melds: [
+      { owner: 0, kind: 'kut', spec: 'r7 b7 k7', id: 921 },
+      { owner: 0, kind: 'seri', spec: 'y4 y5 y6', id: 922 },
+      { owner: 1, kind: 'kut', spec: 'r10 y10 k10', id: 931 },
+      { owner: 1, kind: 'seri', spec: 'b3 b4 b5', id: 911 },
+      { owner: 3, kind: 'kut', spec: 'r8 b8 k8', id: 932 },
+      { owner: 3, kind: 'seri', spec: 'y8 y9 y10', id: 912 },
+    ],
+    draws: ['y11'],
+  });
+  game.state.extraTile = game.state.players[0].hand[2];
+  script = null;
+}
+
+/** Öğretici eli kurar. Uzun öğreticide `section` bölümün hazır masasıdır. */
+export function setupTutorialGame(game: Game, stage: TutorialStage = 'basic', section = 0) {
+  script = null;
+  if (stage === 'long') {
+    const sec = LONG[Math.max(0, Math.min(LONG.length - 1, section))];
+    if (sec.setup === 'okey') setupOkey(game);
+    else {
+      deal(game, sec.setup);
+      script = sec.bot ?? null;
+    }
+    return;
+  }
+  if (stage === 'okey') setupOkey(game);
+  else setupBasic(game);
 }
 
 /**
  * Öğreticide botlar sade oynar: yan taşı alır, istemez, açmaz; elindeki işe yaramaz bir taşı atar
- * (yandan aldığı taşı aynı tur geri atamaz — kural).
+ * (yandan aldığı taşı aynı tur geri atamaz — kural). Senaryoya özel hamleler önce gelir.
  */
 export function tutorialBotAction(game: Game, seat: number, _lastGot: Map<number, number>): Action {
+  const scripted = script?.(game, seat);
+  if (scripted) return scripted;
   const s = game.state;
   if (s.phase === 'claim') return { type: 'claim', want: false };
   if (s.phase === 'draw') return s.pendingDiscard ? { type: 'takeDiscard' } : { type: 'drawDeck' };
   const hand = s.players[seat].hand;
   const blocked = s.sideTaken?.seat === seat ? s.sideTaken.tileId : -1;
-  // Bot 3 oyuncuya işe yaramayan siyah 11'i atar (öğretici "yan taşı alma" adımı için)
-  const scripted = seat === 3 ? hand.find((t) => !t.joker && t.color === 'black' && t.value === 11 && t.id !== blocked) : undefined;
-  const tile = scripted ?? hand.find((t) => !t.joker && t.id !== blocked) ?? hand[0];
+  const tile = hand.find((t) => !t.joker && t.id !== blocked) ?? hand[0];
   return { type: 'discard', tileId: tile.id };
 }
 
@@ -122,10 +209,10 @@ export interface SpotRect {
   h: number;
 }
 
-/** Masa sahnesinin öğreticiye verdiği konumlar (dünya koordinatı). */
+/** Masa sahnesinin öğreticiye verdiği konumlar ve durumlar (dünya koordinatı). */
 export interface SpotCtx {
   tilePos(id: number): { x: number; y: number } | null;
-  button(name: 'group' | 'lay' | 'discard'): SpotRect;
+  button(name: 'group' | 'lay' | 'discard' | 'cancel' | 'sort' | 'hint'): SpotRect;
   meld(id: number): SpotRect | null;
   myZone(): SpotRect;
   deck(): { x: number; y: number };
@@ -133,8 +220,20 @@ export interface SpotCtx {
   /** Sana atılan yan taşın yeri (sol alt). */
   sideSpot(): { x: number; y: number };
   rulePanel(): SpotRect;
+  rack(): SpotRect;
   selected(): Set<number>;
   stagedCount(): number;
+  stagedIds(): number[];
+  /** Yan çevrilmiş taşlar. */
+  rotated(): Set<number>;
+  /** Oyuncunun ıstakada elle yaptığı taşıma sayısı. */
+  rackMoves(): number;
+  /** "Seri diz / Küt diz" sayısı. */
+  sortCount(): number;
+  /** Yan taş isteği penceresindeki İSTE butonu (pencere açıksa). */
+  claimButton(): SpotRect | null;
+  /** Son dokunuştan bu yana geçen süre (ms). */
+  idleMs(): number;
 }
 
 interface Ellipse {
@@ -268,7 +367,13 @@ const dot = (p: { x: number; y: number }, r: number): Ellipse => ({ x: p.x, y: p
 
 // ------------------------------------------------------------------ adımlar
 
-type Target = 'lay' | 'meld' | 'discard' | 'center' | 'deck' | 'rule';
+type Target = 'lay' | 'meld' | 'discard' | 'center' | 'deck' | 'rule' | 'select' | 'side' | 'rotate' | 'claim' | 'sort' | 'rack';
+
+/** Adım başladığında sayaçların değeri (adım içinde yapılanı ayırmak için). */
+interface Base {
+  moves: number;
+  sorts: number;
+}
 
 interface Step {
   title: string;
@@ -276,26 +381,52 @@ interface Step {
   text: string;
   /** Neden yapıyoruz. */
   why: string;
-  /** Seçilecek ıstaka taşları (renk+sayı; J = okey). */
+  /** Seçilecek ıstaka taşları (renk+sayı; J = okey). Aynı taş iki kez yazılırsa iki kopya. */
   tiles?: string[];
   melds?: number[];
   /** Taşlar seçildikten sonra gidilecek yer. */
   target?: Target;
-  done: (s: GameState) => boolean;
+  done: (s: GameState, c: SpotCtx, base: Base) => boolean;
   /** Sadece bilgi: "Devam" ile geçilir. */
   info?: boolean;
   /** Son adım: "okeyle bitiş örneği" seçeneği sunulur. */
   offerExample?: boolean;
   /** Bilgi adımında gösterilen taşın etiketi. */
   spotLabel?: string;
+  /** Bu adımda serbest bırakılan hamleler (öğreticide normalde engelli). */
+  allow?: ('takeDiscard' | 'claim')[];
+  /** 'select' adımı: seçilenler bu per olmalı. */
+  selectKind?: 'kut' | 'seri';
 }
 
-const find = (s: GameState, spec: string) =>
-  s.players[0].hand.find((t) => (spec === 'J' ? t.joker : !t.joker && t.color === C[spec[0]] && t.value === Number(spec.slice(1))));
+const findAll = (s: GameState, specs: string[]): Tile[] => {
+  const used = new Set<number>();
+  const out: Tile[] = [];
+  for (const spec of specs) {
+    const t = s.players[0].hand.find(
+      (x) => !used.has(x.id) && (spec === 'J' ? x.joker : !x.joker && x.color === C[spec[0]] && x.value === Number(spec.slice(1))),
+    );
+    if (t) {
+      used.add(t.id);
+      out.push(t);
+    }
+  }
+  return out;
+};
+const find = (s: GameState, spec: string) => findAll(s, [spec])[0];
 const has = (s: GameState, spec: string) => !!find(s, spec);
 const myAction = (s: GameState) => s.phase === 'action' && s.current === 0;
+const myDrawPhase = (s: GameState) => s.phase === 'draw' && s.current === 0;
 const over = (s: GameState) => s.phase === 'roundOver' || s.phase === 'gameOver';
+const claimToMe = (s: GameState) => s.phase === 'claim' && s.claim?.queue[0] === 0;
+const mySeri = (s: GameState, color: string, from: number) => s.melds.some((m) => m.owner === 0 && m.kind === 'seri' && m.color === C[color] && m.value === from);
+const selectedForm = (s: GameState, c: SpotCtx, kind: 'kut' | 'seri') => {
+  const sel = s.players[0].hand.filter((t) => c.selected().has(t.id));
+  return sel.length >= 3 && sel.length === c.selected().size && !!(kind === 'kut' ? asKut(sel) : asSeri(sel));
+};
+const waitStep = (text: string, why: string, done: (s: GameState) => boolean): Step => ({ title: 'Rakipler oynuyor…', text, why, done });
 
+/** Kısa öğretici (okey ya da Küt bilen için, §26 A3). */
 const BASIC: Step[] = [
   {
     title: 'Hoş geldin!',
@@ -306,7 +437,18 @@ const BASIC: Step[] = [
     done: () => false,
   },
   {
-    title: '1 · Kuralı aç',
+    title: '1 · Yan çevir',
+    text: "Kırmızı 4, Bot 1'in kırmızı 1-2-3 serisine uyuyor ama kuralın henüz açık değil, işleyemezsin. Kendine not al: kırmızı 4'e hızlıca iki kez dokun, yan dönsün.",
+    why: 'Yerdeki bir pere uyan taşa İŞLEK denir; onu yere atarsan +50 ceza. Yan çevirmek sadece senin görebildiğin bir hatırlatma: kural açılınca bu taşı işleyeceksin.',
+    tiles: ['r4'],
+    target: 'rotate',
+    done: (s, c) => {
+      const t = find(s, 'r4');
+      return !t || c.rotated().has(t.id);
+    },
+  },
+  {
+    title: '2 · Kuralı aç',
     text: "Işıklı üç 7'yi seç. İki yol var: birlikte kendi alanına sürükleyip bırak (kural hemen açılır) ya da Per Ekle → Kuralı Aç butonlarına bas.",
     why: "Kural açılmadan hiçbir per yere inmez, işleme de yapamazsın. Kırmızı-mavi-siyah 7 aynı sayıda 3 farklı renk: tam 3'lü Küt, kuralı karşılıyor.",
     tiles: ['r7', 'b7', 'k7'],
@@ -314,62 +456,77 @@ const BASIC: Step[] = [
     done: (s) => s.players[0].opened,
   },
   {
-    title: '2 · Taş at',
+    title: '3 · Taş at',
     text: "Her sıra bir taş atarak biter. Siyah 1'i seç → Taş At (ya da atma yerine sürükle).",
-    why: "Siyah 1 hiçbir perine uymuyor ve yerde işlenecek yeri de yok: elindeki en gereksiz taş o. Sarı 4-5-6 gibi işe yarayanları elde tut. (Açtığın sırada fazlalıklar inmez, sonraki sırayı bekle.)",
+    why: "Siyah 1 hiçbir perine uymuyor ve yerde işlenecek yeri de yok: elindeki en gereksiz taş o. (Açtığın sırada fazlalıklar inmez, sonraki sırayı bekle.)",
     tiles: ['k1'],
     target: 'discard',
     done: (s) => !myAction(s),
   },
+  waitStep(
+    'Sıra sırayla döner: her oyuncu çeker, oynar ve bir taş atar.',
+    'Bir oyuncunun attığı taş, sıradakinin "yan taşı" olur. Sıradaki almazsa diğerlerine "ister misin?" diye sorulur.',
+    claimToMe,
+  ),
   {
-    title: 'Rakipler oynuyor…',
-    text: 'Sıra sırayla döner: her oyuncu çeker, oynar ve bir taş atar.',
-    why: 'Bir oyuncunun attığı taş, sıradaki oyuncunun "yan taşı" olur: isterse onu alır, istemezse ortadan çeker. Sana yan taşı Bot 3 atacak.',
-    done: (s) => s.phase === 'draw' && s.current === 0,
+    title: '4 · Yan taşı iste',
+    text: "Bot 1 sarı 3 attı, sıradaki Bot 2 almadı. Sarı 4-5-6'na uyuyor: İSTE'ye bas.",
+    why: 'Sıran gelmeden de yan taşı isteyebilirsin: yan taşla birlikte ortadan 1 taş daha alırsın (elin 2 taş büyür). Perine uyan taş için değer.',
+    target: 'claim',
+    allow: ['claim'],
+    done: (s) => has(s, 'y3'),
   },
+  waitStep('Sıra sana dönüyor. İstediğin için ortadan bir taş da geldi (kırmızı 5).', 'Bot 3 sana bir taş atacak: o senin yan taşın olur.', myDrawPhase),
   {
-    title: '3 · Yan taşı alma, ortadan çek',
+    title: '5 · Yan taşı alma, ortadan çek',
     text: 'Bot 3 siyah 11 attı (sol altta, senin yan taşın). Almıyoruz: ortadaki desteye dokun.',
-    why: 'Siyah 11 hiçbir perine uymuyor; işine yaramayan taşı alırsan elin kalabalıklaşır. Ortaya dokununca önce diğerlerine "yan taşı istiyor musun?" diye sorulur (isteyen, ortadaki üst taşla birlikte alır), sonra sen ortadan çekersin.',
+    why: 'Siyah 11 hiçbir perine uymuyor; işine yaramayan taşı alırsan elin kalabalıklaşır.',
     target: 'deck',
     done: (s) => myAction(s),
   },
   {
-    title: '4 · Per diz',
-    text: 'Kimse yan taşı istemedi, ortadan siyah 2 geldi. Sarı 4-5-6\'yı seç; kendi alanına sürükleyip bırak (hemen iner) ya da Per Ekle → Yere Koy.',
-    why: 'Kuralı açtığın için artık başka perleri de yere dizebilirsin. Aynı renk ardışık 3 taş bir seri; yere inen taş el bitince sana ceza yazmaz.',
-    tiles: ['y4', 'y5', 'y6'],
-    target: 'lay',
-    done: (s) => s.melds.some((m) => m.owner === 0 && m.kind === 'seri' && m.color === 'yellow' && m.value === 4),
+    title: '6 · Istakayı diz',
+    text: 'Sarı 3 ıstakanın sonuna geldi. Istaka butonuna bas → Seri diz: taşlar renk ve sayıya göre yan yana dizilir.',
+    why: 'Istaka menüsü taşları senin yerine düzenler (seri ya da küt düzeni). İstediğin zaman elle de taşıyabilirsin.',
+    target: 'sort',
+    done: (_s, c, b) => c.sortCount() > b.sorts,
   },
   {
-    title: '5 · İşle',
-    text: "Kırmızı 4'ü seç → Bot 1'in kırmızı 1-2-3 serisine dokun ya da sürükle.",
-    why: 'Kırmızı 4 tek başına per olamaz ama o serinin sonuna uyar; işlersen elin bir taş daha azalır. Yerdeki bir pere uyan taşa İŞLEK denir: onu yere atsaydın +50 ceza yerdin.',
-    tiles: ['r4'],
+    title: '7 · Per diz',
+    text: "Sarı 3'e basılı tut: yan yana duran sarı 3-4-5-6 birlikte kalkar → kendi alanına sürükle. Ya da Öner'e bas → Yere Koy.",
+    why: "Kuralı açtığın için artık başka perleri de dizebilirsin. Öner hazır perleri bulur; birden çok seçenek varsa tekrar bastıkça sıradaki gelir (Öneri 2/3).",
+    tiles: ['y3', 'y4', 'y5', 'y6'],
+    target: 'lay',
+    done: (s) => mySeri(s, 'y', 3),
+  },
+  {
+    title: '8 · İşle',
+    text: "Yan çevirdiğin kırmızı 4'ü, sonra kırmızı 5'i Bot 1'in kırmızı 1-2-3 serisine işle: seç → seriye dokun ya da sürükle.",
+    why: 'Kural açık olduğu için artık işleyebilirsin. Her işlediğin taş elinden çıkar; bu iki taşı yere atsaydın her biri +50 ceza olurdu.',
+    tiles: ['r4', 'r5'],
     melds: [901],
     target: 'meld',
-    done: (s) => !has(s, 'r4'),
+    done: (s) => !has(s, 'r4') && !has(s, 'r5'),
   },
   {
-    title: '6 · Okeyi al',
+    title: '9 · Okeyi al',
     text: "Mavi 9'u seç → Bot 1'in 9 kütüne dokun: okey senin olur.",
-    why: "Okey her taşın yerine geçer, elde çok değerli. O kütte okey eksik rengi, yani mavi 9'u tutuyor; gerçek mavi 9 sende. Değiştirince okeyi alırsın, okeyini kaptıran Bot 1'e +50 ceza.",
+    why: "Okey her taşın yerine geçer, elde çok değerli. O kütte okey eksik rengi, yani mavi 9'u tutuyor; gerçek mavi 9 sende. Değiştirince okeyi alırsın, Bot 1'e +50 ceza.",
     tiles: ['b9'],
     melds: [902],
     target: 'meld',
     done: (s) => has(s, 'J'),
   },
   {
-    title: '7 · Okeyle diz',
-    text: 'Okey + sarı 12 + sarı 13\'ü seç; sürükleyip kendi alanına bırak ya da Per Ekle → Yere Koy.',
+    title: '10 · Okeyle diz',
+    text: "Okey + sarı 12 + sarı 13'ü seç; sürükleyip kendi alanına bırak ya da Per Ekle → Yere Koy.",
     why: 'Sarı 12-13 tek başına per değil; okeyi sarı 11 yerine kullanınca 11-12-13 serisi olur ve elinde tek taş kalır. (Okeyi saklamak da bir yol: sonda örneğini gösteriyoruz.)',
     tiles: ['J', 'y12', 'y13'],
     target: 'lay',
     done: (s) => s.players[0].hand.length <= 1 || over(s),
   },
   {
-    title: '8 · Bitir!',
+    title: '11 · Bitir!',
     text: 'Son taşı (siyah 2) ortaya vur: Bitir! İstersen önce okeyle bitmenin örneğini gör.',
     why: 'Son taş yana atılmaz, ortaya vurulur ve el biter. Senin elinde taş kalmadığı için ceza yazılmaz; rakiplerin elinde kalan taşlar onlara ceza olur.',
     tiles: ['k2'],
@@ -392,17 +549,12 @@ const OKEY: Step[] = [
   {
     title: '1 · İşe yaramayanı at',
     text: "Siyah 12'yi seç → Taş At (ya da atma yerine sürükle).",
-    why: 'Siyah 12 hiçbir pere uymuyor. Okeyi atmıyoruz, mavi 6 da Bot 1\'in mavi 3-4-5 serisine işlenecek; o yüzden en gereksiz taş siyah 12.',
+    why: "Siyah 12 hiçbir pere uymuyor. Okeyi atmıyoruz, mavi 6 da Bot 1'in mavi 3-4-5 serisine işlenecek; o yüzden en gereksiz taş siyah 12.",
     tiles: ['k12'],
     target: 'discard',
     done: (s) => !myAction(s),
   },
-  {
-    title: 'Rakipler oynuyor…',
-    text: 'Sıra sırayla döner. Bekle, sıra sana gelecek.',
-    why: 'Masada her bot kuralı (3\'lü Küt) açmış; serilerini sonradan dizmişler. Sana gelecek taşları işleyebileceğin perler bunlar.',
-    done: (s) => s.phase === 'draw' && s.current === 0,
-  },
+  waitStep('Sıra sırayla döner. Bekle, sıra sana gelecek.', "Masada her bot kuralı (3'lü Küt) açmış; serilerini sonradan dizmişler. Sana gelecek taşları işleyebileceğin perler bunlar.", myDrawPhase),
   {
     title: '2 · Ortadan çek',
     text: 'Yan taş işine yaramıyor: almıyoruz, ortadaki desteye dokun.',
@@ -438,6 +590,460 @@ const OKEY: Step[] = [
   },
 ];
 
+// ------------------------------------------------------------------ uzun öğretici (§26 A2)
+
+interface Section {
+  title: string;
+  setup: DealSpec | 'okey';
+  bot?: BotScript;
+  steps: Step[];
+}
+
+/** Uzun öğreticinin bölümleri. Her bölüm kendi masasıyla başlar; bitince ilerleme kaydedilir. */
+const LONG: Section[] = [
+  {
+    title: 'Taşlar ve ıstaka',
+    setup: { me: 'r3 y3 b3 k3 r8 r8 J y10 b11 k12 r13 y1 b6 k9' },
+    steps: [
+      {
+        title: '1 · Taşlar',
+        text: "Okey taşlarla oynanır. Taşlar 4 renktir: kırmızı, sarı, mavi, siyah. Her rengin 1'den 13'e sayıları var.",
+        why: 'Alttaki tahta senin ıstakan: elindeki taşlar orada durur, onları yalnız sen görürsün.',
+        info: true,
+        tiles: ['r3', 'y3', 'b3', 'k3'],
+        spotLabel: '4 renk',
+        done: () => false,
+      },
+      {
+        title: '2 · Her taştan iki tane',
+        text: 'Her taştan ikişer tane vardır: bak, elinde iki kırmızı 8 var.',
+        why: 'Bu yüzden bir taşı başka biri de tutuyor olabilir; aynı taşın ikinci kopyası her zaman bir yerdedir.',
+        info: true,
+        tiles: ['r8', 'r8'],
+        spotLabel: 'İki kırmızı 8',
+        done: () => false,
+      },
+      {
+        title: '3 · Okey',
+        text: 'Bu taş OKEY: her taşın yerine geçebilir. Bir pere eksik olan taşı tamamlar.',
+        why: 'Okey çok değerlidir. Ama el sonunda elinde kalırsa sana fazladan ceza yazar; onu ya bir perde kullanırsın ya da son taş olarak vurursun.',
+        info: true,
+        tiles: ['J'],
+        spotLabel: 'Okey',
+        done: () => false,
+      },
+      {
+        title: '4 · Istakanı düzenle',
+        text: 'Taşları istediğin gibi dizebilirsin: bir taşı sürükle ve ıstakada boş bir yere bırak.',
+        why: 'Taşlarını gruplara ayırmak (aynı renkler yan yana, aynı sayılar yan yana) neyin eksik olduğunu görmeni kolaylaştırır.',
+        target: 'rack',
+        done: (_s, c, b) => c.rackMoves() > b.moves,
+      },
+    ],
+  },
+  {
+    title: 'Per nedir: küt ve seri',
+    setup: { me: 'r5 y5 b5 k9 b2 b3 b4 y11 r12 k1 y7 r10 b13 k4' },
+    steps: [
+      {
+        title: '1 · Per',
+        text: 'PER: yere dizilen en az 3 taşlık grup. İki çeşit per var: KÜT ve SERİ.',
+        why: 'El bitince yere dizdiğin taşlar sana ceza yazmaz; elinde kalanlar yazar. Oyunun amacı taşlarını perlere dizmek.',
+        info: true,
+        done: () => false,
+      },
+      {
+        title: '2 · Küt',
+        text: "KÜT: aynı sayı, farklı renkler. Kırmızı, sarı ve mavi 5'e dokunup seç.",
+        why: 'Bir kütte aynı renkten iki taş olmaz: en fazla 4 taş (4 renk).',
+        tiles: ['r5', 'y5', 'b5'],
+        target: 'select',
+        selectKind: 'kut',
+        done: (s, c) => selectedForm(s, c, 'kut'),
+      },
+      {
+        title: '3 · Seri',
+        text: "SERİ: aynı renk, art arda sayılar. Seçili 5'lere tekrar dokunup bırak, sonra mavi 2-3-4'ü seç.",
+        why: "Seri en az 3 taştır; 1'den 13'e kadar gider, 13'ten 1'e dönmez. Yere dizerken bir seri en fazla 5 taş olur.",
+        tiles: ['b2', 'b3', 'b4'],
+        target: 'select',
+        selectKind: 'seri',
+        done: (s, c) => selectedForm(s, c, 'seri'),
+      },
+    ],
+  },
+  {
+    title: 'Sıra: çek, oyna, at',
+    setup: { me: 'y4 y5 r9 b9 k2 r11 b12 y1 k6 r13 b1 k13 y10 r2', phase: 'draw', pending: { from: 3, spec: 'y6' }, draws: ['b7'] },
+    steps: [
+      {
+        title: '1 · Sıra sende',
+        text: 'Her sıra 3 adımdır: 1) bir taş al 2) oyna (per diz…) 3) bir taş at. Taşı ya yandan ya da ortadaki desteden alırsın.',
+        why: 'Solundaki oyuncunun attığı taş senin "yan taşın"dır (sol altta). Ortadaki deste kapalıdır: ne geleceğini bilmezsin.',
+        info: true,
+        done: () => false,
+      },
+      {
+        title: '2 · Yan taşı al',
+        text: 'Bot 3 sarı 6 attı: senin yan taşın. Sarı 4-5\'inle seri olur. Sol alttaki taşa dokun ya da ıstakana sürükle.',
+        why: 'İşine yarayan yan taşı almak, ortadan rastgele çekmekten iyidir.',
+        target: 'side',
+        allow: ['takeDiscard'],
+        done: (s) => has(s, 'y6') && myAction(s),
+      },
+      {
+        title: '3 · Taş at',
+        text: "Şimdi bir taş at: siyah 13'ü seç → Taş At (ya da atma yerine sürükle).",
+        why: 'Her sıra bir taş atarak biter. İşe yaramayan, sayısı yüksek taşlardan kurtulmak cezanı azaltır.',
+        tiles: ['k13'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+      waitStep('Sıra sırayla döner. Bekle, sıra sana gelecek.', 'Attığın taş sıradakinin yan taşı olur.', myDrawPhase),
+      {
+        title: '4 · Ortadan çek',
+        text: 'Bu sefer yan taş işine yaramıyor: ortadaki desteye dokun.',
+        why: 'İşe yaramayan taşı almak elini kalabalıklaştırır.',
+        target: 'deck',
+        done: (s) => myAction(s),
+      },
+      {
+        title: '5 · Taş at',
+        text: "Bir taş at: kırmızı 13.",
+        why: 'Sıranı bitirmek için her zaman bir taş atarsın.',
+        tiles: ['r13'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+    ],
+  },
+  {
+    title: 'El kuralı ve kuralı açmak',
+    setup: { me: 'r7 b7 k7 y2 b11 k1 r12 y9 b4 k13 r6 y12 b1 k5' },
+    steps: [
+      {
+        title: '1 · El kuralı',
+        text: "Her elin bir KURALI vardır (sol üstte). Bu elin kuralı 3'lü Küt: aynı sayıdan 3 farklı renk.",
+        why: 'Kurala uyan peri ilk kez yere indirmeye KURALI AÇMAK denir. Kuralı açmadan hiçbir per yere inmez. Oyun 15 elden oluşur, her elin kuralı farklıdır.',
+        info: true,
+        target: 'rule',
+        done: () => false,
+      },
+      {
+        title: '2 · Sürükleyerek aç',
+        text: "Kırmızı, mavi ve siyah 7'yi seç ve birlikte kendi alanına (ıstakanın üstüne) sürükle: kural açılır.",
+        why: "Üç 7 aynı sayı, üç farklı renk: tam 3'lü Küt. Açtığın sırada başka per inmez; fazlalıklar sonraki sırada.",
+        tiles: ['r7', 'b7', 'k7'],
+        target: 'lay',
+        done: (s) => s.players[0].opened,
+      },
+      {
+        title: '3 · Taş at',
+        text: "Siyah 1'i at.",
+        why: 'Sıra bir taş atarak biter.',
+        tiles: ['k1'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+    ],
+  },
+  {
+    title: 'Açamadığın sıra: yan çevir',
+    setup: { me: 'r4 y7 b7 k1 y10 b12 r9 k3 y2 b5 k11 r13 y12 b1', melds: [{ owner: 1, kind: 'seri', spec: 'r1 r2 r3', id: 901 }] },
+    steps: [
+      {
+        title: '1 · İşlek taş',
+        text: "Kırmızı 4, Bot 1'in kırmızı 1-2-3 serisine uyuyor. Yerdeki bir pere uyan taşa İŞLEK denir.",
+        why: 'Kural açıksa işlek taşı o pere ekleyebilirsin ("işlemek"); elinden bir taş daha çıkar.',
+        info: true,
+        tiles: ['r4'],
+        spotLabel: 'İşlek',
+        done: () => false,
+      },
+      {
+        title: '2 · Ama kuralın kapalı',
+        text: 'Senin kuralın henüz açık değil: kural açılmadan taş işleyemezsin. İşlek taşı yere ATARSAN da +50 ceza yersin!',
+        why: 'Yani bu taş şimdilik elinde kalmalı.',
+        info: true,
+        tiles: ['r4'],
+        spotLabel: 'Atma!',
+        done: () => false,
+      },
+      {
+        title: '3 · Yan çevir',
+        text: 'Unutmamak için kendine not al: kırmızı 4\'e hızlıca iki kez dokun, taş yan döner.',
+        why: 'Yan çevirmek sadece senin görebildiğin bir hatırlatma. Kuralı açınca bu taşı işleyeceksin.',
+        tiles: ['r4'],
+        target: 'rotate',
+        done: (s, c) => {
+          const t = find(s, 'r4');
+          return !t || c.rotated().has(t.id);
+        },
+      },
+      {
+        title: '4 · Başka taş at',
+        text: "Kırmızı 4'ü değil, siyah 1'i at.",
+        why: 'İşlek taş yerine işe yaramayan bir taş atarak cezadan kurtuldun.',
+        tiles: ['k1'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+    ],
+  },
+  {
+    title: 'Kuralı aç, sonra per diz',
+    setup: {
+      me: 'r4 y7 b7 y10 b12 r9 k3 y2 b5 k11 r13 y12 b1 y11',
+      melds: [{ owner: 1, kind: 'seri', spec: 'r1 r2 r3', id: 901 }],
+      phase: 'draw',
+      draws: ['k7', 'y9'],
+    },
+    steps: [
+      {
+        title: '1 · Ortadan çek',
+        text: 'Sıra sende: ortadaki desteye dokun.',
+        why: 'Yan taş yok; ortadan çekiyoruz.',
+        target: 'deck',
+        done: (s) => myAction(s),
+      },
+      {
+        title: '2 · Butonla aç',
+        text: "Siyah 7 geldi, üç 7 tamam! Bu sefer butonla aç: sarı, mavi ve siyah 7'yi seç → Per Ekle → Kuralı Aç.",
+        why: 'Sürüklemek ya da butonlar: ikisi de aynı işi yapar. Butonla önce hazırlarsın, sonra onaylarsın.',
+        tiles: ['y7', 'b7', 'k7'],
+        target: 'lay',
+        done: (s) => s.players[0].opened,
+      },
+      {
+        title: '3 · Taş at',
+        text: 'Kırmızı 13\'ü at. (Yan çevirdiğin kırmızı 4 elinde kalsın.)',
+        why: 'Kuralı açtığın sırada işleme yapılmaz; kırmızı 4\'ü sonraki sırada işleyeceksin.',
+        tiles: ['r13'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+      waitStep('Rakipler oynuyor. Sıra sana gelecek.', 'Sonraki sıranda kuralın açık olacak: per dizebilir, işleyebilirsin.', myDrawPhase),
+      {
+        title: '4 · Ortadan çek',
+        text: 'Yan taş işine yaramıyor: ortadaki desteye dokun.',
+        why: 'Sarı 9 gelecek!',
+        target: 'deck',
+        done: (s) => myAction(s),
+      },
+      {
+        title: '5 · Per diz',
+        text: "Kuralın açık: artık başka perler de dizebilirsin. Sarı 9-10-11'i seç, kendi alanına diz.",
+        why: 'Kural açıldıktan sonra her sırada istediğin kadar per dizebilirsin (seri en fazla 5 taş).',
+        tiles: ['y9', 'y10', 'y11'],
+        target: 'lay',
+        done: (s) => mySeri(s, 'y', 9),
+      },
+    ],
+  },
+  {
+    title: 'İşle',
+    setup: {
+      me: 'r4 y12 b12 y2 b5 k11 b1 k3',
+      opened: true,
+      melds: [
+        { owner: 1, kind: 'seri', spec: 'r1 r2 r3', id: 901 },
+        { owner: 0, kind: 'kut', spec: 'y7 b7 k7', id: 921 },
+        { owner: 0, kind: 'seri', spec: 'y9 y10 y11', id: 922 },
+      ],
+    },
+    steps: [
+      {
+        title: '1 · Yan çevirdiğin taşı işle',
+        text: "Kuralın açık! Yan çevirdiğin kırmızı 4'ü Bot 1'in kırmızı 1-2-3 serisine işle: seç → seriye dokun ya da sürükle.",
+        why: 'Başkasının perine de işleyebilirsin. Taş elinden çıkar, ceza yazmaz.',
+        tiles: ['r4'],
+        melds: [901],
+        target: 'meld',
+        done: (s) => !has(s, 'r4'),
+      },
+      {
+        title: '2 · Kendi perine işle',
+        text: 'Sarı 12 de senin sarı 9-10-11 serine uyuyor: onu da işle.',
+        why: 'Her işlediğin taşla elin küçülür; el bitince daha az ceza.',
+        tiles: ['y12'],
+        melds: [922],
+        target: 'meld',
+        done: (s) => !has(s, 'y12'),
+      },
+      {
+        title: '3 · Taş at',
+        text: "Siyah 11'i at.",
+        why: 'Sıra bir taş atarak biter.',
+        tiles: ['k11'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+    ],
+  },
+  {
+    title: 'Okeyi al',
+    setup: {
+      me: 'b9 y3 k12 r6 b2 k8 y13 r11',
+      opened: true,
+      melds: [
+        { owner: 1, kind: 'kut', spec: 'y9 k9 r9 J', id: 902 },
+        { owner: 0, kind: 'kut', spec: 'y7 b7 k7', id: 921 },
+      ],
+    },
+    steps: [
+      {
+        title: '1 · Okey kimin yerinde?',
+        text: "Bot 1'in 9 kütünde okey var: eksik olan MAVİ 9'un yerini tutuyor. Gerçek mavi 9 sende!",
+        why: 'Okeyin yerini tuttuğu gerçek taş sendeyse, o taşı koyup okeyi alabilirsin.',
+        info: true,
+        tiles: ['b9'],
+        spotLabel: 'Mavi 9',
+        done: () => false,
+      },
+      {
+        title: '2 · Okeyi al',
+        text: "Mavi 9'u seç → Bot 1'in 9 kütüne dokun: mavi 9 yerine geçer, okey eline gelir.",
+        why: 'Okeyi kaptırana +50 ceza yazılır. Okey artık senin: istediğin pere koyabilirsin.',
+        tiles: ['b9'],
+        melds: [902],
+        target: 'meld',
+        done: (s) => has(s, 'J'),
+      },
+      {
+        title: '3 · Taş at',
+        text: "Siyah 12'yi at.",
+        why: 'Sıra bir taş atarak biter.',
+        tiles: ['k12'],
+        target: 'discard',
+        done: (s) => !myAction(s),
+      },
+    ],
+  },
+  {
+    title: 'Yan taş istemek',
+    setup: {
+      me: 'y5 y6 b2 r11 k12 b13 r3 k8',
+      opened: true,
+      melds: [{ owner: 0, kind: 'kut', spec: 'r9 b9 k9', id: 921 }],
+      bots: { 2: 'y7' },
+      current: 2,
+      draws: ['b4', 'k10', 'k1'],
+    },
+    bot: (game, seat) => {
+      const s = game.state;
+      if (s.phase === 'action' && seat === 2) {
+        const y7 = holds(game, 2, 'y7');
+        if (y7) return { type: 'discard', tileId: y7.id };
+      }
+      if (s.phase === 'draw' && seat === 3 && pendingIs(game, 'y7')) return { type: 'drawDeck' };
+      return null;
+    },
+    steps: [
+      waitStep('Bot 2 bir taş atacak. Sıradaki Bot 3 onu almazsa sana sorulacak.', 'Sıran gelmeden de yan taşı isteyebilirsin.', claimToMe),
+      {
+        title: '1 · İste',
+        text: "Bot 2 sarı 7 attı, Bot 3 almadı. Sarı 5-6'na uyuyor: İSTE'ye bas.",
+        why: 'İsteyen yan taşla birlikte ortadan 1 taş daha alır: elin 2 taş büyür. Bu yüzden yalnız gerçekten işine yarayan taşı iste.',
+        target: 'claim',
+        allow: ['claim'],
+        done: (s) => has(s, 'y7'),
+      },
+      waitStep('Sıra sana dönüyor.', 'İstediğin için ortadan mavi 4 de geldi.', myDrawPhase),
+      {
+        title: '2 · Ortadan çek',
+        text: 'Ortadaki desteye dokun.',
+        why: 'Yan taş işine yaramıyor.',
+        target: 'deck',
+        done: (s) => myAction(s),
+      },
+      {
+        title: '3 · Diz',
+        text: "Sarı 5-6-7'yi seç ve kendi alanına diz.",
+        why: 'İstediğin taşla serin tamamlandı.',
+        tiles: ['y5', 'y6', 'y7'],
+        target: 'lay',
+        done: (s) => mySeri(s, 'y', 5),
+      },
+    ],
+  },
+  {
+    title: 'Okeyle per, son taşla bit',
+    setup: { me: 'J y12 y13 k2', opened: true, melds: [{ owner: 0, kind: 'kut', spec: 'r7 b7 k7', id: 921 }] },
+    steps: [
+      {
+        title: '1 · Okeyle diz',
+        text: "Okey + sarı 12 + sarı 13'ü seç ve diz: okey sarı 11'in yerine geçer, 11-12-13 serisi olur.",
+        why: 'Okey eksik taşın yerine geçtiği için bu üç taş bir seridir.',
+        tiles: ['J', 'y12', 'y13'],
+        target: 'lay',
+        done: (s) => s.players[0].hand.length <= 1 || over(s),
+      },
+      {
+        title: '2 · Ortaya vur',
+        text: 'Elinde tek taş kaldı: ortaya vur (desteye sürükle ya da dokun). El biter!',
+        why: 'Son taş yana atılmaz, ortaya vurulur. Eli bitiren −50 puan alır; diğerleri elinde kalanı ceza yazar.',
+        tiles: ['k2'],
+        target: 'center',
+        done: over,
+      },
+    ],
+  },
+  {
+    title: 'Okeyle bitiş ve puanlama',
+    setup: 'okey',
+    steps: [
+      {
+        title: 'Puanlama',
+        text: "El bitince herkes elinde kalan taşların sayılarını ceza olarak yazar (10 ve üstü 10 sayılır). Eli bitiren −50 alır. 15 el sonunda en DÜŞÜK puan kazanır.",
+        why: 'İşlek taşı atmak, okeyini kaptırmak ve elde okey kalması +50 ek ceza. Okeyle bitmek o eli ×2 yapar.',
+        info: true,
+        done: () => false,
+      },
+      ...OKEY,
+    ],
+  },
+  {
+    title: 'Özel eller',
+    setup: { me: 'r3 y3 b3 k3 r8 r8 J y10 b11 k12 r13 y1 b6 k9' },
+    steps: [
+      {
+        title: '1 · Özel eller',
+        text: '15 elin çoğunda önce kuralı açarsın. Ama iki el farklıdır: ELDEN BİTME ve ÇİFT ELİ.',
+        why: 'Sol üstteki kural kartı hangi elde olduğunu her zaman gösterir.',
+        info: true,
+        target: 'rule',
+        done: () => false,
+      },
+      {
+        title: '2 · Elden Bitme',
+        text: "Hiç açmadan, bütün elini tek seferde perlere dizip bitirirsin. Elin hazır olunca 'Elden Bit' butonu dizer ve son taşı ortaya vurur.",
+        why: 'Bu elde yere tek tek per inmez, işleme de yoktur: taşlarını ıstakada hazırlarsın.',
+        info: true,
+        done: () => false,
+      },
+      {
+        title: '3 · Çift Eli',
+        text: "Kural yerine çiftler: aynı renk ve sayıdan iki taş. Tam 5 çiftle açılır; sonra çift, seri ve küt dizilir. Puanlar ×2.",
+        why: "Atılan taşın eşi sendeyse sıran gelmeden 'Çifti bende' diyerek alabilirsin.",
+        info: true,
+        done: () => false,
+      },
+      {
+        title: 'Hazırsın!',
+        text: 'Hepsi bu kadar. Taş almayı, per dizmeyi, kuralı açmayı, işlemeyi, okeyi ve bitirmeyi öğrendin.',
+        why: 'Gerçek oyunda ipucu yok: işlenebilir taşlar parlamaz, işlek taşı atarsan uyarı gelmez. Kuralları menüdeki "Kurallar"dan her zaman okuyabilirsin.',
+        info: true,
+        done: () => false,
+      },
+    ],
+  },
+];
+
+/** Uzun öğreticinin bölüm sayısı ve adları (menüdeki seçim için). */
+export const LONG_SECTIONS = LONG.map((s) => s.title);
+
+// ------------------------------------------------------------------ yürütücü
+
 /** Öğretici panelini çizer, adımları durumdan izler, hedef taşları ve yerleri ışıkla gösterir. */
 export class TutorialRunner {
   highlights = new Set<number>();
@@ -451,21 +1057,28 @@ export class TutorialRunner {
   private whyLabel: Phaser.GameObjects.Text;
   private whyT: Phaser.GameObjects.Text;
   private countT: Phaser.GameObjects.Text;
+  private hintT: Phaser.GameObjects.Text;
   private next: Button;
   private example: Button;
   private finished = false;
   private rendered = -1;
   private spot: Spotlight;
   private visibleAt: number;
+  private boxH = 0;
+  private base: Base = { moves: 0, sorts: 0 };
+  /** Yanlış yere bırakma notu (kısa süre gösterilir). */
+  private noteUntil = 0;
+  private noteText = '';
 
   constructor(
     private scene: Phaser.Scene,
     private getState: () => GameState,
     private ctx: SpotCtx,
     readonly stage: TutorialStage,
-    private onExit: (action: 'play' | 'menu' | 'example' | 'again') => void,
+    private onExit: (action: 'play' | 'menu' | 'example' | 'again' | 'next') => void,
+    readonly section = 0,
   ) {
-    this.steps = stage === 'okey' ? OKEY : BASIC;
+    this.steps = stage === 'okey' ? OKEY : stage === 'long' ? LONG[Math.max(0, Math.min(LONG.length - 1, section))].steps : BASIC;
     // Kutu: başlık · ne yapıyoruz (beyaz) · Neden? (krem). Yüksekliği metne göre ayarlanır.
     this.box = scene.add.container(GAME_W / 2, BOX_TOP).setDepth(3200);
     this.boxBg = scene.add.graphics();
@@ -474,10 +1087,15 @@ export class TutorialRunner {
     this.whyLabel = txt(scene, -BOX_W / 2 + 20, 0, 'Neden?', 14, UI.goldHex, 900);
     this.whyT = txt(scene, -BOX_W / 2 + 84, 0, '', 14, UI.cream, 700, { wordWrap: { width: 616 }, lineSpacing: 3 });
     this.countT = txt(scene, BOX_W / 2 - 20, 13, '', 12, UI.muted, 800).setOrigin(1, 0);
+    // kurtarma ipucu: kutunun hemen altında sarı şerit
+    this.hintT = txt(scene, 0, 0, '', 15, '#2a1d02', 900, { padding: { x: 12, y: 6 }, wordWrap: { width: BOX_W - 60 }, align: 'center' })
+      .setOrigin(0.5, 0)
+      .setBackgroundColor('#f2c14e')
+      .setVisible(false);
     this.next = new Button(scene, BOX_W / 2 - 85, 0, 130, 46, 'Devam', () => this.advance(), UI.green, 17);
     this.example = new Button(scene, BOX_W / 2 - 85, 0, 140, 46, 'Okeyle Bitiş', () => this.confirmExample(), UI.amber, 15);
     this.swipe = scene.add.graphics().setDepth(1503);
-    this.box.add([this.boxBg, this.titleT, this.bodyT, this.whyLabel, this.whyT, this.countT, this.next, this.example]);
+    this.box.add([this.boxBg, this.titleT, this.bodyT, this.whyLabel, this.whyT, this.countT, this.hintT, this.next, this.example]);
     this.box.setAlpha(0).setScale(0.95);
     this.visibleAt = scene.time.now + 2700;
     scene.tweens.add({ targets: this.box, alpha: 1, scale: 1, delay: 2700, duration: 260, ease: 'Back.easeOut' });
@@ -485,7 +1103,29 @@ export class TutorialRunner {
     const tick = () => this.drawSpots();
     scene.events.on('update', tick);
     scene.events.once('shutdown', () => scene.events.off('update', tick));
+    this.base = { moves: ctx.rackMoves(), sorts: ctx.sortCount() };
     this.render();
+  }
+
+  /** Bölümün başında yan çevrili gelmesi gereken taşlar (uzun öğreticide hikâye sürer). */
+  initialRotations(s: GameState): number[] {
+    if (this.stage !== 'long' || this.section < 5 || this.section > 6) return [];
+    const t = find(s, 'r4');
+    return t ? [t.id] : [];
+  }
+
+  /** Okey tek başına yanlış pere işlenmeye çalışılınca kısa yönlendirme. */
+  okeyHint(): string {
+    return this.stage === 'basic' ? 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.' : 'Okeyi şimdi tek başına işlemiyoruz: ışıklı adımı izle.';
+  }
+
+  /** Masa sahnesi bildirir: bırakılan taş hiçbir yere gitmedi (ıstakaya döndü). */
+  note(kind: 'wrongDrop') {
+    if (this.finished || kind !== 'wrongDrop') return;
+    const st = this.steps[this.step];
+    if (!st.target || st.info) return;
+    this.noteText = 'Taş geri döndü: ışıklı yere bırak.';
+    this.noteUntil = this.scene.time.now + 3500;
   }
 
   /** Kaydırma ipucu (parmak taştan hedefe kayar); sürüklemenin nasıl yapıldığını gösterir. */
@@ -509,13 +1149,29 @@ export class TutorialRunner {
       g.fillStyle(0xffffff, a * 0.18 * (1 - i / 7));
       g.fillCircle(tx, ty, 13 - i);
     }
-    // parmak ucu
+    this.finger(x, y, a);
+  }
+
+  private finger(x: number, y: number, a: number) {
+    const g = this.swipe;
     g.fillStyle(0x000000, a * 0.3);
     g.fillCircle(x + 3, y + 5, 17);
     g.fillStyle(0xffffff, a * 0.95);
     g.fillCircle(x, y, 15);
     g.lineStyle(3, UI.gold, a);
     g.strokeCircle(x, y, 15);
+  }
+
+  /** Dokunma ipucu: parmak hedefin üstünde iki kez "dokunur" (uzun hareketsizlikte). */
+  private drawTap(at: { x: number; y: number }) {
+    const g = this.swipe;
+    g.clear();
+    const t = (this.scene.time.now % 1400) / 1400;
+    const press = t < 0.15 || (t > 0.3 && t < 0.45);
+    const ring = (t % 0.3) / 0.3;
+    g.lineStyle(3, UI.gold, Math.max(0, 1 - ring));
+    g.strokeCircle(at.x, at.y + 10, 14 + ring * 26);
+    this.finger(at.x, at.y + (press ? 6 : 0), 1);
   }
 
   /** Öğretici bitmeden okeyle bitiş örneğine geçmek: uyar (hiç okey oynamamış biri de olabilir). */
@@ -547,36 +1203,45 @@ export class TutorialRunner {
   }
 
   private advance() {
-    if (this.step < this.steps.length - 1) this.step++;
+    if (this.step < this.steps.length - 1) {
+      this.step++;
+      this.base = { moves: this.ctx.rackMoves(), sorts: this.ctx.sortCount() };
+    } else if (this.stage === 'long') return this.completeSection();
     sfx.select();
     this.render();
   }
 
   /**
    * Senaryoyu kilitleyecek hamleleri engeller ve sebebini söyler (null = serbest).
-   * Öğretici hazır bir elle oynanır: okey sarı 12-13 serisi için lazım, taş atmak
-   * sırayı rakiplere geçirip adımları bozar. Diğer hamleler serbest kalır.
+   * Öğretici hazır bir elle oynanır: taş atmak sırayı rakiplere geçirip adımları bozar,
+   * yan taş alma ve isteme yalnız kendi adımlarında serbesttir. Diğer hamleler serbest kalır.
    */
   guard(a: Action): string | null {
     if (this.finished) return null;
     const s = this.getState();
     const st = this.steps[this.step];
     const hand = s.players[0].hand;
-    if (a.type === 'takeDiscard') return 'Öğreticide yan taşı almıyoruz — ortadaki desteye dokun.';
-    if (a.type === 'claim' && a.want) return 'Öğreticide yan taş istemiyoruz.';
+    if (a.type === 'takeDiscard') return st.allow?.includes('takeDiscard') ? null : 'Bu adımda yan taşı almıyoruz — ortadaki desteye dokun.';
+    if (a.type === 'claim') {
+      if (st.allow?.includes('claim')) return a.want ? null : "Bu adımda İSTE'ye bas: taş senin perine uyuyor.";
+      return a.want ? 'Bu adımda yan taş istemiyoruz.' : null;
+    }
     if (a.type === 'discard') {
       if (hand.length === 1 || st.target === 'center') return null;
+      const t = hand.find((x) => x.id === a.tileId);
+      if (t && !t.joker && s.melds.some((m) => addPosition(m, t)) && !this.highlights.has(t.id))
+        return `${tileName(t)} işlek: yere atarsan +50 ceza yersin! Işıklı taşı at.`;
       if (st.target === 'discard') {
         // sadece ışıklı taş: diğerleri sonraki adımlarda lazım
         if (!this.highlights.size || this.highlights.has(a.tileId)) return null;
         return 'Işıklı taşı at — elindeki diğer taşlar sonraki adımlarda lazım.';
       }
-      if (st.info) return "Önce kutudaki \"Devam\"a bas.";
-      return `Öğreticide şimdi taş atmıyoruz — önce bu adımı yap: ${st.title.replace(/^\d+ · /, '')}.`;
+      if (st.info) return 'Önce kutudaki "Devam"a bas.';
+      return `Şimdi taş atmıyoruz — önce bu adımı yap: ${st.title.replace(/^\d+ · /, '')}.`;
     }
-    if (a.type === 'addToMeld' && this.stage === 'basic') {
+    if (a.type === 'addToMeld' && this.stage !== 'okey') {
       const t = hand.find((x) => x.id === a.tileId);
-      if (t?.joker) return 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.';
+      if (t?.joker) return this.okeyHint();
     }
     return null;
   }
@@ -586,9 +1251,17 @@ export class TutorialRunner {
     if (this.finished) return;
     const s = this.getState();
     let moved = false;
-    while (this.step < this.steps.length - 1 && !this.steps[this.step].info && this.steps[this.step].done(s)) {
+    while (this.step < this.steps.length - 1 && !this.steps[this.step].info && this.steps[this.step].done(s, this.ctx, this.base)) {
       this.step++;
+      this.base = { moves: this.ctx.rackMoves(), sorts: this.ctx.sortCount() };
       moved = true;
+    }
+    // uzun öğretici: bölümün son adımı (bilgi değilse) yapılınca bölüm biter (el sonu ayrıca complete ile)
+    const last = this.steps[this.step];
+    if (this.stage === 'long' && this.step === this.steps.length - 1 && !last.info && last.target !== 'center' && last.done(s, this.ctx, this.base)) {
+      this.scene.time.delayedCall(700, () => this.completeSection());
+      this.finished = true;
+      return;
     }
     if (moved) {
       sfx.select();
@@ -606,25 +1279,60 @@ export class TutorialRunner {
       this.titleT.setText(st.title);
       this.bodyT.setWordWrapWidth(button ? BOX_W - 210 : BOX_W - 40).setText(st.text);
       this.whyT.setWordWrapWidth(button ? BOX_W - 274 : BOX_W - 104).setText(st.why);
-      this.countT.setText(`${this.stage === 'okey' ? 'Örnek' : 'Öğretici'} · ${this.step + 1}/${this.steps.length}`);
+      const label = this.stage === 'okey' ? 'Örnek' : this.stage === 'long' ? `Bölüm ${this.section + 1}/${LONG.length}` : 'Öğretici';
+      this.countT.setText(`${label} · ${this.step + 1}/${this.steps.length}`);
       const whyY = 38 + this.bodyT.height + 8;
       this.whyLabel.setY(whyY);
       this.whyT.setY(whyY);
       const h = whyY + this.whyT.height + 14;
+      this.boxH = h;
       this.boxBg.clear();
       panel(this.boxBg, -BOX_W / 2, 0, BOX_W, h, 18, 0x10372a, 0.84, UI.gold, 1);
       this.boxBg.fillStyle(0xffffff, 0.06);
       this.boxBg.fillRoundedRect(-BOX_W / 2 + 10, whyY - 5, button ? BOX_W - 180 : BOX_W - 20, this.whyT.height + 10, 10);
       this.next.setVisible(!!st.info).setY(h / 2 + 8);
       this.example.setVisible(!!st.offerExample).setY(h / 2 + 8);
+      if (st.info && this.stage === 'long' && this.step === this.steps.length - 1) this.next.setLabel(this.section === LONG.length - 1 ? 'Bitir' : 'Bölümü bitir');
+      else this.next.setLabel('Devam');
     }
     const s = this.getState();
-    this.highlights.clear();
-    for (const spec of st.tiles ?? []) {
-      const t = find(s, spec);
-      if (t) this.highlights.add(t.id);
-    }
+    this.highlights = new Set(findAll(s, st.tiles ?? []).map((t) => t.id));
     this.meldHighlights = new Set(st.melds ?? []);
+  }
+
+  /**
+   * Kurtarma sekansları (§26 A5): oyuncu beklenen hamleden saptıysa ne yapacağını söyler ve
+   * ışığı doğru yere çevirir. Durumdan okunur; hiçbiri senaryoyu kilitlemez.
+   */
+  private recovery(s: GameState, st: Step): { text: string; spots: Ellipse[] } | null {
+    const c = this.ctx;
+    const req = [...this.highlights];
+    const tileSpot = (id: number, label?: string): Ellipse | null => {
+      const p = c.tilePos(id);
+      return p ? { x: p.x, y: p.y, rx: 34, ry: 44, label } : null;
+    };
+    const spotsOf = (ids: number[], label?: string) => ids.map((id, i) => tileSpot(id, i === 0 ? label : undefined)).filter((e): e is Ellipse => !!e);
+    if (this.scene.time.now < this.noteUntil) return { text: this.noteText, spots: [] };
+    if (!st.target || st.info) return null;
+    if (st.target === 'lay' && myAction(s)) {
+      const staged = c.stagedIds();
+      const extra = staged.filter((id) => !req.includes(id));
+      const missing = req.filter((id) => !staged.includes(id));
+      if (extra.length) return { text: 'Fazla taş hazırladın: Geri Al\'a bas, sonra yalnız ışıklı taşları hazırla.', spots: [{ ...around(c.button('cancel'), 6), label: 'Geri Al' }] };
+      if (staged.length && missing.length) {
+        const t = s.players[0].hand.find((x) => x.id === missing[0]);
+        return {
+          text: `Bir taş eksik: ${t ? tileName(t) : 'ışıklı taş'} de lazım. Onu da sürükleyip hazırlık şeridine bırak.`,
+          spots: [...spotsOf(missing, 'Bunu da ekle'), around(c.myZone(), -10)],
+        };
+      }
+    }
+    if (['lay', 'meld', 'discard', 'select', 'rotate'].includes(st.target) && req.length) {
+      const sel = [...c.selected()];
+      const wrong = sel.filter((id) => !req.includes(id));
+      if (wrong.length) return { text: 'Bu taş değil: yanlış seçtiğin taşa tekrar dokunup bırak, ışıklı taşları seç.', spots: [...spotsOf(wrong, 'Bırak').map((e) => ({ ...e, tone: 'no' as const })), ...spotsOf(req)] };
+    }
+    return null;
   }
 
   /** Bu adımda ışıkla gösterilecek yerler: önce seçilecek taşlar, seçilince gidilecek yer. */
@@ -637,6 +1345,8 @@ export class TutorialRunner {
     const lbl = (e: Ellipse, label: string, tone?: 'no'): Ellipse => ({ ...e, label, tone });
     // deste kutunun hemen altında: etiketi altına yaz
     const deckSpot = (label: string): Ellipse => ({ ...lbl(dot(c.deck(), 72), label), labelPos: 'below' });
+    const rec = this.recovery(s, st);
+    if (rec?.spots.length) return rec.spots;
     if (st.target === 'rule') return [{ ...lbl(around(c.rulePanel(), 6), '← Bu elin kuralı'), labelPos: 'right' }];
     if (st.target === 'deck') {
       if (!myDrawPhase(s)) return [];
@@ -644,6 +1354,16 @@ export class TutorialRunner {
       if (s.pendingDiscard) out.push(lbl(dot(c.sideSpot(), 48), 'Almıyoruz ✗', 'no'));
       return out;
     }
+    if (st.target === 'side') {
+      if (!myDrawPhase(s)) return [];
+      return [lbl(dot(c.sideSpot(), 52), 'Yan taşı al')];
+    }
+    if (st.target === 'claim') {
+      const b = c.claimButton();
+      return b ? [lbl(around(b, 8), 'İSTE')] : [];
+    }
+    if (st.target === 'sort') return myAction(s) ? [lbl(around(c.button('sort'), 6), 'Istaka → Seri diz')] : [];
+    if (st.target === 'rack') return [lbl(around(c.rack(), -6), 'Bir taşı sürükle, boş yere bırak')];
     // bilgi adımı: sadece anlatılan taşı göster
     if (st.info && st.tiles) {
       return [...this.highlights]
@@ -651,8 +1371,7 @@ export class TutorialRunner {
         .filter((p): p is { x: number; y: number } => !!p)
         .map((p, i) => ({ x: p.x, y: p.y, rx: 34, ry: 44, label: i === 0 ? st.spotLabel : undefined }));
     }
-    if (!myAction(s) || !st.target) return [];
-
+    if (!st.target) return [];
     const ids = [...this.highlights];
     const sel = c.selected();
     const allSel = ids.length > 0 && ids.every((id) => sel.has(id));
@@ -662,6 +1381,9 @@ export class TutorialRunner {
         .map((id) => c.tilePos(id))
         .filter((p): p is { x: number; y: number } => !!p)
         .map((p, i) => ({ x: p.x, y: p.y, rx: 34, ry: 44, label: i === 0 ? label : undefined }));
+    if (st.target === 'select') return tileSpots(allSel ? undefined : 'Dokunup seç');
+    if (st.target === 'rotate') return tileSpots('İki kez dokun');
+    if (!myAction(s)) return [];
     const pick = allSel ? undefined : ids.length > 1 ? 'Hepsini seç' : 'Seç';
 
     if (st.target === 'lay') {
@@ -719,22 +1441,104 @@ export class TutorialRunner {
     return [null, null];
   }
 
+  /** Uzun hareketsizlikte (20 sn) dokunulacak yer. */
+  private idleTarget(): { x: number; y: number } | null {
+    const s = this.getState();
+    const st = this.steps[this.step];
+    const c = this.ctx;
+    if (this.finished || st.info || !st.target || c.idleMs() < IDLE_HINT_MS) return null;
+    const sel = c.selected();
+    const unsel = [...this.highlights].find((id) => !sel.has(id));
+    if (unsel !== undefined) return c.tilePos(unsel);
+    if (st.target === 'deck' && myDrawPhase(s)) return c.deck();
+    if (st.target === 'side' && myDrawPhase(s)) return c.sideSpot();
+    if (st.target === 'sort' && myAction(s)) {
+      const b = c.button('sort');
+      return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    }
+    if (st.target === 'claim') {
+      const b = c.claimButton();
+      return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : null;
+    }
+    if (st.target === 'lay' && c.stagedCount() > 0) {
+      const b = c.button('lay');
+      return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    }
+    return null;
+  }
+
   private drawSpots() {
     this.spot.draw(this.spots());
     const [from, to] = this.swipePath();
-    this.drawSwipe(from, to);
-    // Rakipler oynarken kutu soluklaşır: atılan taşlar ve hamleler rahat görünsün
-    if (!this.finished && this.scene.time.now > this.visibleAt + 300) {
+    const idle = this.idleTarget();
+    if (from && to) this.drawSwipe(from, to);
+    else if (idle) this.drawTap(idle);
+    else this.swipe.clear();
+    // kurtarma ipucu ve hareketsizlik notu: kutunun altındaki sarı şerit
+    if (!this.finished && this.scene.time.now > this.visibleAt) {
       const s = this.getState();
       const st = this.steps[this.step];
-      const mine = st.info || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0) || over(s);
+      const rec = this.recovery(s, st);
+      const text = rec?.text ?? (idle ? 'İpucu: parmağın gösterdiği yere dokun.' : '');
+      if (text !== this.hintT.text) this.hintT.setText(text);
+      this.hintT.setVisible(!!text).setY(this.boxH + 8);
+      // Rakipler oynarken kutu soluklaşır: atılan taşlar ve hamleler rahat görünsün
+      const mine = st.info || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0) || claimToMe(s) || over(s);
       const want = mine ? 1 : 0.4;
       this.box.setAlpha(this.box.alpha + (want - this.box.alpha) * 0.12);
     }
   }
 
+  /** Uzun öğretici: bölüm bitti. İlerleme kaydedilir; sonraki bölüm ya da menü. */
+  private completeSection() {
+    if (this.box.active === false) return;
+    this.finished = true;
+    const last = this.section >= LONG.length - 1;
+    const p = profile();
+    p.tutorialLong = Math.max(p.tutorialLong ?? 0, this.section + 1);
+    saveProfile();
+    let badge = null;
+    if (last) {
+      badge = award('tutorial');
+      try {
+        localStorage.setItem('kut-tutorial-done', '1');
+      } catch {
+        /* depolama yok */
+      }
+    }
+    if (badge) this.scene.time.delayedCall(900, () => showBadge(this.scene, badge!));
+    this.highlights.clear();
+    this.meldHighlights.clear();
+    this.box.destroy();
+    this.spot.destroy();
+    this.swipe.destroy();
+    const sc = this.scene;
+    const c = sc.add.container(0, 0).setDepth(4000);
+    c.add(sc.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const g = sc.add.graphics();
+    panel(g, GAME_W / 2 - 330, 190, 660, 340, 24, 0x0c2c21, 0.98, UI.gold, 1);
+    c.add(g);
+    const title = last ? 'Uzun öğretici bitti! 🎉' : `Bölüm ${this.section + 1} tamam ✓`;
+    const lines = last
+      ? ['Okeyin bütün temel hamlelerini kendi elinle yaptın:', 'taş almak, per dizmek, kuralı açmak, işlemek, yan çevirmek,', 'istemek, okeyi almak ve son taşla bitirmek.']
+      : [`"${LONG[this.section].title}" bitti.`, '', `Sıradaki: ${LONG[this.section + 1].title}`];
+    c.add(txt(sc, GAME_W / 2, 220, title, 30, UI.goldHex, 900).setOrigin(0.5, 0));
+    c.add(txt(sc, GAME_W / 2, 276, lines.join('\n'), 17, UI.cream, 700, { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0));
+    if (last) {
+      c.add(new Button(sc, GAME_W / 2 - 120, 460, 220, 62, 'Gerçek Oyun', () => this.onExit('play'), UI.green, 18));
+      c.add(new Button(sc, GAME_W / 2 + 120, 460, 220, 62, 'Ana Menü', () => this.onExit('menu'), UI.slate, 18));
+    } else {
+      c.add(new Button(sc, GAME_W / 2 - 120, 460, 220, 62, 'Sonraki Bölüm', () => this.onExit('next'), UI.green, 18));
+      c.add(new Button(sc, GAME_W / 2 + 120, 460, 220, 62, 'Ana Menü', () => this.onExit('menu'), UI.slate, 18));
+    }
+    sfx.win();
+    c.setAlpha(0);
+    sc.tweens.add({ targets: c, alpha: 1, duration: 220 });
+  }
+
   /** El bitti: tebrik ve çıkış seçenekleri. */
   complete() {
+    if (this.stage === 'long') return this.completeSection();
     this.finished = true;
     const s = this.getState();
     const h = s.history[s.history.length - 1];
@@ -745,6 +1549,7 @@ export class TutorialRunner {
     this.meldHighlights.clear();
     this.box.destroy();
     this.spot.destroy();
+    this.swipe.destroy();
     const sc = this.scene;
     const c = sc.add.container(0, 0).setDepth(4000);
     c.add(sc.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
@@ -759,7 +1564,8 @@ export class TutorialRunner {
           ? ['Okeyi sakladın, işlek taşları işledin ve son taş olarak', 'okeyi ortaya vurdun: bu eldeki tüm puanlar ×2.', '', 'Elde iki okey kalırsa ikisini birden vurmak ÇİFT OKEY: ×4!']
           : ['Okeyi işleyip normal bittin, bu da olur.', 'Okeyi saklayıp son taş olarak vursaydın puanlar ×2 olurdu.', '', 'Elde iki okey kalırsa ikisini birden vurmak ÇİFT OKEY: ×4!']
         : [
-            'Kuralı açtın, per dizdin, işledin, okeyi aldın ve son taşla bittin.',
+            'Yan çevirdin, kuralı açtın, istedin, per dizdin, işledin,',
+            'okeyi aldın ve son taşla bittin.',
             '',
             'Gerçek oyunda ipucu yok: işlenebilir taşlar parlamaz ve',
             'işlek taşı atarsan uyarı gelmez, doğrudan +50 ceza yersin.',
@@ -780,5 +1586,3 @@ export class TutorialRunner {
     sc.tweens.add({ targets: c, alpha: 1, duration: 220 });
   }
 }
-
-const myDrawPhase = (s: GameState) => s.phase === 'draw' && s.current === 0;

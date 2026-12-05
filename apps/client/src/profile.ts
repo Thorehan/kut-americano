@@ -74,7 +74,14 @@ export interface Profile {
   teaDay?: string;
   /** Test oyuncusu 100.000 KP'sini aldı mı (bir kez). */
   testerKp?: boolean;
+  /** Okey deneyimi (ilk açılışta sorulur; Ayarlar'dan değişir): uzun ya da kısa öğretici (§26 A1). */
+  experience?: Experience;
+  /** Uzun öğreticide tamamlanan bölüm sayısı (kaldığı yerden sürer). */
+  tutorialLong?: number;
 }
+
+export type Experience = 'new' | 'okey' | 'kut';
+export const EXPERIENCE_LABELS: Record<Experience, string> = { new: 'Tamamen yeniyim', okey: 'Okey biliyorum', kut: 'Küt biliyorum' };
 
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
 export const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a, 0x2e9a5c, 0x1fb5b0, 0xe05d9a, 0x5b6b7a];

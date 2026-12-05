@@ -103,8 +103,6 @@ const CLAIM_SECONDS = 8;
 const MAX_ROTATED = 6;
 /** Istakada per kaldırmak için basılı tutma süresi (ms). */
 const LONG_PRESS_MS = 300;
-/** Temel öğreticide okey tek başına pere işlenmeye çalışılınca (pencere yerine kısa yönlendirme). */
-const TUTORIAL_OKEY_HINT = 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.';
 /**
  * Yan çevrilmiş taş diğerleriyle aynı boyda kalır (küçülmez) ve ıstaka sırasına oturur: alt kenarı
  * diğer taşların alt kenarıyla hizalı (havada durmaz). Yuvadan biraz taşar, komşuların kenarına biner.
@@ -257,6 +255,11 @@ export class TableScene extends Phaser.Scene {
   /** Oyuncunun kendi işareti olarak yan çevirdiği taşlar (oyun yorum yapmaz). */
   private rotated = new Set<number>();
   private lastTap = { id: -1, at: 0 };
+  /** Öğretici için: ıstakada elle taşıma ve "Seri/Küt diz" sayaçları, son dokunuş anı, İSTE butonu. */
+  private rackMoveCount = 0;
+  private sortCount = 0;
+  private lastInputAt = 0;
+  private claimYesRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Hazırlık şeridi (çerçeve + etiket) ve Istaka menüsü. */
   private stripGfx!: Phaser.GameObjects.Graphics;
   private stripTag!: Phaser.GameObjects.Container;
@@ -360,22 +363,36 @@ export class TableScene extends Phaser.Scene {
         startRound: this.mode.startRound,
         ruleOrder: this.mode.ruleOrder,
         tutorial: this.mode.tutorial,
+        tutorialSection: this.mode.tutorialSection,
         preview: this.mode.preview,
         length: this.mode.length,
         restore: this.mode.resume,
       });
     if (this.mode.tutorial) {
-      const stage = this.mode.tutorial === 'okey' ? 'okey' : 'basic';
-      this.tutorial = new TutorialRunner(this, () => this.s, this.spotCtx(), stage, (a) => {
-        try {
-          localStorage.setItem('kut-tutorial-done', '1');
-        } catch {
-          /* depolama yok */
-        }
-        if (a === 'play') this.scene.start('table', { mode: 'solo' });
-        else if (a === 'example' || a === 'again') this.scene.start('table', { mode: 'solo', tutorial: 'okey' } satisfies TableData);
-        else this.scene.start('menu');
-      });
+      const t = this.mode.tutorial;
+      const stage = t === 'okey' || t === 'long' ? t : 'basic';
+      const section = this.mode.tutorialSection ?? 0;
+      this.tutorial = new TutorialRunner(
+        this,
+        () => this.s,
+        this.spotCtx(),
+        stage,
+        (a) => {
+          // kısa öğretici ve okeyle bitiş örneği bitince "öğretici yapıldı" (uzun öğretici son bölümde kendisi yazar)
+          if (stage !== 'long') {
+            try {
+              localStorage.setItem('kut-tutorial-done', '1');
+            } catch {
+              /* depolama yok */
+            }
+          }
+          if (a === 'play') this.scene.start('table', { mode: 'solo' });
+          else if (a === 'next') this.scene.start('table', { mode: 'solo', tutorial: 'long', tutorialSection: section + 1 } satisfies TableData);
+          else if (a === 'example' || a === 'again') this.scene.start('table', { mode: 'solo', tutorial: 'okey' } satisfies TableData);
+          else this.scene.start('menu');
+        },
+        section,
+      );
     }
     this.ctrl.onError((msg) => {
       this.showError(msg);
@@ -428,6 +445,7 @@ export class TableScene extends Phaser.Scene {
     this.input.dragDistanceThreshold = 8;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
+      this.lastInputAt = this.time.now;
       if (over.length === 0) this.onTablePointer(p.worldX, p.worldY);
     });
     // basılı tut → taşın içinde olduğu yan yana per birlikte kalkar (§26 F1). Önce kayarsa normal sürükleme.
@@ -487,6 +505,8 @@ export class TableScene extends Phaser.Scene {
 
     this.dealing = true;
     this.arrange('seri');
+    this.lastInputAt = this.time.now;
+    if (this.tutorial) for (const id of this.tutorial.initialRotations(this.s)) this.rotated.add(id);
     this.showRoundBanner();
     this.dealBacks();
     this.sync();
@@ -505,7 +525,7 @@ export class TableScene extends Phaser.Scene {
         return img && img.active ? { x: img.x, y: img.y } : null;
       },
       button: (name) => {
-        const b = this.buttons[name];
+        const b = this.buttons[name as keyof typeof this.buttons];
         return { x: b.x - b.width / 2, y: b.y - b.height / 2, w: b.width, h: b.height };
       },
       meld: (id) => {
@@ -522,6 +542,13 @@ export class TableScene extends Phaser.Scene {
       rulePanel: () => ({ ...RULE_CARD }),
       selected: () => this.selected,
       stagedCount: () => this.staged.length,
+      stagedIds: () => this.staged.flat(),
+      rack: () => ({ ...RACK.board, w: RACK.board.w, h: RACK.board.h }),
+      rotated: () => this.rotated,
+      rackMoves: () => this.rackMoveCount,
+      sortCount: () => this.sortCount,
+      claimButton: () => (this.overlayKind === 'claim' ? this.claimYesRect : null),
+      idleMs: () => this.time.now - this.lastInputAt,
     };
   }
 
@@ -1239,7 +1266,7 @@ export class TableScene extends Phaser.Scene {
         else this.staged.push([id]);
         this.selected.delete(id);
         this.autoLay();
-      }
+      } else this.tutorial?.note('wrongDrop');
     }
     this.sync();
   }
@@ -1371,7 +1398,7 @@ export class TableScene extends Phaser.Scene {
         this.sync();
         return;
       }
-      this.showError(TUTORIAL_OKEY_HINT);
+      this.showError(this.tutorial.okeyHint());
       return;
     }
     // grupta okey varsa önce sor
@@ -1718,7 +1745,7 @@ export class TableScene extends Phaser.Scene {
     const t = this.tileById(tileId);
     // son taş pere işlenmez: ortaya vurulup el biter (okeyse okeyle bitiş ×2 kaybolmasın)
     if (this.lastTileFinish()) return this.tryDiscard(tileId);
-    if (t?.joker && this.tutorial) return this.tutorial.stage === 'okey' ? this.tutorialOkeyHold() : this.showError(TUTORIAL_OKEY_HINT);
+    if (t?.joker && this.tutorial) return this.tutorial.stage === 'okey' ? this.tutorialOkeyHold() : this.showError(this.tutorial.okeyHint());
     const m = this.s.melds.find((mm) => mm.id === meldId);
     const hit = this.meldHits.find((h) => h.id === meldId);
     const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
@@ -1785,6 +1812,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private autoSort(by: 'seri' | 'kut') {
+    this.sortCount++;
     this.sortBy = by;
     this.arrange(by);
     sfx.shuffle();
@@ -1805,6 +1833,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Oyuncu ıstakada elle bir düzen yaptı: "Kendi dizilimim" olarak sakla. */
   private saveManual() {
+    this.rackMoveCount++;
     this.manualSlots = [...this.slots];
     this.manualCols = this.cols;
   }
@@ -2446,6 +2475,7 @@ export class TableScene extends Phaser.Scene {
       this.humanAct({ type: 'claim', want });
     };
     c.add(new Button(this, cx + 10, cy + 42, 130, 50, cl.pair ? 'ÇİFTİ BENDE' : 'İSTE', () => answer(true), UI.green, cl.pair ? 15 : 19));
+    this.claimYesRect = { x: cx + 10 - 65, y: cy + 42 - 25, w: 130, h: 50 };
     c.add(new Button(this, cx + 158, cy + 42, 130, 50, 'PAS', () => answer(false), UI.red, 19));
     const bar = this.add.graphics();
     c.add(bar);
@@ -2463,9 +2493,11 @@ export class TableScene extends Phaser.Scene {
     this.tweens.add({ targets: c, scale: 1, x: 0, y: 0, duration: 220, ease: 'Back.easeOut' });
     sfx.pop();
     haptic(25);
-    this.overlayTimers.push(
-      this.tweens.add({ targets: prog, v: 0, duration: CLAIM_SECONDS * 1000, onUpdate: draw, onComplete: () => answer(false) }),
-    );
+    // öğreticide süre yok (oyuncu acele etmeden okusun)
+    if (!this.tutorial)
+      this.overlayTimers.push(
+        this.tweens.add({ targets: prog, v: 0, duration: CLAIM_SECONDS * 1000, onUpdate: draw, onComplete: () => answer(false) }),
+      );
   }
 
   /** El başı şeridinin ekranda kalma süresi (rastgele modda çark döndüğü için daha uzun). */
@@ -3455,7 +3487,7 @@ export class TableScene extends Phaser.Scene {
       y += 72;
       c.add(
         new Button(this, cx, y, 320, 58, 'Öğreticiyi baştan başlat', () => {
-          this.scene.restart({ mode: 'solo', tutorial: this.mode.tutorial } satisfies TableData);
+          this.scene.restart({ mode: 'solo', tutorial: this.mode.tutorial, tutorialSection: this.mode.tutorialSection } satisfies TableData);
         }, UI.amber, 19).setIcon(icon('cap'), 28),
       );
     }

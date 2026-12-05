@@ -34,6 +34,8 @@ export interface ControllerOptions {
   ruleOrder?: RuleOrder;
   /** Öğretici: hazır el, tek el, senaryolu botlar. */
   tutorial?: boolean | TutorialStage;
+  /** Uzun öğreticinin bölümü. */
+  tutorialSection?: number;
   /** Bitiş ekranı önizlemesi: hazır tek el. */
   preview?: PreviewSpec;
   /** Bot hızı çarpanı (1 = normal). */
@@ -70,7 +72,7 @@ export class LocalController implements GameController {
       this.autosave = true;
     } else if (opts.tutorial) {
       this.game = new Game({ mode: 'solo', names, seed: 7, startRound: 0, endRound: 0, profiles });
-      setupTutorialGame(this.game, opts.tutorial === 'okey' ? 'okey' : 'basic');
+      setupTutorialGame(this.game, opts.tutorial === 'okey' || opts.tutorial === 'long' ? opts.tutorial : 'basic', opts.tutorialSection ?? 0);
       this.tutorial = true;
     } else if (opts.preview) {
       const r = opts.preview.ciftEli ? CIFT_ELI_ROUND : 0;

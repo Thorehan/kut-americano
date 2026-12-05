@@ -37,8 +37,10 @@ export interface TableData {
   mode: GameMode;
   /** Online oyunda sunucuya bağlı kontrolcü. */
   online?: OnlineController;
-  /** Kısa öğretici eli ('okey': okeyle bitiş örneği). */
-  tutorial?: boolean | 'okey';
+  /** Öğretici: true/'basic' kısa · 'okey' okeyle bitiş örneği · 'long' uzun (bölümlü). */
+  tutorial?: boolean | 'basic' | 'okey' | 'long';
+  /** Uzun öğreticide oynanacak bölüm (0 tabanlı). */
+  tutorialSection?: number;
   /** Bitiş ekranı önizlemesi (?onizleme). */
   preview?: PreviewSpec;
   ruleOrder?: RuleOrder;
