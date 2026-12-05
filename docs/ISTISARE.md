@@ -684,6 +684,20 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 **Açık soru (istişareye):**
 - **B1'in örnek durumu tam karşılanmıyor:** elde mavi 12 varken atılan kırmızı 12, yüksek ceza puanı yüzünden hâlâ istenmiyor (yarım per kazancı < eşik). Seçenekler: (a) böyle kalsın — botlar puanca güçlü, istek sayısı zaten %60 arttı (önerim); (b) yarım per için cezayı yok sayıp daha "insansı" istesinler — simülasyonda eşik 1.0 bile bu durumu tetiklemiyor, daha cömert ayar puanı kötüleştirebilir.
 
+### Uygulama durumu — Paket 2 (2026-12-05, kodlandı; istemci, commitli, push yok)
+**Tasarım yaklaşımı:** mevcut görünüm korunur, hiçbir özellik kaldırılmaz. El sonu tablosu aynı satır kartlarıyla yeniden sıralanır; takım kimliği tek bir yerde (`ui/team.ts`) tanımlanıp her ekranda aynı renk + harf rozeti olarak kullanılır; basılı tutma mevcut sürükleme altyapısının üstüne eklenir (yeni bir hareket sistemi yok).
+
+| Madde | Durum | Commit |
+|---|---|---|
+| A4 okeyi elde tut | ✅ Pencere yalnız okeyle bitiş örneğinde. Temel öğreticide okey + sarı 12 + sarı 13 kendi perinin üstüne bırakılsa da yeni per olarak hazırlanır (ve kuralı açtıysa yere iner); okey tek başına bir pere bırakılırsa pencere yok, durum satırında kısa yönlendirme. | 8204a5b |
+| E1–E3 el sonu | ✅ Satırlar toplam puana göre (düşük üstte), solda sıra no, önceki ele göre ▲▼ (ilk elde yok), eşitlikte bu el. Sütunlar: Istaka (ıstaka simgesi + "N taş · Istakayı gör") · Elde kalan (oyuncunun bu elde kendi yazdığı) · Eşiyle bu el (yalnız takım) · Toplam. Takım modunda iki blok: takım başlığı (sıra, rozet, ad, eşiyle bu el, toplam) + iki oyuncu. Takım rengi + harf rozeti: masadaki oyuncu kartı (avatarın sağ altı), oyuncu penceresi, el sonu, puan tablosu başlığı, oyun sonu. | 119d9db, c201f6c |
+| F1–F2 toplu taşıma | ✅ Istakada 300 ms basılı tut → taşın içinde olduğu boşluksuz en uzun geçerli per (3+, seri/küt, okey dahil; seri 5'ten uzun olabilir) hafif titreşimle birlikte kalkar. Sürüklenirse grup olarak taşınır (ıstakada yer değişir; kendi alanına/şeride bırakılırsa per olarak hazırlanır, geçerliyse iner). Sürüklemeden bırakılırsa per seçili kalır ("Per Ekle"). Kısa dokunuş, çift dokunuş (yan çevir) ve tek taş sürükleme değişmedi; 300 ms dolmadan 8 px kayarsa normal sürükleme. | 53471f6 |
+| F3 öğretici adımı | ⏳ Paket 3'e kaldı (görevde izin verildi). | — |
+
+**Küçük kararlar:** el sonu penceresi takım modunda 660 px (teklide 620); "Eşiyle bu el" ve "Toplam" takım başlık satırında, oyuncu satırlarında boş. Takım modunda "Elde kalan" = bitiren takımda bitirenin −bonusu (eşinde 0) + kendi ek cezası; karşı takımda kendi eli × çarpan + ek ceza (ikisinin toplamı takımın bu elidir). Telefon oranında (812×375) okunabilsin diye tablodaki küçük yazılar 14 px. Denendi: 1280×720, 812×375, 1024×768; tekli ve takım.
+
+**Açık soru:** yok.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
