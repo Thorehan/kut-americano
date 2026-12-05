@@ -722,7 +722,7 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Açık soru:** yok.
 
-### Uygulama durumu — Paket 4 adım 1 (2026-12-05, yerelde; push yok — ekran görüntüleri onay bekliyor)
+### Uygulama durumu — Paket 4 adım 1 (2026-12-05, yayında: istemci 834bc43; worker gerekmez)
 **Kapsam:** G5 token'lar + G1 "çökme" basışı + G6 "Animasyonları azalt". Ekran düzenleri (yazı boyları, buton yükseklikleri) bu adımda değişmedi; onlar ekran ekran sonraki adımlarda token'lara taşınacak.
 
 | Madde | Durum |
@@ -740,19 +740,20 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Açık soru:** yok.
 
-### Uygulama durumu — Paket 4 adım 2: G2 ana menü (2026-12-05, yerelde; push yok — adım 1 ile birlikte onay bekliyor)
+### Uygulama durumu — Paket 4 adım 2: G2 ana menü (2026-12-05, yayında: istemci; worker gerekmez)
 | Madde | Durum |
 |---|---|
 | Açılış sırası | ✅ Tek zamanlama: üst çubuk (0 ms, yukarıdan) → K-Ü-T logosu (120 ms'den, 110 ms arayla "küt") → okey ve "KURAL OKEY" şeridi → oyna alanı (600 ms, aşağıdan) → yan kartlar (660 / 720 ms; 250 ms) → alt çubuk (780 ms). Hepsi ~1 sn'de biter. Azaltılmış modda her şey ilk karede yerinde. |
 | Işık süpürmesi | ✅ "Online Oyna"nın yüzünden 6 sn'de bir çapraz parlak şerit (700 ms; yüz maskeli, dudağa taşmaz). Yalnız boştayken: arama/ceza sırasında ve pencere açıkken yok. Azaltılmışta kapalı. |
 | Arka plan kayması | ✅ Çini deseni `menu-bg`'den ayrıldı, tek döşeme katmanı (`cini-tile`, `ui/hud.ts menuBackdrop`). Ana menüde ≈4 px/sn çapraz kayar, dönem sonunda dikişsiz başa sarar. Lobi/Profil/Önizleme'de durağan. Azaltılmışta durağan. Bellek: yeni tam ekran doku yok (desen 144×216 px döşeme). |
+| Ayarlar düzeltmesi | ✅ Telefonda "Animasyon: tam" küçük kalıyordu: Ayarlar satırları 380 px (yarım düğmeler 186 px), Ses ve Animasyon aynı 17 px yazıda. Diğer düğmelerin yeri ve sırası aynı. |
 | KP sayarak artar | ✅ `kpCounter` (hud): artışta 400 ms sayarak + jeton kısa parlayıp büyüyerek oturur; azalış anında. Ana menü (günlük ödül, çay parası, video, test KP) ve Profil/Mağaza KP hapı. |
 
 **Görünür fark:** desen artık kenar karartmasının üstünde (kenarlarda çok az daha belirgin, gözle zor fark edilir); logo inişi biraz daha sık (160→110 ms aralık).
 
-**Denendi (tarayıcı):** 1280×720 ve telefon 812×375'te açılış sırası, ışık süpürmesi (maske), desen kayması (döşeme dikişsiz), KP 300→800 sayımı ve jeton parlaması, azalışta anında yazma; azaltılmış modda logo/kartlar/oyna alanı ilk karede yerinde, süpürme ve kayma yok; Profil arka planı doğru. Tipler temiz.
+**Denendi (tarayıcı):** 1280×720 ve telefon 812×375'te açılış sırası, ışık süpürmesi (maske), desen kayması (döşeme dikişsiz), KP 300→800 sayımı ve jeton parlaması, azalışta anında yazma; azaltılmış modda logo/kartlar/oyna alanı ilk karede yerinde, süpürme ve kayma yok; Profil arka planı doğru. Telefonda gerçek dokunuşla Botlarla Oyna penceresi ve Arkadaşla kartı (lobi) açıldı; tablet ve 1280×720'de ana menü ve Ayarlar taşmasız. Tipler temiz; çekirdek 135 + sunucu 8 test geçiyor.
 
-**Ekran görüntüleri** (`docs/ui-cila/adim2/`): `giris-1-ust-cubuk`, `giris-2-logo`, `son-1280-isik-supurmesi`, `isik-supurmesi-yakin`, `son-telefon`, `azaltilmis-mod`. (Gizli tarayıcı panosunda kareler elle ilerletildiği için ara karelerin zamanlaması yaklaşık.)
+**Ekran görüntüleri** (`docs/ui-cila/adim2/`): `son-1280`, `son-tablet`, `ayarlar-1280`, `ayarlar-telefon`, `ayarlar-tablet`, `giris-1-ust-cubuk`, `giris-2-logo`, `son-1280-isik-supurmesi`, `isik-supurmesi-yakin`, `son-telefon`, `azaltilmis-mod`. (Gizli tarayıcı panosunda kareler elle ilerletildiği için ara karelerin zamanlaması yaklaşık.)
 
 **Açık soru:** yok. FPS ölçümü gerçek orta sınıf telefonda yapılmadı (G6 bütçesi; kullanıcının telefonunda bakılacak).
 
