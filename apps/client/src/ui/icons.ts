@@ -30,7 +30,28 @@ export type IconName =
   | 'edit'
   | 'check'
   | 'lock'
-  | 'gift';
+  | 'gift'
+  // rozetler (§26 G5: emoji yerine çizim)
+  | 'teamStar'
+  | 'stopwatch'
+  | 'shield'
+  | 'calendar'
+  | 'stars'
+  | 'target'
+  | 'sparkle'
+  | 'crown'
+  | 'eagle'
+  | 'tea'
+  | 'clipboard'
+  | 'checkCircle'
+  | 'globeStar'
+  | 'pairs'
+  | 'pairsOkey'
+  | 'tileBolt'
+  // botlar
+  | 'botRobot'
+  | 'botCyclops'
+  | 'botPad';
 
 export const icon = (n: IconName) => `ic-${n}`;
 
@@ -395,7 +416,430 @@ const ICONS: Record<IconName, Draw> = {
     c.lineTo(66, 64);
     c.stroke();
   },
+
+  // ---------------------------------------------------------------- rozetler (§26 G5)
+  teamStar: (c) => {
+    // takım (iki kişi) + köşede yıldız rozeti
+    c.save();
+    c.translate(-4, -4);
+    ICONS.team(c);
+    c.restore();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(74, 70, 24, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    starPath(c, 74, 70, 20, 0.5, 5);
+    c.fill();
+  },
+  stopwatch: (c) => {
+    c.lineWidth = 9;
+    c.beginPath();
+    c.arc(48, 56, 30, 0, Math.PI * 2);
+    c.stroke();
+    rr(c, 40, 8, 16, 10, 3);
+    c.fill();
+    c.fillRect(44, 16, 8, 10);
+    c.save();
+    c.translate(48, 56);
+    c.rotate(Math.PI / 4);
+    rr(c, -4, -42, 8, 10, 3);
+    c.fill();
+    c.restore();
+    c.lineWidth = 7;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(48, 56);
+    c.lineTo(62, 38);
+    c.stroke();
+    c.beginPath();
+    c.arc(48, 56, 6, 0, Math.PI * 2);
+    c.fill();
+  },
+  shield: (c) => {
+    c.beginPath();
+    c.moveTo(48, 8);
+    c.lineTo(82, 20);
+    c.lineTo(80, 48);
+    c.quadraticCurveTo(76, 76, 48, 90);
+    c.quadraticCurveTo(20, 76, 16, 48);
+    c.lineTo(14, 20);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.lineWidth = 10;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(32, 48);
+    c.lineTo(44, 60);
+    c.lineTo(66, 36);
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+  },
+  calendar: (c) => {
+    rr(c, 12, 20, 72, 66, 10);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.fillRect(12, 36, 72, 5);
+    // "7"
+    c.lineWidth = 9;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(36, 52);
+    c.lineTo(60, 52);
+    c.lineTo(44, 76);
+    c.stroke();
+    // halkaların çevresi
+    c.fillRect(24, 8, 16, 18);
+    c.fillRect(56, 8, 16, 18);
+    c.globalCompositeOperation = 'source-over';
+    rr(c, 28, 8, 8, 20, 4);
+    c.fill();
+    rr(c, 60, 8, 8, 20, 4);
+    c.fill();
+  },
+  stars: (c) => {
+    starPath(c, 48, 36, 28, 0.5, 5);
+    c.fill();
+    starPath(c, 20, 68, 18, 0.5, 5);
+    c.fill();
+    starPath(c, 76, 68, 18, 0.5, 5);
+    c.fill();
+  },
+  target: (c) => {
+    c.lineWidth = 8;
+    c.beginPath();
+    c.arc(44, 52, 34, 0, Math.PI * 2);
+    c.stroke();
+    c.beginPath();
+    c.arc(44, 52, 18, 0, Math.PI * 2);
+    c.stroke();
+    c.beginPath();
+    c.arc(44, 52, 6, 0, Math.PI * 2);
+    c.fill();
+    // saplanan ok
+    c.lineWidth = 6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(46, 50);
+    c.lineTo(84, 12);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(84, 12);
+    c.lineTo(88, 2);
+    c.lineTo(94, 8);
+    c.closePath();
+    c.moveTo(78, 10);
+    c.lineTo(86, 4);
+    c.lineTo(80, 22);
+    c.lineTo(92, 16);
+    c.stroke();
+  },
+  sparkle: (c) => {
+    starPath(c, 42, 54, 38, 0.26, 4);
+    c.fill();
+    starPath(c, 78, 20, 15, 0.3, 4);
+    c.fill();
+    starPath(c, 80, 74, 9, 0.3, 4);
+    c.fill();
+  },
+  crown: (c) => {
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(12, 70);
+    c.lineTo(14, 30);
+    c.lineTo(32, 48);
+    c.lineTo(48, 20);
+    c.lineTo(64, 48);
+    c.lineTo(82, 30);
+    c.lineTo(84, 70);
+    c.closePath();
+    c.fill();
+    for (const [x, y] of [
+      [14, 26],
+      [48, 16],
+      [82, 26],
+    ]) {
+      c.beginPath();
+      c.arc(x, y, 6, 0, Math.PI * 2);
+      c.fill();
+    }
+    rr(c, 12, 74, 72, 12, 4);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    for (const x of [30, 48, 66]) {
+      c.beginPath();
+      c.arc(x, 62, 4.5, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalCompositeOperation = 'source-over';
+  },
+  eagle: (c) => {
+    // yırtıcı kuş başı (yandan): kanca gaga, kaş, göz
+    c.beginPath();
+    c.moveTo(84, 90);
+    c.quadraticCurveTo(90, 50, 76, 26);
+    c.quadraticCurveTo(62, 8, 38, 14);
+    c.quadraticCurveTo(22, 18, 12, 30);
+    c.quadraticCurveTo(6, 40, 10, 52);
+    c.quadraticCurveTo(14, 42, 24, 42);
+    c.lineTo(36, 46);
+    c.quadraticCurveTo(44, 62, 44, 90);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(46, 30, 5.5, 0, Math.PI * 2);
+    c.fill();
+    c.lineWidth = 4;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(34, 38);
+    c.quadraticCurveTo(26, 36, 20, 34);
+    c.stroke();
+    // boyun tüyleri
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(56, 62);
+    c.lineTo(64, 70);
+    c.moveTo(62, 52);
+    c.lineTo(72, 60);
+    c.moveTo(58, 76);
+    c.lineTo(66, 84);
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+  },
+  tea: (c) => {
+    // ince belli çay bardağı, tabak, buhar
+    c.beginPath();
+    c.moveTo(22, 26);
+    c.lineTo(74, 26);
+    c.quadraticCurveTo(72, 46, 60, 53);
+    c.quadraticCurveTo(72, 62, 70, 78);
+    c.lineTo(26, 78);
+    c.quadraticCurveTo(24, 62, 36, 53);
+    c.quadraticCurveTo(24, 46, 22, 26);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.ellipse(48, 84, 36, 7, 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.fillRect(20, 76, 56, 3);
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(32, 33);
+    c.quadraticCurveTo(36, 44, 42, 50);
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+    c.lineWidth = 5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(40, 20);
+    c.bezierCurveTo(34, 14, 46, 10, 40, 3);
+    c.moveTo(58, 20);
+    c.bezierCurveTo(52, 14, 64, 10, 58, 3);
+    c.stroke();
+  },
+  clipboard: (c) => {
+    rr(c, 16, 16, 64, 74, 9);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    rr(c, 24, 26, 48, 56, 4);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    rr(c, 32, 8, 32, 16, 6);
+    c.fill();
+    c.lineWidth = 5;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (const y of [40, 54, 68]) {
+      c.beginPath();
+      c.moveTo(29, y);
+      c.lineTo(33, y + 4);
+      c.lineTo(40, y - 4);
+      c.stroke();
+      rr(c, 46, y - 2.5, 20, 5, 2.5);
+      c.fill();
+    }
+  },
+  checkCircle: (c) => {
+    c.beginPath();
+    c.arc(48, 48, 40, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.lineWidth = 12;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(28, 50);
+    c.lineTo(42, 64);
+    c.lineTo(68, 34);
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+  },
+  globeStar: (c) => {
+    c.save();
+    c.translate(-6, -6);
+    ICONS.globe(c);
+    c.restore();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(72, 72, 24, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    starPath(c, 72, 72, 20, 0.5, 5);
+    c.fill();
+  },
+  pairs: (c) => tilePair(c, 'dot'),
+  pairsOkey: (c) => tilePair(c, 'star'),
+  tileBolt: (c) => {
+    rr(c, 22, 8, 52, 80, 10);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.moveTo(54, 18);
+    c.lineTo(32, 50);
+    c.lineTo(46, 50);
+    c.lineTo(42, 78);
+    c.lineTo(64, 42);
+    c.lineTo(50, 42);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+  },
+
+  // ---------------------------------------------------------------- botlar (§26 G5)
+  botRobot: (c) => {
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(48, 14);
+    c.lineTo(48, 28);
+    c.stroke();
+    c.beginPath();
+    c.arc(48, 12, 7, 0, Math.PI * 2);
+    c.fill();
+    rr(c, 18, 28, 60, 50, 14);
+    c.fill();
+    rr(c, 8, 42, 12, 20, 5);
+    c.fill();
+    rr(c, 76, 42, 12, 20, 5);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(36, 48, 8, 0, Math.PI * 2);
+    c.arc(60, 48, 8, 0, Math.PI * 2);
+    c.fill();
+    rr(c, 32, 62, 32, 6, 3);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+  },
+  botCyclops: (c) => {
+    // tek gözlü, kubbe başlı, dalgalı etekli küçük yaratık
+    c.beginPath();
+    c.moveTo(16, 82);
+    c.lineTo(16, 48);
+    c.arc(48, 48, 32, Math.PI, 0);
+    c.lineTo(80, 82);
+    c.quadraticCurveTo(74, 72, 69, 82);
+    c.quadraticCurveTo(64, 72, 58, 82);
+    c.quadraticCurveTo(53, 72, 48, 82);
+    c.quadraticCurveTo(43, 72, 38, 82);
+    c.quadraticCurveTo(32, 72, 27, 82);
+    c.quadraticCurveTo(22, 72, 16, 82);
+    c.closePath();
+    c.fill();
+    // boynuzlar
+    c.beginPath();
+    c.moveTo(26, 26);
+    c.lineTo(20, 8);
+    c.lineTo(36, 20);
+    c.moveTo(70, 26);
+    c.lineTo(76, 8);
+    c.lineTo(60, 20);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(48, 46, 14, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    c.beginPath();
+    c.arc(52, 48, 6, 0, Math.PI * 2);
+    c.fill();
+  },
+  botPad: (c) => {
+    // oyun kolu
+    c.beginPath();
+    c.moveTo(26, 28);
+    c.lineTo(70, 28);
+    c.quadraticCurveTo(88, 28, 90, 52);
+    c.quadraticCurveTo(92, 78, 78, 80);
+    c.quadraticCurveTo(68, 80, 62, 66);
+    c.lineTo(34, 66);
+    c.quadraticCurveTo(28, 80, 18, 80);
+    c.quadraticCurveTo(4, 78, 6, 52);
+    c.quadraticCurveTo(8, 28, 26, 28);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    rr(c, 20, 44, 20, 7, 2);
+    c.fill();
+    rr(c, 26.5, 37.5, 7, 20, 2);
+    c.fill();
+    for (const [x, y] of [
+      [66, 42],
+      [76, 50],
+    ]) {
+      c.beginPath();
+      c.arc(x, y, 5, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalCompositeOperation = 'source-over';
+  },
 };
+
+/** İki eş taş (Çift Eli): arkadaki sola yatık, öndeki sağa; üzerlerinde aynı işaret. */
+function tilePair(c: CanvasRenderingContext2D, mark: 'dot' | 'star') {
+  const tile = (x: number, y: number, a: number) => {
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    rr(c, -19, -30, 38, 60, 8);
+    c.restore();
+  };
+  tile(34, 50, -0.2);
+  c.fill();
+  // öndeki taşın çevresini aç (iki taş ayrı okunsun)
+  c.globalCompositeOperation = 'destination-out';
+  c.save();
+  c.translate(62, 52);
+  c.rotate(0.14);
+  rr(c, -24, -35, 48, 70, 11);
+  c.restore();
+  c.fill();
+  c.globalCompositeOperation = 'source-over';
+  tile(62, 52, 0.14);
+  c.fill();
+  c.globalCompositeOperation = 'destination-out';
+  for (const [x, y, a] of [
+    [34, 50, -0.2],
+    [62, 52, 0.14],
+  ]) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    if (mark === 'star') starPath(c, 0, -2, 12, 0.5, 5);
+    else {
+      c.beginPath();
+      c.arc(0, -4, 8, 0, Math.PI * 2);
+    }
+    c.fill();
+    c.restore();
+  }
+  c.globalCompositeOperation = 'source-over';
+}
 
 /** Tüm ikon dokularını (bir kez) oluşturur. */
 export function createIcons(scene: Phaser.Scene) {

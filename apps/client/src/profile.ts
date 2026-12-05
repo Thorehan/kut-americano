@@ -1,4 +1,5 @@
 import type { PlayerCard } from '@kut/core';
+import type { BadgeIcon } from './ui/badgeIcons';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
  * temalar, günlük ödül ve video sınırları. Şimdilik cihazda (localStorage) saklanır.
@@ -150,7 +151,8 @@ export interface Badge {
   id: string;
   name: string;
   desc: string;
-  icon: string;
+  /** Çizim ikon (§26 G5; emoji değil). */
+  icon: BadgeIcon;
   reward: number;
   /** Kademeli rozetlerde 1 bronz · 2 gümüş · 3 altın. */
   tier?: 1 | 2 | 3 | 4 | 5;
@@ -160,7 +162,7 @@ export interface Badge {
 export interface TieredBadge {
   id: string;
   name: string;
-  icon: string;
+  icon: BadgeIcon;
   stat: Exclude<keyof Stats, 'bestScore' | 'perContract'>;
   /** Seviye eşikleri (3–5 seviye) ve ödülleri. */
   counts: number[];
@@ -176,16 +178,16 @@ export const TIER_NAMES = ['Bronz', 'Gümüş', 'Altın', 'Zümrüt', 'Elmas'] a
  * Okey Avcıbaşı…) tek rozetin seviyeleri oldu.
  */
 export const TIERED_BADGES: TieredBadge[] = [
-  { id: 'thief', name: 'Okey Avcısı', icon: '🦅', stat: 'jokersTaken', counts: [1, 5, 15, 40, 100], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Rakibin okeyini al' : `Rakiplerden ${n} okey al`) },
-  { id: 'okeyMaster', name: 'Okeyci', icon: '🃏', stat: 'okeyFinishes', counts: [1, 5, 25, 60, 150], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Okeyle bit' : `${n} kez okeyle bit`) },
-  { id: 'closer', name: 'Bitirici', icon: '✅', stat: 'roundsWon', counts: [1, 10, 50, 150, 400], rewards: [100, 300, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Bir eli bitir' : `${n} el bitir`) },
-  { id: 'champion', name: 'Şampiyon', icon: '🏆', stat: 'gamesWon', counts: [1, 10, 25, 60, 150], rewards: [300, 600, 1000, 2000, 4000], desc: (n) => (n === 1 ? 'Bir oyunu birinci bitir' : `${n} oyunu birinci bitir`) },
-  { id: 'veteran', name: 'Müdavim', icon: '☕', stat: 'gamesPlayed', counts: [10, 50, 100, 250, 500], rewards: [300, 800, 1200, 2000, 3500], desc: (n) => `${n} oyun bitir` },
-  { id: 'onlineChamp', name: 'Online Galibi', icon: '🌐', stat: 'onlineWins', counts: [1, 5, 25, 60, 150], rewards: [300, 600, 1200, 2000, 4000], desc: (n) => `Online ${n} oyunu birinci bitir` },
-  { id: 'tasks', name: 'Görev Adamı', icon: '✔', stat: 'tasksDone', counts: [10, 30, 100, 250], rewards: [400, 800, 1500, 3000], desc: (n) => `${n} görev tamamla` },
-  { id: 'eldenT', name: 'Tek Hamle', icon: '⚡', stat: 'eldenBitmeWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Elden Bitme'yi sen bitir" : `${n} kez Elden Bitme'yi sen bitir`) },
-  { id: 'ciftEliT', name: 'Çiftçi', icon: '✳', stat: 'ciftEliWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Çift Eli'ni sen bitir" : `${n} kez Çift Eli'ni sen bitir`) },
-  { id: 'ciftOkeyT', name: 'Çifte Kavrulmuş', icon: '🃏', stat: 'ciftOkeyFinishes', counts: [1, 3, 10], rewards: [500, 1200, 3000], desc: (n) => (n === 1 ? 'Çift okeyle bit' : `${n} kez çift okeyle bit`) },
+  { id: 'thief', name: 'Okey Avcısı', icon: 'eagle', stat: 'jokersTaken', counts: [1, 5, 15, 40, 100], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Rakibin okeyini al' : `Rakiplerden ${n} okey al`) },
+  { id: 'okeyMaster', name: 'Okeyci', icon: 'joker', stat: 'okeyFinishes', counts: [1, 5, 25, 60, 150], rewards: [200, 400, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Okeyle bit' : `${n} kez okeyle bit`) },
+  { id: 'closer', name: 'Bitirici', icon: 'checkCircle', stat: 'roundsWon', counts: [1, 10, 50, 150, 400], rewards: [100, 300, 800, 1500, 3000], desc: (n) => (n === 1 ? 'Bir eli bitir' : `${n} el bitir`) },
+  { id: 'champion', name: 'Şampiyon', icon: 'trophy', stat: 'gamesWon', counts: [1, 10, 25, 60, 150], rewards: [300, 600, 1000, 2000, 4000], desc: (n) => (n === 1 ? 'Bir oyunu birinci bitir' : `${n} oyunu birinci bitir`) },
+  { id: 'veteran', name: 'Müdavim', icon: 'tea', stat: 'gamesPlayed', counts: [10, 50, 100, 250, 500], rewards: [300, 800, 1200, 2000, 3500], desc: (n) => `${n} oyun bitir` },
+  { id: 'onlineChamp', name: 'Online Galibi', icon: 'globeStar', stat: 'onlineWins', counts: [1, 5, 25, 60, 150], rewards: [300, 600, 1200, 2000, 4000], desc: (n) => `Online ${n} oyunu birinci bitir` },
+  { id: 'tasks', name: 'Görev Adamı', icon: 'clipboard', stat: 'tasksDone', counts: [10, 30, 100, 250], rewards: [400, 800, 1500, 3000], desc: (n) => `${n} görev tamamla` },
+  { id: 'eldenT', name: 'Tek Hamle', icon: 'bolt', stat: 'eldenBitmeWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Elden Bitme'yi sen bitir" : `${n} kez Elden Bitme'yi sen bitir`) },
+  { id: 'ciftEliT', name: 'Çiftçi', icon: 'pairs', stat: 'ciftEliWins', counts: [1, 5, 20], rewards: [400, 900, 2000], desc: (n) => (n === 1 ? "Çift Eli'ni sen bitir" : `${n} kez Çift Eli'ni sen bitir`) },
+  { id: 'ciftOkeyT', name: 'Çifte Kavrulmuş', icon: 'joker2', stat: 'ciftOkeyFinishes', counts: [1, 3, 10], rewards: [500, 1200, 3000], desc: (n) => (n === 1 ? 'Çift okeyle bit' : `${n} kez çift okeyle bit`) },
 ];
 
 /** Seviyeli rozetlerin her seviyesi ayrı bir rozet kaydıdır (id: "thief_2" gibi); ekranda tek kart. */
@@ -224,23 +226,23 @@ function migrateBadges(p: Profile) {
 }
 
 export const BADGES: Badge[] = [
-  { id: 'tutorial', name: 'İlk Adım', desc: 'Öğreticiyi bitir', icon: '🎓', reward: 300 },
-  { id: 'online', name: 'Masada', desc: 'Bir online oyunu bitir', icon: '🌐', reward: 200 },
-  { id: 'video', name: 'Destekçi', desc: 'Bir ödüllü video izle', icon: '🎬', reward: 100 },
-  { id: 'teamWin', name: 'Ortaklık', desc: 'Takım oyununu kazan', icon: '🤝', reward: 300 },
-  { id: 'shortWin', name: 'Çabuk El', desc: 'Kısa oyunu birinci bitir', icon: '⚡', reward: 200 },
-  { id: 'cleanGame', name: 'Temiz Masa', desc: 'Bir oyunu hiç işlek cezası almadan bitir', icon: '✔', reward: 300 },
-  { id: 'allRules', name: 'Kural Hocası', desc: 'Her kuralda en az bir el bitir', icon: '📖', reward: 1000 },
-  { id: 'streak7', name: 'Sadık Oyuncu', desc: '7 gün üst üste giriş yap', icon: '📅', reward: 500 },
-  { id: 'level5', name: 'Yükselen', desc: '5. seviyeye ulaş', icon: '⭐', reward: 300 },
-  { id: 'level10', name: 'Kıdemli', desc: '10. seviyeye ulaş', icon: '⭐', reward: 800 },
-  { id: 'collector', name: 'Koleksiyoncu', desc: 'Mağazadan bir tema aç', icon: '🛍', reward: 200 },
+  { id: 'tutorial', name: 'İlk Adım', desc: 'Öğreticiyi bitir', icon: 'cap', reward: 300 },
+  { id: 'online', name: 'Masada', desc: 'Bir online oyunu bitir', icon: 'globe', reward: 200 },
+  { id: 'video', name: 'Destekçi', desc: 'Bir ödüllü video izle', icon: 'video', reward: 100 },
+  { id: 'teamWin', name: 'Ortaklık', desc: 'Takım oyununu kazan', icon: 'teamStar', reward: 300 },
+  { id: 'shortWin', name: 'Çabuk El', desc: 'Kısa oyunu birinci bitir', icon: 'stopwatch', reward: 200 },
+  { id: 'cleanGame', name: 'Temiz Masa', desc: 'Bir oyunu hiç işlek cezası almadan bitir', icon: 'shield', reward: 300 },
+  { id: 'allRules', name: 'Kural Hocası', desc: 'Her kuralda en az bir el bitir', icon: 'book', reward: 1000 },
+  { id: 'streak7', name: 'Sadık Oyuncu', desc: '7 gün üst üste giriş yap', icon: 'calendar', reward: 500 },
+  { id: 'level5', name: 'Yükselen', desc: '5. seviyeye ulaş', icon: 'star', reward: 300 },
+  { id: 'level10', name: 'Kıdemli', desc: '10. seviyeye ulaş', icon: 'stars', reward: 800 },
+  { id: 'collector', name: 'Koleksiyoncu', desc: 'Mağazadan bir tema aç', icon: 'shop', reward: 200 },
   // zor rozetler
-  { id: 'ciftEliOkey', name: 'Çift Eli Ustası', desc: "Çift Eli'nde okeyle bit", icon: '🃏', reward: 800 },
-  { id: 'eldenOkey', name: 'Tek Hamlede Okey', desc: "Elden Bitme'yi okeyle bit", icon: '⚡', reward: 800 },
-  { id: 'hatTrick', name: 'Üçleme', desc: 'Bir oyunda 3 el bitir', icon: '🎯', reward: 600 },
-  { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: '✳', reward: 600 },
-  { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: '👑', reward: 2000 },
+  { id: 'ciftEliOkey', name: 'Çift Eli Ustası', desc: "Çift Eli'nde okeyle bit", icon: 'pairsOkey', reward: 800 },
+  { id: 'eldenOkey', name: 'Tek Hamlede Okey', desc: "Elden Bitme'yi okeyle bit", icon: 'tileBolt', reward: 800 },
+  { id: 'hatTrick', name: 'Üçleme', desc: 'Bir oyunda 3 el bitir', icon: 'target', reward: 600 },
+  { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: 'sparkle', reward: 600 },
+  { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: 'crown', reward: 2000 },
   // seviyeli rozetler (bronz → gümüş → altın → zümrüt → elmas)
   ...tierBadges(),
 ];

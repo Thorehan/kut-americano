@@ -6,6 +6,7 @@ import { haptic, sfx } from '../sfx';
 import { Button } from './Button';
 import { header, panel, popIn, txt } from './text';
 import { icon } from './icons';
+import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { playRewardedVideo } from './videoAd';
 
 export function fmt(n: number): string {
@@ -23,7 +24,7 @@ export function showGain(scene: Phaser.Scene, g: Gain | null, x = GAME_W / 2, y 
     scene.tweens.add({ targets: t, y: y - 60, alpha: 0, delay: 1200, duration: 600, onComplete: () => t.destroy() });
     sfx.pop();
   }
-  if (g.levelUp) scene.time.delayedCall(700, () => banner(scene, `SEVİYE ${g.levelUp}!`, `Seviye ödülü dahil`, '⭐'));
+  if (g.levelUp) scene.time.delayedCall(700, () => banner(scene, `SEVİYE ${g.levelUp}!`, `Seviye ödülü dahil`, 'star'));
   (g.badges ?? []).forEach((b, i) => scene.time.delayedCall(1200 + i * 1600, () => showBadge(scene, b)));
 }
 
@@ -31,13 +32,13 @@ export function showBadge(scene: Phaser.Scene, b: Badge) {
   banner(scene, `Rozet: ${b.name}`, `${b.desc} · +${fmt(b.reward)} ${KP}`, b.icon);
 }
 
-/** Üstten inen kısa kutlama şeridi. */
-export function banner(scene: Phaser.Scene, title: string, sub: string, icon: string) {
+/** Üstten inen kısa kutlama şeridi (soldaki simge çizim ikon; §26 G5). */
+export function banner(scene: Phaser.Scene, title: string, sub: string, ic: BadgeIcon) {
   const c = scene.add.container(GAME_W / 2, -60).setDepth(9600);
   const g = scene.add.graphics();
   panel(g, -260, -40, 520, 80, 20, 0x14402f, 0.98, UI.gold, 1);
   c.add(g);
-  c.add(txt(scene, -228, 0, icon, 36, '#fff', 900).setOrigin(0.5));
+  c.add(badgeIcon(scene, -228, 0, ic, 44));
   c.add(txt(scene, -192, -26, title, 22, UI.goldHex, 900));
   c.add(txt(scene, -192, 4, sub, 15, UI.cream, 800));
   scene.tweens.add({ targets: c, y: 70, duration: 380, ease: 'Back.easeOut' });

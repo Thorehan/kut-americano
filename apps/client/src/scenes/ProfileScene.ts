@@ -38,6 +38,7 @@ import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
+import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
 import { showBubble } from '../view/SeatView';
 import type { TableData } from './MenuScene';
@@ -52,48 +53,6 @@ const TABS: { label: string; ic: IconName }[] = [
   { label: 'Mağaza', ic: 'shop' },
 ];
 
-/** Rozet ikonları (emoji yerine çizili ikon; okey bitişi için okey taşı). */
-const BADGE_ICON: Record<string, IconName | 'joker'> = {
-  tutorial: 'cap',
-  firstWin: 'trophy',
-  roundWin: 'star',
-  okeyFinish: 'joker',
-  jokerThief: 'bolt',
-  online: 'globe',
-  games10: 'list',
-  video: 'video',
-  ciftOkey: 'joker',
-  eldenBitme: 'bolt',
-  ciftEli: 'star',
-  teamWin: 'team',
-  shortWin: 'bolt',
-  cleanGame: 'check',
-  jokerThief5: 'bolt',
-  wins10: 'trophy',
-  games50: 'list',
-  allRules: 'book',
-  streak7: 'gift',
-  level5: 'star',
-  level10: 'star',
-  collector: 'shop',
-  tasks10: 'check',
-  ciftEliOkey: 'joker',
-  eldenOkey: 'joker',
-  hatTrick: 'star',
-  specialWin: 'trophy',
-  legend: 'trophy',
-  // kademeli rozetler (taban adına göre)
-  okeyMaster: 'joker',
-  thief: 'bolt',
-  closer: 'star',
-  champion: 'trophy',
-  onlineChamp: 'globe',
-  veteran: 'list',
-  tasks: 'check',
-  eldenT: 'bolt',
-  ciftEliT: 'star',
-  ciftOkeyT: 'joker',
-};
 
 /** Madalyon renkleri: normal rozet safran; kademeliler bronz · gümüş · altın (altın daha parlak). */
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -614,10 +573,8 @@ export class ProfileScene extends Phaser.Scene {
       const my = y + 70;
       this.drawMedal(g, mx, my, earned ? view.tier || 0 : -1);
       c.add(g);
-      const img = view.icon === 'joker' ? this.add.image(mx, my, 'tile-joker').setScale(0.38) : this.add.image(mx, my, icon(view.icon)).setScale(0.48);
-      if (!earned) img.setAlpha(0.35);
-      else if (view.tier === 2 && view.icon !== 'joker') img.setTint(0x55606c); // gümüşte beyaz ikon okunmuyor
-      c.add(img);
+      // gümüşte beyaz ikon okunmuyor: koyu boyanır (okey taşı kendi renginde)
+      c.add(badgeIcon(this, mx, my, view.icon, 48, { alpha: earned ? 1 : 0.35, tint: earned && view.tier === 2 ? 0x55606c : undefined }));
       if (card.kind === 'tier') {
         // kademe şeridi: I · II · III — kazanılanlar renkli, sonrakiler sönük (devamı olduğu görünsün)
         const rg = this.add.graphics();
@@ -716,7 +673,7 @@ export class ProfileScene extends Phaser.Scene {
   private badgeView(card: BadgeCard): {
     title: string;
     desc: string;
-    icon: IconName | 'joker';
+    icon: BadgeIcon;
     tier: number;
     earned: boolean;
     complete: boolean;
@@ -730,7 +687,7 @@ export class ProfileScene extends Phaser.Scene {
       return {
         title: b.name,
         desc: b.desc,
-        icon: BADGE_ICON[b.id] ?? 'star',
+        icon: b.icon,
         tier: 0,
         earned,
         complete: earned,
@@ -745,7 +702,7 @@ export class ProfileScene extends Phaser.Scene {
     return {
       title: d.name,
       desc: next !== null ? `${tier ? 'Sonraki seviye: ' : ''}${d.desc(next)}` : `En üst seviye: ${d.desc(d.counts[levels - 1])}`,
-      icon: BADGE_ICON[d.id] ?? 'star',
+      icon: d.icon,
       tier,
       earned: tier > 0,
       complete: tier === levels,
@@ -801,9 +758,7 @@ export class ProfileScene extends Phaser.Scene {
     this.drawMedal(mg, x0 + 90, y0 + 104, view.earned ? view.tier : -1, 40);
     c.add(mg);
     c.add(
-      view.icon === 'joker'
-        ? this.add.image(x0 + 90, y0 + 104, 'tile-joker').setScale(0.3).setAlpha(view.earned ? 1 : 0.4)
-        : this.add.image(x0 + 90, y0 + 104, icon(view.icon)).setScale(0.38).setAlpha(view.earned ? 1 : 0.4),
+      badgeIcon(this, x0 + 90, y0 + 104, view.icon, 38, { alpha: view.earned ? 1 : 0.4, tint: view.earned && view.tier === 2 ? 0x55606c : undefined }),
     );
     const status = view.complete
       ? tierCard

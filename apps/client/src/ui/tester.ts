@@ -7,6 +7,7 @@ import { sfx } from '../sfx';
 import { Button } from './Button';
 import { promptText } from './htmlPrompt';
 import { icon } from './icons';
+import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { header, onTap, panel, popIn, pressable, txt } from './text';
 import { showBubble } from '../view/SeatView';
 
@@ -86,7 +87,7 @@ function showBadgeUnlocker(scene: Phaser.Scene, onChange: () => void) {
   const { c, x0, y0 } = sheet(scene, 'ROZET AÇ', W, H, 1300);
   const g = scene.add.graphics();
   c.add(g);
-  const items: { icon: string; name: string; state: () => string; can: () => boolean; open: () => void }[] = [
+  const items: { icon: BadgeIcon; name: string; state: () => string; can: () => boolean; open: () => void }[] = [
     ...singles.map((b) => ({
       icon: b.icon,
       name: b.name,
@@ -112,7 +113,7 @@ function showBadgeUnlocker(scene: Phaser.Scene, onChange: () => void) {
     const y = y0 + 62 + (i % perCol) * rowH;
     g.fillStyle(0x06191b, 0.55);
     g.fillRoundedRect(x, y, colW - 12, rowH - 6, 12);
-    c.add(txt(scene, x + 22, y + (rowH - 6) / 2, it.icon, 20, '#fff', 900).setOrigin(0.5));
+    c.add(badgeIcon(scene, x + 22, y + (rowH - 6) / 2, it.icon, 26));
     c.add(txt(scene, x + 44, y + (rowH - 6) / 2, it.name, 16, '#fff', 900).setOrigin(0, 0.5));
     const st = txt(scene, x + colW - 120, y + (rowH - 6) / 2, '', 13, UI.muted, 800).setOrigin(1, 0.5);
     c.add(st);
@@ -180,5 +181,5 @@ async function showRoomList(scene: Phaser.Scene) {
 }
 
 function roomPlayers(rm: RoomSummary): string {
-  return rm.players.map((p) => `${p.human ? (p.online ? '●' : '○') : '🤖'} ${p.name} (${p.score})`).join('   ');
+  return rm.players.map((p) => `${p.human ? (p.online ? '●' : '○') : '·'} ${p.name}${p.human ? '' : ' (bot)'} (${p.score})`).join('   ');
 }
