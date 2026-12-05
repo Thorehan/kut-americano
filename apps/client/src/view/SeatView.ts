@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
 import { onTap, panel, txt } from '../ui/text';
+import { TEAMS, teamBadge } from '../ui/team';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -21,6 +22,7 @@ export class SeatView {
   private w: number;
   private h: number;
   private last = '';
+  private teamTag: Phaser.GameObjects.Container | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -124,7 +126,13 @@ export class SeatView {
 
     if (mode === 'team') {
       this.bg.clear();
-      panel(this.bg, -this.w / 2, -this.h / 2, this.w, this.h, 16, UI.panel, 0.92, teamOf(p.seat) === 0 ? UI.teamA : UI.teamB, 1);
+      panel(this.bg, -this.w / 2, -this.h / 2, this.w, this.h, 16, UI.panel, 0.92, TEAMS[teamOf(p.seat)].color, 1);
+      // takım rozeti avatarın sağ altında (§26 E2: her yerde aynı renk ve harf)
+      if (!this.teamTag) {
+        const { x, y } = this.root.getData('avPos') as { x: number; y: number };
+        this.teamTag = teamBadge(this.scene, x + 19, y + 18, teamOf(p.seat), 9);
+        this.root.add(this.teamTag);
+      }
     }
 
     if (active) {

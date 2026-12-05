@@ -90,6 +90,7 @@ import {
 } from '../profile';
 import { fmt, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
+import { TEAMS, teamBadge } from '../ui/team';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -2463,7 +2464,7 @@ export class TableScene extends Phaser.Scene {
     if (!r) return;
     const cx = GAME_W / 2;
     const W = 880;
-    const H = 620;
+    const H = s.mode === 'team' ? 660 : 620;
     const top = GAME_H / 2 - H / 2;
     const c = this.openOverlay('round', W, H, true);
     const roundNo = this.ctrl.game.roundNumber;
@@ -2491,70 +2492,124 @@ export class TableScene extends Phaser.Scene {
       c.add(txt(this, cx, top + 106, `${r.contractName} · kimse bitiremedi, herkes elindekini yazar`, 17, UI.cream, 800).setOrigin(0.5));
     }
 
-    // --- sütun başlıkları + oyuncu satır kartları
+    // --- tablo (§26 E1–E3): toplam puana göre sıralı (düşük üstte), sıra no ve önceki ele göre ▲▼;
+    // takım modunda takım blokları. Sütunlar: Istaka · Elde kalan (kendi cezası) · Eşiyle bu el (takım) · Toplam.
+    const team = s.mode === 'team';
     const x0 = cx - 410;
     const hy = top + 176;
-    c.add(txt(this, x0 + 250, hy, 'Elde kalan', 14, UI.muted, 900).setOrigin(0, 0.5));
-    c.add(txt(this, x0 + 652, hy, 'Bu el', 14, UI.muted, 900).setOrigin(0.5));
-    c.add(txt(this, x0 + 768, hy, 'Toplam', 14, UI.muted, 900).setOrigin(0.5));
+    const X = { rack: x0 + 286, own: team ? x0 + 560 : x0 + 610, mate: x0 + 672, total: x0 + 770 };
+    c.add(txt(this, X.rack + 75, hy, 'Istaka', 14, UI.muted, 900).setOrigin(0.5));
+    c.add(txt(this, X.own, hy, 'Elde kalan', 14, UI.muted, 900).setOrigin(0.5));
+    if (team) c.add(txt(this, X.mate, hy, 'Eşiyle bu el', 14, UI.muted, 900).setOrigin(0.5));
+    c.add(txt(this, X.total, hy, 'Toplam', 14, UI.muted, 900).setOrigin(0.5));
     const rows = this.add.graphics();
     c.add(rows);
-    s.players.forEach((p, i) => {
-      const y = top + 220 + i * 72;
-      const win = r.winner !== null && (s.mode === 'solo' ? i === r.winner : teamOf(i) === teamOf(r.winner));
+    const hasPrev = s.history.length > 1;
+    // oyuncunun bu elde kendi yazdığı (takımda: bitiren takımda yalnız bitirenin bonusu + kendi ek cezası)
+    const own = (i: number) => {
+      const ex = r.extras?.[i] ?? 0;
+      if (!team) return r.deltas[i];
+      const winTeam = r.winner !== null && teamOf(r.winner) === teamOf(i);
+      return (winTeam ? (i === r.winner ? FINISH_BONUS * m : 0) : r.penalties[i] * m) + ex;
+    };
+    const pill = (x: number, y: number, d: number, calc: string, red: boolean) => {
+      const pc = d < 0 ? 0x21a957 : d > 0 ? 0xe8483c : 0x3d5f63;
+      rows.fillStyle(0x06191b, 1);
+      rows.fillRoundedRect(x - 50, y - 26, 100, 36, 18);
+      rows.fillStyle(pc, 1);
+      rows.fillRoundedRect(x - 48, y - 24, 96, 32, 16);
+      c.add(txt(this, x, y - 8, `${d > 0 ? '+' : ''}${d}`, 20, '#ffffff', 900).setOrigin(0.5));
+      if (calc) c.add(txt(this, x, y + 20, calc, 13, red ? UI.redHex : UI.muted, 900).setOrigin(0.5));
+    };
+    const rankMark = (x: number, y: number, rank: number, prevRank: number) => {
+      c.add(txt(this, x, y - (hasPrev && prevRank !== rank ? 7 : 0), `${rank}`, 20, rank === 1 ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
+      if (hasPrev && prevRank !== rank) {
+        const up = rank < prevRank;
+        c.add(txt(this, x, y + 13, up ? '▲' : '▼', 12, up ? UI.greenHex : UI.redHex, 900).setOrigin(0.5));
+      }
+    };
+    const order = <T,>(items: T[], total: (x: T) => number, now: (x: T) => number) => {
+      const cur = [...items].sort((a, b) => total(a) - total(b) || now(a) - now(b));
+      const prev = [...items].sort((a, b) => total(a) - now(a) - (total(b) - now(b)));
+      return cur.map((x, k) => ({ x, rank: k + 1, prevRank: prev.indexOf(x) + 1 }));
+    };
+    const playerRow = (i: number, y: number, h: number, indent: number, rank?: { rank: number; prevRank: number }) => {
+      const p = s.players[i];
+      const win = r.winner !== null && (team ? teamOf(i) === teamOf(r.winner) : i === r.winner);
       const isWinner = i === r.winner;
+      const rx0 = x0 + indent;
       rows.fillStyle(0x06191b, win ? 0.85 : 0.6);
-      rows.fillRoundedRect(x0, y - 31, 820, 62, 18);
-      rows.lineStyle(isWinner ? 3 : 2, isWinner ? UI.gold : win ? 0x21a957 : UI.stroke, isWinner ? 1 : win ? 0.8 : 0.25);
-      rows.strokeRoundedRect(x0, y - 31, 820, 62, 18);
-      // avatar
+      rows.fillRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
+      rows.lineStyle(isWinner ? 3 : 2, isWinner ? UI.gold : team ? TEAMS[teamOf(i)].color : win ? 0x21a957 : UI.stroke, isWinner ? 1 : team ? 0.55 : win ? 0.8 : 0.25);
+      rows.strokeRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
+      if (rank) rankMark(rx0 + 22, y, rank.rank, rank.prevRank);
+      const ax = rx0 + (rank ? 62 : 34);
       const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
       // kendi avatarında seçili çerçeve (kozmetik)
-      c.add(avatar(this, rows, x0 + 36, y, 20, col, p.avatar ?? p.name.slice(-1), i === 0 ? profile().frame : 'frame-yok'));
+      c.add(avatar(this, rows, ax, y, 19, col, p.avatar ?? p.name.slice(-1), i === 0 ? profile().frame : 'frame-yok'));
       if (isWinner) {
         rows.fillStyle(0x06191b, 1);
-        star8(rows, x0 + 54, y + 18, 12, 0.72);
+        star8(rows, ax + 18, y + 17, 12, 0.72);
         rows.fillStyle(UI.gold, 1);
-        star8(rows, x0 + 54, y + 18, 10, 0.72);
+        star8(rows, ax + 18, y + 17, 10, 0.72);
       }
-      const team = s.mode === 'team' ? `Takım ${teamOf(i) === 0 ? 'A' : 'B'}` : '';
-      c.add(txt(this, x0 + 70, y - 9, p.name, 20, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
+      const nx = ax + 32;
+      c.add(txt(this, nx, y - 9, p.name, 19, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
       const subline = isWinner ? 'BİTİRDİ' : p.hand.length ? `${p.hand.length} taş kaldı` : '';
-      c.add(txt(this, x0 + 70, y + 14, [team, subline].filter(Boolean).join(' · '), 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
-      // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük görünür); dokununca ıstaka görünümü
+      c.add(txt(this, nx, y + 13, subline, 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
+      // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük); dokununca o oyuncunun ıstakası
       if (p.hand.length) {
-        const rx = x0 + 254;
+        const rx = X.rack;
         rows.fillStyle(0x3a2412, 1);
-        rows.fillRoundedRect(rx, y - 22, 196, 40, 8);
+        rows.fillRoundedRect(rx, y - 24, 150, 30, 7);
         rows.fillStyle(0x7a5130, 1);
-        rows.fillRoundedRect(rx + 3, y - 19, 190, 32, 6);
+        rows.fillRoundedRect(rx + 3, y - 21, 144, 24, 5);
         const n = Math.min(p.hand.length, 15);
-        for (let k = 0; k < n; k++) c.add(this.add.image(rx + 14 + k * 12.4, y - 3, 'tile-back').setScale(0.13));
-        c.add(txt(this, rx + 212, y - 10, `${p.hand.length} taş`, 15, '#fff', 900).setOrigin(0, 0.5));
-        c.add(txt(this, rx + 212, y + 10, 'Istakayı gör ›', 13, UI.goldHex, 900).setOrigin(0, 0.5));
-        const z = this.add.zone(rx + 160, y, 330, 56).setInteractive({ useHandCursor: true });
+        for (let k = 0; k < n; k++) c.add(this.add.image(rx + 11 + k * 9.2, y - 9, 'tile-back').setScale(0.1));
+        c.add(txt(this, rx + 75, y + 16, `${p.hand.length} taş · Istakayı gör ›`, 12, UI.goldHex, 900).setOrigin(0.5));
+        const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
         c.add(z);
         onTap(z, () => this.showRackView(i));
       }
-      // bu el: renkli hap + altında hesap
-      const d = r.deltas[i];
       const ex = r.extras?.[i] ?? 0;
-      const base = isWinner ? `${FINISH_BONUS}` : `${r.penalties[i]}`;
-      const calc = `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}`;
-      const pc = d < 0 ? 0x21a957 : d > 0 ? 0xe8483c : 0x3d5f63;
-      rows.fillStyle(0x06191b, 1);
-      rows.fillRoundedRect(x0 + 652 - 50, y - 26, 100, 36, 18);
-      rows.fillStyle(pc, 1);
-      rows.fillRoundedRect(x0 + 652 - 48, y - 24, 96, 32, 16);
-      c.add(txt(this, x0 + 652, y - 8, `${d > 0 ? '+' : ''}${d}`, 20, '#ffffff', 900).setOrigin(0.5));
-      c.add(txt(this, x0 + 652, y + 20, calc, 13, ex ? UI.redHex : UI.muted, 900).setOrigin(0.5));
-      c.add(txt(this, x0 + 768, y, `${p.score}`, 24, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4));
-    });
+      const o = own(i);
+      const base = isWinner ? `${FINISH_BONUS}` : win ? '' : `${r.penalties[i]}`;
+      const calc = base ? `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}` : ex ? `+${ex}` : '';
+      pill(X.own, y, o, calc, ex > 0);
+      if (!team) c.add(txt(this, X.total, y, `${p.score}`, 24, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4));
+    };
+
+    if (!team) {
+      const ranked = order([0, 1, 2, 3], (i) => s.players[i].score, (i) => r.deltas[i]);
+      ranked.forEach(({ x: i, rank, prevRank }, k) => playerRow(i, top + 220 + k * 72, 62, 0, { rank, prevRank }));
+    } else {
+      // takım blokları: başlık (rozet, ad, sıra, eşiyle bu el, toplam) + iki oyuncu
+      const ranked = order([0, 1], (t) => s.players[t].score, (t) => r.deltas[t]);
+      ranked.forEach(({ x: t, rank, prevRank }, k) => {
+        const by0 = top + 196 + k * 166;
+        const tm = TEAMS[t];
+        rows.fillStyle(tm.color, 0.22);
+        rows.fillRoundedRect(x0, by0, 820, 34, 14);
+        rows.lineStyle(2, tm.color, 0.8);
+        rows.strokeRoundedRect(x0, by0, 820, 34, 14);
+        rankMark(x0 + 22, by0 + 17, rank, prevRank);
+        c.add(teamBadge(this, x0 + 56, by0 + 17, t, 11));
+        const names = s.players.filter((p) => teamOf(p.seat) === t).map((p) => p.name).join(' + ');
+        c.add(txt(this, x0 + 76, by0 + 17, `${tm.name}${t === 0 ? ' (sen)' : ''} · ${names}`, 16, tm.hex, 900).setOrigin(0, 0.5));
+        const d = r.deltas[t];
+        c.add(txt(this, X.mate, by0 + 17, `${d > 0 ? '+' : ''}${d}`, 19, d < 0 ? UI.greenHex : d > 0 ? UI.redHex : '#ffffff', 900).setOrigin(0.5));
+        c.add(txt(this, X.total, by0 + 17, `${s.players[t].score}`, 22, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4));
+        s.players
+          .map((p) => p.seat)
+          .filter((i) => teamOf(i) === t)
+          .forEach((i, j) => playerRow(i, by0 + 72 + j * 62, 56, 24));
+      });
+    }
 
     const note =
-      (s.mode === 'team' ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
+      (team ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
       'En düşük toplam kazanır · "+50": işlek / okey cezası (çarpılmaz)';
-    c.add(txt(this, cx, top + 518, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5));
+    c.add(txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5));
     const last = s.phase === 'gameOver';
     const by = top + H - 46;
     if (this.mode.preview) {
@@ -3031,7 +3086,7 @@ export class TableScene extends Phaser.Scene {
               score: ps[0].score,
               mine: t === 0,
               avatar: t === 0 ? 'A' : 'B',
-              color: t === 0 ? UI.teamA : UI.teamB,
+              color: TEAMS[t].color,
             };
           });
     entries.sort((a, b) => a.score - b.score);
@@ -3178,7 +3233,11 @@ export class TableScene extends Phaser.Scene {
     const colX = (i: number) => cx - 40 + i * colW + colW / 2;
     const hy = top + 52;
     c.add(txt(this, x0 + 14, hy, 'El', 15, UI.muted, 900).setOrigin(0, 0.5));
-    heads.forEach((h, i) => c.add(txt(this, colX(i), hy, h, 15, i === 0 ? UI.goldHex : UI.muted, 900).setOrigin(0.5)));
+    heads.forEach((h, i) => {
+      if (!team) return void c.add(txt(this, colX(i), hy, h, 15, i === 0 ? UI.goldHex : UI.muted, 900).setOrigin(0.5));
+      const ht = txt(this, colX(i) + 12, hy, h, 16, TEAMS[i].hex, 900).setOrigin(0.5);
+      c.add([ht, teamBadge(this, colX(i) + 12 - ht.width / 2 - 18, hy, i, 10)]);
+    });
     const g = this.add.graphics();
     c.add(g);
     const rowH = 31;
@@ -3349,7 +3408,13 @@ export class TableScene extends Phaser.Scene {
     const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
     const lvl = p.card ? `Seviye ${p.card.level}` : '';
-    c.add(txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800));
+    const sub = txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800);
+    c.add(sub);
+    if (s.mode === 'team') {
+      const t = teamOf(seat);
+      c.add(teamBadge(this, cx - W / 2 + 102, top + 102, t, 12));
+      c.add(txt(this, sub.x + sub.width + 12, top + 80, TEAMS[t].name, 18, TEAMS[t].hex, 900));
+    }
     // kart: seviye / rozet / oyun / galibiyet (bot ise yalnız bu oyun)
     const won = s.history.filter((h) => h.winner === seat).length;
     const cells: [string, string][] = p.card
