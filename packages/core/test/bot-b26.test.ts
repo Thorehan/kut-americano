@@ -29,6 +29,18 @@ describe('botlar (§26 B)', () => {
     expect(wantsClaim(late, 1, tiles('r7')[0])).toBe(false);
   });
 
+  it('B1 eki: tek eşli 10+ taş erken evrede bazen istenir, geç evrede neredeyse hiç', () => {
+    const count = (from: number, to: number) => {
+      let n = 0;
+      for (let d = from; d <= to; d++) if (wantsClaim(setup({ hand: 'b12 r1 y4 k7 b9 r3', deck: d }), 1, tiles('r12')[0])) n++;
+      return n;
+    };
+    const early = count(31, 49); // 19 farklı durum (ortada en çok 49 taş var)
+    expect(early).toBeGreaterThan(2);
+    expect(early).toBeLessThan(16);
+    expect(count(6, 12)).toBeLessThanOrEqual(1);
+  });
+
   it('B5: "çifti bende" hakkı her zaman kullanılır (el 18 taş olsa da)', () => {
     const CIFT = CONTRACTS.findIndex((c) => c.mode === 'ciftEli');
     const g = setup({ hand: 'r5 r1 r2 r3 r4 r6 r7 r8 r9 r10 r11 r12 r13 b1 b2 b3 b4 b5', startRound: CIFT });

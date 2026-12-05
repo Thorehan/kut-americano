@@ -301,7 +301,7 @@ function improvesContract(game: Game, seat: number, tile: Tile): boolean {
 // ---------------------------------------------------------------- el değeri ve istek (§26 B1–B5)
 
 /** Ayar düğmeleri (simülasyonla ayarlanır; sim/botSim.ts). */
-export const BOT_TUNING = { claims: true, takes: false, takeMode: 'both' as 'new' | 'both', okeyOpen: true, okeyPlace: true, takeEarly: 1.0, claimEarly: 1.4, fish: true };
+export const BOT_TUNING = { claims: true, takes: false, takeMode: 'both' as 'new' | 'both', okeyOpen: true, okeyPlace: true, takeEarly: 1.0, claimEarly: 1.4, fish: true, highClaim: 1 };
 
 type Stage = 'early' | 'mid' | 'late';
 
@@ -316,6 +316,15 @@ export function stage(game: Game, seat: number): Stage {
 const APPETITE = [1, 0.85, 1.15, 0.95];
 /** El çok kötüyken ortadaki taş için isteme olasılığı (koltuğa göre, §26 B4). */
 const FISH_RATE = [0.15, 0.25, 0.35, 0.2];
+/** 10 ve üstü taşı (yarım per kuruyorsa) isteme ihtimali, evreye göre (koltuk iştahıyla bölünür). */
+const HIGH_TILE_CLAIM: Record<Stage, number> = { early: 0.35, mid: 0.12, late: 0.02 };
+
+/** Taş 10 ve üstü mü ve eldeki tek bir taşla yarım per kuruyor mu (aynı sayı farklı renk ya da aynı renk 1–2 aralık)? */
+function highHalfMeld(hand: readonly Tile[], tile: Tile): boolean {
+  if (tile.joker || tile.value < 10) return false;
+  return hand.some((o) => !o.joker && ((o.value === tile.value && o.color !== tile.color) || (o.color === tile.color && o.value !== tile.value && Math.abs(o.value - tile.value) <= 2)));
+}
+
 /** Yalnız okeyle açabilen botun "inisiyatif" alma olasılığı (§26 B6). */
 const INITIATIVE = [0.1, 0.25, 0.15, 0.2];
 
@@ -414,6 +423,8 @@ export function wantsClaim(game: Game, seat: number, tile: Tile): boolean {
     return !p.opened && pairs <= 2 && st === 'early' && roll() < FISH_RATE[seat % 4];
   }
   if (improvesContract(game, seat, tile)) return true;
+  // yüksek (10+) taş tek eşiyle yarım per kuruyorsa evreye bağlı küçük bir ihtimalle istenir (§26 B1 eki)
+  if (c.mode === 'normal' && highHalfMeld(p.hand, tile) && slipRoll(game, seat, 13) < (HIGH_TILE_CLAIM[st] * BOT_TUNING.highClaim) / APPETITE[seat % 4]) return true;
   if (st === 'late') return false; // geç evrede yalnız kuralı açtıran (yukarıda)
   if (c.mode === 'eldenBitme') {
     return st === 'early' && handValue(game, seat, [...p.hand, tile]).full > handValue(game, seat, p.hand).full;
