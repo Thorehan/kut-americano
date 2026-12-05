@@ -2711,9 +2711,46 @@ export class TableScene extends Phaser.Scene {
     c.add(txt(this, X.own, hy, 'Elde kalan', 14, UI.muted, 900).setOrigin(0.5));
     if (team) c.add(txt(this, X.mate, hy, 'Eşiyle bu el', 14, UI.muted, 900).setOrigin(0.5));
     c.add(txt(this, X.total, hy, 'Toplam', 14, UI.muted, 900).setOrigin(0.5));
-    const rows = this.add.graphics();
-    c.add(rows);
+    // Her satır (takımda her blok) kendi kabında: önceki sıradan yeni sırasına kayar (§26 G4).
+    // C/G o an çizilen satırın kabı ve çizimi; yardımcılar bunlara ekler.
+    let C: Phaser.GameObjects.Container = c;
+    let G = this.add.graphics();
+    c.add(G);
+    const newRow = () => {
+      C = this.add.container(0, 0);
+      c.add(C);
+      G = this.add.graphics();
+      C.add(G);
+      return C;
+    };
     const hasPrev = s.history.length > 1;
+    // El sonu hareketleri (§26 G4): pencere açıldıktan sonra başlar; "Animasyon: az"da hepsi anında.
+    const animate = decorative();
+    const T0 = 380; // satır kayması ve sayma bu kadar sonra başlar (pencere açılışı bitsin)
+    const ROW_SLIDE = 300;
+    const COUNT = 500;
+    const slide = (box: Phaser.GameObjects.Container, dy: number) => {
+      if (!animate || !dy || !hasPrev) return;
+      box.y += dy; // önceki sırasının yerinde başlar (göreli: pencere açılışı konumu kaydırır)
+      if (dy > 0) c.bringToTop(box); // yükselen satır inenlerin üstünden geçer
+      this.overlayTimers.push(this.tweens.add({ targets: box, y: `-=${dy}`, delay: T0, duration: ROW_SLIDE, ease: 'Cubic.easeInOut' }));
+    };
+    const signed = (v: number) => `${v > 0 ? '+' : ''}${v}`;
+    const countUp = (t: Phaser.GameObjects.Text, from: number, to: number, show: (v: number) => string) => {
+      if (!animate || from === to) return;
+      t.setText(show(from));
+      this.overlayTimers.push(
+        this.tweens.addCounter({
+          from,
+          to,
+          delay: T0,
+          duration: COUNT,
+          ease: EASE.out,
+          onUpdate: (tw) => t.active && t.setText(show(Math.round(tw.getValue() ?? to))),
+          onComplete: () => t.active && t.setText(show(to)),
+        }),
+      );
+    };
     // oyuncunun bu elde kendi yazdığı (takımda: bitiren takımda yalnız bitirenin bonusu + kendi ek cezası)
     const own = (i: number) => {
       const ex = r.extras?.[i] ?? 0;
@@ -2723,19 +2760,27 @@ export class TableScene extends Phaser.Scene {
     };
     const pill = (x: number, y: number, d: number, calc: string, red: boolean) => {
       const pc = d < 0 ? 0x21a957 : d > 0 ? 0xe8483c : 0x3d5f63;
-      rows.fillStyle(0x06191b, 1);
-      rows.fillRoundedRect(x - 50, y - 26, 100, 36, 18);
-      rows.fillStyle(pc, 1);
-      rows.fillRoundedRect(x - 48, y - 24, 96, 32, 16);
-      c.add(txt(this, x, y - 8, `${d > 0 ? '+' : ''}${d}`, 20, '#ffffff', 900).setOrigin(0.5));
-      if (calc) c.add(txt(this, x, y + 20, calc, 13, red ? UI.redHex : UI.muted, 900).setOrigin(0.5));
+      G.fillStyle(0x06191b, 1);
+      G.fillRoundedRect(x - 50, y - 26, 100, 36, 18);
+      G.fillStyle(pc, 1);
+      G.fillRoundedRect(x - 48, y - 24, 96, 32, 16);
+      const dt = txt(this, x, y - 8, signed(d), 20, '#ffffff', 900).setOrigin(0.5);
+      C.add(dt);
+      countUp(dt, 0, d, signed);
+      if (calc) C.add(txt(this, x, y + 20, calc, 13, red ? UI.redHex : UI.muted, 900).setOrigin(0.5));
     };
     const rankMark = (x: number, y: number, rank: number, prevRank: number) => {
-      c.add(txt(this, x, y - (hasPrev && prevRank !== rank ? 7 : 0), `${rank}`, 20, rank === 1 ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
+      C.add(txt(this, x, y - (hasPrev && prevRank !== rank ? 7 : 0), `${rank}`, 20, rank === 1 ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
       if (hasPrev && prevRank !== rank) {
         const up = rank < prevRank;
-        c.add(txt(this, x, y + 13, up ? '▲' : '▼', 14, up ? UI.greenHex : UI.redHex, 900).setOrigin(0.5));
+        C.add(txt(this, x, y + 13, up ? '▲' : '▼', 14, up ? UI.greenHex : UI.redHex, 900).setOrigin(0.5));
       }
+    };
+    // toplam: önceki toplamdan yeni toplama sayar
+    const totalText = (x: number, y: number, score: number, delta: number, size: number) => {
+      const t = txt(this, x, y, `${score}`, size, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4);
+      C.add(t);
+      countUp(t, score - delta, score, (v) => `${v}`);
     };
     const order = <T,>(items: T[], total: (x: T) => number, now: (x: T) => number) => {
       const cur = [...items].sort((a, b) => total(a) - total(b) || now(a) - now(b));
@@ -2747,37 +2792,39 @@ export class TableScene extends Phaser.Scene {
       const win = r.winner !== null && (team ? teamOf(i) === teamOf(r.winner) : i === r.winner);
       const isWinner = i === r.winner;
       const rx0 = x0 + indent;
-      rows.fillStyle(0x06191b, win ? 0.85 : 0.6);
-      rows.fillRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
-      rows.lineStyle(isWinner ? 3 : 2, isWinner ? UI.gold : team ? TEAMS[teamOf(i)].color : win ? 0x21a957 : UI.stroke, isWinner ? 1 : team ? 0.55 : win ? 0.8 : 0.25);
-      rows.strokeRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
+      G.fillStyle(0x06191b, win ? 0.85 : 0.6);
+      G.fillRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
+      G.lineStyle(isWinner ? 3 : 2, isWinner ? UI.gold : team ? TEAMS[teamOf(i)].color : win ? 0x21a957 : UI.stroke, isWinner ? 1 : team ? 0.55 : win ? 0.8 : 0.25);
+      G.strokeRoundedRect(rx0, y - h / 2, 820 - indent, h, 18);
       if (rank) rankMark(rx0 + 22, y, rank.rank, rank.prevRank);
       const ax = rx0 + (rank ? 62 : 34);
       const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
       // kendi avatarında seçili çerçeve (kozmetik)
-      c.add(avatar(this, rows, ax, y, 19, col, p.avatar ?? p.name.slice(-1), i === 0 ? profile().frame : 'frame-yok'));
+      C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), i === 0 ? profile().frame : 'frame-yok'));
       if (isWinner) {
-        rows.fillStyle(0x06191b, 1);
-        star8(rows, ax + 18, y + 17, 12, 0.72);
-        rows.fillStyle(UI.gold, 1);
-        star8(rows, ax + 18, y + 17, 10, 0.72);
+        G.fillStyle(0x06191b, 1);
+        star8(G, ax + 18, y + 17, 12, 0.72);
+        G.fillStyle(UI.gold, 1);
+        star8(G, ax + 18, y + 17, 10, 0.72);
+        // puanlar yerine oturunca bitirenin yıldızından küçük kıvılcım (12 parçacık)
+        if (animate) this.overlayTimers.push(this.time.delayedCall(T0 + COUNT, () => this.sparkBurst(ax + 18, y + 17, 12, 0.5)));
       }
       const nx = ax + 32;
-      c.add(txt(this, nx, y - 9, p.name, 19, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
+      C.add(txt(this, nx, y - 9, p.name, 19, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
       const subline = isWinner ? 'BİTİRDİ' : p.hand.length ? `${p.hand.length} taş kaldı` : '';
-      c.add(txt(this, nx, y + 13, subline, 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
+      C.add(txt(this, nx, y + 13, subline, 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
       // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük); dokununca o oyuncunun ıstakası
       if (p.hand.length) {
         const rx = X.rack;
-        rows.fillStyle(0x3a2412, 1);
-        rows.fillRoundedRect(rx, y - 24, 150, 30, 7);
-        rows.fillStyle(0x7a5130, 1);
-        rows.fillRoundedRect(rx + 3, y - 21, 144, 24, 5);
+        G.fillStyle(0x3a2412, 1);
+        G.fillRoundedRect(rx, y - 24, 150, 30, 7);
+        G.fillStyle(0x7a5130, 1);
+        G.fillRoundedRect(rx + 3, y - 21, 144, 24, 5);
         const n = Math.min(p.hand.length, 15);
-        for (let k = 0; k < n; k++) c.add(this.add.image(rx + 11 + k * 9.2, y - 9, 'tile-back').setScale(0.1));
-        c.add(txt(this, rx + 75, y + 17, `${p.hand.length} taş · Istakayı gör ›`, 14, UI.goldHex, 900).setOrigin(0.5));
+        for (let k = 0; k < n; k++) C.add(this.add.image(rx + 11 + k * 9.2, y - 9, 'tile-back').setScale(0.1));
+        C.add(txt(this, rx + 75, y + 17, `${p.hand.length} taş · Istakayı gör ›`, 14, UI.goldHex, 900).setOrigin(0.5));
         const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
-        c.add(z);
+        C.add(z);
         pressable(z, () => this.showRackView(i), 12);
       }
       const ex = r.extras?.[i] ?? 0;
@@ -2785,33 +2832,41 @@ export class TableScene extends Phaser.Scene {
       const base = isWinner ? `${FINISH_BONUS}` : win ? '' : `${r.penalties[i]}`;
       const calc = base ? `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}` : ex ? `+${ex}` : '';
       pill(X.own, y, o, calc, ex > 0);
-      if (!team) c.add(txt(this, X.total, y, `${p.score}`, 24, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4));
+      if (!team) totalText(X.total, y, p.score, r.deltas[i], 24);
     };
 
     if (!team) {
       const ranked = order([0, 1, 2, 3], (i) => s.players[i].score, (i) => r.deltas[i]);
-      ranked.forEach(({ x: i, rank, prevRank }, k) => playerRow(i, top + 220 + k * 72, 62, 0, { rank, prevRank }));
+      ranked.forEach(({ x: i, rank, prevRank }, k) => {
+        const box = newRow();
+        playerRow(i, top + 220 + k * 72, 62, 0, { rank, prevRank });
+        slide(box, (prevRank - rank) * 72);
+      });
     } else {
       // takım blokları: başlık (rozet, ad, sıra, eşiyle bu el, toplam) + iki oyuncu
       const ranked = order([0, 1], (t) => s.players[t].score, (t) => r.deltas[t]);
       ranked.forEach(({ x: t, rank, prevRank }, k) => {
         const by0 = top + 196 + k * 166;
+        const box = newRow();
         const tm = TEAMS[t];
-        rows.fillStyle(tm.color, 0.22);
-        rows.fillRoundedRect(x0, by0, 820, 34, 14);
-        rows.lineStyle(2, tm.color, 0.8);
-        rows.strokeRoundedRect(x0, by0, 820, 34, 14);
+        G.fillStyle(tm.color, 0.22);
+        G.fillRoundedRect(x0, by0, 820, 34, 14);
+        G.lineStyle(2, tm.color, 0.8);
+        G.strokeRoundedRect(x0, by0, 820, 34, 14);
         rankMark(x0 + 22, by0 + 17, rank, prevRank);
-        c.add(teamBadge(this, x0 + 56, by0 + 17, t, 11));
+        C.add(teamBadge(this, x0 + 56, by0 + 17, t, 11));
         const names = s.players.filter((p) => teamOf(p.seat) === t).map((p) => p.name).join(' + ');
-        c.add(txt(this, x0 + 76, by0 + 17, `${tm.name}${t === 0 ? ' (sen)' : ''} · ${names}`, 16, tm.hex, 900).setOrigin(0, 0.5));
+        C.add(txt(this, x0 + 76, by0 + 17, `${tm.name}${t === 0 ? ' (sen)' : ''} · ${names}`, 16, tm.hex, 900).setOrigin(0, 0.5));
         const d = r.deltas[t];
-        c.add(txt(this, X.mate, by0 + 17, `${d > 0 ? '+' : ''}${d}`, 19, d < 0 ? UI.greenHex : d > 0 ? UI.redHex : '#ffffff', 900).setOrigin(0.5));
-        c.add(txt(this, X.total, by0 + 17, `${s.players[t].score}`, 22, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 4));
+        const md = txt(this, X.mate, by0 + 17, signed(d), 19, d < 0 ? UI.greenHex : d > 0 ? UI.redHex : '#ffffff', 900).setOrigin(0.5);
+        C.add(md);
+        countUp(md, 0, d, signed);
+        totalText(X.total, by0 + 17, s.players[t].score, d, 22);
         s.players
           .map((p) => p.seat)
           .filter((i) => teamOf(i) === t)
           .forEach((i, j) => playerRow(i, by0 + 72 + j * 62, 56, 24));
+        slide(box, (prevRank - rank) * 166);
       });
     }
 
@@ -2900,6 +2955,24 @@ export class TableScene extends Phaser.Scene {
     onTap(z, close);
   }
 
+  /** Ucuz kutlama: tek patlamalık kıvılcım (en çok `n` parçacık), pencerelerin üstünde; kendini siler. */
+  private sparkBurst(x: number, y: number, n: number, scale = 0.7) {
+    if (!decorative()) return;
+    const p = this.add.particles(0, 0, 'spark', {
+      speed: { min: 90, max: 260 },
+      angle: { min: 0, max: 360 },
+      lifespan: { min: 450, max: 850 },
+      scale: { start: scale, end: 0 },
+      gravityY: 220,
+      blendMode: 'ADD',
+      tint: [0xffffff, 0xffe9a8, 0xffd56b],
+      emitting: false,
+    });
+    p.setDepth(4001);
+    p.explode(Math.min(n, 24), x, y);
+    this.time.delayedCall(1000, () => p.destroy());
+  }
+
   /** "[okey taşları] Okey ile bitiş ×2 · Çift Eli ×2 = ×4" rozet şeridi. */
   private multiplierStrip(c: Phaser.GameObjects.Container, cx: number, y: number, r: RoundResult) {
     const ft = r.finishType!;
@@ -2935,17 +3008,46 @@ export class TableScene extends Phaser.Scene {
     });
     c.add(txt(this, x - opW / 2, y, '=', 26, UI.muted, 900).setOrigin(0.5));
     // toplam çarpan: safran rozet (×1'de sade)
+    // rozet kendi kabında: çarpan varsa (okey ×2, çift okey ×4, Çift Eli) şeride "damga" gibi iner (§26 G4)
     const m = r.multiplier;
     const tx = x + totalW / 2;
-    g.fillStyle(0x06191b, 1);
-    star8(g, tx, y + 2, 40, 0.8);
-    g.fillStyle(m > 1 ? 0xbd6d06 : 0x123c41, 1);
-    star8(g, tx, y + 2, 36, 0.8);
-    g.fillStyle(m > 1 ? UI.gold : 0x1c5158, 1);
-    star8(g, tx, y - 1, 36, 0.8);
-    const big = txt(this, tx, y, `×${m}`, 28, m > 1 ? '#5a3300' : UI.cream, 900).setOrigin(0.5);
-    c.add(big);
-    if (m > 1) this.tweens.add({ targets: big, scale: { from: 1.7, to: 1 }, duration: 380, delay: 150, ease: 'Back.easeOut' });
+    const st = this.add.container(tx, y);
+    c.add(st);
+    const sg = this.add.graphics();
+    st.add(sg);
+    sg.fillStyle(0x06191b, 1);
+    star8(sg, 0, 2, 40, 0.8);
+    sg.fillStyle(m > 1 ? 0xbd6d06 : 0x123c41, 1);
+    star8(sg, 0, 2, 36, 0.8);
+    sg.fillStyle(m > 1 ? UI.gold : 0x1c5158, 1);
+    star8(sg, 0, -1, 36, 0.8);
+    st.add(txt(this, 0, 0, `×${m}`, 28, m > 1 ? '#5a3300' : UI.cream, 900).setOrigin(0.5));
+    if (m > 1 && decorative()) {
+      st.setScale(2.6).setAlpha(0).setAngle(-16);
+      this.overlayTimers.push(
+        this.tweens.add({
+          targets: st,
+          scale: 1,
+          alpha: 1,
+          angle: -4,
+          delay: 260,
+          duration: 230,
+          ease: 'Cubic.easeIn',
+          onComplete: () => {
+            if (!st.active) return;
+            sfx.stamp();
+            haptic(HAPTIC.medium);
+            // basılan mürekkep halkası + hafif sekme
+            const ring = this.add.graphics();
+            ring.lineStyle(4, UI.gold, 0.9);
+            ring.strokeCircle(0, 2, 42);
+            st.addAt(ring, 0);
+            this.tweens.add({ targets: ring, scale: 1.7, alpha: 0, duration: 420, ease: EASE.out, onComplete: () => ring.destroy() });
+            this.tweens.add({ targets: st, scale: 1.08, duration: 70, yoyo: true, ease: EASE.out });
+          },
+        }),
+      );
+    }
   }
 
   // ================================================================ okeyle bitiş kutlaması
