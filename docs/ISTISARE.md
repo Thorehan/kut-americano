@@ -705,7 +705,7 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Paket 1 canlı doğrulama (son 5 taş):** canlı sunucuda bir oda kurulup 1 test oyuncusu + 3 sunucu botuyla 6 el oynandı (`sim/liveCheck.ts`). Botlar her elde ortada 22 taş varken bitirdiği için deste 5'in altına hiç inmedi; kural canlıda **gözlenemedi**. 184 istek görüldü, hiçbiri 5 ve altında değil (zaten oraya inilmedi). Kural çekirdek testleriyle doğrulanmış durumda ve canlı worker (e06fc74d) bu kodu içeriyor.
 
-### Uygulama durumu — Paket 3 (2026-12-05, kodlandı; istemci, commitli, push yok)
+### Uygulama durumu — Paket 3 (2026-12-05, yayında: istemci; worker gerekmez — sunucu tarafı B1 eki b4eaedd5 ile yayında)
 **Tasarım yaklaşımı:** öğretici kutusu, ışık (spot) ve parmak ipucu aynen kullanılır; yeni olan her şey aynı dilde. Uzun öğretici, her biri kendi hazır masasıyla açılan 12 kısa bölüm: bölüm durumu kendi kurulumundan yeniden kurulduğu için "kaldığı yerden sürme" güvenilir ve hikâye bölümler arasında sürer (5. bölümde yan çevrilen kırmızı 4, 6'da yan çevrili gelir, 7'de işlenir). Kurtarma ipuçları kutunun hemen altında sarı şerittir; ışık o an yapılması gerekene döner.
 
 | Madde | Durum | Commit |
