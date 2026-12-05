@@ -101,6 +101,8 @@ const MAX_COLS = 24;
 const CLAIM_SECONDS = 8;
 /** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
 const MAX_ROTATED = 6;
+/** Istakada per kaldırmak için basılı tutma süresi (ms). */
+const LONG_PRESS_MS = 300;
 /** Temel öğreticide okey tek başına pere işlenmeye çalışılınca (pencere yerine kısa yönlendirme). */
 const TUTORIAL_OKEY_HINT = 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.';
 /**
@@ -267,6 +269,9 @@ export class TableScene extends Phaser.Scene {
   private dragging = false;
   /** Birlikte sürüklenen seçili taşlar (ıstaka sırasıyla) ve elle tutulanın sırası. */
   private groupDrag: { ids: number[]; lead: number } | null = null;
+  /** Istakada basılı tutma (§26 F1): zamanlayıcı ve kalkan per. */
+  private press: { id: number; x: number; y: number; timer: Phaser.Time.TimerEvent } | null = null;
+  private pressGroup: number[] | null = null;
   private wasMyTurn = false;
   private islekConfirm = -1;
   /**
@@ -425,13 +430,30 @@ export class TableScene extends Phaser.Scene {
       sfx.unlock();
       if (over.length === 0) this.onTablePointer(p.worldX, p.worldY);
     });
+    // basılı tut → taşın içinde olduğu yan yana per birlikte kalkar (§26 F1). Önce kayarsa normal sürükleme.
+    this.input.on('gameobjectdown', (p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject) => {
+      const id = obj.getData?.('id');
+      if (typeof id !== 'number' || !this.slots.includes(id)) return;
+      this.cancelPress();
+      this.press = { id, x: p.worldX, y: p.worldY, timer: this.time.delayedCall(LONG_PRESS_MS, () => this.onLongPress(id)) };
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (this.press && !this.pressGroup && Phaser.Math.Distance.Between(p.worldX, p.worldY, this.press.x, this.press.y) > 8) this.cancelPress();
+    });
+    this.input.on('pointerup', () => this.endPress());
+    this.input.on('pointerupoutside', () => this.endPress());
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       this.dragging = true;
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
       // seçili birden çok taştan biri sürüklenirse hepsi birlikte gider (ıstakadaki sırasıyla)
       this.groupDrag = null;
-      if (this.selected.has(id) && this.selected.size >= 2) {
+      if (this.pressGroup?.includes(id)) {
+        // basılı tutup kaldırılan per birlikte taşınır
+        this.groupDrag = { ids: this.pressGroup, lead: this.pressGroup.indexOf(id) };
+        this.pressGroup = null;
+        this.press = null;
+      } else if (this.selected.has(id) && this.selected.size >= 2) {
         const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
         this.groupDrag = { ids: order, lead: order.indexOf(id) };
       }
@@ -1058,6 +1080,65 @@ export class TableScene extends Phaser.Scene {
   }
 
   // ================================================================ etkileşim
+
+  private cancelPress() {
+    this.press?.timer.remove(false);
+    this.press = null;
+  }
+
+  /** Basılı tutma süresi doldu: taşın içinde olduğu yan yana geçerli per kalkar. */
+  private onLongPress(id: number) {
+    if (!this.press || this.press.id !== id || this.dragging) return;
+    const run = this.rackRun(id);
+    if (!run) return;
+    this.pressGroup = run;
+    // bırakınca "dokunma" sayılmasın (seçim ve yan çevirme değişmesin)
+    this.tiles.get(id)?.setData('down', false);
+    haptic(20);
+    sfx.select();
+    for (const gid of run) {
+      const img = this.tiles.get(gid);
+      if (!img) continue;
+      this.tweens.killTweensOf(img);
+      this.tweens.add({ targets: img, scale: RACK.scale * 1.12, y: img.y - 12, duration: 110, ease: 'Back.easeOut' });
+    }
+  }
+
+  /** Parmak kalktı: sürüklenmeden bırakılan per seçili kalır ("Per Ekle" ile hazırlanabilir). */
+  private endPress() {
+    const group = this.pressGroup;
+    this.cancelPress();
+    this.pressGroup = null;
+    if (!group || this.dragging) return;
+    this.selected = new Set(group);
+    this.sync();
+  }
+
+  /**
+   * Istakada taşın içinde olduğu, arada boşluk olmayan en uzun geçerli per (3+ taş, seri ya da
+   * küt, okey dahil). Seri 5'ten uzun olabilir (yere inerken §21 bölme kuralı işler). Yoksa null.
+   */
+  private rackRun(id: number): number[] | null {
+    const i = this.slots.indexOf(id);
+    if (i < 0) return null;
+    const start = Math.floor(i / this.cols) * this.cols;
+    const end = start + this.cols - 1;
+    let a = i;
+    let b = i;
+    while (a - 1 >= start && this.slots[a - 1] !== null) a--;
+    while (b + 1 <= end && this.slots[b + 1] !== null) b++;
+    let best: [number, number] | null = null;
+    for (let l = a; l <= i; l++)
+      for (let r = b; r >= i; r--) {
+        if (r - l + 1 < 3 || (best && r - l <= best[1] - best[0])) continue;
+        const tiles = this.slots
+          .slice(l, r + 1)
+          .map((x) => (x === null ? undefined : this.tileById(x)))
+          .filter((t): t is Tile => !!t);
+        if (tiles.length === r - l + 1 && (asSeri(tiles) || asKut(tiles))) best = [l, r];
+      }
+    return best ? (this.slots.slice(best[0], best[1] + 1) as number[]) : null;
+  }
 
   private onTileTap(id: number, kind: TileKind) {
     sfx.unlock();
