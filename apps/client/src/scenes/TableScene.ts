@@ -64,7 +64,7 @@ import {
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { avatar, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
@@ -91,6 +91,7 @@ import {
 import { fmt, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { TEAMS, teamBadge } from '../ui/team';
+import { HAPTIC, DUR, EASE, applyMotion, dur } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -351,6 +352,7 @@ export class TableScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
     this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
     this.add.image(RACK.board.x, RACK.board.y, 'rack').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10);
@@ -725,7 +727,7 @@ export class TableScene extends Phaser.Scene {
     // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
     DISCARD_POS.forEach((p, seat) => {
       const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400);
-      onTap(z, () => {
+      pressable(z, () => {
         if (seat === 3 && this.myDraw && this.s.pendingDiscard) return void this.humanAct({ type: 'takeDiscard' });
         if (seat === 0 && this.lastTileFinish()) return this.tryDiscard(this.me.hand[0].id);
         if (this.s.players[seat].discards.length > 1) this.showDiscardPile(seat);
@@ -829,7 +831,7 @@ export class TableScene extends Phaser.Scene {
           this.bubble(e.seat, e.pair ? 'ÇİFTİ BENDE! +1' : 'İSTEDİ! +1', UI.gold);
           if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 140);
           sfx.pop();
-          haptic(20);
+          haptic(HAPTIC.medium);
           break;
         case 'open':
           this.bubble(e.seat, 'KURALI AÇTI!', UI.green, false);
@@ -849,7 +851,7 @@ export class TableScene extends Phaser.Scene {
             this.time.delayedCall(260, () => this.bubble(e.target!, `+${OKEY_SWAP_PENALTY} ceza`, UI.red, false));
           }
           sfx.swap();
-          haptic(25);
+          haptic(HAPTIC.medium);
           break;
         case 'okeyHeld':
           this.time.delayedCall(700, () => this.bubble(e.seat, 'Elinde okey kaldı! +50', UI.red, false));
@@ -862,7 +864,7 @@ export class TableScene extends Phaser.Scene {
             this.staged = [];
           }
           sfx.error();
-          haptic(30);
+          haptic(HAPTIC.strong);
           break;
         case 'discard':
           sfx.tok();
@@ -914,7 +916,7 @@ export class TableScene extends Phaser.Scene {
     this.errorUntil = this.time.now + 2600;
     this.setStatus(msg, 'error');
     sfx.error();
-    haptic(40);
+    haptic(HAPTIC.error);
     this.tweens.add({ targets: this.statusBox, x: STATUS.x + 6, duration: 45, yoyo: true, repeat: 3, onComplete: () => this.statusBox.setX(STATUS.x) });
     this.time.delayedCall(2650, () => this.updateStatus());
   }
@@ -1121,7 +1123,7 @@ export class TableScene extends Phaser.Scene {
     this.pressGroup = run;
     // bırakınca "dokunma" sayılmasın (seçim ve yan çevirme değişmesin)
     this.tiles.get(id)?.setData('down', false);
-    haptic(20);
+    haptic(HAPTIC.medium);
     sfx.select();
     for (const gid of run) {
       const img = this.tiles.get(gid);
@@ -1565,7 +1567,7 @@ export class TableScene extends Phaser.Scene {
       if (b.ic) btn.setIcon(icon(b.ic), 24);
       c.add(btn);
     });
-    haptic(15);
+    haptic(HAPTIC.medium);
   }
 
   /** Okey bu serinin iki ucuna da gidebiliyor mu (başa ve sona)? */
@@ -1634,7 +1636,7 @@ export class TableScene extends Phaser.Scene {
       c.add(img);
       c.add(txt(this, gx, y + 52, k === 0 ? `← ${startName}` : `${endName} →`, 13, UI.muted, 900).setOrigin(0.5, 0));
       const z = this.add.zone(gx, y, 76, 96).setInteractive({ useHandCursor: true });
-      onTap(z, () => {
+      pressable(z, () => {
         at = side;
         sfx.select();
         paint();
@@ -1643,7 +1645,7 @@ export class TableScene extends Phaser.Scene {
     });
     c.add([ok, new Button(this, cx - 130, top + H - 52, 200, 60, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19)]);
     paint();
-    haptic(15);
+    haptic(HAPTIC.medium);
   }
 
   /**
@@ -2303,7 +2305,7 @@ export class TableScene extends Phaser.Scene {
     if (myTurn && !this.wasMyTurn) this.turnStartedAt = Date.now();
     if (myTurn && !this.wasMyTurn && s.phase === 'draw') {
       sfx.turn();
-      haptic(15);
+      haptic(HAPTIC.medium);
     }
     this.wasMyTurn = myTurn;
 
@@ -2429,7 +2431,10 @@ export class TableScene extends Phaser.Scene {
     panel(g, GAME_W / 2 - w / 2, cy - h / 2, w, h, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
     c.add(g);
     c.setAlpha(0);
-    this.tweens.add({ targets: c, alpha: 1, duration: 180 });
+    // Tek pencere açılışı (§26 G5): karartma solar, panel ve içerik hafifçe büyür (popIn). İçerik
+    // çağıran tarafından hemen eklenir; açılış bir sonraki karede, içerik yerleştikten sonra yapılır.
+    if (dim) this.time.delayedCall(0, () => c.active && popIn(this, c));
+    else this.tweens.add({ targets: c, alpha: 1, duration: dur(DUR.base), ease: EASE.out });
     this.overlay = c;
     this.overlayKind = kind;
     return c;
@@ -2492,7 +2497,7 @@ export class TableScene extends Phaser.Scene {
     c.setPosition((GAME_W / 2) * 0.08, cy * 0.08);
     this.tweens.add({ targets: c, scale: 1, x: 0, y: 0, duration: 220, ease: 'Back.easeOut' });
     sfx.pop();
-    haptic(25);
+    haptic(HAPTIC.medium);
     // öğreticide süre yok (oyuncu acele etmeden okusun)
     if (!this.tutorial)
       this.overlayTimers.push(
@@ -2682,7 +2687,7 @@ export class TableScene extends Phaser.Scene {
         c.add(txt(this, rx + 75, y + 17, `${p.hand.length} taş · Istakayı gör ›`, 14, UI.goldHex, 900).setOrigin(0.5));
         const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
         c.add(z);
-        onTap(z, () => this.showRackView(i));
+        pressable(z, () => this.showRackView(i), 12);
       }
       const ex = r.extras?.[i] ?? 0;
       const o = own(i);
@@ -2961,7 +2966,7 @@ export class TableScene extends Phaser.Scene {
         burst.explode(200, cx, cy);
         this.cameras.main.flash(380, 255, 240, 190);
         this.cameras.main.shake(520, 0.012);
-        haptic(90);
+        haptic(HAPTIC.celebrate);
         // havai fişekler
         const fw = royal ? 6 : 4;
         for (let k = 0; k < fw; k++) {
@@ -3057,11 +3062,11 @@ export class TableScene extends Phaser.Scene {
         this.cameras.main.flash(240, 220, 180, 255);
         this.cameras.main.shake(260, double ? 0.01 : 0.007);
         sfx.doubleUp();
-        haptic(70);
+        haptic(HAPTIC.celebrate);
       });
     }
 
-    haptic(60);
+    haptic(HAPTIC.celebrate);
     this.time.delayedCall(total - 500, () => this.tweens.add({ targets: c, alpha: 0, duration: 450, onComplete: () => c.destroy() }));
   }
 
@@ -3443,7 +3448,7 @@ export class TableScene extends Phaser.Scene {
     if (urgent) {
       this.tweens.add({ targets: b, scale: { from: 1.35, to: 1 }, duration: 380, ease: 'Back.easeOut' });
       sfx.tok();
-      haptic(25);
+      haptic(HAPTIC.medium);
       this.rackGlow.clear();
       const rb = RACK.board;
       this.rackGlow.lineStyle(5, 0xd93a3a, 0.95);
@@ -3555,7 +3560,7 @@ export class TableScene extends Phaser.Scene {
     c.add(txt(this, cx, top + 250, now.slice(0, 2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
     c.add(txt(this, cx, top + 280, now.slice(2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
     c.add(new Button(this, cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
-    haptic(10);
+    haptic(HAPTIC.light);
   }
 
   private closeOnOutside(c: Phaser.GameObjects.Container, w: number, h: number, cy = GAME_H / 2) {

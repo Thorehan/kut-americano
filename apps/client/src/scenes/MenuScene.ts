@@ -17,7 +17,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }>
 };
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
@@ -26,6 +26,7 @@ import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
+import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
 import { showBubble } from '../view/SeatView';
 import { clearSave, loadSave } from '../savegame';
@@ -105,6 +106,7 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
     this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
     this.input.on('pointerdown', () => sfx.unlock());
@@ -308,14 +310,24 @@ export class MenuScene extends Phaser.Scene {
       this.overlay = null;
     };
     c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
-    const sound = new Button(this, GAME_W / 2, y0 + 90, 320, 56, '', () => {
+    // ses + animasyon (§26 G6: "Animasyonları azalt"; seçilmediyse cihazın tercihi geçerli)
+    const sound = new Button(this, GAME_W / 2 - 82, y0 + 90, 156, 56, '', () => {
       sfx.setMuted(!sfx.muted);
       sfx.unlock();
       paint();
-    }, UI.slate, 20);
-    const paint = () => sound.setLabel(sfx.muted ? 'Ses: Kapalı' : 'Ses: Açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 30);
+    }, UI.slate, 17);
+    const motion = new Button(this, GAME_W / 2 + 82, y0 + 90, 156, 56, '', () => {
+      profile().reduceMotion = !motionReduced();
+      saveProfile();
+      applyMotion(this);
+      paint();
+    }, UI.slate, 15);
+    const paint = () => {
+      sound.setLabel(sfx.muted ? 'Ses kapalı' : 'Ses açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 24);
+      motion.setLabel(motionReduced() ? 'Animasyon: az' : 'Animasyon: tam');
+    };
     paint();
-    c.add(sound);
+    c.add([sound, motion]);
     c.add(new Button(this, GAME_W / 2, y0 + 166, 320, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
     c.add(new Button(this, GAME_W / 2 - 82, y0 + 242, 156, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
@@ -661,7 +673,7 @@ export class MenuScene extends Phaser.Scene {
         const p = profile();
         this.waiting = 0;
         matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pref, table);
-        haptic(12);
+        haptic(HAPTIC.light);
         this.renderOnline();
       }, UI.green, 26).setIcon(icon('globe'), 30),
     );
@@ -774,9 +786,9 @@ export class MenuScene extends Phaser.Scene {
     } else if (e.t === 'matchReady') {
       matchQueue.stop();
       this.closeMatchBox();
-      haptic(25);
+      haptic(HAPTIC.medium);
       sfx.win();
-      this.cameras.main.fadeOut(220, 7, 29, 21);
+      this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('lobby', { match: { code: e.code, ticket: e.ticket } }));
     }
   }
@@ -818,7 +830,7 @@ export class MenuScene extends Phaser.Scene {
       c.add(
         new Button(this, GAME_W / 2 - 130, y0 + H - 74, 230, 64, 'Kabul Et', () => {
           matchQueue.accept();
-          haptic(15);
+          haptic(HAPTIC.medium);
         }, UI.green, 22).setIcon(icon('check'), 26),
       );
       c.add(
@@ -844,7 +856,7 @@ export class MenuScene extends Phaser.Scene {
     this.tweens.add({ targets: prog, v: 0, duration: total, onUpdate: draw });
     if (fresh) {
       sfx.pop();
-      haptic(30);
+      haptic(HAPTIC.strong);
       popIn(this, c);
     }
   }
@@ -1025,8 +1037,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private resume(state: GameState) {
-    haptic(12);
-    this.cameras.main.fadeOut(220, 7, 29, 21);
+    haptic(HAPTIC.light);
+    this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('table', { mode: state.mode, resume: state } satisfies TableData));
   }
 
@@ -1161,18 +1173,35 @@ export class MenuScene extends Phaser.Scene {
     if (locked) c.setAlpha(0.75);
     c.setSize(w, h);
     c.setInteractive({ useHandCursor: !locked });
+    // basış hissi parmak değince, eylem parmak kalkınca ve basış da bu kartta başladıysa (§26 G1;
+    // diğer bütün düğmelerle aynı kural — açılan pencereye parmak kalkışı sızmasın)
+    let pressed = false;
     c.on('pointerdown', () => {
       if (locked) {
         sfx.error();
+        haptic(HAPTIC.error);
         showBubble(this, x, y - h / 2 - 22, 'Online sunucu henüz yayında değil', UI.gold);
         return;
       }
+      pressed = true;
       sfx.select();
-      this.tweens.add({ targets: c, scale: 0.94, duration: 70, yoyo: true, onComplete: () => onTap() });
+      haptic(HAPTIC.light);
+      this.tweens.add({ targets: c, scale: 0.95, duration: dur(DUR.fast * 0.5), ease: EASE.out });
     });
-    this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: 420, delay: 600 + i * 120, ease: 'Back.easeOut' });
-    // hafif süzülme
-    this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const unpress = () => this.tweens.add({ targets: c, scale: 1, duration: dur(140), ease: EASE.spring, easeParams: [3] });
+    c.on('pointerout', () => {
+      if (pressed) unpress();
+      pressed = false;
+    });
+    c.on('pointerup', () => {
+      if (!pressed) return;
+      pressed = false;
+      unpress();
+      onTap();
+    });
+    this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: dur(420), delay: dur(600 + i * 120), ease: EASE.spring });
+    // hafif süzülme (süs; animasyonlar azaltılmışsa yok)
+    if (decorative()) this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
   }
 
   // ------------------------------------------------------------ alt sekme çubuğu
@@ -1215,8 +1244,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** Kısa öğretici ('basic') ya da uzun öğreticinin bir bölümü ('long'). */
   private startTutorial(kind: 'basic' | 'long' = 'basic', section = 0) {
-    haptic(12);
-    this.cameras.main.fadeOut(220, 7, 29, 21);
+    haptic(HAPTIC.light);
+    this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>
       this.scene.start('table', { mode: 'solo', tutorial: kind, tutorialSection: kind === 'long' ? section : undefined } satisfies TableData),
     );
@@ -1285,7 +1314,7 @@ export class MenuScene extends Phaser.Scene {
       c.add(txt(this, cx, cy + ch / 2 - 30, it.tut, 15, '#8a5a00', 900).setOrigin(0.5));
       const z = this.add.zone(cx, cy, cw, ch).setInteractive({ useHandCursor: true });
       c.add(z);
-      onTap(z, () => {
+      pressable(z, () => {
         const p = profile();
         p.experience = it.k;
         saveProfile();
@@ -1367,8 +1396,8 @@ export class MenuScene extends Phaser.Scene {
 
   private start(mode: GameMode) {
     save('kut-last-mode', mode);
-    haptic(12);
-    this.cameras.main.fadeOut(220, 7, 29, 21);
+    haptic(HAPTIC.light);
+    this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>
       this.scene.start('table', { mode, ruleOrder: this.ruleOrder, length: this.lastLength, ...urlOptions() } satisfies TableData),
     );
