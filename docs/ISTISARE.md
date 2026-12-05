@@ -701,7 +701,26 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 
 **Açık soru:** yok.
 
-**B1 eki** (Paket 2 ile birlikte gidecek, push yok): a233e52 — tek eşli 10+ taş için evreye bağlı isteme ihtimali (§12).
+**B1 eki** (commitli, push yok — ayrıca onay gerekir): e60753a — tek eşli 10+ taş için evreye bağlı isteme ihtimali (§12).
+
+**Paket 1 canlı doğrulama (son 5 taş):** canlı sunucuda bir oda kurulup 1 test oyuncusu + 3 sunucu botuyla 6 el oynandı (`sim/liveCheck.ts`). Botlar her elde ortada 22 taş varken bitirdiği için deste 5'in altına hiç inmedi; kural canlıda **gözlenemedi**. 184 istek görüldü, hiçbiri 5 ve altında değil (zaten oraya inilmedi). Kural çekirdek testleriyle doğrulanmış durumda ve canlı worker (e06fc74d) bu kodu içeriyor.
+
+### Uygulama durumu — Paket 3 (2026-12-05, kodlandı; istemci, commitli, push yok)
+**Tasarım yaklaşımı:** öğretici kutusu, ışık (spot) ve parmak ipucu aynen kullanılır; yeni olan her şey aynı dilde. Uzun öğretici, her biri kendi hazır masasıyla açılan 12 kısa bölüm: bölüm durumu kendi kurulumundan yeniden kurulduğu için "kaldığı yerden sürme" güvenilir ve hikâye bölümler arasında sürer (5. bölümde yan çevrilen kırmızı 4, 6'da yan çevrili gelir, 7'de işlenir). Kurtarma ipuçları kutunun hemen altında sarı şerittir; ışık o an yapılması gerekene döner.
+
+| Madde | Durum | Commit |
+|---|---|---|
+| A1 deneyim seçimi | ✅ İlk açılışta (hiç oynamamış, öğretici görmemiş oyuncu) üç kart. Tamamen yeniyim → uzun öğretici · Okey biliyorum → kısa · Küt biliyorum → "kısa öğretici ister misin?" (Kısa öğretici / Atla). Seçim `profile.experience` (bulut yedeğine girer); Ayarlar'da "Deneyim" düğmesi (seçili kart altın çerçeveli, yalnız kaydeder). Menüdeki Öğretici kartı: uzun (kaldığın bölüm) ya da kısa; "sana önerilen" işareti deneyime göre; uzun yarıdaysa "baştan başlat". Mevcut oyunculara soru sorulmaz. | dfaa3f5 |
+| A2 uzun öğretici | ✅ 12 bölüm: 1 Taşlar ve ıstaka · 2 Per (küt ve seriyi seçtirir) · 3 Sıra (yan taşı al, at, ortadan çek, at) · 4 Kural ve sürükleyerek açma · 5 Açamadığın sıra (işlek, kapalı kural, +50 uyarısı, yan çevir, başka taş at) · 6 Butonla açma + sonraki sırada per diz · 7 İşle (yan çevirdiğin taşı ve kendi perine) · 8 Okeyi al · 9 Yan taş isteme · 10 Okeyle per + ortaya vurma · 11 Puanlama + okeyle bitiş örneği · 12 Özel eller (Elden Bitme, Çift Eli) bilgi kartları. Her bölüm sonunda "Bölüm X tamam" → Sonraki Bölüm / Ana Menü; ilerleme `profile.tutorialLong`. Son bölümde "İlk Adım" rozeti (bir kez) ve öğretici bitti işareti. | 7f4bd24 |
+| A3 kısa öğretici + F3 | ✅ 11 adım: yan çevir → kuralı aç → taş at → (Bot 1 sarı 3 atar, Bot 2 almaz) **İSTE** → ortadan çek → **Istaka → Seri diz** → **basılı tutup per taşı ya da Öner** ("Öneri 2/3" anlatılır) → kırmızı 4 ve 5'i işle → okeyi al → okeyle diz → bitir; okeyle bitiş örneği sonda isteğe bağlı. | 7f4bd24 |
+| A5 kurtarma | ✅ Eksik taşla hazırlık ("Bir taş eksik: Siyah 7 de lazım", ışık eksik taşa + şeride; tamamlanınca ışık "Kuralı Aç"ta) · yanlış taş seçimi (yanlış taş kırmızı halkayla, doğrular ışıklı) · fazla taş ("Geri Al" ışıklı) · hazır ama onaylanmamış grup ("Şimdi bas") · yanlış yere bırakma ("Taş geri döndü: ışıklı yere bırak") · 20 sn hareketsizlik (parmak hedefe dokunur, "İpucu: parmağın gösterdiği yere dokun"). Öğreticide istek penceresinde süre yok; istek adımında PAS reddedilir, pencere yeniden açılır. İşlek taşı atma denemesi "+50 ceza" uyarısıyla engellenir. | 7f4bd24 |
+| A6 hamle kapsamı | ✅ Uzun öğretici bitince oyuncu kendi eliyle: per seçme (2), sürükleyerek açma (4), butonla açma (6), taş atma, ortadan çekme, yan taş alma (3), isteme (9), per dizme (6, 9), işleme (7), yan çevirme (5), okey alma (8), okeyle per ve ortaya vurma (10). "Yan taşı al" ve "iste" yalnız kendi adımlarında serbest. | 7f4bd24 |
+
+**Denendi (tarayıcı):** uzun öğreticinin 12 bölümü ve kısa öğretici baştan sona bitirildi (1280×720; kısa öğretici ayrıca 812×375 telefon oranında). Yeni oyuncuda deneyim ekranı → "Tamamen yeniyim" → 1. bölüm (gerçek dokunuş); "Sonraki Bölüm" ile geçiş (gerçek dokunuş); yan çevirme gerçek çift dokunuşla; istek penceresinde PAS (reddedildi) ve İSTE gerçek dokunuşla. Kurtarma sekanslarının altısı da tetiklenip ipucu metni ve ışıkları görüldü. Öğretici istatistik saymadı (oynanan oyun 0), rozet bir kez verildi.
+
+**Küçük kararlar:** kısa öğreticide istenen taş sarı 3 (sarı 7 açılan 7 kütüne işlek olduğu için bot onu atınca işlek cezasıyla geri alıyordu). Öğretici masalarında botlar önce sana işe yaramaz taşları alır/atar; ışık ve kutu metinleri hiç okey oynamamış birine göre sadeleştirildi. Öğretici kutusundaki yazılar mevcut boyutta (15/14 px) bırakıldı: telefonda küçük ama okunuyor; büyütmek kutuyu masanın üstüne taşırır (G cilası paketinde ele alınabilir).
+
+**Açık soru:** yok.
 
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
