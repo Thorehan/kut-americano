@@ -217,6 +217,10 @@ class Sfx {
   tok() {
     this.tap(2.5);
   }
+  /** Pere inen taşın yerine oturması (sırayla; her taşta perde biraz yükselir, §26 G3). */
+  place(i = 0) {
+    this.tap(1.6, 0, 1 + Math.min(i, 8) * 0.035);
+  }
   /** Taş seçme / buton: çok hafif, kuru tık. */
   select() {
     this.burst(0, 0.014, 0.28, 'bandpass', 4200, 2, 0.05);

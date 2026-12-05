@@ -424,7 +424,7 @@ export class TableScene extends Phaser.Scene {
     }
     this.events.once('shutdown', () => this.ctrl.destroy());
 
-    this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind));
+    this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind), (kind, i) => this.onTileLand(kind, i));
     this.zoneGfx = this.add.graphics().setDepth(5);
     this.stripGfx = this.add.graphics().setDepth(140);
     this.stripTag = this.add.container(0, 0).setDepth(171);
@@ -481,7 +481,7 @@ export class TableScene extends Phaser.Scene {
         const img = this.tiles.get(gid);
         if (!img) continue;
         img.setData('dragged', true).setData('dragging', true);
-        this.tweens.killTweensOf(img);
+        this.tiles.halt(img);
         img.setDepth(5000 + (gid === id ? 50 : 0));
         this.tweens.add({ targets: img, scale: RACK.scale * 1.12, duration: 90 });
       }
@@ -794,6 +794,18 @@ export class TableScene extends Phaser.Scene {
 
   // ================================================================ olaylar
 
+  private lastLandSfx = -1000;
+
+  /** Taş yerine oturdu (§26 G3): atılan taş tok, per taşları sırayla tık; aynı anda yığılan sesler seyreltilir. */
+  private onTileLand(kind: TileKind, i: number) {
+    if (this.dealing) return;
+    const now = this.time.now;
+    if (now - this.lastLandSfx < 28) return;
+    this.lastLandSfx = now;
+    if (kind === 'discard') sfx.tok();
+    else if (kind === 'meld') sfx.place(i);
+  }
+
   private onEvents(events: GameEvent[]) {
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
@@ -838,12 +850,10 @@ export class TableScene extends Phaser.Scene {
           sfx.chime();
           break;
         case 'lay':
-          this.bubble(e.seat, 'Per dizdi', UI.panelHi, false);
-          sfx.tok();
+          this.bubble(e.seat, 'Per dizdi', UI.panelHi, false); // ses: taşlar yere oturunca (onTileLand)
           break;
         case 'addToMeld':
-          this.bubble(e.seat, 'İşledi', UI.panelHi, false);
-          sfx.tok();
+          this.bubble(e.seat, 'İşledi', UI.panelHi, false); // ses: taş yere oturunca
           break;
         case 'swapJoker':
           this.bubble(e.seat, 'OKEYİ ALDI!', UI.gold);
@@ -867,7 +877,7 @@ export class TableScene extends Phaser.Scene {
           haptic(HAPTIC.strong);
           break;
         case 'discard':
-          sfx.tok();
+          // ses: taş atılan yere değince (onTileLand)
           // tur bitti: şeritte bekleyen (yere inmemiş) taşlar ıstakaya döner
           if (e.seat === 0) this.staged = [];
           break;
@@ -1128,7 +1138,7 @@ export class TableScene extends Phaser.Scene {
     for (const gid of run) {
       const img = this.tiles.get(gid);
       if (!img) continue;
-      this.tweens.killTweensOf(img);
+      this.tiles.halt(img);
       this.tweens.add({ targets: img, scale: RACK.scale * 1.12, y: img.y - 12, duration: 110, ease: 'Back.easeOut' });
     }
   }
