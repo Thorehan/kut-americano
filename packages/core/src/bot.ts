@@ -1,6 +1,6 @@
 import { Action, CIFT_OPEN_PAIRS, Game } from './game';
 import { MeldShape, addPosition, asAnyMeld, asCift, jokerSwapIndex, withTile } from './melds';
-import { findContractMelds, findFullPartition, findGreedyMelds, findPairs, without } from './solver';
+import { canOpenContract, findContractMelds, findFullPartition, findGreedyMelds, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
 
 /**
@@ -268,7 +268,7 @@ function improvesContract(game: Game, seat: number, tile: Tile): boolean {
   const p = game.state.players[seat];
   const c = game.contract;
   if (c.mode !== 'normal' || p.opened) return false;
-  return !findContractMelds(p.hand, c.reqs) && !!findContractMelds([...p.hand, tile], c.reqs);
+  return !canOpenContract(p.hand, c.reqs) && canOpenContract([...p.hand, tile], c.reqs);
 }
 
 /** Sıradaki oyuncu olarak yan taşı (cezasız) almalı mı? */

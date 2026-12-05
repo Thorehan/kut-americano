@@ -1,4 +1,4 @@
-import { COLORS, MAX_VALUE, Tile, compareByColor } from './tiles';
+import { COLORS, MAX_VALUE, Tile, compareByColor, tilePenalty } from './tiles';
 import { MAX_SERI_LAY } from './melds';
 import { Requirement } from './contracts';
 
@@ -86,18 +86,63 @@ export function requirementCandidates(pool: readonly Tile[], req: Requirement, m
   return req.kind === 'kut' ? kutCandidates(pool, req.size, maxJokers) : seriCandidates(pool, req.size, maxJokers);
 }
 
-/** Elin kuralı açıp açamayacağını bulur; açabiliyorsa gerekli perleri döndürür. */
-export function findContractMelds(hand: readonly Tile[], reqs: readonly Requirement[]): Tile[][] | null {
-  if (reqs.length === 0) return null;
-  const rec = (i: number, pool: Tile[]): Tile[][] | null => {
-    if (i === reqs.length) return [];
-    for (const cand of requirementCandidates(pool, reqs[i])) {
-      const r = rec(i + 1, without(pool, cand));
-      if (r) return [cand, ...r];
-    }
-    return null;
+/** Kural bu elle açılabilir mi (yalnız varlık; en hızlı yol). */
+export function canOpenContract(hand: readonly Tile[], reqs: readonly Requirement[]): boolean {
+  if (reqs.length === 0) return false;
+  const rec = (i: number, pool: Tile[]): boolean => {
+    if (i === reqs.length) return true;
+    for (const cand of requirementCandidates(pool, reqs[i])) if (rec(i + 1, without(pool, cand))) return true;
+    return false;
   };
   return rec(0, hand.slice());
+}
+
+/**
+ * Kuralı açan seçenekler, iyiden kötüye (İstişare §26 D3): önce az okey, sonra elde kalanlardan
+ * sonra en çok ceza puanı yere inebilen, sonra en iyi yarım perleri bırakan. Aynı renk-sayı
+ * kopyalarının yer değiştirmesi ayrı seçenek sayılmaz.
+ */
+export function findContractOptions(hand: readonly Tile[], reqs: readonly Requirement[], max = 24): Tile[][][] {
+  if (reqs.length === 0) return [];
+  const sols: Tile[][][] = [];
+  const seen = new Set<string>();
+  const rec = (i: number, pool: Tile[], acc: Tile[][]) => {
+    if (sols.length >= max) return;
+    if (i === reqs.length) {
+      const key = acc.map(meldSig).sort().join('|');
+      if (!seen.has(key)) {
+        seen.add(key);
+        sols.push(acc.map((m) => m.slice()));
+      }
+      return;
+    }
+    for (const cand of requirementCandidates(pool, reqs[i])) {
+      acc.push(cand);
+      rec(i + 1, without(pool, cand), acc);
+      acc.pop();
+      if (sols.length >= max) return;
+    }
+  };
+  rec(0, hand.slice(), []);
+  if (sols.length <= 1) return sols;
+  const scored = sols.map((melds) => {
+    const used = melds.flat();
+    const rest = without(hand, used);
+    const plan = findMeldPlans(rest, 0, 1, 6000)?.[0];
+    return {
+      melds,
+      jokers: used.filter((t) => t.joker).length,
+      restPoints: plan ? plan.points : 0,
+      halves: plan ? plan.halves : halfMeldScore(rest),
+    };
+  });
+  scored.sort((a, b) => a.jokers - b.jokers || b.restPoints - a.restPoints || b.halves - a.halves);
+  return scored.map((x) => x.melds);
+}
+
+/** Elin kuralı açıp açamayacağını bulur; açabiliyorsa en iyi seçeneğin perlerini döndürür. */
+export function findContractMelds(hand: readonly Tile[], reqs: readonly Requirement[]): Tile[][] | null {
+  return findContractOptions(hand, reqs)[0] ?? null;
 }
 
 function bestMeld(pool: readonly Tile[], maxJokers: number): Tile[] | null {
@@ -117,8 +162,17 @@ function bestMeld(pool: readonly Tile[], maxJokers: number): Tile[] | null {
   return best;
 }
 
-/** Açgözlü per bulma: önce okeysiz, sonra (izin varsa) okeyli. */
+/**
+ * Elden dizilebilecek perler (İstişare §26 D1–D2): en iyi bölünüş. Arama çok uzarsa (çok nadir)
+ * eski açgözlü yönteme düşer. Okey en fazla `maxJokers` kadar kullanılır.
+ */
 export function findGreedyMelds(hand: readonly Tile[], maxJokers = 0): Tile[][] {
+  const plans = findMeldPlans(hand, maxJokers, 1);
+  return plans ? plans[0].melds : greedyMelds(hand, maxJokers);
+}
+
+/** Açgözlü per bulma (yedek): her adımda en uzun per; önce okeysiz, sonra (izin varsa) okeyli. */
+export function greedyMelds(hand: readonly Tile[], maxJokers = 0): Tile[][] {
   let pool = hand.slice();
   const out: Tile[][] = [];
   for (const jokersAllowed of maxJokers > 0 ? [0, maxJokers] : [0]) {
@@ -130,6 +184,121 @@ export function findGreedyMelds(hand: readonly Tile[], maxJokers = 0): Tile[][] 
     }
   }
   return out;
+}
+
+/** Bir bölünüş: dizilen perler, elde kalanlar ve sıralama ölçütleri. */
+export interface MeldPlan {
+  melds: Tile[][];
+  leftovers: Tile[];
+  /** Yere inen ceza puanı (okey hariç gerçek taşlar). */
+  points: number;
+  /** Harcanan okey sayısı. */
+  jokers: number;
+  /** Elde kalanların yarım per değeri (aynı renk 1–2 aralıklı ya da aynı sayı farklı renk ikilileri). */
+  halves: number;
+}
+
+const tilePoints = (t: Tile) => (t.joker ? 0 : tilePenalty(t));
+const meldSig = (m: readonly Tile[]) =>
+  m
+    .map((t) => (t.joker ? 'J' : `${t.color}${t.value}`))
+    .sort()
+    .join(',');
+
+/** Elde kalan taşların "yarım per" sayısı (seri adayı: aynı renk, 1–2 aralık · küt adayı: aynı sayı, farklı renk). */
+export function halfMeldScore(rest: readonly Tile[]): number {
+  const r = rest.filter((t) => !t.joker);
+  let n = 0;
+  for (let i = 0; i < r.length; i++)
+    for (let j = i + 1; j < r.length; j++) {
+      const a = r[i];
+      const b = r[j];
+      if (a.color === b.color && a.value !== b.value && Math.abs(a.value - b.value) <= 2) n++;
+      else if (a.value === b.value && a.color !== b.color) n++;
+    }
+  return n;
+}
+
+/** a, b'den iyi mi: önce yere inen puan, sonra az okey, sonra elde kalan yarım perler. */
+function betterPlan(a: MeldPlan, b: MeldPlan): boolean {
+  if (a.points !== b.points) return a.points > b.points;
+  if (a.jokers !== b.jokers) return a.jokers < b.jokers;
+  return a.halves > b.halves;
+}
+
+/**
+ * En iyi bölünüşler (İstişare §26 D2): elin tüm küt/seri bölünüşlerini dal-sınır ile arar ve
+ * `keep` tanesini iyiden kötüye döndürür (aynı perlerden oluşan bölünüşler tek sayılır).
+ * Arama `limit` düğümü aşarsa null (çağıran açgözlü yönteme düşer).
+ */
+export function findMeldPlans(hand: readonly Tile[], maxJokers = 0, keep = 1, limit = 25000): MeldPlan[] | null {
+  const sorted = hand.slice().sort(compareByColor);
+  // hiçbir pere giremeyen taşlar baştan elde kalır (arama küçülür)
+  const jokerPool = sorted.filter((t) => t.joker).slice(0, Math.max(0, maxJokers));
+  const dead: Tile[] = [];
+  const live: Tile[] = [];
+  for (const t of sorted) {
+    if (t.joker) continue;
+    const pool = [...sorted.filter((x) => !x.joker), ...jokerPool];
+    (candidatesContaining(t, pool).length ? live : dead).push(t);
+  }
+  const unusedJokers = sorted.filter((t) => t.joker).slice(jokerPool.length);
+  const plans: MeldPlan[] = [];
+  const seen = new Set<string>();
+  let nodes = 0;
+  let aborted = false;
+  const melds: Tile[][] = [];
+  const left: Tile[] = [];
+  const rec = (pool: Tile[], laid: number, jokersUsed: number, remaining: number) => {
+    if (aborted) return;
+    if (++nodes > limit) {
+      aborted = true;
+      return;
+    }
+    // sınır: kalan taşların hepsi inse bile en kötü saklanan planı geçemiyorsa dur
+    if (plans.length >= keep && laid + remaining < plans[plans.length - 1].points) return;
+    const first = pool.find((t) => !t.joker);
+    if (!first) {
+      const leftovers = [...left, ...dead, ...pool, ...unusedJokers];
+      const plan: MeldPlan = { melds: melds.map((m) => m.slice()), leftovers, points: laid, jokers: jokersUsed, halves: halfMeldScore(leftovers) };
+      const key = plan.melds.map(meldSig).sort().join('|');
+      if (seen.has(key)) return;
+      seen.add(key);
+      let i = plans.length;
+      while (i > 0 && betterPlan(plan, plans[i - 1])) i--;
+      if (i < keep) {
+        plans.splice(i, 0, plan);
+        if (plans.length > keep) plans.pop();
+      }
+      return;
+    }
+    for (const cand of candidatesContaining(first, pool)) {
+      const j = cand.reduce((n, t) => n + (t.joker ? 1 : 0), 0);
+      if (jokersUsed + j > maxJokers) continue;
+      const p = cand.reduce((n, t) => n + tilePoints(t), 0);
+      melds.push(cand);
+      rec(without(pool, cand), laid + p, jokersUsed + j, remaining - p);
+      melds.pop();
+      if (aborted) return;
+    }
+    left.push(first);
+    rec(
+      pool.filter((t) => t !== first),
+      laid,
+      jokersUsed,
+      remaining - tilePoints(first),
+    );
+    left.pop();
+  };
+  const pool = [...live, ...jokerPool];
+  rec(
+    pool,
+    0,
+    0,
+    live.reduce((n, t) => n + tilePoints(t), 0),
+  );
+  if (aborted) return null;
+  return plans.length ? plans : [{ melds: [], leftovers: sorted, points: 0, jokers: 0, halves: halfMeldScore(sorted) }];
 }
 
 export interface Partition {

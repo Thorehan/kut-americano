@@ -25,6 +25,8 @@ import {
   compareByColor,
   compareByValue,
   findContractMelds,
+  findContractOptions,
+  findMeldPlans,
   findFullPartition,
   keepOneTile,
   findGreedyMelds,
@@ -145,6 +147,17 @@ export function autoRack(hand: Tile[], cols = 15): RackLayout {
 }
 
 export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
+  // önce en iyi bölünüşün perleri (okeysiz; §26 D5), kalanlar seçilen düzene göre
+  const best = findMeldPlans(tiles, 0, 1, 8000)?.[0]?.melds ?? [];
+  const ordered = best
+    .filter((m) => (by === 'seri' ? !!asSeri(m) : !!asKut(m)))
+    .concat(best.filter((m) => (by === 'seri' ? !asSeri(m) : !asKut(m))))
+    .map((m) => [...m].sort(by === 'seri' ? compareByColor : compareByValue));
+  const used = new Set(best.flat().map((t) => t.id));
+  return [...ordered, ...arrangeRest(tiles.filter((t) => !used.has(t.id)), by)];
+}
+
+function arrangeRest(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
   const jokers = tiles.filter((t) => t.joker);
   const reals = [...tiles.filter((t) => !t.joker)].sort(by === 'seri' ? compareByColor : compareByValue);
   const key = (t: Tile) => (by === 'seri' ? t.color! : String(t.value));
@@ -1703,14 +1716,37 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** İpucu: açılabilecek / dizilebilecek perleri hazırlık alanına koyar. */
+  /** Öner'in seçenekleri (aynı el ve durumda tekrar basınca sıradakine geçer; §26 D4). */
+  private suggestState: { key: string; idx: number } | null = null;
+
+  /** Kural açma / per dizme seçenekleri, iyiden kötüye (en fazla 3). */
+  private suggestOptions(): Tile[][][] {
+    const c = this.ctrl.game.contract;
+    const me = this.me;
+    if (c.mode === 'normal' && !me.opened) return findContractOptions(me.hand, c.reqs).slice(0, 3);
+    if (c.mode === 'normal' && !me.openedThisTurn) {
+      const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
+      if (!plans) {
+        const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
+        return g.length ? [g] : [];
+      }
+      return plans.map((p) => p.melds).filter((m) => m.length);
+    }
+    return [];
+  }
+
   private suggest() {
     const c = this.ctrl.game.contract;
     const me = this.me;
     let melds: Tile[][] | null = null;
-    if (c.mode === 'normal' && !me.opened) melds = findContractMelds(me.hand, c.reqs);
-    else if (c.mode === 'normal' && !me.openedThisTurn) {
-      const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
-      melds = g.length ? g : null;
+    let note = '';
+    if (c.mode === 'normal' && !me.openedThisTurn) {
+      const opts = this.suggestOptions();
+      const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
+      const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
+      this.suggestState = { key, idx };
+      melds = opts[idx] ?? null;
+      if (opts.length > 1) note = `Öneri ${idx + 1}/${opts.length} · tekrar bas: sonraki`;
     } else if (c.mode === 'eldenBitme') {
       // yere dizme yok: elin bölünüşünü ıstakada gruplar halinde göster
       const r = this.eldenPartition();
@@ -1752,6 +1788,7 @@ export class TableScene extends Phaser.Scene {
     }
     sfx.select();
     this.sync();
+    if (note) this.setStatus(note, 'turn');
   }
 
   private layLabel() {
