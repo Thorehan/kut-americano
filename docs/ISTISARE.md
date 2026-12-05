@@ -530,7 +530,126 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Kural (çekirdekte, her yerde geçerli): elde tek taş kaldıysa pere işleme ya da okeyle değiştirme denemesi **ortaya vurma** sayılır, el biter. Yana atma zaten ortaya vurmaydı (işlek cezası yok). Botlar son taşla okey almaz.
 - **Yayında** (worker 8b7e8882): online maçlarda da geçerli.
 
-## 26. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
+## 26. İstişare: öğretici, botlar, son 5 taş, Öner, el sonu, toplu taşıma, UI, Instagram (2026-12-05)
+
+> İstişare bu bölümde **tamamlandı**; kodlama başka bir oturumda yapılır. Henüz hiçbir madde kodlanmadı.
+> Durum işaretleri: ✅ karar verildi · 🔧 hata (kök sebep kodda bulundu) · 📐 tasarım önerisi (itiraz yoksa böyle yapılır)
+> Sayısal değerler (eşikler, süreler, oranlar) **öneridir**; simülasyon ve oyun testiyle ayarlanır.
+> Kullanıcıya sorulup alınan kararlar: "Küt biliyorum" → kısa öğretici, atlanabilir · son 5 taşta "çifti bende" de kapanır · Instagram videoları ekran kaydı + yapay zekâ sesi.
+
+### A. Öğretici
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| A1 ✅ | **Deneyim seçimi** | İlk açılışta tek soru, üç kart: **Tamamen yeniyim** (hiç okey oynamadım) · **Okey biliyorum** · **Küt biliyorum**. Seçim profile kaydedilir (`experience: 'new' \| 'okey' \| 'kut'`), bulut yedeğine girer, Ayarlar'dan değiştirilebilir. İki öğretici var: "Tamamen yeniyim" → **Uzun**; diğer ikisi → **Kısa**. "Küt biliyorum" seçene kısa öğretici teklif edilir, **Atla** ile menüye geçer. Menüdeki Öğretici kartından ikisi de her zaman açılabilir. |
+| A2 ✅ | **Uzun öğretici** (hiç bilmeyen, ~6–7 dk) | Bölümlere ayrılır; her bölüm bitince kaydedilir, yarıda bırakan kaldığı bölümden sürer. **1** Taşlar ve ıstaka (4 renk, 1–13, her taştan 2, okey) · **2** Per nedir: küt ve seri (üç taş seçtiren mini alıştırma) · **3** Sıra akışı: çek → oyna → at; yan taş ile orta farkı · **4** El kuralı ve "açma" · **5** **Açamadığın sıra:** elinde yerdeki pere uyan bir taş var ama kural açık değil → işleyemezsin, atarsan +50 → **çift dokunup yan çevir** (kendine not), başka taş at · **6** Kuralı aç; sonraki sıra per diz · **7** İşle (yan çevirdiğin taş şimdi işlenir) · **8** Okeyi al (+50 rakibe) · **9** Yan taş isteği ("İstiyorum": yan taş + ortadan 1 taş) · **10** Okeyi perde kullan, son taşı ortaya vur · **11** Okeyle bitiş (mevcut örnek) ve puanlama özeti · **12** Özel eller (Elden Bitme, Çift Eli) bilgi kartı. |
+| A3 ✅ | **Kısa öğretici** (okey/küt bilen, ~3 dk) | Bugünkü 8 adımın düzeltilmiş hâli + eksik mekanikler: yan çevirme (açamadığın sırada, A2-5 ile aynı sahne), yan taş isteği, Istaka menüsü ve Öner. Okeyle bitiş örneği sonda isteğe bağlı kalır. |
+| A4 🔧 | **"Okeyi elde tut" yanlış yerde çıkıyor** | Kök sebep: öğreticide okey içeren **her** pere bırakma engelleniyor (`TableScene.ts:1262` ve `:1607`, aşama ayrımı yok). Temel öğreticinin 7. adımında okey + sarı 12 + sarı 13 kendi alanına sürüklenirken kendi perinin üstüne denk gelirse uyarı çıkıyor; oysa o adımda okeyle per açmak isteniyor. Düzeltme: büyük "OKEYİ ELDE TUT" penceresi **yalnız okeyle bitiş örneğinde** çıkar. Temel akışta okeyli grup kendi perinin üstüne düşse de yeni per olarak hazırlanır; okeyi tek başına yanlış pere işleme denemesi pencere açmadan kısa bir yönlendirmeyle geri çevrilir. |
+| A5 ✅ | **Kurtarma sekansları** | Her adımın "beklenen sonucu" yanında **ara durumları** tanımlanır; öğretici her an oyuncunun nerede olduğunu durumdan okur ve metni/ışığı ona göre değiştirir: **eksik taşla hazırlık** (ör. üç 7'den ikisi indi) → "Bir taş eksik: siyah 7'yi de ekle", ışık kalan taşta ve şeritte → tamamlanınca ışık **Kuralı Aç** butonuna geçer · **yanlış taş seçildi** → "Bu taş değil", doğru taş parlar · **fazla taş hazırlandı** → Geri Al gösterilir · **grup hazır ama onaylanmadı** → buton ışığı · **yanlış yere bırakıldı** → taş döner, hedef yeniden gösterilir · **20 sn hareketsizlik** → parmak ipucu tekrar oynar. Hiçbir ara durum senaryoyu kilitlemez. |
+| A6 ✅ | **Tüm mekanikler kullandırılır** | Uzun öğretici bitince oyuncu şunların hepsini en az bir kez **kendi eliyle** yapmış olur: per seçme, sürükleyerek ve butonla açma, taş atma, ortadan çekme, yan taş alma, isteme, per dizme, işleme, yan çevirme, okey alma, okeyle per, ortaya vurma. Bugün engellenen "yan taşı al" ve "iste" hamleleri kendi adımlarında serbest bırakılır. |
+
+### B. Botlar
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| B1 🔧 | **Botlar taş istemiyor** | Kök sebep (`bot.ts` `wantsClaim`): kuralı **açmış bot hiç istemez**; açmamış bot yalnız taş **hemen yeni bir per tamamlıyorsa** ister. Sırası gelen bot da (`wantsDiscard`) tek eşle almaz: bir eş 6–10 puan sayılıyor, eşik 11. Yani elde mavi 12 varken atılan kırmızı 12 ne alınır ne istenir — testte görülen tam olarak bu. |
+| B2 ✅ | **El değeri ile karar** | Yeni ölçü `handValue`: tam perler + **yarım perler** (iki renkli küt adayı, bitişik ya da tek boşluklu seri adayı) − elde kalacak beklenen ceza. Yarım per, onu tamamlayacak taşlardan **hâlâ görünmeyen kopya sayısıyla** ağırlıklanır (iki kopyası da yerde/atılmışsa değeri sıfır). Karar: taşı alınca el değeri, maliyetten fazla artıyor mu? Sırası gelen için maliyet yok sayılır (ortadan çekmenin yerine geçer); isteyen için maliyet ortadan gelecek ek taştır. |
+| B3 ✅ | **Evreye göre iştah** | Erken (destede 30'dan çok taş): yarım per kuran taş istenir. Orta (13–30): yalnız per tamamlayan ya da kuralı açtıran. Geç (12 ve altı) ya da rakip bitmeye yakın: yalnız kuralı açtıran / hemen bitirten; **10 ve üstü taş istenmez**. Elinde 18+ taş olan istemez (bugünkü sınır kalır). Koltuğa göre iştah biraz farklıdır. |
+| B4 ✅ | **Gerekmese de isteme** | El çok kötüyse (kural açılmamış, perlere giren taş 3 ya da daha az) ve evre erkense bot, taş işine yaramasa bile **ortadaki taş için** isteyebilir (koltuğa göre %15–35). Yan taş 8 puan ve üstüyse bu yapılmaz. |
+| B5 ✅ | **Çift Eli iştahı** | Bugün yalnız çift tamamlayan taş, o da el 15 taşı geçmediyse alınıyor. Yeni: çift tamamlayan taş el 17'ye kadar alınır/istenir; açılmadan önce 5 çifte uzak olan bot erken evrede ortadan taş için de ister (elde tek taş çokken çekilen taşın çift yapma ihtimali yüksektir). "Çifti bende" hakkı her zaman kullanılır. |
+| B6 ✅ | **Okeyle açma temkini** | Bugün kural ancak okeyle açılıyorsa bot ilk fırsatta açıyor (1. elde bile). Yeni: okeysiz açabiliyorsa okeysiz açar; **yalnız okeyle** açabiliyorsa bekler ve şu durumlarda açar: bir rakip bitmeye yakın ya da deste azaldı · 4+ sıradır açamıyor ve eli ağır · açınca bu ya da sonraki sıra bitebilecek (inisiyatif) · okey **kilitli** yere iniyor (alınamaz, risk yok) · koltuğa göre küçük bir "inisiyatif" ihtimali (%10–25). |
+| B7 ✅ | **Okeyi nereye koyar** | Okey kullanılacaksa sıra: **1** kilitli yer (3'lü küt, ya da yerini tuttuğu taşın iki kopyası da açıkta) · **2** yerde **başkasının** açılmış perine işleme (§15 A1: bu okey alınsa da kimseye ceza yazılmaz) · **3** kendi yeni perinde alınabilir yer (alınırsa +50). Açmak zorunda değilken 3. seçenek tercih edilmez. |
+| B8 ✅ | **Ölçüm** | Değişiklik öncesi ve sonrası 200'er el simülasyon: el başına istek sayısı, ortalama açma sırası, okeyle açma oranı, okeyi alınma cezası, bitiş oranı, ortalama ceza. Ayrıca karışık masa (2 yeni + 2 eski bot): yeni botların ortalama puanı eskilerden **kötü olmamalı**. Sonuçlar §12'ye yazılır. |
+
+### C. Kural: son 5 taşta istek kapanır
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| C1 ✅ | **Kural** | Ortada **5 ya da daha az taş** kalınca yan taş isteği kalkar: sırası gelen yandan alır ya da ortadan çeker, başka kimseye sorulmaz. Normal elde de Çift Eli'nde de geçerlidir; Çift Eli'ndeki **"çifti bende" de kapanır**. (Bugünkü sınır "ortada en az 2 taş", `game.ts` `doDrawDeck`.) |
+| C2 📐 | **Gösterim** | Eşiğe inildiği an bir kez duyuru ("Son 5 taş: istek kapandı") ve destenin üstünde küçük kalıcı rozet. |
+| C3 ✅ | **Kapsam** | Kural çekirdekte (`packages/core`), botlar ve online sunucu aynı kodu kullanır; worker dağıtımı gerekir. Testler: 6 taşta istek sorulur, 5 taşta sorulmaz; Çift Eli'nde 5 taşta "çifti bende" sorulmaz. |
+
+### D. Öner ve oto dizme
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| D1 🔧 | **Öner perleri bozuyor** | Kök sebep (`solver.ts` `findGreedyMelds` / `bestMeld`): her adımda **en uzun seriyi** alıyor, geri kalanına bakmıyor. Siyah 7-8-9 + 5-5-5 + 6-6-6 elinde önce siyah 5-6-7-8-9'u kuruyor, iki küt ikişer taşa düşüyor: 9 taş yerine 5 taş iniyor. |
+| D2 ✅ | **En iyi bölünüş** | Yeni çözücü bütün bölünüşleri arar (dal-sınır; `candidatesContaining` hazır) ve şu sırayla seçer: **1** en çok ceza puanı yere iner · **2** en az okey harcanır · **3** elde kalan taşlar en iyi yarım perleri bırakır. Örnek elde sonuç 7-8-9 + 5-5-5 + 6-6-6. Süre sınırı: en kalabalık elde (21 taş) birkaç ms; sınır aşılırsa bugünkü yönteme düşer. |
+| D3 ✅ | **Kuralı açarken** | Kuralı açan birden çok seçenek varsa (5-5-5 ya da 6-6-6), **elde kalanı en iyi bırakan** seçilir. |
+| D4 📐 | **Alternatif** | Öner'e tekrar basınca varsa sıradaki bölünüş gelir ("2/3"); oyuncu beğendiğini bırakır. |
+| D5 ✅ | **Istaka dizme ve botlar** | "Seri diz / Küt diz" önce en iyi bölünüşün perlerini gruplar, kalanları seçilen düzene göre dizer (G5'teki ikinci kopya kuralı sürer). Botlar da aynı çözücüyü kullanır (`meldCoverage`, `canFinishThisTurn`). |
+
+### E. El sonu tablosu
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| E1 🔧 | **Sıralama** | Bugün satırlar koltuk sırasıyla çiziliyor (rastgele görünmesinin sebebi). Yeni: **toplam puana göre**, en düşük (en iyi) en üstte, solunda sıra numarası; eşitlikte bu elin puanı düşük olan üstte. Önceki ele göre sıra değiştiyse küçük ▲▼ işareti. |
+| E2 ✅ | **Takım kimliği** | Her takımın **sabit rengi ve rozeti** olur (koddaki `UI.teamA` / `UI.teamB`). Aynı renk masadaki oyuncu kartında, el sonunda, puan tablosunda ve oyun sonunda kullanılır. El sonunda takım modunda satırlar takım bloğu hâlinde durur: takım başlığı, altında iki oyuncu. |
+| E3 ✅ | **Sütunlar** | **Elde kalan** (oyuncunun bu elde yazdığı kendi cezası) · **Eşiyle bu el** (takımın bu elki toplamı, yan yana) · **Toplam** (tüm ellerin toplamı; sıralama buradan). Teklide "Eşiyle bu el" sütunu yoktur. "Istakayı gör" ve çarpan şeridi aynen kalır. |
+
+### F. Istaka: toplu per taşıma (101 Okey Plus'taki gibi)
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| F1 ✅ | **Basılı tut → per birlikte kalkar** | Istakada bir taşa ~300 ms basılı tutulunca, o taşın içinde olduğu **yan yana duran geçerli per** (3+ taş, seri ya da küt; arada boşluk ya da peri bozan taş yok) birlikte kalkar: hafif titreşim, taşlar birlikte büyür. Grup ıstakada başka yere taşınabilir ya da kendi alanına/hazırlık şeridine bırakılıp per olarak hazırlanır. |
+| F2 📐 | **Ayrıntılar** | Per otomatik seçilir: taşın içinde olduğu bitişik en uzun geçerli dizi (okey dahil). 5'ten uzun seri ıstakada bütün taşınır, yere inerken §21 bölme kuralı işler. Kısa dokunuş (seç), çift dokunuş (yan çevir) ve normal sürükleme (tek taş) değişmez. Mevcut bir uzun basma davranışı varsa çakışma kodlamadan önce kontrol edilir. |
+| F3 📐 | **Öğreticide** | Kısa ve uzun öğreticide bir adım. |
+
+**101 Okey Plus'tan gelebilecek diğer özellikler** (genel bilgimle derlendi; uygulama bu oturumda açılıp incelenmedi — kodlamadan önce ekran ekran karşılaştırma yapılmalı):
+
+| Özellik | Bizde | Öneri | Öncelik |
+|---|---|---|---|
+| Toplu per taşıma | yok | F1 | Yüksek |
+| Günlük / haftalık görevler | yok (günlük ödül serisi var) | "3 el bitir", "bir okey al" gibi görevler, KP ödülü | Yüksek |
+| Taş dağıtma, çekme, atma animasyon ve sesleri | kısmen | G3 | Yüksek |
+| Sıra süresinin avatar çevresinde halka olarak dönmesi | yalnız son 10 sn rozeti (§24 H7) | Halka + mevcut rozet | Orta |
+| Istakada el toplamı sayacı | yok | Küçük "elde kalan ceza" sayacı (kendi elin, ipucu sayılmaz) | Orta |
+| Hazır ifadeler, emoji, hediye | istişarede (§20 K3) | Faz 4c ile | Orta |
+| Arkadaş listesi, davet | oda kodu var; arkadaş istişarede (§20 K1) | Faz 4c ile | Orta |
+| Bağlantı kopunca geri dönme | süre dolunca sunucu oynuyor; yeniden bağlanma **doğrulanmalı** | Test et, eksikse tamamla | Orta |
+| Lig / sezon kademeleri | Haftanın Oyuncusu var | Sonra | Düşük |
+| Şans çarkı | günlük ödül var | Gerek yok (KP satılmıyor; kumar hissi vermesin) | Düşük |
+| VIP / abonelik | planlı (§10) | Faz 5 sonrası | Düşük |
+
+### G. UI cilası
+> Mevcut tasarım testçilerce beğeniliyor: yön değişmez, **hiçbir özellik kaldırılmaz**; iş "his" ve tutarlılık. Her paket önce yazılı tasarım yaklaşımıyla sunulur.
+
+| # | Konu | Tasarım |
+|---|---|---|
+| G1 📐 | **Basış hissi** | Bugün buton basınca %94 küçülüyor ve ses veriyor (`ui/Button.ts`). Yeni: buton "fiziksel" olur — basınca 3–4 px aşağı çöker, alt gölgesi kısalır, bırakınca yaylanır; kısa titreşim. Menü kartları, sekmeler, liste satırları aynı bileşenden geçer. |
+| G2 📐 | **Ana menü** | Öğeler kademeli belirir; büyük butonda ara sıra ışık süpürmesi; arka planda çok yavaş çini deseni; KP değişince sayı sayarak artar. |
+| G3 📐 | **Masa** | El başı taş dağıtımı; çekme/atma yay çizer ve gölge bırakır; per inerken "tak" sesi; okey alma ve işlek cezasında kısa vurgu; sıra geçişinde ışık kayması. |
+| G4 📐 | **El ve oyun sonu** | Puanlar sayarak gelir, satırlar yeni sıraya kayar (E1), kazanana ucuz parçacıklı kutlama. |
+| G5 📐 | **Tutarlılık** | Tek geçiş tipi (≤ 200 ms), tek tipografi ölçeği, tek ikon seti; platforma göre değişen emojiler (🎓 🎲) çizim ikona çevrilir. |
+| G6 📐 | **Performans** | Orta sınıf Android'de 60 fps; animasyonlar ≤ 250 ms; Ayarlar'a "Animasyonları azalt". |
+
+Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.md` güncelle → buton sistemi + ana menü → onay → masa → el sonu.
+
+### H. Instagram: içerik ve üretim
+**Karar ✅:** videolar **oyundan ekran kaydı + yapay zekâ sesi** ile üretilir (yüz yok). Aynı videolar TikTok ve YouTube Shorts'a da gider (§11).
+
+**Üretim hattı:** senaryo (15–30 sn; ilk 2 saniyede kanca) → çekim (oyundaki **çekim modu**) → ses (metinden Türkçe ses) → kurgu (CapCut şablonu: logo, renkler, büyük altyazı, lisanslı müzik) → yayın → ölçüm.
+
+**İçerik sütunları:** **1** "Küt 101": her el kuralı bir video (15 video hazır seri) · **2** "Bunu biliyor muydun?": okey alma +50, işlek cezası, yan çevirme, istek · **3** An videoları: okeyle bitiş ×2, çift okey, son taşta dönüş · **4** Duyuru: yeni özellik, yayın tarihi · **5** Topluluk: test oyuncusu yorumları, Haftanın Oyuncusu.
+
+**Yapılacaklar listesi:**
+- [ ] Hesap: kullanıcı adı, biyografi, profil görseli, bağlantı (alan adı), öne çıkanlar kapakları
+- [ ] Marka şablonu: kapak düzeni, altyazı yazı tipi, renkler, 1 sn giriş/çıkış
+- [ ] Ses seçimi: 3 Türkçe ses adayı aynı metinle denenir, biri "marka sesi" olur; telaffuz listesi (küt, per, işlek, ıstaka, okey)
+- [ ] **Çekim modu** (geliştirme işi): test oyuncusu araçlarına hazır el kurma + temiz kayıt görünümü; dikey 9:16 kadraj için üstte başlık, altta altyazı alanı bırakan çerçeve (oyun yatay)
+- [ ] İlk 9 video çekilip stoklanır; hesap dolu ızgarayla açılır
+- [ ] Takvim: haftada 3 Reels + 2 hikâye
+- [ ] Müzik: yalnız ticari kullanıma açık kitaplıklardan
+- [ ] Yapay zekâ sesi için platformun etiketleme kuralı yayın öncesi kontrol edilir
+- [ ] Reklam: mağaza bağlantısı olmadan reklam verilmez; önce test daveti / bekleme listesi. Yayında 3 farklı video küçük bütçeyle denenir, en iyisi büyütülür (bütçe ayrı karar)
+- [ ] Ölçüm: ilk 3 saniyede tutma, tamamlama oranı, profil ziyareti, bağlantı tıklaması; iki haftada bir en iyi/kötü video gözden geçirilir
+
+### Uygulama sırası (kodlayan oturum için)
+| Paket | İçerik | Not |
+|---|---|---|
+| **1 — Çekirdek** | C1–C3 · D1–D5 · B1–B8 | Sırayla: önce son 5 taş, sonra çözücü (botlar ona dayanır), sonra bot kararları + simülasyon. Worker dağıtımı gerekir. |
+| **2 — Masa** | E1–E3 · A4 · F1–F3 | İstemci. |
+| **3 — Öğretici** | A1–A3 · A5 · A6 | F1 ve D bittikten sonra (öğretici onları da anlatır). |
+| **4 — UI cilası** | G1–G6 | Önce tasarım yaklaşımı, onay, sonra kod. |
+| **5 — İçerik** | H (çekim modu + şablonlar) | Kod işi yalnız çekim modu. |
+
+**Çalışma ağacı notu (giderildi — §27 kaydedildi ve yayında):** bu istişare yazılırken depoda kaydedilmemiş değişiklikler vardı (`bot.ts`, `game.ts`, `TableScene.ts`, `test/finish-rule.test.ts`: "elin tamamı yere inemez, bir taş ortaya vurulur" işi). Bu bölüm onlara dokunmadı; Paket 1 aynı dosyaları değiştireceği için önce o iş bitirilip kaydedilmeli.
+
+## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
 - "Öner" eli tamamen hazırlamaz (4+ taşlı perden bir taş, okey varsa okey geri kalır). Botlar ve süre dolunca sunucunun oynadığı hamle de aynı kurala uyar.
