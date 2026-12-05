@@ -81,6 +81,17 @@ export interface ClaimState {
 /** Çift Eli'nde açmak için gereken en az çift sayısı. */
 export const CIFT_OPEN_PAIRS = 5;
 
+/**
+ * Ortada bu kadar ya da daha az taş kalınca yan taş isteği (ve Çift Eli'nde "çifti bende") kapanır:
+ * sırası gelen yandan alır ya da ortadan çeker, başka kimseye sorulmaz (İstişare §26 C1).
+ */
+export const CLAIM_CLOSED_AT = 5;
+
+/** Ortadaki taş sayısına göre istek açık mı. */
+export function claimsOpen(deckLength: number): boolean {
+  return deckLength > CLAIM_CLOSED_AT;
+}
+
 export interface RoundResult {
   roundIndex: number;
   contractName: string;
@@ -465,8 +476,8 @@ export class Game {
     if (!s.deck.length) throw new RuleError('Ortada taş kalmadı.');
     const pd = s.pendingDiscard;
     s.pendingDiscard = null;
-    // istek için ortada en az 2 taş olmalı (biri isteyene, biri sıradakine)
-    if (pd && s.deck.length >= 2) {
+    // istek yalnız ortada 5ten fazla taş varken (son 5 taşta kapanır; §26 C1)
+    if (pd && claimsOpen(s.deck.length)) {
       const queue: number[] = [];
       for (let k = 1; k < SEATS; k++) {
         const q = (seat + k) % SEATS;
@@ -569,7 +580,7 @@ export class Game {
    * Taşın yalnız bir eşi olduğu için en fazla bir kişi "çifti bende" diyebilir.
    */
   private pairHolder(tile: Tile, from: number, next: number): number | null {
-    if (this.contract.mode !== 'ciftEli' || tile.joker || this.state.deck.length < 2) return null;
+    if (this.contract.mode !== 'ciftEli' || tile.joker || !claimsOpen(this.state.deck.length)) return null;
     for (let k = 1; k < SEATS; k++) {
       const q = (from + k) % SEATS;
       if (q === next) continue;

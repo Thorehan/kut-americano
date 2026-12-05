@@ -30,6 +30,8 @@ import {
   findGreedyMelds,
   findPairs,
   CIFT_OPEN_PAIRS,
+  CLAIM_CLOSED_AT,
+  claimsOpen,
   teamOf,
   MAX_SERI_LAY,
   uniqueMeldSplit,
@@ -2055,6 +2057,37 @@ export class TableScene extends Phaser.Scene {
     return { scale: sc, pos, frames };
   }
 
+  private claimTag: Phaser.GameObjects.Container | null = null;
+  private claimClosedRound = -1;
+
+  /**
+   * Son 5 taş (§26 C1–C2): ortada CLAIM_CLOSED_AT ya da daha az taş kalınca yan taş isteği kapanır.
+   * Destenin altında kalıcı küçük rozet; eşiğe inildiği an bir kez duyuru.
+   */
+  private updateClaimClosed() {
+    const s = this.s;
+    const playing = s.phase === 'draw' || s.phase === 'action' || s.phase === 'claim';
+    const closed = playing && s.deck.length > 0 && !claimsOpen(s.deck.length);
+    if (!this.claimTag) {
+      const g = this.add.graphics();
+      const t = txt(this, 0, 0, 'İSTEK YOK', 11, '#ffffff', 900).setOrigin(0.5);
+      const w = t.width + 16;
+      g.fillStyle(0x06191b, 1);
+      g.fillRoundedRect(-w / 2 - 1.5, -11.5, w + 3, 23, 11.5);
+      g.fillStyle(0xb5452f, 1);
+      g.fillRoundedRect(-w / 2, -10, w, 20, 10);
+      this.claimTag = this.add.container(DECK.x, DECK.y + 84, [g, t]).setDepth(12).setVisible(false);
+    }
+    this.claimTag.setVisible(closed);
+    if (closed && this.claimClosedRound !== s.roundIndex) {
+      this.claimClosedRound = s.roundIndex;
+      if (!this.tutorial) {
+        showBubble(this, DECK.x, DECK.y - 70, `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, 0xb5452f, false);
+        this.tweens.add({ targets: this.claimTag, scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+      }
+    }
+  }
+
   private updateHud() {
     const s = this.s;
     const g = this.ctrl.game;
@@ -2084,6 +2117,7 @@ export class TableScene extends Phaser.Scene {
 
     // deste
     this.deckCount.setText(`${s.deck.length}`);
+    this.updateClaimClosed();
     this.deckBacks.forEach((b, i) => b.setVisible(s.deck.length > 2 - i));
     this.deckGlow.clear();
     if (this.myDraw) {
