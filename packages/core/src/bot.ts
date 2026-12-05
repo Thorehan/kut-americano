@@ -1,6 +1,6 @@
 import { Action, CIFT_OPEN_PAIRS, Game } from './game';
-import { MeldShape, addPosition, asAnyMeld, asCift, jokerSwapIndex, withTile } from './melds';
-import { canOpenContract, findContractMelds, findFullPartition, findGreedyMelds, findPairs, without } from './solver';
+import { MeldShape, addPosition, asAnyMeld, asCift, jokerSlots, jokerSwapIndex, withTile } from './melds';
+import { canOpenContract, findContractOptions, findFullPartition, findGreedyMelds, findMeldPlans, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
 
 /**
@@ -51,14 +51,15 @@ export function inDanger(game: Game, seat: number): boolean {
  * reserve > 0: o kadar okey kenara ayrılır (son taş olarak ortaya vurulacak → okeyle bitiş);
  * bu durumda geri kalan her şeyin yere inmesi gerekir.
  */
-export function canFinishThisTurn(game: Game, seat: number, reserve = 0): boolean {
+export function canFinishThisTurn(game: Game, seat: number, reserve = 0, handIn?: readonly Tile[]): boolean {
   const s = game.state;
   const p = s.players[seat];
   if (game.contract.mode !== 'normal' || !p.opened || p.openedThisTurn) return false;
-  const allJokers = p.hand.filter((t) => t.joker);
+  const full = handIn ?? p.hand;
+  const allJokers = full.filter((t) => t.joker);
   if (allJokers.length < reserve) return false;
   const kept = allJokers.slice(0, reserve);
-  const hand = without(p.hand, kept);
+  const hand = without(full, kept);
   const jokers = allJokers.length - reserve;
   const melds = findGreedyMelds(hand, jokers);
   let pool = without(hand, melds.flat());
@@ -139,9 +140,16 @@ function decideRaw(game: Game, seat: number): Action {
     if (pairs.length >= CIFT_OPEN_PAIRS) return { type: 'lay', melds: ids(pairs.slice(0, CIFT_OPEN_PAIRS)) };
   } else if (c.mode === 'normal' || c.mode === 'ciftEli') {
     if (!p.opened) {
-      // Açılışta yalnızca kural iner; fazlalıklar sonraki sırada.
-      const open = findContractMelds(p.hand, c.reqs);
-      if (open) return { type: 'lay', melds: ids(open) };
+      // Açılışta yalnızca kural iner; fazlalıklar sonraki sırada. Okeysiz açabiliyorsa okeysiz açar;
+      // yalnız okeyle açabiliyorsa okeyin kilitli kaldığı seçeneği yeğler ve uygun anı bekler (§26 B6).
+      const opts = c.mode === 'normal' ? findContractOptions(p.hand, c.reqs) : [];
+      if (opts.length) {
+        const jk = (o: Tile[][]) => o.flat().filter((t) => t.joker).length;
+        if (jk(opts[0]) === 0 || !BOT_TUNING.okeyOpen) return { type: 'lay', melds: ids(opts[0]) };
+        const locked = opts.find((o) => jk(o) === jk(opts[0]) && jokersLocked(game, seat, o));
+        const choice = locked ?? opts[0];
+        if (shouldOpenWithOkey(game, seat, choice, !!locked)) return { type: 'lay', melds: ids(choice) };
+      }
     } else if (!p.openedThisTurn) {
       // Çift Eli açıldıktan sonra: elde kalan gerçek çiftleri diz
       if (c.mode === 'ciftEli') {
@@ -172,14 +180,33 @@ function decideRaw(game: Game, seat: number): Action {
       }
       const reservedSet = new Set(allJokers.slice(0, reserve));
       const usable = p.hand.filter((t) => !reservedSet.has(t) && (useAll || okeyFinish || !t.joker));
-      const extra = findGreedyMelds(usable, usable.filter((t) => t.joker).length);
+      const finishing = okeyFinish || canFinish;
+      // bitiyorsa her şey iner; bitmiyorsa önce okeysiz perler ve işleme, okey en son ve en iyi yere (§26 B7)
+      // okey bitiş dışında da pere yarıyorsa (daha çok ceza indiriyorsa) eskisi gibi perde kullanılır;
+      // yaramıyorsa önce okeysiz perler/işleme, okey en iyi yere
+      const nonJ = usable.filter((t) => !t.joker);
+      const jUse = usable.length - nonJ.length;
+      const helps =
+        jUse > 0 && (findMeldPlans(usable, jUse, 1, 5000)?.[0]?.points ?? 0) > (findMeldPlans(nonJ, 0, 1, 5000)?.[0]?.points ?? 0);
+      const layPool = finishing || helps || !BOT_TUNING.okeyPlace ? usable : nonJ;
+      const extra = findGreedyMelds(layPool, layPool.filter((t) => t.joker).length);
       if (extra.length) return { type: 'lay', melds: ids(extra) };
       if (game.canAddToMelds(seat)) {
-        const ordered = [...usable].sort((a, b) => Number(a.joker) - Number(b.joker));
+        const ordered = [...layPool].sort((a, b) => Number(a.joker) - Number(b.joker));
         for (const t of ordered) {
           const m = s.melds.find((m) => addPosition(m, t) && !game.freshFullSeri(m));
           if (m) return { type: 'addToMeld', tileId: t.id, meldId: m.id };
         }
+        const joker = usable.find((t) => t.joker);
+        if (!finishing && joker) {
+          const target = bestJokerSpot(game, seat, joker);
+          if (target !== null) return { type: 'addToMeld', tileId: joker.id, meldId: target };
+        }
+      }
+      // işlenecek yer yoksa okeyle yeni per (eski davranış)
+      if (!finishing && usable.some((t) => t.joker)) {
+        const withJ = findGreedyMelds(usable, usable.filter((t) => t.joker).length);
+        if (withJ.length) return { type: 'lay', melds: ids(withJ) };
       }
     }
   } else if (c.mode === 'eldenBitme') {
@@ -271,8 +298,185 @@ function improvesContract(game: Game, seat: number, tile: Tile): boolean {
   return !canOpenContract(p.hand, c.reqs) && canOpenContract([...p.hand, tile], c.reqs);
 }
 
-/** Sıradaki oyuncu olarak yan taşı (cezasız) almalı mı? */
+// ---------------------------------------------------------------- el değeri ve istek (§26 B1–B5)
+
+/** Ayar düğmeleri (simülasyonla ayarlanır; sim/botSim.ts). */
+export const BOT_TUNING = { claims: true, takes: false, takeMode: 'both' as 'new' | 'both', okeyOpen: true, okeyPlace: true, takeEarly: 1.0, claimEarly: 1.4, fish: true };
+
+type Stage = 'early' | 'mid' | 'late';
+
+/** Oyunun evresi: erken (destede 30'dan çok), orta (13–30), geç (12 ve altı ya da rakip bitmeye yakın). */
+export function stage(game: Game, seat: number): Stage {
+  const n = game.state.deck.length;
+  if (n <= 12 || inDanger(game, seat)) return 'late';
+  return n > 30 ? 'early' : 'mid';
+}
+
+/** Koltuğa göre iştah (eşik çarpanı: küçük = daha istekli). */
+const APPETITE = [1, 0.85, 1.15, 0.95];
+/** El çok kötüyken ortadaki taş için isteme olasılığı (koltuğa göre, §26 B4). */
+const FISH_RATE = [0.15, 0.25, 0.35, 0.2];
+/** Yalnız okeyle açabilen botun "inisiyatif" alma olasılığı (§26 B6). */
+const INITIATIVE = [0.1, 0.25, 0.15, 0.2];
+
+/** Açıkta görünen kopyalar (yerdeki perler, atılanlar, kendi eli): renk+sayı → adet. */
+function visibleCounts(game: Game, seat: number, extra: readonly Tile[] = []): Map<string, number> {
+  const s = game.state;
+  const m = new Map<string, number>();
+  const add = (t: Tile) => !t.joker && m.set(`${t.color}${t.value}`, (m.get(`${t.color}${t.value}`) ?? 0) + 1);
+  s.melds.forEach((x) => x.tiles.forEach(add));
+  s.players.forEach((q) => q.discards.forEach(add));
+  s.players[seat].hand.forEach(add);
+  extra.forEach(add);
+  return m;
+}
+
+function unseen(vis: Map<string, number>, color: string, value: number): number {
+  if (value < 1 || value > 13) return 0;
+  return Math.max(0, 2 - (vis.get(`${color}${value}`) ?? 0));
+}
+
+const OTHER_COLORS = (c: string) => (['red', 'yellow', 'blue', 'black'] as const).filter((x) => x !== c);
+
+/**
+ * El değeri (§26 B2): tam perlerdeki taşlar (açmışsa yerdeki pere işlenebilenler de) + yarım perler
+ * (onları tamamlayacak, hâlâ görünmeyen kopya sayısıyla ağırlıklı) − elde kalacak ceza.
+ */
+export function handValue(game: Game, seat: number, hand: readonly Tile[]): { value: number; full: number } {
+  const s = game.state;
+  const p = s.players[seat];
+  const plan = findMeldPlans(hand, 0, 1, 5000)?.[0];
+  const meldTiles = plan ? plan.melds.flat() : findGreedyMelds(hand, 0).flat();
+  let full = meldTiles.length;
+  let rest = without(hand, meldTiles).filter((t) => !t.joker);
+  if (p.opened && game.contract.mode === 'normal') {
+    const addable = rest.filter((t) => s.melds.some((m) => addPosition(m, t)));
+    full += addable.length;
+    rest = without(rest, addable);
+  }
+  const vis = visibleCounts(game, seat, hand.filter((t) => !p.hand.includes(t)));
+  let halves = 0;
+  for (let i = 0; i < rest.length; i++)
+    for (let j = i + 1; j < rest.length; j++) {
+      const a = rest[i];
+      const b = rest[j];
+      if (a.color === b.color && a.value !== b.value) {
+        const lo = Math.min(a.value, b.value);
+        const d = Math.abs(a.value - b.value);
+        if (d === 1) halves += Math.min(1, (unseen(vis, a.color!, lo - 1) + unseen(vis, a.color!, lo + 2)) / 2);
+        else if (d === 2) halves += unseen(vis, a.color!, lo + 1) / 2;
+      } else if (a.value === b.value && a.color !== b.color) {
+        const others = OTHER_COLORS(a.color!).filter((c) => c !== b.color);
+        halves += Math.min(1, others.reduce((n, c) => n + unseen(vis, c, a.value), 0) / 2);
+      }
+    }
+  const pen = rest.reduce((n, t) => n + tilePenalty(t), 0);
+  const jokers = hand.filter((t) => t.joker).length;
+  return { value: 3 * full + 3 * jokers + 1.5 * halves - 0.08 * pen, full };
+}
+
+/** Sıradaki oyuncu olarak yan taşı (cezasız) almalı mı? Almazsa ortadan çeker. */
 export function wantsDiscard(game: Game, seat: number, tile: Tile): boolean {
+  if (!BOT_TUNING.takes) return wantsDiscardOld(game, seat, tile);
+  if (BOT_TUNING.takeMode === 'both' && wantsDiscardOld(game, seat, tile)) return true;
+  const p = game.state.players[seat];
+  const c = game.contract;
+  if (tile.joker) return true;
+  if (c.mode === 'ciftEli') return hasDuplicate([...p.hand, tile], tile);
+  if (improvesContract(game, seat, tile)) return true;
+  if (p.opened && game.isIslek(tile)) return true;
+  const after = [...p.hand, tile];
+  const st = stage(game, seat);
+  if (st === 'late') return canFinishThisTurn(game, seat, 0, after);
+  const before = handValue(game, seat, p.hand);
+  const next = handValue(game, seat, after);
+  // orta evre: yalnız per tamamlayan; erken: yarım per kuran da (sırası gelen için maliyet yok)
+  if (st === 'mid') return next.full > before.full;
+  return next.value - before.value >= BOT_TUNING.takeEarly * APPETITE[seat % 4];
+}
+
+/** Sırası olmadan yan taşı istemeli mi? (isteyen yan taş + ortadan 1 taş alır: el büyür) */
+export function wantsClaim(game: Game, seat: number, tile: Tile): boolean {
+  if (!BOT_TUNING.claims) return wantsClaimOld(game, seat, tile);
+  const s = game.state;
+  const p = s.players[seat];
+  const c = game.contract;
+  // "çifti bende" hakkı her zaman kullanılır (§26 B5)
+  if (s.claim?.pair) return true;
+  if (p.hand.length >= 18) return false;
+  if (tile.joker) return true;
+  const st = stage(game, seat);
+  const roll = () => slipRoll(game, seat, 7);
+  if (c.mode === 'ciftEli') {
+    if (hasDuplicate([...p.hand, tile], tile)) return p.hand.length <= 17;
+    // açmadan önce 5 çifte uzak: erken evrede ortadan taş için iste (tek taş çokken çift yapma ihtimali yüksek)
+    const pairs = findPairs(p.hand.filter((t) => !t.joker)).melds.length;
+    return !p.opened && pairs <= 2 && st === 'early' && roll() < FISH_RATE[seat % 4];
+  }
+  if (improvesContract(game, seat, tile)) return true;
+  if (st === 'late') return false; // geç evrede yalnız kuralı açtıran (yukarıda)
+  if (c.mode === 'eldenBitme') {
+    return st === 'early' && handValue(game, seat, [...p.hand, tile]).full > handValue(game, seat, p.hand).full;
+  }
+  const before = handValue(game, seat, p.hand);
+  const next = handValue(game, seat, [...p.hand, tile]);
+  if (st === 'mid') return next.full >= before.full + 3 && tilePenalty(tile) < 10;
+  if (next.value - before.value >= BOT_TUNING.claimEarly * APPETITE[seat % 4]) return true;
+  // el çok kötüyse ortadaki taş için de iste (yan taş ucuzsa)
+  return BOT_TUNING.fish && !p.opened && before.full <= 3 && tilePenalty(tile) < 8 && roll() < FISH_RATE[seat % 4];
+}
+
+// ---------------------------------------------------------------- okey (§26 B6–B7)
+
+/** Bu perlerdeki okeylerin hepsi kilitli mi (yerini tuttuğu taş belirsiz ya da iki kopyası da açıkta)? */
+function jokersLocked(game: Game, seat: number, melds: Tile[][]): boolean {
+  const vis = visibleCounts(game, seat);
+  for (const m of melds) {
+    if (!m.some((t) => t.joker)) continue;
+    const shape = asAnyMeld(m);
+    if (!shape) return false;
+    for (const sl of jokerSlots(shape)) if (sl.colors.some((c) => unseen(vis, c, sl.value) > 0)) return false;
+  }
+  return true;
+}
+
+/** Yalnız okeyle açabilen bot şimdi açmalı mı? */
+function shouldOpenWithOkey(game: Game, seat: number, melds: Tile[][], locked: boolean): boolean {
+  const s = game.state;
+  const p = s.players[seat];
+  if (locked) return true; // okey alınamaz: risk yok
+  if (inDanger(game, seat) || s.deck.length <= 20) return true;
+  const pen = p.hand.reduce((n, t) => n + tilePenalty(t), 0);
+  if (p.discards.length >= 4 && pen >= 60) return true; // 4+ sıradır açamıyor ve eli ağır
+  // açınca bu ya da sonraki sıra bitebilecek (inisiyatif)
+  const rest = without(p.hand, melds.flat());
+  const plan = findMeldPlans(rest, rest.filter((t) => t.joker).length, 1, 4000)?.[0];
+  if (plan && plan.leftovers.length <= 2) return true;
+  return slipRoll(game, seat, 11) < INITIATIVE[seat % 4];
+}
+
+/**
+ * Okeyi işlemek için en iyi yer (§26 B7): 1 kilitli yer · 2 başkasının peri (alınırsa kimseye ceza yok)
+ * · 3 kendi peri (alınırsa +50). Yer yoksa null.
+ */
+function bestJokerSpot(game: Game, seat: number, joker: Tile): number | null {
+  const vis = visibleCounts(game, seat);
+  let best: { id: number; score: number } | null = null;
+  for (const m of game.state.melds) {
+    if (game.freshFullSeri(m) || !addPosition(m, joker)) continue;
+    const next = withTile(m, joker);
+    if (!next) continue;
+    const idx = next.tiles.findIndex((t) => t.id === joker.id);
+    const slot = jokerSlots(next).find((sl) => sl.index === idx);
+    const locked = !slot || slot.colors.every((c) => unseen(vis, c, slot.value) === 0);
+    const score = locked ? 3 : m.owner !== seat ? 2 : 1;
+    if (!best || score > best.score) best = { id: m.id, score };
+  }
+  return best ? best.id : null;
+}
+
+// eski kararlar (karşılaştırma ve ayar için)
+function wantsDiscardOld(game: Game, seat: number, tile: Tile): boolean {
   const p = game.state.players[seat];
   const c = game.contract;
   if (tile.joker) return true;
@@ -286,8 +490,7 @@ export function wantsDiscard(game: Game, seat: number, tile: Tile): boolean {
   return usefulness(game, seat, after, tile, inMeld) >= 11;
 }
 
-/** Sırası olmadan yan taşı istemeli mi? (+1 ortadan taş cezası var) */
-export function wantsClaim(game: Game, seat: number, tile: Tile): boolean {
+function wantsClaimOld(game: Game, seat: number, tile: Tile): boolean {
   const p = game.state.players[seat];
   const c = game.contract;
   if (p.hand.length >= 18) return false;

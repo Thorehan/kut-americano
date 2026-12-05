@@ -262,6 +262,22 @@ Botlar sadece açık bilgiyle (kendi eli, masa, atılan taşlar, rakiplerin taş
 - Botların temkin düzeyi koltuğa göre biraz farklıdır, hepsi aynı oynamaz.
 - 20 oyunluk simülasyon (220 el): 199 el bitti, 3 okeyle bitiş, 180 okey alma, 69 kez elde okey kaldı (çoğu kuralı açamayan botlarda), işlek cezası 0.
 
+### §26 B ölçümü (2026-12-05)
+Araçlar: `packages/core/sim/botSim.ts` (ölçüm) ve `sim/botTune.ts` (karışık masa, ayar düğmeleri `BOT_TUNING`). Eski bot `sim/botV1.ts`'de dondurulmuş kopya; iki bot da yeni çözücüyü (§26 D) kullanır, fark yalnız kararlardır.
+
+| Ölçü (4 aynı bot, 210 el, 15 el × 14 oyun) | Eski | Yeni |
+|---|---|---|
+| El başına istek (claim) | 3.57 | **5.78** |
+| El başına yan taş alma | 9.82 | 10.95 |
+| Ortalama açma sırası (kendi sırası) | 4.02 | 4.39 |
+| Okeyle açma oranı | %37.1 | **%30.1** |
+| Okeyi alınma cezası (el başına) | 30.2 | **24.5** |
+| Bitiş oranı | %94.3 | %95.7 |
+
+**Karışık masa** (2 yeni + 2 eski, koltuklar yer değiştirerek; el başına ortalama puan, düşük iyi): örnek A 1800 el: yeni **38.74** · eski 39.94 (−1.20); örnek B 1800 el: yeni **35.55** · eski 41.33 (−5.78). Kontrol (tüm düğmeler kapalı): fark 0.00. Yeni botlar eskilerden kötü değil. Not: 300 ellik örneklerde fark ±2.5 oynuyor (dağıtım şansı); karar 1800 ellik örneklerle verildi.
+
+Düğme düğme (480–720 el, gürültü ±1.5): okeyle açma temkini −1.0 (iyi) · yeni istek kararı −1.7 (iyi) · okey yerleşimi (düzeltilmiş) +0.1 (nötr) · **yeni yan taş alma kararı +2.9 (kötü)** → sırası gelen botun yan taş kararı eski kuralda bırakıldı (`BOT_TUNING.takes = false`).
+
 ## 13. App Store ve Google Play hazırlığı (karar: 2026-11-19)
 
 **Kararlar:** iki mağazaya **birlikte** çıkılacak · geliştirici hesabı **kişisel** · görsel yön: ~~Kahvehane premium~~ → **Çini** (24.11.2026: gece turkuazı + safran, 8 köşeli çini yıldızı, okey taşı biçimli kartlar; hepsi kodla çiziliyor).
