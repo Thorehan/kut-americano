@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, TEXT_RES, UI } from '../layout';
+import { haptic, sfx } from '../sfx';
+import { DUR, EASE, HAPTIC, dur } from './tokens';
 
 export type Weight = 600 | 700 | 800 | 900;
 
@@ -64,9 +66,9 @@ export function popIn(scene: Phaser.Scene, c: Phaser.GameObjects.Container, w = 
   }
   c.add(inner);
   c.setAlpha(0);
-  scene.tweens.add({ targets: c, alpha: 1, duration: 180, ease: 'Quad.easeOut' });
+  scene.tweens.add({ targets: c, alpha: 1, duration: dur(DUR.base), ease: EASE.out });
   inner.setScale(0.95);
-  scene.tweens.add({ targets: inner, scale: 1, duration: 220, ease: 'Back.easeOut' });
+  scene.tweens.add({ targets: inner, scale: 1, duration: dur(DUR.slow), ease: EASE.spring });
 }
 
 /** 8 köşeli çini yıldızı (Graphics). */
@@ -128,4 +130,33 @@ export function onTap(obj: Phaser.GameObjects.GameObject, fn: () => void) {
     if (down) fn();
     down = false;
   });
+}
+
+/**
+ * Basılabilir alan (§26 G1): onTap ile aynı güvenli kural (basış da kalkış da burada) + basış hissi:
+ * parmak değince alan hafifçe koyulaşır, kısa tık ve titreşim. Buton olmayan kartlar, satırlar ve
+ * oyuncu kartları için. radius: koyulaşmanın köşe yuvarlaklığı.
+ */
+export function pressable(zone: Phaser.GameObjects.Zone, fn: () => void, radius = 14) {
+  const scene = zone.scene;
+  let shade: Phaser.GameObjects.Graphics | null = null;
+  const clear = () => {
+    shade?.destroy();
+    shade = null;
+  };
+  onTap(zone, fn);
+  zone.on('pointerdown', () => {
+    clear();
+    shade = scene.add.graphics();
+    shade.fillStyle(0x000000, 0.16);
+    shade.fillRoundedRect(zone.x - zone.width * zone.originX, zone.y - zone.height * zone.originY, zone.width, zone.height, radius);
+    const parent = zone.parentContainer;
+    if (parent) parent.addAt(shade, parent.getIndex(zone));
+    else shade.setDepth(zone.depth);
+    sfx.select();
+    haptic(HAPTIC.light);
+  });
+  zone.on('pointerup', clear);
+  zone.on('pointerout', clear);
+  zone.once('destroy', clear);
 }

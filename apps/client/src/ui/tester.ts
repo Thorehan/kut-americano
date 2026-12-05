@@ -7,7 +7,7 @@ import { sfx } from '../sfx';
 import { Button } from './Button';
 import { promptText } from './htmlPrompt';
 import { icon } from './icons';
-import { header, onTap, panel, popIn, txt } from './text';
+import { header, onTap, panel, popIn, pressable, txt } from './text';
 import { showBubble } from '../view/SeatView';
 
 /**
@@ -166,7 +166,7 @@ async function showRoomList(scene: Phaser.Scene) {
       body.add(txt(scene, x0 + 50, y + 33, roomPlayers(rm), 14, UI.muted, 800));
       const z = scene.add.zone(x0 + W / 2, y + 29, W - 60, 58).setInteractive({ useHandCursor: true });
       body.add(z);
-      onTap(z, () => {
+      pressable(z, () => {
         close();
         sfx.select();
         scene.scene.start('spectate', { code: rm.code });

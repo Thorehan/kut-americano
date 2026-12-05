@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { CONTRACTS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
+import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
 import {
   AVATARS,
   AVATAR_COLORS,
@@ -34,7 +35,7 @@ import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
 import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
-import { header, onTap, panel, popIn, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { avatar, creamTile, groove, kpPill, sectionTitle } from '../ui/hud';
@@ -145,7 +146,8 @@ export class ProfileScene extends Phaser.Scene {
 
   create(data: ProfileData) {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
-    this.cameras.main.fadeIn(160, 7, 29, 21);
+    applyMotion(this); // "Animasyonları azalt" (§26 G6)
+    this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
     createThemePreviews(this);
     refreshTasks();
@@ -562,7 +564,7 @@ export class ProfileScene extends Phaser.Scene {
         const r = claimTask(id);
         if (!r) return;
         sfx.win();
-        haptic(25);
+        haptic(HAPTIC.medium);
         showGain(this, r.gain);
         r.badges.forEach((bd, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, bd)));
         this.redraw();
@@ -671,7 +673,7 @@ export class ProfileScene extends Phaser.Scene {
       // dokununca ayrıntı penceresi
       const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
       // dokunuş bu kartta başlayıp bitmeli (açık pencereyi kapatan parmak kalkışı yeni pencere açmasın)
-      onTap(hit, () => this.showBadgeInfo(card));
+      pressable(hit, () => this.showBadgeInfo(card), 16);
       c.add(hit);
     });
 
@@ -980,7 +982,7 @@ export class ProfileScene extends Phaser.Scene {
       }
       if (poor) {
         sfx.error();
-        haptic(30);
+        haptic(HAPTIC.strong);
         showBubble(this, x + w / 2, y - 6, `${fmt(t.price - p.kp)} ${KP} daha gerekli · görevler, video ve günlük ödülle kazanabilirsin`, UI.gold);
         return;
       }
@@ -1042,7 +1044,7 @@ export class ProfileScene extends Phaser.Scene {
           return;
         }
         sfx.win();
-        haptic(25);
+        haptic(HAPTIC.medium);
         this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData);
       }, UI.green, 22).setIcon(icon('check'), 26),
     );

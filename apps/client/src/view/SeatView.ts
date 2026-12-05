@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
-import { onTap, panel, txt } from '../ui/text';
+import { panel, pressable, txt } from '../ui/text';
 import { TEAMS, teamBadge } from '../ui/team';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
@@ -91,7 +91,7 @@ export class SeatView {
   onTap(fn: () => void) {
     const z = this.scene.add.zone(0, 0, this.w + 8, this.h + 8).setInteractive({ useHandCursor: true });
     this.root.add(z);
-    onTap(z, fn);
+    pressable(z, fn, 16);
   }
 
   get anchor() {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, RENDER_SCALE, TEXT_RES } from '../layout';
-import { sfx } from '../sfx';
+import { haptic, sfx } from '../sfx';
+import { EASE, HAPTIC, dur } from './tokens';
 
 /**
  * "Çini" buton: mobil oyunlardaki gibi kalın, basılabilir görünen şeker buton — parlak yüz,
@@ -31,6 +32,8 @@ const FINISHES: Record<number, Finish> = {
 
 /** Butonun alt "dudağı" (basılabilirlik derinliği). */
 const LIP = 5;
+/** Basılıyken dudak bu kadar kalır: yüz (LIP − PRESSED_LIP) px aşağı "çöker" (§26 G1). */
+const PRESSED_LIP = 2;
 
 function hex(n: number) {
   return `#${n.toString(16).padStart(6, '0')}`;
@@ -71,8 +74,8 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 
 /** Butonun dokusunu (bir kez) çizer ve anahtarını döndürür. */
-function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number, hover: boolean): string {
-  const key = `btn-${w}x${h}-${color.toString(16)}-${hover ? 'h' : 'n'}`;
+function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number, hover: boolean, pressed = false): string {
+  const key = `btn-${w}x${h}-${color.toString(16)}-${pressed ? 'p' : hover ? 'h' : 'n'}`;
   if (scene.textures.exists(key)) return key;
   const S = RENDER_SCALE * 1.4; // keskin kenar için büyük çiz
   const pad = 8;
@@ -85,14 +88,16 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
   ctx.translate(pad, pad);
   const f = finishFor(color);
   const r = Math.min(18, h * 0.34);
-  const lip = Math.min(LIP, h * 0.1);
-  const fh = h - lip; // yüz yüksekliği
+  const fullLip = Math.min(LIP, h * 0.1);
+  // basılıyken yüz aşağı iner, dudak incelir, gölge daralır ("çökme")
+  const drop = pressed ? Math.max(0, fullLip - PRESSED_LIP) : 0;
+  const fh = h - fullLip; // yüz yüksekliği (basılıyken de aynı; yalnız yeri değişir)
 
   // yumuşak gölge
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.45)';
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetY = 3;
+  ctx.shadowColor = pressed ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = pressed ? 3 : 7;
+  ctx.shadowOffsetY = pressed ? 1 : 3;
   rr(ctx, 0, 0, w, h, r);
   ctx.fillStyle = f.lip;
   ctx.fill();
@@ -106,7 +111,8 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
   ctx.strokeStyle = 'rgba(10,20,22,0.55)';
   ctx.stroke();
 
-  // yüz
+  // yüz (basılıyken drop kadar aşağıda)
+  ctx.translate(0, drop);
   rr(ctx, 1.5, 1.5, w - 3, fh - 1.5, Math.max(2, r - 1.5));
   const face = ctx.createLinearGradient(0, 0, 0, fh);
   face.addColorStop(0, hover ? shade(f.top, 1.07) : f.top);
@@ -136,6 +142,7 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
   ctx.lineWidth = 1.2;
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.stroke();
+  ctx.translate(0, -drop);
   tex.refresh();
   return key;
 }
@@ -150,6 +157,8 @@ export class Button extends Phaser.GameObjects.Container {
   private pulseTween: Phaser.Tweens.Tween | null = null;
   /** Basış bu butonda başladı mı (eylem parmak kalkınca). */
   private pressed = false;
+  /** Yazının dinlenme konumu (basılıyken drop kadar aşağı iner). */
+  private labelY = 0;
   private labelColorFixed: string | null = null;
 
   constructor(
@@ -175,6 +184,7 @@ export class Button extends Phaser.GameObjects.Container {
         resolution: TEXT_RES,
       })
       .setOrigin(0.5);
+    this.labelY = this.label.y;
     this.styleLabel();
     this.add([this.bg, this.label]);
     this.setSize(bw, bh);
@@ -185,31 +195,53 @@ export class Button extends Phaser.GameObjects.Container {
     });
     this.on('pointerout', () => {
       this.hover = false;
+      const was = this.pressed;
       this.pressed = false; // parmak butondan kaydıysa basış sayılmaz
       this.draw();
-      this.scene.tweens.add({ targets: this, scale: 1, duration: 90 });
+      if (was) this.release();
     });
-    // Basış hissi parmak değince; eylem parmak kalkınca ve yalnız basış da bu butonda başladıysa.
-    // (Basışta çalışınca pencere kapanıyor, parmak kalkışı arkadaki karta/butona gidiyordu.)
+    // "Çökme" basışı (§26 G1): parmak değince yüz 3 px iner, dudak incelir, kısa tık + titreşim;
+    // eylem parmak kalkınca ve yalnız basış da bu butonda başladıysa (yoksa pencere kapanıp
+    // parmak kalkışı arkadaki karta/butona gidiyordu). Bırakınca yay gibi geri gelir.
     this.on('pointerdown', () => {
       if (!this.enabled) {
         sfx.error();
-        this.scene.tweens.add({ targets: this, x: this.x + 4, duration: 40, yoyo: true, repeat: 1 });
+        haptic(HAPTIC.error);
+        this.scene.tweens.add({ targets: this, x: this.x + 4, duration: dur(40), yoyo: true, repeat: 1 });
         return;
       }
       this.pressed = true;
-      this.scene.tweens.add({ targets: this, scale: 0.94, duration: 60, ease: 'Quad.easeOut' });
+      this.draw();
+      this.scene.tweens.killTweensOf([this.label, ...(this.icon ? [this.icon] : [])]);
+      const drop = this.drop();
+      this.label.setY(this.labelY + drop);
+      this.icon?.setY(this.labelY + drop);
+      sfx.select();
+      haptic(HAPTIC.light);
     });
     this.on('pointerup', () => {
       if (!this.pressed) return;
       this.pressed = false;
-      this.scene.tweens.add({ targets: this, scale: 1, duration: 90, ease: 'Back.easeOut' });
+      this.draw();
+      this.release();
       if (!this.enabled) return;
-      sfx.select();
-      this.onClick();
+      this.onClick(); // ses basışta (tık) çaldı; bırakışta ikinci ses yok
     });
     this.draw();
     scene.add.existing(this);
+  }
+
+  /** Basılıyken yüzün indiği mesafe (px). */
+  private drop() {
+    return Math.max(0, Math.min(LIP, this.bh * 0.1) - PRESSED_LIP);
+  }
+
+  /** Bırakış: yazı ve ikon yay gibi yerine gelir (hafif geri sekme). */
+  private release() {
+    if (!this.scene) return;
+    const targets = [this.label, ...(this.icon ? [this.icon] : [])];
+    this.scene.tweens.killTweensOf(targets);
+    this.scene.tweens.add({ targets, y: this.labelY, duration: dur(140), ease: EASE.spring, easeParams: [3] });
   }
 
   /** Yazı konturu ve gölgesi: koyu dudak renginde kalın kontur (mobil oyun yazısı). */
@@ -224,7 +256,7 @@ export class Button extends Phaser.GameObjects.Container {
   setIcon(key: string, size = 28): this {
     if (!this.scene.textures.exists(key)) return this;
     this.icon?.destroy();
-    this.icon = this.scene.add.image(0, this.label.y, key);
+    this.icon = this.scene.add.image(0, this.labelY, key);
     this.icon.setScale(size / Math.max(this.icon.width, this.icon.height));
     this.add(this.icon);
     this.iconSize = size;
@@ -298,7 +330,7 @@ export class Button extends Phaser.GameObjects.Container {
   /** Önerilen hamle butonunu hafifçe nabız gibi atar. */
   setPulse(on: boolean): this {
     if (on && !this.pulseTween) {
-      this.pulseTween = this.scene.tweens.add({ targets: this, scale: 1.06, duration: 560, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.pulseTween = this.scene.tweens.add({ targets: this, scale: 1.06, duration: 560, yoyo: true, repeat: -1, ease: EASE.inOut });
     } else if (!on && this.pulseTween) {
       this.pulseTween.remove();
       this.pulseTween = null;
@@ -308,7 +340,7 @@ export class Button extends Phaser.GameObjects.Container {
   }
 
   private draw() {
-    const key = buttonTexture(this.scene, this.bw, this.bh, this.color, this.hover && this.enabled);
+    const key = buttonTexture(this.scene, this.bw, this.bh, this.color, this.hover && this.enabled, this.pressed && this.enabled);
     this.bg.setTexture(key);
     this.bg.setScale(1 / (RENDER_SCALE * 1.4));
   }
