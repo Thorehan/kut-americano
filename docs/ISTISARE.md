@@ -776,6 +776,25 @@ Dört ayrı commit; her biri tek başına geri alınabilir: edfd1f8 (yay/gölge 
 
 **Ekran görüntüleri** (`docs/ui-cila/adim3/`): `1280-per-sirayla-iniyor`, `1280-islek-cezasi-50`, `1280-el-sonu`, `telefon-masa`, `telefon-el-sonu`, `tablet-masa`, `tablet-el-sonu`, `online-sure-halkasi`, `online-sure-halkasi-yakin`.
 
+### Uygulama durumu — Paket 4 adım 4: G4 el ve oyun sonu (2026-12-05, yayında: istemci; worker gerekmez — çekirdek/sunucu değişmedi)
+İki ayrı commit; her biri tek başına geri alınabilir: ab82ab4 (el sonu) · 7246206 (oyun sonu kürsüsü).
+
+| Madde | Durum |
+|---|---|
+| Satırların yeni sıraya kayması | ✅ Pencere açıldıktan ~380 ms sonra her satır (takımda her takım bloğu) önceki elin sırasından yeni sırasına 300 ms'de kayar; yükselen satır inenlerin üstünden geçer. İlk elde (önceki el yok) kayma yok. ▲▼, sıra no, "Istakayı gör" ve takım blokları yerinde. |
+| Puanların sayarak gelmesi | ✅ "Elde kalan" ve "Eşiyle bu el" 0'dan, "Toplam" önceki toplamdan 500 ms'de sayar; sonunda tam el verisine oturur. |
+| ×2/×4 damgası | ✅ Çarpan >1 ise (okey ×2, çift okey ×4, Çift Eli ×2/×4) şeritteki toplam çarpan rozeti büyükten küçüğe damga gibi iner: tok ses (`sfx.stamp`), kısa titreşim, genişleyip sönen halka. ×1'de sade (eskisi gibi). |
+| Kazanana kutlama | ✅ El sonunda bitirenin yıldızından 12, oyun sonunda birinci basamağa oturunca 24 parçacıklık tek patlama (mevcut `spark` dokusu; kendini siler). |
+| Kürsünün yükselmesi | ✅ Basamaklar sırayla aşağıdan büyür (3. → 2. → 1., her biri 420 ms); avatar/isim basamağın tepesiyle yükselir, "x puan" en son belirir; kazandıysan ışınlar birinci oturunca belirir. Yalnız ilk açılışta: "Tablo"dan dönünce kürsü hazır gelir. |
+
+**Tempo:** "Sonraki El"/"Sonuçlar" ve oyun sonu butonları pencere açılır açılmaz çalışır (hiçbir hareket bekletmiyor); pencere kapanınca süren hareketler durur. Sunucu süreleri, `resultDelay` ve okeyle bitiş kutlaması değişmedi.
+
+**Denendi (tarayıcı, botlu oyun):** tekli 5 el ve takım 2 el oynandı; ayrıca son elin verisi değiştirilerek normal bitiş, okeyle bitiş (×2), çift okey (×4), Çift Eli (×2 ve okeyle ×4), botun bitirmesi ve "kimse bitiremedi" açıldı. Her birinde sayılar el verisine eşit bitti (6/6 durumda deltalar ve toplamlar tutuyor). Sıra değişen elde satırların önceki sıradan yeni sıraya kaydığı, takım bloklarının yer değiştirdiği görüldü. "Sonuçlar" pencere açıldığı karede basıldı: oyun sonu hemen açıldı. "Tablo" → "Geri": kürsü yeniden oynamadı. "Animasyon: az": satırlar, sayılar, damga ve kürsü ilk karede son hâlinde; parçacık 0, bekleyen hareket 0. 1280×720, telefon 812×375 ve tablet 1024×768'de tekli ve takım el sonu ile oyun sonu taşmasız/çakışmasız. Testler 135 + 8 geçiyor, tipler temiz.
+
+**Ölçülemeyen:** gerçek telefonda fps. Online'da "Sonraki El" ayrıca denenmedi; butonun yaptığı iş değişmedi (yalnız `nextRound` gönderir) ve hareketler hiçbir adımı bekletmiyor. Oyun sonunda kazanılan rozet bildirimleri pencerenin üst başlığını bir süre örtüyor (önceden de böyleydi).
+
+**Ekran görüntüleri** (`docs/ui-cila/adim4/`): `1280-cift-okey-x4-damga-ara-kare`, `1280-okey-x2`, `1280-cift-eli-x4`, `1280-oyun-sonu`, `telefon-kimse-bitiremedi`, `telefon-takim-bloklar-yer-degistiriyor`, `telefon-takim-el-sonu`, `tablet-cift-okey-x4`, `tablet-kursu-yukseliyor-ara-kare`, `tablet-kursu-birinci-kivilcim`, `tablet-takim-kursu-ara-kare`, `tablet-takim-oyun-sonu`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
