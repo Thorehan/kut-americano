@@ -969,6 +969,36 @@ export class TableScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: ty - 46, alpha: 0, delay: 500, duration: 500, ease: EASE.out, onComplete: () => t.destroy() });
   }
 
+  private turnLight: Phaser.GameObjects.Image | null = null;
+  private lastTurnSeat = -1;
+
+  /** Sıra geçince altın ışık önceki oyuncudan sıradakine kayar (250 ms; §26 G3). */
+  private slideTurnLight(from: number, to: number) {
+    if (!decorative() || from < 0 || from === to) return;
+    const key = 'turn-light';
+    if (!this.textures.exists(key)) {
+      const S = RENDER_SCALE;
+      const r = 90;
+      const tex = this.textures.createCanvas(key, r * 2 * S, r * 2 * S);
+      if (!tex) return;
+      const ctx = tex.getContext();
+      const gr = ctx.createRadialGradient(r * S, r * S, 0, r * S, r * S, r * S);
+      gr.addColorStop(0, 'rgba(255,220,120,0.75)');
+      gr.addColorStop(0.45, 'rgba(255,200,69,0.32)');
+      gr.addColorStop(1, 'rgba(255,200,69,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, r * 2 * S, r * 2 * S);
+      tex.refresh();
+    }
+    this.turnLight?.destroy();
+    const a = this.anchor(from);
+    const b = this.anchor(to);
+    const img = this.add.image(a.x, a.y, key).setScale(1 / RENDER_SCALE).setDepth(45).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
+    this.turnLight = img;
+    this.tweens.add({ targets: img, x: b.x, y: b.y, duration: DUR.slow, ease: EASE.inOut });
+    this.tweens.add({ targets: img, alpha: 0, delay: DUR.slow, duration: 380, ease: EASE.out, onComplete: () => img.destroy() });
+  }
+
   private anchor(seat: number): Point {
     return SEAT_ANCHOR[seat];
   }
@@ -2345,6 +2375,11 @@ export class TableScene extends Phaser.Scene {
       this.rackGlow.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 22);
     }
     if (myTurn && !this.wasMyTurn) this.turnStartedAt = Date.now();
+    const turnSeat = s.phase === 'draw' || s.phase === 'action' ? s.current : -1;
+    if (turnSeat >= 0 && turnSeat !== this.lastTurnSeat) {
+      this.slideTurnLight(this.lastTurnSeat, turnSeat);
+      this.lastTurnSeat = turnSeat;
+    }
     if (myTurn && !this.wasMyTurn && s.phase === 'draw') {
       sfx.turn();
       haptic(HAPTIC.medium);
