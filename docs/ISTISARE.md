@@ -278,6 +278,8 @@ Araçlar: `packages/core/sim/botSim.ts` (ölçüm) ve `sim/botTune.ts` (karış�
 
 Düğme düğme (480–720 el, gürültü ±1.5): okeyle açma temkini −1.0 (iyi) · yeni istek kararı −1.7 (iyi) · okey yerleşimi (düzeltilmiş) +0.1 (nötr) · **yeni yan taş alma kararı +2.9 (kötü)** → sırası gelen botun yan taş kararı eski kuralda bırakıldı (`BOT_TUNING.takes = false`).
 
+**B1 eki (kullanıcı kararı 2026-12-05):** istek eşiği aynen kalır; tek eşiyle yarım per kuran **10 ve üstü** taş evreye bağlı ihtimalle istenir: erken %35 · orta %12 · geç %2 (koltuk iştahıyla; zar durumdan türetilir). Karışık masa (1800'er el): ek açık −0.72 / −2.82, ek kapalı −1.20 / −5.78 puan/el. Yeni botlar eskilerden yine iyi; ek, botları ortalama ~1.7 puan/el zayıflatıyor (insansı istek karşılığında), oranlar düşürülmedi.
+
 ## 13. App Store ve Google Play hazırlığı (karar: 2026-11-19)
 
 **Kararlar:** iki mağazaya **birlikte** çıkılacak · geliştirici hesabı **kişisel** · görsel yön: ~~Kahvehane premium~~ → **Çini** (24.11.2026: gece turkuazı + safran, 8 köşeli çini yıldızı, okey taşı biçimli kartlar; hepsi kodla çiziliyor).
@@ -697,6 +699,8 @@ Sıra: rakip ekranlarını incele (101 Okey Plus ve iki rakip) → `docs/GORSEL.
 **Küçük kararlar:** el sonu penceresi takım modunda 660 px (teklide 620); "Eşiyle bu el" ve "Toplam" takım başlık satırında, oyuncu satırlarında boş. Takım modunda "Elde kalan" = bitiren takımda bitirenin −bonusu (eşinde 0) + kendi ek cezası; karşı takımda kendi eli × çarpan + ek ceza (ikisinin toplamı takımın bu elidir). Telefon oranında (812×375) okunabilsin diye tablodaki küçük yazılar 14 px. Denendi: 1280×720, 812×375, 1024×768; tekli ve takım.
 
 **Açık soru:** yok.
+
+**B1 eki** (Paket 2 ile birlikte gidecek, push yok): a233e52 — tek eşli 10+ taş için evreye bağlı isteme ihtimali (§12).
 
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
