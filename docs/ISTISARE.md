@@ -534,3 +534,4 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
 - "Öner" eli tamamen hazırlamaz (4+ taşlı perden bir taş, okey varsa okey geri kalır). Botlar ve süre dolunca sunucunun oynadığı hamle de aynı kurala uyar.
+- **Yayında** (worker 57aab01a): online maçlarda da geçerli.
