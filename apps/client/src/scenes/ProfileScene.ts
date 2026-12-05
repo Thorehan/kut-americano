@@ -38,7 +38,7 @@ import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
-import { avatar, creamTile, groove, kpPill, sectionTitle } from '../ui/hud';
+import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
 import { showBubble } from '../view/SeatView';
 import type { TableData } from './MenuScene';
 
@@ -151,7 +151,7 @@ export class ProfileScene extends Phaser.Scene {
     createTextures(this);
     createThemePreviews(this);
     refreshTasks();
-    this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
+    menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
     this.tab = data?.tab ?? 0;
     this.shopKind = data?.shopKind ?? 'tile';

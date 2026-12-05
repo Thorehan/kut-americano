@@ -9,7 +9,7 @@ import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
 import { header, panel, popIn, txt } from '../ui/text';
-import { avatar } from '../ui/hud';
+import { avatar, menuBackdrop } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
 import { showBubble } from '../view/SeatView';
 import { icon } from '../ui/icons';
@@ -74,7 +74,7 @@ export class LobbyScene extends Phaser.Scene {
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
-    this.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / RENDER_SCALE);
+    menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
     this.view = null;
     this.lobby = null;

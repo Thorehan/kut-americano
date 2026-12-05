@@ -1,9 +1,61 @@
 import Phaser from 'phaser';
-import { UI } from '../layout';
+import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
+import { CINI_CELL } from '../textures';
 import { Button } from './Button';
 import { icon } from './icons';
 import { txt } from './text';
 import { fmt } from './rewards';
+import { EASE, decorative } from './tokens';
+
+/**
+ * Menü arka planı: düz zemin + üstte çini deseni (tek döşeme katmanı). `drift` ile desen çok yavaş
+ * kayar (ana menü, §26 G2); "Animasyonları azalt" açıkken durur.
+ */
+export function menuBackdrop(scene: Phaser.Scene, drift = false) {
+  const S = RENDER_SCALE;
+  scene.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / S);
+  const tile = scene.add.tileSprite(0, 0, GAME_W * S, GAME_H * S, 'cini-tile').setOrigin(0).setScale(1 / S);
+  if (drift && decorative()) {
+    // desen x'te 1, y'de 1.5 hücrede bir tekrarlar: bir dönem sonunda başa sarmak dikişsiz (≈4 px/sn)
+    scene.tweens.add({ targets: tile, tilePositionX: CINI_CELL * S, duration: 24_000, repeat: -1 });
+    scene.tweens.add({ targets: tile, tilePositionY: CINI_CELL * 1.5 * S, duration: 48_000, repeat: -1 });
+  }
+  return tile;
+}
+
+/**
+ * KP sayarak artar (400 ms) ve jeton parlar (§26 G2). Azalış ve azaltılmış animasyonda anında yazılır.
+ * Dönen fonksiyon yeni değeri gösterir; aynı yazı için önceki sayımı keser.
+ */
+export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, coin: Phaser.GameObjects.Image, start: number) {
+  let shown = start;
+  const baseScale = coin.scale;
+  const state = { v: start };
+  return (to: number) => {
+    scene.tweens.killTweensOf(state);
+    if (to <= shown || !decorative() || !text.active) {
+      shown = to;
+      state.v = to;
+      text.setText(fmt(to));
+      return;
+    }
+    state.v = shown;
+    shown = to;
+    scene.tweens.add({
+      targets: state,
+      v: to,
+      duration: 400,
+      ease: EASE.out,
+      onUpdate: () => text.active && text.setText(fmt(Math.round(state.v))),
+      onComplete: () => text.active && text.setText(fmt(to)),
+    });
+    // jeton: kısa beyaz parlama + büyüyüp yerine oturma
+    scene.tweens.killTweensOf(coin);
+    coin.setScale(baseScale).setTintFill(0xfff1b0);
+    scene.time.delayedCall(90, () => coin.active && coin.clearTint());
+    scene.tweens.add({ targets: coin, scale: baseScale * 1.25, duration: 140, yoyo: true, ease: EASE.out });
+  };
+}
 
 /**
  * Ekranlar arasında ortak "Çini" parçaları: KP hapı, krem taş kart, koyu oluk.
@@ -20,12 +72,13 @@ export function kpPill(scene: Phaser.Scene, x: number, y: number, value: number,
   g.strokeRoundedRect(x, y - 22, w, 44, 22);
   const coin = scene.add.image(x + 12, y, 'coin').setScale(0.66);
   const t = txt(scene, x + 42, y, fmt(value), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+  const count = kpCounter(scene, t, coin, value);
   if (onTap) scene.add.zone(x + w / 2, y, w, 44).setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
   const plus = onPlus ? new Button(scene, x + w - 20, y, 42, 42, '', onPlus, UI.green).setIcon(icon('plus'), 22) : null;
   return {
     objects: [g, coin, t, ...(plus ? [plus] : [])] as Phaser.GameObjects.GameObject[],
     set(v: number) {
-      t.setText(fmt(v));
+      count(v);
     },
   };
 }

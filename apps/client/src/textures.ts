@@ -319,6 +319,9 @@ let drawnSig = '';
  * Çini yıldız kafesi: her ızgara noktasında 8 köşeli yıldız, aralarında baklava bağlantılar.
  * (Klasik geometrik desenin sade, kendi çizimimiz olan yorumu.)
  */
+/** Menü çini deseninin hücresi (desen x'te 1, y'de 1.5 hücrede bir tekrarlar). */
+export const CINI_CELL = 96;
+
 export function drawCiniPattern(ctx: CanvasRenderingContext2D, w: number, h: number, cell: number, color: string) {
   ctx.save();
   ctx.strokeStyle = color;
@@ -582,7 +585,14 @@ export function createTextures(scene: Phaser.Scene) {
     ctx.stroke();
   });
 
-  // Menü arka planı: gece turkuazı + soluk çini yıldız deseni + logonun arkasında ışık
+  // Menü arka planı: gece turkuazı + logonun arkasında ışık. Çini deseni ayrı döşeme dokusunda
+  // ('cini-tile', ui/hud.ts menuBackdrop): ana menüde çok yavaş kayar (§26 G2).
+  canvas(scene, 'cini-tile', CINI_CELL * S, CINI_CELL * 1.5 * S, (ctx) => {
+    ctx.scale(S, S);
+    // kenardan taşan şekiller de çizilsin diye bir hücre geriden başla (dikişsiz döşenir)
+    ctx.translate(-CINI_CELL, -CINI_CELL * 1.5);
+    drawCiniPattern(ctx, CINI_CELL * 3, CINI_CELL * 4.5, CINI_CELL, 'rgba(255,244,220,0.055)');
+  });
   canvas(scene, 'menu-bg', GAME_W * S, GAME_H * S, (ctx) => {
     ctx.scale(S, S);
     const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
@@ -591,7 +601,6 @@ export function createTextures(scene: Phaser.Scene) {
     bg.addColorStop(1, '#061d20');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, GAME_W, GAME_H);
-    drawCiniPattern(ctx, GAME_W, GAME_H, 96, 'rgba(255,244,220,0.055)');
     // logonun arkasında safran parıltı
     const glow = ctx.createRadialGradient(GAME_W / 2, 175, 10, GAME_W / 2, 175, 330);
     glow.addColorStop(0, 'rgba(255,200,69,0.22)');
