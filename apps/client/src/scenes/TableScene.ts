@@ -295,6 +295,8 @@ export class TableScene extends Phaser.Scene {
   private resultDelay = 1100;
   /** Oyun sonu ödülü (video ile 2 katlanabilir). */
   private finalGain: { kp: number; xp: number; doubled: boolean } | null = null;
+  /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
+  private finalAnimated = false;
 
   private overlay: Phaser.GameObjects.Container | null = null;
   private overlayKind: OverlayKind = 'none';
@@ -332,6 +334,7 @@ export class TableScene extends Phaser.Scene {
     this.wasMyTurn = false;
     this.spinning = false;
     this.finalGain = null;
+    this.finalAnimated = false;
     this.islekConfirm = -1;
     this.overlay = null;
     this.overlayKind = 'none';
@@ -3378,6 +3381,7 @@ export class TableScene extends Phaser.Scene {
    * taşlardaki gibi: kırmızı 1, mavi 2, siyah 3); oyuncular avatarlarıyla basamakların üstünde.
    */
   private showFinal() {
+    const RISE_RAYS = 420; // ışınlar birinci basamak yükselince belirir
     const s = this.s;
     const cx = GAME_W / 2;
     const W = 900;
@@ -3415,8 +3419,6 @@ export class TableScene extends Phaser.Scene {
     const stepX = entries.length >= 3 ? [-220, 0, 220] : [-130, 130];
     const stepH = [150, 112, 82];
     const numColor = ['#d23b3b', '#2f6fd6', '#262626'];
-    const g = this.add.graphics();
-    c.add(g);
     if (won) {
       // birincinin arkasında yavaş dönen safran ışık
       const rays = this.add.graphics({ x: cx + stepX[steps.indexOf(0)], y: baseY - stepH[0] - 60 });
@@ -3428,34 +3430,86 @@ export class TableScene extends Phaser.Scene {
       }
       c.addAt(rays, 2); // karartma ve panelin üstünde, kürsünün altında
       this.overlayTimers.push(this.tweens.add({ targets: rays, angle: 360, duration: 24000, repeat: -1 }));
+      if (decorative() && !this.finalAnimated) {
+        rays.setAlpha(0);
+        this.overlayTimers.push(this.tweens.add({ targets: rays, alpha: 1, delay: 260 + RISE_RAYS, duration: 400 }));
+      }
     }
+    // Kürsü yükselir (§26 G4): önce 3., sonra 2., en son 1. basamak aşağıdan büyür; oyuncular
+    // basamağın tepesinde yükselir; birinci yerine oturunca ucuz kıvılcım (≤24 parçacık).
+    // Yalnız ilk açılışta (Tablo'dan dönünce anında); "Animasyon: az"da hepsi anında.
+    const rise = decorative() && !this.finalAnimated;
+    this.finalAnimated = true;
+    const RISE = 420;
+    const riseAt = (place: number) => 260 + (entries.length >= 3 ? [300, 150, 0][place] : [150, 0][place]);
     steps.forEach((place, k) => {
       const e = entries[place];
       if (!e) return;
       const x = cx + stepX[k];
       const h = stepH[place];
       const w = 176;
-      creamTile(g, x - w / 2, baseY - h, w, h, 20, 10);
-      c.add(txt(this, x, baseY - h / 2 - 6, String(place + 1), Math.round(h * 0.55), numColor[place], 900).setOrigin(0.5));
-      // oyuncu: avatar + isim + puan
+      const sg = this.add.graphics();
+      c.add(sg);
+      const drawStep = (cur: number) => {
+        sg.clear();
+        if (cur >= 24) creamTile(sg, x - w / 2, baseY - cur, w, cur, 20, 10);
+      };
+      drawStep(h);
+      const num = txt(this, x, baseY - h / 2 - 6, String(place + 1), Math.round(h * 0.55), numColor[place], 900).setOrigin(0.5);
+      c.add(num);
+      // oyuncu: avatar + isim + puan (kendi kabında; basamağın tepesiyle birlikte yükselir)
+      const grp = this.add.container(0, 0);
+      c.add(grp);
+      const ag = this.add.graphics();
+      grp.add(ag);
       const ay = baseY - h - 58;
-      g.fillStyle(0x06191b, 1);
-      g.fillCircle(x, ay, place === 0 ? 40 : 34);
-      g.fillStyle(e.color, 1);
-      g.fillCircle(x, ay, place === 0 ? 36 : 30);
-      g.fillStyle(0xffffff, 0.2);
-      g.fillCircle(x, ay - 9, place === 0 ? 22 : 18);
-      c.add(txt(this, x, ay + 1, e.avatar, place === 0 ? 36 : 30, '#fff', 900).setOrigin(0.5));
+      ag.fillStyle(0x06191b, 1);
+      ag.fillCircle(x, ay, place === 0 ? 40 : 34);
+      ag.fillStyle(e.color, 1);
+      ag.fillCircle(x, ay, place === 0 ? 36 : 30);
+      ag.fillStyle(0xffffff, 0.2);
+      ag.fillCircle(x, ay - 9, place === 0 ? 22 : 18);
+      grp.add(txt(this, x, ay + 1, e.avatar, place === 0 ? 36 : 30, '#fff', 900).setOrigin(0.5));
       if (e.mine) {
-        g.fillStyle(0x06191b, 1);
-        g.fillRoundedRect(x - 30, ay - (place === 0 ? 62 : 56), 60, 22, 11);
-        g.fillStyle(UI.gold, 1);
-        g.fillRoundedRect(x - 28, ay - (place === 0 ? 60 : 54), 56, 18, 9);
-        c.add(txt(this, x, ay - (place === 0 ? 51 : 45), 'SEN', 12, '#5a3300', 900).setOrigin(0.5));
+        ag.fillStyle(0x06191b, 1);
+        ag.fillRoundedRect(x - 30, ay - (place === 0 ? 62 : 56), 60, 22, 11);
+        ag.fillStyle(UI.gold, 1);
+        ag.fillRoundedRect(x - 28, ay - (place === 0 ? 60 : 54), 56, 18, 9);
+        grp.add(txt(this, x, ay - (place === 0 ? 51 : 45), 'SEN', 12, '#5a3300', 900).setOrigin(0.5));
       }
-      c.add(txt(this, x, ay + (place === 0 ? 50 : 44), e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
-      if (e.sub) c.add(txt(this, x, ay + (place === 0 ? 70 : 64), e.sub, 13, UI.muted, 800).setOrigin(0.5));
-      c.add(txt(this, x, baseY - 16, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5));
+      grp.add(txt(this, x, ay + (place === 0 ? 50 : 44), e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
+      if (e.sub) grp.add(txt(this, x, ay + (place === 0 ? 70 : 64), e.sub, 13, UI.muted, 800).setOrigin(0.5));
+      const score = txt(this, x, baseY - 16, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5);
+      c.add(score);
+      if (!rise) return;
+      // başlangıç: basamak yok, sayı ve oyuncu tabanda gizli (konumlar göreli: pencere açılışı kaydırır)
+      drawStep(0);
+      num.setAlpha(0).setScale(0.6);
+      num.y += h / 2;
+      grp.setAlpha(0);
+      grp.y += h;
+      score.setAlpha(0);
+      const delay = riseAt(place);
+      const ease = 'Back.easeOut';
+      this.overlayTimers.push(
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          delay,
+          duration: RISE,
+          ease,
+          onUpdate: (tw) => sg.active && drawStep(h * (tw.getValue() ?? 1)),
+          onComplete: () => {
+            if (!sg.active) return;
+            drawStep(h);
+            if (place === 0) this.sparkBurst(x, ay, 24, 0.75);
+          },
+        }),
+        this.tweens.add({ targets: num, y: `-=${h / 2}`, alpha: 1, scale: 1, delay, duration: RISE, ease }),
+        this.tweens.add({ targets: grp, y: `-=${h}`, delay, duration: RISE, ease }),
+        this.tweens.add({ targets: grp, alpha: 1, delay, duration: DUR.base, ease: EASE.out }),
+        this.tweens.add({ targets: score, alpha: 1, delay: delay + RISE - 120, duration: DUR.base }),
+      );
     });
     if (entries[3]) {
       const e = entries[3];
