@@ -1996,6 +1996,21 @@ Açık nokta (tasarımda gösterilecek): bugün perler kuralı tam karşılayın
 - **Denendi:** 812×375'te A'da alana gerçek dokunuşla per indi.
 - **Kodla birlikte denenecek:** B'de ortak alana dokunuş; yuvaya gerçek sürükleyip bırakma; öğretici; H6 yollarının hepsi. Prototipte bu yollar değişmedi, yalnız çizim yeri değişti.
 
+**Durum §43 kod ✅ (2026-12-06, görev chati):** kullanıcı kararı "A: altın alan" ve "Her zaman dokunuş ister".
+- **Kapsam:** yalnız el açıldıktan sonra. El açılmadan önce şerit ve bırakınca kendiliğinden açılma aynen; işleme değişmedi. Elden Bitme'de yere per dizilmez (aynen).
+- **Davranış:**
+  - Hazırlanan per kendi per alanında, yerdeki perlerin hemen sağında, aynı boyda; 4 birim yukarıda ve tam parlak. Yer daralınca hepsi birlikte küçülür.
+  - Geçerli per kendiliğinden inmez: alanda bekler. Alana, perin taşlarına ya da üstündeki altın "Yere Koy · dokun" etiketine dokunmak ya da "Yere Koy"a basmak indirir.
+  - Geçerli ve inebilir: parlayan (nabız) altın alan ve altın etiket. Geçersiz: kesik kırmızı çerçeve ve "Per olmadı · en az 3 taş" (yanıp söner). Geçerli ama şu an inemez (sıra sende değil / kuralı bu sırada açtın): soluk altın çerçeve, küçük "YERE İNMEDİ".
+  - Taş sürüklerken son perin sağında kesik altın "+ yeni per" yuvası; buraya bırakmak yeni per açar, bir perin üstüne bırakmak o pere ekler. Alan doluysa yuva çıkmaz ve perler yerinden oynamaz; alanın boş yerine bırakmak bugünkü kuralla yeni per açar (son grup eksikse ona eklenir).
+  - Seçili taş varken etiket dokunuşu sayılmaz (etiket bir perin üstüne binebilir; işleme önce gelir).
+  - Öğretici: el açıkken per dizme adımlarının metnine "altın alana dokun" eklendi; ışık "Yere Koy"u gösterir.
+- **Denendi (gerçek sürükleme/dokunuş):**
+  - 1280: alana sürükleme, pere ekleme, alana dokunarak indirme, dokunarak işleme, Öner (iki per), Geri Al, Yere Koy düğmesi, Per Ekle, geçersiz grubu dokunarak ıstakaya geri alma.
+  - 812: aynı sürükleme yolu, etikete dokunarak indirme, kalabalık alan (7 per + hazırlanan), "+ yeni per" yuvasına bırakma, sürükleyerek işleme, atma yuvasına bırakınca "PERLER YERE İNMEDİ" penceresi, açmadan önce şerit ve bırakınca açılma, öğretici (Bölüm 10 "Okeyle diz": yerde bekledi, dokununca indi, adım ilerledi).
+- **Görüntüler:** `docs/ui-cila/yerde-hazirlik/sonra-1280-*.jpg` (hazır, sürüklerken yeni per, geçersiz, Öner iki per) ve `sonra-812-*.jpg` (hazır, sürüklerken yeni per, geçersiz iki grup, çok per, öğretici, atma uyarısı, açmadan önce şerit). Sürüklerken karelerinde taş, sürükleme hâli konsoldan kurularak tutuldu; aynı yuvaya gerçek bırakma ayrıca denendi.
+- **Denenmedi:** çevrim içi masa (hazırlık yalnız istemcide, sunucu değişmedi); Çift Eli el açıldıktan sonra.
+
 ## 44. İstişare: dağıtma sekansı taslağına kullanıcı düzeltmeleri (§34 eki) (2026-12-06)
 
 Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana oyun dağıtma ile ilgili olmadığı için olabildiğince hızlı bitirilmeli, tıklamayı ise masaya veya herhangi bir yere tıklamak sayılabilsin (başka bir panel açıksa değil, örnek olarak ayarlara tıklamak da tıklama tetiklememeli, bunu hesaba katalım) tıklayış hızlıca dağıtsın fakat 12 tıklama çok gibi ilk tıklayışta 4 kişiye 10 taş, 2. tıklamada herkese 4 taş verilecek, fazla taş da başlayacak kişide olacak, o kişi 15 taş ile başlar, kırpılan taşlardan kalanı ortaya çekilecek taş olarak konulur, orta taşlar istekaların arkasında görünür durur ve ortadaki taş azaldıkça ekleme yapılır, fakat ekleme en üste koyulmaz, ortadaki taş en üstte kalacak biçimde konulur."

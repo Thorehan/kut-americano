@@ -321,6 +321,10 @@ export class TableScene extends Phaser.Scene {
 
   private meldHits: { id: number; rect: Rect }[] = [];
   private stagedHits: { gi: number; rect: Rect }[] = [];
+  /** §43: el açıldıktan sonra taş sürüklerken kendi per alanının sonundaki "+ yeni per" yuvası. */
+  private newMeldSlot: Rect | null = null;
+  /** §43: yerde hazırlanan perlerin üstündeki "Yere Koy · dokun" etiketi (dokunuş alanı). */
+  private stagedTagRect: Rect | null = null;
   private actor = -1;
   private dealing = false;
   private dragging = false;
@@ -381,6 +385,8 @@ export class TableScene extends Phaser.Scene {
     this.deckBacks = [];
     this.meldHits = [];
     this.stagedHits = [];
+    this.newMeldSlot = null;
+    this.stagedTagRect = null;
     this.actor = -1;
     this.dealing = false;
     this.dragging = false;
@@ -604,6 +610,8 @@ export class TableScene extends Phaser.Scene {
         img.setDepth(5000 + (gid === id ? 50 : 0));
         this.tweens.add({ targets: img, scale: RACK.scale * 1.12, duration: 90 });
       }
+      // §43: el açıkken kendi per alanının sonunda "+ yeni per" yuvası çıksın (şeridin bırakma hedefi işi)
+      if (this.canStageOnFloor()) this.sync();
     });
     this.input.on('drag', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image, x: number, y: number) => {
       if (this.dragBlocked) return;
@@ -1889,6 +1897,7 @@ export class TableScene extends Phaser.Scene {
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
         if (onGroup) this.staged[onGroup.gi].push(id);
+        else if (this.onNewMeldSlot(x, y)) this.staged.push([id]);
         else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.push(id);
         else this.staged.push([id]);
         this.selected.delete(id);
@@ -2076,6 +2085,8 @@ export class TableScene extends Phaser.Scene {
     const c = this.ctrl.game.contract;
     const me = this.me;
     if (me.openedThisTurn || c.mode === 'eldenBitme') return; // elden bitme: tüm el tek seferde, butonla
+    // §43: el açıldıktan sonra geçerli per de yerde, altın alanda bekler; dokununca (ya da butonla) iner
+    if (me.opened) return;
     if (this.tutorial?.stageOnly()) return; // öğreticinin gösterim bölümü: perler kendi alanında kalır
     if (c.mode === 'ciftEli' && !me.opened) return; // çift eli açılışı butonla (kaç çiftle açacağın senin seçimin)
     const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
@@ -2171,8 +2182,30 @@ export class TableScene extends Phaser.Scene {
 
   /** Nokta hazırlık şeridinde ya da hazırlıktaki bir perin üstünde mi. */
   private onStrip(x: number, y: number) {
-    if (x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h) return true;
+    // §43: el açıkken şerit yok; yalnız yerdeki hazırlanan perler ve üstlerindeki etiket
+    if (this.floorStage()) {
+      // etiket bir perinin üstüne binebilir: seçili taş varken (işleme) etiket dokunuşu sayılmaz
+      if (this.selected.size === 0 && this.stagedTagRect?.contains(x, y)) return true;
+    } else if (x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h) return true;
     return this.stagedHits.some((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
+  }
+
+  /**
+   * §43 (seçenek A): el açıldıktan sonra hazırlanan perler şeritte değil, doğrudan yerde, kendi per
+   * alanında yerdeki perlerin hemen sağında ve aynı boyda bekler; çevrelerinde altın alan olur.
+   * El açılmadan önce şerit ve bugünkü davranış aynen. Elden Bitme'de yere per dizilmez.
+   */
+  private floorStage(): boolean {
+    return this.me.opened && this.ctrl.game.contract.mode !== 'eldenBitme';
+  }
+
+  /** Şu an yerde yeni per hazırlanabilir mi (sürüklerken "+ yeni per" yuvası bunun için çıkar). */
+  private canStageOnFloor(): boolean {
+    return this.floorStage() && this.myAction && this.s.phase === 'action' && !this.tutorial?.infoStep();
+  }
+
+  private onNewMeldSlot(x: number, y: number) {
+    return !!this.newMeldSlot && Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.newMeldSlot), 8, 8).contains(x, y);
   }
 
   private layStaged() {
@@ -2676,11 +2709,19 @@ export class TableScene extends Phaser.Scene {
     this.zoneGfx.clear();
     this.meldHits = [];
     this.stagedHits = [];
+    this.newMeldSlot = null;
+    this.stagedTagRect = null;
     const sel = this.selectedSingle();
     const canAdd = this.myAction && this.ctrl.game.canAddToMelds(0);
     const stagedFrames: Phaser.Geom.Rectangle[] = [];
+    const stagedOk: boolean[] = [];
     this.jokerMarks.removeAll(true);
+    this.stagedTags.removeAll(true);
     const stripOn = this.drawStrip();
+    // §43: el açıkken hazırlananlar şeritte değil yerde, kendi perlerinle aynı yerleşimde ve boyda
+    const floor = this.floorStage();
+    // taş sürüklerken kendi alanının sonunda 3 taşlık "+ yeni per" yuvası
+    const slotOn = floor && this.dragging && this.canStageOnFloor();
     for (let seat = 0; seat < 4; seat++) {
       // çiftler önce, perler (seri/küt) sonra ve ayrı satırda: ortalık düzgün görünsün
       const own = s.melds.filter((m) => m.owner === seat);
@@ -2689,19 +2730,27 @@ export class TableScene extends Phaser.Scene {
       const breakAt = firstPer > 0 ? firstPer : -1;
       const groups: { tiles: Tile[]; meldId?: number; staged?: number }[] = melds.map((m) => ({ tiles: m.tiles, meldId: m.id }));
       if (seat === 0) this.staged.forEach((g, gi) => groups.push({ tiles: g.map((id) => byId.get(id)!).filter(Boolean), staged: gi }));
-      if (!groups.length) continue;
-      // yerdeki perler kendi alanında; hazırlananlar ıstakanın üstündeki şeritte
+      const mySlot = seat === 0 && slotOn;
+      if (!groups.length && !mySlot) continue;
+      // yerdeki perler kendi alanında; hazırlananlar el açılmadan önce ıstakanın üstündeki şeritte,
+      // açıldıktan sonra (§43) yerde, perlerin hemen sağında (yer daralınca hepsi birlikte küçülür)
       // yan oyuncular kendi kenarına yaslanır; uzun seri sığmazsa alan desteye doğru genişler (§32)
       const side = seat === 1 || seat === 3;
-      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt, {
-        align: seat === 3 ? 'left' : seat === 1 ? 'right' : 'center',
-        grow: side ? this.sideGrowZone(seat, stripOn) : null,
-      });
-      const layS = this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
+      const onFloor = seat === 0 && floor;
+      const lens = melds.map((m) => m.tiles.length);
+      if (onFloor) lens.push(...groups.slice(melds.length).map((g) => g.tiles.length));
+      const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
+      const zone = seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat];
+      const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
+      // yuva, sığıyorsa son perin sağına eklenir. Perler yerinden kaymaz (bırakılan yer gördüğün yer
+      // olsun; ıstakada taş düzenlerken de perler oynamasın). Alan doluysa yuva çıkmaz: alanın boş
+      // bir yerine bırakmak yine yeni per açar (son grup eksikse ona eklenir, bugünkü kural).
+      if (mySlot) this.newMeldSlot = this.slotAfter(layM, lens.length, zone);
+      const layS = onFloor ? layM : this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
       groups.forEach((g, gi) => {
         const isMeld = g.meldId !== undefined;
         const lay = isMeld ? layM : layS;
-        const li = isMeld ? gi : gi - melds.length;
+        const li = isMeld || onFloor ? gi : gi - melds.length;
         const frame = lay.frames[li];
         if (isMeld) {
           const m = melds[gi];
@@ -2733,17 +2782,21 @@ export class TableScene extends Phaser.Scene {
           }
         } else {
           const valid = this.groupValid(g.tiles);
-          this.stripGfx.fillStyle(valid ? 0x5fd38a : 0xe0574a, 0.2);
-          this.stripGfx.fillRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
-          this.stripGfx.lineStyle(2.5, valid ? 0x5fd38a : 0xe0574a, 0.95);
-          this.stripGfx.strokeRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
+          if (!onFloor) {
+            this.stripGfx.fillStyle(valid ? 0x5fd38a : 0xe0574a, 0.2);
+            this.stripGfx.fillRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
+            this.stripGfx.lineStyle(2.5, valid ? 0x5fd38a : 0xe0574a, 0.95);
+            this.stripGfx.strokeRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
+          }
           this.stagedHits.push({ gi: g.staged!, rect: frame });
           stagedFrames.push(frame);
+          stagedOk.push(valid);
+          // yerde: 4 birim yukarıda ve tam parlak (henüz inmedi); şeritte bugünkü gibi
           g.tiles.forEach((t, i) =>
             targets.set(t.id, {
               tile: t,
               kind: 'staged',
-              place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y - 3, scale: lay.scale, depth: 150 + i, alpha: 0.92 },
+              place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y - (onFloor ? 4 : 3), scale: lay.scale, depth: 150 + i, alpha: onFloor ? 1 : 0.92 },
             }),
           );
         }
@@ -2751,12 +2804,13 @@ export class TableScene extends Phaser.Scene {
     }
 
     // --- hazırlıkta bekleyen perler: "AÇILMADI" etiketi (yere inmediği belli olsun)
-    this.stagedTags.removeAll(true);
     // perler yere inebiliyorsa kırmızı etiket yerine yeşil "Kuralı Aç ✓ · dokun" (§39 C): dokunuş butonla aynı
     const ready = this.layReady();
     const tagText = ready ? `${this.layLabel()} ✓ · dokun` : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
+    // §43: el açıkken yerdeki perlerin altın alanı ve etiketi
+    if (floor) this.drawFloorStaged(stagedFrames, stagedOk, ready);
     // tek etiket: şeridin sol üst kenarına biner (grup başına etiket küçük gruplarda üst üste biniyordu)
-    if (stagedFrames.length) {
+    else if (stagedFrames.length) {
       const t = ready
         ? txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 19, '#ffffff', 900, { backgroundColor: '#1f9a55', padding: { x: 12, y: 4 } }).setOrigin(0, 0.5)
         : txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } }).setOrigin(0, 0.5);
@@ -2798,7 +2852,7 @@ export class TableScene extends Phaser.Scene {
     const g = this.stripGfx;
     g.clear();
     this.stripTag.removeAll(true);
-    if (!this.staged.length) return false;
+    if (!this.staged.length || this.floorStage()) return false;
     const { x, y, w, h } = STRIP;
     g.fillStyle(0x000000, 0.28);
     g.fillRoundedRect(x + 2, y + 5, w, h, 16);
@@ -2814,8 +2868,103 @@ export class TableScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * §43 seçenek A: yerde hazırlanan her perin çevresinde altın alan.
+   * - Yere inebiliyorsa alan parlar (nabız) ve perlerin üstünde altın "Yere Koy · dokun" etiketi çıkar;
+   *   alana, perlere ya da etikete dokunmak butona basmakla aynı.
+   * - Henüz per değilse kesik kırmızı çerçeve ve "Per olmadı" etiketi (bugünkü gibi yanıp söner).
+   * - Per geçerli ama şu an inemiyorsa (sıra sende değil, kuralı bu sırada açtın) altın çerçeve, küçük
+   *   "YERE İNMEDİ" etiketi.
+   * Taş sürüklerken alanın sonunda kesik altın "+ yeni per" yuvası (şeridin bırakma hedefi işi).
+   */
+  private drawFloorStaged(frames: Rect[], ok: boolean[], ready: boolean) {
+    const g = this.stripGfx;
+    const glow = this.add.graphics();
+    this.stagedTags.add(glow);
+    const RED = 0xe0574a;
+    const boxes = frames.map((f) => new Phaser.Geom.Rectangle(f.x - 3, f.y - 6, f.width + 6, f.height + 8));
+    boxes.forEach((b, i) => {
+      if (ok[i]) {
+        if (ready) {
+          glow.lineStyle(7, UI.gold, 0.4);
+          glow.strokeRoundedRect(b.x - 3, b.y - 3, b.width + 6, b.height + 6, 12);
+        }
+        g.fillStyle(UI.gold, ready ? 0.2 : 0.1);
+        g.fillRoundedRect(b.x, b.y, b.width, b.height, 10);
+        g.lineStyle(3, UI.gold, ready ? 1 : 0.7);
+        g.strokeRoundedRect(b.x, b.y, b.width, b.height, 10);
+      } else {
+        g.fillStyle(RED, 0.12);
+        g.fillRoundedRect(b.x, b.y, b.width, b.height, 10);
+        this.dashedRect(g, b.x, b.y, b.width, b.height, RED);
+      }
+    });
+    if (this.newMeldSlot) {
+      const s = this.newMeldSlot;
+      this.dashedRect(g, s.x, s.y - 4, s.width, s.height + 4, UI.gold);
+      const fs = Phaser.Math.Clamp(Math.round(s.height * 0.26), 11, 17);
+      const lbl = txt(this, s.centerX, s.centerY - 2, '+ yeni per', fs, '#ffe08a', 900, { align: 'center' }).setOrigin(0.5);
+      if (lbl.width > s.width - 6) lbl.setText('+ yeni\nper'); // dar yuva: iki satır
+      this.stripTag.add(lbl);
+    }
+    if (!boxes.length) return;
+    // etiket: geçersiz per varsa onun üstünde kırmızı; yoksa bütün hazırlananların üstünde ortada
+    const bad = ok.findIndex((v) => !v);
+    const over = bad >= 0 ? boxes[bad] : boxes.reduce((u, b) => Phaser.Geom.Rectangle.Union(u, b, new Phaser.Geom.Rectangle()));
+    let t: Phaser.GameObjects.Text;
+    if (bad >= 0) {
+      const short = (this.staged[bad]?.length ?? 0) < 3 && this.ctrl.game.contract.mode !== 'ciftEli';
+      t = txt(this, 0, 0, short ? 'Per olmadı · en az 3 taş' : 'Per olmadı', 15, '#ffffff', 900, { backgroundColor: '#c8423a', padding: { x: 10, y: 4 } });
+      this.stagedTags.add(t);
+    } else if (ready) {
+      t = txt(this, 0, 0, `${this.layLabel()} · dokun`, 19, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 12, y: 4 } });
+      this.stripTag.add(t);
+    } else {
+      t = txt(this, 0, 0, 'YERE İNMEDİ', 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } });
+      this.stagedTags.add(t);
+    }
+    t.setOrigin(0.5, 1);
+    const tx = Phaser.Math.Clamp(over.centerX, t.width / 2 + 8, GAME_W - t.width / 2 - 8);
+    t.setPosition(tx, over.y - 3);
+    if (bad < 0 && ready) this.stagedTagRect = new Phaser.Geom.Rectangle(tx - t.width / 2 - 4, over.y - 3 - t.height - 4, t.width + 8, t.height + 8);
+  }
+
+  /**
+   * "+ yeni per" yuvası son grubun sağında, aynı boyda (3 taşlık; yer azsa en az 1,5 taşlık kalan
+   * boşluk kadar). O kadar da yer yoksa null.
+   */
+  private slotAfter(lay: { scale: number; frames: Rect[] }, n: number, z: Zone): Rect | null {
+    const last = n > 0 ? lay.frames[n - 1] : null;
+    if (!last) return null;
+    const step = (TILE_W - 8) * lay.scale;
+    const x = last.right + 6;
+    const avail = z.x1 - 2 - x;
+    if (avail < step * 1.5 + 8) return null;
+    return new Phaser.Geom.Rectangle(x, last.y, Math.min(3 * step + 8, avail), last.height);
+  }
+
+  /** Kesik çizgili dikdörtgen (Phaser Graphics'te kesik çizgi yok). */
+  private dashedRect(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, width = 2.5) {
+    const dash = 9;
+    const gap = 6;
+    g.lineStyle(width, color, 1);
+    const edge = (x0: number, y0: number, x1: number, y1: number) => {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      for (let d = 0; d < len; d += dash + gap) {
+        const e = Math.min(d + dash, len);
+        g.lineBetween(x0 + ((x1 - x0) * d) / len, y0 + ((y1 - y0) * d) / len, x0 + ((x1 - x0) * e) / len, y0 + ((y1 - y0) * e) / len);
+      }
+    };
+    edge(x, y, x + w, y);
+    edge(x + w, y, x + w, y + h);
+    edge(x + w, y + h, x, y + h);
+    edge(x, y + h, x, y);
+  }
+
   /** Bu nokta "per hazırla" bırakma yeri mi (şerit ya da kendi per alanın)? */
   private isStageDrop(x: number, y: number) {
+    // §43: el açıkken şerit yok; kendi per alanın ve sonundaki "+ yeni per" yuvası
+    if (this.floorStage()) return this.inZone(MELD_ZONES[0], x, y) || this.onNewMeldSlot(x, y);
     const inStrip = x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h;
     return inStrip || this.inZone(MELD_ZONES[0], x, y);
   }
@@ -3077,7 +3226,7 @@ export class TableScene extends Phaser.Scene {
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
-      else if (this.layReady()) t = `Perlerin hazır · şeride dokun ya da "${this.layLabel()}"a bas`; // §39 C
+      else if (this.layReady()) t = `Perlerin hazır · ${this.floorStage() ? 'perine' : 'şeride'} dokun ya da "${this.layLabel()}"a bas`; // §39 C, §43
       else if (this.staged.length && !me.opened) t = `Henüz açmadın — kural açılmadı · "${this.layLabel()}"a bas`;
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
