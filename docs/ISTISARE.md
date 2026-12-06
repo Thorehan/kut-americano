@@ -1300,6 +1300,45 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - "Bekliyor" listesi ve izleme: test hesabı gerekir.
   - Oyun arayüzünde süre halkasının görünümü.
 
+### Toplu yayın (2026-12-06, 6a012cc; worker 535b1f5a)
+
+- **Onay:** kullanıcı, istişare aracılığıyla. Toplu yayın sözü "işler bitince hepsini birlikte yayınla"; son soru "Deste ve dokunarak açma bu hâliyle toplu yayına girsin mi?", cevap aynen: "Evet, yayınla".
+- **Kapsam:** origin/main..6a012cc, 29 commit:
+  - Paket 3 ve telefon düzeltmesi.
+  - §29 karar 5 (süre sıfırlanmaz).
+  - §30–§33.
+  - Çift Eli basılı tutma ve Ç4 metni.
+  - §37 renkler (b786788) ve deste (b2c72f5).
+  - §36 (99b3525, 9bde877, aed683b).
+  - §39 C (7eb5091).
+  - Doküman ve görüntü commit'leri (§39 B3 tasarım görüntüleri dahil, kod yok).
+  - b01768c (alt basamak) 646d4d2 ile geri alındı: kodda izi yok (aynı 11 dosya, simetrik satır sayıları); yalnız doküman ve görüntüleri duruyor.
+- **Push öncesi:**
+  - Çekirdek testleri 196/196, dört tsc temiz, istemci derlemesi temiz.
+  - Canlıda test odası E59Y kuruldu (1 insan + 3 bot, site sayfasından açılan WebSocket), 3 tur oynandı.
+- **Zaman çizelgesi (UTC):**
+  - 14:32:04 push `git push origin 6a012cc:main` (7a67a9c..6a012cc).
+  - 14:33:17 worker 535b1f5a kendiliğinden dağıtıldı. Elle dağıtım yok, Cloudflare ayarına dokunulmadı.
+  - 14:33:30 Android derlemesi başarılı; 14:33:40 GitHub Pages başarılı.
+- **Dağıtım sırasında açık oda (E59Y):**
+  - Bağlantı dağıtımda kopmadı. Eski oda örneği eski kodla çalışmayı sürdürdü; sıra süresi aşımı (45 sn) normal işledi.
+  - Bağlantıyı kendimiz kapatıp aynı token'la `rejoin`: aynı koltuk (0), aynı el (14 taş, aynı id'ler), aynı el sırası ve deste (33).
+  - `turnLeft` 45000 geldi. Oda eski kodla çalıştığı için bu bekleniyordu (karar 5 öncesi davranış).
+  - Gerçek Cloudflare'de DO'nun yeniden başlayıp kayıttan kurulması yine gözlenemedi: dağıtım açık bağlantılı odayı yeniden başlatmadı.
+- **Yeni kodla oda (EDKM):** kendi sıramda ≈17 sn sonra kopup döndüm: `turnLeft` 27756 ms geldi, süre sıfırlanmadı (karar 5). El, sıra ve koltuk aynı. İki oda da `leave` ile kapatıldı.
+- **Canlı smoke:**
+  - `version.json` = `6a012cc-mxbxykh8`; menüde "v0.5 · 6a012cc".
+  - Yükleme ekranı yayınlanan `index.html`'de var. Açılış ≈1 sn sürdüğü için görüntüde yakalanamadı.
+  - Bekleme odası yeni düzende (masa üstten, koltuklar, Ayarla, Hazırım).
+  - Online oyunda dağıtılan ve uçan kapalı taşlar yeni arka yüzle (krem çerçeve + yeşil pano).
+  - Test profilinde ceza yazılmadı; çıkış protokolden `leave` ile yapıldı.
+- **Canlıda denenemeyenler:**
+  - §31 aynı uca en çok 2 taş (çekirdek testleriyle sınandı).
+  - §39 C dokunarak açma: online elde açılabilecek dizilim çıkmadı; yerelde iki boyutta denendi.
+  - Güncelleme bildiriminin kendisi: daha yeni sürüm yok; ilk gerçek sınama bir sonraki yayında.
+  - Çift Eli basılı tutma ve §30 kural kartı (yerelde sınandı).
+  - Telefonda gerçek dokunuş.
+
 ## 30. İstişare: okeyi yan çevirme, kural kartını kapatma ve geri açma (2026-12-06)
 
 Kullanıcının sözü, aynen: "okeyin yan çevrilmesine gerek yok zaten işlek olamaz, ama durabilir, isteyen yan çevirir vesaire. oyun sırasında sol üst kural popup kapanabilir değil, ayrıca önceki testlerimden aşağı indirerek açmayı daha belirgin yapalım çok görünür değil"
@@ -1534,7 +1573,7 @@ Bugünkü durum: istemcide sürüm denetimi yok (§29: "sürüm el sıkışması
 - Kabul: gerçek tarayıcıda uçtan uca: eski derleme açıkken yeni derleme yayınlanır (yerelde iki derlemeyle benzetim) → menüde bildirim → Güncelle → yükleme ekranı → yeni sürüm; aynı akış el sonunda botlu oyunda ve online odada (aynı koltuğa dönüş); "Sonra"; B5; bağlantı yokken; yavaş ağda yükleme ekranı; 10 sn takılma. Görüntüler `docs/ui-cila/guncelleme/`.
 - Yayın: yalnız kullanıcının sözüyle.
 
-**Durum (2026-12-06, görev chati):** kod yerelde 99b3525.
+**Durum (2026-12-06, görev chati):** yayında 6a012cc (99b3525, 9bde877, aed683b). Canlıda `version.json` `6a012cc-mxbxykh8`, menüde "v0.5 · 6a012cc"; yükleme ekranı yayınlanan `index.html`'de. Bildirim akışının ilk gerçek sınaması bir sonraki yayında olacak: bu sürümden önce açık sekmelerin bildirim kodu yok. Ayrıntı §29 "Toplu yayın".
 
 İki açık soruya istişare kararı (📐, kullanıcı kararı değil):
 1. Sonuçlar ekranında (oyun sonu) güncelleme satırı **çıkmaz**. Bugünkü hâl kalır: kürsü ve ödül düğmelerine dokunulmaz, oyuncu menüye dönünce kartı görür.
