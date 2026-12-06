@@ -1639,6 +1639,21 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 |---|---|---|
 | B1 ✅ | **Aşırı küçültme yok** | Yere konan taşları aşırı küçülten çözümler kabul edilmez; oyunda boyut zaten sorun. |
 | B2 📐 | **Ölçüm ve alt sınır** | Görev chati bugünkü en küçük ölçekleri raporlar (dört alan, tipik ve en kötü durum, 812×375'te taşın piksel boyu). İstişarede bir alt sınır belirlenir (öneri: telefonda taş genişliği ≈18 px'in altına inmesin; bugün 0,14 ölçek ≈ 9 px'e kadar iniyor). Sığmayan durumlar için küçültme dışı çözümler (alanı genişletme, satır ekleme, kaydırma) ayrı istişarede. §32'deki küçülme basamağı (T5) bu ilkeye göre yeniden değerlendirilir. |
+| B3 ✅ | **Hazırlık şeridi açıkken kendi perlerin küçülmez (birinci adım)** | Kullanıcıya soru: "Hazırlık şeridi açıkken kendi perlerin küçülmesin işini görev chatine vereyim mi?" Cevap, aynen: "Evet, ver". Bugün şerit açılınca kendi perlerin `MELD_ZONE_UP`'a sıkışıyor (telefonda taş eni ≈12 px, 5+ perde ≈8 px). Bunun yerine perler kendi alanında (`MELD_ZONES[0]`) aynı boyutta kalır, şerit üstlerine biner, altta kalan perler soluk görünür. Şerit kapanınca eski hâline döner. Şerit açıkken kendi perine taş işleme (sürükleyip bırakma) çalışmaya devam eder; şeridin altında kalan pere işlemenin yolu tasarımda çözülür ve gösterilir. Önce tasarım: 812×375 ve 1280×720'de öncesi/sonrası görüntü (az perli ve 5+ perli durum), görüntü onayından önce kod yayına girmez. Asgari taş boyutu sınırı (ikinci adım) kapsam dışı, eklenti tasarımıyla birlikte ele alınır. |
+
+**Durum B3 tasarım (2026-12-06, görev chati; kod yok, görüntü onayı bekleniyor):** görüntüler `docs/ui-cila/hazirlik-seridi/` altında. `once-*` bugünü, `oneri-*` geçici bir prototipten alınan gerçek ekranı gösteriyor (prototip commit edilmedi). Hepsi 812×375 ve 1280×720'de, 2 perli (`az-per`) ve 7 perli (`cok-per`) hâlde; bir de `oneri-812-surukle.jpg` (taş sürüklerken).
+
+Öneri:
+- **Yer ve boyut:** şerit açılınca kendi perlerin yerinden ve boyundan oynamaz. `MELD_ZONES[0]`'da, şerit kapalıyken hangi ölçekteyse o ölçekte kalır. 2 perde 0,40 ölçek (bugün şerit açıkken ≈0,28). 7 perde alanın kendi ölçeği geçerli; asgari boyut ikinci adımın işi.
+- **Soluk görünüm:** şerit dolgusu 0,94 yerine 0,72 saydamlıkta. Alttaki perler soluk ama okunur görünür.
+- **Hazırlıktaki perler:** şeritte ortaya değil sola, "HAZIRLIK" sekmesinin yanına dizilir. Az perde altta kalan perlerle çakışmaz; çok perde yalnız soldaki birkaç perin üstüne biner.
+- **Şeridin altındaki pere işleme (sürükleme):** taş sürüklenirken şerit neredeyse tamamen saydamlaşır (0,15), hazırlıktaki taşlar %45'e iner ve kendi perlerin netleşir. Taşın işlenebileceği per altın çerçeveyle işaretlenir. Bırakınca bugünkü kural geçerli: taş altındaki pere uyuyorsa işlenir, uymuyorsa hazırlığa eklenir. Sürükleme bitince şerit eski hâline döner.
+- **Dokunarak işleme:** taş seçiliyken şeridin altındaki pere dokunulursa önce işleme denenir (taş o pere uyuyorsa işlenir). §39 C'nin "şeride dokun = Kuralı Aç/Yere Koy" kuralı bundan sonra gelir. Böylece çalışan işleme yolu kaybolmaz.
+- **Şerit kapanınca:** her şey bugünkü hâline döner.
+
+Açık sorular:
+1. Taş seçiliyken (sürüklemeden) de şerit saydamlaşsın mı? Öneri: yalnız seçili taş kendi perlerinden birine işlenebiliyorsa.
+2. 0,72 ve 0,15 saydamlık değerleri uygun mu?
 
 ### C. Sürükleyip bıraktıktan sonra dokunarak "Kuralı Aç"
 
