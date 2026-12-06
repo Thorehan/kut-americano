@@ -1054,7 +1054,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | F4 ✅ | **Aynı davranışlar** | Basamakta da seçme, sürükleme, yan çevirme, basılı tutup per kaldırma (§26 F1), Seri/Küt diz ve "Kendi dizilimim" çalışır. El sonundaki "Istakayı gör" ve izleyici görünümü basamağı da gösterir (`RackLayout` üç sıra taşır; online istemciler dizilimi bildirirken basamağı da yollar). |
 | F5 📐 | **Telefon** | 812×375 oranında basamak açıkken masa yüksekliği azalır; perler ve deste okunur kalmalı. Kodlamadan önce bu oranda ölçülüp ekran görüntüsüyle sunulur; sığmıyorsa basamak yüksekliği kısaltılır (taşlar yarım görünür, dokununca öne gelir). |
 
-### Paket 3 tasarım yaklaşımı ve protokol uyum notu (2026-12-06 · onay bekliyor, kodlanmadı)
+### Paket 3 tasarım yaklaşımı ve protokol uyum notu (2026-12-06 · onaylandı, kodlandı — durum aşağıda)
 
 **Kapsam:** Yalnız bekleme odası ("ONLINE ODA" ekranı) yeniden düzenlenir. Ana sayfadaki "ODA KUR / ODAYA KATIL" paneli aynı kalır. Oradaki Mod / Sıra / Eller seçimi, odaya taşınan ayarların ilk değeri olarak kalır.
 
@@ -1105,6 +1105,54 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 3. Test oyuncusunun toplam sınırını yükseltmesi için hesap kontrolü yeterli mi, test şifresi de sorulsun mu? Öneri: yalnız hesap.
 4. Tahmini süre için el başına 4 dk uygun mu?
 
+**Uygulama durumu — Paket 3 (2026-12-06, yerelde; push ve worker dağıtımı yok):**
+- **Kararlar (kullanıcı, istişare aracılığıyla):**
+  - Paket 3 kodlansın: "Evet, kodlansın".
+  - Uzunluk eklensin: "Evet, eklensin". Kısa, bot kısa oyunuyla aynı 5 eli oynar (`SHORT_ORDER`).
+  - Koltuk düzeninde sen hep alttasın.
+  - Sınırı yükseltmek için yalnız hesap kontrolü yapılır; şifre sorulmaz.
+  - Süre tahmini ana menüdeki oranla yapılır: 15 el ≈ 50 dk, yani n el ≈ n·50/15 dk.
+- **Protokol:**
+  - Yeni istemci mesajları: `seat`, `swapReq`, `swapAns`, `tester` (hesap jetonu; sunucu AccountDO'da doğrular, şifre istemez).
+  - `settings` mesajına eklenenler: `length`, `order` (serbest sıra, tekrarlı) ve `maxRounds`.
+  - `LobbyInfo`'ya eklenen opsiyonel alanlar: `length`, `picked`, `order`, `maxRounds`, `testerHost`, `swaps`, `locks`.
+  - `rules` oynanacak listeyi taşır: serbest sırada tekrarlarıyla, Kısa'da kısa listeyle. Eski istemci el adlarını ve sayısını doğru yazar.
+- **Sunucu:**
+  - Boş koltuğa geçiş isteksizdir (D2).
+  - Yer isteği 15 sn sürer; cevap gelmezse ret sayılır (D3).
+  - Bir oyuncunun aynı anda yalnız bir bekleyen isteği olur. İki ret o kişiye kilit koyar; kişi yer değiştirince kilit kalkar (D4).
+  - Yer değişince yalnız yer değiştirenlerin Hazırım'ı düşer. Geri sayımda ve oyunda koltuk değişmez; geri sayım bekleyen istekleri ret saymadan düşürür (D5).
+  - Kurucu tacı ve ıstaka dizilimi kişiyle birlikte gider.
+  - İstekler ve retler oyuncu jetonuna bağlıdır, koltuk numarasına değil.
+  - Toplam sınır sunucuda zorlanır: normal kurucuda 15; test hesabı doğrulanmış kurucuda 30'a kadar.
+  - Kalıcı oda kaydı serbest sırayı, sınırı, retleri ve test bayrağını taşır. Bekleyen istek geri yüklemede düşer. Eski kayıtlar varsayılanlarla açılır.
+- **İstemci (bekleme odası):**
+  - Masa üstten görünür; sen alttasın. Boş koltukta "Boş · otur" yazar. Dolu koltuğa dokununca "Yer iste" ya da "Kilitli" çıkar.
+  - Gelen istek üstte bir kartta görünür: Kabul / Reddet ve 15 sn halkası. İsteği gönderen kendi koltuğunda "İstek gönderildi…" görür.
+  - Masanın altında tek satır özet ve küçük yazıyla el listesi var.
+  - Kurucu "⚙ Ayarla" ile panel açar. Temel ayarlar: Mod, Sıra, Uzunluk (Tam 15 / Kısa 5), Eller.
+  - Gelişmiş bölümü: 15 el 3 sütunda "− n +" ile seçilir. Altında "Toplam n el · ~m dk" ve sürüklenebilir OYUN SIRASI şeridi var.
+  - Test hesabında "Sınır 15 · +" düğmesi çıkar.
+  - Gelişmiş açıkken Rastgele, Uzunluk ve Eller soluk görünür; dokununca açıklama çıkar.
+  - İzleyici bekleme ekranı aynı özeti ve bekleyen istekleri gösterir.
+- **Sınama:**
+  - Çekirdek 174 test geçti (yeni `room-seats.test.ts` 14 test). Sunucu 8 test geçti. Dört tsc temiz; istemci derlemesi başarılı.
+  - Tarayıcıda yerel sunucuyla, ikinci oyuncu ham WebSocket'le denendi:
+    - boş koltuğa geçiş; kurucu tacı oyuncuyla gitti
+    - Yer iste → "İstek gönderildi…"
+    - iki ret → kilit ve "Kilitli"
+    - gelen istek kartı → Kabul → yer değişti
+    - geri sayımda koltuklar soluk
+    - Kısa seçiliyken Gelişmiş açılınca şerit 5 elle geldi
+    - +/− ve sürükleme; oyun şeritteki sırayla başladı: [Elden, 3K, 3S, 4K+3S, 5S, Çift, Elden, Çift]
+- **Görüntüler:** `docs/ui-cila/oda/`. 1280 boyutunda 1–7 numaralı görüntüler; 812×375 boyutunda `telefon-1`, `telefon-2`.
+- **Açık noktalar:**
+  - Telefonda (812×375) gelişmiş paneldeki − / + düğmeleri yaklaşık 18 px görünüyor; 44 px dokunma hedefinin altında. El listesi ve koltuk alt yazıları da çok küçük; bu küçüklük eski oda ekranında da vardı.
+  - İlk denemede bir kez Kabul dokunuşu işlenmedi; tekrar denenince olmadı, yeniden üretilemedi.
+  - 15'ten uzun oyunlarda (yalnız test hesabı) masa ekranındaki skor tablosu denenmedi.
+  - Test hesabında "Sınır 15 · +" düğmesi tarayıcıda görülmedi; birim testle sınandı.
+  - Şerit sürüklemesi gerçek parmakla denenmedi.
+
 ### Uygulama sırası (kodlayan oturum için)
 *(2026-12-06 güncellendi: kullanıcı kararıyla kalıcı oda (0c) §28'in geri kalanından önce: "Evet, §28'den önce". Yayınlar toplu: "Toplu, sen saat verince". Ayrıntı §29.)*
 
@@ -1115,7 +1163,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | **1 — Kural** | C1–C3 | ✅ yerelde (7c9cfba). Seçili eller de tam oyun sırasıyla oynanır (not). |
 | **2 — İzleme** | A1–A5 | ✅ yerelde (aad3d89). Worker DO deposu (oda listesi) 0c kabulünde wrangler dev ile sınandı. |
 | **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | ✅ yayında (7a67a9c; worker 4506f930). Ayrıntı §29 "Uygulama durumu — Paket 0c". |
-| **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | 📐 tasarım yaklaşımı yazıldı, onay bekliyor. Kalıcı oda serileştirmesi Paket 3 alanlarını (koltuk seçimi, yer isteği, serbest el sırası) baştan taşır. |
+| **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | ✅ yerelde (yayında değil). Ayrıntı: "Uygulama durumu — Paket 3". |
 | **4 — Istaka** | F1–F5 | Önce telefon ölçümü. |
 
 ## 29. Online kopmaların kök sebebi ve dağıtım kuralı (2026-12-06)
@@ -1224,4 +1272,29 @@ Bugünkü durum (kod: `TableScene.buildRulePanel`, `RULE_CARD` 452×82): kart ya
 - Yalnız istemci (`apps/client`); sunucu ve çekirdek değişmez. Ayrı commit.
 - Sıra: süre sıfırlanması düzeltmesi (§29 karar 5) ve §28 Paket 3 ile çakışmayacak şekilde; hangisi çalışma ağacını bozmuyorsa.
 - Kabul: gerçek dokunuşla 812×375 ve 1280×720; öncesi/sonrası ekran görüntüleri `docs/ui-cila/kural-karti/` altında (kart açık, şerit, ipucu balonu, öğretici). Dört tsc ve testler temiz.
+- Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
+
+## 31. Kural: aynı tur aynı serinin aynı ucuna en fazla 2 taş işlenir (2026-12-06)
+
+Kaynak: test oyuncularından gelen kural düzeltmesi. Kullanıcının sözleri, aynen:
+- "aynı tur aynı pere örnek olarak 3 4 5'e 6 7 8 işlenemez, 6 7 8 ya açılmalı ya da 6 7 işlenip 8 diğer el işlenebilir, kural olarak game testerlar'dan bu gelmişti, bunu düzeltelim"
+- Sınır sorusuna cevabı: "başka perlere de taş işlenebilir işleme limiti yok, fakat aynı sıralı pere tek tek 3 tane  yan yana işlemek yasak, yani  3 4 5 varsayarsak 1 6 7 işlenebilir, çünkü sağa 2 sola 1 işlendi, sağ tarafa 6 7 8 işleyemem, işleme istiyorsam 8'i başka yere ya da başka tur işlemeliyim"
+- İşlek cezası sorusuna ("6-7'yi işleyip 8'i aynı tur yere atarsa +50 yazılsın mı?") cevabı: "Evet, ceza yazılsın"
+
+Bugünkü durum (`game.ts` `doAddToMeld`): kuralını açmış oyuncu aynı tur aynı pere istediği kadar taş işleyebiliyor; tek sınır §21 (o sırada dizilen 5'li seri uzatılamaz).
+
+| No | Konu | Karar |
+|---|---|---|
+| K1 ✅ | **Sınır** | Bir oyuncu **aynı sırada, aynı serinin aynı ucuna en fazla 2 taş** işleyebilir. 3-4-5'e 6-7 olur; 8 o sırada o seriye işlenemez. Üçüncü taş ya başka bir pere, ya sonraki sırada işlenir, ya da taşlar ayrı per olarak dizilir (6-7-8 kendi başına seri). |
+| K2 ✅ | **İki uç ayrı sayılır** | Sınır uç başınadır: aynı sırada 3-4-5'in soluna 1 taş (2), sağına 2 taş (6-7) işlenebilir. Aynı sırada bir seriye en çok 2 + 2 = 4 taş. (Kullanıcının örneğindeki "1 6 7", "sola 1, sağa 2 taş" olarak yorumlandı: istişare chatinin yorumu.) |
+| K3 ✅ | **Toplam sınır yok** | Başka perlere işleme serbest; bir sırada işlenen toplam taş sayısına sınır konmadı. |
+| K4 ✅ | **İşlek cezası aynen** | Sınır yüzünden o sırada işlenemeyen taş (örnekte 8) yine işlektir: yere atılırsa +50 yazılır. Oyuncu taşı elinde tutar, sonraki sırada işler. Son taş olarak ortaya vurulursa ceza yok (§25). §21'deki "o sırada işlek sayılmaz" ayrıcalığı buraya **uygulanmaz**. |
+| K5 📐 | **Kapsam ayrıntıları** (istişare chatinin önerisi) | Okey de taş sayılır. Sınır kendi perine ve başkasının perine aynı uygulanır; o sırada dizilen seri için de geçerlidir (§21 ile birlikte). Okey alma (`swapJoker`) bir uca taş eklemek değildir, sayılmaz. Küt'e zaten en çok 1 taş işlenebildiği için küt etkilenmez. İşlemenin olduğu bütün ellerde geçerli (Çift Eli dahil); Elden Bitme'de işleme zaten yok. |
+| K6 ✅ | **Herkes uyar** | Sunucu (çekirdek) kuralı zorlar; botlar ve "Öner" bu sınıra uygun oynar/önerir. Engellenen hamlede açık bir hata metni: ör. "Bu serinin bu ucuna bu sırada 2 taş işledin. Üçüncüyü başka pere ya da sonraki sıranda işle, ya da ayrı per diz." |
+
+### Uygulama
+
+- Çekirdek (`packages/core`): sıra başına, per ve uç bazında işlenen taş sayısı durumda tutulur (kalıcı oda kaydına da girer; sıra başında sıfırlanır). Sunucu değişir: worker dağıtımı gerekir.
+- İstemci: hata metni; öğretici ve kural/yardım metinlerinde bu sınırla çelişen yer varsa düzeltilir (bugünkü öğretici adımları en çok 2 taş işletiyor; yine de kontrol edilir). Kural özetine bir satır eklenir.
+- Kabul: birim testler (aynı uca 3. taş reddedilir; iki uca 2+2 kabul; başka pere serbest; sonraki sırada serbest; okey sayılır; `swapJoker` sayılmaz; 8'i atınca işlek cezası; son taş cezasız; bot ve Öner sınırı aşmaz; kayıttan geri yüklenen odada sayaç korunur). core + server testleri, dört tsc temiz.
 - Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.

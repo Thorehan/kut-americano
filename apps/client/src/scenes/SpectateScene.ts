@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, GameState, LobbyInfo, RackLayout, ServerMsg, Tile } from '@kut/core';
+import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg, Tile } from '@kut/core';
 import { autoRack } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { icon } from '../ui/icons';
 import { panel, txt } from '../ui/text';
 import { testerPass } from '../ui/tester';
+import { handsList, handsSummary } from '../ui/roomRules';
 
 /**
  * Test oyuncusu gizli izleme: odaya oyunculara görünmeden bağlanır; dört oyuncunun ıstaka
@@ -198,11 +199,11 @@ export class SpectateScene extends Phaser.Scene {
       const state = st.human ? [st.connected ? 'Bağlı' : 'Bağlantı yok', st.ready ? 'Hazır ✓' : 'Hazır değil'].join(' · ') : 'Oyun başlarken bot oturur';
       this.body.add(txt(this, x + W / 2, y + 104, state, 15, st.ready ? '#7fe0a4' : UI.cream, 800).setOrigin(0.5, 0));
     });
-    const mode = l.mode === 'team' ? "Takım 2'ye 2 (karşılıklı oturanlar ortak)" : 'Tekli';
-    const hands = l.rules ? `Seçili ${l.rules.length} el (sırayla)` : l.ruleOrder === 'random' ? 'Rastgele kurallar' : 'Sıralı · tüm eller (15)';
-    this.body.add(txt(this, GAME_W / 2, 360, `${mode} · ${hands}`, 19, UI.cream, 900).setOrigin(0.5, 0));
-    const names = l.rules || l.ruleOrder !== 'random' ? (l.rules ?? FULL_ORDER).map((i) => CONTRACTS[i]?.name).filter(Boolean).join(' · ') : 'Her elin kuralı oranlarla çekilir';
-    this.body.add(txt(this, GAME_W / 2, 396, names, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 1100 } }).setOrigin(0.5, 0));
+    // özet ve el listesi bekleme odasıyla aynı (Kısa, seçili, gelişmiş sıra — §28 B, E)
+    this.body.add(txt(this, GAME_W / 2, 360, handsSummary(l), 19, UI.cream, 900).setOrigin(0.5, 0));
+    this.body.add(txt(this, GAME_W / 2, 396, handsList(l), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 1100 } }).setOrigin(0.5, 0));
+    const swaps = (l.swaps ?? []).map((w) => `${l.seats[w.from]?.name ?? '?'} → ${l.seats[w.to]?.name ?? '?'} yer istedi`);
+    if (swaps.length) this.body.add(txt(this, GAME_W / 2, 470, swaps.join(' · '), 15, UI.goldHex, 800).setOrigin(0.5, 0));
     if (l.startsIn !== undefined) this.body.add(txt(this, GAME_W / 2, 520, `Herkes hazır · oyun ${Math.ceil(l.startsIn / 1000)} sn sonra başlıyor`, 20, UI.goldHex, 900).setOrigin(0.5, 0));
   }
 
