@@ -868,6 +868,7 @@ export class MenuScene extends Phaser.Scene {
   private onQueueEvent(e: QueueEvent) {
     if ('kind' in e) {
       if (e.kind === 'queued') this.waiting = e.waiting;
+      else if (e.kind === 'reconnecting') this.closeMatchBox(); // sıraya kendiliğinden yeniden girilir
       else if (e.kind === 'closed') {
         this.closeMatchBox();
         showBubble(this, GAME_W / 2, 270, 'Sunucuya bağlanılamadı · biraz sonra tekrar dene', UI.red, false);

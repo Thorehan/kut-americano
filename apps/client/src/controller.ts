@@ -187,26 +187,35 @@ export class OnlineController implements GameController {
   readonly online = true;
   presence: boolean[];
   racks: (RackLayout | null)[] | null = null;
+  /** Sunucunun bildirdiği kalan sıra süresi (ör. geri yüklenen odaya dönünce); hangi sıraya ait olduğuyla. */
+  clock: { round: number; phase: string; seat: number; endsAt: number } | null = null;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
 
   constructor(
     private conn: Connection,
-    initial: { view: GameState; online: boolean[] },
+    initial: { view: GameState; online: boolean[]; turnLeft?: number },
   ) {
     this.game = Game.fromState(initial.view);
     this.presence = initial.online;
+    this.setClock(initial.view, initial.turnLeft);
     this.unsub = conn.on((m: ServerMsg) => {
       if (m.t === 'state') {
         this.game.state = m.view;
         this.presence = m.online;
+        this.setClock(m.view, m.turnLeft);
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
         for (const l of this.errorListeners) l(m.message);
       }
     });
+  }
+
+  private setClock(v: GameState, left: number | undefined) {
+    const seat = v.phase === 'claim' ? (v.claim?.queue[0] ?? -1) : v.current;
+    this.clock = typeof left === 'number' && left >= 0 ? { round: v.roundIndex, phase: v.phase, seat, endsAt: Date.now() + left } : null;
   }
 
   act(action: Action): string | null {

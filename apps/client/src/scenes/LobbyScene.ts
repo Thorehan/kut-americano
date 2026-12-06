@@ -165,7 +165,7 @@ export class LobbyScene extends Phaser.Scene {
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
-      this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false);
+      this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false, m.turnLeft);
     } else if (m.t === 'error') {
       sfx.error();
       haptic(HAPTIC.strong);
@@ -177,8 +177,8 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
-  private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false) {
-    const ctrl = new OnlineController(connection, { view, online });
+  private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false, turnLeft?: number) {
+    const ctrl = new OnlineController(connection, { view, online, turnLeft });
     // oyun şimdi başladıysa süre halkaları sunucunun el başı beklemesini hesaba katar
     this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match, roundStartAt: roundStart ? Date.now() : undefined });
   }

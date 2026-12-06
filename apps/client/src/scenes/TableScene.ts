@@ -2609,7 +2609,7 @@ export class TableScene extends Phaser.Scene {
       const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : `t${this.actStamp[seat]}`) : '';
       if (key !== this.ringKey[seat]) {
         this.ringKey[seat] = key;
-        this.seats[seat].setTimer(key ? this.turnClockStart() : null, claimTurn ? CLAIM_MS : TURN_MS);
+        this.seats[seat].setTimer(key ? this.turnClockStart(seat, claimTurn ? CLAIM_MS : TURN_MS) : null, claimTurn ? CLAIM_MS : TURN_MS);
       }
     }
 
@@ -2634,7 +2634,7 @@ export class TableScene extends Phaser.Scene {
       this.rackGlow.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 22);
     }
     if (myTurn && (!this.wasMyTurn || this.actStamp[0] !== this.myTurnStamp)) {
-      this.turnStartedAt = this.turnClockStart(); // sunucu her hamlemden sonra süreyi yeniden kurar
+      this.turnStartedAt = this.turnClockStart(0, TURN_MS); // sunucu her hamlemden sonra süreyi yeniden kurar
       this.clockShown = -1;
     }
     this.myTurnStamp = this.actStamp[0];
@@ -3905,7 +3905,11 @@ export class TableScene extends Phaser.Scene {
    * Sıra süresinin başladığı an: sunucu el başında ROUND_HOLD_MS bekler ve o sırada gelen sıraların
    * süresine kalan beklemeyi ekler. Halka bu ana kadar boş durur, sonra sunucuyla aynı anda dolar.
    */
-  private turnClockStart(): number {
+  private turnClockStart(seat: number, total: number): number {
+    // sunucu kalan süreyi bildirdiyse (geri yüklenen oda, yeniden bağlanma) halka onunla başlar
+    const c = (this.ctrl as { clock?: { round: number; phase: string; seat: number; endsAt: number } | null }).clock;
+    const s = this.ctrl.game.state;
+    if (c && c.round === s.roundIndex && c.phase === s.phase && c.seat === seat) return c.endsAt - total;
     return Math.max(Date.now(), this.roundHoldUntil);
   }
 
