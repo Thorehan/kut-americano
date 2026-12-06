@@ -92,7 +92,7 @@ import {
 import { fmt, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { TEAMS, teamBadge } from '../ui/team';
-import { HAPTIC, DUR, EASE, applyMotion, decorative, dur } from '../ui/tokens';
+import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -104,7 +104,6 @@ const CLAIM_SECONDS = 8;
 /** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
 const MAX_ROTATED = 6;
 /** Istakada per kaldırmak için basılı tutma süresi (ms). */
-const LONG_PRESS_MS = 300;
 /**
  * Yan çevrilmiş taş diğerleriyle aynı boyda kalır (küçülmez) ve ıstaka sırasına oturur: alt kenarı
  * diğer taşların alt kenarıyla hizalı (havada durmaz). Yuvadan biraz taşar, komşuların kenarına biner.
@@ -214,6 +213,38 @@ const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
 /** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
 const BUBBLE_MIN_MS = 700;
 
+/** Yuvarlak köşeli dikdörtgenin çevresi (üst ortadan saat yönünde), yüklenme halkası için nokta dizisi. */
+function roundRectPath(x: number, y: number, w: number, h: number, r: number): Phaser.Math.Vector2[] {
+  const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(x + w / 2, y)];
+  const corner = (cx: number, cy: number, a0: number) => {
+    for (let k = 0; k <= 6; k++) {
+      const a = a0 + (k / 6) * (Math.PI / 2);
+      pts.push(new Phaser.Math.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r));
+    }
+  };
+  corner(x + w - r, y + r, -Math.PI / 2);
+  corner(x + w - r, y + h - r, 0);
+  corner(x + r, y + h - r, Math.PI / 2);
+  corner(x + r, y + r, Math.PI);
+  pts.push(new Phaser.Math.Vector2(x + w / 2, y));
+  return pts;
+}
+
+/** Nokta dizisinin baştan `f` (0–1) oranındaki kısmı (uzunluğa göre). */
+function partialPath(pts: Phaser.Math.Vector2[], f: number): Phaser.Math.Vector2[] {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += pts[i].distance(pts[i - 1]);
+  let left = total * f;
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length && left > 0; i++) {
+    const d = pts[i].distance(pts[i - 1]);
+    if (d <= left) out.push(pts[i]);
+    else out.push(pts[i - 1].clone().lerp(pts[i], left / d));
+    left -= d;
+  }
+  return out;
+}
+
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
   /** Bir önceki çizimde alınabilir olan yan taş (gizli ele giderken uçacağı yeri bulmak için). */
@@ -289,9 +320,18 @@ export class TableScene extends Phaser.Scene {
   private dragging = false;
   /** Birlikte sürüklenen seçili taşlar (ıstaka sırasıyla) ve elle tutulanın sırası. */
   private groupDrag: { ids: number[]; lead: number } | null = null;
-  /** Istakada basılı tutma (§26 F1): zamanlayıcı ve kalkan per. */
-  private press: { id: number; x: number; y: number; timer: Phaser.Time.TimerEvent } | null = null;
+  /** Istakada basılı tutma (§26 F1): zamanlayıcılar, kalkacak per ve basışın başladığı an. */
+  private press: { id: number; x: number; y: number; run: number[]; at: number; timer: Phaser.Time.TimerEvent; charge: Phaser.Time.TimerEvent } | null = null;
   private pressGroup: number[] | null = null;
+  /**
+   * Basılı tutma odağı (§26 F4): kalkacak/kalkan per ortak altın çerçevede, ıstakadaki diğer taşlar
+   * hafif soluk; basılan taşta yüklenme halkası. Sürüklenen grubu izler, bırakınca ya da iptalde sıfırlanır.
+   */
+  private pressFocus: number[] | null = null;
+  /** Kalkan per sürükleniyor: odak grupla gider, bırakınca sıfırlanır. */
+  private pressDrag = false;
+  private pressFrame: Phaser.GameObjects.Graphics | null = null;
+  private pressCharge: Phaser.GameObjects.Graphics | null = null;
   private wasMyTurn = false;
   private islekConfirm = -1;
   /**
@@ -342,6 +382,12 @@ export class TableScene extends Phaser.Scene {
     this.roundsWonThisGame = 0;
     this.okeyFinishNoted = false;
     this.groupDrag = null;
+    this.press = null;
+    this.pressGroup = null;
+    this.pressFocus = null;
+    this.pressFrame = null;
+    this.pressCharge = null;
+    this.pressDrag = false;
     this.wasMyTurn = false;
     this.roundHoldUntil = data.roundStartAt ? data.roundStartAt + ROUND_HOLD_MS : 0;
     this.ringKey = ['', '', '', ''];
@@ -422,8 +468,8 @@ export class TableScene extends Phaser.Scene {
       // yeni adım: önceki adımdan kalan seçim, hazırlık ve yan çevirme adımın beklediği hale gelir
       this.tutorial.onStepStart = (exp) => {
         if (!this.dragging) {
-          this.cancelPress();
           this.pressGroup = null;
+          this.cancelPress();
         }
         this.selected.clear();
         this.lastTap = { id: -1, at: 0 };
@@ -497,7 +543,18 @@ export class TableScene extends Phaser.Scene {
       const id = obj.getData?.('id');
       if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep()) return;
       this.cancelPress();
-      this.press = { id, x: p.worldX, y: p.worldY, timer: this.time.delayedCall(LONG_PRESS_MS, () => this.onLongPress(id)) };
+      // geçerli bir yan yana perin içinde değilse hiçbir şey başlamaz (kısa dokunuş ve sürükleme aynı)
+      const run = this.rackRun(id);
+      if (!run) return;
+      this.press = {
+        id,
+        x: p.worldX,
+        y: p.worldY,
+        run,
+        at: this.time.now,
+        timer: this.time.delayedCall(LONG_PRESS.ms, () => this.onLongPress(id)),
+        charge: this.time.delayedCall(LONG_PRESS.chargeAfter, () => this.startPressFocus()),
+      };
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (this.press && !this.pressGroup && Phaser.Math.Distance.Between(p.worldX, p.worldY, this.press.x, this.press.y) > 8) this.cancelPress();
@@ -518,9 +575,14 @@ export class TableScene extends Phaser.Scene {
         this.groupDrag = { ids: this.pressGroup, lead: this.pressGroup.indexOf(id) };
         this.pressGroup = null;
         this.press = null;
-      } else if (this.selected.has(id) && this.selected.size >= 2) {
-        const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
-        this.groupDrag = { ids: order, lead: order.indexOf(id) };
+        this.pressDrag = true;
+      } else {
+        // yüklenme sürerken 8 px kaydı: basılı tutma iptal, normal sürükleme (odak hemen gider)
+        if (this.press || this.pressFocus) this.cancelPress();
+        if (this.selected.has(id) && this.selected.size >= 2) {
+          const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
+          this.groupDrag = { ids: order, lead: order.indexOf(id) };
+        }
       }
       for (const gid of this.groupDrag?.ids ?? [id]) {
         const img = this.tiles.get(gid);
@@ -551,9 +613,15 @@ export class TableScene extends Phaser.Scene {
       const gd = this.groupDrag;
       this.groupDrag = null;
       for (const gid of gd?.ids ?? [obj.getData('id') as number]) this.tiles.get(gid)?.setData('dragging', false);
+      this.pressDrag = false;
+      this.clearPressFocus();
       if (gd) this.onGroupDrop(gd.ids, gd.lead, p.worldX, p.worldY);
       else this.onDrop(obj.getData('id') as number, p.worldX, p.worldY);
     });
+    // basılı tutma odağı her karede taşların yerini izler (sahne olayları yeniden açılışta kalıcı: kapanınca çıkar)
+    const drawPress = () => this.drawPressFocus();
+    this.events.on('update', drawPress);
+    this.events.once('shutdown', () => this.events.off('update', drawPress));
 
     this.dealing = true;
     this.arrange('seri');
@@ -1266,7 +1334,77 @@ export class TableScene extends Phaser.Scene {
 
   private cancelPress() {
     this.press?.timer.remove(false);
+    this.press?.charge.remove(false);
     this.press = null;
+    // yüklenme sürerken parmak kalktı / kaydı: odak hemen gider (kalkmış ya da sürüklenen per kendi odağını korur)
+    if (!this.pressGroup && !this.pressDrag) this.clearPressFocus();
+  }
+
+  /** Basılı tutma yüklenmeye başladı (§26 F4): halka, ortak çerçeve ve diğer taşların solması. */
+  private startPressFocus() {
+    if (!this.press || this.dragging) return;
+    // halka bu andan ölçülür (zamanlayıcı saat güncelken çalışır; basış anındaki saat bir kare eski olabilir)
+    this.press.at = this.time.now - LONG_PRESS.chargeAfter;
+    this.pressFocus = this.press.run;
+    this.pressFrame ??= this.add.graphics().setDepth(199); // ıstaka taşlarının (200+) hemen altında
+    this.pressCharge ??= this.add.graphics().setDepth(480); // basılan taşın üstünde
+    this.drawPressFocus();
+    this.sync(); // diğer ıstaka taşları solar
+  }
+
+  private clearPressFocus() {
+    this.pressFrame?.destroy();
+    this.pressCharge?.destroy();
+    this.pressFrame = null;
+    this.pressCharge = null;
+    if (!this.pressFocus) return;
+    this.pressFocus = null;
+    this.sync();
+  }
+
+  /** Her karede: çerçeve kalkacak/kalkan/sürüklenen taşların o anki yerini izler; halka basış süresince dolar. */
+  private drawPressFocus() {
+    const frame = this.pressFrame;
+    const ids = this.pressFocus;
+    if (!frame || !ids) return;
+    let l = Infinity;
+    let t = Infinity;
+    let r = -Infinity;
+    let b = -Infinity;
+    for (const id of ids) {
+      const img = this.tiles.get(id);
+      if (!img) continue;
+      const bb = img.getBounds();
+      l = Math.min(l, bb.left);
+      t = Math.min(t, bb.top);
+      r = Math.max(r, bb.right);
+      b = Math.max(b, bb.bottom);
+    }
+    frame.clear();
+    if (l === Infinity) return;
+    frame.setDepth(this.dragging ? 4990 : 199); // sürüklenirken taşlar 5000'de
+    const pad = 6;
+    frame.fillStyle(UI.gold, 0.16);
+    frame.fillRoundedRect(l - pad, t - pad, r - l + pad * 2, b - t + pad * 2, 12);
+    frame.lineStyle(3, UI.gold, 0.95);
+    frame.strokeRoundedRect(l - pad, t - pad, r - l + pad * 2, b - t + pad * 2, 12);
+
+    const ch = this.pressCharge;
+    if (!ch) return;
+    ch.clear();
+    const p = this.press;
+    if (!p || this.pressGroup) return; // per kalktı: halka işini bitirdi
+    const img = this.tiles.get(p.id);
+    if (!img) return;
+    const span = LONG_PRESS.ms - LONG_PRESS.chargeAfter;
+    const f = motionReduced() ? 1 : Phaser.Math.Clamp((this.time.now - p.at - LONG_PRESS.chargeAfter) / span, 0, 1);
+    const bb = img.getBounds();
+    const pts = roundRectPath(bb.left - 3, bb.top - 3, bb.width + 6, bb.height + 6, 9);
+    ch.lineStyle(5, 0x06191b, 0.55);
+    ch.strokePoints(pts, true, true);
+    if (f <= 0) return;
+    ch.lineStyle(4, 0xfff1b0, 1);
+    ch.strokePoints(partialPath(pts, f), false, false);
   }
 
   /** Basılı tutma süresi doldu: taşın içinde olduğu yan yana geçerli per kalkar. */
@@ -1290,9 +1428,11 @@ export class TableScene extends Phaser.Scene {
   /** Parmak kalktı: sürüklenmeden bırakılan per seçili kalır ("Per Ekle" ile hazırlanabilir). */
   private endPress() {
     const group = this.pressGroup;
-    this.cancelPress();
     this.pressGroup = null;
-    if (!group || this.dragging) return;
+    this.cancelPress();
+    if (this.pressDrag) return; // odak sürüklenen grupla gider, bırakınca sıfırlanır
+    this.clearPressFocus();
+    if (!group) return;
     this.selected = new Set(group);
     this.sync();
   }
@@ -2151,13 +2291,14 @@ export class TableScene extends Phaser.Scene {
       const focus = !sel && !!this.tutorial?.highlights.has(id);
       const hint = !sel && this.assist && this.ctrl.game.isIslek(t);
       const rot = this.rotated.has(id);
+      const faded = !!this.pressFocus && !this.pressFocus.includes(id); // basılı tutma odağı dışında (§26 F4)
       targets.set(id, {
         tile: t,
         kind: 'rack',
         selected: sel,
         hint,
         focus,
-        place: { x, y: (sel ? y - 16 : y) + (rot ? ROTATED_DROP : 0), scale: RACK.scale, depth: 200 + i, angle: rot ? 90 : 0 },
+        place: { x, y: (sel ? y - 16 : y) + (rot ? ROTATED_DROP : 0), scale: RACK.scale, depth: 200 + i, angle: rot ? 90 : 0, alpha: faded ? 0.6 : undefined },
       });
     });
 

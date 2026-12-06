@@ -24,6 +24,12 @@ export const space = (n: number) => n * 8;
 /** Titreşim süreleri (ms): dokunuş · onay · güçlü an · hata · kutlama. */
 export const HAPTIC = { light: 8, medium: 15, strong: 30, error: 40, celebrate: 60 } as const;
 
+/**
+ * Istakada basılı tutup per kaldırma (§26 F1, F4): toplam basılı tutma süresi ve yüklenme halkasıyla
+ * odağın görünmeye başladığı an (daha kısa dokunuşlarda hiçbir şey görünmez; çift dokunuş titremez).
+ */
+export const LONG_PRESS = { ms: 450, chargeAfter: 120 } as const;
+
 // ---------------------------------------------------------------- hareketi azalt (§26 G6)
 
 /** Cihazın "hareketi azalt" tercihi (işletim sistemi ayarı). */

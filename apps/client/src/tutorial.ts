@@ -512,7 +512,7 @@ const BASIC: Step[] = [
   },
   {
     title: '7 · Per diz',
-    text: "Sarı 3'e basılı tut: yan yana duran sarı 3-4-5-6 birlikte kalkar → kendi alanına sürükle. Ya da Öner'e bas → Yere Koy.",
+    text: "Sarı 3'e basılı tut, halka dolunca per kalkar: yan yana duran sarı 3-4-5-6 birlikte → kendi alanına sürükle. Ya da Öner'e bas → Yere Koy.",
     why: "Kuralı açtığın için artık başka perleri de dizebilirsin. Öner hazır perleri bulur; birden çok seçenek varsa tekrar bastıkça sıradaki gelir (Öneri 2/3).",
     tiles: ['y3', 'y4', 'y5', 'y6'],
     target: 'lay',

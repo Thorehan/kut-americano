@@ -958,6 +958,29 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - En uzun metin ("İŞLEK! Geri aldı +1 · +100") 1280×720'de ekrana sığıyor ve koltuk kartlarıyla çakışmıyor.
 - **Görüntüler:** `docs/ui-cila/koltuk/oncesi-telefon-balonlar.jpg` (eski davranışın canlandırması), `sonrasi-telefon-balonlar.jpg`, `sonrasi-tablet-balonlar.jpg`, `sonrasi-1280-uzun-balon.jpg`.
 
+### F4 — basılı tutmada yüklenme halkası ve odak (2026-12-06, yerelde)
+- **Davranış:**
+  - Istakada geçerli bir yan yana perin içindeki taşa basılıyor. 120 ms sonra basılan taşın çevresinde açık altın bir halka saat yönünde dolmaya başlıyor.
+  - Aynı anda kalkacak taşlar ortak bir altın çerçeveye alınıyor, ıstakadaki diğer taşlar hafif soluyor (%60).
+  - Halka 450 ms'de doluyor: bugünkü titreşim ve kalkış. Halka kayboluyor; çerçeve kalkan peri, sürüklenirken de grubu izliyor. Bırakınca ya da iptalde her şey sıfırlanıyor.
+  - Süreler `ui/tokens.ts` → `LONG_PRESS = { ms: 450, chargeAfter: 120 }` (eskiden 300 ms).
+- **İptal:** Yüklenme sırasında parmak kalkarsa ya da 8 px'ten fazla kayarsa odak hemen gidiyor. Kayınca normal tek taş sürüklemesi başlıyor.
+- **Değişmeyenler:**
+  - Per içinde olmayan taşta hiçbir şey başlamıyor.
+  - "Animasyon: az" ayarında halka anında tam görünüyor; süre aynı.
+  - Kısa dokunuş, çift dokunuş (ikinci dokunuşta titreme yok) ve tek taş sürükleme aynı.
+  - 450 ms dolmadan bırakılan basış eskisi gibi dokunuş sayılıyor (taşı seçer).
+- **Öğretici:** Basılı tutma adımının metni "Sarı 3'e basılı tut, halka dolunca per kalkar…" oldu.
+- **Test:** Kanvasa gerçek fare olaylarıyla, 1280×720 ve 812×375'te.
+  - 1-2-3 seri, 7-7-7 küt, mavi 4-okey-6 ve 2…7 altılı seri: odak doğru taşlarda. Tam basışta per kalkıyor, bırakınca seçili kalıyor.
+  - Per olmayan sarı 11'de odak hiç oluşmuyor. 300 ms'de bırakınca kalkış yok, odak gidiyor.
+  - 14 px kaydırınca odak aynı karede gidiyor; tek taş sürükleniyor ve yerine dönüyor.
+  - Kalkan per alt sıraya sürüklenince çerçeve grubu izliyor (derinlik 4990), bırakınca sıfırlanıyor.
+  - Çift dokunuşta (70 ms bas, 90 ms ara) odak hiç görünmedi ve taş yan döndü.
+  - Sahne saatiyle halkanın başlaması ile kalkış arası 366 ms (beklenen 330; bu ortamda bir kare ~35 ms).
+- **Ölçülemeyen:** Gerçek dokunmatik ekran ve titreşim. Masaüstü tarayıcıda fare olaylarıyla denendi.
+- **Görüntüler (`docs/ui-cila/f4/`):** `1280-yuklenme-yakin.jpg` (halka yarı dolu, odak), `1280-kalkan-per-yakin.jpg`, `1280-odak-surukleme.jpg`, `telefon-azaltilmis-okeyli-per.jpg`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
