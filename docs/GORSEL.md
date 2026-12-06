@@ -293,6 +293,52 @@ Bunlar oyun ekranına konsoldan çizilmiş durağan taslaklardır; kod yok. Hare
 - **Dağıtma yönü:** sıra yönü bugün 0 → 1 → 2 → 3 (ben → sağ → üst → sol). Taslakta dağıtan ben, başlayan sağdaki Bot 1. Gerçek okeyde dağıtım sağdan başlar ve aynı yöndedir; onay gerekir.
 - **5 + 5 + 4 ve 5'li yığınlar:** üçüncü turda yığından 4 taş alınınca masada 4 tek taş kalır. Bunlar fazlalık ve desteyle birlikte toplanır. Alternatif: üçüncü tur 4'lü yığınlar hâlinde baştan dizilir; o zaman B3'teki "5'li" kuralı bozulur.
 
+### 7. Güncelleme: kullanıcı düzeltmeleri (İstişare §44, D1–D12) · 2026-12-06
+
+Bu bölüm yukarıdaki C tablosunun dokunuş, tur ve deste satırlarının ve 1. bölümdeki sürelerin yerine geçer. Dökülme, karıştırma ve dizme sırası aynen kalır, yalnız süreleri kısalır (D2).
+
+Görüntüler `docs/ui-cila/dagitma/`, 812×375 ve 1280×720, ikisi de gerçek oyun ekranına konsoldan çizilmiş durağan taslak (kod yok):
+- `guncel-{812,1280}-1-hazir.jpg`: dağıtmaya hazır, 22 yer (21 beşli + 1 tek), ipucu ve 5 sn halkası.
+- `guncel-{812,1280}-2-ilk-dokunus.jpg`: 1. dokunuş sürerken; fazlalık başlayana uçarken yüzü açık, 2 noktalı ilerleme.
+- `guncel-{812,1280}-3-yerlesim.jpg`: dağıtma bitti; ortada küçük yığın, bekleyen yığınlar ıstakaların arkasında.
+- `guncel-{812,1280}-4-ekleme.jpg`: ortada taş azalınca bekleyen bir yığının ortaya alttan girişi.
+
+**Yeni zaman çizelgesi (D2, D3, D9–D12):**
+
+| Adım | Süre | Ne olur |
+|---|---|---|
+| Hazır | ≤5 sn | "Dağıtma sırası sende · ekrana dokun", 5 sn halkası; altında küçük yazı "2 dokunuş: önce 10'ar taş, sonra 4'er". |
+| 1. dokunuş | ≈1,1 sn | Sırayla herkese bir beşli (başlayandan, sıra yönünde). Fazlalık tek taş hemen başlayana uçar, yüzü bir an büyük açılır (0,25 sn). Beklemeden sırayla herkese ikinci beşli. 8 yığın: uçuş 120 ms, kalkışlar 70 ms arayla. |
+| Ara | ≤2 sn | İkinci dokunuşu bekler; 2 sn'de gelmezse kendiliğinden sürer. |
+| 2. dokunuş | ≈0,4 sn | Sırayla herkese 4 taş (4 yığından 4'er; her yığında 1 taş kalır). |
+| Artanlar | 0,35 sn | 49 taş: ortaya küçük yığın, kalanlar ıstakaların arkasına (aşağıda). |
+| Kural sekansı | §40 | Kural ortada, sonra sol üste kayar. Sıra süresi bundan sonra başlar. |
+
+- **Otomatik (5 sn dokunulmazsa ya da ayar kapalıysa):** iki adım arada beklemeden, toplam ≈2 sn. "Taşları ben dağıtayım" ayarı aynen (§34 C7).
+- **Kısaltılan süreler:** yeni elde toplanma + ters dönme + karıştırma + dizme ≈2,5 sn yerine ≈1,5 sn; dökülme 0,6 sn. "Animasyon: az" açıkken hepsi tek 0,3 sn geçiş, dağıtma otomatik.
+- **İlerleme:** 12 nokta yerine 2 nokta; yazı "1. dokunuş · sırayla 5 + 5 taş", "2. dokunuş · sırayla 4 taş".
+
+**Dokunuş kuralı (D4):**
+- Sahnenin tamamında dokunup kaldırma sayılır (masa, ıstaka, boş alan).
+- Sayılmaz: bir düğmeye ya da etkileşimli nesneye (menü, skor, ayarlar, uyarı kartı) dokunmak; bir panel ya da pencere açıkken (ayarlar, menü, skor tablosu, onay pencereleri) yapılan her dokunuş.
+- Uygulama notu: sahne düzeyinde `pointerup`, üstünde etkileşimli nesne yoksa ve açık panel yoksa sayılır. Basılı tutup kaydırma (sürükleme) sayılmaz.
+
+**Artan taşların yerleşimi (D5–D8):**
+- Dağıtmadan sonra 49 taş kalır: 9 beşli yığın + 2. dokunuşta yarım kalan 4 tek taş.
+- **Ortada:** küçük yığın, ortadaki deste yerinde (x 640, y≈282): bir beşli + 4 tek taş = 9 taş. Yalnız en üstteki taş görünür; altında kalan taş sayısı (49) bugünkü gibi yazar (D8: sayı göstergesi aynen).
+- **Istakaların arkasında:** kalan 8 beşli, oyuncu başına 2 yığın, her oyuncunun koltuğunun dış tarafında, masanın kenarında (taş arkası ölçek 0,44):
+  - ben: ıstakanın sol üst köşesinin üstünde, masanın alt kenarında;
+  - sağ (Bot 1): koltuk kartının altında;
+  - üst (Bot 2): koltuk kartının sağında, ekranın üst kenarında;
+  - sol (Bot 3): koltuk kartının üstünde.
+  - 812×375'te bir yığın ≈24×33 px; per alanlarına, atık yuvalarına ve düğmelere binmez.
+- **Ekleme (D6, D7):** ortada 2 taş ya da daha az kalınca sıradaki bekleyen yığın (başlayanın yığınlarından başlayıp sıra yönünde) 0,35 sn'de ortaya kayar ve mevcut yığının **altına** girer; en üstteki taş üstte kalır, oyuncunun eli altındaki taş değişmez.
+- Hepsi görseldir: çekilen taş sunucuda (çekirdekte) belirlenir; görünür yığınlar yalnız kalan sayıyı yansıtır.
+
+**Sunucu mesajları (5. bölümün güncellemesi):** `deal.step` 0–2. `dealTap` en az 80 ms arayla, yalnız dağıtandan ve `step < 2` iken kabul edilir. `dealStep` her adımda `{ step }` taşır; istemci adımın yığınlarını kendi oynatır. Otomatik sürme: hazırda 5 sn, adımlar arasında 2 sn.
+
+**Açık kalan:** dağıtma yönü (6. bölüm) aynen açık; taslakta başlayan sağdaki Bot 1, yığınlar ondan başlayıp sıra yönünde gider. 5+5+4 sorusu D10–D12 ile kapandı (4'lük turda her yığından 1 tek taş kalır, ortadaki yığına girer).
+
 ## Istaka eklentisi — tasarım yaklaşımı (İstişare §39 A, §43 varsayımıyla) · 2026-12-06
 
 Görüntüler `docs/ui-cila/istaka-eklentisi/`. Hepsi geçici bir prototipten alınmış gerçek ekran; prototip tarayıcıda canlı sahnenin üstüne çizildi, kod değişmedi, commit edilmedi.
