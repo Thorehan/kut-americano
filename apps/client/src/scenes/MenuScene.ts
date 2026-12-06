@@ -28,7 +28,7 @@ import { promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
-import { showBubble } from '../view/SeatView';
+import { showNotice } from '../ui/notice';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
@@ -147,7 +147,7 @@ export class MenuScene extends Phaser.Scene {
     if (pen) {
       this.registry.remove('leavePenalty');
       this.time.delayedCall(450, () =>
-        showBubble(this, GAME_W / 2, 250, `Maçtan çıkış cezası: −${pen.kp} ${KP} · ${pen.min} dk online oyun yok`, UI.red, false),
+        showNotice(this, 'penalty', `Maçtan çıkış cezası · ${pen.min} dk online oyun yok`, { amount: `−${pen.kp} ${KP}` }),
       );
     }
 
@@ -173,14 +173,14 @@ export class MenuScene extends Phaser.Scene {
     }
     // "Güncellendi ✓" (§36 B6): kartın yerinde, üst çubuğun boşluğunda kısa bildirim
     if (consumeJustUpdated()) {
-      this.time.delayedCall(500, () => showBubble(this, UPDATE_CARD.x + UPDATE_CARD.w / 2, updatePending() ? 104 : 44, 'Güncellendi ✓', UI.green, false));
+      this.time.delayedCall(500, () => showNotice(this, 'success', 'Güncellendi'));
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
     // test oyuncusu: bir kez 100.000 KP
     const tkp = grantTesterKp();
     if (tkp) {
       this.refreshVideo();
-      this.time.delayedCall(700, () => showBubble(this, GAME_W / 2, 270, `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`, 0x8a55ec, false));
+      this.time.delayedCall(700, () => showNotice(this, 'success', `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`));
     }
     // çay parası: KP 100'ün altına düştüyse günde bir kez destek (Çaylak masasına dönebilsin)
     const tea = claimTeaMoney();
@@ -190,7 +190,7 @@ export class MenuScene extends Phaser.Scene {
         const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500);
         if (modalOpen) return void this.time.delayedCall(400, showTea);
         showGain(this, { kp: tea, xp: 0, badges: [] });
-        showBubble(this, GAME_W / 2, 270, `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`, UI.green, false);
+        showNotice(this, 'success', `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`);
         this.refreshVideo();
       };
       this.time.delayedCall(1500, showTea);
@@ -536,7 +536,7 @@ export class MenuScene extends Phaser.Scene {
       c.add(
         new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
           if (await unlockTesterTools()) showTesterTools(this, () => this.refreshVideo());
-          else showBubble(this, GAME_W / 2, y0 + H - 90, 'Şifre yanlış.', UI.red, false);
+          else showNotice(this, 'warn', 'Şifre yanlış');
         }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
       );
     }
@@ -550,7 +550,7 @@ export class MenuScene extends Phaser.Scene {
     const r = await redeemCode(v);
     if (!r.ok) {
       sfx.error();
-      showBubble(this, GAME_W / 2, 200, r.message, UI.red, false);
+      showNotice(this, 'warn', r.message);
       return;
     }
     const p = profile();
@@ -572,7 +572,7 @@ export class MenuScene extends Phaser.Scene {
   private showGiftResult(reward: { label: string; tester?: boolean; kp?: number }) {
     if (!reward.tester) {
       if (reward.kp) showGain(this, { kp: reward.kp, xp: 0, badges: [] });
-      showBubble(this, GAME_W / 2, 200, `Kod kullanıldı: ${reward.label}`, UI.green, false);
+      showNotice(this, 'success', `Kod kullanıldı: ${reward.label}`);
       return;
     }
     const c = this.add.container(0, 0).setDepth(1200);
@@ -666,14 +666,14 @@ export class MenuScene extends Phaser.Scene {
     const amount = nextVideoReward();
     if (amount <= 0) {
       sfx.error();
-      showBubble(this, 1100, 104, 'Bugünkü video ödülleri bitti — yarın yenilenir', UI.gold);
+      showNotice(this, 'info', 'Bugünkü video ödülleri bitti — yarın yenilenir');
       return;
     }
     const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
     if (ok) showGain(this, grant(amount));
     this.refreshVideo();
-    if (ok && videosLeft() > 0) showBubble(this, 1100, 104, `Sıradaki video: +${nextVideoReward()} ${KP}`, UI.gold);
-    else if (ok) showBubble(this, 1100, 104, 'Günün son video ödülünü aldın — yarın yenilenir', UI.gold);
+    if (ok && videosLeft() > 0) showNotice(this, 'info', `Sıradaki video: +${nextVideoReward()} ${KP}`);
+    else if (ok) showNotice(this, 'success', 'Günün son video ödülünü aldın — yarın yenilenir');
   }
 
   // ------------------------------------------------------------ başlık
@@ -778,7 +778,7 @@ export class MenuScene extends Phaser.Scene {
 
   private onlineTap() {
     if (!connection.available) {
-      showBubble(this, GAME_W / 2, 270, 'Online sunucu henüz yayında değil', UI.gold);
+      showNotice(this, 'info', 'Online sunucu henüz yayında değil');
       return;
     }
     const left = onlineLockLeft();
@@ -851,7 +851,7 @@ export class MenuScene extends Phaser.Scene {
       const poor = t.fee > kp;
       const b = new Button(this, bx, by, 160, 64, '', () => {
         if (poor) {
-          showBubble(this, bx, by - 46, `${fmt(t.fee - kp)} ${KP} daha gerekli`, UI.gold);
+          showNotice(this, 'warn', `${fmt(t.fee - kp)} ${KP} daha gerekli`);
           return;
         }
         table = t.id;
@@ -867,7 +867,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
         if (tableFee(table) > profile().kp) {
-          showBubble(this, GAME_W / 2, y0 + H - 110, 'Bu masa için KP yetmiyor', UI.red, false);
+          showNotice(this, 'warn', 'Bu masa için KP yetmiyor');
           return;
         }
         save('kut-online-pref', pref);
@@ -977,7 +977,7 @@ export class MenuScene extends Phaser.Scene {
       else if (e.kind === 'reconnecting') this.closeMatchBox(); // sıraya kendiliğinden yeniden girilir
       else if (e.kind === 'closed') {
         this.closeMatchBox();
-        showBubble(this, GAME_W / 2, 270, 'Sunucuya bağlanılamadı · biraz sonra tekrar dene', UI.red, false);
+        showNotice(this, 'warn', 'Sunucuya bağlanılamadı · biraz sonra tekrar dene');
       }
       this.renderOnline();
       return;
@@ -985,7 +985,7 @@ export class MenuScene extends Phaser.Scene {
     if (e.t === 'match') this.showMatchFound(e.seats, e.you, e.msLeft);
     else if (e.t === 'matchFailed') {
       this.closeMatchBox();
-      showBubble(this, GAME_W / 2, 270, e.message, e.requeued ? UI.gold : UI.red, false);
+      showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
     } else if (e.t === 'matchReady') {
       matchQueue.stop();
@@ -1071,7 +1071,7 @@ export class MenuScene extends Phaser.Scene {
     const m = Math.floor(left / 60_000);
     const sec = Math.ceil((left % 60_000) / 1000);
     sfx.error();
-    showBubble(this, GAME_W / 2, 270, `Maçtan çıktığın için ${m > 0 ? `${m} dk ` : ''}${sec} sn online oyuna giremezsin · botlarla oynayabilirsin`, UI.red, false);
+    showNotice(this, 'penalty', `Maçtan çıktığın için ${m > 0 ? `${m} dk ` : ''}${sec} sn online oyuna giremezsin · botlarla oynayabilirsin`);
   }
 
   /** Botlarla Oyna alt sayfası: üç seçici, kısa açıklama ve Başla. */
@@ -1183,7 +1183,7 @@ export class MenuScene extends Phaser.Scene {
     if (o === 'random' && this.lastLength !== 'short') {
       sfx.error();
       const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz — Kısa'yı seç" : 'Özel eller sırayla oynanır';
-      if (this.segRandom) showBubble(this, this.segRandom.x, this.segRandom.y - 44, msg, UI.gold);
+      if (this.segRandom) showNotice(this, 'info', msg);
       return;
     }
     if (this.ruleOrder === o) return;
@@ -1320,7 +1320,7 @@ export class MenuScene extends Phaser.Scene {
       if (left > 0) {
         const m = Math.floor(left / 60_000);
         const s = Math.ceil((left % 60_000) / 1000);
-        showBubble(this, 146, 262, `Çıkış cezası: ${m > 0 ? `${m} dk ` : ''}${s} sn`, UI.red, false);
+        showNotice(this, 'penalty', `Çıkış cezası: ${m > 0 ? `${m} dk ` : ''}${s} sn`);
         sfx.error();
         return;
       }
@@ -1388,7 +1388,7 @@ export class MenuScene extends Phaser.Scene {
       if (locked) {
         sfx.error();
         haptic(HAPTIC.error);
-        showBubble(this, x, y - h / 2 - 22, 'Online sunucu henüz yayında değil', UI.gold);
+        showNotice(this, 'info', 'Online sunucu henüz yayında değil');
         return;
       }
       pressed = true;
@@ -1532,7 +1532,7 @@ export class MenuScene extends Phaser.Scene {
         saveProfile();
         sfx.select();
         close();
-        if (fromSettings) return showBubble(this, GAME_W / 2, 200, `Deneyim: ${EXPERIENCE_LABELS[it.k]}`, UI.green, false);
+        if (fromSettings) return showNotice(this, 'success', `Deneyim: ${EXPERIENCE_LABELS[it.k]}`);
         if (it.k === 'new') this.startTutorial('long', this.longSection());
         else if (it.k === 'okey') this.startTutorial('basic');
         else this.showKutOffer();

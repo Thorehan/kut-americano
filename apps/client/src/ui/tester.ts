@@ -9,7 +9,7 @@ import { promptText } from './htmlPrompt';
 import { icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { header, onTap, panel, popIn, pressable, txt } from './text';
-import { showBubble } from '../view/SeatView';
+import { showNotice } from './notice';
 
 /**
  * Test oyuncusu araçları (Ayarlar'daki gizli düğme; yalnız test oyuncularına görünür, şifreli).
@@ -64,7 +64,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void) {
       profile().kp += TESTER_KP;
       saveProfile();
       sfx.win();
-      showBubble(scene, cx, y0 + 70, `+${TESTER_KP.toLocaleString('tr')} ${KP} eklendi`, UI.green, false);
+      showNotice(scene, 'success', `+${TESTER_KP.toLocaleString('tr')} ${KP} eklendi`);
       onChange();
     }, UI.amber, 20).setIcon(icon('plus'), 26),
   );

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { UI } from '../layout';
 import { nameChangeCost, profile, saveProfile } from '../profile';
-import { showBubble } from '../view/SeatView';
+import { showNotice } from './notice';
 import { promptText } from './htmlPrompt';
 import { playRewardedVideo } from './videoAd';
 
@@ -25,7 +25,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   for (let i = 0; i < cost; i++) {
     const ok = await playRewardedVideo(scene, `İsim değişikliği · ${i + 1}/${cost}`, false);
     if (!ok) {
-      showBubble(scene, bubbleAt.x, bubbleAt.y, 'Video yarıda kaldı — isim değişmedi', UI.red, false);
+      showNotice(scene, 'warn', 'Video yarıda kaldı — isim değişmedi');
       return false;
     }
   }

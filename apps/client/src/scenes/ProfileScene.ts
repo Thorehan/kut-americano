@@ -40,7 +40,7 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { showBubble } from '../view/SeatView';
+import { showNotice } from '../ui/notice';
 import type { TableData } from './MenuScene';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
@@ -135,7 +135,7 @@ export class ProfileScene extends Phaser.Scene {
     this.taskDot = this.add.container(gx, 20).setDepth(5);
     this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), () => this.show(PROFILE_TAB.magaza));
     this.show(this.tab, false);
-    if (data?.toast) this.time.delayedCall(250, () => showBubble(this, GAME_W / 2, 104, data.toast!, UI.green, false));
+    if (data?.toast) this.time.delayedCall(250, () => showNotice(this, 'success', data.toast!));
   }
 
   /** Android geri tuşu: satın alma sayfası açıksa kapanır, yoksa ana menüye döner. */
@@ -233,7 +233,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(tg);
       c.add(txt(this, cx, 364, '★ TEST OYUNCUSU', 12, '#ffffff', 900).setOrigin(0.5));
       const z = this.add.zone(cx, 364, 140, 24).setInteractive({ useHandCursor: true });
-      z.on('pointerdown', () => showBubble(this, cx, 330, 'Test oyuncusu: maçtan çıkış gibi cezalar uygulanmaz', UI.gold));
+      z.on('pointerdown', () => showNotice(this, 'info', 'Test oyuncusu: maçtan çıkış gibi cezalar uygulanmaz'));
       c.add(z);
     }
     c.add(
@@ -933,13 +933,13 @@ export class ProfileScene extends Phaser.Scene {
       }
       if (locked) {
         sfx.error();
-        showBubble(this, x + w / 2, y - 6, `"${badge?.name ?? t.requires}" rozetini kazanınca açılır · ${badge?.desc ?? ''}`, UI.gold);
+        showNotice(this, 'info', `"${badge?.name ?? t.requires}" rozetini kazanınca açılır · ${badge?.desc ?? ''}`);
         return;
       }
       if (poor) {
         sfx.error();
         haptic(HAPTIC.strong);
-        showBubble(this, x + w / 2, y - 6, `${fmt(t.price - p.kp)} ${KP} daha gerekli · görevler, video ve günlük ödülle kazanabilirsin`, UI.gold);
+        showNotice(this, 'warn', `${fmt(t.price - p.kp)} ${KP} daha gerekli · görevler, video ve günlük ödülle kazanabilirsin`);
         return;
       }
       this.confirmBuy(t);

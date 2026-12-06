@@ -70,6 +70,7 @@ import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
+import { hideNotice, showNotice } from '../ui/notice';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import type { TableData } from './MenuScene';
 import { SpotCtx, TutorialRunner } from '../tutorial';
@@ -291,7 +292,8 @@ export class TableScene extends Phaser.Scene {
   private statusBg!: Phaser.GameObjects.Graphics;
   private statusT!: Phaser.GameObjects.Text;
   private statusBox!: Phaser.GameObjects.Container;
-  private errorUntil = 0;
+  /** Yönlendirme şeridindeki kısa not ("Öneri 2/3") bu ana kadar kalır; uyarılar artık şeride yazılmaz (§38 U7). */
+  private noteUntil = 0;
   /** Kural kartındaki "Kural açık ✓ / kapalı" rozeti. */
   private ruleStateBg!: Phaser.GameObjects.Graphics;
   private ruleStateT!: Phaser.GameObjects.Text;
@@ -406,7 +408,7 @@ export class TableScene extends Phaser.Scene {
     this.overlayKind = 'none';
     this.overlayTimers = [];
     this.roundShown = 0;
-    this.errorUntil = 0;
+    this.noteUntil = 0;
   }
 
   private get s() {
@@ -500,7 +502,7 @@ export class TableScene extends Phaser.Scene {
     if (this.ctrl.online) {
       const off = connection.on((m) => {
         if (m.t !== 'cancelled') return;
-        showBubble(this, GAME_W / 2, 220, m.message, UI.gold);
+        showNotice(this, 'warn', m.message, { place: 'table' });
         this.registry.set('requeue', true);
         this.time.delayedCall(1800, () => {
           connection.leave();
@@ -513,7 +515,7 @@ export class TableScene extends Phaser.Scene {
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
     // el sonu penceresinin altında, ıstakanın üstünde
     if (!this.mode.preview && !this.mode.tutorial && consumeJustUpdated()) {
-      this.time.delayedCall(900, () => showBubble(this, GAME_W / 2, GAME_H - 26, 'Güncellendi ✓', UI.green, false));
+      this.time.delayedCall(900, () => showNotice(this, 'success', 'Güncellendi', { place: 'table' }));
     }
 
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind), (kind, i) => this.onTileLand(kind, i));
@@ -1152,7 +1154,8 @@ export class TableScene extends Phaser.Scene {
 
   private buildStatus() {
     this.statusBg = this.add.graphics();
-    this.statusT = txt(this, 0, 0, '', 17, '#fff', 900).setOrigin(0.5);
+    // §38 U7: uyarı kartıyla aynı okunaklılık (25; telefonda ≈13 px)
+    this.statusT = txt(this, 0, 0, '', 25, '#fff', 900).setOrigin(0.5);
     this.statusBox = this.add.container(STATUS.x, STATUS.y, [this.statusBg, this.statusT]).setDepth(175);
   }
 
@@ -1243,17 +1246,27 @@ export class TableScene extends Phaser.Scene {
           this.bubble(e.seat, 'OKEYİ ALDI!', UI.gold);
           this.seatFlash(e.seat, UI.gold);
           if (e.target !== undefined && this.ctrl.game.isOpponent(e.seat, e.target)) {
-            this.time.delayedCall(260, () => this.bubble(e.target!, `+${OKEY_SWAP_PENALTY} ceza`, UI.red, false));
+            // bana ceza: uyarı kartı (§38 U4); rakibe: koltuk balonu
+            this.time.delayedCall(260, () =>
+              e.target === 0
+                ? showNotice(this, 'penalty', `${this.s.players[e.seat].name} perindeki okeyi aldı`, { place: 'table', amount: `+${OKEY_SWAP_PENALTY}` })
+                : this.bubble(e.target!, `+${OKEY_SWAP_PENALTY} ceza`, UI.red, false),
+            );
             this.time.delayedCall(260, () => this.penaltyFx(e.target!, OKEY_SWAP_PENALTY));
           }
           sfx.swap();
           haptic(HAPTIC.medium);
           break;
         case 'okeyHeld':
-          this.time.delayedCall(700, () => this.bubble(e.seat, 'Elinde okey kaldı! +50', UI.red, false));
+          this.time.delayedCall(700, () =>
+            e.seat === 0
+              ? showNotice(this, 'penalty', 'Elinde okey kaldı', { place: 'table', amount: '+50' })
+              : this.bubble(e.seat, 'Elinde okey kaldı! +50', UI.red, false),
+          );
           break;
         case 'islek':
-          this.bubble(e.seat, `İŞLEK! Geri aldı +1 · +${ISLEK_PENALTY}`, UI.red, false);
+          if (e.seat === 0) showNotice(this, 'penalty', 'İşlek taş geri geldi · ortadan 1 taş daha aldın', { place: 'table', amount: `+${ISLEK_PENALTY}` });
+          else this.bubble(e.seat, `İŞLEK! Geri aldı +1 · +${ISLEK_PENALTY}`, UI.red, false);
           this.penaltyFx(e.seat, ISLEK_PENALTY);
           if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 120);
           else {
@@ -1304,20 +1317,16 @@ export class TableScene extends Phaser.Scene {
     }
     const err = this.ctrl.act(action);
     if (err) this.showError(err);
-    else this.errorUntil = 0; // başarılı hamle eski uyarıyı kaldırır
+    else hideNotice(this); // başarılı hamle eski uyarıyı kaldırır
     this.sync();
     return !err;
   }
 
+  /** Yapılamayan hamle: uyarı kartı (§38); yönlendirme şeridi kendi yazısında kalır (U7). */
   private showError(msg: string) {
-    this.errorUntil = this.time.now + 2600;
-    this.setStatus(msg, 'error');
-    // öğretici: uyarı karartmanın (1500) üstünde okunur kalsın; süre bitince updateStatus geri indirir
-    if (this.tutorial) this.statusBox.setDepth(1505);
+    showNotice(this, 'warn', msg, { place: 'table' });
     sfx.error();
     haptic(HAPTIC.error);
-    this.tweens.add({ targets: this.statusBox, x: STATUS.x + 6, duration: 45, yoyo: true, repeat: 3, onComplete: () => this.statusBox.setX(STATUS.x) });
-    this.time.delayedCall(2650, () => this.updateStatus());
   }
 
   /**
@@ -1366,7 +1375,8 @@ export class TableScene extends Phaser.Scene {
   /** Ceza: kart kırmızı yanar, "+50" kartın üstünden süzülüp kaybolur (§26 G3). */
   private penaltyFx(seat: number, amount: number) {
     this.seatFlash(seat, UI.red);
-    if (!decorative()) return;
+    // bana gelen cezada miktar uyarı kartında büyük yazılı (§38 U4): ıstaka kenarında ayrıca süzülmez
+    if (!decorative() || seat === 0) return;
     const { x, y } = this.anchor(seat);
     const ty = seat === 0 ? RACK.board.y - 10 : y - 10;
     const t = txt(this, x, ty, `+${amount}`, 30, '#ff6a5c', 900).setOrigin(0.5).setStroke('#06191b', 6).setDepth(3100).setScale(0.5);
@@ -2039,7 +2049,7 @@ export class TableScene extends Phaser.Scene {
     if (failed) {
       /* hata zaten gösterildi */
     } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`);
-    else this.errorUntil = 0;
+    else hideNotice(this);
     this.sync();
   }
 
@@ -2571,7 +2581,7 @@ export class TableScene extends Phaser.Scene {
     if (note) {
       // "Öneri 2/3" notu biraz kalsın (sync/saatlik güncelleme hemen ezmesin); öğreticide karartmanın üstünde
       this.setStatus(note, 'turn');
-      this.errorUntil = this.time.now + 2600;
+      this.noteUntil = this.time.now + 2600;
       if (this.tutorial) this.statusBox.setDepth(1505);
       this.time.delayedCall(2650, () => this.updateStatus());
     }
@@ -2945,7 +2955,7 @@ export class TableScene extends Phaser.Scene {
     if (closed && this.claimClosedRound !== s.roundIndex) {
       this.claimClosedRound = s.roundIndex;
       if (!this.tutorial) {
-        showBubble(this, DECK.x, DECK.y - 70, `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, 0xb5452f, false);
+        showNotice(this, 'info', `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, { place: 'table' });
         this.tweens.add({ targets: this.claimTag, scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.easeOut' });
       }
     }
@@ -3035,11 +3045,11 @@ export class TableScene extends Phaser.Scene {
     this.updateOverlays();
   }
 
-  private setStatus(text: string, tone: 'info' | 'turn' | 'error') {
+  private setStatus(text: string, tone: 'info' | 'turn') {
     this.statusT.setText(text);
-    const w = Math.max(220, this.statusT.width + 36);
-    const h = 32;
-    const fill = tone === 'error' ? 0x8f2b22 : tone === 'turn' ? UI.gold : UI.panel;
+    const w = Math.max(240, this.statusT.width + 40);
+    const h = 40;
+    const fill = tone === 'turn' ? UI.gold : UI.panel;
     this.statusT.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
     this.statusBg.clear();
     this.statusBg.fillStyle(0x000000, 0.35);
@@ -3051,7 +3061,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private updateStatus() {
-    if (this.time.now < this.errorUntil) return;
+    if (this.time.now < this.noteUntil) return;
     this.statusBox.setDepth(175);
     if (this.spinning) {
       this.setStatus('Bu elin kuralı seçiliyor…', 'info');
@@ -4015,7 +4025,7 @@ export class TableScene extends Phaser.Scene {
     badges.filter((b): b is Badge => !!b).forEach((b, i) => this.time.delayedCall(1500 + i * 2800, () => showBadge(this, b)));
     // görev tamamlandı: kısa bildirim (ödül Profil → Görevler'den alınır)
     tasks.forEach((t, i) =>
-      this.time.delayedCall(900 + i * 1600, () => showBubble(this, GAME_W / 2, 150, `✓ Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`, UI.green, false)),
+      this.time.delayedCall(900 + i * 1600, () => showNotice(this, 'success', `Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`, { place: 'table' })),
     );
   }
 
@@ -4487,11 +4497,11 @@ export class TableScene extends Phaser.Scene {
   private showEconomyNotices() {
     for (const n of takeEconomyNotices()) {
       const t = tableName(n.table);
-      if (n.kind === 'fee') showBubble(this, GAME_W / 2, 200, `Masa ücreti${t ? ` (${t})` : ''}: −${fmt(n.amount)} ${KP} · pot kazananın`, UI.gold, false);
+      if (n.kind === 'fee') showNotice(this, 'info', `Masa ücreti${t ? ` (${t})` : ''} · pot kazananın`, { place: 'table', amount: `−${fmt(n.amount)} ${KP}` });
       else if (n.kind === 'pot') {
         showGain(this, { kp: n.amount, xp: 0, badges: [] });
-        showBubble(this, GAME_W / 2, 200, `Pot senin! +${fmt(n.amount)} ${KP}`, UI.green, false);
-      } else if (n.kind === 'refund') showBubble(this, GAME_W / 2, 200, `Maç bozuldu: masa ücretin iade (+${fmt(n.amount)} ${KP})`, UI.green, false);
+        showNotice(this, 'success', `Pot senin! +${fmt(n.amount)} ${KP}`, { place: 'table' });
+      } else if (n.kind === 'refund') showNotice(this, 'success', `Maç bozuldu: masa ücretin iade (+${fmt(n.amount)} ${KP})`, { place: 'table' });
     }
   }
 

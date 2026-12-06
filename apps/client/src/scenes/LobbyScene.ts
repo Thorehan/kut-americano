@@ -11,7 +11,7 @@ import { promptText, shareLink } from '../ui/htmlPrompt';
 import { header, onTap, panel, popIn, pressable, txt } from '../ui/text';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
-import { showBubble } from '../view/SeatView';
+import { showNotice } from '../ui/notice';
 import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
@@ -217,7 +217,9 @@ export class LobbyScene extends Phaser.Scene {
     } else if (m.t === 'error') {
       sfx.error();
       haptic(HAPTIC.strong);
-      this.setStatus(m.message, true);
+      // §38: sunucunun uyarısı uyarı kartında (durum satırı bağlantı durumuna kalır)
+      this.setStatus('');
+      showNotice(this, 'warn', m.message);
       if (m.fatal && !this.lobby) this.showHome();
     } else if (m.t === 'left') {
       this.lobby = null;
@@ -413,7 +415,7 @@ export class LobbyScene extends Phaser.Scene {
     const setOrder = (o: RuleOrder) => {
       // seçili eller her zaman sırayla oynanır
       if (o === 'random' && this.createRules) {
-        showBubble(this, 480, rows[1] - 44, 'Seçili eller sırayla oynanır', UI.gold);
+        showNotice(this, 'info', 'Seçili eller sırayla oynanır');
         return;
       }
       this.createOrder = o;
@@ -462,7 +464,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private join(code: string) {
     if (code.length !== 4) {
-      this.setStatus('Oda kodu 4 karakter olmalı.', true);
+      showNotice(this, 'warn', 'Oda kodu 4 karakter olmalı');
       return;
     }
     this.setStatus(`${code} odasına katılınıyor…`);
@@ -504,7 +506,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(
       new Button(this, inviteX, codeY, 160, 50, 'Davet Et', async () => {
         const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
-        showBubble(this, inviteX, codeY - 44, r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, UI.gold);
+        showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
       }, UI.amber, 17),
     );
 
@@ -685,7 +687,7 @@ export class LobbyScene extends Phaser.Scene {
     const l = this.lobby;
     if (!l || l.started) return;
     if (l.startsIn !== undefined) {
-      showBubble(this, GAME_W / 2, 560, 'Geri sayımda yer değiştirilemez', UI.gold);
+      showNotice(this, 'warn', 'Geri sayımda yer değiştirilemez');
       return;
     }
     const s = l.seats[seat];
@@ -719,7 +721,7 @@ export class LobbyScene extends Phaser.Scene {
     let btn: Button;
     if (locked) {
       btn = new Button(this, x, py, 196, 48, 'Kilitli', () => {}, UI.slate, 17).setIcon(icon('lock'), 20).setEnabled(false);
-      showBubble(this, x, below ? py + 50 : py - 50, `${s.name} isteğini iki kez reddetti`, UI.red, false);
+      showNotice(this, 'warn', `${s.name} isteğini iki kez reddetti`);
     } else if (mine) {
       btn = new Button(this, x, py, 196, 48, 'İstek gönderildi…', () => {}, UI.slate, 15).setEnabled(false);
     } else {
@@ -821,12 +823,12 @@ export class LobbyScene extends Phaser.Scene {
     const out = prev.swaps?.find((w) => w.from === prev.yourSeat);
     if (l.yourSeat !== prev.yourSeat) {
       sfx.place();
-      showBubble(this, meNow.x, meNow.y - 70, `Yeni koltuğun: ${l.yourSeat + 1}`, UI.green, false);
+      showNotice(this, 'success', `Yeni koltuğun: ${l.yourSeat + 1}`);
     } else if (out && !l.swaps?.some((w) => w.from === l.yourSeat) && l.startsIn === undefined) {
       const t = l.seats[out.to];
       // hedef hâlâ aynı koltukta ve bağlıysa istek reddedildi (ya da süresi doldu)
       if (t?.human && t.connected && t.name === prev.seats[out.to]?.name) {
-        showBubble(this, meNow.x, meNow.y - 70, `${t.name} kabul etmedi${l.locks?.includes(out.to) ? ' · kilitlendi' : ''}`, UI.red, false);
+        showNotice(this, 'warn', `${t.name} kabul etmedi${l.locks?.includes(out.to) ? ' · kilitlendi' : ''}`);
       }
     }
     const inc = l.swaps?.find((w) => w.to === l.yourSeat);
@@ -910,7 +912,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, GAME_W / 2, top, 'ODA AYARLARI'));
     const why = (x: number, y: number, m: string) => {
-      showBubble(this, x, y - 40, m, UI.gold);
+      showNotice(this, 'info', m);
     };
     const ADV_MSG = 'Gelişmişte sıra elle belirlenir';
 
@@ -996,7 +998,7 @@ export class LobbyScene extends Phaser.Scene {
     for (const i of order) counts.set(i, (counts.get(i) ?? 0) + 1);
     const add = (i: number, bx: number, by: number) => {
       if (order.length >= max) {
-        showBubble(this, bx, by - 40, tester && max < ORDER_MAX_TESTER ? `Sınır ${max} el · yükseltebilirsin` : `En fazla ${max} el`, UI.gold);
+        showNotice(this, 'warn', tester && max < ORDER_MAX_TESTER ? `Sınır ${max} el · yükseltebilirsin` : `En fazla ${max} el`);
         return;
       }
       this.setOrder([...order, i]);
@@ -1005,7 +1007,7 @@ export class LobbyScene extends Phaser.Scene {
       const k = order.lastIndexOf(i);
       if (k < 0) return;
       if (order.length <= 1) {
-        showBubble(this, bx, by - 40, 'En az 1 el oynanır', UI.gold);
+        showNotice(this, 'warn', 'En az 1 el oynanır');
         return;
       }
       const o = [...order];
@@ -1042,7 +1044,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(txt(this, GAME_W / 2, ty, 'OYUN SIRASI', 16, UI.muted, 900).setOrigin(0.5));
     if (tester) {
       const lim = new Button(this, x0 + W - 110, ty, 190, 40, max < ORDER_MAX_TESTER ? `Sınır ${max} · +` : `Sınır ${max}`, () => {
-        if (max >= ORDER_MAX_TESTER) return void showBubble(this, x0 + W - 110, ty - 40, `En fazla ${ORDER_MAX_TESTER} el`, UI.gold);
+        if (max >= ORDER_MAX_TESTER) return void showNotice(this, 'warn', `En fazla ${ORDER_MAX_TESTER} el`);
         this.sendSettings({ maxRounds: Math.min(ORDER_MAX_TESTER, max + 5) });
       }, 0x5b3f8f, 16);
       c.add(lim);
@@ -1228,7 +1230,7 @@ export class LobbyScene extends Phaser.Scene {
       const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 58, '', () => {
         if (sel.has(i)) {
           if (sel.size > 1) sel.delete(i);
-          else showBubble(this, b.x, b.y - 36, 'En az bir el seçili olmalı', UI.gold);
+          else showNotice(this, 'warn', 'En az bir el seçili olmalı');
         } else sel.add(i);
         paint();
       }, UI.slate, 15);

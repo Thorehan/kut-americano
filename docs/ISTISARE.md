@@ -1663,6 +1663,51 @@ Bugünkü durum (kod):
   - Açık noktalar:
     - U5: masada iki satırlık kart kendi per alanının altını kısa süre örtüyor; boş yer yok.
     - Lobi onayları ("Link kopyalandı") düğmenin yanında mı kalsın?
+- **§38 ✅ kodlandı (2026-12-06, görev chati; kullanıcı seçimi "A: koyu kart"):**
+  - Tek bileşen: `apps/client/src/ui/notice.ts` (`showNotice(sahne, tür, metin, { place, amount, at })`).
+    - Görünüm: koyu kart, tür renginde çerçeve ve simge, yazı 25 (telefonda ≈13 px), en çok iki satır.
+    - Dört tür: uyarı, ceza (miktar önde büyük), bilgi, başarı.
+  - Yer:
+    - Masada kartın alt kenarı yönlendirme şeridinin hemen üstünde. Kendi per alanının altını 2,5–5 sn örtebilir (kabul edildi).
+    - Menü, lobi ve profilde üst çubuğun hemen altında.
+    - Lobide "Link kopyalandı / Paylaşıldı / Kod: …" düğmenin yanında, aynı görünümün küçüğüyle.
+  - Davranış (U6):
+    - 200 ms giriş; uyarı ve cezada hafif sallanma.
+    - Süre metne göre 2,5–5 sn; dokununca kapanır.
+    - Aynı anda tek uyarı. Yenisi eskisinin yerini alır, ama eskisi en az 1,1 sn görünür; arada gelen sıraya girer, hiçbiri kaybolmaz.
+    - Aynı uyarı yinelenirse süre uzar.
+    - Sürükleme sürerken kart dokunuşu yutmaz: kartın altına taş bırakmak çalışır.
+    - Animasyon az: yalnız belirme ve solma.
+    - Öğreticide karartmanın ve öğretici kutusunun üstünde.
+    - Başarılı hamle yalnız "uyarı" türünü kaldırır; aynı hamlenin cezası kalır.
+  - U7: yönlendirme şeridi artık hata metnine dönüşmüyor; yazısı 17'den 25'e, yüksekliği 32'den 40'a çıktı. "Öner 2/3" notu şeritte kaldı.
+  - Taşınanlar:
+    - `showError`'ın bütün çağrıları ve sunucu hata metni.
+    - Bana gelen cezalar ayrı kartla çıkıyor:
+      - İşlek: "+50 · İşlek taş geri geldi · ortadan 1 taş daha aldın".
+      - Okeyim alınınca "+N".
+      - El sonunda "Elinde okey kaldı +50".
+      - Bunların ıstaka kenarında ayrıca süzülen "+50"si kalktı; koltuk kırmızı yanması duruyor.
+    - Masadaki diğer bildirimler: yan taş isteği kapandı, görev tamamlandı, masa ücreti, pot, iade, "Güncellendi", maç bozuldu.
+    - Menünün 20, lobinin 11 (+ sunucu hatası, "Oda kodu 4 karakter olmalı"), profilin 4 balonu ve `rename.ts`, `tester.ts`.
+  - Rakip koltuk balonları ("İSTEDİ!", "Per dizdi", rakibin işlek cezası…), rozet şeritleri, el başı kural sekansı ve onay pencereleri değişmedi (U9).
+  - U8: metinlerin anlamı değişmedi. Birkaç tanesinde yalnız sondaki nokta ya da "✓" düştü (simge zaten tür gösteriyor). En uzun masa uyarısı (işlek uyarısı) iki satıra sığıyor.
+  - Denendi (gerçek dokunuş):
+    - 812×375 ve 1280×720:
+      - İşlek cezası (taş seç → Taş At).
+      - "Taş atmak için sıranı bekle" (sıra dışında taşı atma yuvasına sürükleme).
+      - Menüde çıkış cezası (registry yolu, sunucusuz).
+      - Lobide "Kod: TEST" onayı ve "En fazla 15 el" (sahte oda verisi, sunucusuz).
+    - Yalnız 812'de:
+      - Menüde "1.400 KP daha gerekli".
+      - Uyarı yinelenince tek kart.
+      - Karta dokununca kapanma.
+      - Kartın altına taş bırakma.
+      - İki satırlık uzun metin.
+      - Öğretici.
+      - Animasyon az.
+  - Görüntüler: `docs/ui-cila/uyari/sonra-{812,1280}-{masa-uyari,masa-ceza,menu-ceza,lobi-onay,lobi-uyari}.jpg` ve `sonra-812-{masa-uzun-iki-satir,masa-kartin-altina-birakma,ogretici,menu-uyari}.jpg`.
+  - Denenmedi: çevrimiçi masa bildirimleri (ücret, pot, iade, maç bozuldu); profil ve mağaza balonları (aynı bileşen, gerçek yoldan açılmadı).
 
 ## 39. İstişare: alt basamak yerine ıstaka eklentisi; masa küçülmez; sürükleyince dokunarak "Kuralı Aç" (2026-12-06)
 
