@@ -111,6 +111,8 @@ const ROTATED_DROP = ((TILE_H - TILE_W) * RACK.scale) / 2;
 /** Hazırlık şeridinin içi (taşların dizildiği alan). */
 const STRIP_ZONE: Zone = { x0: STRIP.x + 70, x1: STRIP.x + STRIP.w - 8, y0: STRIP.y + 4, y1: STRIP.y + STRIP.h - 2 };
 const ZONE_SCALES = [0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14];
+/** Yan per alanlarının desteye doğru genişleyebileceği sınırlar (deste halkasına ~20 px pay, §32 T3). */
+const SIDE_GROW = { leftX1: 552, rightX0: 728 };
 /**
  * Istakayı dizmek için gruplar. Aynı taşın ikinci kopyası seriye/küte katılmaz (3-4-5-6-6-7-8
  * değil, 3-4-5-6-7-8 ve yanında ayrı 6): ilk kopyalar grubu kurar, fazla kopyalar ayrı grup olur.
@@ -2346,7 +2348,12 @@ export class TableScene extends Phaser.Scene {
       if (seat === 0) this.staged.forEach((g, gi) => groups.push({ tiles: g.map((id) => byId.get(id)!).filter(Boolean), staged: gi }));
       if (!groups.length) continue;
       // yerdeki perler kendi alanında; hazırlananlar ıstakanın üstündeki şeritte
-      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt);
+      // yan oyuncular kendi kenarına yaslanır; uzun seri sığmazsa alan desteye doğru genişler (§32)
+      const side = seat === 1 || seat === 3;
+      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt, {
+        align: seat === 3 ? 'left' : seat === 1 ? 'right' : 'center',
+        grow: side ? this.sideGrowZone(seat, stripOn) : null,
+      });
       const layS = this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
       groups.forEach((g, gi) => {
         const isMeld = g.meldId !== undefined;
@@ -2489,14 +2496,29 @@ export class TableScene extends Phaser.Scene {
     return null;
   }
 
+  /**
+   * Yan oyuncunun genişlemiş per alanı (§32 T3): desteye doğru, deste halkasına ~20 px pay bırakarak.
+   * Hazırlık şeridi açıkken (kendi perlerin MELD_ZONE_UP'a sıkışır) genişleyen alan şeridin üstünde
+   * biter; çakışan satır olmaz (T6).
+   */
+  private sideGrowZone(seat: number, stripOn: boolean): Zone {
+    const z = MELD_ZONES[seat];
+    const y1 = stripOn ? Math.min(z.y1, MELD_ZONE_UP.y0 - 6) : z.y1;
+    return seat === 3 ? { ...z, x1: SIDE_GROW.leftX1, y1 } : { ...z, x0: SIDE_GROW.rightX0, y1 };
+  }
+
   /** Bir oyuncunun per alanına grupları yerleştirir; sığan en büyük ölçeği seçer. */
   /**
    * @param breakAt Bu gruptan itibaren yeni satıra geç (Çift Eli: çiftler bir satırda, perler
    *   ayrı satırda). Sığmazsa (taşlar küçülecekse) satır ayrımından vazgeçilir, sıra aynı kalır.
+   * @param opts.align Satırların yatay hizası (yan oyuncular kendi kenarına yaslanır, §32 T4).
+   * @param opts.grow Per alana sığmazsa denenecek geniş alan (§32 T3). Bir per hiçbir zaman iki
+   *   satıra bölünmez ve alanın genişliğini aşmaz (T1–T2); sığmazsa bütün perler birlikte küçülür (T5).
    */
-  private layoutZone(z: Zone, lens: number[], breakAt = -1) {
-    const zw = z.x1 - z.x0 - 12;
-    const zh = z.y1 - z.y0 - 8;
+  private layoutZone(z0: Zone, lens: number[], breakAt = -1, opts: { align?: 'left' | 'right' | 'center'; grow?: Zone | null } = {}) {
+    let z = z0;
+    let zw = z.x1 - z.x0 - 12;
+    let zh = z.y1 - z.y0 - 8;
     let chosen = ZONE_SCALES[ZONE_SCALES.length - 1];
     let rows: number[][] = [];
     // aynı satırdaysa çiftlerle perler arasında belirgin boşluk
@@ -2518,14 +2540,23 @@ export class TableScene extends Phaser.Scene {
       if (cur.length) out.push(cur);
       return out;
     };
-    for (const sc of ZONE_SCALES) {
+    const longest = lens.length ? Math.max(...lens) : 0;
+    const zones = opts.grow ? [z0, opts.grow] : [z0];
+    // en büyük ölçekten başla; her ölçekte önce kendi alanı, sığmazsa geniş alan denenir
+    search: for (const sc of ZONE_SCALES) {
       const step = (TILE_W - 8) * sc;
       const rowH = TILE_H * sc + 8;
       chosen = sc;
-      rows = build(step, breakAt > 0);
-      if (rows.length * rowH <= zh) break;
-      rows = build(step, false);
-      if (rows.length * rowH <= zh) break;
+      for (const cand of zones) {
+        z = cand;
+        zw = z.x1 - z.x0 - 12;
+        zh = z.y1 - z.y0 - 8;
+        if (longest * step > zw) continue; // tek per bile sığmıyor: bölünmez, ölçek küçülür
+        rows = build(step, breakAt > 0);
+        if (rows.length * rowH <= zh) break search;
+        rows = build(step, false);
+        if (rows.length * rowH <= zh) break search;
+      }
     }
     const sc = chosen;
     const step = (TILE_W - 8) * sc;
@@ -2534,11 +2565,12 @@ export class TableScene extends Phaser.Scene {
     const totalH = rows.length * rowH - 8;
     const cx = (z.x0 + z.x1) / 2;
     const cy = (z.y0 + z.y1) / 2;
+    const align = opts.align ?? 'center';
     const pos: { x: number; y: number }[][] = [];
     const frames: Rect[] = [];
     rows.forEach((row, ri) => {
       const rowW = row.reduce((a, gi, k) => a + lens[gi] * step + (k ? gap(gi) : 0), 0);
-      let x = cx - rowW / 2;
+      let x = align === 'left' ? z.x0 + 6 : align === 'right' ? z.x1 - 6 - rowW : cx - rowW / 2;
       const y = cy - totalH / 2 + ri * rowH + th / 2;
       for (const [k, gi] of row.entries()) {
         if (k) x += gap(gi) - 10;

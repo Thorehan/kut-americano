@@ -1352,6 +1352,8 @@ Kök sebep (`TableScene.layoutZone`): satır kurulurken tek bir perin alan geni�
 
 Kabul: gerçek ekran görüntüleri 812×375 ve 1280×720, `docs/ui-cila/uzun-seri/`: öncesi (kullanıcının durumu) ve sonrası; sol, sağ, üst, alt koltukta 10 ve 13 taşlık seri; yanında 3–4 per daha varken; hazırlık şeridi açıkken; Çift Eli. Yalnız istemci; ayrı commit.
 
+**Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı. `layoutZone` her ölçekte önce kendi alanı, sonra genişleyen alanı dener; en uzun per alana sığmıyorsa o ölçek atlanır (per bölünmez). Yan alanlar desteye doğru genişler (sol x1 552, sağ x0 728; şerit açıkken `MELD_ZONE_UP` üstünde kalır), satırlar kendi kenarına yaslanır (sol sola, sağ sağa, üst/alt ortada). Ölçülen: önce sol 10'lu Bot 3 kartına, sağ 13'lü Bot 1 kartına biniyordu; sonra dört koltukta 10 ve 13 taşlık seri, yanında 3–4 per, şerit açık ve çok çiftli masa masada kalıyor. Not: 812×375'te üstte 13'lü seri + 3 per tek satırda en küçük ölçeğe iniyor (okunur ama küçük). Görüntüler `docs/ui-cila/uzun-seri/` (once-*, sonra-*).
+
 ## 33. İstişare: seçim boş yere dokununca bırakılır (2026-12-06)
 
 Kullanıcının sözü, aynen: "seçilen taşlar başka bir yere dokunduktan sonra seçili olmayı bıraksın, tek tek seçme ve toplu seçme için geçerli olsun"
