@@ -54,6 +54,7 @@ import {
   RACK,
   RENDER_SCALE,
   RULE_CARD,
+  RULE_PILL,
   SEAT_ANCHOR,
   STATUS,
   STRIP,
@@ -716,35 +717,92 @@ export class TableScene extends Phaser.Scene {
     this.ruleChip = txt(this, 40, h / 2 - 5, '', 17, '#5a3300', 900, { align: 'center', lineSpacing: -4 }).setOrigin(0.5);
     this.ruleName = txt(this, 82, 9, '', 22, '#123c41', 900);
     this.ruleDesc = txt(this, 82, 38, '', 14, '#4d6b68', 800, { wordWrap: { width: w - 150 }, lineSpacing: 1 });
-    this.ruleExtra = this.add.image(w - 34, h / 2 - 3, 'tile-back').setScale(0.36);
-    const extraT = txt(this, w - 34, h - 4, 'fazlalık', 10, '#7a8c88', 900).setOrigin(0.5, 1);
+    this.ruleExtra = this.add.image(w - 50, h / 2 - 3, 'tile-back').setScale(0.36);
+    const extraT = txt(this, w - 50, h - 4, 'fazlalık', 10, '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
     this.ruleStateT = txt(this, 0, 22, '', 12, '#ffffff', 900).setOrigin(0, 0.5);
     c.add([g, this.ruleChip, this.ruleName, this.ruleDesc, this.ruleExtra, extraT, this.ruleStateBg, this.ruleStateT]);
-    // tutamak: yukarı kaydır (ya da tutamağa dokun) → kart yukarı çekilir, küçük şerit kalır
-    const grip = this.add.graphics();
-    grip.fillStyle(0x7a8c88, 0.8);
-    grip.fillRoundedRect(w / 2 - 26, h - 16, 52, 6, 3);
-    c.add(grip);
+    // tutamak: yukarı kaydır → kart yukarı çekilir, küçük şerit kalır. Oyunda tutamak sağ alttaki ▴
+    // düğmesine alındı (§30 B2; ince gri çizgi açıklama satırının üstüne biniyordu); öğreticide aynen.
+    if (this.mode.tutorial) {
+      const grip = this.add.graphics();
+      grip.fillStyle(0x7a8c88, 0.8);
+      grip.fillRoundedRect(w / 2 - 26, h - 16, 52, 6, 3);
+      c.add(grip);
+    }
     this.ruleCard = c;
     // küçük şerit: aşağı çek ya da dokun → kart geri açılır
-    const pill = this.add.container(x, 6).setDepth(60);
+    // §30 B3: sekme gibi okunur — altın ince çerçeve, solda el no + kural adı, sağda altın ▾ düğmesi
+    const PW = RULE_PILL.w;
+    const PH = RULE_PILL.h;
+    const pill = this.add.container(x, y).setDepth(60);
+    const pulse = this.add.graphics();
+    pulse.fillStyle(UI.gold, 1);
+    pulse.fillRoundedRect(-7, -7, PW + 14, PH + 14, PH / 2 + 7);
+    pulse.setAlpha(0);
     const pg = this.add.graphics();
+    pg.fillStyle(0x000000, 0.3);
+    pg.fillRoundedRect(0, 5, PW, PH, PH / 2);
     pg.fillStyle(0x06191b, 1);
-    pg.fillRoundedRect(-2, -2, 264, 42, 21);
+    pg.fillRoundedRect(-2, -2, PW + 4, PH + 4, PH / 2 + 2);
+    pg.fillStyle(UI.gold, 1);
+    pg.fillRoundedRect(0, 0, PW, PH, PH / 2);
     pg.fillStyle(0xfff8ea, 1);
-    pg.fillRoundedRect(0, 0, 260, 38, 19);
-    pg.fillStyle(0x7a8c88, 0.8);
-    pg.fillRoundedRect(130 - 18, 31, 36, 4, 2);
-    this.rulePillT = txt(this, 14, 17, '', 16, '#123c41', 900).setOrigin(0, 0.5);
-    const pz = this.add.zone(130, 19, 264, 46).setInteractive({ useHandCursor: true });
-    pill.add([pg, this.rulePillT, txt(this, 246, 17, '▾', 18, '#4d6b68', 900).setOrigin(0.5), pz]);
+    pg.fillRoundedRect(2, 2, PW - 4, PH - 4, PH / 2 - 2);
+    this.rulePillT = txt(this, 18, PH / 2, '', 20, '#123c41', 900).setOrigin(0, 0.5);
+    const ax = PW - PH / 2 - 2;
+    const ag = this.add.graphics();
+    ag.fillStyle(0x06191b, 1);
+    ag.fillCircle(ax, PH / 2 + 1, 15);
+    ag.fillStyle(UI.gold, 1);
+    ag.fillCircle(ax, PH / 2, 14);
+    const arrow = txt(this, ax, PH / 2 + 1, '▾', 20, '#123c41', 900).setOrigin(0.5);
+    // dokunma alanı: kartın kapladığı yükseklik kadar (812×375'te ≥ 44 px), şeridin genişliği kadar
+    const pz = this.add.zone(PW / 2, RULE_PILL.hitH / 2 - y, PW + 8, RULE_PILL.hitH).setInteractive({ useHandCursor: true });
+    pill.add([pulse, pg, this.rulePillT, ag, arrow, pz]);
     pill.setVisible(false);
     this.rulePill = pill;
-    // kart: yukarı kaydırma ya da tutamağa dokunma kapatır
-    const cz = this.add.zone(w / 2, h / 2, w, h).setInteractive();
+    this.rulePulse = pulse;
+    // ▾ 6 sn'de bir hafifçe aşağı-yukarı kıpırdar (azaltılmış hareket: kıpırdamaz)
+    this.time.addEvent({
+      delay: 6000,
+      loop: true,
+      callback: () => {
+        if (!this.ruleCollapsed || !pill.visible || motionReduced()) return;
+        this.tweens.add({ targets: arrow, y: PH / 2 + 5, duration: 160, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
+      },
+    });
+    // kart: yukarı kaydırma ya da karta herhangi bir yerinden dokunma kapatır (§30 B2)
+    const cz = this.add.zone(w / 2, h / 2, w, h).setInteractive({ useHandCursor: !this.mode.tutorial });
     c.add(cz);
+    // §30 B2: sağ alt köşede belirgin ▴ düğmesi (dokunma alanı 88×88; basınca çöker). Öğreticide yok.
+    if (!this.mode.tutorial) {
+      const bx = w - 6;
+      const by = h - 4;
+      const btn = this.add.container(bx, by);
+      const bs = this.add.graphics();
+      bs.fillStyle(0x06191b, 1);
+      bs.fillCircle(0, 4, 23);
+      const bf = this.add.graphics();
+      bf.fillStyle(0x06191b, 1);
+      bf.fillCircle(0, 0, 23);
+      bf.fillStyle(UI.gold, 1);
+      bf.fillCircle(0, -1, 20);
+      const bt = txt(this, 0, -2, '▴', 30, '#123c41', 900).setOrigin(0.5);
+      const face = this.add.container(0, 0, [bf, bt]);
+      btn.add([bs, face]);
+      const bz = this.add.zone(bx - 14, by - 14, 88, 88).setInteractive({ useHandCursor: true });
+      c.add([btn, bz]);
+      const up = () => face.setY(0);
+      bz.on('pointerdown', () => {
+        face.setY(4);
+        haptic(HAPTIC.light);
+      });
+      bz.on('pointerout', up);
+      bz.on('pointerup', up);
+      onTap(bz, () => this.setRuleCollapsed(true));
+    }
     // kaydırma parmak hareket ederken algılanır (parmak ekran/tuval dışında kalksa da çalışsın)
     let swipe: { y0: number; target: 'card' | 'pill' } | null = null;
     cz.on('pointerdown', (p: Phaser.Input.Pointer) => (swipe = { y0: p.worldY, target: 'card' }));
@@ -764,9 +822,8 @@ export class TableScene extends Phaser.Scene {
       const sw = swipe;
       swipe = null;
       if (!sw || Math.abs(p.worldY - sw.y0) >= 8) return;
-      // dokunma: şerit açar; kartta yalnız tutamağa dokunmak kapatır
-      if (sw.target === 'pill') this.setRuleCollapsed(false);
-      else if (p.worldY - c.y > h - 26 && Math.abs(p.worldX - (c.x + w / 2)) < 60) this.setRuleCollapsed(true);
+      // dokunma: şerit açar, karta dokunmak kapatır (simetrik; öğreticide kapatma kapalı)
+      this.setRuleCollapsed(sw.target === 'card');
     };
     this.input.on('pointerup', end);
     this.input.on('pointerupoutside', end);
@@ -782,7 +839,50 @@ export class TableScene extends Phaser.Scene {
   private ruleCard!: Phaser.GameObjects.Container;
   private rulePill!: Phaser.GameObjects.Container;
   private rulePillT!: Phaser.GameObjects.Text;
+  private rulePulse!: Phaser.GameObjects.Graphics;
+  private ruleHint: Phaser.GameObjects.Container | null = null;
+  private rulePillRound = -1;
   private ruleCollapsed = false;
+
+  /** §30 B4: kart ilk kez kapatılınca şeridin altında bir kez küçük ipucu balonu (yerel kayıt). */
+  private showRuleHint() {
+    try {
+      if (localStorage.getItem('kut-rule-hint') === '1') return;
+      localStorage.setItem('kut-rule-hint', '1');
+    } catch {
+      return;
+    }
+    const t = txt(this, 14, 12, 'Kuralı görmek için dokun ya da aşağı çek', 19, '#fff8ea', 800);
+    const bw = t.width + 28;
+    const bh = t.height + 24;
+    const g = this.add.graphics();
+    g.fillStyle(0x06191b, 0.94);
+    g.fillRoundedRect(0, 0, bw, bh, 12);
+    g.lineStyle(2, UI.gold, 1);
+    g.strokeRoundedRect(0, 0, bw, bh, 12);
+    g.fillStyle(0x06191b, 0.94);
+    g.fillTriangle(30, -9, 21, 1, 39, 1);
+    const hint = this.add.container(RULE_CARD.x + 8, RULE_CARD.y + RULE_PILL.h + 16, [g, t]).setDepth(61).setAlpha(0);
+    this.ruleHint = hint;
+    this.tweens.add({ targets: hint, alpha: 1, duration: dur(180), delay: dur(260) });
+    const close = () => {
+      if (this.ruleHint !== hint) return;
+      this.ruleHint = null;
+      this.tweens.add({ targets: hint, alpha: 0, duration: dur(160), onComplete: () => hint.destroy() });
+    };
+    this.time.delayedCall(3000 + dur(260), close);
+    // ilk dokunuşta kaybolur (kartı kapatan dokunuş sayılmasın diye bir kare sonra dinlenir)
+    this.time.delayedCall(50, () => this.input.once('pointerdown', close));
+  }
+
+  /** §30 B5: kart kapalıyken yeni el başlarsa şerit bir kez altın nabız atar (azaltılmışta yalnız metin). */
+  private pulseRulePill() {
+    if (motionReduced()) return;
+    this.tweens.killTweensOf(this.rulePulse);
+    this.rulePulse.setAlpha(0);
+    this.tweens.add({ targets: this.rulePulse, alpha: 0.85, duration: 260, yoyo: true, hold: 120, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.rulePill, scale: 1.05, duration: 260, yoyo: true, ease: 'Sine.easeInOut' });
+  }
 
   /** Kural kartını yukarı çek (yer açılsın) ya da geri aç. Tercih hatırlanır. */
   private setRuleCollapsed(on: boolean, animate = true) {
@@ -801,8 +901,13 @@ export class TableScene extends Phaser.Scene {
       if (animate) {
         this.tweens.add({ targets: this.ruleCard, y: -h - 12, duration: 220, ease: 'Cubic.easeIn', onComplete: () => this.ruleCard.setVisible(false) });
         this.tweens.add({ targets: this.rulePill, alpha: 1, duration: 180, delay: 160 });
+        this.showRuleHint();
       } else this.ruleCard.setY(-h - 12).setVisible(false);
     } else {
+      if (this.ruleHint) {
+        this.ruleHint.destroy();
+        this.ruleHint = null;
+      }
       this.ruleCard.setVisible(true);
       this.tweens.add({ targets: this.ruleCard, y, duration: animate ? 240 : 0, ease: 'Back.easeOut' });
       this.tweens.add({ targets: this.rulePill, alpha: 0, duration: 120, onComplete: () => this.rulePill.setVisible(false) });
@@ -819,7 +924,7 @@ export class TableScene extends Phaser.Scene {
     this.ruleStateT.setText(lock + team);
     const x = 82 + this.ruleName.width + 10;
     const w = this.ruleStateT.width + 16;
-    const maxX = RULE_CARD.w - 70 - w;
+    const maxX = RULE_CARD.w - 80 - w;
     const px = Math.min(x, maxX);
     this.ruleStateT.setX(px + 8);
     this.ruleStateBg.clear();
@@ -2641,7 +2746,11 @@ export class TableScene extends Phaser.Scene {
     this.ruleName.setText(this.spinning ? 'Kural seçiliyor…' : c.name);
     this.ruleDesc.setText(this.spinning ? 'Rastgele mod: çark dönüyor' : c.description);
     this.rulePillT.setText(`${g.roundNumber}${s.ruleOrder === 'random' ? '' : `/${g.totalRounds}`} · ${this.spinning ? 'Kural seçiliyor…' : c.name}`);
-    this.rulePillT.setFontSize(this.rulePillT.text.length > 24 ? 14 : 16);
+    this.rulePillT.setFontSize(this.rulePillT.text.length > 22 ? 17 : 20);
+    if (this.rulePillRound !== g.roundNumber) {
+      if (this.rulePillRound >= 0 && this.ruleCollapsed) this.pulseRulePill();
+      this.rulePillRound = g.roundNumber;
+    }
     if (s.extraTile) this.ruleExtra.setTexture(tileKey(s.extraTile));
 
     // rakipler

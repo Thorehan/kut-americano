@@ -1307,6 +1307,16 @@ Bugünkü durum (kod: `TableScene.buildRulePanel`, `RULE_CARD` 452×82): kart ya
 - Sıra: süre sıfırlanması düzeltmesi (§29 karar 5) ve §28 Paket 3 ile çakışmayacak şekilde; hangisi çalışma ağacını bozmuyorsa.
 - Kabul: gerçek dokunuşla 812×375 ve 1280×720; öncesi/sonrası ekran görüntüleri `docs/ui-cila/kural-karti/` altında (kart açık, şerit, ipucu balonu, öğretici). Dört tsc ve testler temiz.
 - Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
+- **Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı.
+  - **B1 sonucu:** eski kod gerçek dokunuşla (812×375) çalışıyordu: yukarı kaydırma ve 52×6'lık tutamağa dokunma kartı kapatıyor, başka nesne dokunuşu yutmuyor. Karta (tutamak dışında) dokunmak hiçbir şey yapmıyordu; tutamağın dokunma alanı telefonda ~63×14 px. Sorun bulunabilirlik.
+  - **B2:** sağ alt köşede altın ▴ düğmesi (çap 46, dokunma alanı 88×88 → 812×375'te ~46 px; basınca çöker + titreşim). Karta herhangi bir yerden dokunmak kapatır. Yukarı kaydırma aynen. İnce gri tutamak oyunda ▴'ün içine alındı (açıklamanın 2. satırının üstüne biniyordu); öğreticide aynen duruyor. Fazlalık taşı 16 px sola alındı; açıklama genişliği değişmedi (Çift Eli açıklaması 2 satır, ölçüldü).
+  - **B3:** şerit 330×44, altın çerçeve, solda "el no · kural adı" (20 px), sağda altın daire içinde ▾; dokunma alanı ekran üstünden 86 px (812×375'te ~45 px, kartın kapladığı yer kadar). ▾ 6 sn'de bir 4 px kıpırdar. Bot 2 koltuğunu ve masadaki taşları örtmüyor.
+  - **B4:** ilk kapatmada şeridin altında "Kuralı görmek için dokun ya da aşağı çek" balonu; 3 sn sonra ya da ilk dokunuşta kaybolur; `kut-rule-hint` ile bir kez.
+  - **B5:** kart kapalıyken el numarası değişince şerit bir kez altın nabız atar.
+  - **Azaltılmış hareket:** nabız ve kıpırdama yok, yalnız metin güncellenir (ölçüldü).
+  - **B6:** `kut-rule-collapsed`, şeridi aşağı çekme, rozet ve fazlalık taşı aynen; öğreticide kart kapanmıyor, ▴ yok (gerçek dokunuşla denendi).
+  - **A2:** tarama sonucu yok. Öğretici, ipucu, Öner ve hata metinlerinde okeyi yan çevirmeye yönlendiren yer bulunmadı; yan çevirme adımı yalnız kırmızı 4.
+  - Görüntüler: `docs/ui-cila/kural-karti/`.
 
 ## 31. Kural: aynı tur aynı serinin aynı ucuna en fazla 2 taş işlenir (2026-12-06)
 
@@ -1492,3 +1502,34 @@ Bugünkü durum: istemcide sürüm denetimi yok (§29: "sürüm el sıkışması
 - Önce kısa tasarım yaklaşımı (GORSEL.md): yükleme ekranı ve iki bildirim yerinin 812×375 ve 1280×720 görüntüsü; sonra kod. Yalnız istemci + derleme betiği; sunucu değişmez (A3 hariç, o sonra).
 - Kabul: gerçek tarayıcıda uçtan uca: eski derleme açıkken yeni derleme yayınlanır (yerelde iki derlemeyle benzetim) → menüde bildirim → Güncelle → yükleme ekranı → yeni sürüm; aynı akış el sonunda botlu oyunda ve online odada (aynı koltuğa dönüş); "Sonra"; B5; bağlantı yokken; yavaş ağda yükleme ekranı; 10 sn takılma. Görüntüler `docs/ui-cila/guncelleme/`.
 - Yayın: yalnız kullanıcının sözüyle.
+
+## 37. İstişare: taş görünümü nerede görünür; ıstaka görünümü ve kişiselleştirmeler (2026-12-06)
+
+Kullanıcının sözü, aynen: "isteka görünümü gelecek ve isteka herkes tarafından görünebilir, kişiselleştirmeler güncellenecek arttırılacak. Bir tester tarafından taş görünümünü aldığını fakat oyun içinde sadece sahip olduğu taşların o renk olduğunu belirtti ki ben de bu testi yaptım, sadece kendi istekasında mı öyle görünmeli yoksa kişisel ekranında bütün taşlar mı öyle görününüyor olmalı?"
+
+Sorulan soru: "Satın alınan taş görünümü oyunda nerede görünsün?" Kullanıcının cevabı, aynen: "Kendi ekranında bütün taşlar (Recommended)".
+
+İşaretler: ✅ kullanıcının kararı · 🔧 hata · 📐 istişare chatinin önerisi · 📝 ileride yapılacak, şimdi iş yok.
+
+### A. Taş görünümü (taş teması)
+
+| No | Konu | Karar |
+|---|---|---|
+| A1 ✅ | **Kendi ekranında bütün taşlar** | Oyuncunun seçtiği taş görünümü kendi ekranındaki **bütün** taşlarda geçerlidir: ıstaka, yerdeki perler (kendi ve başkalarının), atılan taşlar, fazlalık taşı, yan taş, hazırlık şeridi, sürüklenen taş, el sonu ve "Istakayı gör" pencereleri, öğretici, izleyici ekranı. Başka oyuncular bunu görmez; herkes masayı kendi görünümüyle görür. Gerekçe: görünüm sayı renklerini de değiştiriyor; aynı masada iki renk düzeni karışırsa taşlar zor okunur. |
+| A2 🔧 | **Bugün yalnız kendi taşlarında görünüyor** | Test oyuncusu ve kullanıcı aynı şeyi gördü: satın alınan görünüm oyunda yalnız oyuncunun kendi taşlarında çıkıyor. Kodda (`textures.ts` `createTextures`) görünüm bütün `tile-*` dokularına tek yerden uygulanıyor gibi; yani beklenen zaten A1. Görev chati gerçek ekranda yeniden üretir, hangi taşların klasik kaldığını ve kök sebebi bulur (ör. ayrı doku/anlık görüntü kullanan bir çizim yolu, doku yenilenmeden kalan sahne, online ile botlu oyun farkı), düzeltir. |
+| A3 📐 | **Taş arkası** | Taş arkası deseni de aynı kurala uyar: kendi ekranında desteyi ve kapalı taşları kendi seçtiğin desenle görürsün. |
+
+### B. Istaka görünümü ve kişiselleştirmeler (ileride)
+
+| No | Konu | Karar |
+|---|---|---|
+| B1 📝 | **Istaka görünümü gelecek** | Istaka için satın alınabilir görünümler eklenecek (§10'daki kozmetik listesinde ıstaka zaten var). |
+| B2 ✅ | **Istakayı herkes görür** | Taş görünümünün tersine, ıstaka görünümü herkese görünür: gösteriş kozmetiğidir. |
+| B3 📐 | **Nerede görünür** | Başkalarının ıstakası oyun sırasında ekranda durmadığı için görünür yerler: el sonundaki "Istakayı gör", izleyici görünümü, profil kartı, §34'teki el sonu devrilme sekansı (devrilen ıstakalar kendi görünümüyle), koltuk kartında küçük bir ıstaka simgesi. Kesin liste ıstaka görünümü istişaresinde belirlenir. |
+| B4 📝 | **Kişiselleştirmeler artırılacak** | Mevcut kozmetikler (taş görünümü, masa çuhası, taş arkası, avatar çerçevesi) güncellenecek ve çeşitleri artırılacak. Kapsam ve fiyatlar ayrı istişareyle. |
+| B5 📐 | **Genel kural** | Okunurluğu etkileyen kozmetik (taş yüzü, çuha rengi) kişinin kendi ekranında kalır; kimlik/gösteriş kozmetiği (ıstaka, çerçeve, avatar, hediye, ifade) herkese görünür. Yeni kozmetikler bu ayrıma göre sınıflanır. |
+
+### Uygulama
+
+- Şimdi yalnız A2 (hata araştırma + düzeltme) ve A1'in kabulü: iki farklı taş görünümüyle, botlu ve online oyunda, 812×375 ve 1280×720 görüntüleri (`docs/ui-cila/tas-gorunumu/`): ıstaka, kendi perlerin, rakip perleri, atılan taşlar, el sonu, "Istakayı gör", izleyici. Hepsi seçili görünümde olmalı. Yalnız istemci; ayrı commit.
+- B bölümü için şimdi iş yok.
