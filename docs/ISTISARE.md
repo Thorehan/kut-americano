@@ -1690,9 +1690,18 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 - **Dokunarak işleme:** taş seçiliyken şeridin altındaki pere dokunulursa önce işleme denenir (taş o pere uyuyorsa işlenir). §39 C'nin "şeride dokun = Kuralı Aç/Yere Koy" kuralı bundan sonra gelir. Böylece çalışan işleme yolu kaybolmaz.
 - **Şerit kapanınca:** her şey bugünkü hâline döner.
 
-Açık sorular:
-1. Taş seçiliyken (sürüklemeden) de şerit saydamlaşsın mı? Öneri: yalnız seçili taş kendi perlerinden birine işlenebiliyorsa.
-2. 0,72 ve 0,15 saydamlık değerleri uygun mu?
+İstişare kararları (📐):
+1. Taş yalnız seçiliyken (sürüklemeden) de şerit saydamlaşır; ancak seçili taş kendi perlerinden birine işlenebiliyorsa.
+2. Sürüklerken 0,15 uygun. 0,72 fazla koyuydu: 7 perli telefonda alttaki sayılar zor seçiliyordu.
+
+**Güncelleme (görev chati):**
+- Şerit dolgusu 0,52'ye indi. 812×375'te 7 perde de alttaki perlerin sayıları okunuyor; hazırlıktaki taşlar çerçeveli ve tam parlak, net ayrışıyor.
+- `oneri-812-az-per.jpg` ve `oneri-812-cok-per.jpg` yenilendi. Taş seçiliyken hâli `oneri-812-secili.jpg`: seçili sarı 7 sarı 3-6 serisine uyuyor, şerit saydamlaştı.
+- Not: `oneri-812-surukle.jpg`'deki altın çerçeve yalnız ipucu açıkken (öğretici) çıkar. Gerçek oyunda işlenebilir per parlamaz, bugünkü kural.
+- **Çakışma (raporlandı):** karar 1'deki "yalnız işlenebiliyorsa" koşulu, gerçek oyunda ipucu sayılır. Şeridin saydamlaşması seçili taşın işlenebilir olduğunu ele verir; oysa gerçek oyunda işlenebilir taş parlamıyor ve işlek taş atınca uyarı gelmiyor. Seçenekler:
+  - (a) Tek taş seçiliyken her zaman saydamlaşsın (öneri).
+  - (b) Yalnız öğretici ve ipucu açıkken koşullu, gerçek oyunda her zaman.
+  - (c) Koşullu kalsın (ipucu olarak kabul).
 
 ### C. Sürükleyip bıraktıktan sonra dokunarak "Kuralı Aç"
 
