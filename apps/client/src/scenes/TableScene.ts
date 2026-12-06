@@ -157,19 +157,49 @@ function packRack(groups: readonly (readonly { id: number }[])[], rows: number, 
 }
 
 /**
- * Grupları ıstakaya dizer: önce iki sırada boşluklu; eklenti kullanılabiliyorsa üç sırada boşluklu (önce ıstaka, kalanı eklentiye);
- * sonra boşluksuz (taşlar yan yana). Yuvalar hiç sıklaşmaz (§28 F1). 45'i aşan el (olmaz) sona eklenir.
+ * İki ıstaka sırasına sığan her eli oraya dizer, boşlukları gerektiği kadar azaltarak (§39 C düzeltmesi):
+ * gruplar arasındaki boşluk ve grubu bölmemek için satır atlama, artan yuva kadar kullanılır (önce
+ * baştaki gruplar, yani perler). 30'dan çok taş varsa null.
+ */
+function packFill(groups: readonly (readonly { id: number }[])[]): (number | null)[] | null {
+  const cols = RACK.cols;
+  const cap = cols * RACK.rows;
+  const n = groups.reduce((a, g) => a + g.length, 0);
+  if (n > cap) return null;
+  const slots: (number | null)[] = new Array(RACK_SLOTS).fill(null);
+  let spare = cap - n;
+  let pos = 0;
+  groups.forEach((g, gi) => {
+    const col = pos % cols;
+    const rem = cols - col;
+    // grup satır sonunda bölünecekse ve artan yuva yetiyorsa alt satıra geç
+    if (col > 0 && g.length > rem && g.length <= cols && rem <= spare) {
+      pos += rem;
+      spare -= rem;
+    }
+    for (const t of g) slots[pos++] = t.id;
+    // gruplar arasında bir boşluk (satır başında gerekmez: satır sonu zaten ayırır)
+    if (gi < groups.length - 1 && spare > 0 && pos % cols !== 0) {
+      pos++;
+      spare--;
+    }
+  });
+  return slots;
+}
+
+/**
+ * Grupları ıstakaya dizer (§39 C düzeltmesi): önce iki sırada boşluklu ve grupları bölmeden; sığmazsa
+ * yine iki sırada, boşluklar azaltılarak (30 taşa kadar ıstaka tam dolar). Eklentiye (arka ray) yalnız
+ * ıstakaya sığmayan taşlar gider: ıstaka boşluksuz dolar, kalanı rayda sola yaslı. Yuvalar hiç sıklaşmaz
+ * (§28 F1). 45'i aşan el (olmaz) sona eklenir.
  */
 function packBest(groups: readonly (readonly { id: number }[])[], useStep: boolean): (number | null)[] {
-  const tries: [number, boolean][] = useStep ? [[2, true], [3, true], [2, false], [3, false]] : [[2, true], [2, false], [3, false]];
-  for (const [rows, gap] of tries) {
-    const slots = packRack(groups, rows, gap);
-    if (slots) return slots;
-  }
+  const slots = packRack(groups, 2, true) ?? packFill(groups) ?? (useStep ? packRack(groups, 3, false) : null);
+  if (slots) return slots;
   const ids = groups.flat().map((t) => t.id);
-  const slots: (number | null)[] = new Array(Math.max(RACK_SLOTS, ids.length)).fill(null);
-  ids.forEach((id, i) => (slots[i] = id));
-  return slots;
+  const all: (number | null)[] = new Array(Math.max(RACK_SLOTS, ids.length)).fill(null);
+  ids.forEach((id, i) => (all[i] = id));
+  return all;
 }
 
 /** Yuva dizisini (iki sıra + eklenti) gönderilecek dizilime çevirir; eklenti boşsa yazılmaz (`step` alanı). */
@@ -1696,7 +1726,7 @@ export class TableScene extends Phaser.Scene {
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
   private arrange(by: 'seri' | 'kut', given?: Tile[][]) {
     const groups = given ?? arrangeGroups(this.me.hand, by);
-    // eklenti açıksa (ya da el 22+ taşsa) boşluklu üç sıra, boşluksuz iki sıradan önce gelir
+    // önce ıstakanın iki sırası dolar (boşluklar gerekirse azalır); eklentiye yalnız sığmayanlar
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
   }
 
@@ -1844,26 +1874,120 @@ export class TableScene extends Phaser.Scene {
       g.lineStyle(2, 0xd8ab45, 1);
       g.strokeRoundedRect(cx - tw / 2, cy - 12, tw, 24, 10);
     }
-    this.placeStatus();
+    this.layoutStatus();
   }
 
-  private statusW = 240;
+  private statusText = '';
+  private statusTone: 'info' | 'turn' = 'info';
+  /** Durum yazısının örtmemesi gereken yerler (per alanı ve şerit taşları, etiketler, atma yuvaları); her çizimde. */
+  private statusAvoid: Rect[] = [];
+
+  /** Raydaki son taşın sağ kenarı (ray kapalı ya da boşsa -1). */
+  private railTilesRight(): number {
+    if (!this.stepOpen) return -1;
+    let last = -1;
+    for (let i = STEP_START; i < RACK_SLOTS; i++) if (this.slots[i] !== null) last = i - STEP_START;
+    return last < 0 ? -1 : RACK.x0 + (last + 1) * RACK.slotW + 6;
+  }
 
   /**
-   * Durum yazısı normalde ortada. Ray açıkken raydaki taşların sağına kayar; sığmazsa ray boyunca sağa
-   * yaslanır ve rayın üstünde durur (taşların üstüne biner; istişare kararı, §39 açık nokta 2).
+   * Durum yazısı (§39 C düzeltmesi): normalde ortada. Ray açıkken hiçbir ray taşının sayısını örtmez:
+   * - raydaki son taşın sağına sığıyorsa orada, normal boyda;
+   * - sığmıyorsa ince hâle geçer ve ray taşlarının üst kenarının hemen üstüne çıkar (masanın alt kenarına
+   *   binebilir). Per alanındaki ve şeritteki taşları, etiketleri, atma yuvalarını örtmeyecek bir yer aranır:
+   *   önce ray üstünde (gerekirse yazı biraz küçülür), sonra biraz daha yukarıda. Uzun geçici yazılar da aynı.
    */
-  private placeStatus() {
+  private layoutStatus() {
     if (!this.statusBox) return;
+    const t = this.statusT;
+    t.setText(this.statusText);
+    const right = this.railTilesRight();
     let x = STATUS.x;
-    if (this.stepOpen) {
-      let last = -1;
-      for (let i = STEP_START; i < RACK_SLOTS; i++) if (this.slots[i] !== null) last = i - STEP_START;
-      const tilesRight = RACK.x0 + (last + 1) * RACK.slotW + 6;
-      const maxX = RAIL.x + RAIL.w - 4 - this.statusW / 2;
-      x = Math.min(Math.max(STATUS.x, tilesRight + this.statusW / 2), maxX);
+    let y = STATUS.y;
+    let fs = 25;
+    let h = 40;
+    t.setFontSize(fs);
+    let w = Math.max(240, t.width + 40);
+    const maxX = RAIL.x + RAIL.w - 4;
+    if (right >= 0 && right + w > maxX) {
+      const spot = this.thinStatusSpot();
+      ({ x, y, fs, w } = spot);
+      h = 32;
+      t.setFontSize(fs);
+    } else if (right >= 0) {
+      x = Math.min(Math.max(STATUS.x, right + w / 2), maxX - w / 2);
     }
-    this.statusBox.setX(x);
+    this.statusBox.setPosition(x, y);
+    const tone = this.statusTone;
+    const fill = tone === 'turn' ? UI.gold : UI.panel;
+    t.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
+    const g = this.statusBg;
+    g.clear();
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
+    g.fillStyle(fill, 0.97);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    g.lineStyle(2, tone === 'turn' ? 0xffe9a8 : UI.stroke, 1);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  }
+
+  /** İnce durum yazısının yeri: ray taşlarının üstünde, örtülmemesi gereken hiçbir şeye değmeyen ilk yer. */
+  private thinStatusSpot(): { x: number; y: number; fs: number; w: number } {
+    const H = 32;
+    const railTop = RAIL.rowY - (TILE_H * RACK.scale) / 2;
+    const x0 = RACK.x0;
+    const x1 = DISCARD_POS[0].x - 36;
+    const avoid = [...this.statusAvoid];
+    // atma yuvaları (boşken de çerçeveleri çizilebilir) ve "İSTEK YOK" rozeti
+    for (const p of [DISCARD_POS[0], DISCARD_POS[3]]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
+    if (this.claimTag?.visible) avoid.push(this.claimTag.getBounds());
+    // rayın "EK +N" etiketi
+    if (this.railTag.visible) {
+      const b = (this.railTag.list[1] as Phaser.GameObjects.Text).getBounds();
+      avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
+    }
+    avoid.push(new Phaser.Geom.Rectangle(DECK.x - 62, DECK.y - 62, 124, 124));
+    const measure = (fs: number) => {
+      this.statusT.setFontSize(fs);
+      return Math.max(180, this.statusT.width + 32);
+    };
+    // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
+    const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
+    // ray üstünden yukarı doğru 8 birimlik adımlarla; masanın ortasına (desteye) kadar
+    const yTop = DECK.y + 64 + H / 2;
+    const bands: number[] = [];
+    for (let yc = railTop - 2 - H / 2; yc > yTop; yc -= 8) bands.push(yc);
+    bands.push(yTop);
+    for (const yc of bands) {
+      const top = yc - H / 2 - 2;
+      const bot = yc + H / 2 + 4; // gölge payı
+      const blocks = avoid
+        .filter((r) => r.bottom > top && r.y < bot)
+        .map((r) => [r.x - 4, r.right + 4] as [number, number])
+        .sort((a, b) => a[0] - b[0]);
+      // boş aralıklar
+      const free: [number, number][] = [];
+      let cur = x0;
+      for (const [a, b] of blocks) {
+        if (a > cur) free.push([cur, Math.min(a, x1)]);
+        cur = Math.max(cur, b);
+        if (cur >= x1) break;
+      }
+      if (cur < x1) free.push([cur, x1]);
+      for (const { fs, w } of widths) {
+        let best: { x: number; d: number } | null = null;
+        for (const [a, b] of free) {
+          if (b - a < w) continue;
+          const x = Phaser.Math.Clamp(STATUS.x, a + w / 2, b - w / 2);
+          const d = Math.abs(x - STATUS.x);
+          if (!best || d < best.d) best = { x, d };
+        }
+        if (best) return { x: best.x, y: yc, fs, w };
+      }
+    }
+    // hiç yer yoksa (olmaması gerekir): ray üstünde ortada, küçük yazıyla
+    const { fs, w } = widths[1];
+    return { x: Phaser.Math.Clamp(STATUS.x, x0 + w / 2, x1 - w / 2), y: railTop - 2 - H / 2, fs, w };
   }
 
   private moveToSlot(id: number, target: number) {
@@ -3134,6 +3258,22 @@ export class TableScene extends Phaser.Scene {
       this.zoneGfx.strokeRoundedRect(p.x - 29, p.y - 38, 58, 72, 10);
     }
 
+    // durum yazısının örtmeyeceği yerler (ince hâlde ray üstüne çıkınca, §39 C)
+    const avoid: Rect[] = [];
+    for (const tg of targets.values()) {
+      if (tg.kind === 'rack') continue;
+      const p = tg.place;
+      const tw = TILE_W * p.scale;
+      const th = TILE_H * p.scale;
+      avoid.push(new Phaser.Geom.Rectangle(p.x - tw / 2, p.y - th / 2, tw, th));
+    }
+    for (const c of [this.stagedTags, this.stripTag])
+      c.each((o: Obj) => {
+        if (o instanceof Phaser.GameObjects.Text) avoid.push(o.getBounds());
+      });
+    if (this.newMeldSlot) avoid.push(this.newMeldSlot);
+    this.statusAvoid = avoid;
+
     this.tiles.sync(
       targets,
       (t) => this.originFor(t),
@@ -3500,20 +3640,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   private setStatus(text: string, tone: 'info' | 'turn') {
-    this.statusT.setText(text);
-    const w = Math.max(240, this.statusT.width + 40);
-    const h = 40;
-    this.statusW = w;
-    this.placeStatus();
-    const fill = tone === 'turn' ? UI.gold : UI.panel;
-    this.statusT.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
-    this.statusBg.clear();
-    this.statusBg.fillStyle(0x000000, 0.35);
-    this.statusBg.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
-    this.statusBg.fillStyle(fill, 0.97);
-    this.statusBg.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    this.statusBg.lineStyle(2, tone === 'turn' ? 0xffe9a8 : UI.stroke, 1);
-    this.statusBg.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    this.statusText = text;
+    this.statusTone = tone;
+    this.layoutStatus();
   }
 
   private updateStatus() {
