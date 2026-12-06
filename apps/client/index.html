@@ -16,11 +16,75 @@
       #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0a2a2e; color: #fff4dc;
         font: 600 20px/1.5 "Segoe UI", Roboto, Arial, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; }
       @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+
+      /* Yükleme ekranı (İstişare §36 C): betik inmeden görünür, oyun ilk kez çizilince solar.
+         "Telefonu yan çevir" katmanı (z 10) bunun üstünde kalır. Ölçüler ekran yüksekliğine bağlı. */
+      #boot { position: fixed; inset: 0; z-index: 9; background: #0a2a2e; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 2.6vh; font-family: Nunito, "Segoe UI", Roboto, Arial, sans-serif;
+        color: #fff4dc; transition: opacity 0.35s ease; box-sizing: border-box;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+      #boot::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse 55% 60% at 50% 42%, rgba(46, 140, 120, 0.35), rgba(10, 42, 46, 0) 70%); }
+      #boot.done { opacity: 0; pointer-events: none; }
+      .boot-logo { position: relative; display: flex; gap: 1.6vh; margin-bottom: 0.6vh; }
+      .boot-t { position: relative; width: 12.5vh; height: 17.5vh; border-radius: 1.8vh; box-sizing: border-box;
+        background: linear-gradient(#fffdf7, #f6edd6 70%, #ecdfbf); box-shadow: 0 0.9vh 0 #b39a6a, 0 2.2vh 2.4vh rgba(0, 0, 0, 0.35);
+        display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 10vh; line-height: 1; padding-bottom: 3vh;
+        animation: boot-bob 1.8s ease-in-out infinite; }
+      .boot-t::after { content: ""; position: absolute; bottom: 2.4vh; left: 50%; width: 1.9vh; height: 1.9vh; margin-left: -0.95vh;
+        border-radius: 50%; background: currentColor; }
+      .boot-t:nth-child(1) { color: #d0352b; transform: rotate(-5deg); animation-delay: 0s; }
+      .boot-t:nth-child(2) { color: #1f63c4; animation-delay: 0.18s; }
+      .boot-t:nth-child(3) { color: #1d1d1f; transform: rotate(5deg); animation-delay: 0.36s; }
+      @keyframes boot-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.2vh; } }
+      .boot-name { position: relative; font-weight: 900; letter-spacing: 0.5em; font-size: 2.4vh; padding: 0.9vh 2.4vh 0.9vh 3vh; border-radius: 99px;
+        background: #06191b; border: 2px solid rgba(245, 196, 81, 0.55); color: #fff4dc; }
+      .boot-bar { position: relative; width: min(46vw, 420px); height: 1.5vh; min-height: 8px; border-radius: 99px; background: rgba(6, 25, 27, 0.9);
+        border: 2px solid rgba(245, 196, 81, 0.45); overflow: hidden; margin-top: 1.4vh; }
+      .boot-fill { height: 100%; width: 8%; border-radius: 99px; background: linear-gradient(90deg, #f5c451, #ffe28a); transition: width 0.3s ease; }
+      .boot-status { position: relative; font-weight: 800; font-size: max(14px, 2.6vh); color: rgba(255, 244, 220, 0.85); min-height: 1.3em; }
+      .boot-fail { position: relative; display: none; flex-direction: column; align-items: center; gap: 1.6vh; }
+      #boot.fail .boot-fail { display: flex; }
+      #boot.fail .boot-bar, #boot.fail .boot-status { display: none; }
+      .boot-fail p { margin: 0; font-weight: 900; font-size: max(16px, 3vh); color: #ffd36b; }
+      .boot-fail button { font: 900 max(17px, 3vh) Nunito, "Segoe UI", sans-serif; color: #fff; background: linear-gradient(#3fcf7c, #1f9a55);
+        border: 0; border-bottom: 5px solid #15703d; border-radius: 14px; min-height: 48px; padding: 0 5vh; cursor: pointer; }
+      /* Azaltılmış hareket: cihaz tercihi ya da oyundaki "Animasyonları azalt" (oyuncunun seçimi önce gelir) */
+      @media (prefers-reduced-motion: reduce) { #boot:not(.move) .boot-t { animation: none; } }
+      #boot.still .boot-t { animation: none; }
     </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="boot" role="status" aria-live="polite">
+      <div class="boot-logo" aria-hidden="true"><div class="boot-t">K</div><div class="boot-t">Ü</div><div class="boot-t">T</div></div>
+      <div class="boot-name">KURAL OKEY</div>
+      <div class="boot-bar"><div class="boot-fill"></div></div>
+      <div class="boot-status">Yükleniyor…</div>
+      <div class="boot-fail"><p>Bağlantını kontrol et</p><button type="button">Yeniden dene</button></div>
+    </div>
     <div id="rotate">📱↻<br />Oynamak için telefonu yan çevir.</div>
+    <script>
+      // Yükleme ekranı: güncellemeden gelindiyse "Güncelleniyor…"; 10 sn'de açılmazsa "Yeniden dene".
+      // Oyun betiğinden bağımsız: betik hiç inmese de çalışır.
+      (function () {
+        var b = document.getElementById('boot');
+        try {
+          if (sessionStorage.getItem('kut-update')) b.querySelector('.boot-status').textContent = 'Güncelleniyor…';
+        } catch (e) {}
+        try {
+          var rm = JSON.parse(localStorage.getItem('kut-profile') || '{}').reduceMotion;
+          if (rm === true) b.classList.add('still');
+          else if (rm === false) b.classList.add('move');
+        } catch (e) {}
+        b.querySelector('.boot-fail button').onclick = function () {
+          location.reload();
+        };
+        window.__kutBootFail = setTimeout(function () {
+          if (!b.classList.contains('done')) b.classList.add('fail');
+        }, 10000);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

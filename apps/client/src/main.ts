@@ -13,6 +13,13 @@ import { setupNative } from './native';
 import { initAccount } from './account';
 import { initEconomy } from './net/economy';
 import { setPromptInputGuard } from './ui/htmlPrompt';
+import { bootDone, bootStep } from './boot';
+import { startUpdateChecks } from './update';
+
+// yükleme ekranı (§36 C3): betik indi ve çalıştı
+bootStep(0.25);
+// sürüm denetimi (§36 A2): açılışta, sekme öne gelince, 5 dk'da bir; mobil uygulamada kapalı
+startUpdateChecks();
 
 /** Yazı tipi yüklenmeden taş dokuları çizilmesin (sayılar yanlış fontla çıkmasın). */
 async function loadFonts() {
@@ -21,6 +28,7 @@ async function loadFonts() {
 }
 
 void loadFonts().then(() => {
+  bootStep(0.55); // yazı tipleri
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'app',
@@ -35,6 +43,12 @@ void loadFonts().then(() => {
       ? [PreviewScene, MenuScene, LobbyScene, ProfileScene, TableScene, SpectateScene]
       : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene, SpectateScene],
   });
+  bootStep(0.7); // dokular ve ilk sahne hazırlanıyor
+  // ilk sahne kuruldu (menü dokuları çizildi) → ilk kare ekrana gelince yükleme ekranı solar
+  game.events.once(Phaser.Core.Events.READY, () => {
+    bootStep(0.9);
+    game.events.once(Phaser.Core.Events.POST_RENDER, () => bootDone());
+  });
   setupNative(game);
   // HTML pencere (isim, hediye kodu, oda kodu) açıkken oyun dokunuşları almasın
   setPromptInputGuard((open) => {
@@ -44,6 +58,6 @@ void loadFonts().then(() => {
   initAccount();
   // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
   initEconomy();
-  // Geliştirme sırasında konsoldan erişim için (prod build'de yok).
-  if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+  // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).
+  if (import.meta.env.DEV || import.meta.env.VITE_E2E) (window as unknown as { __game: Phaser.Game }).__game = game;
 });

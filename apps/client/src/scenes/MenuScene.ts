@@ -34,6 +34,7 @@ import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import type { PreviewSpec } from '../preview';
+import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
 export interface TableData {
   mode: GameMode;
@@ -90,7 +91,11 @@ function save(key: string, v: string) {
   }
 }
 
-const VERSION = 'v0.5 · deneme sürümü';
+/** Menüdeki sürüm yazısı: derlemeye gömülü kimlikten (§36 A1). */
+const VERSION = VERSION_LABEL;
+
+/** Güncelleme kartı: üst çubukta KP hapı ile video düğmesi arasındaki boşluk (§36 B3, GORSEL). */
+const UPDATE_CARD = { x: 546, y: 8, w: 460, h: 72 };
 
 /** Ana ekran: telefon için büyük dokunma alanları, tek bakışta oyun seçimi. */
 export class MenuScene extends Phaser.Scene {
@@ -134,6 +139,7 @@ export class MenuScene extends Phaser.Scene {
     this.enter(dock, 780, 20);
     this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 11, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
+    this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
 
     this.renderOrder();
 
@@ -155,6 +161,19 @@ export class MenuScene extends Phaser.Scene {
     if (connection.session) {
       this.time.delayedCall(250, () => this.scene.start('lobby', {}));
       return;
+    }
+    // güncellemeden sonra (§36 B4): botlu oyunun el sonundan gelindiyse kayıtlı oyun sormadan sürer
+    if (consumeResumeAfterUpdate()) {
+      const sv = loadSave();
+      if (sv) {
+        this.registry.set('resumeOffered', true);
+        this.time.delayedCall(250, () => this.resume(sv.state));
+        return;
+      }
+    }
+    // "Güncellendi ✓" (§36 B6): kartın yerinde, üst çubuğun boşluğunda kısa bildirim
+    if (consumeJustUpdated()) {
+      this.time.delayedCall(500, () => showBubble(this, UPDATE_CARD.x + UPDATE_CARD.w / 2, updatePending() ? 104 : 44, 'Güncellendi ✓', UI.green, false));
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
     // test oyuncusu: bir kez 100.000 KP
@@ -337,6 +356,88 @@ export class MenuScene extends Phaser.Scene {
     this.videoBadgeT = txt(this, 0, 0, '', 1, '#fff', 900).setVisible(false);
     new Button(this, 1236, 44, 56, 56, '', () => this.showSettings(), UI.slate).setIcon(icon('gear'), 32);
     this.refreshVideo();
+  }
+
+  // ------------------------------------------------------------ güncelleme kartı (§36 B3)
+
+  private updateCard: Phaser.GameObjects.Container | null = null;
+  /** "Sonra" (×): kart bu menü ziyaretinde kapalı; menüye bir sonraki dönüşte yeniden çıkar. */
+  private updateDismissed = false;
+
+  /** Menü açılışı: bekleyen güncelleme varsa kart; yoksa sürüme bakılır, bulununca kart belirir. */
+  private watchUpdate() {
+    this.updateCard = null;
+    this.updateDismissed = false;
+    const off = onUpdate(() => this.showUpdateCard(true));
+    this.events.once('shutdown', off);
+    if (updatePending()) this.showUpdateCard(false);
+    void checkUpdate();
+  }
+
+  /** "Yeni sürüm hazır" + Güncelle + × (Sonra). Kartın gövdesi de Güncelle'dir (telefonda geniş hedef). */
+  private showUpdateCard(animate: boolean) {
+    if (this.updateCard?.active || this.updateDismissed) return;
+    const { x, y, w, h } = UPDATE_CARD;
+    const cy = y + h / 2;
+    const c = this.add.container(0, 0).setDepth(6);
+    this.updateCard = c;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.3);
+    g.fillRoundedRect(x, y + 5, w, h, 20);
+    g.fillStyle(0x0b3a3c, 1);
+    g.fillRoundedRect(x, y, w, h, 20);
+    g.lineStyle(3, UI.gold, 1);
+    g.strokeRoundedRect(x, y, w, h, 20);
+    g.fillStyle(UI.gold, 1);
+    g.fillCircle(x + 32, cy, 19);
+    c.add(g);
+    c.add(this.add.image(x + 32, cy, icon('sparkle')).setScale(28 / 96).setTint(0x06191b));
+    c.add(txt(this, x + 60, cy, 'Yeni sürüm hazır', 24, UI.cream, 900).setOrigin(0, 0.5));
+    const bx = x + w - 112;
+    // gövde (yıldız + yazı) → Güncelle; düğmenin solunda kalan bütün kart
+    const body = this.add.zone(x, 0, bx - 64 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(body, () => this.startUpdate());
+    c.add(body);
+    // × (Sonra): görselden büyük dokunma alanı (yükseklik ≥ 84 dünya px ≈ 44 CSS px); düğmenin altında
+    // kalır ki Güncelle'nin kenarına basış Güncelle sayılsın
+    const xx = x + w - 24;
+    const close = this.add.zone(xx, 4 + 46, 84, 96).setInteractive({ useHandCursor: true });
+    onTap(close, () => {
+      sfx.select();
+      haptic(HAPTIC.light);
+      this.updateDismissed = true;
+      this.hideUpdateCard();
+    });
+    c.add(close);
+    c.add(this.add.image(xx, cy, icon('close')).setScale(0.46).setAlpha(0.85));
+    c.add(new Button(this, bx, cy, 128, 54, 'Güncelle', () => this.startUpdate(), UI.green, 21).setHitSize(128, 88));
+    if (animate && decorative()) {
+      c.setAlpha(0).setY(-16);
+      this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
+    }
+  }
+
+  private hideUpdateCard() {
+    const c = this.updateCard;
+    this.updateCard = null;
+    if (!c?.active) return;
+    c.each((o: Phaser.GameObjects.GameObject) => o.disableInteractive());
+    this.tweens.add({ targets: c, alpha: 0, y: -12, duration: dur(DUR.base), ease: EASE.out, onComplete: () => c.destroy() });
+  }
+
+  /** Güncelle: kayıtlar zaten yazılı (menüde süren oyun yok); maç araması bırakılır, sayfa yeni sürümle açılır. */
+  private startUpdate(resume = false) {
+    haptic(HAPTIC.light);
+    if (matchQueue.active) matchQueue.stop();
+    this.input.enabled = false; // yeniden yükleme sürerken ikinci basış olmasın
+    applyUpdate({ resume });
+  }
+
+  /** Güncelleme bekliyorsa yeni oyun / oda / arama yerine önce güncellenir (§36 B5); true: güncelleniyor. */
+  private updateFirst(): boolean {
+    if (!updatePending()) return false;
+    this.startUpdate();
+    return true;
   }
 
   private refreshVideo() {
@@ -683,6 +784,8 @@ export class MenuScene extends Phaser.Scene {
       matchQueue.stop();
       sfx.select();
     } else {
+      // güncelleme varken yeni maç eski sürümle aranmaz: önce güncellenir (§36 B5)
+      if (this.updateFirst()) return;
       // önce ne oynamak istediğini seç, sonra ara
       return this.showOnlinePicker();
     }
@@ -1122,6 +1225,7 @@ export class MenuScene extends Phaser.Scene {
    * Yeni oyun seçilirse eski kayıt silinir — yarım oyunlar birikmez.
    */
   private botsTap() {
+    if (this.updateFirst()) return; // §36 B5
     const saved = loadSave();
     if (saved) this.showResume(saved.state, saved.at, true);
     else this.showBotSheet();
@@ -1129,12 +1233,15 @@ export class MenuScene extends Phaser.Scene {
 
   /** OYNA: yarım kalan oyun varsa önce sorulur. */
   private play() {
+    if (this.updateFirst()) return; // §36 B5
     const saved = loadSave();
     if (saved) this.showResume(saved.state, saved.at, true);
     else this.start(this.lastMode);
   }
 
   private resume(state: GameState) {
+    // güncelleme varken önce güncellenir; açılınca kayıtlı oyun sormadan sürer (§36 B4/B5)
+    if (updatePending()) return this.startUpdate(true);
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('table', { mode: state.mode, resume: state } satisfies TableData));
@@ -1214,10 +1321,11 @@ export class MenuScene extends Phaser.Scene {
         sfx.error();
         return;
       }
+      if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
       this.scene.start('lobby', {});
     });
     const done = load('kut-tutorial-done') === '1';
-    this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.showTutorialChoice(), done ? undefined : 'YENİ');
+    this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.updateFirst() || this.showTutorialChoice(), done ? undefined : 'YENİ');
   }
 
   /** Büyük okey taşı gibi görünen kart: krem yüz, alt kalınlık, renkli ikon yuvarlağı. */
@@ -1344,6 +1452,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Kısa öğretici ('basic') ya da uzun öğreticinin bir bölümü ('long'). */
   private startTutorial(kind: 'basic' | 'long' = 'basic', section = 0) {
+    if (this.updateFirst()) return; // §36 B5
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>
@@ -1496,6 +1605,7 @@ export class MenuScene extends Phaser.Scene {
 
   private start(mode: GameMode) {
     save('kut-last-mode', mode);
+    if (this.updateFirst()) return; // §36 B5: yeni oyun hep güncel sürümle başlar
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>

@@ -39,7 +39,8 @@ import {
   uniqueMeldSplit,
 } from '@kut/core';
 import { GameController, LocalController } from '../controller';
-import { clearSave } from '../savegame';
+import { clearSave, writeSave } from '../savegame';
+import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
@@ -509,6 +510,11 @@ export class TableScene extends Phaser.Scene {
       this.events.once('shutdown', off);
     }
     this.events.once('shutdown', () => this.ctrl.destroy());
+    // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
+    // el sonu penceresinin altında, ıstakanın üstünde
+    if (!this.mode.preview && !this.mode.tutorial && consumeJustUpdated()) {
+      this.time.delayedCall(900, () => showBubble(this, GAME_W / 2, GAME_H - 26, 'Güncellendi ✓', UI.green, false));
+    }
 
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind), (kind, i) => this.onTileLand(kind, i));
     this.zoneGfx = this.add.graphics().setDepth(5);
@@ -3317,7 +3323,8 @@ export class TableScene extends Phaser.Scene {
     const note =
       (team ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
       'En düşük toplam kazanır · "+50": işlek / okey cezası (çarpılmaz)';
-    c.add(txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5));
+    const noteT = txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
+    c.add(noteT);
     const last = s.phase === 'gameOver';
     const by = top + H - 46;
     if (this.mode.preview) {
@@ -3326,12 +3333,54 @@ export class TableScene extends Phaser.Scene {
       c.add(new Button(this, cx + 135, by, 240, 60, 'Önizlemeler', () => this.scene.start('preview'), UI.green, 21));
       return;
     }
-    c.add(
-      new Button(this, cx, by, 280, 64, last ? 'Sonuçlar' : 'Sonraki El', () => {
-        if (last) this.showFinal();
-        else this.humanAct({ type: 'nextRound' });
-      }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30),
-    );
+    const nextBtn = new Button(this, cx, by, 280, 64, last ? 'Sonuçlar' : 'Sonraki El', () => {
+      if (last) this.showFinal();
+      else this.humanAct({ type: 'nextRound' });
+    }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30);
+    c.add(nextBtn);
+    // Güncelleme bildirimi (§36 B1/B3): el bitince, puan notunun yerine altın satır + Güncelle.
+    // "Sonraki El" ertelemektir; bildirim sonraki el sonunda yeniden çıkar. Oyun sonunda (Sonuçlar)
+    // çıkmaz: kürsü ve ödül ikiye katlama atlanmasın, "masana dönersin" de doğru olmazdı — oyuncu
+    // menüye dönünce kart görünür.
+    if (!last) {
+      let shown = false;
+      const showUpdate = () => {
+        if (shown || !c.active) return;
+        shown = true;
+        noteT.setVisible(false);
+        // pencere açılınca (popIn) içerik iç kaba taşınır ve koordinatlar kayar: yeni parçalar
+        // düğmeyle aynı kaba, düğmenin o anki konumuna göre yerleşir (bildirim sonradan da gelebilir)
+        const host = nextBtn.parentContainer ?? c;
+        const ox = nextBtn.x - cx;
+        const oy = nextBtn.y - by;
+        nextBtn.x += 150;
+        const line = txt(this, 0, top + H - 100 + oy, 'Yeni sürüm hazır · birkaç saniyede masana dönersin', 22, '#ffd36b', 900).setOrigin(0, 0.5);
+        const sp = this.add.image(0, top + H - 102 + oy, icon('sparkle')).setScale(30 / 96).setTint(UI.gold);
+        const lx = cx + ox - (line.width + 36) / 2;
+        sp.setX(lx + 15);
+        line.setX(lx + 36);
+        host.add([sp, line, new Button(this, cx + ox - 150, by + oy, 250, 64, 'Güncelle', () => this.updateFromRoundEnd(), UI.amber, 24)]);
+      };
+      if (updatePending()) showUpdate();
+      const off = onUpdate(showUpdate);
+      c.once('destroy', off);
+      void checkUpdate();
+    }
+  }
+
+  /**
+   * El sonunda Güncelle (§36 B4): botlu oyunda kayıt yazılır ve açılınca kaldığı elden sürer;
+   * online oyunda oturum (sessionStorage) aynı odaya ve koltuğa döndürür (§29).
+   */
+  private updateFromRoundEnd() {
+    const local = !this.ctrl.online && !this.tutorial && !this.mode.preview;
+    this.input.enabled = false; // yeniden yükleme sürerken ikinci basış olmasın
+    applyUpdate({
+      resume: local,
+      beforeReload: () => {
+        if (local) writeSave(this.ctrl.game.state);
+      },
+    });
   }
 
   /**
