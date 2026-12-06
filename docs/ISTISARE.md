@@ -1846,6 +1846,20 @@ Kullanıcı kararı gerekir.
 
 Prototipte denenmeyenler: ortadayken dokunarak atlama, "Animasyon: az", rastgele mod, öğretici. Bunlar tasarım olarak yazıldı, kodla birlikte denenecek.
 
+**§40 ✅ kodlandı (2026-12-06, görev chati; kullanıcı onayı: "Evet, kodlansın"; açık nokta (a) ✅, kayıt kalktı):**
+- Enine koyu bant kalktı (`showRoundBanner` silindi). Sekans sol üstteki kural kartının kendisiyle oynar: ortada 1,7 kat, ≈1,5 sn → 450 ms kayma → iki kez altın parıltı → ≈4 sn sonra şeride kapanma + şerit nabzı (ilk kapanışta §30 B4 ipucu balonu).
+- "Başlayan: X" ve "Açarken sadece kural iner · fazlalıklar sonraki sırada" notu kartın altındaki satırda; rastgele modda başına "Rastgele mod · " gelir.
+- Ortadayken karta ya da ekrana dokunmak beklemeyi keser. Rastgele modda çark dönerken dokunulursa çark oturunca hemen kayar.
+- El içinde kart elle açılırsa o el açık kalır; yeni elde sekans yeniden oynar ve kendiliğinden kapanır.
+- `kut-rule-collapsed` kaydı kalktı; eski kayıt açılışta silinir.
+- Animasyon az: ortada 1,2 sn, büyüme/kayma/parıltı/nabız yok, kart doğrudan yerinde, 4 sn sonra animasyonsuz şerit.
+- Öğretici: sekans oynar, kart açık kalır (kapanmaz).
+- İzleyici: izleyici ekranında (SpectateScene) kural kartı ya da bant yok; bu sekans orada uygulanmaz.
+- El başı bekleme süreleri değişmedi (çevrimdışı 2,6 / 3,4 sn, çevrimiçi 3,5 sn).
+- Denendi (gerçek oyun, 812×375 ve 1280×720): gerçek dokunuşla atlama, rastgele mod (dokunarak atlama dahil), öğretici, animasyon az, elle açınca açık kalma.
+- Görüntüler: `docs/ui-cila/kural-karti/el-basi-sonra-{812,1280}-{1-ortada,2-kayarken,3-yerinde,4-serit,5-rastgele-donerken,7-ogretici-ortada,8-ogretici-acik}.jpg`, `el-basi-sonra-812-6-rastgele-ortada.jpg`, `el-basi-sonra-1280-6-rastgele-dokununca-yerinde.jpg`.
+- Denenmedi: çevrimiçi (sunucuyla) el başı; dağıtma sekansı (§34) henüz yok.
+
 ## 41. Not: yalnız kurucuya özel test oyuncusu listesi (arkadaş eklemeden sonra) (2026-12-06)
 
 Kullanıcının sözü, aynen: "arkadaş ekleme vesaire geldikten sonra sadece bana özel kimlerin tester olduğuna dair bilgileri görebileceğim bir alan göster, tester olanlar isimleri değiştiğinde de isimleri bana güncel olarak gösterilir. Tester sayısı artarsa haberim olacak"
