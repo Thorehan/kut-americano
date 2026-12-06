@@ -1788,6 +1788,27 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
   - Ray 22 taşta takıldığı için ≤30 taşta ray boş ama görünür ("EK +0").
   - Yerde tek sıra per varken perlerin alt ucu ray taşlarının ve "EK +N" etiketinin arkasında birkaç birim kalıyor (§39 A'dan beri; `duzeltme-1280-3`).
 
+**Durum §39 C gözlemleri kod ✅ (2026-12-07, görev chati; commit acd9d73, push yok):**
+- **1. "EK +0" yok:**
+  - Ray yalnız üstünde taş varken görünür. Böylece ≤30 taşta ray hiç çıkmaz.
+  - El 22+ taşken bir taş sürüklenirken ray bırakma yeri olarak belirir ve etiketi yazılmaz. Taş raya bırakılırsa kalır ("EK +1"); bırakılmazsa geri çekilir.
+  - Ray taşı geri ıstakaya sürüklenip ray boşalınca da çekilir.
+- **2. Perler raya girmez:**
+  - Ray görünürken kendi per alanın `MELD_ZONE_RAIL` (y 350–438). Yükseklik 88 (önce 90): perler küçülmez, tek sırada 0,40 ölçek aynen.
+  - Tek sıra perin alt ucu 423'te kalıyor; ray taşlarının üstü ≈442. Sürükle-bırak hedefi iki alanı da kabul eder.
+  - Ray yokken alan bugünkü yerinde. Şerit açıkken (`MELD_ZONE_UP`) değişiklik yok.
+- **Denendi (812×375):**
+  - 27 taşta ray yok.
+  - Gerçek sürüklemeyle: taşı raya bırakınca ray açıldı ("EK +1"); geri ıstakaya sürükleyince ray çekildi; masaya bırakılan taşta ray açılmadı ya da geri çekildi.
+  - Sürükleme sürerken rayın görünmesi sahne olayıyla tutularak çekildi.
+  - 33 taş ve yerde 4 perde perler rayın üstünde; durum yazısı ray taşlarının sağında.
+  - tsc temiz.
+- **Görüntüler** `docs/ui-cila/istaka-eklentisi/gozlem-812-{1-27-tas-ray-yok,2-surklerken-ray-belirir,3-ray-acik-perler-yukarida,4-acik-nokta-yazi-yer-bulamiyor}.jpg`.
+- **Açık nokta (📐):** rayda çok taş (ör. 10), yerde ıstaka boyu perler ve uzun yazı aynı anda olunca ince yazıya örtmeden yer kalmıyor (`gozlem-812-4`). Perler artık ray üstündeki şeridi dolduruyor; yazı perlerin alt ucuna ≈15 birim biniyor (sayılara değil). Bu, açtıktan sonra elde 31+ taş olmasını gerektiriyor; çok nadir. Seçenekler:
+  - (a) Bu durumda yazı ray taşlarının sağında, ıstaka ile butonlar arasına taşarak durur (sağdaki "AT" yazısına biner).
+  - (b) Yazı yalnız bu durumda kısalır (ör. "Per diz · işle · taş at").
+  - (c) Bugünkü gibi kalır.
+
 ### B. Genel ilke: yerdeki taşlar aşırı küçülmez
 
 | No | Konu | Karar |
