@@ -209,12 +209,16 @@ type OverlayKind = 'none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'c
 /** Sunucunun insan oyuncuya verdiği süreler (online süre halkası). */
 const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
+/** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
+const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
   /** Bir önceki çizimde alınabilir olan yan taş (gizli ele giderken uçacağı yeri bulmak için). */
   private lastFresh: { id: number; from: number } | null = null;
   private turnStartedAt = 0;
+  /** Online: el başı beklemesinin bittiği an (Date.now); sıra süreleri bundan önce işlemez. */
+  private roundHoldUntil = 0;
   private mode!: TableData;
   private tiles!: TileLayer;
   private seats: SeatView[] = [];
@@ -337,6 +341,10 @@ export class TableScene extends Phaser.Scene {
     this.okeyFinishNoted = false;
     this.groupDrag = null;
     this.wasMyTurn = false;
+    this.roundHoldUntil = data.roundStartAt ? data.roundStartAt + ROUND_HOLD_MS : 0;
+    this.ringKey = ['', '', '', ''];
+    this.actStamp = [0, 0, 0, 0];
+    this.myTurnStamp = -1;
     this.spinning = false;
     this.finalGain = null;
     this.finalAnimated = false;
@@ -851,8 +859,10 @@ export class TableScene extends Phaser.Scene {
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
       this.actor = e.seat;
+      if (e.seat >= 0 && e.seat < 4) this.actStamp[e.seat]++;
       switch (e.type) {
         case 'roundStart':
+          this.roundHoldUntil = Date.now() + ROUND_HOLD_MS;
           this.closeOverlay();
           this.tiles.clearAll(DECK);
           this.selected.clear();
@@ -1013,6 +1023,12 @@ export class TableScene extends Phaser.Scene {
   }
 
   private ringKey: string[] = ['', '', '', ''];
+  /**
+   * Koltuk başına hamle sayacı: sunucu sırası gelen oyuncunun her hamlesinden sonra (çekme, açma,
+   * işleme…) süreyi yeniden kurar; halka ve kendi süre rozetim bu sayaç değişince baştan başlar.
+   */
+  private actStamp = [0, 0, 0, 0];
+  private myTurnStamp = -1;
   private turnLight: Phaser.GameObjects.Image | null = null;
   private lastTurnSeat = -1;
 
@@ -2427,10 +2443,10 @@ export class TableScene extends Phaser.Scene {
       // online süre halkası: sırası (ya da yan taş sorusu) gelen bağlı insan rakipte (§26 G3)
       const claimTurn = s.phase === 'claim' && s.claim!.queue[0] === seat;
       const human = this.ctrl.online && !s.players[seat].isBot && this.ctrl.presence[seat] !== false;
-      const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : 't') : '';
+      const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : `t${this.actStamp[seat]}`) : '';
       if (key !== this.ringKey[seat]) {
         this.ringKey[seat] = key;
-        this.seats[seat].setTimer(key ? Date.now() : null, claimTurn ? CLAIM_MS : TURN_MS);
+        this.seats[seat].setTimer(key ? this.turnClockStart() : null, claimTurn ? CLAIM_MS : TURN_MS);
       }
     }
 
@@ -2454,7 +2470,11 @@ export class TableScene extends Phaser.Scene {
       this.rackGlow.lineStyle(4, UI.gold, 0.9);
       this.rackGlow.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 22);
     }
-    if (myTurn && !this.wasMyTurn) this.turnStartedAt = Date.now();
+    if (myTurn && (!this.wasMyTurn || this.actStamp[0] !== this.myTurnStamp)) {
+      this.turnStartedAt = this.turnClockStart(); // sunucu her hamlemden sonra süreyi yeniden kurar
+      this.clockShown = -1;
+    }
+    this.myTurnStamp = this.actStamp[0];
     const turnSeat = s.phase === 'draw' || s.phase === 'action' ? s.current : -1;
     if (turnSeat >= 0 && turnSeat !== this.lastTurnSeat) {
       this.slideTurnLight(this.lastTurnSeat, turnSeat);
@@ -3715,7 +3735,15 @@ export class TableScene extends Phaser.Scene {
 
   private turnLeft(): number | null {
     if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn) return null;
-    return Math.max(0, 45 - Math.floor((Date.now() - this.turnStartedAt) / 1000));
+    return Math.min(TURN_MS / 1000, Math.max(0, TURN_MS / 1000 - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
+  }
+
+  /**
+   * Sıra süresinin başladığı an: sunucu el başında ROUND_HOLD_MS bekler ve o sırada gelen sıraların
+   * süresine kalan beklemeyi ekler. Halka bu ana kadar boş durur, sonra sunucuyla aynı anda dolar.
+   */
+  private turnClockStart(): number {
+    return Math.max(Date.now(), this.roundHoldUntil);
   }
 
   private clockBadge: Phaser.GameObjects.Container | null = null;

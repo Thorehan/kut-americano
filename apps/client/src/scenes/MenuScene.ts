@@ -54,6 +54,8 @@ export interface TableData {
   match?: boolean;
   seed?: number;
   startRound?: number;
+  /** Online: el başı bu anda görüldü (Date.now); sunucu ilk sıranın süresini el başı beklemesinden sonra başlatır. */
+  roundStartAt?: number;
 }
 
 /** URL parametreleri (deneme için): ?el=10 → 10. elden başla, ?seed=42 → sabit dağıtım, ?mod=rastgele */

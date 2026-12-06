@@ -165,7 +165,7 @@ export class LobbyScene extends Phaser.Scene {
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
-      this.goTable(m.view, m.online);
+      this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false);
     } else if (m.t === 'error') {
       sfx.error();
       haptic(HAPTIC.strong);
@@ -177,9 +177,10 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
-  private goTable(view: import('@kut/core').GameState, online: boolean[]) {
+  private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false) {
     const ctrl = new OnlineController(connection, { view, online });
-    this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match });
+    // oyun şimdi başladıysa süre halkaları sunucunun el başı beklemesini hesaba katar
+    this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match, roundStartAt: roundStart ? Date.now() : undefined });
   }
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */

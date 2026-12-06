@@ -931,6 +931,23 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **Ölçülemeyen:** DPR 3 bu tarayıcı panelinde taklit edilemiyor. Maske dünya koordinatında olduğu için DPR'den bağımsız.
 - **Görüntüler:** `docs/ui-cila/isik/oncesi-1280-yakin.jpg` (eski kod), `sonrasi-1280-yakin.jpg`, `sonrasi-telefon-yakin.jpg`, `sonrasi-1024-yakin.jpg`. Referans: `docs/ui-cila/adim2/son-1280-isik-supurmesi.jpg`; orada da bant yüzün alt yarısında ve butonun altında görünüyordu.
 
+### Düzeltme — süre halkası ilk turda erken doluyordu (2026-12-06, yerelde; yalnız istemci)
+- **Kök neden 1:** Sunucu el başında 3,5 sn bekliyor (`roundHoldMs`) ve ilk sıranın süresini bu beklemeden sonra başlatıyor. Halka ise el başı mesajı gelir gelmez başlıyordu; bu yüzden 3,5 sn erken doluyordu. Kendi süre rozetim de aynı şekilde erken sayıyordu.
+- **Kök neden 2 (ölçerken bulundu):** Sunucu süreyi tur başına değil, sırası gelen oyuncunun *her hamlesinden* sonra yeniden 45 sn'ye kuruyor (çekme, açma, işleme; süre dolunca botun yaptığı her tek hamle dahil). Halka tur boyunca tek sefer işliyordu. Örneğin 8. saniyede taş çeken oyuncuda halka sunucudan 8 sn erken bitiyordu.
+- **Değişen (protokol ve sunucu aynı):**
+  - İstemci el başını gördüğü andan 3,5 sn sonrasını beklemenin bitişi sayıyor (oyun lobiden başlarken de). Halka bu ana kadar boş duruyor, sonra dolmaya başlıyor.
+  - Halka ve kendi süre rozetim, o oyuncunun her hamlesinde baştan başlıyor.
+  - Halka anahtarları sahne yeniden açılınca sıfırlanıyor. Önceden sahne nesnesi yeniden kullanıldığı için eski anahtar kalabiliyordu.
+- **Test:** Yerel Node sunucusu (localhost:2567), iki sekmede iki insan ve iki bot.
+  - **İlk tur:** el başı mesajından otomatik hamleye 48,5 sn geçti. Halka hamleden 43 ms ve 178 ms önce doldu (iki ayrı oyun); eski kodla 3,5 sn erken dolacaktı.
+  - **Sonraki tur:** oyuncu 8 sn sonra taş çekti ve bekledi. Kendi rozeti hamleden 98 ms önce, rakip ekranındaki halka 115 ms sonra bitti; eski kodla 8,5 sn erken bitecekti.
+  - Açmadan sonraki ikinci otomatik hamlede fark 0,5 sn (gizli sekmede mesaj gecikmesi dahil).
+- **Ölçülemeyen:** Gerçek ağ gecikmesi. Halka, mesajın geldiği anı esas aldığı için gecikme kadar (genelde <300 ms) geç biter.
+- **Açık soru (sunucu davranışı, değiştirilmedi):**
+  - Süre dolunca bot her seferinde *tek* hamle yapıyor ve süre yeniden 45 sn'ye kuruluyor. Bu yüzden ayrılmış (AFK) bir oyuncunun turu açma + atma ile 90 sn'ye kadar uzayabiliyor.
+  - Seçenekler: A) böyle kalsın (halka artık doğru gösteriyor); B) süre dolunca bot turun kalanını tek seferde oynasın (sunucuda küçük değişiklik); C) tur başına toplam 45 sn olsun (sunucu ve istemci birlikte).
+- Ayrıca bir oyuncu bağlantı koparıp dönünce sunucu o anki sıranın süresini de baştan kuruyor. Halka bu nadir durumu izlemiyor.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
