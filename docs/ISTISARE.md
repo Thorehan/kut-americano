@@ -1892,3 +1892,19 @@ Kullanıcı §39 B3'ün kodlanmış görüntülerini gördükten sonra (aynen): 
 | H9 | Önce tasarım: 812 ve 1280'de gerçek ekran görüntüsüyle 2 seçenek (alanın görünümü ve "dokun" işareti); az perli, çok perli (yer daralınca) ve henüz yetmeyen hazırlık durumları. Onaydan önce kod ve yayın yok. | 📐 |
 
 Açık nokta (tasarımda gösterilecek): bugün perler kuralı tam karşılayınca bırakılır bırakılmaz iniyor; kullanıcının "tekrar tıklamak gerektiği belli olsun" sözü bununla çelişebilir. İki davranış da görüntüyle sunulup kullanıcıya sorulacak.
+
+## 44. İstişare: dağıtma sekansı taslağına kullanıcı düzeltmeleri (§34 eki) (2026-12-06)
+
+Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana oyun dağıtma ile ilgili olmadığı için olabildiğince hızlı bitirilmeli, tıklamayı ise masaya veya herhangi bir yere tıklamak sayılabilsin (başka bir panel açıksa değil, örnek olarak ayarlara tıklamak da tıklama tetiklememeli, bunu hesaba katalım) tıklayış hızlıca dağıtsın fakat 12 tıklama çok gibi ilk tıklayışta 4 kişiye 10 taş, 2. tıklamada herkese 4 taş verilecek, fazla taş da başlayacak kişide olacak, o kişi 15 taş ile başlar, kırpılan taşlardan kalanı ortaya çekilecek taş olarak konulur, orta taşlar istekaların arkasında görünür durur ve ortadaki taş azaldıkça ekleme yapılır, fakat ekleme en üste koyulmaz, ortadaki taş en üstte kalacak biçimde konulur."
+
+| # | Karar | Durum |
+|---|---|---|
+| D1 | Taslak genel olarak onaylandı ("güzel gözüküyor"). | ✅ |
+| D2 | Sekansın tamamı olabildiğince hızlı biter; ana oyun dağıtma değildir. Taslaktaki süreler aşağı çekilir. | ✅ |
+| D3 | Dağıtma 12 değil 2 dokunuş: 1. dokunuşta 4 oyuncuya 10'ar taş, 2. dokunuşta herkese 4'er taş. Fazlalık taş başlayana gider; başlayan 15 taşla başlar. (§34 C'deki "her dokunuş bir yığın, 5+5+4" bunun yerine geçti.) | ✅ |
+| D4 | Dokunuş: masaya ya da ekranda herhangi bir yere dokunmak sayılır. Başka bir panel açıkken sayılmaz; ayarlar gibi bir düğmeye/menüye dokunmak da dağıtmayı tetiklemez. | ✅ |
+| D5 | Dağıtımdan artan taşlar ortaya, çekilecek taş olarak konur. | ✅ |
+| D6 | Ortaya sığmayan/bekleyen taş yığınları ıstakaların arkasında görünür durur; ortadaki taş azaldıkça oradan ortaya ekleme yapılır. | ✅ |
+| D7 | Ekleme en üste konmaz; ortadaki mevcut taş en üstte kalacak biçimde alta eklenir. | ✅ |
+| D8 | D6'nın yerleşimi (yığınlar tam nerede, kaçar taş, ortada kaç taş görünür, hangi eşikte ekleme yapılır) tasarımda gösterilir. İstişare okuması: gerçek okeydeki gibi beşli yığınlar oyuncuların ıstakalarının arkasında/önünde masada bekler; ortada küçük bir yığın durur; azalınca bekleyen bir yığın kayıp alttan girer. Hepsi görseldir; çekilen taş sunucuda belirlenir, sayı göstergesi (kalan taş) aynen kalır. | 📐 |
+| D9 | 5 sn dokunmazsa otomatik dağıtma ve "Taşları ben dağıtayım" ayarı aynen (§34). İki dokunuş arası bekleme kısa tutulur (öneri 2 sn). | 📐 |
