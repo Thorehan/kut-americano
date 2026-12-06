@@ -100,6 +100,12 @@ export const MELD_ZONES: Zone[] = [
   { x0: 158, x1: 472, y0: 178, y1: 370 },
 ];
 
+/**
+ * Ray (§39 A) görünürken kendi per alanın: aynı genişlik, yükseklik 88 (perler küçülmez), alt kenarı ray
+ * taşlarının üst kenarının (≈442) üstünde; perlerin alt ucu raya ve "EK +N" etiketine girmez (§39 C gözlemi 2).
+ */
+export const MELD_ZONE_RAIL: Zone = { x0: 268, x1: 1012, y0: 350, y1: 438 };
+
 export const STATUS = { x: 640, y: 475 };
 
 /**

@@ -52,6 +52,7 @@ import {
   GAME_H,
   GAME_W,
   MELD_ZONES,
+  MELD_ZONE_RAIL,
   MELD_ZONE_UP,
   RACK,
   RACK_SLOTS,
@@ -358,6 +359,8 @@ export class TableScene extends Phaser.Scene {
   private slots: (number | null)[] = [];
   /** Eklenti açık mı (§39 A4: el 22 taşı bulunca açılır; taş 21'e inip eklenti boşalınca kapanır). */
   private stepOpen = false;
+  /** 22+ taşta sürükleme sürerken ray bırakma yeri olarak görünür (§39 C gözlemi 1). */
+  private railDrag = false;
   /** Arka rayın ahşabı ve kelepçeleri; "EK +N" etiketi. */
   private railBox!: Phaser.GameObjects.Container;
   private railTag!: Phaser.GameObjects.Container;
@@ -473,6 +476,7 @@ export class TableScene extends Phaser.Scene {
     this.slots = new Array(RACK_SLOTS).fill(null);
     // her masa eklentisiz açılır; gerekirse ilk çizimde (sync) takılır
     this.stepOpen = false;
+    this.railDrag = false;
     this.selected = new Set();
     this.staged = [];
     this.sortBy = 'seri';
@@ -720,6 +724,11 @@ export class TableScene extends Phaser.Scene {
         img.setDepth(5000 + (gid === id ? 50 : 0));
         this.tweens.add({ targets: img, scale: RACK.scale * 1.12, duration: 90 });
       }
+      // 22+ taşta ray bırakma yeri olarak belirir (§39 C gözlemi 1)
+      if (this.me.hand.length >= STEP_OPEN_AT && !this.stepOpen) {
+        this.railDrag = true;
+        this.updateStep();
+      }
       // §43: el açıkken kendi per alanının sonunda "+ yeni per" yuvası çıksın (şeridin bırakma hedefi işi)
       if (this.canStageOnFloor()) this.sync();
     });
@@ -745,8 +754,12 @@ export class TableScene extends Phaser.Scene {
       for (const gid of gd?.ids ?? [obj.getData('id') as number]) this.tiles.get(gid)?.setData('dragging', false);
       this.pressDrag = false;
       this.clearPressFocus();
+      // bırakma rayın açık hâline göre yapılır; sonra ray boşsa geri çekilir
+      const railDrag = this.railDrag;
+      this.railDrag = false;
       if (gd) this.onGroupDrop(gd.ids, gd.lead, p.worldX, p.worldY);
       else this.onDrop(obj.getData('id') as number, p.worldX, p.worldY);
+      if (railDrag) this.updateStep();
     });
     // basılı tutma odağı her karede taşların yerini izler (sahne olayları yeniden açılışta kalıcı: kapanınca çıkar)
     const drawPress = () => this.drawPressFocus();
@@ -908,7 +921,7 @@ export class TableScene extends Phaser.Scene {
         return h ? rect(h.rect) : null;
       },
       myZone: () => {
-        const z = MELD_ZONES[0];
+        const z = this.myZone();
         return { x: z.x0, y: z.y0, w: z.x1 - z.x0, h: z.y1 - z.y0 };
       },
       deck: () => DECK,
@@ -1776,12 +1789,18 @@ export class TableScene extends Phaser.Scene {
     return this.slots.slice(STEP_START).some((x) => x !== null);
   }
 
+  /** Kendi per alanın: ray görünürken biraz yukarıda (perler küçülmez, alt uçları raya girmez). */
+  private myZone(): Zone {
+    return this.stepOpen ? MELD_ZONE_RAIL : MELD_ZONES[0];
+  }
+
   /**
-   * Eklenti (arka ray, §39 A4): el 22 taşı bulunca takılır; taş sayısı 21'e inip ray boşalınca sökülür
-   * (üstünde taş varken sökülmez). Masa ve ıstaka yerinden oynamaz (A1); ray ıstakanın arkasından yükselir.
+   * Eklenti (arka ray, §39 A4; §39 C gözlemi 1): yalnız üstünde taş varken görünür ("EK +0" yok). El 22+
+   * taşken bir taş sürüklenirken bırakma yeri olarak belirir; taş bırakılmazsa geri çekilir. Masa ve
+   * ıstaka yerinden oynamaz (A1); ray ıstakanın arkasından yükselir.
    */
   private updateStep() {
-    const want = this.me.hand.length >= STEP_OPEN_AT || this.stepUsed();
+    const want = this.stepUsed() || (this.railDrag && this.me.hand.length >= STEP_OPEN_AT);
     if (want !== this.stepOpen) this.setStepOpen(want, !this.dealing);
     this.updateRail();
   }
@@ -1857,6 +1876,8 @@ export class TableScene extends Phaser.Scene {
   /** "EK +N" etiketi ve durum yazısının yeri: yazı raydaki taşların sağına geçer, sığmazsa rayın üstünde durur. */
   private updateRail() {
     const n = this.slots.slice(STEP_START).filter((x) => x !== null).length;
+    // boş rayda (sürüklerken bırakma yeri) "EK +0" yazılmaz
+    this.railTag.each((o: Obj) => (o as Phaser.GameObjects.Text).setVisible(n > 0));
     if (this.railTag.getData('n') !== n) {
       this.railTag.setData('n', n);
       const [g, t] = this.railTag.list as [Phaser.GameObjects.Graphics, Phaser.GameObjects.Text];
@@ -1939,7 +1960,7 @@ export class TableScene extends Phaser.Scene {
     for (const p of [DISCARD_POS[0], DISCARD_POS[3]]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
     if (this.claimTag?.visible) avoid.push(this.claimTag.getBounds());
     // rayın "EK +N" etiketi
-    if (this.railTag.visible) {
+    if (this.railTag.visible && (this.railTag.list[1] as Phaser.GameObjects.Text).visible) {
       const b = (this.railTag.list[1] as Phaser.GameObjects.Text).getBounds();
       avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
     }
@@ -3142,7 +3163,7 @@ export class TableScene extends Phaser.Scene {
       const lens = melds.map((m) => m.tiles.length);
       if (onFloor) lens.push(...groups.slice(melds.length).map((g) => g.tiles.length));
       const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
-      const zone = seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat];
+      const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : MELD_ZONES[seat];
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
       // yuva, sığıyorsa son perin sağına eklenir. Perler yerinden kaymaz (bırakılan yer gördüğün yer
       // olsun; ıstakada taş düzenlerken de perler oynamasın). Alan doluysa yuva çıkmaz: alanın boş
@@ -3381,9 +3402,10 @@ export class TableScene extends Phaser.Scene {
   /** Bu nokta "per hazırla" bırakma yeri mi (şerit ya da kendi per alanın)? */
   private isStageDrop(x: number, y: number) {
     // §43: el açıkken şerit yok; kendi per alanın ve sonundaki "+ yeni per" yuvası
-    if (this.floorStage()) return this.inZone(MELD_ZONES[0], x, y) || this.onNewMeldSlot(x, y);
+    const inMine = this.inZone(MELD_ZONES[0], x, y) || this.inZone(this.myZone(), x, y);
+    if (this.floorStage()) return inMine || this.onNewMeldSlot(x, y);
     const inStrip = x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h;
-    return inStrip || this.inZone(MELD_ZONES[0], x, y);
+    return inStrip || inMine;
   }
 
   private originFor(t: Target): Origin | null {
