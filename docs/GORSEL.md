@@ -197,3 +197,98 @@ Görüntüler `docs/ui-cila/uyari/{812,1280}-{masa-uyari,masa-ceza,menu-ceza,lob
 - **Lobi onayları:** "Kod: TEST" ve "Link kopyalandı" bugün basılan düğmenin yanında çıkar. U5'e göre sabit yere taşınırlar. Düğmenin yanında kalmaları daha anlaşılır olabilir; karar istişarede.
 - **U7:** yönlendirme şeridinin büyütülmesi görüntülerde yok; kodla birlikte yapılır.
 - **U6 (giriş, sallanma, süre, art arda gelme):** prototipte yok; kodla denenir.
+
+## Dağıtma, dökülme, karıştırma — tasarım yaklaşımı (İstişare §34 Adım 0) · 2026-12-06
+
+Taslak görüntüler `docs/ui-cila/dagitma/`:
+- `taslak-812-0-el-sonu-dokulme.jpg`
+- `taslak-812-1-dagitmaya-hazir.jpg` ve `taslak-1280-1-dagitmaya-hazir.jpg`
+- `taslak-812-2-dagitirken.jpg`
+
+Bunlar oyun ekranına konsoldan çizilmiş durağan taslaklardır; kod yok. Hareket ve süreler yazıyla anlatılır. Bütün sekanslar görseldir: eller ve deste bugünkü gibi el başında sunucuda (çekirdekte) belirlenir; dokunuş yalnız animasyonun temposunu sürer.
+
+### 1. Zaman çizelgesi
+
+**El sonu (A):**
+
+| Adım | Süre | Ne olur |
+|---|---|---|
+| Bitiş hamlesi | bugünkü | Bitiş damgası, ×2/×4 aynen. |
+| Devrilme | ≈1,0 sn | Dört ıstaka masaya doğru ≈15° devrilir (0,25 sn). Taşlar ortaya kayıp düşer (0,6 sn, art arda): rastgele açı, hafif üst üste binme; ≈%55'i yüzü açık. Yerdeki perler o an yerinde kalır. Ses: devrilme "tok" + dökülme şıkırtısı; hafif titreşim. |
+| El sonu penceresi | oyuncu | Bugünkü pencere ve "Istakayı gör" aynen. Dökülen taşlar arkada masada durur. |
+
+- **Taş sayısı:** dökülmede en çok ≈64 taş ayrı ayrı çizilir; gerisi yığının altında kalır (D, performans).
+- **A3, bilgi sızmaz:** rakip eli istemcide yoksa o taşlar ters düşer.
+
+**Yeni el (B):**
+
+| Adım | Süre | Ne olur |
+|---|---|---|
+| Toplanma | 0,3 sn | Pencere kapanınca yerdeki perler ortadaki yığına kayar. |
+| Ters dönme | 0,4 sn | Yüzü açık taşlar dalga hâlinde ters döner (B1). |
+| Karıştırma | 1,0 sn | 3–4 hızlı dalga; taşlar rastgele kayar ve döner. Takip edilemez (B2), karıştırma sesi. |
+| Dizme | 0,8 sn | 22 yer: 21 yığın × 5 taş + 1 tek taş = 106 (B3). Masanın ortasında 2 sıra × 11. |
+
+- **Toplam:** ≈2,5 sn (B5).
+- **İlk el (B4):** dökülme ve ters dönme yok. Ters yığın gelir, kısa karıştırma (0,6 sn) ve dizme (0,8 sn).
+- **"Animasyon: az":** hepsi 0,4 sn'lik tek geçiş.
+
+**Dağıtma (C):**
+
+| Adım | Süre | Ne olur |
+|---|---|---|
+| Hazır | ≤5 sn | Dağıtan bensem ortada "Dağıtma sırası sende · masaya dokun" ve 5 sn halkası (C5). |
+| Her dokunuş | 220 ms uçuş | Sıradaki yığın sıradaki oyuncuya uçar: başlayan → saat yönünün tersi (bugünkü sıra yönü). Hızlı dokunuşlar kuyruğa girer; kalkışlar en az 90 ms arayla. |
+| Turlar | 12 dokunuş | 5 + 5 + 4 (C3). Üçüncü turda yığından 4 taş gider; kalan tek taşlar yerinde kalır. |
+| Fazlalık | 0,5 sn | Tek taş başlayana gider. Uçarken yüzü bir an büyük açılır (C4; bugünkü `extraTile` gösterimi). |
+| Deste | 0,4 sn | Kalan taşlar ortadaki desteye toplanır; sayı (49) görünür (C9). |
+| Kural sekansı | ≈2,2 sn | §40: kural ortada, sonra sol üste kayar. Sıra süresi bundan sonra başlar. |
+
+- **Otomatik dağıtma (C8):** 12 yığın 110 ms arayla, ≈1,5 sn.
+- **C6:** ilk dokunuş 5 sn'de gelmezse otomatik dağıtılır. Başladıktan sonra 2 sn dokunulmazsa kalanı otomatik tamamlanır. Dağıtmanın tamamı için üst sınır 10 sn.
+- **Kendi taşların:** yığın ıstakana varınca açılır ve bugünkü gibi dizilir (C9). Taslak 2'de ilk 5 taş ıstakada.
+
+### 2. Yerleşim (taslaklarda ölçüldü)
+
+- **Yığınlar:** taş arkası ölçek 0,44 (≈46×63 birim), yığın içinde taş başına 5 birim kalınlık.
+  - 11 yığınlık sıra ≈520 birim; iki sıra y≈236 ve y≈318, ortada.
+  - 812×375'te bir yığın ≈24×33 px.
+  - Yan oyuncuların per alanlarına ve koltuk kartlarına binmez. Desteyi örter; deste o sırada yok.
+- **Dokunma alanı:** masanın tamamı (C3, nişan yok). Yığının küçüklüğü sorun değil.
+- **Dağıtan:** koltuğunda (ben: ıstakanın sol üst köşesinde) altın "DAĞITAN" etiketi.
+- **Başlayan:** koltuğunda yeşil "BAŞLAR · +1" etiketi (fazlalığı alacağı belli olur).
+- **İpucu ve ilerleme:**
+  - Ortada, yığınların altında (y≈392) koyu hap: "Dağıtma sırası sende · masaya dokun"; solunda 5 sn halkası. 812×375'te yazı ≈13,5 px.
+  - Dağıtırken yerini 12 noktalık ilerleme ve "5 / 12 · dokundukça dağılır" alır.
+  - Başkası dağıtıyorsa yalnız "Bot 3 dağıtıyor" (küçük, aynı yerde).
+
+### 3. Dağıtma sırasında ekranda ne durur
+
+- **Duranlar:** koltuk kartları, kural şeridi (kural sekansı dağıtmadan sonra oynar), menü düğmesi, skor düğmesi.
+- **Gizli:** yönlendirme şeridi (ipucu hapı onun işini görür).
+- **Soluk ve kapalı:** Öner, Istaka, Per Ekle, Geri Al, Taş At, Kuralı Aç (dokunulursa sessizce yok sayılır).
+- **Diğerleri:** sıra halkası yok. Istaka boştur; taşlar geldikçe dolar. Atık yuvaları boş.
+- **Öğretici:** dağıtma yok, bugünkü gibi (C12). İzleyici sekansı izler, dokunamaz.
+
+### 4. Ayar metni (C7)
+
+- Ayarlar → Oyun, anahtar: **"Taşları ben dağıtayım"** (varsayılan açık).
+- Alt yazı: "Kapalıysa sıra sana gelince taşlar kendiliğinden dağıtılır."
+- "Animasyon: az" açıkken anahtar soluk görünür ve yanında "Animasyon azken dağıtma otomatik" yazar.
+
+### 5. Sunucu mesajları taslağı (C10–C11, Adım 3)
+
+- **El başı:** `state` bugünkü gibi elleri taşır. Eski istemci yeni alanları yok sayar ve bugünkü gibi başlar.
+- **Yeni alan:** `deal?: { dealer, starter, step, auto, until }` (`step` 0–12; `until`, dokunulmazsa otomatik dağıtmanın başlayacağı an).
+- **İstemci → sunucu:** `{ t: 'act', action: { type: 'dealTap' } }`.
+  - Sunucu yalnız dağıtandan ve `step < 12` iken kabul eder; en az 80 ms aralık.
+  - Fazlası sessizce düşer.
+- **Sunucu → herkes:** `{ t: 'dealStep', step, to }`, her kabul edilen dokunuşta (C10 canlı görünüm). Otomatik dağıtmada sunucu `auto: true` yollar; istemciler 110 ms aralıkla kendileri oynatır.
+- **Bitiş:** `{ t: 'dealDone' }`, ardından bugünkü sıra akışı. `turnLeft` bu andan sayılır. El başı beklemesi (`holdUntil`) dağıtma bitene kadar uzar.
+- **Kalıcılık:** dağıtma ilerlemesi oda kaydına yazılmaz. Sunucu yeniden başlarsa ya da oyuncu yeniden bağlanırsa dağıtma atlanır, el doğrudan başlar (C11).
+- **Botlu oyun (yerel):** aynı akış `LocalController` içinde; sunucu yok.
+
+### 6. Açık noktalar
+
+- **Dağıtma yönü:** sıra yönü bugün 0 → 1 → 2 → 3 (ben → sağ → üst → sol). Taslakta dağıtan ben, başlayan sağdaki Bot 1. Gerçek okeyde dağıtım sağdan başlar ve aynı yöndedir; onay gerekir.
+- **5 + 5 + 4 ve 5'li yığınlar:** üçüncü turda yığından 4 taş alınınca masada 4 tek taş kalır. Bunlar fazlalık ve desteyle birlikte toplanır. Alternatif: üçüncü tur 4'lü yığınlar hâlinde baştan dizilir; o zaman B3'teki "5'li" kuralı bozulur.

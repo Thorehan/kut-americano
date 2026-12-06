@@ -1515,6 +1515,13 @@ Temel ilke: bu sekansların hepsi **görseldir**. Eller ve deste sunucuda (çeki
 
 Sıra: §29 karar 5, §31, §32, Paket 4, §33, §30 ve Paket 3 telefon ekinden **sonra**. Yayın yalnız kullanıcının "şimdi yayınla" sözüyle.
 
+**Durum Adım 0 (2026-12-06, görev chati; kod yok, onay bekleniyor):**
+- Yaklaşım GORSEL.md "Dağıtma, dökülme, karıştırma" bölümünde: zaman çizelgesi, yerleşim ölçüleri, dağıtma sırasında ekran, ayar metni, sunucu mesajları taslağı.
+- Durağan taslaklar `docs/ui-cila/dagitma/taslak-*`.
+- Açık noktalar:
+  - Dağıtma yönünün onayı.
+  - Üçüncü turda (5 + 5 + 4) 5'li yığından artan 4 tek taşın ne olacağı.
+
 ## 35. Not: arkadaş ekleme ve oyun içinde emoji gelecek (2026-12-06)
 
 Kullanıcının sözü, aynen: "not olarak arkadaş ekleme, oyun içinde emoji atma gibi özellikler de gelecek bunlar mevcut olarak kayıtta değilse kaydet"
