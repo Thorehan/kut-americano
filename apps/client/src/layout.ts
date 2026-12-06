@@ -53,6 +53,18 @@ export const RACK = {
   board: { x: 12, y: 488, w: 924, h: 198 },
   scale: 0.56,
 };
+/** Eklenti bu taş sayısında açılır; taş sayısı bunun altına inip eklenti boşalınca kapanır (§39 A4). */
+export const STEP_OPEN_AT = 22;
+/** Toplam yuva: iki ıstaka sırası + eklenti (arka ray). Eklentinin yuvaları 30–44. */
+export const RACK_SLOTS = RACK.cols * (RACK.rows + 1);
+export const STEP_START = RACK.cols * RACK.rows;
+/**
+ * Istaka eklentisi, arka ray (İstişare §39 A, seçenek C): ıstakanın arkasına iki kelepçeyle takılan
+ * koyu ahşap ray, 15 yuva. Taşlar 1. sıranın arkasında, yükseltilmiş arka sıra gibi durur: üst kısımları
+ * (sayı) masanın alt kenarına ≈30 birim taşar, alt uçları (nokta) 1. sıranın arkasında kalır. Masa
+ * küçülmez, hiçbir şey kaymaz (A1, A3). Dokunulan taş öne/yukarı çıkar ve tam görünür.
+ */
+export const RAIL = { x: 16, y: 440, w: 916, h: 64, rowY: 482, lift: 18 };
 
 export const BTN = { cols: [1032, 1190], rows: [523, 585, 647], w: 150, h: 54 };
 

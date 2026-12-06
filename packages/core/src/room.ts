@@ -1048,7 +1048,7 @@ export class Room {
       charged: [...this.charged],
       paidOut: this.paidOut,
       ready: [...this.ready].sort((a, b) => a - b),
-      racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots] } : null)),
+      racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots], ...(r.step ? { step: [...r.step] } : {}) } : null)),
       game: this.game ? (JSON.parse(JSON.stringify(this.game.state)) as GameState) : null,
       timer: this.timer && this.timerKind ? { kind: this.timerKind, seat: this.timerSeat, at: this.deadline } : null,
       holdUntil: this.holdUntil,
@@ -1188,7 +1188,13 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const racksRaw = Array.isArray(raw.racks) ? raw.racks : [];
   const racks = Array.from({ length: SEATS }, (_, i) => {
     const r = racksRaw[i];
-    return isObj(r) && typeof r.cols === 'number' && Array.isArray(r.slots) ? { cols: r.cols, slots: r.slots.map((x) => (typeof x === 'number' ? x : null)) } : null;
+    if (!isObj(r) || typeof r.cols !== 'number' || !Array.isArray(r.slots)) return null;
+    const id = (x: unknown) => (typeof x === 'number' ? x : null);
+    // ıstaka eklentisi (§39 A) sonradan geldi: eski kayıtlarda yok
+    const step = Array.isArray(r.step) ? r.step.map(id) : null;
+    const lay: RackLayout = { cols: r.cols, slots: r.slots.map(id) };
+    if (step?.some((x) => x !== null)) lay.step = step;
+    return lay;
   });
   const t = raw.timer;
   const timer = isObj(t) && TIMER_KINDS.includes(t.kind as TimerKind) && Number.isInteger(t.seat) && typeof t.at === 'number' ? { kind: t.kind as TimerKind, seat: t.seat as number, at: t.at } : null;

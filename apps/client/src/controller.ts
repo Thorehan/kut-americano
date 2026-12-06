@@ -223,7 +223,8 @@ export class OnlineController implements GameController {
     return null;
   }
   sendRack(r: RackLayout) {
-    this.conn.send({ t: 'rack', cols: r.cols, slots: r.slots });
+    // eklenti (§39 A, arka ray) yalnız doluysa gider; eski sunucu bu alanı yok sayar
+    this.conn.send({ t: 'rack', cols: r.cols, slots: r.slots, ...(r.step ? { step: r.step } : {}) });
   }
   onChange(fn: ChangeListener) {
     this.listeners.add(fn);

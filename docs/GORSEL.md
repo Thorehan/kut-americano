@@ -392,6 +392,11 @@ Durum: elde 26 taş (14 + yan taşlar), yerde kendi 3 perim (3'lü küt, 4'lü s
 
 **Öneri: C.** A ve B masada kendi perlerimi ya da açmadan önceki hazırlığı örtüyor; C ikisini de açık bırakıyor. A'nın tek artısı, taşların altının (nokta) da görünmesi.
 
+**Kodlandı: C (§39, 2026-12-06).** Kod sırasında netleşenler:
+- Rayda taşlar boşluksuz ve sola yaslı dizilir (Seri/Küt diz); ıstakanın iki sırası boşluklu kalır.
+- Durum yazısı raydaki son taşın sağına kayar; sığmazsa sağa yaslanıp rayın üstünde durur (istişare kararı).
+- Yan çevrilen taş rayda üst kenara hizalanır, tam görünür. Görüntüler `sonra-{1280,812}-*.jpg`.
+
 **Yerdeki taş için alt sınır önerisi (§39 B2).**
 - Bugünkü per alanı ölçekleri (`ZONE_SCALES`), 812×375 ve 1280×720'de taş genişliği:
 

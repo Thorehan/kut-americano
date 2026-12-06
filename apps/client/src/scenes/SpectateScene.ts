@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg, Tile } from '@kut/core';
-import { autoRack } from './TableScene';
+import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg } from '@kut/core';
+import { rackRows } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { applyMotion } from '../ui/tokens';
 import { SERVER_URLS } from '../net/connection';
-import { TILE_W, createTextures, tileKey } from '../textures';
+import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { icon } from '../ui/icons';
 import { panel, txt } from '../ui/text';
@@ -128,22 +128,23 @@ export class SpectateScene extends Phaser.Scene {
       const state = [p.isBot ? 'Bot' : online[seat] ? 'Bağlı' : 'Bağlantı yok', p.opened ? 'Açtı ✓' : 'Açmadı', `${p.score} puan`].join(' · ');
       this.body.add(txt(this, x + 16, y + 10, `${p.name}${turn ? '  · SIRA' : claim ? '  · İSTEK' : ''}`, 19, turn || claim ? UI.goldHex : '#fff', 900));
       this.body.add(txt(this, x + 16, y + 36, state, 14, UI.muted, 800));
-      // ıstaka (oyuncunun dizdiği gibi)
-      const lay = this.layoutFor(p.hand, racks[seat]);
-      const pitch = Math.min(40, (W - 32) / lay.cols);
-      const sc = Math.min(0.4, (pitch + 2) / TILE_W);
+      // ıstaka (oyuncunun dizdiği gibi; eklentide taş varsa üçüncü sıra, §39 A4)
+      const rows = rackRows(p.hand, racks[seat]);
+      const cols = Math.max(...rows.map((r) => r.length));
+      const pitch = Math.min(40, (W - 32) / cols);
+      const rowH = rows.length > 2 ? 42 : 62;
+      const sc = Math.min(0.4, (pitch + 2) / TILE_W, (rowH - 4) / TILE_H);
       g.fillStyle(0x5a3a1c, 1);
       g.fillRoundedRect(x + 12, y + 62, W - 24, 132, 12);
       g.fillStyle(0x7a5130, 1);
       g.fillRoundedRect(x + 16, y + 66, W - 32, 124, 10);
-      lay.slots.forEach((id, i) => {
-        if (id === null) return;
-        const t = p.hand.find((h) => h.id === id);
-        if (!t) return;
-        const col = i % lay.cols;
-        const row = Math.floor(i / lay.cols);
-        this.body.add(this.add.image(x + 16 + pitch / 2 + col * pitch, y + 98 + row * 62, tileKey(t)).setScale(sc));
-      });
+      const y0 = rows.length > 2 ? y + 86 : y + 98;
+      rows.forEach((row, r) =>
+        row.forEach((id, col) => {
+          const t = id === null ? undefined : p.hand.find((h) => h.id === id);
+          if (t) this.body.add(this.add.image(x + 16 + pitch / 2 + col * pitch, y0 + r * rowH, tileKey(t)).setScale(sc));
+        }),
+      );
       this.body.add(txt(this, x + W - 16, y + 12, `${p.hand.length} taş`, 15, UI.cream, 900).setOrigin(1, 0));
       // yere dizdikleri
       const melds = s.melds.filter((m) => m.owner === seat);
@@ -205,22 +206,5 @@ export class SpectateScene extends Phaser.Scene {
     const swaps = (l.swaps ?? []).map((w) => `${l.seats[w.from]?.name ?? '?'} → ${l.seats[w.to]?.name ?? '?'} yer istedi`);
     if (swaps.length) this.body.add(txt(this, GAME_W / 2, 470, swaps.join(' · '), 15, UI.goldHex, 800).setOrigin(0.5, 0));
     if (l.startsIn !== undefined) this.body.add(txt(this, GAME_W / 2, 520, `Herkes hazır · oyun ${Math.ceil(l.startsIn / 1000)} sn sonra başlıyor`, 20, UI.goldHex, 900).setOrigin(0.5, 0));
-  }
-
-  /** Oyuncunun gönderdiği dizilim; yoksa (bot / eski istemci) per gruplarına göre dizilir. */
-  private layoutFor(hand: Tile[], rack: RackLayout | null): RackLayout {
-    const ids = new Set(hand.map((t) => t.id));
-    if (rack) {
-      const slots = rack.slots.map((x) => (x !== null && ids.has(x) ? x : null));
-      const placed = new Set(slots.filter((x): x is number => x !== null));
-      for (const t of hand) {
-        if (placed.has(t.id)) continue;
-        const i = slots.findIndex((x) => x === null);
-        if (i >= 0) slots[i] = t.id;
-        else slots.push(t.id);
-      }
-      return { cols: Math.max(rack.cols, Math.ceil(slots.length / 2)), slots };
-    }
-    return autoRack(hand);
   }
 }

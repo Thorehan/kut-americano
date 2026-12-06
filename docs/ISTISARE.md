@@ -1750,6 +1750,21 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
   - C'de fazla taş 9'u geçince durum yazısının yeri (rayın üstü ya da kısa süre yukarı).
   - A1 "masa küçülmez" ile birlikte, eklenti açıkken masanın alt ≈30 biriminin örtülmesi kabul mü?
 
+**Durum §39 A kod ✅ (2026-12-06, görev chati; seçenek C "arka ray"; kodlama onayı, push yok):**
+- Kullanıcı kararları: "C: arka ray (Recommended)" · alt sınır için "Şimdilik dokunma" (B2'nin 0,34 sınırı uygulanmadı, `ZONE_SCALES` aynen). İstişare kararları: fazla taş çoğalınca durum yazısı rayın üstünde durur; alt ≈30 birimin örtülmesi A1 ile uyumlu.
+- Ne yapıldı:
+  - Istakanın arkasına koyu ahşap ray (pirinç kelepçe, vida başları, köşede "EK +N"). Taşlar ıstaka boyunda (0,56), 1. sıranın arkasında: üst kısımları (sayı) görünür, alt uçları 1. sıranın arkasında. Masa, deste, koltuklar, per alanları yerinden oynamaz.
+  - 22. taşta takılır (ıstakanın arkasından yükselir); taş 21'e inip ray boşalınca sökülür, üstünde taş varken sökülmez.
+  - Raydaki taşa dokununca 18 birim öne/yukarı çıkar, altın çerçeve alır, 1. sıranın ve durum yazısının önüne geçer. Yan çevrilen taş rayda üst kenara hizalanır (tam görünür).
+  - Sürükleme raydan ıstakaya, ıstakadan raya ve ray içinde çalışır. Çekilen taş ıstakada yer yoksa raya düşer.
+  - Seri/Küt diz: önce ıstakanın iki sırası boşluklu, kalanı raya. Rayda taşlar boşluksuz ve sola yaslı (rayda yalnız üst yarı göründüğü için; sağda durum yazısına yer kalır). "Kendi dizilimim" rayı da geri getirir.
+  - Durum yazısı ray açıkken raydaki son taşın sağına kayar; sığmazsa sağa yaslanır ve rayın üstünde durur.
+  - Protokol: Paket 4'ün `RackLayout.step` alanı geri geldi (b01768c'den; masa alçaltma ve iki düzen hâli hariç): istemci rayı yollar, sunucu süzer ve kayda yazar; eski istemci/sunucu/kayıt aynen çalışır. El sonu "Istakayı gör" ve izleyici raydaki taşları üçüncü sıra olarak gösterir. Sıkıştırma (yuva sıklaşması) yok.
+- Denendi (gerçek sürükleme ve dokunuşla, 1280×720 ve 812×375): raydan ıstakaya ve ıstakadan raya sürükleme, raydaki taşı seçip atma, 21 taşta ray doluyken açık kalma, son taş alınınca kapanma, desteden çekip 22. taşta açılma, ıstaka doluyken çekilen taşın raya düşmesi, Istaka → Seri diz / Küt diz / Kendi dizilimim, rayda yan çevirme (1280), açmadan önce şerit ile ray birlikte (812). "Istakayı gör" penceresi kodla açılarak bakıldı. tsc temiz; vitest 21 dosya / 206 test geçti.
+- Görüntüler `docs/ui-cila/istaka-eklentisi/sonra-{1280,812}-*.jpg`.
+- Denenmeyen: çevrim içi masa (dizilimin sunucuya gitmesi yalnız testlerle), izleyici ekranı, raydaki taşta basılı tutup per kaldırma (araçta basılı tutma yok; kod yolu ıstakadakiyle aynı), öğretici.
+- Not: uzun durum yazısı (ör. "Yan taşı almadın · diğerlerine soruluyor…") raydaki taşların bir kısmını kısa süre örtüyor (`sonra-1280-5`, `sonra-812-5`); karar gereği yazı rayın üstünde.
+
 ### B. Genel ilke: yerdeki taşlar aşırı küçülmez
 
 | No | Konu | Karar |
