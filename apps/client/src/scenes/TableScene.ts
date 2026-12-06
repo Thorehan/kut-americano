@@ -51,6 +51,7 @@ import {
   GAME_H,
   GAME_W,
   MELD_ZONES,
+  MELD_ZONE_UP,
   RACK,
   RENDER_SCALE,
   RULE_CARD,
@@ -313,8 +314,6 @@ export class TableScene extends Phaser.Scene {
   private claimYesRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Hazırlık şeridi (çerçeve + etiket) ve Istaka menüsü. */
   private stripGfx!: Phaser.GameObjects.Graphics;
-  /** Şeridin gölgesi ve dolgusu (§39 B3): saydamlığı ayrı ayarlanır, alttaki kendi perlerin görünsün. */
-  private stripFill!: Phaser.GameObjects.Graphics;
   private stripTag!: Phaser.GameObjects.Container;
   private istakaMenu: Phaser.GameObjects.Container | null = null;
 
@@ -519,7 +518,6 @@ export class TableScene extends Phaser.Scene {
 
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind), (kind, i) => this.onTileLand(kind, i));
     this.zoneGfx = this.add.graphics().setDepth(5);
-    this.stripFill = this.add.graphics().setDepth(139);
     this.stripGfx = this.add.graphics().setDepth(140);
     this.stripTag = this.add.container(0, 0).setDepth(171);
     this.stagedTags = this.add.container(0, 0).setDepth(170);
@@ -578,7 +576,6 @@ export class TableScene extends Phaser.Scene {
       this.dragBlocked = !!this.tutorial?.infoStep();
       if (this.dragBlocked) return;
       this.dragging = true;
-      this.updateStripFade();
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
       // seçili birden çok taştan biri sürüklenirse hepsi birlikte gider (ıstakadaki sırasıyla)
@@ -1663,19 +1660,6 @@ export class TableScene extends Phaser.Scene {
       this.humanAct({ type: 'finishDoubleOkey' });
       return;
     }
-    // seçili taş(lar)la bir pere dokunmak, per şeridin altında kalsa da önce işlemedir (§39 B3);
-    // taş o pere uymuyorsa sıra §39 C'ye geçer
-    if (this.selected.size > 0 && this.myAction && this.ctrl.game.canAddToMelds(0)) {
-      const under = this.meldHits.find((h) => h.rect.contains(x, y));
-      const ids = this.slots.filter((i): i is number => i !== null && this.selected.has(i));
-      const tiles = ids.map((i) => this.tileById(i)).filter((t): t is Tile => !!t);
-      if (under && tiles.length && this.groupAddOrder(tiles, under.id).order.length) {
-        const sel = this.selectedSingle();
-        if (sel) this.meldAction(sel.id, under.id, x);
-        else this.addGroupToMeld(ids, under.id);
-        return;
-      }
-    }
     // hazırlıktaki perler yetiyorsa şeride dokunmak "Kuralı Aç"a basmakla aynı (§39 C); bırakma onay sayılmaz
     if (this.layReady() && this.onStrip(x, y)) {
       this.layStaged();
@@ -1744,8 +1728,6 @@ export class TableScene extends Phaser.Scene {
       else this.showError('Taş atmak için sıranı bekle.');
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
-      // hazırlıktaki per üstte görünür: bırakılan yer onun çerçevesiyse altta kalan pere işlenmez (§39 B3)
-      if (hit && this.onStagedFrame(x, y)) hit = undefined;
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
       else if (this.isStageDrop(x, y) && this.myAction && this.ctrl.game.contract.mode !== 'eldenBitme') {
@@ -1772,7 +1754,6 @@ export class TableScene extends Phaser.Scene {
   private onGroupDrop(ids: number[], lead: number, x: number, y: number) {
     const slot = this.slotAt(x, y);
     let hit = this.meldHits.find((h) => h.rect.contains(x, y));
-    if (hit && this.onStagedFrame(x, y)) hit = undefined; // §39 B3: üstte görünen hazırlık önce gelir
     const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
     // kendi alanında bir perin üstüne denk geldi ama o pere uymuyorsa: yeni per olarak hazırla
     if (hit && this.isStageDrop(x, y) && !this.groupAddOrder(tiles, hit.id).order.length) hit = undefined;
@@ -2032,11 +2013,6 @@ export class TableScene extends Phaser.Scene {
     if (me.opened) return groups.every((g) => this.groupValid(g));
     if (c.mode === 'ciftEli') return groups.length === CIFT_OPEN_PAIRS && groups.every((g) => !!asCift(g));
     return groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
-  }
-
-  /** Nokta hazırlıktaki bir perin çerçevesinin içinde mi (payısız). */
-  private onStagedFrame(x: number, y: number) {
-    return this.stagedHits.some((h) => h.rect.contains(x, y));
   }
 
   /** Nokta hazırlık şeridinde ya da hazırlıktaki bir perin üstünde mi. */
@@ -2550,7 +2526,7 @@ export class TableScene extends Phaser.Scene {
     const canAdd = this.myAction && this.ctrl.game.canAddToMelds(0);
     const stagedFrames: Phaser.Geom.Rectangle[] = [];
     this.jokerMarks.removeAll(true);
-    this.drawStrip();
+    const stripOn = this.drawStrip();
     for (let seat = 0; seat < 4; seat++) {
       // çiftler önce, perler (seri/küt) sonra ve ayrı satırda: ortalık düzgün görünsün
       const own = s.melds.filter((m) => m.owner === seat);
@@ -2563,13 +2539,11 @@ export class TableScene extends Phaser.Scene {
       // yerdeki perler kendi alanında; hazırlananlar ıstakanın üstündeki şeritte
       // yan oyuncular kendi kenarına yaslanır; uzun seri sığmazsa alan desteye doğru genişler (§32)
       const side = seat === 1 || seat === 3;
-      // kendi perlerin şerit açıkken de yerinde ve boyunda kalır; şerit üstlerine biner (§39 B3)
-      const layM = this.layoutZone(MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt, {
+      const layM = this.layoutZone(seat === 0 && stripOn ? MELD_ZONE_UP : MELD_ZONES[seat], melds.map((m) => m.tiles.length), breakAt, {
         align: seat === 3 ? 'left' : seat === 1 ? 'right' : 'center',
-        grow: side ? this.sideGrowZone(seat) : null,
+        grow: side ? this.sideGrowZone(seat, stripOn) : null,
       });
-      // hazırlıktaki perler şeridin soluna, "HAZIRLIK" sekmesinin yanına dizilir (§39 B3)
-      const layS = this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length), -1, { align: 'left' });
+      const layS = this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
       groups.forEach((g, gi) => {
         const isMeld = g.meldId !== undefined;
         const lay = isMeld ? layM : layS;
@@ -2615,7 +2589,7 @@ export class TableScene extends Phaser.Scene {
             targets.set(t.id, {
               tile: t,
               kind: 'staged',
-              place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y - 3, scale: lay.scale, depth: 150 + i, alpha: this.stagedAlpha() },
+              place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y - 3, scale: lay.scale, depth: 150 + i, alpha: 0.92 },
             }),
           );
         }
@@ -2668,18 +2642,14 @@ export class TableScene extends Phaser.Scene {
    */
   private drawStrip(): boolean {
     const g = this.stripGfx;
-    const f = this.stripFill;
     g.clear();
-    f.clear();
     this.stripTag.removeAll(true);
     if (!this.staged.length) return false;
     const { x, y, w, h } = STRIP;
-    // gölge + dolgu ayrı katmanda: saydamlığı alttaki perlere göre (stripAlpha)
-    f.fillStyle(0x000000, 0.3);
-    f.fillRoundedRect(x + 2, y + 5, w, h, 16);
-    f.fillStyle(0x0b2f33, 1);
-    f.fillRoundedRect(x, y, w, h, 16);
-    f.setAlpha(this.stripAlpha());
+    g.fillStyle(0x000000, 0.28);
+    g.fillRoundedRect(x + 2, y + 5, w, h, 16);
+    g.fillStyle(0x0b2f33, 0.94);
+    g.fillRoundedRect(x, y, w, h, 16);
     g.lineStyle(2.5, UI.gold, 0.95);
     g.strokeRoundedRect(x, y, w, h, 16);
     // solda dikey "HAZIRLIK" sekmesi
@@ -2688,41 +2658,6 @@ export class TableScene extends Phaser.Scene {
     const label = txt(this, x + 33, y + h / 2, 'HAZIR\nLIK', 12, '#3a2600', 900, { align: 'center', lineSpacing: -3 }).setOrigin(0.5);
     this.stripTag.add(label);
     return true;
-  }
-
-  /** Şeridin altında kendi perlerin var mı (§39 B3). */
-  private ownMeldsUnderStrip() {
-    return this.s.melds.some((m) => m.owner === 0);
-  }
-
-  /**
-   * Şeridin içinden bakma hâli (§39 B3): taş sürüklenirken ya da tek taş seçiliyken şerit saydamlaşır ki
-   * alttaki kendi perine işleyebilesin. Taşın işlenip işlenemeyeceğine bakılmaz (gerçek oyunda ipucu yok).
-   */
-  private stripSeeThrough() {
-    return this.ownMeldsUnderStrip() && (this.dragging || this.selected.size === 1);
-  }
-
-  /** Şerit dolgusunun saydamlığı: altta per yoksa bugünkü gibi koyu, varsa soluk görünür, bakarken neredeyse saydam. */
-  private stripAlpha() {
-    if (!this.ownMeldsUnderStrip()) return 0.94;
-    return this.stripSeeThrough() ? 0.15 : 0.52;
-  }
-
-  /** Hazırlıktaki taşların saydamlığı: şeridin içinden bakılırken geri çekilir. */
-  private stagedAlpha() {
-    return this.stripSeeThrough() ? 0.45 : 0.92;
-  }
-
-  /** Sürükleme başlayınca şerit ve hazırlıktaki taşlar yeniden çizilmeden saydamlaşır (§39 B3). */
-  private updateStripFade() {
-    if (!this.staged.length) return;
-    this.stripFill.setAlpha(this.stripAlpha());
-    const a = this.stagedAlpha();
-    for (const id of this.staged.flat()) {
-      const img = this.tiles.get(id);
-      if (img && !img.getData('dragging')) img.setAlpha(a);
-    }
   }
 
   /** Bu nokta "per hazırla" bırakma yeri mi (şerit ya da kendi per alanın)? */
@@ -2756,12 +2691,13 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Yan oyuncunun genişlemiş per alanı (§32 T3): desteye doğru, deste halkasına ~20 px pay bırakarak.
-   * Alt sınır kendi alanının alt sınırı; şerit bu çizginin altında kalır (kendi perlerin artık yukarı
-   * sıkışmaz, §39 B3), çakışan satır olmaz (T6).
+   * Hazırlık şeridi açıkken (kendi perlerin MELD_ZONE_UP'a sıkışır) genişleyen alan şeridin üstünde
+   * biter; çakışan satır olmaz (T6).
    */
-  private sideGrowZone(seat: number): Zone {
+  private sideGrowZone(seat: number, stripOn: boolean): Zone {
     const z = MELD_ZONES[seat];
-    return seat === 3 ? { ...z, x1: SIDE_GROW.leftX1 } : { ...z, x0: SIDE_GROW.rightX0 };
+    const y1 = stripOn ? Math.min(z.y1, MELD_ZONE_UP.y0 - 6) : z.y1;
+    return seat === 3 ? { ...z, x1: SIDE_GROW.leftX1, y1 } : { ...z, x0: SIDE_GROW.rightX0, y1 };
   }
 
   /** Bir oyuncunun per alanına grupları yerleştirir; sığan en büyük ölçeği seçer. */
