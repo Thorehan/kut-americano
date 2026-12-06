@@ -294,9 +294,10 @@ export class Button extends Phaser.GameObjects.Container {
    * Dokunma alanını görünen butondan büyük yapar (ortalı). Küçük butonlar telefonda en az 44 CSS px
    * parmak hedefi alsın diye: 812×375'te 1 CSS px ≈ 1,92 dünya px, 44 CSS px ≈ 85 dünya px.
    */
-  setHitSize(w: number, h: number): this {
+  /** Dokunma alanı (görünenden büyük olabilir); dy: alanı aşağı (+) ya da yukarı (−) kaydırır. */
+  setHitSize(w: number, h: number, dy = 0): this {
     const hit = this.input?.hitArea as Phaser.Geom.Rectangle | undefined;
-    if (hit) hit.setTo((this.bw - w) / 2, (this.bh - h) / 2, Math.max(w, 1), Math.max(h, 1));
+    if (hit) hit.setTo((this.bw - w) / 2, (this.bh - h) / 2 + dy, Math.max(w, 1), Math.max(h, 1));
     return this;
   }
 

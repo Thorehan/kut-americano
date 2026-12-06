@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, normalizeCode } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, normalizeCode } from '@kut/core';
 import { OnlineController } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
@@ -74,6 +74,8 @@ export class LobbyScene extends Phaser.Scene {
   private sheetOpen = false;
   /** Panelde değiştirilen, sunucudan henüz dönmemiş gelişmiş sıra (null = kapat). */
   private draft: { order: number[] | null; at: number } | null = null;
+  /** Test oyuncusunun az önce değiştirdiği el sınırı (sunucudan dönene dek; art arda dokunuşlar üst üste eklensin). */
+  private limitDraft: { max: number; at: number } | null = null;
   /** Şeritte kutucuk sürükleniyor: gelen lobi bırakınca çizilir. */
   private dragging = false;
   private renderPending = false;
@@ -113,6 +115,7 @@ export class LobbyScene extends Phaser.Scene {
     this.sheet = null;
     this.sheetOpen = false;
     this.draft = null;
+    this.limitDraft = null;
     this.dragging = false;
     this.renderPending = false;
     this.pendingSince = 0;
@@ -193,6 +196,8 @@ export class LobbyScene extends Phaser.Scene {
       // panelde az önce yapılan değişiklik sunucudan döndüyse (ya da çok beklendiyse) taslak biter
       const d = this.draft;
       if (d && (sameList(m.lobby.order?.length ? m.lobby.order : null, d.order) || Date.now() - d.at > 1500)) this.draft = null;
+      const ld = this.limitDraft;
+      if (ld && (m.lobby.maxRounds === ld.max || Date.now() - ld.at > 1500)) this.limitDraft = null;
       // kutucuk sürüklenirken ya da parmak bir butona basılıyken ekran yeniden çizilmez; parmak
       // kalkınca çizilir (update). Yoksa basılan buton yok edilip yenisi kurulur, parmak kalkışı yeni
       // nesneye gider ve dokunuş kaybolur (Kabul bir kez böyle boşa gitti, §28 Paket 3).
@@ -855,7 +860,7 @@ export class LobbyScene extends Phaser.Scene {
     const l = this.lobby;
     if (!l) return;
     const h = roomHands(l);
-    connection.send({ t: 'settings', mode: l.mode, ruleOrder: l.ruleOrder, rules: h.picked, length: h.length, order: this.currentOrder(), maxRounds: h.max, ...patch });
+    connection.send({ t: 'settings', mode: l.mode, ruleOrder: l.ruleOrder, rules: h.picked, length: h.length, order: this.currentOrder(), maxRounds: this.limitDraft?.max ?? h.max, ...patch });
   }
 
   /** Gelişmiş sıra: panelde az önce değiştirilen (sunucudan dönmemiş) ya da lobideki. */
@@ -971,14 +976,50 @@ export class LobbyScene extends Phaser.Scene {
     }, UI.slate, 17).setIcon(icon('list'), 22);
     advBtn.setSelected(adv, UI.slate);
     c.add(advBtn);
-    c.add(
-      txt(this, x0 + 350, ay, adv ? 'Kapatınca temel ayarlar geçerli olur' : 'Her elin adedini ve oyun sırasını elle belirle', 17, UI.muted, 800).setOrigin(0, 0.5),
-    );
+    // test oyuncusunda Gelişmiş açıkken ipucunun yerinde el sınırı düğmeleri (§45); ipucu toplam satırına geçer
+    const max = this.limitDraft?.max ?? h.max;
+    if (order && l.testerHost) this.renderLimit(c, order, max, ay);
+    else
+      c.add(
+        txt(this, x0 + 350, ay, adv ? 'Kapatınca temel ayarlar geçerli olur' : 'Her elin adedini ve oyun sırasını elle belirle', 17, UI.muted, 800).setOrigin(0, 0.5),
+      );
     c.add(new Button(this, x0 + W - 110, ay, 180, 52, 'Tamam', () => this.closeSheet(), UI.green, 19).setIcon(icon('check'), 22));
-    if (order) this.renderAdvanced(c, order, h.max, !!l.testerHost, x0, W, top + 188);
+    if (order) this.renderAdvanced(c, order, max, !!l.testerHost, x0, W, top + 188);
 
     // karartma yerinde belirir, yalnız panel alttan çıkar (§48)
     if (animate) sheetIn(this, c);
+  }
+
+  /**
+   * Test oyuncusunun el sınırı (İstişare §45 A): Gelişmiş satırında −5 −1 "Sınır N" +1 +5. Alt sınır 15 ya da seçili
+   * el sayısı (seçim kendiliğinden kırpılmaz), üst sınır ORDER_MAX_TESTER. Sınıra dayanan düğme soluk; basılırsa
+   * düğmelerin altında küçük uyarı kartı. Görünür düğme 76×50; dokunma alanı 86×86 (812×375'te ≈ 45 CSS px),
+   * üstteki temel düğmelere (alt kenar ay − 35) binmesin diye 9 birim aşağı kaydırılmış.
+   */
+  private renderLimit(c: Phaser.GameObjects.Container, order: number[], max: number, ay: number) {
+    const lo = Math.max(ORDER_MAX, order.length);
+    const hi = ORDER_MAX_TESTER;
+    const warnAt = (x: number, m: string) => showNotice(this, 'warn', m, { at: { x, y: ay + 70 } });
+    const step = (d: number, x: number) => {
+      if (d < 0 && max <= lo) return warnAt(x, order.length > ORDER_MAX ? `Önce el sayısını azalt (${order.length} el seçili)` : `En az ${ORDER_MAX} el`);
+      if (d > 0 && max >= hi) return warnAt(x, `En fazla ${hi} el`);
+      const next = Phaser.Math.Clamp(max + d, lo, hi);
+      this.limitDraft = { max: next, at: Date.now() };
+      this.sendSettings({ maxRounds: next });
+      this.renderSheet(false);
+    };
+    const LX = 610;
+    const btn = (x: number, d: number) => {
+      const b = new Button(this, x, ay, 76, 50, d < 0 ? `−${-d}` : `+${d}`, () => step(d, x), 0x5b3f8f, 22).setHitSize(86, 86, 9);
+      if ((d < 0 && max <= lo) || (d > 0 && max >= hi)) b.setAlpha(0.42);
+      c.add(b);
+    };
+    btn(420, -5);
+    btn(506, -1);
+    c.add(txt(this, LX, ay - 8, `Sınır ${max}`, 24, '#ffffff', 900).setOrigin(0.5));
+    c.add(txt(this, LX, ay + 16, `en az ${lo} · en çok ${hi}`, 14, UI.muted, 800).setOrigin(0.5));
+    btn(714, 1);
+    btn(800, 5);
   }
 
   /**
@@ -1042,11 +1083,8 @@ export class LobbyScene extends Phaser.Scene {
     c.add(txt(this, x0 + 30, ty, `Toplam ${order.length} el · ~${estimateMinutes(order.length)} dk`, 21, UI.cream, 900).setOrigin(0, 0.5));
     c.add(txt(this, GAME_W / 2, ty, 'OYUN SIRASI', 16, UI.muted, 900).setOrigin(0.5));
     if (tester) {
-      const lim = new Button(this, x0 + W - 110, ty, 190, 40, max < ORDER_MAX_TESTER ? `Sınır ${max} · +` : `Sınır ${max}`, () => {
-        if (max >= ORDER_MAX_TESTER) return void showNotice(this, 'warn', `En fazla ${ORDER_MAX_TESTER} el`);
-        this.sendSettings({ maxRounds: Math.min(ORDER_MAX_TESTER, max + 5) });
-      }, 0x5b3f8f, 16);
-      c.add(lim);
+      // sınır düğmeleri Gelişmiş satırında (§45); buraya o satırdaki ipucu gelir
+      c.add(txt(this, x0 + W - 30, ty, 'Kapatınca temel ayarlar geçerli olur', 17, UI.muted, 800).setOrigin(1, 0.5));
     } else {
       c.add(txt(this, x0 + W - 30, ty, `En fazla ${max} el`, 18, UI.muted, 800).setOrigin(1, 0.5));
     }
