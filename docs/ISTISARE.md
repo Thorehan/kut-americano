@@ -868,8 +868,95 @@ Dört ayrı commit; her biri tek başına geri alınabilir: edfd1f8 (yay/gölge 
   - `sonrasi-telefon-kursu-botlar`;
   - `sonrasi-eski-kayitli-profil`.
 
+### Düzeltme — öğretici: anlatım adımları, temiz başlangıç, yalnız doğru hamle (2026-12-06, yerelde; yayın onayı bekliyor)
+
+Kullanıcı bildirdi: anlatım adımlarında taşlar seçiliyor ve görev yanlış hamleyle bitiyor.
+- **Nerede:** uzun öğretici 1. bölüm "Taşlar ve ıstaka", 4. adım "Istakanı düzenle". Gerçek dokunuşla yeniden üretildi.
+- **Ne oluyordu:** anlatımda 14 taşın hepsi seçilebiliyordu. Seçim sonraki adıma taşınıyordu ve toplu sürükleme "ıstakada taşıma" sayılıp bölümü bitiriyordu.
+
+Değişenler:
+- **Anlatım adımı:** taşa ya da boş yere dokunmak "Devam" sayılır. Art arda dokunuşta en fazla saniyede bir adım geçilir. Taş seçilmez, sürüklenmez, basılı tutma çalışmaz.
+- **Her adım temiz başlar:** seçim sıfırlanır. Hazırlık ve yan çevirme, adımın beklediği hale gelir: önceki adımda çevrilen taş çevrili, gösterilen per kendi alanında kalır, gerisi temizlenir.
+- **"Istakanı düzenle":** yalnız tek taşı başka yuvaya taşımak sayılır. Toplu taşıma ve aynı yere bırakma sayılmaz; ikisi de yönlendirme gösterir.
+- **2. bölüm Küt / Seri:** seçmek yetmez; doğru üç taş kendi alanına per olarak bırakılır. Bu bölümde per yere inmez ("Kuralı Aç" kapalı, kural kilidi yok); gerçek kural değişmedi. Yanlış grup ya da eksik taş için yönlendirme var.
+
+Denetimde bulunup kapatılan açıklar:
+- Yan taş adımında ya da anlatımda ortadan çekmek senaryoyu kilitliyordu: artık engelli.
+- Dizme yalnız dizme adımında ve tam olarak ışıklı taşlarla yapılabiliyor. Eksik dizme de kilitliyordu: sarı 4-5-6 inince sarı 3 hiçbir yere gidemiyordu.
+- İşleme ve okey alma yalnız işleme adımında, ışıklı taş ve ışıklı per ile yapılabiliyor.
+- Istaka adımında "Küt diz" adımı bitiriyordu, oysa sonraki adım seri dizilimine dayanıyor: artık yalnız "Seri diz" bitirir, "Küt diz" yönlendirme gösterir.
+
+Denendi:
+- **Ekranlar:** gerçek dokunuşla 812×375 ve 1280×720'de uzun öğreticinin 12 bölümü, kısa öğretici ve okeyle bitiş örneği baştan sona.
+- **Yanlış hamleler:** tüm taşlara dokunma, toplu taşıma, aynı yere bırakma, Öner (1/3, 2/3) + Kuralı Aç, Istaka → Küt diz, yanlış taşı ya da işlek taşı atma, yanlış pere işleme, okeyi tek başına işleme, PAS, yan taş adımında desteye dokunma.
+- Hiçbiri adımı bitirmedi ya da senaryoyu kilitlemedi.
+- Testler 135+8 ve tip denetimi temiz.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.
 - "Öner" eli tamamen hazırlamaz (4+ taşlı perden bir taş, okey varsa okey geri kalır). Botlar ve süre dolunca sunucunun oynadığı hamle de aynı kurala uyar.
 - **Yayında** (worker 57aab01a): online maçlarda da geçerli.
+
+## 28. İstişare: oda izleme, gelişmiş el seçimi, el sırası, yer kapma, ıstaka alt basamağı (2026-12-06)
+
+> İstişare bu bölümde **tamamlandı**; henüz hiçbir madde kodlanmadı. Güncellemeler 2026-12-06'da kullanıcı isteğiyle **durduruldu** ("online oyunlar bozuluyor"); bu bölüm, devam kararı verildikten ve §26'nın yarım kalan düzeltmeleri bittikten sonra kodlanır.
+> Durum işaretleri: ✅ karar verildi · 🔧 hata / eksik (kök sebep kodda bulundu) · 📐 tasarım önerisi (itiraz yoksa böyle yapılır)
+> Sayısal değerler öneridir. Kullanıcıya sorulup alınan kararlar: ıstakada **alt basamak** · "Sadece özel eller" modunda da sıra **Çift, Elden, Çift, Elden**.
+
+### A. Odaları izleme (test oyuncusu aracı)
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| A1 🔧 | **Arkadaş odaları listede görünmüyor** | İzleme hem maç bulma odaları hem arkadaş odaları için yazılmış, ama oda listeye ancak **oyun başlayınca** giriyor (`room.ts` `summary()` oyun yokken `null` döner; `apps/worker` `wire()` yalnız o zaman kaydeder). Bekleme aşamasındaki (henüz başlamamış) arkadaş odası hiç listelenmiyor. Ayrıca liste sunucunun belleğinde tutuluyor: sunucu her yeniden dağıtıldığında boşalıyor ve oda bir sonraki ele kadar görünmüyor. |
+| A2 ✅ | **İki sekme** | "Odaları Gizlice İzle" penceresinde **Online maçlar** ve **Arkadaş odaları** sekmeleri. Her satır: oda kodu, oyuncular, el/kural, durum (**Bekliyor** / **Oynanıyor**). Bekleyen odalar da listelenir. |
+| A3 ✅ | **İstenen odaya girme** | Satıra dokununca o odaya izleyici olarak girilir. Bekleyen odada bekleme ekranı (koltuklar, seçilen eller) görünür; oyun başlayınca izleme kendiliğinden masaya geçer. Listenin üstünde **oda koduyla doğrudan izle** alanı (liste boşalsa bile girilebilsin). |
+| A4 ✅ | **Güvenlik aynı** | Yalnız test kodu kullanmış hesap **ve** şifre ile (§24 H9). İzleyici koltuklarda görünmez, hamle yapamaz. |
+| A5 📐 | **Liste kalıcılığı** | Oda, bekleme aşamasında ve her el değişiminde yeniden kaydolur; izleme penceresi açıkken liste 5 sn'de bir yenilenir. |
+
+### B. Arkadaş odası: gelişmiş el seçimi
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| B1 ✅ | **Varsayılan aynı kalır** | Oda kurma bugünkü gibi: Tüm eller / Elleri seç (§19 H6). Yeni seçenekler ayrı bir **Gelişmiş** bölümünde durur, kapalı gelir. |
+| B2 ✅ | **Adet ve sıra** | Gelişmiş açılınca her elin yanında **− adet +** düğmesi (0 = oynanmaz). Altında **OYUN SIRASI** şeridi: seçilen eller tek tek kutucuk olarak dizilir (ör. Çift, Çift, Elden, Çift…); kurucu kutucukları **sürükleyerek** sıralar. Örnek: 7 Çift Eli + 2 Elden Bitme, hangi elin Çift hangisinin Elden olacağı şeritten belirlenir. |
+| B3 ✅ | **Sınırlar** | Tek bir el için ayrı sınır **yok**: isteyen aynı eli baştan sona oynar. Sınır yalnız **toplam el sayısında**: en az 1, en fazla **tam oyundaki el sayısı (15)**. Bu toplam sınırı yalnız **test oyuncusu**, oda kurarken o oda için yükseltebilir (📐 öneri: en fazla 30); normal oyuncuda yükseltme düğmesi görünmez, sunucu da test hesabı olmayan kurucudan 15'ten fazlasını kabul etmez. Şeridin üstünde toplam el ve tahmini süre yazar. Gelişmişte rastgele sıra kapalıdır. *(2026-12-06: kullanıcı kararıyla "bir elden en fazla 10" kaldırıldı, toplam 20 → 15.)* |
+| B4 ✅ | **Odadakiler görür** | Seçilen sıra odadaki herkese listelenir; kurucu değiştirince hazırlıklar sıfırlanır (bugünkü kural). Çekirdekte altyapı var (`Game` `customOrder` / `fixedOrder`); tekrar eden el ve serbest sıra eklenecek. |
+
+### C. El sırası
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| C1 ✅ | **Tam oyun: Çift Eli 14., Elden Bitme 15.** | Bugün 14 Elden Bitme, 15 Çift Eli. Yeni sıra: önce Çift Eli, **en son Elden Bitme**. Botlu ve online tam oyunda geçerli. |
+| C2 ✅ | **Sadece özel eller (4 el)** | Çift, Elden, Çift, Elden (bugün Elden, Çift, Elden, Çift). |
+| C3 📐 | **Uygulama notu** | `CONTRACTS` dizisinin sırası değiştirilmez (kayıtlı oyunlar, istatistikler ve rastgele oranlar dizine bağlı); yalnız tam oyunun ve özel ellerin **oynanış sırası** değişir. Kısa oyun (sonu Çift Eli) aynı kalır. §2 tablosu güncellenir. Kayıtlı yarım oyunlar kendi sırasıyla biter. |
+
+### D. Arkadaş odası: yer kapma
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| D1 ✅ | **Koltuk alanı** | Oda bekleme ekranında masa üstten görünür: 4 koltuk (alt, sağ, üst, sol). Takım modunda karşılıklı koltuklar aynı takım rengindedir (§26 E2), böylece kiminle eş olunacağı oturmadan görülür. Oyun sırası koltuk sırasıdır. |
+| D2 ✅ | **Boş koltuğa geçme** | Boş koltuğa dokunan oraya geçer; istek gerekmez. Boş kalan koltuklara oyun başlarken bot oturur. |
+| D3 ✅ | **Yer iste** | Dolu koltuğa dokun → **Yer iste**. Karşı tarafa "X seninle yer değişmek istiyor · Kabul / Reddet" çıkar (15 sn; cevap gelmezse ret sayılır). Kabulde ikisi yer değişir. |
+| D4 ✅ | **Spam sınırı** | Aynı kişiye istek reddedilirse **bir hak daha** kalır; ikinci ret sonrası o kişi için buton **kilitlenir**. O kişi başka bir koltuğa geçerse (ya da yer değişirse) ona karşı haklar **sıfırlanır**. Aynı anda bir oyuncunun yalnız bir bekleyen isteği olur. |
+| D5 📐 | **Hazırlık** | Yer değişince yalnız yer değişen iki oyuncunun "Hazırım"ı düşer; başlama geri sayımı iptal olur (§19 H7). Geri sayım sırasında yer değiştirilemez. |
+
+### E. Oda kurma ekranı: sade düzen
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| E1 ✅ | **Tek bakışta sade** | B ve D yeni seçenek getirdiği için ekran yeniden düzenlenir. Üstte **masa ve koltuklar** (D1), altında tek satır özet (**Tekli/Takım · Kısa/Tam · eller**) ve büyük **Hazırım**. Ayarlar kurucuda özet satırına dokununca alttan açılan panelde durur: temel seçenekler üstte, **Gelişmiş** en altta kapalı. Kurucu olmayanlar yalnız özeti ve koltukları görür. |
+| E2 ✅ | **Hiçbir özellik kalkmaz** | Oda kodu, paylaşma, seçili eller listesi, Hazırım, geri sayım, isim değiştirme yerinde kalır; yeri değişen her öğe kodlamadan önce tasarım yaklaşımında listelenir. |
+
+### F. Istaka: sıkıştırma yerine alt basamak
+| # | Konu | Karar / tasarım |
+|---|---|---|
+| F1 ✅ | **Sıkıştırma kalkar** | Testçiler taşların sıkışmasını / üst üste binmesini beğenmedi (§16 G6). Istakanın iki sırasında taşlar artık üst üste binmez. |
+| F2 ✅ | **Alt basamak** | Taş sayısı eşiği geçince ıstakanın altına, merdiven basamağı gibi öne çıkan **üçüncü bir ahşap sıra** açılır; masa o kadar yukarı kayar. Oyuncu fazla taşlarını ya da istediği perleri oraya sürükler. Yeni gelen taş üst sıralarda yer yoksa basamağa düşer. |
+| F3 📐 | **Eşik ve kapanma** | Basamak, el **22 taşı** bulunca açılır (iki sıra aralıklı dizilimle 21 taşı rahat alır). Taş sayısı 21'e inince **ve** basamak boşsa kapanır; üstünde taş varken kapanmaz. Basamak 15 yuva; toplam kapasite 45, bugünkü taş sınırlarıyla dolmaz. |
+| F4 ✅ | **Aynı davranışlar** | Basamakta da seçme, sürükleme, yan çevirme, basılı tutup per kaldırma (§26 F1), Seri/Küt diz ve "Kendi dizilimim" çalışır. El sonundaki "Istakayı gör" ve izleyici görünümü basamağı da gösterir (`RackLayout` üç sıra taşır; online istemciler dizilimi bildirirken basamağı da yollar). |
+| F5 📐 | **Telefon** | 812×375 oranında basamak açıkken masa yüksekliği azalır; perler ve deste okunur kalmalı. Kodlamadan önce bu oranda ölçülüp ekran görüntüsüyle sunulur; sığmıyorsa basamak yüksekliği kısaltılır (taşlar yarım görünür, dokununca öne gelir). |
+
+### Uygulama sırası (kodlayan oturum için)
+| Paket | İçerik | Not |
+|---|---|---|
+| **0 — Önce** | Online bozulmasının sebebi ve çözümü; §26'nın yarım işleri (öğretici düzeltmesi, Istaka menüsü, rozet bildirimi, ışık süpürmesi, masa düzeltmeleri, F4 yüklenme halkası) | Devam kararı istişare oturumundan gelir. |
+| **1 — Kural** | C1–C3 | Çekirdek + worker dağıtımı. |
+| **2 — İzleme** | A1–A5 | Çekirdek + worker + istemci. |
+| **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | Protokol değişir (koltuk, istek, el sırası): eski istemci ile yeni sunucu uyumu düşünülmeli. Önce tasarım yaklaşımı. |
+| **4 — Istaka** | F1–F5 | İstemci + `RackLayout`. Önce telefon ölçümü. |

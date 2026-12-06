@@ -262,8 +262,13 @@ export class TableScene extends Phaser.Scene {
   private rotated = new Set<number>();
   private lastTap = { id: -1, at: 0 };
   /** Öğretici için: ıstakada elle taşıma ve "Seri/Küt diz" sayaçları, son dokunuş anı, İSTE butonu. */
+  /** Tek taşı ıstakada başka bir yuvaya taşıma sayısı (öğretici için; toplu taşıma sayılmaz). */
   private rackMoveCount = 0;
-  private sortCount = 0;
+  private sortCounts = { seri: 0, kut: 0 };
+  /** sync() çalışırken (öğretici adım geçişi içinden yeniden çağrılmasın). */
+  private syncing = false;
+  /** Öğreticinin anlatım adımında başlayan sürükleme: taş yerinden oynamaz. */
+  private dragBlocked = false;
   private lastInputAt = 0;
   private claimYesRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Hazırlık şeridi (çerçeve + etiket) ve Istaka menüsü. */
@@ -403,6 +408,19 @@ export class TableScene extends Phaser.Scene {
         },
         section,
       );
+      // yeni adım: önceki adımdan kalan seçim, hazırlık ve yan çevirme adımın beklediği hale gelir
+      this.tutorial.onStepStart = (exp) => {
+        if (!this.dragging) {
+          this.cancelPress();
+          this.pressGroup = null;
+        }
+        this.selected.clear();
+        this.lastTap = { id: -1, at: 0 };
+        this.staged = this.staged.filter((g) => exp.staged.some((e) => e.length === g.length && e.every((id) => g.includes(id))));
+        const inHand = new Set(this.me.hand.map((t) => t.id));
+        this.rotated = new Set(exp.rotate.filter((id) => inHand.has(id)));
+        if (!this.syncing) this.sync();
+      };
     }
     this.ctrl.onError((msg) => {
       this.showError(msg);
@@ -456,12 +474,15 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
       this.lastInputAt = this.time.now;
-      if (over.length === 0) this.onTablePointer(p.worldX, p.worldY);
+      if (over.length > 0) return;
+      // öğreticinin anlatım adımı: boş yere dokunmak "Devam" sayılır
+      if (this.tutorial?.infoStep()) this.tutorial.tapAdvance();
+      else this.onTablePointer(p.worldX, p.worldY);
     });
     // basılı tut → taşın içinde olduğu yan yana per birlikte kalkar (§26 F1). Önce kayarsa normal sürükleme.
     this.input.on('gameobjectdown', (p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject) => {
       const id = obj.getData?.('id');
-      if (typeof id !== 'number' || !this.slots.includes(id)) return;
+      if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep()) return;
       this.cancelPress();
       this.press = { id, x: p.worldX, y: p.worldY, timer: this.time.delayedCall(LONG_PRESS_MS, () => this.onLongPress(id)) };
     });
@@ -471,6 +492,9 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointerup', () => this.endPress());
     this.input.on('pointerupoutside', () => this.endPress());
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
+      // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
+      this.dragBlocked = !!this.tutorial?.infoStep();
+      if (this.dragBlocked) return;
       this.dragging = true;
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
@@ -495,6 +519,7 @@ export class TableScene extends Phaser.Scene {
       }
     });
     this.input.on('drag', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image, x: number, y: number) => {
+      if (this.dragBlocked) return;
       obj.setPosition(x, y);
       const gd = this.groupDrag;
       if (!gd) return;
@@ -505,6 +530,10 @@ export class TableScene extends Phaser.Scene {
       });
     });
     this.input.on('dragend', (p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
+      if (this.dragBlocked) {
+        this.dragBlocked = false;
+        return;
+      }
       this.dragging = false;
       const gd = this.groupDrag;
       this.groupDrag = null;
@@ -553,10 +582,11 @@ export class TableScene extends Phaser.Scene {
       selected: () => this.selected,
       stagedCount: () => this.staged.length,
       stagedIds: () => this.staged.flat(),
+      stagedGroups: () => this.staged,
       rack: () => ({ ...RACK.board, w: RACK.board.w, h: RACK.board.h }),
       rotated: () => this.rotated,
       rackMoves: () => this.rackMoveCount,
-      sortCount: () => this.sortCount,
+      sorts: () => this.sortCounts,
       claimButton: () => (this.overlayKind === 'claim' ? this.claimYesRect : null),
       idleMs: () => this.time.now - this.lastInputAt,
     };
@@ -1252,6 +1282,11 @@ export class TableScene extends Phaser.Scene {
 
   private onTileTap(id: number, kind: TileKind) {
     sfx.unlock();
+    // öğreticinin anlatım adımı: taş seçilmez, dokunmak "Devam" sayılır
+    if (this.tutorial?.infoStep()) {
+      this.tutorial.tapAdvance();
+      return;
+    }
     if (kind === 'rack') {
       // çift dokunuş: taşı yan çevir / düzelt (oyuncunun kendi işareti; ilk dokunuşun seçimi geri alınır)
       const now = this.time.now;
@@ -1316,8 +1351,11 @@ export class TableScene extends Phaser.Scene {
     const dropped = this.tileById(id);
     const onMeld = this.meldHits.some((h) => h.rect.contains(x, y));
     if (slot !== null) {
+      const from = this.slots.indexOf(id);
       this.moveToSlot(id, slot);
       this.saveManual();
+      if (from !== slot) this.rackMoveCount++;
+      else this.tutorial?.note('sameSlot');
       sfx.tok();
     } else if (
       this.doubleOkeyReady() &&
@@ -1370,6 +1408,7 @@ export class TableScene extends Phaser.Scene {
     if (slot !== null) {
       this.placeBlock(ids, slot - lead);
       this.saveManual();
+      this.tutorial?.note('groupMove');
       sfx.tok();
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
@@ -1526,6 +1565,7 @@ export class TableScene extends Phaser.Scene {
     const c = this.ctrl.game.contract;
     const me = this.me;
     if (me.openedThisTurn || c.mode === 'eldenBitme') return; // elden bitme: tüm el tek seferde, butonla
+    if (this.tutorial?.stageOnly()) return; // öğreticinin gösterim bölümü: perler kendi alanında kalır
     if (c.mode === 'ciftEli' && !me.opened) return; // çift eli açılışı butonla (kaç çiftle açacağın senin seçimin)
     const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
     const ok = me.opened ? groups.every((g) => this.groupValid(g)) : groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
@@ -1790,7 +1830,7 @@ export class TableScene extends Phaser.Scene {
   private tryDiscard(id: number, skipStagedCheck = false) {
     const t = this.tileById(id);
     // Dizilip yere inmemiş per varken taş atmak: "açtım sandım" hatası → sor
-    if (!skipStagedCheck && this.staged.length && this.me.hand.length > 1 && this.myAction) {
+    if (!skipStagedCheck && this.staged.length && this.me.hand.length > 1 && this.myAction && !this.tutorial?.stageOnly()) {
       const c = this.ctrl.game.contract;
       const opened = this.me.opened;
       const groups = this.staged.map((g) => g.map((i) => this.tileById(i)).filter((x): x is Tile => !!x));
@@ -1895,7 +1935,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private autoSort(by: 'seri' | 'kut') {
-    this.sortCount++;
+    this.sortCounts[by]++;
     this.sortBy = by;
     this.arrange(by);
     sfx.shuffle();
@@ -1916,7 +1956,6 @@ export class TableScene extends Phaser.Scene {
 
   /** Oyuncu ıstakada elle bir düzen yaptı: "Kendi dizilimim" olarak sakla. */
   private saveManual() {
-    this.rackMoveCount++;
     this.manualSlots = [...this.slots];
     this.manualCols = this.cols;
   }
@@ -2032,7 +2071,12 @@ export class TableScene extends Phaser.Scene {
   private sync() {
     if (!this.ctrl) return;
     this.reportRack();
-    this.tutorial?.update(); // öğretici adımı önce ilerlesin ki doğru taşlar parlasın
+    this.syncing = true;
+    try {
+      this.tutorial?.update(); // öğretici adımı önce ilerlesin ki doğru taşlar parlasın
+    } finally {
+      this.syncing = false;
+    }
     const s = this.s;
     const targets = new Map<number, Target>();
     const byId = new Map<number, Tile>();
@@ -2442,6 +2486,7 @@ export class TableScene extends Phaser.Scene {
       let t: string;
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
+      else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
       else if (this.staged.length && !me.opened) t = 'Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas';
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
@@ -2487,8 +2532,9 @@ export class TableScene extends Phaser.Scene {
       b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.s.phase === 'action');
       b.lay.setPulse(ready);
     } else {
-      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn);
-      b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn);
+      const demo = !!this.tutorial?.stageOnly(); // öğreticinin gösterim bölümü: yere inme yok
+      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
+      b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn && !demo);
     }
     const dbl = this.doubleOkeyReady();
     const lastTile = this.me.hand.length === 1 || dbl;

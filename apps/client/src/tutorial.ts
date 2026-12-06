@@ -226,12 +226,14 @@ export interface SpotCtx {
   selected(): Set<number>;
   stagedCount(): number;
   stagedIds(): number[];
+  /** Kendi alanında hazırlanan perler (grup grup). */
+  stagedGroups(): number[][];
   /** Yan çevrilmiş taşlar. */
   rotated(): Set<number>;
-  /** Oyuncunun ıstakada elle yaptığı taşıma sayısı. */
+  /** Oyuncunun ıstakada tek bir taşı başka bir yuvaya taşıma sayısı (toplu taşıma sayılmaz). */
   rackMoves(): number;
-  /** "Seri diz / Küt diz" sayısı. */
-  sortCount(): number;
+  /** Istaka menüsündeki "Seri diz" ve "Küt diz" sayıları. */
+  sorts(): { seri: number; kut: number };
   /** Yan taş isteği penceresindeki İSTE butonu (pencere açıksa). */
   claimButton(): SpotRect | null;
   /** Son dokunuştan bu yana geçen süre (ms). */
@@ -369,12 +371,14 @@ const dot = (p: { x: number; y: number }, r: number): Ellipse => ({ x: p.x, y: p
 
 // ------------------------------------------------------------------ adımlar
 
-type Target = 'lay' | 'meld' | 'discard' | 'center' | 'deck' | 'rule' | 'select' | 'side' | 'rotate' | 'claim' | 'sort' | 'rack';
+/** 'stage': taşlar kendi alanına per olarak bırakılır ama yere inmez (yalnız gösterim bölümü). */
+type Target = 'lay' | 'meld' | 'discard' | 'center' | 'deck' | 'rule' | 'stage' | 'side' | 'rotate' | 'claim' | 'sort' | 'rack';
 
 /** Adım başladığında sayaçların değeri (adım içinde yapılanı ayırmak için). */
 interface Base {
   moves: number;
   sorts: number;
+  kutSorts: number;
 }
 
 interface Step {
@@ -397,8 +401,6 @@ interface Step {
   spotLabel?: string;
   /** Bu adımda serbest bırakılan hamleler (öğreticide normalde engelli). */
   allow?: ('takeDiscard' | 'claim')[];
-  /** 'select' adımı: seçilenler bu per olmalı. */
-  selectKind?: 'kut' | 'seri';
 }
 
 const findAll = (s: GameState, specs: string[]): Tile[] => {
@@ -422,9 +424,15 @@ const myDrawPhase = (s: GameState) => s.phase === 'draw' && s.current === 0;
 const over = (s: GameState) => s.phase === 'roundOver' || s.phase === 'gameOver';
 const claimToMe = (s: GameState) => s.phase === 'claim' && s.claim?.queue[0] === 0;
 const mySeri = (s: GameState, color: string, from: number) => s.melds.some((m) => m.owner === 0 && m.kind === 'seri' && m.color === C[color] && m.value === from);
-const selectedForm = (s: GameState, c: SpotCtx, kind: 'kut' | 'seri') => {
-  const sel = s.players[0].hand.filter((t) => c.selected().has(t.id));
-  return sel.length >= 3 && sel.length === c.selected().size && !!(kind === 'kut' ? asKut(sel) : asSeri(sel));
+const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+/** Istenen taşlar (ve yalnız onlar) kendi alanında tek per olarak hazırlandı mı. */
+const stagedAs = (s: GameState, c: SpotCtx, specs: string[], kind: 'kut' | 'seri') => {
+  const want = findAll(s, specs).map((t) => t.id);
+  return c.stagedGroups().some((g) => {
+    if (!sameSet(g, want)) return false;
+    const tiles = g.map((id) => s.players[0].hand.find((t) => t.id === id)).filter((t): t is Tile => !!t);
+    return tiles.length === g.length && !!(kind === 'kut' ? asKut(tiles) : asSeri(tiles));
+  });
 };
 const waitStep = (text: string, why: string, done: (s: GameState) => boolean): Step => ({ title: 'Rakipler oynuyor…', text, why, done });
 
@@ -491,7 +499,7 @@ const BASIC: Step[] = [
     text: 'Sarı 3 ıstakanın sonuna geldi. Istaka butonuna bas → Seri diz: taşlar renk ve sayıya göre yan yana dizilir.',
     why: 'Istaka menüsü taşları senin yerine düzenler (seri ya da küt düzeni). İstediğin zaman elle de taşıyabilirsin.',
     target: 'sort',
-    done: (_s, c, b) => c.sortCount() > b.sorts,
+    done: (_s, c, b) => c.sorts().seri > b.sorts,
   },
   {
     title: '7 · Per diz',
@@ -598,6 +606,8 @@ interface Section {
   title: string;
   setup: DealSpec | 'okey';
   bot?: BotScript;
+  /** Perler yalnız kendi alanında hazırlanır, yere inmez (Kuralı Aç kapalı). */
+  stageOnly?: boolean;
   steps: Step[];
 }
 
@@ -639,6 +649,7 @@ const LONG: Section[] = [
         text: 'Taşları istediğin gibi dizebilirsin: bir taşı sürükle ve ıstakada boş bir yere bırak.',
         why: 'Taşlarını gruplara ayırmak (aynı renkler yan yana, aynı sayılar yan yana) neyin eksik olduğunu görmeni kolaylaştırır.',
         target: 'rack',
+        // yalnız tek taşı başka bir yuvaya taşımak sayılır (toplu taşıma ve aynı yere bırakma sayılmaz)
         done: (_s, c, b) => c.rackMoves() > b.moves,
       },
     ],
@@ -646,6 +657,8 @@ const LONG: Section[] = [
   {
     title: 'Per nedir: küt ve seri',
     setup: { me: 'r5 y5 b5 k9 b2 b3 b4 y11 r12 k1 y7 r10 b13 k4' },
+    // perler kendi alanında gösterilir, yere inmez: kural kilidi bu bölümde yok (gerçek kural değişmez)
+    stageOnly: true,
     steps: [
       {
         title: '1 · Per',
@@ -656,21 +669,19 @@ const LONG: Section[] = [
       },
       {
         title: '2 · Küt',
-        text: "KÜT: aynı sayı, farklı renkler. Kırmızı, sarı ve mavi 5'e dokunup seç.",
+        text: "KÜT: aynı sayı, farklı renkler. Kırmızı, sarı ve mavi 5'i seç ve birlikte kendi alanına (ıstakanın üstüne) sürükle.",
         why: 'Bir kütte aynı renkten iki taş olmaz: en fazla 4 taş (4 renk).',
         tiles: ['r5', 'y5', 'b5'],
-        target: 'select',
-        selectKind: 'kut',
-        done: (s, c) => selectedForm(s, c, 'kut'),
+        target: 'stage',
+        done: (s, c) => stagedAs(s, c, ['r5', 'y5', 'b5'], 'kut'),
       },
       {
         title: '3 · Seri',
-        text: "SERİ: aynı renk, art arda sayılar. Seçili 5'lere tekrar dokunup bırak, sonra mavi 2-3-4'ü seç.",
+        text: "SERİ: aynı renk, art arda sayılar. Mavi 2-3-4'ü seç ve kendi alanına sürükle.",
         why: "Seri en az 3 taştır; 1'den 13'e kadar gider, 13'ten 1'e dönmez. Yere dizerken bir seri en fazla 5 taş olur.",
         tiles: ['b2', 'b3', 'b4'],
-        target: 'select',
-        selectKind: 'seri',
-        done: (s, c) => selectedForm(s, c, 'seri'),
+        target: 'stage',
+        done: (s, c) => stagedAs(s, c, ['b2', 'b3', 'b4'], 'seri'),
       },
     ],
   },
@@ -1067,10 +1078,17 @@ export class TutorialRunner {
   private spot: Spotlight;
   private visibleAt: number;
   private boxH = 0;
-  private base: Base = { moves: 0, sorts: 0 };
+  private base: Base = { moves: 0, sorts: 0, kutSorts: 0 };
   /** Yanlış yere bırakma notu (kısa süre gösterilir). */
   private noteUntil = 0;
   private noteText = '';
+  /** Son adım geçişi (anlatımda art arda dokunuş iki adım atlamasın). */
+  private lastAdvanceAt = -1e9;
+  /**
+   * Yeni adım başladı: masa seçimi, hazırlığı ve yan çevirmeyi adımın beklediği hale getirir
+   * (önceki adımdan kalan seçim yeni adımı kendiliğinden bitirmesin).
+   */
+  onStepStart: ((expect: { rotate: number[]; staged: number[][] }) => void) | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -1105,8 +1123,50 @@ export class TutorialRunner {
     const tick = () => this.drawSpots();
     scene.events.on('update', tick);
     scene.events.once('shutdown', () => scene.events.off('update', tick));
-    this.base = { moves: ctx.rackMoves(), sorts: ctx.sortCount() };
+    this.base = this.snapshot();
     this.render();
+  }
+
+  private snapshot(): Base {
+    const so = this.ctx.sorts();
+    return { moves: this.ctx.rackMoves(), sorts: so.seri, kutSorts: so.kut };
+  }
+
+  /** Adımın başında olması gereken durum: önceki adımlarda yan çevrilen ve kendi alanına konan taşlar. */
+  private expected(): { rotate: number[]; staged: number[][] } {
+    const s = this.getState();
+    const rotate = this.initialRotations(s);
+    const staged: number[][] = [];
+    for (let i = 0; i < this.step; i++) {
+      const st = this.steps[i];
+      if (st.target === 'rotate') rotate.push(...findAll(s, st.tiles ?? []).map((t) => t.id));
+      if (st.target === 'stage') staged.push(findAll(s, st.tiles ?? []).map((t) => t.id));
+    }
+    return { rotate, staged };
+  }
+
+  private beginStep() {
+    this.base = this.snapshot();
+    this.lastAdvanceAt = this.scene.time.now;
+    this.noteUntil = 0;
+    this.onStepStart?.(this.expected());
+  }
+
+  /** Şu an anlatım (bilgi) adımında mı: taşlar seçilmez, sürüklenmez; dokunmak "Devam" sayılır. */
+  infoStep(): boolean {
+    return !this.finished && !!this.steps[this.step].info;
+  }
+
+  /** Anlatım adımında taşa ya da boş yere dokunuldu: "Devam" gibi bir sonraki adıma geç. */
+  tapAdvance() {
+    const now = this.scene.time.now;
+    if (!this.infoStep() || now < this.visibleAt || now - this.lastAdvanceAt < 1000) return;
+    this.advance();
+  }
+
+  /** Bu bölümde perler yalnız kendi alanında gösterilir; yere inmez (kural kilidi yok). */
+  stageOnly(): boolean {
+    return !this.finished && this.stage === 'long' && !!LONG[this.section]?.stageOnly;
   }
 
   /** Bölümün başında yan çevrili gelmesi gereken taşlar (uzun öğreticide hikâye sürer). */
@@ -1121,12 +1181,21 @@ export class TutorialRunner {
     return this.stage === 'basic' ? 'Okeyi elde tut: az sonra sarı 12 ve sarı 13 ile seri yapacağız.' : 'Okeyi şimdi tek başına işlemiyoruz: ışıklı adımı izle.';
   }
 
-  /** Masa sahnesi bildirir: bırakılan taş hiçbir yere gitmedi (ıstakaya döndü). */
-  note(kind: 'wrongDrop') {
-    if (this.finished || kind !== 'wrongDrop') return;
+  /**
+   * Masa sahnesi bildirir: bırakılan taş hiçbir yere gitmedi (ıstakaya döndü), ya da ıstakayı
+   * düzenleme adımında taşlar toplu taşındı / taş aynı yuvaya bırakıldı (sayılmaz).
+   */
+  note(kind: 'wrongDrop' | 'groupMove' | 'sameSlot') {
+    if (this.finished) return;
     const st = this.steps[this.step];
     if (!st.target || st.info) return;
-    this.noteText = 'Taş geri döndü: ışıklı yere bırak.';
+    if (kind !== 'wrongDrop' && st.target !== 'rack') return;
+    this.noteText =
+      kind === 'groupMove'
+        ? 'Toplu taşıma sayılmaz: seçili taşlara dokunup bırak, sonra tek bir taşı sürükle.'
+        : kind === 'sameSlot'
+          ? 'Taş aynı yere döndü: onu başka bir boş yere bırak.'
+          : 'Taş geri döndü: ışıklı yere bırak.';
     this.noteUntil = this.scene.time.now + 3500;
   }
 
@@ -1205,9 +1274,10 @@ export class TutorialRunner {
   }
 
   private advance() {
+    if (this.finished) return;
     if (this.step < this.steps.length - 1) {
       this.step++;
-      this.base = { moves: this.ctx.rackMoves(), sorts: this.ctx.sortCount() };
+      this.beginStep();
     } else if (this.stage === 'long') return this.completeSection();
     sfx.select();
     this.render();
@@ -1223,7 +1293,36 @@ export class TutorialRunner {
     const s = this.getState();
     const st = this.steps[this.step];
     const hand = s.players[0].hand;
+    const info = 'Önce kutudaki "Devam"a bas.';
+    const first = `önce bu adımı yap: ${st.title.replace(/^\d+ · /, '')}.`;
     if (a.type === 'takeDiscard') return st.allow?.includes('takeDiscard') ? null : 'Bu adımda yan taşı almıyoruz — ortadaki desteye dokun.';
+    // ortadan çekmek yalnız "ortadan çek" adımında: yan taş adımında çekilirse senaryo kilitlenirdi
+    if (a.type === 'drawDeck') {
+      if (st.target === 'deck') return null;
+      if (st.target === 'side') return 'Bu adımda yan taşı alıyoruz — sol alttaki taşa dokun.';
+      return st.info ? info : `Şimdi ortadan çekmiyoruz — ${first}`;
+    }
+    // per dizmek yalnız dizme adımında ve yalnız ışıklı taşlarla
+    if (a.type === 'lay') {
+      if (this.stageOnly()) return 'Bu bölümde perleri yere indirmiyoruz: kendi alanında görmen yeter.';
+      if (st.info) return info;
+      if (st.target !== 'lay') return `Şimdi per dizmiyoruz — ${first}`;
+      const ids = a.melds.flat();
+      if (this.highlights.size && ids.some((id) => !this.highlights.has(id)))
+        return "Yalnız ışıklı taşları diziyoruz: Geri Al'a bas, sonra ışıklı taşları hazırla.";
+      // eksik dizmek sonraki adımları kilitler (ör. sarı 4-5-6 inerse sarı 3 hiçbir yere gidemez)
+      if ([...this.highlights].some((id) => !ids.includes(id)))
+        return 'Işıklı taşların hepsini birlikte diz: eksik taşı da hazırlık alanına ekle.';
+      return null;
+    }
+    // işlemek / okeyi almak yalnız işleme adımında: ışıklı taş, ışıklı per
+    if (a.type === 'swapJoker' || (a.type === 'addToMeld' && !(this.stage !== 'okey' && hand.find((x) => x.id === a.tileId)?.joker))) {
+      if (st.info) return info;
+      if (st.target !== 'meld') return `Şimdi işlemiyoruz — ${first}`;
+      if (this.highlights.size && !this.highlights.has(a.tileId)) return 'Işıklı taşı işle — diğer taşlar sonraki adımlarda lazım.';
+      if (st.melds?.length && !st.melds.includes(a.meldId)) return 'Bu per değil: taşı ışıklı pere işle.';
+      return null;
+    }
     if (a.type === 'claim') {
       if (st.allow?.includes('claim')) return a.want ? null : "Bu adımda İSTE'ye bas: taş senin perine uyuyor.";
       return a.want ? 'Bu adımda yan taş istemiyoruz.' : null;
@@ -1238,8 +1337,8 @@ export class TutorialRunner {
         if (!this.highlights.size || this.highlights.has(a.tileId)) return null;
         return 'Işıklı taşı at — elindeki diğer taşlar sonraki adımlarda lazım.';
       }
-      if (st.info) return 'Önce kutudaki "Devam"a bas.';
-      return `Şimdi taş atmıyoruz — önce bu adımı yap: ${st.title.replace(/^\d+ · /, '')}.`;
+      if (st.info) return info;
+      return `Şimdi taş atmıyoruz — ${first}`;
     }
     if (a.type === 'addToMeld' && this.stage !== 'okey') {
       const t = hand.find((x) => x.id === a.tileId);
@@ -1255,7 +1354,7 @@ export class TutorialRunner {
     let moved = false;
     while (this.step < this.steps.length - 1 && !this.steps[this.step].info && this.steps[this.step].done(s, this.ctx, this.base)) {
       this.step++;
-      this.base = { moves: this.ctx.rackMoves(), sorts: this.ctx.sortCount() };
+      this.beginStep(); // sıradaki adım önceki adımdan kalan seçimle kendiliğinden bitmesin
       moved = true;
     }
     // uzun öğretici: bölümün son adımı (bilgi değilse) yapılınca bölüm biter (el sonu ayrıca complete ile)
@@ -1329,7 +1428,27 @@ export class TutorialRunner {
         };
       }
     }
-    if (['lay', 'meld', 'discard', 'select', 'rotate'].includes(st.target) && req.length) {
+    if (st.target === 'stage') {
+      // önceki adımda doğru konan per kalabilir; ışıklı taşlardan başka taş içeren grup yanlış
+      const prev = this.expected().staged;
+      const groups = c.stagedGroups().filter((g) => !sameSet(g, req) && !prev.some((e) => sameSet(g, e)));
+      if (groups.some((g) => g.some((id) => !req.includes(id))))
+        return { text: "Bu per doğru değil: Geri Al'a bas, sonra yalnız ışıklı taşları kendi alanına bırak.", spots: [{ ...around(c.button('cancel'), 6), label: 'Geri Al' }] };
+      const part = groups.flat();
+      if (part.length) {
+        const missing = req.filter((id) => !part.includes(id));
+        const t = s.players[0].hand.find((x) => x.id === missing[0]);
+        return {
+          text: `Bir taş eksik: ${t ? tileName(t) : 'ışıklı taş'} de lazım. Onu da kendi alanındaki taşların yanına sürükle.`,
+          spots: [...spotsOf(missing, 'Bunu da ekle'), around(c.myZone(), -10)],
+        };
+      }
+    }
+    if (st.target === 'rack' && c.selected().size >= 2)
+      return { text: 'Birden çok taş seçili: seçili taşlara dokunup bırak, sonra tek bir taşı sürükle.', spots: [] };
+    if (st.target === 'sort' && c.sorts().kut > this.base.kutSorts)
+      return { text: "Küt dizdin: bu adımda Istaka → Seri diz'e bas.", spots: [{ ...around(c.button('sort'), 6), label: 'Istaka → Seri diz' }] };
+    if (['lay', 'meld', 'discard', 'stage', 'rotate'].includes(st.target) && req.length) {
       const sel = [...c.selected()];
       const wrong = sel.filter((id) => !req.includes(id));
       if (wrong.length) return { text: 'Bu taş değil: yanlış seçtiğin taşa tekrar dokunup bırak, ışıklı taşları seç.', spots: [...spotsOf(wrong, 'Bırak').map((e) => ({ ...e, tone: 'no' as const })), ...spotsOf(req)] };
@@ -1383,11 +1502,15 @@ export class TutorialRunner {
         .map((id) => c.tilePos(id))
         .filter((p): p is { x: number; y: number } => !!p)
         .map((p, i) => ({ x: p.x, y: p.y, rx: 34, ry: 44, label: i === 0 ? label : undefined }));
-    if (st.target === 'select') return tileSpots(allSel ? undefined : 'Dokunup seç');
     if (st.target === 'rotate') return tileSpots('İki kez dokun');
     if (!myAction(s)) return [];
     const pick = allSel ? undefined : ids.length > 1 ? 'Hepsini seç' : 'Seç';
 
+    if (st.target === 'stage') {
+      out.push(...tileSpots(pick));
+      if (allSel) out.push(lbl(around(c.myZone(), -10), 'Sürükle, bırak'), lbl(around(c.button('group'), 6), 'ya da Per Ekle'));
+      return out;
+    }
     if (st.target === 'lay') {
       if (c.stagedCount() > 0) {
         out.push(lbl(around(c.button('lay'), 6), 'Şimdi bas'), around(c.myZone(), -10));
@@ -1432,7 +1555,7 @@ export class TutorialRunner {
     if (st.target === 'center') return [from, c.deck()];
     if (!allSel) return [null, null];
     if (st.target === 'discard') return [from, c.discardSpot()];
-    if (st.target === 'lay' && c.stagedCount() === 0) {
+    if ((st.target === 'lay' && c.stagedCount() === 0) || st.target === 'stage') {
       const z = c.myZone();
       return [from, { x: z.x + z.w / 2, y: z.y + z.h / 2 }];
     }
