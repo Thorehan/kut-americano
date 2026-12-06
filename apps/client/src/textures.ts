@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { COLORS, Color, Tile } from '@kut/core';
-import { FONT, GAME_H, GAME_W, RACK, RENDER_SCALE, TABLE } from './layout';
+import { FONT, GAME_H, GAME_W, LAYOUT_NORMAL, LAYOUT_STEP, RACK_BOARD_H, RENDER_SCALE, STEP_SHIFT, TableLayout } from './layout';
 import { profile } from './profile';
 import { createIcons } from './ui/icons';
 
@@ -527,16 +527,16 @@ export function createTextures(scene: Phaser.Scene) {
 
   const S = RENDER_SCALE;
 
-  // Arka plan + masa
-  canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
-    ctx.scale(S, S);
+  // Arka plan + masa. İki hâl (§28 F): normal masa tam ekran; basamak açıkken kısalan masa, üst
+  // bandı (0–STEP_BG_H) kaplayan ayrı doku olarak normalin üstünde açılıp kapanır.
+  const drawTable = (ctx: CanvasRenderingContext2D, L: Readonly<TableLayout>) => {
     const bg = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 100, GAME_W / 2, GAME_H / 2, GAME_W * 0.75);
     bg.addColorStop(0, '#123a2c');
     bg.addColorStop(1, '#071d15');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, GAME_W, GAME_H);
 
-    const { x, y, w, h, r } = TABLE;
+    const { x, y, w, h, r } = L.table;
     // ahşap kenar
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.55)';
@@ -577,12 +577,21 @@ export function createTextures(scene: Phaser.Scene) {
     ctx.strokeStyle = 'rgba(245,196,81,0.28)';
     roundRect(ctx, x + 10, y + 10, w - 20, h - 20, r - 8);
     ctx.stroke();
-    // orta deste yuvası
+    // orta deste yuvası (basamak açıkken sayı destenin yanında: halka desteyi ortalar)
+    const step = L === LAYOUT_STEP;
     ctx.strokeStyle = 'rgba(255,255,255,0.10)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(GAME_W / 2, 286, 62, 0, Math.PI * 2);
+    ctx.arc(L.deck.x, L.deck.y + (step ? 0 : 14), step ? 56 : 62, 0, Math.PI * 2);
     ctx.stroke();
+  };
+  canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
+    ctx.scale(S, S);
+    drawTable(ctx, LAYOUT_NORMAL);
+  });
+  canvas(scene, 'table-bg-step', GAME_W * S, STEP_BG_H * S, (ctx) => {
+    ctx.scale(S, S);
+    drawTable(ctx, LAYOUT_STEP);
   });
 
   // Menü arka planı: gece turkuazı + logonun arkasında ışık. Çini deseni ayrı döşeme dokusunda
@@ -615,43 +624,75 @@ export function createTextures(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, GAME_W, GAME_H);
   });
 
-  // Ahşap ıstaka
-  const B = RACK.board;
-  canvas(scene, 'rack', B.w * S, B.h * S, (ctx) => {
-    ctx.scale(S, S);
-    roundRect(ctx, 0, 0, B.w, B.h, 20);
-    const g = ctx.createLinearGradient(0, 0, 0, B.h);
-    g.addColorStop(0, '#a56b38');
-    g.addColorStop(1, '#6a3c1b');
-    ctx.fillStyle = g;
+  // Ahşap ıstaka (üst tahta: iki sıra; yeri düzen hâline göre değişir, doku aynı)
+  const B = LAYOUT_NORMAL.board;
+  const shelf = (ctx: CanvasRenderingContext2D, y: number, w: number) => {
+    const sg = ctx.createLinearGradient(0, y, 0, y + 9);
+    sg.addColorStop(0, '#3e220c');
+    sg.addColorStop(1, '#2a1607');
+    ctx.fillStyle = sg;
+    roundRect(ctx, 10, y, w - 20, 9, 4);
     ctx.fill();
+  };
+  const grain = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     ctx.save();
     ctx.clip();
     ctx.globalAlpha = 0.13;
     ctx.strokeStyle = '#2b1505';
-    for (let yy = 4; yy < B.h; yy += 6) {
+    for (let yy = 4; yy < h; yy += 6) {
       ctx.beginPath();
       ctx.moveTo(0, yy);
-      ctx.bezierCurveTo(B.w * 0.33, yy + 4, B.w * 0.66, yy - 4, B.w, yy + 2);
+      ctx.bezierCurveTo(w * 0.33, yy + 4, w * 0.66, yy - 4, w, yy + 2);
       ctx.stroke();
     }
     ctx.restore();
+  };
+  canvas(scene, 'rack', B.w * S, RACK_BOARD_H * S, (ctx) => {
+    ctx.scale(S, S);
+    roundRect(ctx, 0, 0, B.w, RACK_BOARD_H, 20);
+    const g = ctx.createLinearGradient(0, 0, 0, RACK_BOARD_H);
+    g.addColorStop(0, '#a56b38');
+    g.addColorStop(1, '#6a3c1b');
+    ctx.fillStyle = g;
+    ctx.fill();
+    grain(ctx, B.w, RACK_BOARD_H);
     // raflar
-    for (const ry of RACK.rowY) {
-      const shelfY = ry - B.y + 44;
-      const sg = ctx.createLinearGradient(0, shelfY, 0, shelfY + 9);
-      sg.addColorStop(0, '#3e220c');
-      sg.addColorStop(1, '#2a1607');
-      ctx.fillStyle = sg;
-      roundRect(ctx, 10, shelfY, B.w - 20, 9, 4);
-      ctx.fill();
-    }
+    for (const ry of LAYOUT_NORMAL.rowY.slice(0, 2)) shelf(ctx, ry - B.y + 44, B.w);
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(255,220,170,0.25)';
-    roundRect(ctx, 1, 1, B.w - 2, B.h - 2, 20);
+    roundRect(ctx, 1, 1, B.w - 2, RACK_BOARD_H - 2, 20);
+    ctx.stroke();
+  });
+  // Alt basamak (§28 F): üst tahtanın altından merdiven basamağı gibi öne çıkan üçüncü sıra.
+  // Üst kenarı tahtanın altına girer (RACK_STEP_LIP); üst tahtanın gölgesi basamağa düşer.
+  const SH = STEP_SHIFT + RACK_STEP_LIP;
+  canvas(scene, 'rack-step', B.w * S, SH * S, (ctx) => {
+    ctx.scale(S, S);
+    roundRect(ctx, 0, 0, B.w, SH, 18);
+    const g = ctx.createLinearGradient(0, 0, 0, SH);
+    g.addColorStop(0, '#8a5529');
+    g.addColorStop(1, '#5a3115');
+    ctx.fillStyle = g;
+    ctx.fill();
+    grain(ctx, B.w, SH);
+    // üst tahtanın düşürdüğü gölge
+    const sh = ctx.createLinearGradient(0, RACK_STEP_LIP, 0, RACK_STEP_LIP + 16);
+    sh.addColorStop(0, 'rgba(20,8,0,0.55)');
+    sh.addColorStop(1, 'rgba(20,8,0,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, RACK_STEP_LIP, B.w, 16);
+    shelf(ctx, SH - 10, B.w);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,220,170,0.22)';
+    roundRect(ctx, 1, 1, B.w - 2, SH - 2, 18);
     ctx.stroke();
   });
 }
+
+/** Basamak açıkkenki masa dokusunun yüksekliği (normal masanın gölgesi dahil üstünü örter). */
+export const STEP_BG_H = 540;
+/** Basamağın üst tahtanın altına giren payı. */
+export const RACK_STEP_LIP = 10;
 
 /** Mağaza önizlemeleri: her taş teması için kırmızı 7, her masa rengi için bir çuha parçası. */
 export function createThemePreviews(scene: Phaser.Scene) {

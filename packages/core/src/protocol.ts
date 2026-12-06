@@ -79,7 +79,8 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'act'; action: Action }
   /** Istaka dizilimi (el sonunda ve test oyuncusu izlerken gösterilir). */
-  | { t: 'rack'; cols: number; slots: (number | null)[] }
+  /** step: alt basamak (§28 F); opsiyonel, eski sunucu yok sayar. */
+  | { t: 'rack'; cols: number; slots: (number | null)[]; step?: (number | null)[] }
   /** Test oyuncusu: odayı gizlice izle (hesap anahtarı + şifre sunucuda doğrulanır). */
   | { t: 'spectate'; code: string; token: string; pass: string }
   | { t: 'leave' }

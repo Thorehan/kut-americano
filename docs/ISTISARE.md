@@ -1077,6 +1077,12 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **Ara değer (60 birim):** 4 per 0,36 ölçekte kalır, ama basamak taşları yine ana ekran çubuğu bölgesine 28 birim taşar.
 - **Öneri:** tam basamak (88), yalnız basamak açıkken (F3: el 22 taşı bulunca). Masa yalnız o sırada küçülür; yan per alanı basamak açıkken sıkışır. Elin 22 taşa ne sıklıkla ulaştığı ölçülmedi.
 
+**Durum (2026-12-06, görev chati):** kullanıcı A'yı seçti ("Tam basamak"); uygulandı, yayınlanmadı.
+- **İki düzen hâli** (`layout.ts`: `LAYOUT_NORMAL` / `LAYOUT_STEP`, `applyRackStep`): basamak açıkken masa 76–384, deste 228 (sayısı destenin sağında, "İSTEK YOK" rozeti onun altında), alt atma yuvaları 328, yan koltuklar 228, yan per alanları 178–286, kendi per alanın 292–374, şerit 316–374 (şerit açıkken kendi perlerin 266–314), durum yazısı 387. Butonlar ve alttaki 34 birimlik pay aynı. Geçiş ~340 ms kayar (ıstaka tahtası yukarı, basamak altından çıkar, kısa masa dokusu belirir); azaltılmış harekette anında.
+- **Istaka:** yuvalar sıklaşmaz (F1); 45 yuva (30 + basamakta 15). 22 taşta açılır; ≤21 ve basamak boşsa kapanır. Yeni taş üst sıralarda yer yoksa basamağa. Seri/Küt diz basamak açıkken önce boşluklu üç sıra dener.
+- **`RackLayout.step?`** (opsiyonel; boşsa yazılmaz): istemci bildirir, sunucu süzer ve kayda yazar; eski istemci/sunucu/kayıt aynen çalışır (core testleri eklendi). El sonu "Istakayı gör" ve gizli izleme basamakta taş varsa üçüncü sırayı gösterir.
+- **Ölçüm (basamak açık, §32 genişleme dahil):** 3 per (3+3+4) 0,36 · 4 per (3+3+4+3) 0,28 · 10'lu seri 0,36 · 10'lu + 1 per 0,28 · 13'lü seri 0,28 · 5 ve 6 per 0,28. Hiçbiri 0,25'in altına inmedi. Şerit açıkken: şeritteki taşlar 0,25 (normalde 0,36), destenin altına sıkışan kendi perlerin 0,22 (normaldeki gibi). Çakışma denetimi (atma yuvaları, deste, koltuk kartları, kural kartı, şerit, durum yazısı, öteki oyuncunun perleri, masa kenarı) temiz. Görüntüler `docs/ui-cila/istaka-basamak/sonra-*`.
+
 ### Paket 3 tasarım yaklaşımı ve protokol uyum notu (2026-12-06 · onaylandı, kodlandı — durum aşağıda)
 
 **Kapsam:** Yalnız bekleme odası ("ONLINE ODA" ekranı) yeniden düzenlenir. Ana sayfadaki "ODA KUR / ODAYA KATIL" paneli aynı kalır. Oradaki Mod / Sıra / Eller seçimi, odaya taşınan ayarların ilk değeri olarak kalır.
