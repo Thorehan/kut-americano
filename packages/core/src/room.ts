@@ -457,7 +457,9 @@ export class Room {
     const now = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
     if (now !== seat || s.phase === 'roundOver' || s.phase === 'gameOver') return this.schedule();
     const human = !!this.seats[seat]?.human;
-    // Süresi dolan insan: isteğe "hayır" de, sırasını bot mantığıyla oyna.
+    // Süresi dolan insan (bağlı ya da kopmuş): turun kalanı hemen, tek seferde oynanır (§29 karar 4,
+    // kullanıcı: "Turun kalanını hemen oynasın"); süre yeniden kurulmaz. İstek sorusunda "hayır".
+    if (human && s.phase !== 'claim') return this.playOutTurn(seat);
     const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : decideBotAction(g, seat);
     const r = g.act(seat, action);
     if (!r.ok) {
@@ -472,6 +474,30 @@ export class Room {
       this.broadcast(r2.events);
       this.payOut();
     } else {
+      if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
+      this.broadcast(r.events);
+      this.payOut();
+    }
+    this.schedule();
+  }
+
+  /**
+   * Süresi dolan insanın turunu bitirir: sıra ondayken (çekme / oynama) bot mantığıyla hamle hamle
+   * oynar, her hamlenin olayları ayrı yayınlanır (istemciler sırayla canlandırır). Sıra başkasına
+   * geçince (atış, istek sırası, el sonu) durur ve bir sonraki için zamanlayıcı kurulur.
+   */
+  private playOutTurn(seat: number) {
+    const g = this.game;
+    if (!g) return;
+    const s = g.state;
+    for (let step = 0; step < 40; step++) {
+      if ((s.phase !== 'draw' && s.phase !== 'action') || s.current !== seat) break;
+      let r = g.act(seat, decideBotAction(g, seat));
+      if (!r.ok) {
+        const fallback: Action = s.phase === 'draw' ? { type: 'drawDeck' } : { type: 'discard', tileId: s.players[seat].hand[0].id };
+        r = g.act(seat, fallback);
+        if (!r.ok) break;
+      }
       if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
       this.broadcast(r.events);
       this.payOut();
