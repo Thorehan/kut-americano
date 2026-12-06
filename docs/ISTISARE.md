@@ -1893,6 +1893,30 @@ Kullanıcı §39 B3'ün kodlanmış görüntülerini gördükten sonra (aynen): 
 
 Açık nokta (tasarımda gösterilecek): bugün perler kuralı tam karşılayınca bırakılır bırakılmaz iniyor; kullanıcının "tekrar tıklamak gerektiği belli olsun" sözü bununla çelişebilir. İki davranış da görüntüyle sunulup kullanıcıya sorulacak.
 
+**Durum §43 tasarım (2026-12-06, görev chati; kod yok, seçim bekleniyor):**
+- **Kapsam:** yalnız el açıldıktan sonrası.
+  - El açılmadan önce şerit canlıdaki gibi çalışır.
+  - §39 B3 kodu (69d2ebc) cfe5163 ile geri alındı. Açmadan önce kendi perin olmadığı için canlıdaki hâl yetiyor; en az kod bu. B3'ün belgeleri ve görüntüleri yerinde.
+- **Görüntüler:**
+  - `docs/ui-cila/yerde-hazirlik/secenekler-{812,1280}.jpg`: satırlar A ve B; sütunlar az per, çok per (yer daralınca), henüz per değil (2 taş), taş sürüklerken.
+  - Tek tek kareler: `oneri-*`.
+  - Geçici bir prototipten gerçek ekran; prototip commit edilmedi.
+- **Ortak:**
+  - Hazırlanan per kendi per alanında, yerdeki perlerin hemen sağında, aynı ölçekte durur. Yer daralınca hepsi birlikte küçülür (bugünkü kural). Taşlar 4 birim yukarıda ve tam parlak.
+  - Taş sürüklerken alanın sonunda kesik altın "+ yeni per" yuvası çıkar. Şeridin bırakma hedefi işi buraya geçer (H6).
+  - Alana dokunmak = Yere Koy (§39 C); buton yerinde kalır.
+  - Durum yazısı: "Perlerin hazır · perine dokun ya da "Yere Koy"a bas". Per geçersizken bugünkü yazı kalır.
+- **A:** her hazırlanan perin çevresinde parlayan altın alan, üstünde altın "Yere Koy · dokun" etiketi. Geçersizse kesik kırmızı çerçeve ve kırmızı "Per olmadı · en az 3 taş" etiketi (bugünkü gibi yanıp söner).
+- **B:** bütün hazırlanan perler tek koyu ortak alanda, yeşil çerçeveyle; sol üstte yeşil sekme "✓ Yere Koy · dokun". Geçersizse gri kesik çerçeve ve gri sekme.
+- **Öneri: A.**
+  - Her perin kendisi işaretli; çok perde de hangi perin inmediği okunuyor.
+  - B'nin ortak alanı 1280×720'de 7 perde sağdaki "AT" yuvasına değiyor.
+- **Açık nokta (kullanıcıya):**
+  - (1) Bugünkü davranış: el açıldıktan sonra geçerli per bırakılır bırakılmaz iner. Alan ve "dokun" işareti yalnız henüz per olmayan grupta görünür ("henüz per değil" sütunu).
+  - (2) Her zaman dokunuş: geçerli per de alanda bekler, dokununca iner (az per ve çok per sütunları).
+- **Denendi:** 812×375'te A'da alana gerçek dokunuşla per indi.
+- **Kodla birlikte denenecek:** B'de ortak alana dokunuş; yuvaya gerçek sürükleyip bırakma; öğretici; H6 yollarının hepsi. Prototipte bu yollar değişmedi, yalnız çizim yeri değişti.
+
 ## 44. İstişare: dağıtma sekansı taslağına kullanıcı düzeltmeleri (§34 eki) (2026-12-06)
 
 Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana oyun dağıtma ile ilgili olmadığı için olabildiğince hızlı bitirilmeli, tıklamayı ise masaya veya herhangi bir yere tıklamak sayılabilsin (başka bir panel açıksa değil, örnek olarak ayarlara tıklamak da tıklama tetiklememeli, bunu hesaba katalım) tıklayış hızlıca dağıtsın fakat 12 tıklama çok gibi ilk tıklayışta 4 kişiye 10 taş, 2. tıklamada herkese 4 taş verilecek, fazla taş da başlayacak kişide olacak, o kişi 15 taş ile başlar, kırpılan taşlardan kalanı ortaya çekilecek taş olarak konulur, orta taşlar istekaların arkasında görünür durur ve ortadaki taş azaldıkça ekleme yapılır, fakat ekleme en üste koyulmaz, ortadaki taş en üstte kalacak biçimde konulur."
