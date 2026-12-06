@@ -2136,6 +2136,13 @@ Bugün: test oyuncusunun Gelişmiş panelindeki "Sınır N · +" düğmesi yaln�
 | L4 | Telefonda her düğmenin dokunma alanı ≥44 px; panelde başka hiçbir şey yer değiştirmez ya da kaybolmaz ("Toplam … el · ~… dk", "OYUN SIRASI" yerinde). Sığmıyorsa görüntüyle iki yerleşim önerilir. | 📐 |
 | L5 | Sunucu `maxRounds`'un azaltılmasını ve ±1 adımı kabul etmeli (bugünkü doğrulama kontrol edilir; gerekirse sunucu da değişir, testle). Test oyuncusu olmayanlarda değişiklik yok. | 📐 |
 
+**Durum §45 (2026-12-07): sunucu ✅, yerleşim seçimi bekleniyor (L4).**
+- **L5 sunucu:** değişiklik gerekmedi. Oda ayarı `maxRounds`'u test oyuncusu için 15–30 arasında kırpıyor; azaltmayı ve 1'lik adımı zaten kabul ediyor, sıra listesi de sınıra göre kırpılıyor. Bunu sabitleyen test eklendi (`room-seats.test.ts`, "§45"). Worker dağıtımı gerekmez.
+- **L4 yer sorunu:** "Toplam … el" satırında dikeyde yalnız 40 dünya pikseli boş (812×375'te ~21 px). Orada ≥44 px dokunma alanlı dört düğme sığmıyor. İki yerleşim denendi (görüntüler `docs/ui-cila/sinir-dugmeleri/`; bugünkü hâli `812-0-bugun.jpg`):
+  - **A. Gelişmiş satırında:** −5 −1 "Sınır N" +1 +5, "Gelişmiş · açık" düğmesinin sağında (`812-A-…`, `1280-A-…`). Düğmeler 76×50, dokunma alanı 86×86 (~45 px); temel düğmelerle çakışmasın diye dokunma alanı aşağı kaydırılır (grid başlığına kadar 92 dünya px boş). "Sınır N"in altında küçük "en az 17 · en çok 30". Toplam satırında "Sınır 20 el" düz yazı olarak kalır. Bedeli: test oyuncusunda o satırdaki "Kapatınca temel ayarlar geçerli olur" ipucu görünmez (test oyuncusu olmayanlarda değişmez). Sınırda soluk düğme ve uyarı: `812-A-sinirda-uyari.jpg` (uyarı üstte değil düğmenin altında küçük kart; üstteki yerde düğmeleri örtüyordu).
+  - **C. Açılır kart:** toplam satırındaki düğme yerinde kalır ("Sınır 20 · değiştir"); dokununca üstünde ok uçlu bir kart açılır: −5 −1 "Sınır N" +1 +5, düğmeler 86×76 (`812-C-…`, `1280-C-…`). Panelde hiçbir şey yer değiştirmez. Bedeli: kartı açan düğme bugünkü gibi 40 dünya px (~21 px) yüksek kalır, ≥44 kuralını karşılamaz; bir dokunuş fazla.
+  - Öneri: **A** (her şey tek dokunuşta, tüm hedefler ≥44 px). Seçim gelene dek kod yazılmadı.
+
 ## 46. İstişare: maçtan çıkış cezası uyarısı, online oyun düğmesinde sayaca dönüşür (2026-12-06)
 
 Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek olarak maç çıkış cezası gösterilince maç arama butonunun üstünde veya bir yerinde smooth dikdörtgen bir biçime dönüşerek sayaç olacak"
