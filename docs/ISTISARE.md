@@ -1593,3 +1593,64 @@ Bugünkü durum (kod):
 - **Sonra kod:** `apps/client/src/ui/` altında tek bileşen; çağrılar taşınır; ayrı commit. Yalnız istemci.
 - Kabul: gerçek dokunuşla iki boyutta dört tür; uzun metin (iki satır); art arda uyarılar; öğretici; azaltılmış animasyon. Görüntüler `docs/ui-cila/uyari/`.
 - Toplu yayına dahil değil; kullanıcı görüntüleri görüp karar verecek.
+
+## 39. İstişare: alt basamak yerine ıstaka eklentisi; masa küçülmez; sürükleyince dokunarak "Kuralı Aç" (2026-12-06)
+
+Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kullanıcının sözleri, aynen:
+- "aslında 3. şerit yerine bir eklenti takmak gibi yapalım daha gerçekçi dursun, bu eklenti  elimizde fazla taş varken takılacak ve görselde sonradan eklendiği belli olan bir bölge olacak, masanın küçülmesi iyi değil, eklenti istekanın üstüne katman olarak gelebilir."
+- "büyütme küçültme yapmak yere koyulan taşları aşırı küçültüyor, zaten oyunda boyutsal olarak sorun var aşırı küçültmek iyi değil"
+- Deste rozetinin sağ rakibin serisine değmesi sorusuna: "Değmesin, düzeltilsin (Recommended)"
+- "kuralı aç butonu illa yandan basılmasın sürükleyip bırakan oyuncu için kolaylık olması açısından sürükleyip bıraktığı anda tekrar bir kere tıklayarak kuralı aç onaylayabilsin."
+
+İşaretler: ✅ kullanıcının kararı · 📐 istişare chatinin önerisi.
+
+### A. Istaka eklentisi (§28 F ve Paket 4'ün yerine)
+
+| No | Konu | Karar |
+|---|---|---|
+| A1 ✅ | **Masa küçülmez** | Fazla taş için masa alçaltılmaz, yere konan taşlar bunun için küçültülmez. b01768c'deki "masa 396→308" düzeni bu hâliyle kabul edilmedi ve yayınlanmaz. |
+| A2 ✅ | **Üçüncü sıra yerine eklenti** | Fazla taşlar için ıstakaya bir **eklenti** takılır: yalnız elde fazla taş varken görünür ve görselde **sonradan takıldığı belli** olan ayrı bir parçadır (gerçek bir ıstakaya eklenen uzatma gibi). |
+| A3 ✅ | **Katman olabilir** | Eklenti ıstakanın üstüne katman olarak gelebilir; kendine ayrı yer açmak için başka şeyi küçültmek gerekmez. |
+| A4 📐 | **Korunacak davranışlar** | Paket 4'te çalışan her şey eklentide de çalışır: 22. taşta açılma, ≤21 ve boşken kapanma, çekilen taşın oraya düşmesi, seçme, sürükleme, yan çevirme, basılı tutup per kaldırma, Seri/Küt diz, "Kendi dizilimim", el sonu "Istakayı gör", izleyici, `RackLayout.step` (protokol aynen kalabilir). Sıkıştırma geri gelmez. |
+| A5 📐 | **Tasarım soruları (önce görüntü)** | Eklentinin yeri ve biçimi için 2–3 seçenek gerçek ekranda gösterilir, ör.: (a) ıstakanın üst kenarına takılan, masanın alt kenarına hafif binen dar raf · (b) ıstakanın içinde iki sıranın önüne/arasına binen yarım boy raf (taşların üst yarısı görünür, dokununca öne gelir) · (c) ıstakanın yanına (butonlara doğru) takılan kısa uzatma. Her seçenekte: kaç taş alır, hangi şeyi örter, iPhone alt çubuğu, hazırlık şeridi ve durum yazısıyla ilişkisi. Farklı ahşap/metal tutturma gibi "sonradan takılmış" görünümü. |
+| A6 ✅ | **Deste rozeti** | Deste sayacı ve "İSTEK YOK" rozeti hiçbir durumda bir perin kenarına değmez (§32 T1). Masa küçülmediğinde rozet eski yerinde kalır; yine de denetlenir. |
+
+### B. Genel ilke: yerdeki taşlar aşırı küçülmez
+
+| No | Konu | Karar |
+|---|---|---|
+| B1 ✅ | **Aşırı küçültme yok** | Yere konan taşları aşırı küçülten çözümler kabul edilmez; oyunda boyut zaten sorun. |
+| B2 📐 | **Ölçüm ve alt sınır** | Görev chati bugünkü en küçük ölçekleri raporlar (dört alan, tipik ve en kötü durum, 812×375'te taşın piksel boyu). İstişarede bir alt sınır belirlenir (öneri: telefonda taş genişliği ≈18 px'in altına inmesin; bugün 0,14 ölçek ≈ 9 px'e kadar iniyor). Sığmayan durumlar için küçültme dışı çözümler (alanı genişletme, satır ekleme, kaydırma) ayrı istişarede. §32'deki küçülme basamağı (T5) bu ilkeye göre yeniden değerlendirilir. |
+
+### C. Sürükleyip bıraktıktan sonra dokunarak "Kuralı Aç"
+
+| No | Konu | Karar |
+|---|---|---|
+| C1 ✅ | **Yerinde onay** | Perlerini sürükleyip bırakarak hazırlayan oyuncu, kuralı açmak için yandaki "Kuralı Aç" butonuna gitmek zorunda kalmaz: bıraktığı yere **bir kez daha dokunarak** kuralı açmayı onaylar. |
+| C2 📐 | **Ayrıntı** | Hazırlıktaki perler kuralı açmaya yetiyorsa hazırlık şeridinde/perlerin üstünde belirgin bir "Kuralı Aç ✓ · dokun" işareti çıkar; şeride ya da hazırlıktaki pere dokunmak, butona basmakla aynı işi yapar. Yetmiyorsa işaret çıkmaz, dokunuş bugünkü gibi davranır (per geri alınır/seçilir; bugünkü davranış neyse korunur ve çakışma raporlanır). Yanlışlıkla açmayı önlemek için bırakma hareketinin kendisi onay sayılmaz; ayrı bir dokunuş gerekir. |
+| C3 ✅ | **Buton kalır** | Yandaki "Kuralı Aç" butonu aynen kalır; ikisi de çalışır. Öğreticide butonla açma adımı bozulmaz. |
+
+### Uygulama
+
+- A: önce tasarım (2–3 seçenek, gerçek ekran, 812×375 ve 1280×720), kullanıcı seçince kod. b01768c yayınlanmaz: toplu yayından çıkarılır (geri alınır ya da eklenti hâline dönüştürülene kadar dışarıda tutulur).
+- B2: yalnız ölçüm ve rapor.
+- C: küçük istemci işi; ayrı commit; gerçek dokunuşla iki boyutta.
+
+## 40. İstişare: el başında kural ortada görünür, sol üste kayar, sonra kendiliğinden kapanır (2026-12-06)
+
+Kullanıcının sözü, aynen: "kural tam ortada gözüküp sol üste doğru smooth kaysın, orada bir bildirim olduğu belli olsun, kural göze çarpmayabiliyor, oradaki kaydırmayı bilmeyen biri kuralın ne olduğunu unutabilir, anlık olarak 1-2 saniye hızlıca kural gösterilip sol üst alana kaysın, isteyen görüntü kalabalık oluyor diye indirir isteyen açar, kayıp gittikten sonra biraz bekleyip otomatik olarak kapalı konuma geçsin"
+
+İşaretler: ✅ kullanıcının kararı · 📐 istişare chatinin önerisi.
+
+| No | Konu | Karar |
+|---|---|---|
+| R1 ✅ | **Ortada göster** | Her el başında o elin kuralı ekranın tam ortasında 1–2 sn, hızlıca ve belirgin biçimde gösterilir. |
+| R2 ✅ | **Sol üste kay** | Sonra yumuşak bir hareketle sol üstteki kural kartının yerine kayar; kuralın orada durduğu ve oraya bakılabileceği belli olur. |
+| R3 ✅ | **Kendiliğinden kapan** | Kart sol üste oturduktan sonra biraz bekler ve kendiliğinden kapalı konuma (şerit, §30 B3) geçer. |
+| R4 ✅ | **Oyuncu serbest** | İsteyen kartı açar, isteyen indirir (§30'daki ▴, karta dokunma, şeride dokunma/aşağı çekme aynen). |
+| R5 📐 | **Süreler** | Ortada ≈1,5 sn · kayma ≈450 ms · sol üstte açık ≈4 sn · sonra şeride kapanış. Ortadayken dokunmak beklemeyi keser ve kaymayı başlatır. "Animasyon: az" ayarında ortada kısa belirme, kayma yok, kart doğrudan yerinde. |
+| R6 📐 | **Elle açılan kart** | Oyuncu kartı el sırasında kendisi açarsa kart o el boyunca açık kalır (kendiliğinden kapanmaz); yeni elde R1–R3 yeniden oynar. Eski "tercih hatırlanır" kaydı (`kut-rule-collapsed`) bu akışla gereksizleşiyorsa kaldırılır; değilse "hep açık kalsın" tercihi olarak korunur. Hangisi olduğu tasarım notunda yazılır. |
+| R7 📐 | **Mevcut el başı duyurusuyla birleşir** | Bugün el başında bir kural duyurusu varsa ikisi tek sekans olur (iki ayrı duyuru üst üste gelmez). Ortadaki gösterim kartın büyük hâli gibi görünür: el no, kural adı, açıklama, fazlalık taşı; kayarken karta dönüşür. |
+| R8 📐 | **Çakışmalar** | Ortadaki gösterim sırasında oyun durmaz ama ilk hamle beklemesi (el başı beklemesi) içinde kalır; §34 dağıtma sekansı gelince dağıtmadan sonra oynar. Öğreticide kart kapanmaz (§30 B6); orada yalnız R1–R2 oynar. İzleyicide de aynı. |
+
+Uygulama: yalnız istemci; önce kısa yaklaşım notu ve 812×375 / 1280×720'de üç kare görüntü (ortada, kayarken, kapanmış şerit), sonra kod; gerçek dokunuşla deneme; ayrı commit. Görüntüler `docs/ui-cila/kural-karti/el-basi-*`.
