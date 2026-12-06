@@ -1113,8 +1113,8 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | **0a — İnceleme** | Online bozulmasının sebebi | ✅ bitti (§29) |
 | **0b — Yarım işler** | §26: öğretici, Istaka menüsü, rozet bildirimi, ışık süpürmesi, süre halkası, koltuk balonları, F4 | ✅ yerelde (7 commit) |
 | **1 — Kural** | C1–C3 | ✅ yerelde (7c9cfba). Seçili eller de tam oyun sırasıyla oynanır (not). |
-| **2 — İzleme** | A1–A5 | ✅ yerelde (aad3d89). Worker DO deposu 0c kabulünde wrangler dev ile çalıştırılacak. |
-| **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | 🔧 sırada (§29) |
+| **2 — İzleme** | A1–A5 | ✅ yerelde (aad3d89). Worker DO deposu (oda listesi) 0c kabulünde wrangler dev ile sınandı. |
+| **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | ✅ yerelde (fe7a471 sunucu, 9e93bd7 istemci). Ayrıntı §29 "Uygulama durumu — Paket 0c". |
 | **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | 📐 tasarım yaklaşımı yazıldı, onay bekliyor. Kalıcı oda serileştirmesi Paket 3 alanlarını (koltuk seçimi, yer isteği, serbest el sırası) baştan taşır. |
 | **4 — Istaka** | F1–F5 | Önce telefon ölçümü. |
 
@@ -1149,3 +1149,26 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Önce exclude'a uyan yollar atılır. Kalanlardan biri bile include'a uyarsa derleme yapılır; hiçbiri uymazsa derleme atlanır.
   - Şu durumlarda yol eşleştirmesi hiç yapılmaz, derleme her durumda yapılır: 0 dosya değişikliği, 3000 ya da daha çok dosya, 20 ya da daha çok commit (belge "20+" diyor; 20 dahil sayılır). **Bu yüzden toplu yayın 20 commit'e ulaşırsa worker yine dağıtılır.**
   - `*` sıfır ya da daha çok karakterle eşleşir ve kuralın başında ya da sonunda olabilir. `/`'yi geçip geçmediği açık yazmıyor, ama örneklerde `project-a/*` klasörün tamamı anlamında kullanılıyor. `**` belgede yok.
+
+### Uygulama durumu — Paket 0c: kalıcı oda (2026-12-06, yerelde: fe7a471 + 9e93bd7; yayında değil)
+
+**Ne yapıldı:**
+- Oda (lobi, ayarlar, hazırlar, koltuk jetonları, oyun durumu, ıstaka dizilimleri, sıra süresinin bitiş anı) RoomDO deposunda tek `room` anahtarında tutulur. Durable Object yeniden başlayınca oda kayıttan aynen kurulur; oyuncular eski jetonla aynı koltuğa döner.
+- **Ne zaman yazılır:** her hamlede değil, yalnız sıra başka koltuğa geçince, el ya da oyun bitince, oyun başlarken, lobi değişince ve maç hazırlanınca. Aynı anda düşen yazmalar birleşir; değişmeyen kayıt yazılmaz. Oyun bitip herkes çıkınca kayıt silinir.
+- **Yazma sayısı (ölçüm, testte):** tam oyun (15 el) ≈ 500, kısa oyun (5 el) ≈ 166 yazma. Ücretsiz plan günlük 100.000 satır yazma ile günde ≈ 185 tam ya da ≈ 550 kısa oyun.
+- **En kötü kayıp:** yeniden başlatma anında süren turun içindeki hamleler (en çok bir tur). Oyuncu turun başına döner; çektiği taş desteye geri gelir ve yeniden çekince aynı taş gelir.
+- **Süreler:** alarm kullanılmaz. Zamanlayıcılar kayıttaki mutlak bitiş anından kurulur. İnsanlara 20 sn yeniden bağlanma payı verilir; yeniden bağlanmak süreyi uzatmaz.
+- **İstemci halkası:** `state` mesajında isteğe bağlı `turnLeft` (ms) gelir. Yalnız sunucunun süresi o sıraya aitken gönderilir. Geri dönen istemci süre halkasını yeni bir 45 sn olarak değil, kalan süreyle çizer. Eski istemci alanı yok sayar.
+- **Maç sırası:** açılmış eşleşme bağlantısı koparsa istemci artan beklemeyle en çok 6 kez yeniden bağlanır ve kuyruğa yeniden girer. Bekleme süresi sıfırlanır.
+- Oda listesi (Paket 2) MatchmakerDO deposunda tutulur.
+
+**Sınama:**
+- Çekirdek testleri: 160 geçti (yeni `room-persist.test.ts` 15 test). Sunucu testleri: 8 geçti. tsc temiz (core, client, worker, server).
+- `wrangler dev` kabulü: iki insan + iki bot ile oyun; worker iki kez yeniden başlatıldı. Aynı el, aynı sıra, aynı el taşları ve deste; rejoin aynı kod ve koltuk; bekleyen oda aynen geri geldi; botlar ve insan hamlesi sürdü; oda listesi yeniden başlatmadan sonra korundu. `turnLeft` eki bu kabulden sonra eklendi; çekirdek testleriyle sınandı.
+
+**Açık riskler:**
+1. Kapalıyken süresi dolan el arası beklemesi, oda uyanınca hemen işler.
+2. Kimse dönmezse oyun 2 saatlik süre bitene kadar donuk kalır.
+3. Bağlantı değişikliği (biri kopar ya da döner) sırası olan insanın süresini yeni 45 sn'ye kurar. Bu davranış önceden de vardı.
+4. Duraklayan odalar artık 2 saate kadar sürdürülebilir.
+5. Büyük bir yazmanın kaç satır sayıldığı belgede yok; 1 varsayıldı.
