@@ -1054,6 +1054,29 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | F4 ✅ | **Aynı davranışlar** | Basamakta da seçme, sürükleme, yan çevirme, basılı tutup per kaldırma (§26 F1), Seri/Küt diz ve "Kendi dizilimim" çalışır. El sonundaki "Istakayı gör" ve izleyici görünümü basamağı da gösterir (`RackLayout` üç sıra taşır; online istemciler dizilimi bildirirken basamağı da yollar). |
 | F5 📐 | **Telefon** | 812×375 oranında basamak açıkken masa yüksekliği azalır; perler ve deste okunur kalmalı. Kodlamadan önce bu oranda ölçülüp ekran görüntüsüyle sunulur; sığmıyorsa basamak yüksekliği kısaltılır (taşlar yarım görünür, dokununca öne gelir). |
 
+**Paket 4 ölçümü: 812×375 telefonda alt basamak (2026-12-06; kodlanmadı, karar bekliyor):**
+- **Yöntem:** Kod değişmedi. Botlu oyunda düzen sabitleri (`layout.ts`) tarayıcıda çalışma anında değiştirildi, masa ve ıstaka çizimleri yeniden üretildi. Basamağa örnek taşlar kondu. Görüntüler `docs/ui-cila/istaka-basamak/` klasöründe:
+  - `telefon-0-bugun`: bugünkü düzen
+  - `telefon-1-tam-basamak-88`: tam basamak
+  - `telefon-2-yarim-basamak-44`: yarım basamak
+- **Bugün:**
+  - Oyun alanı 1280×720, 812×375 ekrana 0,521 ölçekle sığar: 667×375 px, iki yanda 72 px boşluk kalır.
+  - Istaka taşı 42 px yüksek, 31 px geniş; sıra aralığı 46 px.
+  - Altta iPhone ana ekran çubuğu için 34 birim (18 px) boşluk korunuyor.
+- **Tam basamak (88 birim):**
+  - Istaka ve alt blok 88 birim yukarı kayar. Masa yüksekliği 396'dan 308'e iner (−%22); deste 44 birim yükselir.
+  - Basamak tam boy taş taşır ve alt boşluk korunur.
+  - **Bedel:** yan rakiplerin per alanı 192 birimden 104'e iner.
+    - 3 per (3+3+4) 0,40'tan 0,28 ölçeğe küçülür.
+    - 4 per (3+3+4+3) 0,25'e küçülür: taş 30 px'ten 19 px'e iner.
+  - Kendi per alanın ve üstteki rakibin alanı aynı kalır.
+- **Yarım basamak (44 birim):**
+  - Masa 352'ye iner (−%11). Yan alan 148 olur; 4 pere kadar 0,40 korunur, 5 per 0,28'e iner (bugün 0,36).
+  - **Bedel:** basamaktaki taşlar ekranın dibine kadar iner (720 birimin 716'sı). iPhone ana ekran çubuğunun altına girer; dokunma çakışır.
+  - Bunu önlemek için taşların yarısı ıstaka içinde gizli tutulup dokununca öne getirilmeli (F5'teki yedek plan). Bu ek bir etkileşim gerektirir.
+- **Ara değer (60 birim):** 4 per 0,36 ölçekte kalır, ama basamak taşları yine ana ekran çubuğu bölgesine 28 birim taşar.
+- **Öneri:** tam basamak (88), yalnız basamak açıkken (F3: el 22 taşı bulunca). Masa yalnız o sırada küçülür; yan per alanı basamak açıkken sıkışır. Elin 22 taşa ne sıklıkla ulaştığı ölçülmedi.
+
 ### Paket 3 tasarım yaklaşımı ve protokol uyum notu (2026-12-06 · onaylandı, kodlandı — durum aşağıda)
 
 **Kapsam:** Yalnız bekleme odası ("ONLINE ODA" ekranı) yeniden düzenlenir. Ana sayfadaki "ODA KUR / ODAYA KATIL" paneli aynı kalır. Oradaki Mod / Sıra / Eller seçimi, odaya taşınan ayarların ilk değeri olarak kalır.
@@ -1298,3 +1321,36 @@ Bugünkü durum (`game.ts` `doAddToMeld`): kuralını açmış oyuncu aynı tur 
 - İstemci: hata metni; öğretici ve kural/yardım metinlerinde bu sınırla çelişen yer varsa düzeltilir (bugünkü öğretici adımları en çok 2 taş işletiyor; yine de kontrol edilir). Kural özetine bir satır eklenir.
 - Kabul: birim testler (aynı uca 3. taş reddedilir; iki uca 2+2 kabul; başka pere serbest; sonraki sırada serbest; okey sayılır; `swapJoker` sayılmaz; 8'i atınca işlek cezası; son taş cezasız; bot ve Öner sınırı aşmaz; kayıttan geri yüklenen odada sayaç korunur). core + server testleri, dört tsc temiz.
 - Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
+
+## 32. İstişare: uzun seri masadan taşmasın (2026-12-06)
+
+Kullanıcının sözü, aynen (ekran görüntüsüyle: sol oyuncunun kırmızı 1–10 serisi koltuk kartının üstüne taşıyor): "sol tarafa zamanla 10'lu per yapılmış ve taşma var, bu durumu çözelim, kötü gözüküyor, masadan taşma olmayacak, fakat alt alta yapmak kafa karıştırabilir buna bir çözüm üret"
+
+Kök sebep (`TableScene.layoutZone`): satır kurulurken tek bir perin alan genişliğini aşıp aşmadığına bakılmıyor; ölçek yalnız satır sayısı yüksekliğe sığıyor mu diye seçiliyor. Yan alanlar (`MELD_ZONES[1]`, `[3]`) 314 px geniş (kullanılabilir 302). 10 taşlık seri 0,40 ölçekte 384 px ediyor, ortalandığı için iki yana 41'er px taşıyor. Üst ve alt alanlar 744 px geniş; 13 taş 0,40'ta (499 px) sığıyor.
+
+| No | Konu | Karar |
+|---|---|---|
+| T1 ✅ | **Masadan taşma yok** | Hiçbir per masa kenarının, koltuk kartının, destenin, atma yuvalarının ya da başka oyuncunun perlerinin üstüne binmez. Bu, seri 13 taşa çıksa da dört koltukta geçerli kesin bir sınırdır. |
+| T2 ✅ | **Seri bölünmez** | Tek bir seri iki satıra bölünmez (alt alta yok); her per tek satırda, bütün olarak okunur. |
+| T3 📐 | **Yan alan desteye doğru genişler** | Sol ve sağ oyuncunun per alanı, bir per sığmadığında içe doğru (desteye) genişler: sol alan x 158→~552, sağ alan ~728→1122 (deste halkasına ~20 px pay). Üst ve alt alanlarla dikey çakışma yok (yan alanlar y 178–370). |
+| T4 📐 | **Dış kenara yaslama** | Yan oyuncuların satırları ortalanmaz, kendi kenarına yaslanır (sol oyuncu sola, sağ oyuncu sağa). Uzun seri böylece koltuğa doğru değil desteye doğru uzar; kısa perler de aynı hizadan başlar. |
+| T5 📐 | **Yine sığmazsa birlikte küçülür** | Genişlemiş alana da sığmayan durumda o oyuncunun bütün perleri aynı ölçekte küçülür (tek ölçek; karışık boy yok). Hesap: 10–11 taş 0,36 · 12 taş 0,32 · 13 taş 0,28 (bugün 0,40). Genişlik denetimi dört alanın hepsinde yapılır. |
+| T6 📐 | **Hazırlık şeridi açıkken** | Kendi perlerin yukarı sıkışınca (`MELD_ZONE_UP`, x 476–804, y 336–384) genişleyen yan alanla çakışmamalı: çakışan satırda yan alan genişlemez, gerekirse küçülür. |
+| T7 ✅ | **Korunanlar** | Per sırası, Çift Eli'nde çiftlerle perlerin ayrımı (`breakAt`), işleme için dokunma/sürükleme hedefleri (çerçeveler taşlarla birlikte taşınır), okey alma, vurgu ve animasyonlar. Yerleşim değişince taşlar yeni yerine kayar (azaltılmış animasyonda doğrudan). |
+
+Kabul: gerçek ekran görüntüleri 812×375 ve 1280×720, `docs/ui-cila/uzun-seri/`: öncesi (kullanıcının durumu) ve sonrası; sol, sağ, üst, alt koltukta 10 ve 13 taşlık seri; yanında 3–4 per daha varken; hazırlık şeridi açıkken; Çift Eli. Yalnız istemci; ayrı commit.
+
+## 33. İstişare: seçim boş yere dokununca bırakılır (2026-12-06)
+
+Kullanıcının sözü, aynen: "seçilen taşlar başka bir yere dokunduktan sonra seçili olmayı bıraksın, tek tek seçme ve toplu seçme için geçerli olsun"
+
+| No | Konu | Karar |
+|---|---|---|
+| S1 ✅ | **Boş yere dokununca seçim bırakılır** | Istakada seçili taş(lar) varken seçimi kullanmayan bir yere dokunulursa seçim tümüyle bırakılır. Tek tek seçilen taşlar ve basılı tutup toplu seçilen per (§26 F) için aynı. |
+| S2 📐 | **"Boş yer" nedir** | Masa çuhası, ıstaka tahtasının taş olmayan kenarları, rakip koltuk kartları ve ekranın diğer boş alanları. Dokunuş bir iş yapmıyorsa seçimi bırakır. |
+| S3 📐 | **Seçimi kullanan yerler aynen çalışır** | Yerdeki per (işle), atma yeri (at), hazırlık şeridi ve per alanı (diz), başka bir ıstaka taşı (seçime ekle/çıkar), ıstakadaki boş yuva (bugünkü davranışı neyse o), Per Ekle · Yere Koy · Geri Al · Taş At · Öner · Istaka butonları. Bunlar seçimi bırakmaz; iş bitince seçim bugünkü gibi temizlenir. |
+| S4 📐 | **Kendi işi olan düğmeler seçime dokunmaz** | Deste, yan taş, puan, menü, kural kartı kendi işini yapar; seçim olduğu gibi kalır. |
+| S5 📐 | **Sürükleme ve çift dokunuş** | Sürükleme başlatmak ve çift dokunuşla yan çevirme bugünkü gibi. Sürükleme boşa bırakılırsa taş yerine döner; seçim bırakılmaz (dokunuş değil). |
+| S6 📐 | **Öğretici** | Öğreticide de geçerli. Adım belirli bir seçim bekliyorsa kurtarma ipucu (§26 A5) oyuncuyu yeniden yönlendirir; bilgi adımlarındaki davranış (§26 düzeltmesi) bozulmaz. |
+
+Kabul: gerçek dokunuşla 812×375 ve 1280×720: tek taş seç → çuhaya dokun → bırakıldı; toplu seç → koltuk kartına dokun → bırakıldı; seç → pere dokun → işlendi; seç → Taş At → atıldı; seç → desteye dokun → seçim durur. Yalnız istemci; ayrı commit.
