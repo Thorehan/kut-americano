@@ -9,6 +9,7 @@ import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, SEATS, cleanC
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
+import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, dealerOf, newDeal } from './deal';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -27,6 +28,11 @@ interface Seat {
   human: boolean;
   /** Hesabı sunucuda test oyuncusu olarak doğrulandı (kurucuysa toplam el sınırını yükseltebilir, §28 B3). */
   tester?: boolean;
+  /**
+   * Dağıtma tercihi (§34): true = taşları kendisi dağıtır, false = otomatik. undefined: istemci dağıtmayı
+   * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
+   */
+  deal?: boolean;
 }
 
 export interface RoomTiming {
@@ -157,6 +163,8 @@ export class Room {
   lastActive = Date.now();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private holdUntil = 0;
+  /** El başı dağıtması (§34, §44); null: yok ya da bitti. Kayda yazılmaz (geri yüklenen oda dağıtmayı atlar). */
+  private deal: DealState | null = null;
   /** Oyun uzunluğu (maç odaları kısa oynar). */
   length: GameLength = 'full';
   /** Maç bulmayla kurulan oda: koltuklar biletle, herkes gelince (ya da süre dolunca) başlar. */
@@ -525,6 +533,25 @@ export class Room {
       case 'leave':
         this.leave(client);
         return;
+      case 'dealPref': {
+        const s = this.seats[seat];
+        if (s) s.deal = msg.byHand === true;
+        // dağıtan "kendim dağıtmayayım" dedi: kalan hemen otomatik
+        const d = this.deal;
+        if (d && !dealDone(d) && d.dealer === seat && !s?.deal) this.finishDeal(true);
+        return;
+      }
+      case 'dealTap': {
+        const d = this.deal;
+        if (!d || dealDone(d) || d.dealer !== seat) return;
+        if (!dealTap(d, Date.now(), msg.all === true)) return;
+        if (dealDone(d)) this.finishDeal(false);
+        else {
+          this.broadcast([]);
+          this.schedule();
+        }
+        return;
+      }
     }
   }
 
@@ -664,7 +691,7 @@ export class Room {
     this.checkpointKey = '';
     this.pinned = null;
     this.turnClock = null;
-    this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
+    this.roundStarted();
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
     this.schedule();
@@ -693,19 +720,54 @@ export class Room {
   private act(seat: number, action: Action, client: Client | null) {
     const g = this.game;
     if (!g) return;
+    // dağıtma sürerken gelen hamle (dağıtmayı bilmeyen eski istemci): kalanı hemen dağıtılır, hamle geçerli
+    if (action.type !== 'nextRound' && this.deal && !dealDone(this.deal)) this.finishDeal(true);
     const r = g.act(seat, action);
     if (!r.ok) {
       client?.send({ t: 'error', message: r.error });
       return;
     }
     this.pinned = null;
-    if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
+    if (r.events.some((e) => e.type === 'roundStart')) this.roundStarted();
     this.broadcast(r.events);
     this.payOut();
     this.schedule();
   }
 
   // ---------------------------------------------------------------- sıra / botlar
+
+  /**
+   * Yeni el başladı: dağıtmayı bilen bir istemci masadaysa dağıtma başlar (§34). Dağıtan bağlı bir insan
+   * ve ayarı açıksa dokunarak dağıtır, değilse hemen otomatik. Kimse bilmiyorsa eskisi gibi yalnız bekleme.
+   */
+  private roundStarted() {
+    const now = Date.now();
+    const sc = this.timing.scale;
+    const s = this.game!.state;
+    const knows = this.seats.some((x) => x?.human && x.client && x.deal !== undefined);
+    if (!knows) {
+      this.deal = null;
+      this.holdUntil = now + this.timing.roundHoldMs * sc;
+      return;
+    }
+    const dealer = this.seats[dealerOf(s.starter)];
+    this.deal = newDeal(s.starter, !!(dealer?.human && dealer.client && dealer.deal), now, sc);
+    if (dealDone(this.deal)) this.holdUntil = now + dealTail(this.deal, now) + this.timing.roundHoldMs * sc;
+  }
+
+  /**
+   * Dağıtma bitti (auto: kalan kendiliğinden). Oyun, dağıtmanın ekrandaki sonu ve el başı duyurusu
+   * kadar bekler; sonra ilk sıra başlar. Herkese yeni dağıtma durumu gider.
+   */
+  private finishDeal(auto: boolean) {
+    const d = this.deal;
+    if (!d) return;
+    const now = Date.now();
+    if (auto) dealAuto(d, now);
+    this.holdUntil = now + dealTail(d, now) + this.timing.roundHoldMs * this.timing.scale;
+    this.broadcast([]);
+    this.schedule();
+  }
 
   /** Sıradaki kimse, onun için zamanlayıcı kurar: bot hemen (gecikmeli), insan süre dolunca. */
   private schedule() {
@@ -720,6 +782,19 @@ export class Room {
 
     if (s.phase === 'gameOver') return;
     const now = Date.now();
+    // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa (ya da bağlantısı koparsa) kalan kendiliğinden dağıtılır
+    const d = this.deal;
+    if (d && !dealDone(d)) {
+      const dealer = this.seats[d.dealer];
+      if (!dealer?.human || !dealer.client || !dealer.deal) return this.finishDeal(true);
+      this.timerSeat = d.dealer;
+      this.deadline = d.until;
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.finishDeal(true);
+      }, Math.max(0, d.until - now));
+      return;
+    }
     let delay: number;
     let kind: TimerKind;
     const seat = this.turnSeat();
@@ -815,7 +890,7 @@ export class Room {
       this.broadcast(r2.events);
       this.payOut();
     } else {
-      if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
+      if (r.events.some((e) => e.type === 'roundStart')) this.roundStarted();
       this.broadcast(r.events);
       this.payOut();
     }
@@ -839,7 +914,7 @@ export class Room {
         r = g.act(seat, fallback);
         if (!r.ok) break;
       }
-      if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
+      if (r.events.some((e) => e.type === 'roundStart')) this.roundStarted();
       this.broadcast(r.events);
       this.payOut();
     }
@@ -866,7 +941,21 @@ export class Room {
       online: online.map((_, v) => online[(v + seat) % SEATS]),
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
       turnLeft: this.turnLeftMs(),
+      deal: this.dealInfo(seat),
     });
+  }
+
+  /**
+   * Dağıtma durumu: sürerken ve bittikten sonra ekrandaki sonu boyunca (bu arada bağlanan da görsün diye
+   * değil; oyuncunun son adımı canlandırabilmesi için bitiş anı dahil). El başı beklemesi bitince gönderilmez.
+   */
+  private dealInfo(seat: number) {
+    const d = this.deal;
+    const s = this.game?.state;
+    if (!d || !s || s.phase === 'roundOver' || s.phase === 'gameOver') return undefined;
+    const now = Date.now();
+    if (dealDone(d) && now >= this.holdUntil) return undefined;
+    return dealInfoFor(d, seat, now);
   }
 
   /** Sıradaki bağlı insanın kalan süresi; zamanlayıcı henüz bu sıra için kurulmadıysa yok. */

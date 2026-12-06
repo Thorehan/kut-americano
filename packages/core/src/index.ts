@@ -13,3 +13,4 @@ export * from './account';
 export * from './match';
 export * from './redeem';
 export * from './spectate';
+export * from './deal';

@@ -1,6 +1,7 @@
 import { Action, GameEvent, GameMode, GameState, PlayerCard } from './game';
 import { GameLength, RuleOrder } from './contracts';
 import type { RackLayout } from './spectate';
+import type { DealInfo } from './deal';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -84,6 +85,13 @@ export type ClientMsg =
   /** Test oyuncusu: odayı gizlice izle (hesap anahtarı + şifre sunucuda doğrulanır). */
   | { t: 'spectate'; code: string; token: string; pass: string }
   | { t: 'leave' }
+  /**
+   * Dağıtma (§34, §44): dealPref yeni istemcinin bildirimi ("Taşları ben dağıtayım" ayarı). Gelmezse
+   * (eski istemci) oda bu oyuncu için dağıtmayı hiç başlatmaz. dealTap: dağıtanın dokunuşu; all = kalanı
+   * hemen otomatik dağıt. Eski sunucu ikisini de yok sayar.
+   */
+  | { t: 'dealPref'; byHand: boolean }
+  | { t: 'dealTap'; all?: boolean }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -93,8 +101,9 @@ export type ServerMsg =
   /**
    * turnLeft: sırası olan bağlı insanın (sıra ya da yan taş sorusu) kalan süresi, ms. Yalnız sunucunun
    * süresi bu sıraya aitken gelir (ör. yeniden bağlanınca, geri yüklenen odada); eski istemci yok sayar.
+   * deal: el başında dağıtma sürüyorsa durumu (koltuklar görünüm sırasıyla); yoksa dağıtma yok ya da bitti.
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; deal?: DealInfo }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
