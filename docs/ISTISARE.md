@@ -1790,6 +1790,49 @@ Kullanıcının sözü, aynen: "kural tam ortada gözüküp sol üste doğru smo
 
 Uygulama: yalnız istemci; önce kısa yaklaşım notu ve 812×375 / 1280×720'de üç kare görüntü (ortada, kayarken, kapanmış şerit), sonra kod; gerçek dokunuşla deneme; ayrı commit. Görüntüler `docs/ui-cila/kural-karti/el-basi-*`.
 
+**Durum §40 tasarım (2026-12-06, görev chati; kod yok, görüntü onayı bekleniyor):**
+- Görüntüler geçici bir prototipten alınan gerçek ekran. Prototip commit edilmedi.
+- Dosyalar: `docs/ui-cila/kural-karti/el-basi-{812,1280}-{1-ortada,2-kayarken,3-yerinde,4-serit}.jpg`.
+
+Bugün: el başında ekranı enine kesen koyu bir bant soldan girer, 2,5 sn durur (rastgele modda 3,3 sn) ve sağa çıkar. Kural kartı ise kayıtlı tercihe göre açık ya da şerit hâlinde durur. İkisi birbirinden ayrı.
+
+Öneri: bant kalkar; sekans tek bir nesneyle oynar (R7). Ortadaki büyük gösterim, sol üstteki kural kartının 1,7 kat büyütülmüş hâlidir. Kayarken küçülerek kartın yerine oturur. Ayrı bir şey kaybolup yenisi belirmez, göz kartı izler.
+1. **Ortada** (`1-ortada`):
+   - Kart 240 ms'de hafif büyüyerek belirir, ≈1,5 sn durur. Masa %50 kararır.
+   - 812×375'te kart ≈410 px geniş; kural adı ≈20 px, açıklama ≈12 px. Bugünkü kartta açıklama ≈7 px.
+   - Altında "Başlayan: X" yazar; bu bilgi bugün bantta. Banttaki "Açarken sadece kural iner · fazlalıklar sonraki sırada" notu aynı satıra eklenir; kart kayarken bu satır söner.
+   - ▴ düğmesi bu sırada gizlidir.
+2. **Kayarken** (`2-kayarken`): 450 ms, yumuşak hızlanıp yavaşlama. Kart küçülerek sol üste gider; karartma 260 ms'de söner.
+3. **Yerinde** (`3-yerinde`): kart oturunca çevresinde iki kez altın parıltı yanar (≈0,9 sn); "orada bildirim var" işareti budur. ▴ belirir.
+4. **Şerit** (`4-serit`):
+   - ≈4 sn sonra kart §30'daki animasyonla şeride kapanır ve şerit bir kez altın nabız atar (§30 B5'teki nabız).
+   - Kart ilk kez kendiliğinden kapandığında §30 B4 ipucu balonu da çıkar ("Kuralı görmek için dokun ya da aşağı çek"; bir kez).
+
+Süreler ve davranış:
+- **Süre:** ortada gösterim + kayma ≈2,2 sn. Çevrimdışı el başı beklemesi 2,6 sn, çevrimiçi 3,5 sn; ikisine de sığar (R8). Kart sol üste oturduğunda oyun başlamış ya da başlamak üzere olur.
+- **Rastgele mod:**
+  - Çark ortadaki kartın adında döner (≈1,75 sn; bugün bantta da böyle).
+  - Kurala oturduktan sonra 1,2 sn durur, sonra kayar.
+  - Toplam ≈3,4 sn; rastgele modun beklemesine (3,4 sn) sığar.
+- **Dokunma (R5):**
+  - Ortadayken karta ya da ekrana dokunmak beklemeyi keser ve kaymayı başlatır.
+  - Kart yerindeyken bugünkü gibi davranır: karta ya da ▴'e dokunmak hemen kapatır. Dokunulmazsa 4 sn sonra kendiliğinden kapanır.
+  - Oyuncu kartı el içinde kendisi açarsa o el boyunca açık kalır; yeni elde sekans yeniden oynar.
+- **Animasyon: az:**
+  - Ortada 1,2 sn kart belirir; büyüme ve kayma yok.
+  - Sonra kart doğrudan sol üstte görünür; parıltı ve nabız yok.
+  - 4 sn sonra animasyonsuz şeride geçer.
+- **Öğretici ve izleyici:** yalnız 1–3 oynar, kart açık kalır (R8, §30 B6).
+- **§34:** dağıtma sekansı gelince bu sekans dağıtmadan sonra oynar.
+
+**Açık nokta (R6 ile §30 B6 çakışıyor):** §30 B6 ✅ "tercihin hatırlanması (`kut-rule-collapsed`) aynen kalır" diyor. Yeni akışta kart zaten her elde kendiliğinden kapanıyor; bu kayıt yalnız "el başında kapalı başla" işine yarıyordu ve o işi artık R3 görüyor. Seçenekler:
+- (a) Kayıt kalkar (öneri).
+- (b) Kayıt "kural kartı hep açık kalsın" tercihine dönüşür: kart elle açılınca bu hatırlanır, sonraki ellerde kendiliğinden kapanmaz.
+
+Kullanıcı kararı gerekir.
+
+Prototipte denenmeyenler: ortadayken dokunarak atlama, "Animasyon: az", rastgele mod, öğretici. Bunlar tasarım olarak yazıldı, kodla birlikte denenecek.
+
 ## 41. Not: yalnız kurucuya özel test oyuncusu listesi (arkadaş eklemeden sonra) (2026-12-06)
 
 Kullanıcının sözü, aynen: "arkadaş ekleme vesaire geldikten sonra sadece bana özel kimlerin tester olduğuna dair bilgileri görebileceğim bir alan göster, tester olanlar isimleri değiştiğinde de isimleri bana güncel olarak gösterilir. Tester sayısı artarsa haberim olacak"
