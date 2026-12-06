@@ -89,7 +89,7 @@ import {
   recordLeave,
   saveProfile,
 } from '../profile';
-import { fmt, showBadge, showGain } from '../ui/rewards';
+import { fmt, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { TEAMS, teamBadge } from '../ui/team';
 import { HAPTIC, DUR, EASE, applyMotion, decorative, dur } from '../ui/tokens';
@@ -470,6 +470,8 @@ export class TableScene extends Phaser.Scene {
       this.seats[seat].onTap(() => this.showPlayerCard(seat));
     }
 
+    // rozet / seviye şeritleri el sonu, oyun sonu ve tablo penceresinin başlığını örtmesin: pencere kapanınca sırayla
+    holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
     this.input.dragDistanceThreshold = 8;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();

@@ -14,6 +14,7 @@ import { renamePlayer } from '../ui/rename';
 import { showBubble } from '../view/SeatView';
 import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
+import { holdBanners } from '../ui/rewards';
 
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
@@ -74,6 +75,7 @@ export class LobbyScene extends Phaser.Scene {
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
+    holdBanners(this); // önceki sahneden kalan rozet şeritleri (§26 C)
     menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
     this.view = null;

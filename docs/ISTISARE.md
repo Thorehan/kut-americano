@@ -904,6 +904,20 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **Durum satırı da karartmanın altındaydı (175).** Öğreticide uyarılar ve Öner'in "Öneri 2/3" notu artık 2,6 sn boyunca karartmanın üstünde okunur. "Öneri 2/3" notu saniyelik durum güncellemesiyle hemen siliniyordu; artık 2,6 sn kalıyor (gerçek oyunda da).
 - **Görüntüler:** `docs/ui-cila/ogretici/oncesi-telefon-istaka-menusu.jpg` (eski derinlikle canlandırma), `sonrasi-telefon-istaka-menusu.jpg`.
 
+### Düzeltme — rozet bildirimi pencere başlığını örtüyordu (2026-12-06, yerelde)
+- **Sebep:** Oyun sonunda rozet şeritleri 1,5 sn sonra üstten iniyordu (y=70, derinlik 9600). Oyun sonu penceresi o sırada açık olduğu için şerit "KAZANDIN!" başlığının üstüne biniyordu. Birden çok rozet 1,6 sn arayla iniyor, şeritler kısa süre üst üste geliyordu.
+- **Değişen:**
+  - Şeritler artık sıraya giriyor. El sonu, oyun sonu ya da Tablo penceresi açıkken bekliyorlar, pencere kapanınca 2,9 sn arayla birer birer iniyorlar.
+  - Sahne kapanırken bekleyen şeritler kaybolmuyor. "Menü"ye basılırsa ana menüde, "Yeni Oyun"da yeni masada, online masadan "Lobiye Dön"de lobide, profil ekranında da profilde iniyorlar.
+  - Seviye atlama şeridi de aynı sırayı kullanıyor.
+  - Pencereler ve butonlar değişmedi.
+- **Test:**
+  - 1 ve 3 rozet, 1280×720, 812×375 ve 1024×768 boyutlarında denendi.
+  - Pencere açıkken ekranda şerit yok. Kapanınca üç şerit sırayla, hiç üst üste binmeden geliyor.
+  - Oyun sonu açıkken bekleyen 3 rozet ana menüye geçince sırayla indi.
+  - Öğretici bitiş penceresi y=170'ten başladığı için şerit onun başlığını örtmüyor; o pencereye dokunulmadı.
+- **Görüntüler:** `docs/ui-cila/rozet/oncesi-1280-oyun-sonu.jpg` (eski davranış), `sonrasi-1280-oyun-sonu.jpg`, `sonrasi-1024-oyun-sonu.jpg`, `sonrasi-telefon-pencere-kapaninca.jpg`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.

@@ -32,8 +32,50 @@ export function showBadge(scene: Phaser.Scene, b: Badge) {
   banner(scene, `Rozet: ${b.name}`, `${b.desc} · +${fmt(b.reward)} ${KP}`, b.icon);
 }
 
-/** Üstten inen kısa kutlama şeridi (soldaki simge çizim ikon; §26 G5). */
+interface PendingBanner {
+  title: string;
+  sub: string;
+  ic: BadgeIcon;
+}
+/** Bir şeridin ekranda kaldığı süre + ara (sıradaki bundan sonra iner). */
+const BANNER_GAP_MS = 2900;
+/** Sahne kapanırken gösterilemeyen şeritler: sonraki sahne (ör. ana menü) gösterir; hiçbiri kaybolmaz. */
+let carried: PendingBanner[] = [];
+const queues = new Map<Phaser.Scene, { items: PendingBanner[]; hold: () => boolean; nextAt: number }>();
+
+/**
+ * Sahne şeritleri sıraya alsın: `hold()` doğruyken (ör. el sonu / oyun sonu penceresi açık, başlığı
+ * örtmesin) bekler, sonra sırayla birer birer iner. Önceki sahneden kalan şeritler de buraya gelir.
+ */
+export function holdBanners(scene: Phaser.Scene, hold: () => boolean = () => false) {
+  const q = { items: [...carried], hold, nextAt: 0 };
+  carried = [];
+  queues.set(scene, q);
+  const tick = scene.time.addEvent({
+    delay: 200,
+    loop: true,
+    callback: () => {
+      if (!q.items.length || q.hold() || scene.time.now < q.nextAt) return;
+      const b = q.items.shift()!;
+      q.nextAt = scene.time.now + BANNER_GAP_MS;
+      drawBanner(scene, b.title, b.sub, b.ic);
+    },
+  });
+  scene.events.once('shutdown', () => {
+    tick.remove(false);
+    carried.push(...q.items);
+    queues.delete(scene);
+  });
+}
+
+/** Üstten inen kısa kutlama şeridi (soldaki simge çizim ikon; §26 G5). Sahne sıraya alıyorsa sıraya girer. */
 export function banner(scene: Phaser.Scene, title: string, sub: string, ic: BadgeIcon) {
+  const q = queues.get(scene);
+  if (q) q.items.push({ title, sub, ic });
+  else drawBanner(scene, title, sub, ic);
+}
+
+function drawBanner(scene: Phaser.Scene, title: string, sub: string, ic: BadgeIcon) {
   const c = scene.add.container(GAME_W / 2, -60).setDepth(9600);
   const g = scene.add.graphics();
   panel(g, -260, -40, 520, 80, 20, 0x14402f, 0.98, UI.gold, 1);

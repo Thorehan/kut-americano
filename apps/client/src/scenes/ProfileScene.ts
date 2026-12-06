@@ -34,7 +34,7 @@ import { haptic, sfx } from '../sfx';
 import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
-import { fmt, showBadge, showDailyPopup, showGain } from '../ui/rewards';
+import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
@@ -109,6 +109,7 @@ export class ProfileScene extends Phaser.Scene {
     this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
     createThemePreviews(this);
+    holdBanners(this); // önceki sahneden kalan rozet şeritleri (§26 C)
     refreshTasks();
     menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
