@@ -106,6 +106,7 @@ function deal(game: Game, d: DealSpec) {
   s.claim = null;
   s.sideTaken = null;
   s.laidThisTurn = [];
+  s.addsThisTurn = {};
 }
 
 /** Botların senaryoya özel hamlesi (null: sade davranış). */

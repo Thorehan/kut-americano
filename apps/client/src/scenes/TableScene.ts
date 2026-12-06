@@ -12,7 +12,6 @@ import {
   DEFAULT_TIMING,
   ISLEK_PENALTY,
   OKEY_SWAP_PENALTY,
-  addPosition,
   jokerSwapIndex,
   jokerSlots,
   tileName,
@@ -1711,16 +1710,21 @@ export class TableScene extends Phaser.Scene {
       this.confirmOkeyAdd(meldId, order.find((t) => t.joker)!, () => this.addGroupToMeld(ids, meldId, true));
       return;
     }
+    let failed = false;
     for (const t of order) {
       const action: Action = { type: 'addToMeld', tileId: t.id, meldId };
       const err = this.tutorial?.guard(action) ?? this.ctrl.act(action);
       if (err) {
+        // örn. §31: aynı uca bu sırada üçüncü taş — hata görünür kalsın, aşağıda silinmesin
         this.showError(err);
+        failed = true;
         break;
       }
       this.selected.delete(t.id);
     }
-    if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`);
+    if (failed) {
+      /* hata zaten gösterildi */
+    } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`);
     else this.errorUntil = 0;
     this.sync();
   }
@@ -2352,7 +2356,7 @@ export class TableScene extends Phaser.Scene {
         if (isMeld) {
           const m = melds[gi];
           const swap = this.assist && !!(sel && canAdd && jokerSwapIndex(m, sel) !== null);
-          const target = swap || (this.assist && !!(sel && canAdd && addPosition(m, sel))) || !!this.tutorial?.meldHighlights.has(m.id);
+          const target = swap || (this.assist && !!(sel && canAdd && this.ctrl.game.addSpot(m, sel))) || !!this.tutorial?.meldHighlights.has(m.id);
           this.zoneGfx.fillStyle(0x000000, 0.2);
           this.zoneGfx.fillRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
           if (target) {

@@ -12,6 +12,11 @@ export const OKEY_SWAP_PENALTY = 50;
 export const ISLEK_PENALTY = 50;
 /** El bittiğinde elinde okey kalan oyuncuya okey başına yazılan ek ceza (taş değeri 25'e ek). */
 export const OKEY_HELD_PENALTY = 50;
+/**
+ * Bir sırada aynı serinin aynı ucuna en fazla bu kadar taş işlenir (İstişare §31): 3-4-5'e 6-7 olur,
+ * 8 o sırada o uca işlenemez. İki uç ayrı sayılır; okey de taş sayılır; küt ve okey alma etkilenmez.
+ */
+export const LAYOFF_END_LIMIT = 2;
 
 export type GameMode = 'solo' | 'team';
 export type Phase = 'draw' | 'claim' | 'action' | 'roundOver' | 'gameOver';
@@ -135,6 +140,11 @@ export interface GameState {
   sideTaken?: { seat: number; tileId: number } | null;
   /** Bu sırada dizilen perler (dizildiği sırada seri 5 taştan uzatılamaz). */
   laidThisTurn?: number[];
+  /**
+   * Bu sırada serilere işlenen taş sayısı, per ve uç başına (anahtar "perId:start" / "perId:end").
+   * Sıra başında sıfırlanır; aynı uca LAYOFF_END_LIMIT taştan fazlası işlenemez (§31). Eski kayıtlarda yok.
+   */
+  addsThisTurn?: Record<string, number>;
   claim: ClaimState | null;
   /** Sıra başında eldeki okey sayısı (çift okey bitişi için). */
   turnJokers: number;
@@ -239,6 +249,27 @@ export function matchContract(groups: Tile[][], reqs: readonly Requirement[]): M
   if (!rec(0)) return null;
   return groups.map((_, i) => chosen[i] ?? options[i][0]);
 }
+
+/**
+ * Taş bu pere şimdi işlenebilirse hangi uca gider (yoksa null). İşlek olmaktan farklıdır: §21 (bu sırada
+ * dizilmiş 5'li seri) ve §31 (aynı uca bu sırada 2 taş) sınırlarına uyar.
+ * used: bu sırada o uca işlenmiş taş sayısı · fresh: per bu sırada mı dizildi.
+ * prefer verilmezse okey dolu uçtan diğer uca kayabilir; verilirse yalnız o uç denenir.
+ */
+export function layOffSpot(meld: MeldShape, tile: Tile, used: (at: AddPosition) => number, fresh: boolean, prefer?: AddPosition): AddPosition | null {
+  if (fresh && meld.kind === 'seri' && meld.tiles.length >= MAX_SERI_LAY) return null;
+  const pos = addPosition(meld, tile, prefer);
+  if (!pos) return null;
+  if (meld.kind !== 'seri' || used(pos) < LAYOFF_END_LIMIT) return pos;
+  if (tile.joker && !prefer) {
+    const other: AddPosition = pos === 'end' ? 'start' : 'end';
+    if (addPosition(meld, tile, other) === other && used(other) < LAYOFF_END_LIMIT) return other;
+  }
+  return null;
+}
+
+/** Aynı uca sınırı aşan işleme için hata metni (§31 K6). */
+export const LAYOFF_LIMIT_ERROR = `Bu serinin bu ucuna bu sırada ${LAYOFF_END_LIMIT} taş işledin. Üçüncüyü başka pere ya da sonraki sıranda işle, ya da ayrı per diz.`;
 
 export class Game {
   state: GameState;
@@ -352,10 +383,11 @@ export class Game {
     }
   }
 
-  /** İşleme yapabilir mi (kural açık, açtığı sıra değil, normal el). */
   /**
    * İşlek taş: yerdeki herhangi bir pere işlenebilen (uca eklenebilen) ya da bir
    * perdeki okeyin yerine geçebilen taş. Atan +50 ceza yer.
+   * Ceza içindir, "şimdi işlenebilir mi" değildir: aynı uca bu sırada 2 taş işlendiği için o sırada
+   * işlenemeyen taş da işlektir (§31 K4). Şimdi işlenebilirliği addSpot söyler.
    */
   isIslek(tile: Tile): boolean {
     // bu sırada dizilmiş dolu (5'li) seriye o sırada işlenemez: ona uyan taş işlek sayılmaz
@@ -365,6 +397,20 @@ export class Game {
   /** Bu sırada dizilmiş ve 5 taşa ulaşmış seri: o sırada daha uzatılamaz. */
   freshFullSeri(m: Meld): boolean {
     return m.kind === 'seri' && m.tiles.length >= MAX_SERI_LAY && !!this.state.laidThisTurn?.includes(m.id);
+  }
+
+  /** Bu sırada bu perin bu ucuna işlenmiş taş sayısı (§31). */
+  addsAt(meldId: number, at: AddPosition): number {
+    const n = this.state.addsThisTurn?.[`${meldId}:${at}`];
+    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  }
+
+  /**
+   * Taş bu pere şimdi (bu sırada) işlenebilirse gideceği uç, yoksa null. §21 ve §31 sınırlarına uyar;
+   * botlar ve ipuçları işleme kararını bununla verir (işlek cezası için isIslek).
+   */
+  addSpot(m: Meld, tile: Tile, prefer?: AddPosition): AddPosition | null {
+    return layOffSpot(m, tile, (at) => this.addsAt(m.id, at), !!this.state.laidThisTurn?.includes(m.id), prefer);
   }
 
   /** Bu taş yerdeki bir perde okeyin yerine geçebilir mi? */
@@ -378,6 +424,7 @@ export class Game {
     return this.state.mode === 'solo' || teamOf(a) !== teamOf(b);
   }
 
+  /** İşleme yapabilir mi (kural açık, açtığı sıra değil, normal el). Uç sınırı için addSpot. */
   canAddToMelds(seat: number): boolean {
     const p = this.state.players[seat];
     // Çift Eli'nde de açtıktan sonra yerdeki seri/küt perlerine işlenir
@@ -464,6 +511,7 @@ export class Game {
     s.phase = 'action';
     s.players[seat].openedThisTurn = false;
     s.laidThisTurn = [];
+    s.addsThisTurn = {};
     s.turnJokers = s.players[seat].hand.filter((t) => t.joker).length;
   }
 
@@ -729,9 +777,22 @@ export class Game {
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     const idx = s.melds.findIndex((m) => m.id === meldId);
     if (idx < 0) throw new RuleError('Per bulunamadı.');
-    if (this.freshFullSeri(s.melds[idx])) throw new RuleError(`Bu seriyi bu sırada dizdin: ${MAX_SERI_LAY} taştan uzatamazsın, sonraki sıranda işleyebilirsin.`);
-    const updated = withTile(s.melds[idx], tile, at === 'start' || at === 'end' ? at : undefined);
+    const meld = s.melds[idx];
+    if (this.freshFullSeri(meld)) throw new RuleError(`Bu seriyi bu sırada dizdin: ${MAX_SERI_LAY} taştan uzatamazsın, sonraki sıranda işleyebilirsin.`);
+    const prefer = at === 'start' || at === 'end' ? at : undefined;
+    if (!addPosition(meld, tile, prefer)) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
+    // §31: aynı sırada aynı uca en fazla LAYOFF_END_LIMIT taş (uç seçilmediyse okey boş uca kayar)
+    const pos = this.addSpot(meld, tile, prefer);
+    if (!pos) throw new RuleError(LAYOFF_LIMIT_ERROR);
+    const updated = withTile(meld, tile, pos);
     if (!updated) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
+    if (meld.kind === 'seri') {
+      // taşın düştüğü uç: başa eklenince serinin başlangıç sayısı küçülür
+      const landed: AddPosition = updated.value < meld.value ? 'start' : 'end';
+      const key = `${meld.id}:${landed}`;
+      const adds = (s.addsThisTurn ??= {});
+      adds[key] = this.addsAt(meld.id, landed) + 1;
+    }
     if (tile.joker && updated.owner !== seat) updated.foreignJokers = [...(updated.foreignJokers ?? []), tile.id];
     s.melds[idx] = updated;
     p.hand = p.hand.filter((t) => t !== tile);

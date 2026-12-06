@@ -1,5 +1,5 @@
-import { Action, CIFT_OPEN_PAIRS, Game } from './game';
-import { MeldShape, addPosition, asAnyMeld, asCift, jokerSlots, jokerSwapIndex, withTile } from './melds';
+import { Action, CIFT_OPEN_PAIRS, Game, layOffSpot } from './game';
+import { AddPosition, MeldShape, addPosition, asAnyMeld, asCift, jokerSlots, jokerSwapIndex, withTile } from './melds';
 import { canOpenContract, findContractOptions, findFullPartition, findGreedyMelds, findMeldPlans, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
 
@@ -64,15 +64,26 @@ export function canFinishThisTurn(game: Game, seat: number, reserve = 0, handIn?
   const melds = findGreedyMelds(hand, jokers);
   let pool = without(hand, melds.flat());
   const table: MeldShape[] = [...s.melds, ...melds.map((m) => asAnyMeld(m)).filter((m): m is MeldShape => !!m)];
+  // işleme sınırları (§21, §31): bu sırada dizilen seri 5 taştan uzamaz; aynı uca bu sırada en çok 2 taş
+  const fresh = table.map((_, i) => i >= s.melds.length || !!s.laidThisTurn?.includes(s.melds[i].id));
+  const used = table.map((_, i) =>
+    i < s.melds.length ? { start: game.addsAt(s.melds[i].id, 'start'), end: game.addsAt(s.melds[i].id, 'end') } : { start: 0, end: 0 },
+  );
   let changed = true;
   while (changed && pool.length > 1) {
     changed = false;
     for (const t of [...pool].sort((a, b) => Number(a.joker) - Number(b.joker))) {
-      const i = table.findIndex((m) => addPosition(m, t));
-      if (i < 0) continue;
-      const next = withTile(table[i], t);
+      let i = -1;
+      let at: AddPosition | null = null;
+      for (let k = 0; k < table.length && !at; k++) {
+        at = layOffSpot(table[k], t, (e) => used[k][e], fresh[k]);
+        if (at) i = k;
+      }
+      if (!at) continue;
+      const next = withTile(table[i], t, at);
       if (!next) continue;
       table[i] = next;
+      if (next.kind === 'seri') used[i][at]++;
       pool = pool.filter((x) => x !== t);
       changed = true;
       break;
@@ -193,14 +204,17 @@ function decideRaw(game: Game, seat: number): Action {
       if (extra.length) return { type: 'lay', melds: ids(extra) };
       if (game.canAddToMelds(seat)) {
         const ordered = [...layPool].sort((a, b) => Number(a.joker) - Number(b.joker));
+        // yalnız şimdi işlenebilen yerlere (§21, §31: aynı uca bu sırada en çok 2 taş)
         for (const t of ordered) {
-          const m = s.melds.find((m) => addPosition(m, t) && !game.freshFullSeri(m));
-          if (m) return { type: 'addToMeld', tileId: t.id, meldId: m.id };
+          for (const m of s.melds) {
+            const at = game.addSpot(m, t);
+            if (at) return { type: 'addToMeld', tileId: t.id, meldId: m.id, at };
+          }
         }
         const joker = usable.find((t) => t.joker);
         if (!finishing && joker) {
           const target = bestJokerSpot(game, seat, joker);
-          if (target !== null) return { type: 'addToMeld', tileId: joker.id, meldId: target };
+          if (target) return { type: 'addToMeld', tileId: joker.id, meldId: target.meldId, at: target.at };
         }
       }
       // işlenecek yer yoksa okeyle yeni per (eski davranış)
@@ -470,20 +484,21 @@ function shouldOpenWithOkey(game: Game, seat: number, melds: Tile[][], locked: b
  * Okeyi işlemek için en iyi yer (§26 B7): 1 kilitli yer · 2 başkasının peri (alınırsa kimseye ceza yok)
  * · 3 kendi peri (alınırsa +50). Yer yoksa null.
  */
-function bestJokerSpot(game: Game, seat: number, joker: Tile): number | null {
+function bestJokerSpot(game: Game, seat: number, joker: Tile): { meldId: number; at: AddPosition } | null {
   const vis = visibleCounts(game, seat);
-  let best: { id: number; score: number } | null = null;
+  let best: { id: number; at: AddPosition; score: number } | null = null;
   for (const m of game.state.melds) {
-    if (game.freshFullSeri(m) || !addPosition(m, joker)) continue;
-    const next = withTile(m, joker);
+    const at = game.addSpot(m, joker);
+    if (!at) continue;
+    const next = withTile(m, joker, at);
     if (!next) continue;
     const idx = next.tiles.findIndex((t) => t.id === joker.id);
     const slot = jokerSlots(next).find((sl) => sl.index === idx);
     const locked = !slot || slot.colors.every((c) => unseen(vis, c, slot.value) === 0);
     const score = locked ? 3 : m.owner !== seat ? 2 : 1;
-    if (!best || score > best.score) best = { id: m.id, score };
+    if (!best || score > best.score) best = { id: m.id, at, score };
   }
-  return best ? best.id : null;
+  return best ? { meldId: best.id, at: best.at } : null;
 }
 
 // eski kararlar (karşılaştırma ve ayar için)

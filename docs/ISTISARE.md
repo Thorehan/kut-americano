@@ -1332,6 +1332,7 @@ Bugünkü durum (`game.ts` `doAddToMeld`): kuralını açmış oyuncu aynı tur 
 - İstemci: hata metni; öğretici ve kural/yardım metinlerinde bu sınırla çelişen yer varsa düzeltilir (bugünkü öğretici adımları en çok 2 taş işletiyor; yine de kontrol edilir). Kural özetine bir satır eklenir.
 - Kabul: birim testler (aynı uca 3. taş reddedilir; iki uca 2+2 kabul; başka pere serbest; sonraki sırada serbest; okey sayılır; `swapJoker` sayılmaz; 8'i atınca işlek cezası; son taş cezasız; bot ve Öner sınırı aşmaz; kayıttan geri yüklenen odada sayaç korunur). core + server testleri, dört tsc temiz.
 - Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
+- **Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı. Çekirdek: `GameState.addsThisTurn` ("perId:start/end" sayacı, `enterAction`'da sıfırlanır, oda kaydına girer; eski kayıtta yoksa 0), `LAYOFF_END_LIMIT = 2`, `layOffSpot` / `Game.addSpot` ("şimdi işlenebilir mi, hangi uca"; §21 ve §31), `isIslek` değişmedi (engellenen 8 işlek, atılırsa +50). Uç seçilmeden işlenen okey dolu uçtan boş uca kayar; uç açıkça seçildiyse reddedilir. Botlar `addSpot` ile işler; `canFinishThisTurn` uç sayacını da sayıyor. Öner yalnız elden per önerdiği için değişmedi. Öğretici en çok 2 taş işletiyor (kırmızı 4 + 5), değişiklik yok; yalnız sıra sıfırlamasına sayaç eklendi. Kural sekmesine bir satır. İstemci: ipucu parlaması `addSpot` kullanıyor; toplu işlemede 3. taş reddedilince hata metni ekranda kalıyor. Testler: `layoff-limit.test.ts` 19 test; core 196/196, server 8/8, dört tsc temiz. Canlıda etkisi için worker dağıtımı gerekir.
 
 ## 32. İstişare: uzun seri masadan taşmasın (2026-12-06)
 
@@ -1436,3 +1437,54 @@ Kullanıcının sözü, aynen: "not olarak arkadaş ekleme, oyun içinde emoji a
 
 - İkisi de kayıtta vardı: **§20 K1** (Arkadaşlar: istek → onay, çevrimiçi durumu, odaya davet) ve **§20 K3** (masada avatara dokununca hazır ifadeler, emoji ve hediye; 10 sn'de bir sınırı). §26'daki 101 Okey Plus tablosunda ikisi de "Faz 4c ile" diye geçiyor.
 - Bu notla kullanıcı ikisinin de yapılacağını teyit etti. §20'deki ayrıntılar hâlâ 📐 (tasarım önerisi); sırası gelince ayrı bir istişareyle kesinleşir. Şu an iş atanmadı.
+
+## 36. İstişare: güncelleme bildirimi ve yükleme ekranı (2026-12-06)
+
+Kullanıcının sözü, aynen: "yeni güncelleme mevcutken aktif oyunculara elleri bitince veya ana ekrandalarken bildirim gelsin oyunu yeniden başlatma olacak, oyun tekrar yüklenip güncellenecek, bu sekans için yükleme ekranımız yok, yükleme ekranı yapalım"
+
+Bugünkü durum: istemcide sürüm denetimi yok (§29: "sürüm el sıkışması yok, açık sekme eski istemciyle yeni sunucuya bağlanır"). Menüdeki sürüm yazısı elle yazılmış sabit ("v0.5 · deneme sürümü"). Yükleme ekranı yok: `main.ts` yazı tipleri yüklenene kadar (en çok 2,5 sn) ekran boş koyu renk kalıyor; `index.html` yalnız boş `#app` ve "telefonu yan çevir" katmanını içeriyor.
+
+İşaretler: ✅ kullanıcının kararı · 📐 istişare chatinin önerisi (kullanıcı itiraz ederse değişir).
+
+### A. Yeni sürümü fark etme
+
+| No | Konu | Karar |
+|---|---|---|
+| A1 📐 | **Sürüm kimliği** | Her derlemeye kimlik gömülür (commit kısa kimliği + derleme zamanı). Menüdeki sürüm yazısı bundan üretilir (ör. "v0.5 · 7a67a9c"). |
+| A2 📐 | **Denetim** | Derlemede site köküne küçük bir `version.json` yazılır. İstemci onu önbelleksiz çeker: açılışta, ana menüye her dönüşte, el sonunda, sekme yeniden öne gelince ve en çok 5 dakikada bir. Kimlik farklıysa "güncelleme var" durumu açılır. Bağlantı yoksa sessizce geçer. |
+| A3 📐 | **Sunucu ipucu (isteğe bağlı, sonra)** | Sunucu kendi sürümünü bağlantı mesajında yollarsa istemci beklemeden `version.json`'a bakar. İlk sürümde şart değil; A2 yeterli. |
+| A4 📐 | **Mobil uygulama** | Capacitor uygulamasında web dosyaları uygulamanın içine gömülü; siteyi güncellemek uygulamayı güncellemez. Uygulamada bu bildirim gösterilmez; mağaza yayını başlayınca "mağazadan güncelle" akışı ayrı istişareyle kararlaştırılır. Yükleme ekranı (C) uygulamada da geçerli. |
+
+### B. Bildirim ve yeniden başlatma
+
+| No | Konu | Karar |
+|---|---|---|
+| B1 ✅ | **Ne zaman** | Güncelleme varken bildirim yalnız **el bitince** ya da **ana ekrandayken** gelir. El oynanırken gösterilmez, oyunu bölmez. |
+| B2 ✅ | **Ne yapar** | Bildirimden oyun yeniden başlatılır: oyun baştan yüklenir ve güncel sürüm açılır. |
+| B3 📐 | **Biçim** | Ana menüde üstte kalıcı bir kart: "Yeni sürüm hazır" + **Güncelle** düğmesi. El sonu penceresinde aynı satır pencerenin altında. "Sonra" ile kapatılabilir; bir sonraki uygun anda (sonraki el sonu, menüye dönüş) yeniden görünür. Mevcut dil: `Button`, tokens, rozet/toast şeritleriyle çakışmaz. |
+| B4 📐 | **Masadayken güncelleme** | El sonunda **Güncelle**'ye basan oyuncu yeniden yüklemeden sonra aynı odaya ve koltuğa kendiliğinden döner (kayıtlı oturum + kalıcı oda, §29). Botlu oyunda kayıtlı oyun kaldığı elden sürer. Metin bunu söyler: "Birkaç saniye sürer, masana geri dönersin." O arada sıra ona gelirse bugünkü kopma davranışı geçerli. |
+| B5 📐 | **Yeni oyuna eski sürümle girilmez** | Güncelleme varken ana menüden yeni bir oyun, oda ya da maç araması başlatılırsa önce güncelleme yapılır (kendiliğinden yeniden yükleme), sonra oyuncu menüye döner. Böylece yeni oyunlar hep güncel sürümle başlar. Süren oyun zorla kesilmez. |
+| B6 📐 | **Güncellendi bilgisi** | Güncellemeden sonra menüde kısa bir bildirim: "Güncellendi ✓". |
+
+### C. Yükleme ekranı
+
+| No | Konu | Karar |
+|---|---|---|
+| C1 ✅ | **Yükleme ekranı yapılır** | Açılışta ve güncelleme sonrası yeniden yüklemede boş ekran yerine yükleme ekranı görünür. |
+| C2 📐 | **Anında görünür** | Ekran `index.html` içinde HTML/CSS olarak durur; betik inmeden önce görünür. Oyun hazır olunca (yazı tipleri + dokular + ilk sahne) yumuşak geçişle kaybolur. Çok hızlı açılışta yanıp sönmemesi için en az ≈300 ms görünür. |
+| C3 📐 | **İçerik** | Oyunun adı/logosu, taş motifi, ilerleme çubuğu ve durum yazısı: normal açılışta "Yükleniyor…", güncellemeden gelindiyse "Güncelleniyor…". İlerleme gerçek adımlara bağlı (betik → yazı tipleri → dokular → menü); sahte dolan çubuk yok. Azaltılmış animasyonda motif sabit. |
+| C4 📐 | **Takılırsa** | 10 sn içinde açılmazsa: "Bağlantını kontrol et" + **Yeniden dene** düğmesi. |
+| C5 📐 | **Tasarım dili** | Koyu çuha zemini (#0a2a2e), altın yıldız/taş, Nunito (yüklenene kadar sistem yazı tipi). Güvenli alanlar (çentik, alt çubuk) ve "telefonu yan çevir" katmanı aynen çalışır. |
+
+### D. Teknik notlar (görev chati doğrular)
+
+- GitHub Pages `index.html`'i kısa süre önbellekte tutabilir: yeniden yükleme gerçekten yeni sürümü getirmeli (ör. adrese sürüm kimliği eklenerek). Yeniden yüklemeden sonra kimlik hâlâ eskiyse bildirim döngüye girmez; bir süre susar.
+- `version.json` önbelleksiz çekilir; hata durumunda oyun aynen çalışır.
+- Yeniden yüklemeden önce kaydedilmesi gerekenler (kayıtlı oyun, oturum, ıstaka dizilimi) yazılmış olmalı.
+- Bu özelliğin canlıya çıktığı sürümden **önceki** açık sekmeler bildirimi alamaz (kodları yok); ilk etki bir sonraki güncellemede görülür.
+
+### Uygulama
+
+- Önce kısa tasarım yaklaşımı (GORSEL.md): yükleme ekranı ve iki bildirim yerinin 812×375 ve 1280×720 görüntüsü; sonra kod. Yalnız istemci + derleme betiği; sunucu değişmez (A3 hariç, o sonra).
+- Kabul: gerçek tarayıcıda uçtan uca: eski derleme açıkken yeni derleme yayınlanır (yerelde iki derlemeyle benzetim) → menüde bildirim → Güncelle → yükleme ekranı → yeni sürüm; aynı akış el sonunda botlu oyunda ve online odada (aynı koltuğa dönüş); "Sonra"; B5; bağlantı yokken; yavaş ağda yükleme ekranı; 10 sn takılma. Görüntüler `docs/ui-cila/guncelleme/`.
+- Yayın: yalnız kullanıcının sözüyle.
