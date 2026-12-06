@@ -1734,4 +1734,4 @@ Toplu yayına girsin mi sorusuna kullanıcının cevabı, aynen: "Evet, o da gir
 
 Durum: Ç1–Ç3 yerelde 963afc0; 812×375'te denendi. Ç4 ve 1280×720 denemesi yapılacak.
 
-**Durum Ç4 (2026-12-06, görev chati):** cümle iki yere eklendi: uzun öğreticinin "2 · Çift Eli" kartı ve "Nasıl Oynanır → Kural & İşleme" sayfası (basılı tutup per kaldırma da aynı maddede ilk kez yazıldı). Kurallar sayfası 1280×720'de taşmadan sığıyor. Yapılmayan: Çift Eli'nde basılı tutmanın 1280×720 gerçek oyun denemesi ve öğretici kartının görüntüsü.
+**Durum Ç4 (2026-12-06, görev chati):** cümle iki yere eklendi: uzun öğreticinin "2 · Çift Eli" kartı ve "Nasıl Oynanır → Kural & İşleme" sayfası (basılı tutup per kaldırma da aynı maddede ilk kez yazıldı). Kurallar sayfası 1280×720'de taşmadan sığıyor. 1280×720 denemesi de yapıldı (botlu Çift Eli, ıstakada yan yana duran çiftin taşına basılı tutma): yalnız o iki taş kalktı. Yapılmayan: öğretici kartının görüntüsü.
