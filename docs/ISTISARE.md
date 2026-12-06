@@ -1106,10 +1106,40 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 4. Tahmini süre için el başına 4 dk uygun mu?
 
 ### Uygulama sırası (kodlayan oturum için)
-| Paket | İçerik | Not |
+*(2026-12-06 güncellendi: kullanıcı kararıyla kalıcı oda (0c) §28'in geri kalanından önce: "Evet, §28'den önce". Yayınlar toplu: "Toplu, sen saat verince". Ayrıntı §29.)*
+
+| Paket | İçerik | Durum |
 |---|---|---|
-| **0 — Önce** | Online bozulmasının sebebi ve çözümü; §26'nın yarım işleri (öğretici düzeltmesi, Istaka menüsü, rozet bildirimi, ışık süpürmesi, masa düzeltmeleri, F4 yüklenme halkası) | Devam kararı istişare oturumundan gelir. |
-| **1 — Kural** | C1–C3 | Çekirdek + worker dağıtımı. |
-| **2 — İzleme** | A1–A5 | Çekirdek + worker + istemci. |
-| **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | Protokol değişir (koltuk, istek, el sırası): eski istemci ile yeni sunucu uyumu düşünülmeli. Önce tasarım yaklaşımı. |
-| **4 — Istaka** | F1–F5 | İstemci + `RackLayout`. Önce telefon ölçümü. |
+| **0a — İnceleme** | Online bozulmasının sebebi | ✅ bitti (§29) |
+| **0b — Yarım işler** | §26: öğretici, Istaka menüsü, rozet bildirimi, ışık süpürmesi, süre halkası, koltuk balonları, F4 | ✅ yerelde (7 commit) |
+| **1 — Kural** | C1–C3 | ✅ yerelde (7c9cfba). Seçili eller de tam oyun sırasıyla oynanır (not). |
+| **2 — İzleme** | A1–A5 | ✅ yerelde (aad3d89). Worker DO deposu 0c kabulünde wrangler dev ile çalıştırılacak. |
+| **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | 🔧 sırada (§29) |
+| **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | 📐 tasarım yaklaşımı yazıldı, onay bekliyor. Kalıcı oda serileştirmesi Paket 3 alanlarını (koltuk seçimi, yer isteği, serbest el sırası) baştan taşır. |
+| **4 — Istaka** | F1–F5 | Önce telefon ölçümü. |
+
+## 29. Online kopmaların kök sebebi ve dağıtım kuralı (2026-12-06)
+
+**Kök sebep (Paket 0a):**
+- Cloudflare Workers Builds her GitHub push'unda worker'ı yeniden dağıtıyordu, yalnız istemci ya da doküman değişse bile. `wrangler deployments list` çıktısında sürümler push'lardan yaklaşık 1 dk sonra oluşuyordu.
+- 5 Aralık akşamı muhtemelen 14–16 dağıtım yapıldı.
+- Dağıtım Durable Object'leri yeniden başlatır. `RoomDO` oyunu yalnız bellekte tuttuğu için süren her oda kayboluyordu: istemcinin `rejoin`'ine "Oda bulunamadı" (fatal) dönüyordu.
+- Maç sırası ve oda listesi de bellekteydi.
+- İkincil sebep: sürüm el sıkışması yok, yani açık sekme eski istemciyle yeni sunucuya bağlanır. Sunucu otoriter olduğu için oyun yürür.
+
+**Kararlar (kullanıcı, aynen):**
+1. "Oda durumunu kalıcı yapma işi kodlansın mı, sırası ne olsun?" → "Evet, §28'den önce" (Paket 0c).
+2. "Cloudflare'de sunucunun her push'ta dağıtılması nasıl durdurulsun?" → "İzlenen klasörler" (Workers Builds → build watch paths). Paneli kullanıcı ayarlar; kodlayan oturum Cloudflare ayarına dokunmaz.
+3. "Kalıcı oda işi bitene kadar yayınlar nasıl yapılsın?" → "Toplu, sen saat verince".
+   - İşler yerelde birikir.
+   - Kullanıcı açıkça "şimdi yayınla" diyene kadar push ve worker dağıtımı yapılmaz.
+   - Yayından önce süren oda olup olmadığına bakılır (test oyuncusu "Odaları İzle" listesi).
+4. Süre aşımı: "Turun kalanını hemen oynasın". Süre bir kez dolunca sunucu o oyuncunun turunun kalanını tek seferde oynar. Oynayan oyuncunun süresi her hamlede yenilenmeye devam eder.
+5. Seçenek D (sürüm el sıkışması) şimdilik yok.
+
+**İzlenen klasörler (2026-12-06):**
+- Ayarı kullanıcı panelde yaptı. Kullanıcıya önerilen yollar: `apps/worker/*`, `packages/core/*`, `wrangler.jsonc`, `package.json`, `package-lock.json`. Panelde gerçekte girileni kodlayan oturum görmedi.
+- **İlk istemci-yalnız yayında doğrulanacak:** push'tan sonra `wrangler deployments list`'te yeni worker sürümü oluşmamalı.
+- **Eksik yol: `tsconfig.base.json`.** Worker derlemesi bu kökteki dosyaya da bağlı: `apps/worker/tsconfig.json` ve `packages/core/tsconfig.json` onu `extends` ediyor ve esbuild derleme hedefini oradan okur. Listeye eklenmeli.
+- **`*` söz dizimi:** Cloudflare belgesi tek `*`'ın alt klasörlere (ör. `apps/worker/src/index.ts`) inip inmediğini açıkça yazmıyor; örneklerde `packages/*` "klasördeki tüm değişiklikler" anlamında kullanılıyor. Tek `*` ile yetinilir. İlk worker değişikliğinde dağıtımın gerçekten tetiklendiği de doğrulanmalı.
+- Belge notu: 3000'den fazla dosya ya da 20'den fazla commit içeren push'ta yol eşleşmesi atlanıp derleme her durumda yapılır. **Toplu yayın 20 commit'i geçerse worker yine dağıtılır.**
