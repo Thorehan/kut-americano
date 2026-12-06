@@ -1114,7 +1114,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | **0b — Yarım işler** | §26: öğretici, Istaka menüsü, rozet bildirimi, ışık süpürmesi, süre halkası, koltuk balonları, F4 | ✅ yerelde (7 commit) |
 | **1 — Kural** | C1–C3 | ✅ yerelde (7c9cfba). Seçili eller de tam oyun sırasıyla oynanır (not). |
 | **2 — İzleme** | A1–A5 | ✅ yerelde (aad3d89). Worker DO deposu (oda listesi) 0c kabulünde wrangler dev ile sınandı. |
-| **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | ✅ yerelde (fe7a471 sunucu, 9e93bd7 istemci). Ayrıntı §29 "Uygulama durumu — Paket 0c". |
+| **0c — Kalıcı oda** | RoomDO durumu depoda; dağıtımdan sonra `rejoin` aynı masaya döner; maç sırası yeniden bağlanır; süre aşımında turun kalanı hemen oynanır | ✅ yayında (7a67a9c; worker 4506f930). Ayrıntı §29 "Uygulama durumu — Paket 0c". |
 | **3 — Oda** | D1–D5 · B1–B4 · E1–E2 | 📐 tasarım yaklaşımı yazıldı, onay bekliyor. Kalıcı oda serileştirmesi Paket 3 alanlarını (koltuk seçimi, yer isteği, serbest el sırası) baştan taşır. |
 | **4 — Istaka** | F1–F5 | Önce telefon ölçümü. |
 
@@ -1150,7 +1150,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Şu durumlarda yol eşleştirmesi hiç yapılmaz, derleme her durumda yapılır: 0 dosya değişikliği, 3000 ya da daha çok dosya, 20 ya da daha çok commit (belge "20+" diyor; 20 dahil sayılır). **Bu yüzden toplu yayın 20 commit'e ulaşırsa worker yine dağıtılır.**
   - `*` sıfır ya da daha çok karakterle eşleşir ve kuralın başında ya da sonunda olabilir. `/`'yi geçip geçmediği açık yazmıyor, ama örneklerde `project-a/*` klasörün tamamı anlamında kullanılıyor. `**` belgede yok.
 
-### Uygulama durumu — Paket 0c: kalıcı oda (2026-12-06, yerelde: fe7a471 + 9e93bd7; yayında değil)
+### Uygulama durumu — Paket 0c: kalıcı oda (2026-12-06, yayında: 7a67a9c, worker 4506f930)
 
 **Ne yapıldı:**
 - Oda (lobi, ayarlar, hazırlar, koltuk jetonları, oyun durumu, ıstaka dizilimleri, sıra süresinin bitiş anı) RoomDO deposunda tek `room` anahtarında tutulur. Durable Object yeniden başlayınca oda kayıttan aynen kurulur; oyuncular eski jetonla aynı koltuğa döner.
@@ -1172,3 +1172,56 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 3. Bağlantı değişikliği (biri kopar ya da döner) sırası olan insanın süresini yeni 45 sn'ye kurar. Bu davranış önceden de vardı.
 4. Duraklayan odalar artık 2 saate kadar sürdürülebilir.
 5. Büyük bir yazmanın kaç satır sayıldığı belgede yok; 1 varsayıldı.
+
+**Yayın (2026-12-06):**
+- **Onay:** kullanıcı, istişare aracılığıyla, aynen: "Şimdi yayınla". Kapsam yalnız origin/main..7a67a9c (13 commit). Komut `git push origin 7a67a9c:main`.
+- **Push öncesi kontrol:** 7a67a9c ayrı worktree'de sınandı.
+  - Dört tsc temiz, sunucu testleri 8/8.
+  - Çekirdek testleri 160'tan 159'u ilk koşuda geçti. Düşen `room-persist` "insan eski jetonla döner ve oynar" testi rastgele taş atıyor; taş bazen işlek çıkıp geri veriliyor (yaklaşık %7–10). Bu bir test varsayımı, ürün hatası değil. Test sonradan yerelde düzeltildi.
+- **Zaman çizelgesi:**
+  - 07:54:30 UTC push (f509b77..7a67a9c).
+  - 07:55:09 UTC worker sürümü 4506f930 kendiliğinden dağıtıldı. Worker kodu değişince izlenen klasörler dağıtımı tetikliyor; ayarın bu yönü de doğrulandı. Elle dağıtım yapılmadı.
+  - 07:55:44 GitHub Pages başarılı; 07:55:54 Android derlemesi başarılı.
+- **Canlı duman testi (istişare, 08:55–08:59 UTC; site sayfasından açılan WebSocket ile):**
+  - Oda kuruldu (1 insan + 3 bot), oyun başladı. Hamleler ve bot perleri geldi.
+  - Bağlantı kapatıldı; `rejoin` ile aynı koltuğa ve aynı ele dönüldü.
+  - `leave` sonrası oda kapandı.
+  - Tam oyun sırası [0..12, 14, 13]: Çift Eli 14., Elden Bitme 15. el.
+  - `turnLeft` kendi sırasında kopup dönünce geliyor, ama değeri 45000. Yeniden bağlanan insanın süresi baştan 45 sn'ye kuruluyor (açık risk 3). Düzeltme kararı kullanıcıda; o gelene kadar kod yazılmaz.
+- **Sınanmayanlar:**
+  - Gerçek Cloudflare'de DO yeniden başlatma: sonraki worker yayınında doğrulanacak; bunun için fazladan dağıtım yapılmaz.
+  - "Bekliyor" listesi ve izleme: test hesabı gerekir.
+  - Oyun arayüzünde süre halkasının görünümü.
+
+## 30. İstişare: okeyi yan çevirme, kural kartını kapatma ve geri açma (2026-12-06)
+
+Kullanıcının sözü, aynen: "okeyin yan çevrilmesine gerek yok zaten işlek olamaz, ama durabilir, isteyen yan çevirir vesaire. oyun sırasında sol üst kural popup kapanabilir değil, ayrıca önceki testlerimden aşağı indirerek açmayı daha belirgin yapalım çok görünür değil"
+
+İşaretler: ✅ karar · 🔧 hata · 📐 tasarım önerisi (istişare chatinin önerisi; kullanıcı itiraz ederse değişir).
+
+### A. Okey ve yan çevirme
+
+| No | Konu | Karar |
+|---|---|---|
+| A1 ✅ | **Okeyi yan çevirmek gerekmez** | Okey işlek olamaz; yan çevrilmesi için bir sebep yok. Özellik aynen kalır: isteyen okeyi de yan çevirir (çift dokunuş, §15 B4), oyun yorum yapmaz. Kural ya da mekanik değişikliği yok. |
+| A2 ✅ | **Oyun okeyi yan çevirmeyi istemez** | Öğretici, ipucu, Öner ve hata metinlerinin hiçbiri okeyi yan çevirmeye yönlendirmez. Bugünkü kodda böyle bir adım bulunmadı (yan çevirme adımları yalnız kırmızı 4 için); görev chati metinleri bir kez tarar, varsa kaldırır, yoksa "yok" diye not düşer. |
+
+### B. Kural kartı (masada sol üst)
+
+Bugünkü durum (kod: `TableScene.buildRulePanel`, `RULE_CARD` 452×82): kart yalnız **yukarı kaydırınca** (24 px) ya da alt ortadaki **52×6 px tutamağa** dokununca kapanıyor (dokunma alanı 120×26 px). Öğreticide kapatma bilerek kapalı. Kapanınca 260×38 px krem bir şerit kalıyor; şeride dokununca ya da aşağı çekince kart geri açılıyor. Kullanıcı kartı kapatamadı ve şeridi yeterince görünür bulmadı.
+
+| No | Konu | Karar |
+|---|---|---|
+| B1 🔧 | **Kapatma çalışıyor mu** | Önce gerçek dokunuşla (812×375 ve 1280×720) sınanır: yukarı kaydırma ve tutamağa dokunma kartı kapatıyor mu, başka bir nesne dokunuşu yutuyor mu. Bozuksa kök sebep düzeltilir; çalışıyorsa sorun bulunabilirliktir (B2). Sonuç bu bölüme yazılır. |
+| B2 📐 | **Belirgin kapatma** | Kartın sağ alt köşesine belirgin bir **▴ düğmesi** (dokunma alanı en az 44×44 px; "çökme" basışı, `Button`/`pressable` diliyle). Ayrıca **karta herhangi bir yerinden dokunmak** da kapatır (şeride dokunmanın açmasıyla simetrik). Yukarı kaydırma aynen kalır. İnce gri tutamak kaldırılmaz, ▴ düğmesiyle birlikte durur ya da onun içine alınır; hangisi temizse. |
+| B3 📐 | **Kapalı şerit daha görünür** | Şerit bir "sekme" gibi okunur: dokunma alanı en az 44 px yüksek, altın ince çerçeve, solda el no + kural adı, sağda altın **▾**. ▾ oku 6 sn'de bir hafifçe aşağı-yukarı kıpırdar (azaltılmış animasyonda kıpırdamaz). Dokunma ve aşağı çekme aynen açar. Şerit masadaki taşları, süre halkasını ve sol üst rakip koltuğunu örtmez; ölçü 812×375'te alınır. |
+| B4 📐 | **İlk seferlik ipucu** | Kart ilk kez kapatıldığında şeridin altında bir kez küçük bir balon: "Kuralı görmek için dokun ya da aşağı çek". 3 sn sonra ya da ilk dokunuşta kaybolur; bir daha gösterilmez (yerel kayıt). |
+| B5 📐 | **Yeni elde hatırlatma** | Kart kapalıyken yeni el başlarsa şerit yeni kural adıyla bir kez altın nabız atar (kart kendiliğinden açılmaz; el başı duyurusu zaten kuralı gösteriyor). Azaltılmış animasyonda yalnız metin güncellenir. |
+| B6 ✅ | **Korunanlar** | Tercihin hatırlanması (`kut-rule-collapsed`), yukarı kaydırma, şeridi aşağı çekme, "Kural açık/kapalı" rozeti ve fazlalık taşı aynen kalır. Öğreticide kapatma kapalı kalır; orada ▴ düğmesi gösterilmez ve karta dokunmak kapatmaz. |
+
+### Uygulama
+
+- Yalnız istemci (`apps/client`); sunucu ve çekirdek değişmez. Ayrı commit.
+- Sıra: süre sıfırlanması düzeltmesi (§29 karar 5) ve §28 Paket 3 ile çakışmayacak şekilde; hangisi çalışma ağacını bozmuyorsa.
+- Kabul: gerçek dokunuşla 812×375 ve 1280×720; öncesi/sonrası ekran görüntüleri `docs/ui-cila/kural-karti/` altında (kart açık, şerit, ipucu balonu, öğretici). Dört tsc ve testler temiz.
+- Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
