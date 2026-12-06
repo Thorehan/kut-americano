@@ -5,10 +5,10 @@
 import { decideBotAction } from './bot';
 import { GameLength, RuleOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
-import { RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
+import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -40,6 +40,11 @@ export interface RoomTiming {
   roundHoldMs: number;
   /** Bağlantısı kopan oyuncunun sırası: bot devralmadan önce geri dönmesi için beklenen süre (ms). */
   disconnectGraceMs: number;
+  /**
+   * Kayıttan geri yüklenen odada (sunucu yeniden başladı) oyunculara yeniden bağlanma payı (ms):
+   * bu süre içinde bağlı olmayan insan "kopmuş" sayılmaz, bot onun yerine oynamaz. Yoksa RESTORE_GRACE_MS.
+   */
+  restoreGraceMs?: number;
 }
 
 export const DEFAULT_TIMING: RoomTiming = {
@@ -54,6 +59,62 @@ export const DEFAULT_TIMING: RoomTiming = {
 const BOT_NAMES = ['Bot Ayla', 'Bot Cem', 'Bot Derya', 'Bot Emre'];
 /** Herkes hazır olunca oyun başlamadan önceki geri sayım. */
 export const READY_COUNTDOWN_MS = 3000;
+/** Geri yüklenen odada yeniden bağlanma payı (bkz. RoomTiming.restoreGraceMs). */
+export const RESTORE_GRACE_MS = 20_000;
+
+// ---------------------------------------------------------------- kalıcı oda (Paket 0c)
+
+/** Kalıcı oda kaydının biçim sürümü. Bilinmeyen sürümdeki kayıt güvenle atılır (oda yok sayılır). */
+export const ROOM_SNAPSHOT_VERSION = 1;
+
+/** Kaydedilen koltuk: bağlantı (client) kaydedilmez, oyuncu jetonuyla geri döner. */
+export interface SeatSnapshot {
+  name: string;
+  token: string;
+  human: boolean;
+  avatar?: string;
+  color?: number;
+  card?: PlayerCard;
+}
+
+/** Kurulu zamanlayıcının türü: insan sırası · istek sorusu · kopmuş insan · bot hamlesi · sonraki el. */
+export type TimerKind = 'turn' | 'claim' | 'away' | 'bot' | 'nextRound';
+const TIMER_KINDS: TimerKind[] = ['turn', 'claim', 'away', 'bot', 'nextRound'];
+
+/**
+ * Odanın kalıcı kaydı (Durable Object deposunda tek anahtar). Sunucu yeniden başlayınca (her
+ * yayında) oda bu kayıttan aynen kurulur: aynı el, aynı sıra, aynı kalan süre.
+ * Yükleyici eksik alanlara karşı hoşgörülüdür: sonraki sürümler (Paket 3: koltuk seçimi, yer
+ * değiştirme isteği, serbest el sırası) yeni alan ekleyebilir; eksik alan varsayılanla dolar.
+ * Zamanlar mutlaktır (Date.now() ms).
+ */
+export interface RoomSnapshot {
+  v: number;
+  savedAt: number;
+  code: string;
+  seats: (SeatSnapshot | null)[];
+  hostSeat: number;
+  mode: GameMode;
+  ruleOrder: RuleOrder;
+  length: GameLength;
+  isMatch: boolean;
+  /** Seçili eller (sıra numaraları; ileride tekrar ve serbest sıra olabilir — olduğu gibi saklanır). */
+  rules: number[] | null;
+  fixedOrder: number[] | null;
+  fee: number;
+  table: string;
+  charged: number[];
+  paidOut: boolean;
+  ready: number[];
+  racks: (RackLayout | null)[];
+  game: GameState | null;
+  /** Kurulu zamanlayıcı: kimin için, ne zaman dolar (seat -1: sonraki el). */
+  timer: { kind: TimerKind; seat: number; at: number } | null;
+  holdUntil: number;
+  /** Hazırlanan maç odasında katılma süresinin dolduğu an (0: yok). */
+  matchDeadline: number;
+  lastActive: number;
+}
 
 function randomBytes(n: number): Uint8Array {
   const b = new Uint8Array(n);
@@ -90,6 +151,35 @@ export class Room {
   private countdown: ReturnType<typeof setTimeout> | null = null;
   private startAt = 0;
   private matchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Kurulu zamanlayıcının dolacağı an, türü ve koltuğu (kayda yazılır). */
+  private deadline = 0;
+  private timerKind: TimerKind | null = null;
+  private timerSeat = -1;
+  /** Kurulu zamanlayıcının ait olduğu sıra (turnKey); hamleden sonra yeni sıra kurulana dek eskisini gösterir. */
+  private timerKey = '';
+  private matchDeadline = 0;
+  /** Geri yüklemeden sonra bu ana kadar bağlı olmayan insan "kopmuş" sayılmaz. */
+  private graceUntil = 0;
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Geri yüklenen sıranın kayıttaki bitiş anı: yeniden bağlanan oyuncunun süresi baştan başlamaz. */
+  private pinned: { key: string; at: number } | null = null;
+  /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
+  private cancelled = false;
+
+  /**
+   * Kalıcılık kancası (Cloudflare RoomDO deposa yazar; Node sunucusu kullanmaz). snap null: kaydı sil.
+   * Yazma kotası yüzünden her hamlede değil yalnız şu anlarda çağrılır: sıra başka koltuğa geçince,
+   * el bitince / oyun bitince / sonraki elde, oyun başlarken, her lobi değişikliğinde ve maç
+   * hazırlanınca. Aynı tikteki tetiklemeler tek yazmada birleşir; değişmeyen kayıt yeniden yazılmaz.
+   * En kötü kayıp: sırası olan oyuncunun bu turda (sıra ona geçtiğinden beri) yaptığı hamleler —
+   * geri yüklenince tur başından yeniden oynanır (deste sırası kayıtta, aynı taş yine çekilir).
+   */
+  onPersist: ((room: Room, snap: RoomSnapshot | null) => void) | null = null;
+  private persistQueued = false;
+  /** Son yazılan kaydın karşılaştırma gövdesi ('' = depoda kayıt yok). */
+  private persistedBody = '';
+  /** Son kayıt noktası (el / sıradaki koltuk / el sonu); değişince kaydedilir. */
+  private checkpointKey = '';
 
   constructor(
     readonly code: string,
@@ -197,7 +287,10 @@ export class Room {
       this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p) };
     });
     this.hostSeat = 0;
-    this.matchTimer = setTimeout(() => this.startMatch(), joinMs * this.timing.scale);
+    const ms = joinMs * this.timing.scale;
+    this.matchDeadline = Date.now() + ms;
+    this.matchTimer = setTimeout(() => this.startMatch(), ms);
+    this.requestPersist();
     return tickets;
   }
 
@@ -205,11 +298,15 @@ export class Room {
   private startMatch() {
     if (this.matchTimer) clearTimeout(this.matchTimer);
     this.matchTimer = null;
+    this.matchDeadline = 0;
     if (this.game) return;
     this.seats.forEach((s, i) => {
       if (s && !s.client) this.seats[i] = null;
     });
-    if (!this.seats.some((s) => s?.client)) return this.onEmpty(this);
+    if (!this.seats.some((s) => s?.client)) {
+      this.requestPersist(); // kimse gelmedi: kayıt silinir
+      return this.onEmpty(this);
+    }
     this.start();
     // giriş ücreti yalnız masaya gelenlerden (gelmeyenin yerine bot oynar, ücret alınmaz)
     if (this.fee > 0) {
@@ -229,8 +326,8 @@ export class Room {
       client.send({ t: 'joined', code: this.code, token: s.token, seat });
       this.touch();
       if (this.game) {
-        this.broadcastPresence();
         this.schedule();
+        this.broadcastPresence();
       } else {
         this.broadcastLobby();
         if (this.seats.every((x) => !x || x.client)) this.startMatch();
@@ -259,8 +356,8 @@ export class Room {
     this.touch();
     this.broadcastLobby();
     if (this.game) {
-      this.broadcastPresence();
-      this.schedule(); // geri dönen oyuncunun sırasıysa normal süre başlar
+      this.schedule(); // geri dönen oyuncunun sırasıysa normal süre başlar (geri yüklenen sırada kayıttaki an)
+      this.broadcastPresence(); // giden durum kalan süreyi taşır
     }
     return seat;
   }
@@ -294,6 +391,8 @@ export class Room {
       this.seats.forEach((x) => x && (x.client = null));
       this.dispose();
       this.game = null;
+      this.cancelled = true;
+      this.requestPersist(); // oda bitti: kayıt silinir
       this.onEmpty(this);
       return;
     }
@@ -315,6 +414,8 @@ export class Room {
       if (next >= 0) this.hostSeat = next;
     }
     this.broadcastLobby();
+    // oyunda çıkanın jetonu değişti: eski jetonla geri dönülemesin (kayıt da güncellenir)
+    this.requestPersist();
     if (this.connected === 0) this.onEmpty(this);
   }
 
@@ -376,6 +477,8 @@ export class Room {
     const bots = this.seats.map((s) => !s?.human);
     const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color, card: s.card } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
     this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, fixedOrder: this.fixedOrder ?? undefined, names, bots, profiles });
+    this.checkpointKey = '';
+    this.pinned = null;
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -410,6 +513,7 @@ export class Room {
       client?.send({ t: 'error', message: r.error });
       return;
     }
+    this.pinned = null;
     if (r.events.some((e) => e.type === 'roundStart')) this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcast(r.events);
     this.payOut();
@@ -422,35 +526,77 @@ export class Room {
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.timerKind = null;
     const g = this.game;
     if (!g) return;
     const s = g.state;
     const sc = this.timing.scale;
+    this.checkpoint();
 
     if (s.phase === 'gameOver') return;
-    if (s.phase === 'roundOver') {
-      this.timer = setTimeout(() => this.act(0, { type: 'nextRound' }, null), this.timing.nextRoundMs * sc);
-      return;
-    }
-    const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
-    const human = this.seats[seat]?.human && this.seats[seat]?.client;
-    const away = this.seats[seat]?.human && !this.seats[seat]?.client;
-    const hold = Math.max(0, this.holdUntil - Date.now());
+    const now = Date.now();
     let delay: number;
-    if (human) {
-      delay = hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc;
-    } else if (away) {
-      // kısa kopmalarda (sayfa yenileme, tünel) hemen bot oynamasın
-      delay = hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.disconnectGraceMs) * sc;
+    let kind: TimerKind;
+    const seat = this.turnSeat();
+    if (s.phase === 'roundOver') {
+      kind = 'nextRound';
+      delay = this.timing.nextRoundMs * sc;
     } else {
-      delay = hold + (s.phase === 'claim' ? 650 : s.phase === 'draw' ? 950 : 850) * sc;
+      const human = this.seats[seat]?.human && this.seats[seat]?.client;
+      const away = this.seats[seat]?.human && !this.seats[seat]?.client;
+      const hold = Math.max(0, this.holdUntil - now);
+      if (human) {
+        kind = s.phase === 'claim' ? 'claim' : 'turn';
+        delay = hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc;
+      } else if (away) {
+        // kısa kopmalarda (sayfa yenileme, tünel) hemen bot oynamasın; sunucu yeniden başladıysa
+        // herkesin yeniden bağlanması için pay bitene kadar da beklenir
+        kind = 'away';
+        delay = hold + Math.max((s.phase === 'claim' ? this.timing.claimMs : this.timing.disconnectGraceMs) * sc, this.graceUntil - now);
+      } else {
+        kind = 'bot';
+        delay = hold + (s.phase === 'claim' ? 650 : s.phase === 'draw' ? 950 : 850) * sc;
+      }
     }
-    this.timer = setTimeout(() => this.autoPlay(seat), delay);
+    // geri yüklenen sıra: kayıttaki bitiş anı geçerli (yeniden bağlanmak süreyi uzatmaz)
+    const pin = this.pinned;
+    if (pin) {
+      if (pin.key === this.turnKey()) delay = Math.max(0, pin.at - now);
+      else this.pinned = null;
+    }
+    this.timerKind = kind;
+    this.timerSeat = seat;
+    this.timerKey = kind === 'nextRound' ? '' : this.turnKey();
+    this.deadline = now + delay;
+    this.timer = setTimeout(() => (kind === 'nextRound' ? this.act(0, { type: 'nextRound' }, null) : this.autoPlay(seat)), delay);
+  }
+
+  /** Sırası olan koltuk (istek sorusunda sorulan; el sonunda -1). */
+  private turnSeat(): number {
+    const s = this.game?.state;
+    if (!s || s.phase === 'roundOver' || s.phase === 'gameOver') return -1;
+    return s.phase === 'claim' ? s.claim!.queue[0] : s.current;
+  }
+
+  private turnKey(): string {
+    const s = this.game!.state;
+    return `${s.roundIndex}|${s.phase}|${this.turnSeat()}`;
+  }
+
+  /** Kayıt noktası: sıra başka koltuğa geçti, el bitti / oyun bitti ya da yeni el başladı. */
+  private checkpoint() {
+    const s = this.game!.state;
+    const key = `${s.roundIndex}|${s.current}|${s.phase === 'roundOver' || s.phase === 'gameOver' ? s.phase : ''}`;
+    if (key === this.checkpointKey) return;
+    this.checkpointKey = key;
+    this.requestPersist();
   }
 
   /** Bot hamlesi ya da süresi dolan insan için otomatik hamle. */
   private autoPlay(seat: number) {
     this.timer = null;
+    this.timerKind = null;
+    this.pinned = null;
     const g = this.game;
     if (!g) return;
     const s = g.state;
@@ -524,7 +670,15 @@ export class Room {
       events: rotateEvents(events, seat),
       online: online.map((_, v) => online[(v + seat) % SEATS]),
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
+      turnLeft: this.turnLeftMs(),
     });
+  }
+
+  /** Sıradaki bağlı insanın kalan süresi; zamanlayıcı henüz bu sıra için kurulmadıysa yok. */
+  private turnLeftMs(): number | undefined {
+    if (this.timerKind !== 'turn' && this.timerKind !== 'claim') return undefined;
+    if (!this.game || this.timerKey !== this.turnKey()) return undefined;
+    return Math.max(0, this.deadline - Date.now());
   }
 
   private broadcast(events: GameEvent[]) {
@@ -566,10 +720,14 @@ export class Room {
     // gizli izleyiciler oyun yokken bekleme ekranını görür; oda listesi de güncellenir (§28 A3, A5)
     if (!this.playing) for (const c of this.spectators) this.sendSpectatorLobby(c);
     this.onUpdate(this);
+    // lobi değişikliği kaydedilir (oyun sürerken bağlanma/kopma kaydı değiştirmez; çıkışı leave yazar)
+    if (!this.playing) this.requestPersist();
   }
 
   /** Bağlı herkes hazır mı (en az bir insan). */
   private allReady(): boolean {
+    // geri yüklenen lobide herkes yeniden bağlanmadan (ya da pay dolmadan) geri sayım başlamaz
+    if (Date.now() < this.graceUntil && this.seats.some((s) => s?.human && !s.client)) return false;
     const humans = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
     return humans.length > 0 && humans.every((i) => this.ready.has(i));
   }
@@ -606,9 +764,139 @@ export class Room {
   dispose() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.timerKind = null;
     if (this.matchTimer) clearTimeout(this.matchTimer);
     this.matchTimer = null;
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
     this.cancelCountdown();
+  }
+
+  // ---------------------------------------------------------------- kalıcı oda (Paket 0c)
+
+  /**
+   * Oda bitti mi (kayıt silinir): maç bozuldu · lobide kimse oturmuyor · oyunda hiç insan kalmadı
+   * (hepsi çıktı, jetonlar geçersiz) · oyun bitti ve kimse bağlı değil.
+   */
+  get finished(): boolean {
+    if (this.cancelled) return true;
+    if (!this.game) return this.humans === 0;
+    if (this.humans === 0) return true;
+    return this.game.state.phase === 'gameOver' && this.connected === 0;
+  }
+
+  /** Kaydı (aynı tikteki tetiklemeleri birleştirerek) bir sonraki mikro görevde yazar. */
+  private requestPersist() {
+    if (!this.onPersist || this.persistQueued) return;
+    this.persistQueued = true;
+    queueMicrotask(() => {
+      this.persistQueued = false;
+      this.flushPersist();
+    });
+  }
+
+  private flushPersist() {
+    const hook = this.onPersist;
+    if (!hook) return;
+    if (this.finished) {
+      if (this.persistedBody) {
+        this.persistedBody = '';
+        hook(this, null);
+      }
+      return;
+    }
+    const snap = this.snapshot();
+    const body = snapshotBody(snap);
+    if (body === this.persistedBody) return; // değişmedi: yazma yok
+    this.persistedBody = body;
+    hook(this, snap);
+  }
+
+  /** Odanın kalıcı kaydı (JSON'a çevrilebilir; bağlantılar ve izleyiciler hariç). */
+  snapshot(now = Date.now()): RoomSnapshot {
+    return {
+      v: ROOM_SNAPSHOT_VERSION,
+      savedAt: now,
+      code: this.code,
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card } : null)),
+      hostSeat: this.hostSeat,
+      mode: this.mode,
+      ruleOrder: this.ruleOrder,
+      length: this.length,
+      isMatch: this.isMatch,
+      rules: this.rules ? [...this.rules] : null,
+      fixedOrder: this.fixedOrder ? [...this.fixedOrder] : null,
+      fee: this.fee,
+      table: this.table,
+      charged: [...this.charged],
+      paidOut: this.paidOut,
+      ready: [...this.ready].sort((a, b) => a - b),
+      racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots] } : null)),
+      game: this.game ? (JSON.parse(JSON.stringify(this.game.state)) as GameState) : null,
+      timer: this.timer && this.timerKind ? { kind: this.timerKind, seat: this.timerSeat, at: this.deadline } : null,
+      holdUntil: this.holdUntil,
+      matchDeadline: this.matchTimer ? this.matchDeadline : 0,
+      lastActive: this.lastActive,
+    };
+  }
+
+  /**
+   * Kayıttan odayı kurar. Bilinmeyen sürüm, bozuk kayıt ya da ROOM_SUMMARY_TTL_MS'ten eski kayıt
+   * için null (oda yok sayılır). Zamanlayıcılar kayıttaki mutlak anlardan yeniden kurulur: kalan
+   * süre yeniden başlatmadan öncekiyle aynıdır. Bu anda hiçbir oyuncu bağlı değildir; insanlar
+   * yeniden bağlanma payı (restoreGraceMs) boyunca "kopmuş" sayılmaz, süresi zaten dolmuş sıra da
+   * en az bu pay kadar bekler. Botlar ve sonraki el zamanlayıcısı kaldığı yerden sürer.
+   */
+  static restore(raw: unknown, timing: RoomTiming = DEFAULT_TIMING, onEmpty: (room: Room) => void = () => {}, now = Date.now()): Room | null {
+    const snap = readRoomSnapshot(raw, now);
+    if (!snap) return null;
+    const room = new Room(snap.code, snap.mode, snap.ruleOrder, timing, onEmpty);
+    snap.seats.forEach((s, i) => (room.seats[i] = s ? { ...s, client: null } : null));
+    room.hostSeat = snap.hostSeat;
+    room.length = snap.length;
+    room.isMatch = snap.isMatch;
+    room.rules = snap.rules;
+    room.fixedOrder = snap.fixedOrder;
+    room.fee = snap.fee;
+    room.table = snap.table;
+    room.charged = snap.charged;
+    room.paidOut = snap.paidOut;
+    room.ready = new Set(snap.ready);
+    room.racks = snap.racks;
+    room.lastActive = snap.lastActive;
+    room.holdUntil = snap.holdUntil;
+    room.game = snap.game ? Game.restore(snap.game) : null;
+    room.resume(snap, now);
+    return room;
+  }
+
+  private resume(snap: RoomSnapshot, now: number) {
+    const grace = (this.timing.restoreGraceMs ?? RESTORE_GRACE_MS) * this.timing.scale;
+    this.graceUntil = now + grace;
+    if (this.isMatch && !this.game) {
+      // hazırlanan maç: katılma süresi kayıttaki andan sürer (en az yeniden bağlanma payı kadar)
+      const at = Math.max(snap.matchDeadline, now + grace);
+      this.matchDeadline = at;
+      this.matchTimer = setTimeout(() => this.startMatch(), at - now);
+    }
+    if (this.playing) {
+      const t = snap.timer;
+      const seat = this.turnSeat();
+      if (t && t.seat === seat) {
+        const human = seat >= 0 && !!this.seats[seat]?.human;
+        this.pinned = { key: this.turnKey(), at: human ? Math.max(t.at, now + grace) : Math.max(t.at, now) };
+      }
+      const s = this.game!.state;
+      this.checkpointKey = `${s.roundIndex}|${s.current}|${s.phase === 'roundOver' ? s.phase : ''}`;
+      this.schedule();
+    } else if (!this.isMatch) {
+      // lobi: pay dolunca hazır olanlarla geri sayım yeniden değerlendirilir
+      this.graceTimer = setTimeout(() => {
+        this.graceTimer = null;
+        if (!this.playing) this.broadcastLobby();
+      }, grace);
+    }
+    this.persistedBody = snapshotBody(this.snapshot(now));
   }
 
   /** Görünüm koltuğunu gerçek koltuğa çevirir (istemci her zaman kendini 0 görür). */
@@ -618,6 +906,87 @@ export class Room {
 }
 
 const BOT_AVATARS = ['🤖', '👾', '🎲', '🎮'];
+
+/** Karşılaştırma gövdesi: zaman damgaları ve zamanlayıcı hariç (yalnız bunlar değiştiyse yeniden yazılmaz). */
+function snapshotBody(s: RoomSnapshot): string {
+  return JSON.stringify({ ...s, savedAt: 0, lastActive: 0, timer: null, holdUntil: 0 });
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const num = (x: unknown, d = 0): number => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+const seatIdx = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < SEATS;
+const intList = (x: unknown): number[] | null => (Array.isArray(x) ? x.filter((i): i is number => Number.isInteger(i)) : null);
+const orderList = (x: unknown): number[] | null => {
+  const l = intList(x);
+  return l?.length ? l : null;
+};
+
+/**
+ * Kaydı doğrular ve eksik alanları varsayılanla doldurur. Geçersiz: sürüm bilinmiyor, kod/zaman yok,
+ * kayıt ROOM_SUMMARY_TTL_MS'ten eski ya da oyun durumu bozuk. Bilinmeyen ek alanlar yok sayılır.
+ */
+export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot | null {
+  if (!isObj(raw) || raw.v !== ROOM_SNAPSHOT_VERSION) return null;
+  const savedAt = num(raw.savedAt, NaN);
+  if (!Number.isFinite(savedAt) || now - savedAt > ROOM_SUMMARY_TTL_MS) return null;
+  if (typeof raw.code !== 'string' || raw.code.length !== CODE_LENGTH) return null;
+  const seatsRaw = Array.isArray(raw.seats) ? raw.seats : [];
+  const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
+    const s = seatsRaw[i];
+    if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s) };
+  });
+  let game: GameState | null = null;
+  if (raw.game != null) {
+    const g = raw.game as Partial<GameState>;
+    const ok =
+      isObj(g) &&
+      Array.isArray(g.players) &&
+      g.players.length === SEATS &&
+      g.players.every((p) => isObj(p) && Array.isArray(p.hand) && Array.isArray(p.discards)) &&
+      Array.isArray(g.deck) &&
+      Array.isArray(g.melds) &&
+      Array.isArray(g.contractOrder) &&
+      Array.isArray(g.history) &&
+      typeof g.phase === 'string' &&
+      seatIdx(g.current) &&
+      (g.phase !== 'claim' || (isObj(g.claim) && Array.isArray(g.claim.queue) && seatIdx(g.claim.queue[0])));
+    if (!ok) return null;
+    game = { ...g, log: Array.isArray(g.log) ? g.log : [] } as GameState;
+  }
+  const racksRaw = Array.isArray(raw.racks) ? raw.racks : [];
+  const racks = Array.from({ length: SEATS }, (_, i) => {
+    const r = racksRaw[i];
+    return isObj(r) && typeof r.cols === 'number' && Array.isArray(r.slots) ? { cols: r.cols, slots: r.slots.map((x) => (typeof x === 'number' ? x : null)) } : null;
+  });
+  const t = raw.timer;
+  const timer = isObj(t) && TIMER_KINDS.includes(t.kind as TimerKind) && Number.isInteger(t.seat) && typeof t.at === 'number' ? { kind: t.kind as TimerKind, seat: t.seat as number, at: t.at } : null;
+  const lengths: GameLength[] = ['short', 'full', 'special'];
+  return {
+    v: ROOM_SNAPSHOT_VERSION,
+    savedAt,
+    code: raw.code,
+    seats,
+    hostSeat: seatIdx(raw.hostSeat) ? raw.hostSeat : 0,
+    mode: raw.mode === 'team' ? 'team' : 'solo',
+    ruleOrder: raw.ruleOrder === 'random' ? 'random' : 'classic',
+    length: lengths.includes(raw.length as GameLength) ? (raw.length as GameLength) : 'full',
+    isMatch: raw.isMatch === true,
+    rules: orderList(raw.rules),
+    fixedOrder: orderList(raw.fixedOrder),
+    fee: Math.max(0, num(raw.fee)),
+    table: typeof raw.table === 'string' ? raw.table : '',
+    charged: (intList(raw.charged) ?? []).filter(seatIdx),
+    paidOut: raw.paidOut === true,
+    ready: (intList(raw.ready) ?? []).filter(seatIdx),
+    racks,
+    game,
+    timer,
+    holdUntil: num(raw.holdUntil),
+    matchDeadline: num(raw.matchDeadline),
+    lastActive: num(raw.lastActive, savedAt),
+  };
+}
 
 function cleanLook(look: { avatar?: unknown; color?: unknown; card?: unknown }): { avatar?: string; color?: number; card?: PlayerCard } {
   const avatar = typeof look.avatar === 'string' && look.avatar.length <= 8 && !/[<>]/.test(look.avatar) ? look.avatar : undefined;

@@ -38,7 +38,8 @@ import {
  *   /              → sağlık kontrolü
  *   /mm            → maç bulma sırası (tek MatchmakerDO)
  *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
- * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur.
+ * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
+ * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
  */
 
 export interface Env {
@@ -156,10 +157,36 @@ class SocketClient implements Client {
 
 const MAX_MSG = 8 * 1024;
 
-/** Bir oda. WebSocket'ler açık kaldıkça bellekte yaşar; herkes çıkınca kendiliğinden kapanır. */
+/** Odanın deposundaki tek anahtar (RoomSnapshot). */
+const ROOM_KEY = 'room';
+
+/**
+ * Bir oda. WebSocket'ler açık kaldıkça bellekte yaşar. Kayıt noktalarında (sıra değişimi, el sonu,
+ * lobi değişikliği…; bkz. Room.onPersist) deposuna yazılır; her yayında Durable Object yeniden
+ * başlar, istemcinin yeniden bağlanması onu uyandırır ve oda kayıttan aynen kurulur. Zamanlayıcılar
+ * kayıttaki mutlak anlardan yeniden kurulduğu için alarm kullanılmaz (her setAlarm bir yazmadır).
+ * Oyun bitip herkes ayrılınca ya da lobide kimse kalmayınca kayıt silinir.
+ */
 export class RoomDO extends DurableObject<Env> {
   private room: Room | null = null;
   private code = '';
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(async () => {
+      const raw = await ctx.storage.get(ROOM_KEY);
+      if (raw === undefined) return;
+      const room = Room.restore(raw, DEFAULT_TIMING, () => this.unlist());
+      if (!room) {
+        // bilinmeyen sürüm / eski / bozuk kayıt: güvenle atılır
+        await ctx.storage.delete(ROOM_KEY);
+        return;
+      }
+      this.code = room.code;
+      // oda listesine, oyuncular yeniden bağlandıkça (lobi yayınıyla) kendiliğinden yeniden yazılır
+      this.room = this.wire(room);
+    });
+  }
 
   /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
   async prepareMatch(code: string, players: MatchPlayer[], pref: MatchPref = 'short', table: TableId = 'caylak'): Promise<string[]> {
@@ -211,6 +238,12 @@ export class RoomDO extends DurableObject<Env> {
       const mm = this.env.MATCH.get(this.env.MATCH.idFromName('global'));
       void (sm ? mm.listRoom(sm) : mm.unlistRoom(r.code)).catch(() => {});
     };
+    // kalıcılık: bu odanın kaydı tek anahtarda (eski / değiştirilmiş oda nesneleri yazamaz)
+    room.onPersist = (r, snap) => {
+      if (this.room !== r) return;
+      const st = this.ctx.storage;
+      void (snap ? st.put(ROOM_KEY, snap) : st.delete(ROOM_KEY)).catch((err) => console.error('oda kaydı yazılamadı', err));
+    };
     return room;
   }
 
@@ -241,7 +274,7 @@ export class RoomDO extends DurableObject<Env> {
           return;
         }
         this.room?.dispose();
-        // herkes çıkınca Durable Object kendiliğinden uyur; oda bellekle birlikte gider
+        // herkes çıkınca Durable Object kendiliğinden uyur; kayıt (varsa) yeni odanınkiyle değişir
         this.room = this.wire(
           new Room(this.code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', DEFAULT_TIMING, () => this.unlist()),
         );

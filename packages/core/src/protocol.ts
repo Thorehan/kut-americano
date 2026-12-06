@@ -53,7 +53,11 @@ export type ServerMsg =
   | { t: 'joined'; code: string; token: string; seat: number }
   | { t: 'lobby'; lobby: LobbyInfo }
   /** Görünüm: alıcı her zaman koltuk 0. online[] da görünüm sırasıyla. */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[] }
+  /**
+   * turnLeft: sırası olan bağlı insanın (sıra ya da yan taş sorusu) kalan süresi, ms. Yalnız sunucunun
+   * süresi bu sıraya aitken gelir (ör. yeniden bağlanınca, geri yüklenen odada); eski istemci yok sayar.
+   */
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
