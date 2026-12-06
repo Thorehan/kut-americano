@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, decideBotAction, keepOneTile } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, decideBotAction, keepOneTile } from '../src';
 import { tiles } from './helpers';
 
 /** Sıra koltuk 0'da (atma aşaması), kuralı açık. */
@@ -39,7 +39,7 @@ describe('bitiş: son taş ortaya vurulur, el tamamen yere inmez', () => {
   });
 
   it('Elden Bitme: 15 taşın hepsi dizilemez, 14 dizilip 1 taş ortaya vurulur', () => {
-    const ELDEN = CONTRACTS.findIndex((c) => c.mode === 'eldenBitme');
+    const ELDEN = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'eldenBitme');
     const g = setup('r1 r2 r3 b4 b5 b6 k7 k8 k9 y10 y11 y12 r13 y13 k13', ELDEN);
     g.state.players[0].opened = false;
     const h = g.state.players[0].hand.map((t) => t.id);

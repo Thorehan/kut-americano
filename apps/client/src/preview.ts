@@ -1,4 +1,4 @@
-import { CONTRACTS, Color, Game, Tile, asCift, asKut, asSeri } from '@kut/core';
+import { CONTRACTS, Color, FULL_ORDER, Game, Tile, asCift, asKut, asSeri } from '@kut/core';
 
 /**
  * Bitiş ekranı önizlemeleri (?onizleme): hazır bir elde son hamleyi oyuncu kendisi yapar,
@@ -29,7 +29,8 @@ export function previewSpec(id: string | null | undefined): PreviewSpec | undefi
   return PREVIEWS.find((p) => p.id === id);
 }
 
-export const CIFT_ELI_ROUND = CONTRACTS.findIndex((c) => c.mode === 'ciftEli');
+/** Tam oyunda Çift Eli'nin oynandığı el (0 tabanlı; §28 C1: 14. el). */
+export const CIFT_ELI_ROUND = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli');
 
 const C: Record<string, Color> = { r: 'red', y: 'yellow', b: 'blue', k: 'black' };
 

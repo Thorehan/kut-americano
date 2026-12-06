@@ -18,6 +18,7 @@ Küt (Amerikano), rummy ailesinden "kontratlı" bir oyundur: her elde masada **b
 Her el sıradaki kural geçerlidir. UI'da sabit bir **Kural Paneli** o elin kuralını gösterir.
 *(22.11.2026: kullanıcı isteğiyle 13 ele çıktı — 4'lü küt + 4'lü seri, iki 4'lü kütün önüne alındı; 5'li seri + 3'lü küt ve 5'li seri + 4'lü küt eklendi.)*
 *(24.11.2026: 15 ele çıktı — 4'lü küt + 3'lü seri ve 4'lü seri + 3'lü küt, 4'lü seriden sonra eklendi.)*
+*(06.12.2026, §28 C: Çift Eli 14., Elden Bitme en son 15. el oldu; "Sadece özel eller" sırası Çift, Elden, Çift, Elden. Koddaki `CONTRACTS` dizisi değişmedi — oynanış sırası `FULL_ORDER`'da; seçili eller de bu sırayla oynanır.)*
 
 | El | Kural | Açmak için gereken |
 |---|---|---|
@@ -34,8 +35,8 @@ Her el sıradaki kural geçerlidir. UI'da sabit bir **Kural Paneli** o elin kura
 | 11 | 5'li seri | 1 × 5'li seri |
 | 12 | 5'li seri + 3'lü küt | 5'li seri + 3'lü küt (8 taş) |
 | 13 | 5'li seri + 4'lü küt | 5'li seri + 4'lü küt (9 taş) |
-| 14 | Elden bitme | Tüm el tek hamlede (bkz. açık soru S4) |
-| 15 | Çift eli | Çiftlerle bitiş, puanlar ×2 (bkz. açık soru S5) |
+| 14 | Çift eli | Çiftlerle bitiş, puanlar ×2 (bkz. açık soru S5) |
+| 15 | Elden bitme | Tüm el tek hamlede (bkz. açık soru S4) |
 
 **Açma (kural kilidi):** O elin kuralı yere açılır → kilit açılır. **Açtığın sırada yalnızca kural iner, fazlalık inmez:** ne ek per ne de kurala eklenen fazla taş (ör. 3'lü küt elinde 4'lü küt açılmaz). Fazlalıklar **bir sonraki sırada** dizilir/işlenir, bitebiliyorsan bitersin. Kural açılmadan **elden bile bitilemez**.
 
@@ -1016,6 +1017,8 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | C1 ✅ | **Tam oyun: Çift Eli 14., Elden Bitme 15.** | Bugün 14 Elden Bitme, 15 Çift Eli. Yeni sıra: önce Çift Eli, **en son Elden Bitme**. Botlu ve online tam oyunda geçerli. |
 | C2 ✅ | **Sadece özel eller (4 el)** | Çift, Elden, Çift, Elden (bugün Elden, Çift, Elden, Çift). |
 | C3 📐 | **Uygulama notu** | `CONTRACTS` dizisinin sırası değiştirilmez (kayıtlı oyunlar, istatistikler ve rastgele oranlar dizine bağlı); yalnız tam oyunun ve özel ellerin **oynanış sırası** değişir. Kısa oyun (sonu Çift Eli) aynı kalır. §2 tablosu güncellenir. Kayıtlı yarım oyunlar kendi sırasıyla biter. |
+
+**Uygulama durumu — Paket 1 (2026-12-06, yerelde; push ve worker dağıtımı yok):** `contracts.ts` `FULL_ORDER` (13 normal el, Çift Eli, Elden Bitme) ve `SPECIAL_ORDER` (Çift, Elden, Çift, Elden). `CONTRACTS` dizini aynı; rastgele oranlar ve istatistik dizinleri değişmedi. Tam oyun ve "Seçili eller" (`cleanContractList`) bu sırayla oynanır. Kayıtlı yarım oyunlar kendi `contractOrder`'ıyla biter (test var). İstemci: menüdeki kural listesi ve ipuçları, oda el seçicisi (TUR 14 Çift Eli, TUR 15 Elden Bitme), önizleme ekranı. Kısa oyun aynı. **Not:** canlı worker yeni sırayı ancak dağıtımla alır; o zamana kadar online oyun eski sırayla oynanır (masa sırayı sunucudan okuduğu için ekran doğru gösterir; yalnız oda ekranındaki "tüm eller" listesi yeni sırayı yazar).
 
 ### D. Arkadaş odası: yer kapma
 | # | Konu | Karar / tasarım |

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
 import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -1104,12 +1104,12 @@ export class MenuScene extends Phaser.Scene {
     this.segSpecial!.setSelected(len === 'special', UI.slate);
     this.segHint!.setText(
       len === 'special'
-        ? 'Özel eller: Elden Bitme → Çift Eli → Elden Bitme → Çift Eli'
+        ? 'Özel eller: Çift Eli → Elden Bitme → Çift Eli → Elden Bitme'
         : random
           ? 'Rastgele: her elin kuralı oranlarla çekilir'
           : len === 'short'
             ? "Sıralı kısa: 3'lü küt → 3'lü seri → 4'lü küt + 3'lü seri → 5'li seri → çift eli"
-            : `Sıralı: 3'lü küt → … → elden bitme → çift eli`,
+            : `Sıralı: 3'lü küt → … → çift eli → elden bitme`,
     );
     this.hintInfo!.setX(this.segHint!.x + this.segHint!.width / 2 + 28);
   }
@@ -1551,7 +1551,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private howToPages(): string[] {
-    const odds = CONTRACTS.map((k, i) => `${k.name} %${RANDOM_WEIGHTS[i]}`).join(' · ');
+    const odds = FULL_ORDER.map((i) => `${CONTRACTS[i].name} %${RANDOM_WEIGHTS[i]}`).join(' · ');
     return [
       [
         '•  Taşlar: 4 renk, 1–13, her taştan iki tane + sahte okey simgeli 2 okey (joker).',
@@ -1561,7 +1561,7 @@ export class MenuScene extends Phaser.Scene {
         '•  Sıran gelince ortadaki desteden ya da soldakinin attığı taştan çek, oyna, bir taş at. Yandan aldığın taşı aynı tur geri atamazsın.',
         '•  İstek: sıradaki yan taşı almazsa diğerleri ortadaki üst taşla birlikte isteyebilir; sıradaki sonra ortadan çeker.',
       ].join('\n'),
-      CONTRACTS.map((k, i) => `${String(i + 1).padStart(2, '\u2007')}.  ${k.name} — ${k.description}`).join('\n'),
+      FULL_ORDER.map((c, n) => `${String(n + 1).padStart(2, '\u2007')}.  ${CONTRACTS[c].name} — ${CONTRACTS[c].description}`).join('\n'),
       [
         '•  Her elin bir kuralı var (ör. 3\'lü küt). Kuralı açmadan per dizemez, işleyemez, bitemezsin.',
         '•  Kuralı açtığın sırada sadece kural iner; fazlalıklar sonraki sırada.',
@@ -1577,7 +1577,7 @@ export class MenuScene extends Phaser.Scene {
         '•  Takım: karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.',
         `•  ${CONTRACTS.length} el sonunda en düşük toplam puan kazanır.`,
         `•  Sıralı mod: kurallar 1→${CONTRACTS.length}. Rastgele mod: her el oranlarla çekilir, aynı kural art arda gelmez, en fazla ${RANDOM_MAX_REPEAT} kez gelir.`,
-        `•  Uzunluk: Tam ${CONTRACTS.length} el · Kısa 5 el · Özel Eller 4 el (Elden Bitme ve Çift Eli sırayla). Rastgele yalnız Kısa modda.`,
+        `•  Uzunluk: Tam ${CONTRACTS.length} el · Kısa 5 el · Özel Eller 4 el (Çift Eli ve Elden Bitme sırayla). Rastgele yalnız Kısa modda.`,
         `•  Oranlar: ${odds}`,
       ].join('\n'),
     ];

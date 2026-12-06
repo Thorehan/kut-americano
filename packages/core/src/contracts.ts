@@ -17,7 +17,11 @@ export interface Contract {
 const kut = (size: number): Requirement => ({ kind: 'kut', size });
 const seri = (size: number): Requirement => ({ kind: 'seri', size });
 
-/** 15 elin sırası (İstişare §2). Açıklamalar el başında ve sol üstteki kural kutusunda görünür. */
+/**
+ * 15 kural (İstişare §2). Bu dizinin sırası DEĞİŞMEZ: kayıtlı oyunlar, istatistikler ve rastgele oranlar
+ * dizine bağlıdır. Tam oyunun oynanış sırası FULL_ORDER'dadır (§28 C3). Açıklamalar el başında ve sol
+ * üstteki kural kutusunda görünür.
+ */
 export const CONTRACTS: readonly Contract[] = [
   { name: "3'lü Küt", mode: 'normal', reqs: [kut(3)], description: 'Aynı sayıdan 3 farklı renk taş aç (ör. kırmızı 7 · sarı 7 · mavi 7).' },
   { name: "3'lü Seri", mode: 'normal', reqs: [seri(3)], description: 'Aynı renkten 3 ardışık taş aç (ör. mavi 4-5-6).' },
@@ -59,8 +63,20 @@ export const SHORT_ORDER: readonly number[] = [
   idx('Çift Eli'),
 ];
 
-/** Özel eller modu (kısa modun bir türü): Elden Bitme ve Çift Eli sırayla, 4 el. */
-export const SPECIAL_ORDER: readonly number[] = [idx('Elden Bitme'), idx('Çift Eli'), idx('Elden Bitme'), idx('Çift Eli')];
+/** Tam oyun (Sıralı): 13 normal el kolaydan zora, sonra Çift Eli (14.), en son Elden Bitme (15.) — §28 C1. */
+export const FULL_ORDER: readonly number[] = [
+  ...CONTRACTS.map((_, i) => i).filter((i) => CONTRACTS[i].mode === 'normal'),
+  idx('Çift Eli'),
+  idx('Elden Bitme'),
+];
+
+/** Bir kuralın tam oyundaki oynanış sırası (0 tabanlı). Seçili eller bu sırayla oynanır. */
+export function playRank(contract: number): number {
+  return FULL_ORDER.indexOf(contract);
+}
+
+/** Özel eller modu (kısa modun bir türü): Çift Eli ve Elden Bitme sırayla, 4 el (§28 C2). */
+export const SPECIAL_ORDER: readonly number[] = [idx('Çift Eli'), idx('Elden Bitme'), idx('Çift Eli'), idx('Elden Bitme')];
 export const SPECIAL_ROUNDS = SPECIAL_ORDER.length;
 
 /** Bu uzunlukta kaç el oynanır. */
@@ -70,7 +86,7 @@ export function roundsFor(length: GameLength): number {
 
 // ------------------------------------------------------------ rastgele mod
 
-/** classic: 15 el sırayla · random: her elin kuralı aşağıdaki oranlarla rastgele seçilir */
+/** classic: 15 el sırayla (FULL_ORDER) · random: her elin kuralı aşağıdaki oranlarla rastgele seçilir */
 export type RuleOrder = 'classic' | 'random';
 
 /**

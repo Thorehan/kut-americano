@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, Meld, asCift, asKut, asSeri, decideBotAction, jokerSlots, jokerSwapIndex } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, Meld, asCift, asKut, asSeri, decideBotAction, jokerSlots, jokerSwapIndex } from '../src';
 import { tiles } from './helpers';
 
 function ok(r: ReturnType<Game['act']>) {
@@ -275,13 +275,13 @@ describe('okey ile bitiş türleri', () => {
   });
 
   it('çift elinde: okey ×4, çift okey ×8', () => {
-    const g1 = new Game({ seed: 3, startRound: CONTRACTS.findIndex((c) => c.mode === 'ciftEli') });
+    const g1 = new Game({ seed: 3, startRound: FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli') });
     g1.state.players[0].hand = tiles('J');
     g1.state.players[0].opened = true;
     g1.state.players[1].hand = tiles('r3');
     ok(g1.act(0, { type: 'discard', tileId: g1.state.players[0].hand[0].id }));
     expect(g1.state.history[0].multiplier).toBe(4);
-    const g2 = new Game({ seed: 3, startRound: CONTRACTS.findIndex((c) => c.mode === 'ciftEli') });
+    const g2 = new Game({ seed: 3, startRound: FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli') });
     g2.state.players[0].hand = tiles('J J');
     g2.state.players[0].opened = true;
     g2.state.players[1].hand = tiles('r3');
@@ -326,7 +326,7 @@ describe('Çift Eli: çiftteki okeyi alma', () => {
   });
 
   it('rakibin çiftine taşı koyunca okey elime gelir, rakibe +50; o taş işlek sayılır', () => {
-    const g = new Game({ seed: 21, startRound: CONTRACTS.findIndex((c) => c.mode === 'ciftEli') });
+    const g = new Game({ seed: 21, startRound: FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli') });
     const s = g.state;
     const seat = 0;
     const p = s.players[seat];

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameMode, LobbyInfo, RuleOrder, ServerMsg, normalizeCode } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, GameMode, LobbyInfo, RuleOrder, ServerMsg, normalizeCode } from '@kut/core';
 import { OnlineController } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
@@ -451,7 +451,7 @@ export class LobbyScene extends Phaser.Scene {
     const modeText = `${l.mode === 'team' ? "Takım 2'ye 2 (karşılıklı oturanlar ortak)" : 'Tekli'} · ${l.rules ? `Seçili ${l.rules.length} el (sırayla)` : l.ruleOrder === 'random' ? '🎲 Rastgele kurallar' : 'Sıralı · tüm eller (15)'}`;
     c.add(txt(this, GAME_W / 2, 434, modeText, 17, UI.cream, 800).setOrigin(0.5, 0));
     // odadaki herkes oynanacak elleri görsün
-    const ruleNames = (l.rules ?? CONTRACTS.map((_, i) => i)).map((i) => CONTRACTS[i]?.name).filter(Boolean);
+    const ruleNames = (l.rules ?? FULL_ORDER).map((i) => CONTRACTS[i]?.name).filter(Boolean);
     c.add(
       txt(this, GAME_W / 2, 460, l.rules || l.ruleOrder !== 'random' ? ruleNames.join(' · ') : 'Her elin kuralı oranlarla çekilir', 13, UI.muted, 800, {
         align: 'center',
@@ -509,7 +509,7 @@ export class LobbyScene extends Phaser.Scene {
   /** Oynanacak elleri seç: 15 kural, dokunarak işaretle; en az 1 el. */
   private pickRules(current: number[] | null, onDone: (r: number[] | null) => void) {
     this.picker?.destroy();
-    const sel = new Set(current ?? CONTRACTS.map((_, i) => i));
+    const sel = new Set(current ?? FULL_ORDER);
     const c = this.add.container(0, 0).setDepth(4000);
     this.picker = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
@@ -526,8 +526,8 @@ export class LobbyScene extends Phaser.Scene {
     // Her satır: solda işaret kutusu, üstte küçük "TUR n", altında el adı — sola hizalı (okunaklı)
     const rows: { b: Button; box: Phaser.GameObjects.Graphics; mark: Phaser.GameObjects.Image; tur: Phaser.GameObjects.Text; name: Phaser.GameObjects.Text }[] = [];
     const paint = () => {
-      rows.forEach((r, i) => {
-        const on = sel.has(i);
+      rows.forEach((r, n) => {
+        const on = sel.has(FULL_ORDER[n]);
         r.b.setSelected(on, UI.slate);
         const bx = r.b.x - r.b.width / 2 + 16;
         r.box.clear();
@@ -541,9 +541,11 @@ export class LobbyScene extends Phaser.Scene {
       });
       countT.setText(`${sel.size} el seçili · seçilenler tur sırasıyla oynanır`);
     };
-    CONTRACTS.forEach((k, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
+    // kutucuklar tam oyunun oynanış sırasıyla (§28 C1: 14. Çift Eli, 15. Elden Bitme); i = kural numarası, n = tur
+    FULL_ORDER.forEach((i, n) => {
+      const k = CONTRACTS[i];
+      const col = n % 3;
+      const row = Math.floor(n / 3);
       const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 58, '', () => {
         if (sel.has(i)) {
           if (sel.size > 1) sel.delete(i);
@@ -554,7 +556,7 @@ export class LobbyScene extends Phaser.Scene {
       const left = b.x - b.width / 2;
       const box = this.add.graphics();
       const mark = this.add.image(left + 30, b.y - 1, icon('check')).setScale(0.2).setTint(0x3a2600);
-      const tur = txt(this, left + 56, b.y - 13, `TUR ${i + 1}`, 11, UI.muted, 900).setOrigin(0, 0.5);
+      const tur = txt(this, left + 56, b.y - 13, `TUR ${n + 1}`, 11, UI.muted, 900).setOrigin(0, 0.5);
       const name = txt(this, left + 56, b.y + 7, k.name, 16, '#ffffff', 900).setOrigin(0, 0.5);
       rows.push({ b, box, mark, tur, name });
       c.add([b, box, mark, tur, name]);
@@ -568,7 +570,7 @@ export class LobbyScene extends Phaser.Scene {
       paint();
     }, UI.slate, 16));
     c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 46, 200, 56, 'Tamam', () => {
-      const list = [...sel].sort((a, b) => a - b);
+      const list = FULL_ORDER.filter((i) => sel.has(i));
       close();
       onDone(list.length === CONTRACTS.length ? null : list);
     }, UI.green, 20).setIcon(icon('check'), 22));

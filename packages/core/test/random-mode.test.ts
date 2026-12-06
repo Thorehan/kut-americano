@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, decideBotAction, mulberry32, randomContractOrder } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, decideBotAction, mulberry32, randomContractOrder } from '../src';
 
 describe('rastgele mod oranları', () => {
   it('ağırlıklar toplamı 100 (doğrudan yüzde)', () => {
@@ -30,13 +30,13 @@ describe('rastgele mod oranları', () => {
 });
 
 describe('rastgele mod oyunu', () => {
-  it('aynı seed aynı sırayı verir; klasik mod 1→15 sırayla gider', () => {
+  it('aynı seed aynı sırayı verir; klasik mod tam oyun sırasıyla gider', () => {
     const a = new Game({ seed: 77, ruleOrder: 'random' });
     const b = new Game({ seed: 77, ruleOrder: 'random' });
     expect(a.state.contractOrder).toEqual(b.state.contractOrder);
     expect(a.contract).toBe(CONTRACTS[a.state.contractOrder[0]]);
     const c = new Game({ seed: 77 });
-    expect(c.state.contractOrder).toEqual(CONTRACTS.map((_, i) => i));
+    expect(c.state.contractOrder).toEqual([...FULL_ORDER]);
     expect(c.contract).toBe(CONTRACTS[0]);
   });
 

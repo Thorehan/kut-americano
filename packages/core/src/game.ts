@@ -1,4 +1,4 @@
-import { CONTRACTS, Contract, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, randomContractOrder } from './contracts';
+import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
@@ -285,7 +285,7 @@ export class Game {
         ? randomContractOrder(this.rand, short ? SHORT_ROUNDS : CONTRACTS.length)
         : short
           ? SHORT_ORDER.slice()
-          : CONTRACTS.map((_, i) => i);
+          : FULL_ORDER.slice();
     const firstRound = Math.max(0, Math.min(opts.startRound ?? 0, order.length - 1));
     const lastRound = Math.max(firstRound, Math.min(opts.endRound ?? order.length - 1, order.length - 1));
     this.state = {
@@ -879,9 +879,9 @@ export class Game {
   }
 }
 
-/** Seçili el listesini doğrular: geçerli kural numaraları, tekrarsız, sıralı. Geçersizse null. */
+/** Seçili el listesini doğrular: geçerli kural numaraları, tekrarsız, tam oyunun oynanış sırasıyla (FULL_ORDER). Geçersizse null. */
 export function cleanContractList(list: unknown): number[] | null {
   if (!Array.isArray(list)) return null;
-  const ok = [...new Set(list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length))].sort((a, b) => a - b);
+  const ok = [...new Set(list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length))].sort((a, b) => playRank(a) - playRank(b));
   return ok.length ? ok : null;
 }

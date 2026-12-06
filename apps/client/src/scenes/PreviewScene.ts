@@ -27,7 +27,7 @@ export class PreviewScene extends Phaser.Scene {
     txt(this, cx, 104, 'Bir el seç · son hamleyi sen yap · kutlamayı ve el sonu puan ekranını gör', 17, UI.muted, 800).setOrigin(0.5, 0);
 
     const rows: [string, PreviewSpec[]][] = [
-      [`Normal eller (1–${CIFT_ELI_ROUND - 1})`, PREVIEWS.filter((p) => !p.ciftEli)],
+      [`Normal eller (1–${CIFT_ELI_ROUND})`, PREVIEWS.filter((p) => !p.ciftEli)],
       [`Çift Eli (${CIFT_ELI_ROUND + 1}. el · tüm çarpanlar ×2)`, PREVIEWS.filter((p) => p.ciftEli)],
     ];
     rows.forEach(([label, list], r) => {

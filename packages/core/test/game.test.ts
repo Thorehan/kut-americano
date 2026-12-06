@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, decideBotAction, SEATS } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, decideBotAction, SEATS } from '../src';
 import { tiles } from './helpers';
 
 const allBots = [true, true, true, true];
@@ -181,9 +181,10 @@ describe('puanlama', () => {
   });
 
   it('çift eli: puanlar ×2 (normal bitiş −100)', () => {
-    const g = finishWith('solo', 'r4', CONTRACTS.findIndex((c) => c.mode === 'ciftEli'));
+    const g = finishWith('solo', 'r4', FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli'));
     expect(g.state.history[0].deltas).toEqual([-100, 26, 20, 54 + 50]);
-    expect(g.state.phase).toBe('gameOver');
+    // Çift Eli tam oyunda 14. el (§28 C1): ardından Elden Bitme gelir, oyun bitmez
+    expect(g.state.phase).toBe('roundOver');
   });
 });
 

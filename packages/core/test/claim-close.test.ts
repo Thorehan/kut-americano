@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLAIM_CLOSED_AT, CONTRACTS, Game } from '../src';
+import { CLAIM_CLOSED_AT, CONTRACTS, FULL_ORDER, Game } from '../src';
 import { tiles } from './helpers';
 
 function ok(r: ReturnType<Game['act']>) {
@@ -41,7 +41,7 @@ describe('son 5 taşta istek kapanır (§26 C1–C3)', () => {
   });
 
   it('Çift Eli: 5 taşta "çifti bende" sorulmaz; 6 taşta sorulur', () => {
-    const CIFT = CONTRACTS.findIndex((c) => c.mode === 'ciftEli');
+    const CIFT = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli');
     for (const [deck, asked] of [
       [5, false],
       [6, true],

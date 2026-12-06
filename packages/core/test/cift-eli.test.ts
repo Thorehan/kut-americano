@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, Game, decideBotAction } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, decideBotAction } from '../src';
 import { tiles } from './helpers';
 
-const CIFT = CONTRACTS.findIndex((c) => c.mode === 'ciftEli');
+const CIFT = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli');
 
 function ok(r: ReturnType<Game['act']>) {
   if (!r.ok) throw new Error(r.error);
