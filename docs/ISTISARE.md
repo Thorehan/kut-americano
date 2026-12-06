@@ -1874,3 +1874,21 @@ Toplu yayına girsin mi sorusuna kullanıcının cevabı, aynen: "Evet, o da gir
 Durum: Ç1–Ç3 yerelde 963afc0; 812×375'te denendi. Ç4 ve 1280×720 denemesi yapılacak.
 
 **Durum Ç4 (2026-12-06, görev chati):** cümle iki yere eklendi: uzun öğreticinin "2 · Çift Eli" kartı ve "Nasıl Oynanır → Kural & İşleme" sayfası (basılı tutup per kaldırma da aynı maddede ilk kez yazıldı). Kurallar sayfası 1280×720'de taşmadan sığıyor. 1280×720 denemesi de yapıldı (botlu Çift Eli, ıstakada yan yana duran çiftin taşına basılı tutma): yalnız o iki taş kalktı. Yapılmayan: öğretici kartının görüntüsü.
+
+## 43. İstişare: hazırlık şeridi kalkar; hazırlanan perler yerde, çevresinde alanla bekler (2026-12-06)
+
+Kullanıcı §39 B3'ün kodlanmış görüntülerini gördükten sonra (aynen): "hazırlık şeridi hoş durmuyor, yere koyulan taşın çevresinde bir alan oluşsun ve tekrar tıklamak gerektiği belli olsun, hazırlık şeridine gerek yok gibi"
+
+| # | Karar | Durum |
+|---|---|---|
+| H1 | Yere koyulan taş için hazırlık şeridi kullanılmaz (H2–H3). Şerit tümden kalkmaz: kullanıcı hemen ardından (aynen) "hazırlık şeridi başka şartlarda devam edecek" dedi. Şart soruldu, cevap (aynen): "henüz el açılmamışken olabilir, şimdilik böyle kalsın, test edeceğiz". Yani: oyuncu elini (kuralı) açmadan önce şerit bugünkü gibi sürer; el açıldıktan sonra yere koyulan taşlar şeride değil H2–H3 alanına gider. Kullanıcı test edip tekrar değerlendirecek. | ✅ |
+| H2 | Hazırlanan (henüz açılmamış) perler doğrudan yerde, oyuncunun kendi per alanında, inecekleri yerde ve boyda durur. | ✅ |
+| H3 | Hazırlanan perlerin çevresinde ayrı bir alan (çerçeve/parıltı) oluşur; bunların henüz açılmadığı ve onay için bir kez daha dokunmak gerektiği açıkça belli olur. | ✅ |
+| H4 | Onay: bu alana tek dokunuş = "Kuralı Aç / Çiftleri Aç / Yere Koy" (§39 C sürer). Buton yerinde kalır. | 📐 |
+| H5 | Perler henüz kuralı karşılamıyorsa alan farklı görünür (ör. kesik çizgi, soluk) ve neyin eksik olduğu durum yazısında söylenir; dokunuş onaylamaz. | 📐 |
+| H6 | Çalışan hiçbir yol kaybolmaz: sürükleyip masaya bırakarak hazırlama, Öner, Per Ekle, Geri Al, hazırlıktaki peri ıstakaya geri alma, kendi/başkasının perine işleme, atma yuvaları. Şeridin sağladığı "bırakma hedefi" işlevi kendi per alanına taşınır. | 📐 |
+| H7 | Diğer oyuncular hazırlanan perleri görmez (bugünkü gibi; yalnız kendi ekranında). | 📐 |
+| H8 | §39 B3 kodu (69d2ebc) yayınlanmaz; yeni tasarım onun yerini alır. B3'ün amacı (kendi perlerin küçülmemesi) H2 ile zaten sağlanır. | 📐 |
+| H9 | Önce tasarım: 812 ve 1280'de gerçek ekran görüntüsüyle 2 seçenek (alanın görünümü ve "dokun" işareti); az perli, çok perli (yer daralınca) ve henüz yetmeyen hazırlık durumları. Onaydan önce kod ve yayın yok. | 📐 |
+
+Açık nokta (tasarımda gösterilecek): bugün perler kuralı tam karşılayınca bırakılır bırakılmaz iniyor; kullanıcının "tekrar tıklamak gerektiği belli olsun" sözü bununla çelişebilir. İki davranış da görüntüyle sunulup kullanıcıya sorulacak.
