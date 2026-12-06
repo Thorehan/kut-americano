@@ -380,19 +380,42 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-sultan': { top: '#a3192c', bottom: '#5c0a17', edge: '#33040b', motif: 'rgba(255,205,90,0.6)', star: true },
 };
 
-function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle) {
-  roundRect(ctx, 4, 9, TILE_W - 8, TILE_H - 11, 14);
-  ctx.fillStyle = b.edge;
+/**
+ * Taş arkası iki kozmetikten birlikte çizilir (§37 A): gövde (kalınlık şeridi, dış çerçeve, kenar
+ * çizgisi) seçili taş görünümünden (`st`), içteki pano ve desen taş arkası kozmetiğinden (`b`).
+ * Böylece ortadaki deste ve kapalı taşlar da alınan taş görünümünün malzemesiyle görünür.
+ */
+function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle = style) {
+  const w = TILE_W;
+  const h = TILE_H;
+  // gövde kalınlığı: taş görünümünün gövde rengi
+  roundRect(ctx, 4, 9, w - 8, h - 11, 14);
+  ctx.fillStyle = st.body;
   ctx.fill();
-  roundRect(ctx, 4, 3, TILE_W - 8, TILE_H - 14, 14);
-  const g = ctx.createLinearGradient(0, 0, TILE_W, TILE_H);
+  // dış çerçeve: taş görünümünün yüzü
+  roundRect(ctx, 4, 3, w - 8, h - 14, 14);
+  const fg = ctx.createLinearGradient(0, 0, 0, h);
+  fg.addColorStop(0, st.face[0]);
+  fg.addColorStop(0.7, st.face[1]);
+  fg.addColorStop(1, st.face[2]);
+  ctx.fillStyle = fg;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = st.stroke;
+  ctx.stroke();
+  // iç pano: taş arkası kozmetiği
+  roundRect(ctx, 11, 10, w - 22, h - 28, 10);
+  const g = ctx.createLinearGradient(0, 0, w, h);
   g.addColorStop(0, b.top);
   g.addColorStop(1, b.bottom);
   ctx.fillStyle = g;
   ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = b.edge;
+  ctx.stroke();
   ctx.strokeStyle = b.motif;
-  ctx.lineWidth = 3;
-  roundRect(ctx, 15, 14, TILE_W - 30, TILE_H - 38, 9);
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, 17, 16, w - 34, h - 40, 7);
   ctx.stroke();
   if (b.star) {
     // 8 köşeli çini yıldızı
@@ -422,6 +445,8 @@ export function createTextures(scene: Phaser.Scene) {
   if (scene.textures.exists('tile-back') && sig === drawnSig) return;
   drawnSig = sig;
   style = TILE_STYLES[p.tileTheme] ?? TILE_STYLES['tile-klasik'];
+  // taş arkası önizlemeleri taş görünümünün gövdesini taşır: görünüm değişince yeniden çizilsin
+  for (const id of Object.keys(BACK_STYLES)) if (scene.textures.exists(`preview-${id}`)) scene.textures.remove(`preview-${id}`);
   const felt = FELT_STYLES[p.feltTheme] ?? FELT_STYLES['felt-yesil'];
 
   for (const color of COLORS) {
