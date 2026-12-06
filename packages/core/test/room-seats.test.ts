@@ -232,6 +232,32 @@ describe('arkadaş odası: uzunluk ve serbest el sırası (§28 B)', () => {
   });
 });
 
+describe('§45: test oyuncusu sınırı ±1 / ±5 değiştirir', () => {
+  it('sınır azalır ve 1 adımla değişir; 15–30 dışına çıkmaz', () => {
+    const { room, cs } = roomWith(1);
+    const [a] = cs;
+    room.markTester(a);
+    const set = (maxRounds: number, order: number[] = [0, 1, 2]) =>
+      room.handle(a, { t: 'settings', mode: 'solo', ruleOrder: 'classic', order, maxRounds });
+    set(25);
+    expect(a.lobby().maxRounds).toBe(25);
+    set(24);
+    expect(a.lobby().maxRounds).toBe(24);
+    set(19);
+    expect(a.lobby().maxRounds).toBe(19);
+    set(20);
+    expect(a.lobby().maxRounds).toBe(20);
+    set(14);
+    expect(a.lobby().maxRounds).toBe(ORDER_MAX);
+    set(31);
+    expect(a.lobby().maxRounds).toBe(ORDER_MAX_TESTER);
+    // seçili el sayısının altına inen sınır seçimi kırpar (istemci buna izin vermez, sunucu yine tutarlı)
+    set(16, Array.from({ length: 18 }, (_, i) => i % 15));
+    expect(a.lobby().order).toHaveLength(16);
+    room.dispose();
+  });
+});
+
 describe('kalıcı oda: Paket 3 alanları kayıttan döner', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
