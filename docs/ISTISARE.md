@@ -1534,6 +1534,17 @@ Bugünkü durum: istemcide sürüm denetimi yok (§29: "sürüm el sıkışması
 - Kabul: gerçek tarayıcıda uçtan uca: eski derleme açıkken yeni derleme yayınlanır (yerelde iki derlemeyle benzetim) → menüde bildirim → Güncelle → yükleme ekranı → yeni sürüm; aynı akış el sonunda botlu oyunda ve online odada (aynı koltuğa dönüş); "Sonra"; B5; bağlantı yokken; yavaş ağda yükleme ekranı; 10 sn takılma. Görüntüler `docs/ui-cila/guncelleme/`.
 - Yayın: yalnız kullanıcının sözüyle.
 
+**Durum (2026-12-06, görev chati):** kod yerelde 99b3525.
+
+İki açık soruya istişare kararı (📐, kullanıcı kararı değil):
+1. Sonuçlar ekranında (oyun sonu) güncelleme satırı **çıkmaz**. Bugünkü hâl kalır: kürsü ve ödül düğmelerine dokunulmaz, oyuncu menüye dönünce kartı görür.
+2. El sonu satırında × olmaz, satır yalnız "Güncelle" ile kalır. Kodda zaten böyleydi; raporda geçen 44 px altı × menü kartındakiydi. Menü kartının görünümü aynı kaldı, yalnız ×'in dokunma alanı büyüdü:
+   - Güncelle ile video düğmesi arasında yalnız 54 dünya px (≈28 CSS px) boşluk vardı.
+   - Güncelle'nin dokunma alanı 30 px sola kaydı. Solundaki kart gövdesi zaten Güncelle sayılıyordu, o taraftan bir şey kaybedilmedi.
+   - × alanı artık 84×96 dünya px (812×375'te ≈44 CSS px). Güncelle'nin bittiği yerden video düğmesinin başladığı yere kadar uzanıyor.
+   - Bedeli: Güncelle'nin görünen sağ ucundaki 30 dünya px (≈16 CSS px) artık "Sonra" sayılıyor.
+   - 812×375'te denendi: ×'in görünen simgesinin solundaki eski Güncelle bölgesine dokunmak kartı kapattı. Güncelle ile video düğmesi kendi yerinde kalıyor.
+
 ## 37. İstişare: taş görünümü nerede görünür; ıstaka görünümü ve kişiselleştirmeler (2026-12-06)
 
 Kullanıcının sözü, aynen: "isteka görünümü gelecek ve isteka herkes tarafından görünebilir, kişiselleştirmeler güncellenecek arttırılacak. Bir tester tarafından taş görünümünü aldığını fakat oyun içinde sadece sahip olduğu taşların o renk olduğunu belirtti ki ben de bu testi yaptım, sadece kendi istekasında mı öyle görünmeli yoksa kişisel ekranında bütün taşlar mı öyle görününüyor olmalı?"

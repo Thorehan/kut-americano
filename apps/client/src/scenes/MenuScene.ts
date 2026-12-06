@@ -398,10 +398,12 @@ export class MenuScene extends Phaser.Scene {
     const body = this.add.zone(x, 0, bx - 64 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(body, () => this.startUpdate());
     c.add(body);
-    // × (Sonra): görselden büyük dokunma alanı (yükseklik ≥ 84 dünya px ≈ 44 CSS px); düğmenin altında
-    // kalır ki Güncelle'nin kenarına basış Güncelle sayılsın
+    // × (Sonra): görselden büyük dokunma alanı, 84×96 dünya px ≈ 44 CSS px (telefonda). Güncelle ile video
+    // düğmesi arasında bu genişlik yok: Güncelle'nin dokunma alanı 30 px sola kayar (solundaki kart gövdesi
+    // de zaten Güncelle), × alanı onun bittiği yerden video düğmesinin başladığı yere kadar uzanır.
     const xx = x + w - 24;
-    const close = this.add.zone(xx, 4 + 46, 84, 96).setInteractive({ useHandCursor: true });
+    const closeLeft = bx + 64 - 30;
+    const close = this.add.zone(closeLeft, 4, 84, 96).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(close, () => {
       sfx.select();
       haptic(HAPTIC.light);
@@ -410,7 +412,10 @@ export class MenuScene extends Phaser.Scene {
     });
     c.add(close);
     c.add(this.add.image(xx, cy, icon('close')).setScale(0.46).setAlpha(0.85));
-    c.add(new Button(this, bx, cy, 128, 54, 'Güncelle', () => this.startUpdate(), UI.green, 21).setHitSize(128, 88));
+    const upd = new Button(this, bx, cy, 128, 54, 'Güncelle', () => this.startUpdate(), UI.green, 21).setHitSize(128, 88);
+    const uh = upd.input?.hitArea as Phaser.Geom.Rectangle | undefined;
+    if (uh) uh.x = -30;
+    c.add(upd);
     if (animate && decorative()) {
       c.setAlpha(0).setY(-16);
       this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
