@@ -1619,12 +1619,18 @@ export class TableScene extends Phaser.Scene {
   /**
    * Istakada taşın içinde olduğu, arada boşluk olmayan en uzun geçerli per (3+ taş, seri ya da
    * küt, okey dahil). Seri 5'ten uzun olabilir (yere inerken §21 bölme kuralı işler). Yoksa null.
+   * Çift Eli'nde önce çift aranır: taş hemen yanındaki taşla çift oluyorsa o iki taş kalkar.
+   * Çift yalnız Çift Eli'nde basılı tutarak kaldırılır; öteki ellerde 2 taş kalkmaz.
    */
   private rackRun(id: number): number[] | null {
     const i = this.slots.indexOf(id);
     if (i < 0) return null;
     const start = Math.floor(i / RACK.cols) * RACK.cols;
     const end = start + RACK.cols - 1;
+    if (this.ctrl.game.contract.mode === 'ciftEli') {
+      const pair = this.rackPair(i, start, end);
+      if (pair) return pair;
+    }
     let a = i;
     let b = i;
     while (a - 1 >= start && this.slots[a - 1] !== null) a--;
@@ -1640,6 +1646,27 @@ export class TableScene extends Phaser.Scene {
         if (tiles.length === r - l + 1 && (asSeri(tiles) || asKut(tiles))) best = [l, r];
       }
     return best ? (this.slots.slice(best[0], best[1] + 1) as number[]) : null;
+  }
+
+  /**
+   * Çift Eli: i yuvasındaki taş sol ya da sağ komşusuyla çift oluyorsa o iki taş (ıstaka sırasıyla).
+   * İki yan da çiftse okeysiz olan, o da eşitse soldaki seçilir.
+   */
+  private rackPair(i: number, start: number, end: number): number[] | null {
+    const pairAt = (l: number): { ids: number[]; jokers: number } | null => {
+      if (l < start || l + 1 > end) return null;
+      const a = this.slots[l];
+      const b = this.slots[l + 1];
+      if (a === null || b === null) return null;
+      const ta = this.tileById(a);
+      const tb = this.tileById(b);
+      if (!ta || !tb || !asCift([ta, tb])) return null;
+      return { ids: [a, b], jokers: Number(!!ta.joker) + Number(!!tb.joker) };
+    };
+    const left = pairAt(i - 1);
+    const right = pairAt(i);
+    if (left && right) return (right.jokers < left.jokers ? right : left).ids;
+    return (left ?? right)?.ids ?? null;
   }
 
   private onTileTap(id: number, kind: TileKind) {
