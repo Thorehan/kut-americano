@@ -868,7 +868,7 @@ Dört ayrı commit; her biri tek başına geri alınabilir: edfd1f8 (yay/gölge 
   - `sonrasi-telefon-kursu-botlar`;
   - `sonrasi-eski-kayitli-profil`.
 
-### Düzeltme — öğretici: anlatım adımları, temiz başlangıç, yalnız doğru hamle (2026-12-06, yerelde; yayın onayı bekliyor)
+### Düzeltme — öğretici: anlatım adımları, temiz başlangıç, yalnız doğru hamle (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 
 Kullanıcı bildirdi: anlatım adımlarında taşlar seçiliyor ve görev yanlış hamleyle bitiyor.
 - **Nerede:** uzun öğretici 1. bölüm "Taşlar ve ıstaka", 4. adım "Istakanı düzenle". Gerçek dokunuşla yeniden üretildi.
@@ -892,7 +892,7 @@ Denendi:
 - Hiçbiri adımı bitirmedi ya da senaryoyu kilitlemedi.
 - Testler 135+8 ve tip denetimi temiz.
 
-### Düzeltme — öğretici: Istaka menüsü karartmanın arkasında (2026-12-06, yerelde)
+### Düzeltme — öğretici: Istaka menüsü karartmanın arkasında (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 
 Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasında kalıyor, ışık butonda duruyor.
 - **Kök sebep:** menü derinliği 950 idi, karartma 1500. Işık yalnız butonu biliyordu.
@@ -904,7 +904,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **Durum satırı da karartmanın altındaydı (175).** Öğreticide uyarılar ve Öner'in "Öneri 2/3" notu artık 2,6 sn boyunca karartmanın üstünde okunur. "Öneri 2/3" notu saniyelik durum güncellemesiyle hemen siliniyordu; artık 2,6 sn kalıyor (gerçek oyunda da).
 - **Görüntüler:** `docs/ui-cila/ogretici/oncesi-telefon-istaka-menusu.jpg` (eski derinlikle canlandırma), `sonrasi-telefon-istaka-menusu.jpg`.
 
-### Düzeltme — rozet bildirimi pencere başlığını örtüyordu (2026-12-06, yerelde)
+### Düzeltme — rozet bildirimi pencere başlığını örtüyordu (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 - **Sebep:** Oyun sonunda rozet şeritleri 1,5 sn sonra üstten iniyordu (y=70, derinlik 9600). Oyun sonu penceresi o sırada açık olduğu için şerit "KAZANDIN!" başlığının üstüne biniyordu. Birden çok rozet 1,6 sn arayla iniyor, şeritler kısa süre üst üste geliyordu.
 - **Değişen:**
   - Şeritler artık sıraya giriyor. El sonu, oyun sonu ya da Tablo penceresi açıkken bekliyorlar, pencere kapanınca 2,9 sn arayla birer birer iniyorlar.
@@ -918,7 +918,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Öğretici bitiş penceresi y=170'ten başladığı için şerit onun başlığını örtmüyor; o pencereye dokunulmadı.
 - **Görüntüler:** `docs/ui-cila/rozet/oncesi-1280-oyun-sonu.jpg` (eski davranış), `sonrasi-1280-oyun-sonu.jpg`, `sonrasi-1024-oyun-sonu.jpg`, `sonrasi-telefon-pencere-kapaninca.jpg`.
 
-### Düzeltme — "Online Oyna" ışık süpürmesi aşağı kayıyordu (2026-12-06, yerelde)
+### Düzeltme — "Online Oyna" ışık süpürmesi aşağı kayıyordu (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 - **Kök neden:** `buildShine()` maskeyi bir kez, açılış animasyonu başlarken çiziyordu. O anda buton 16 px aşağıdaydı (giriş animasyonu öyle başlıyor). Buton yerine oturunca maske 16 px aşağıda kaldı. Bu yüzden ışık yüzün üst kısmında görünmüyor, dudağın ve butonun altındaki zeminin üstünden geçiyordu. Maske butonun basılmasını ve ölçek değişimini de izlemiyordu.
 - **Değişen:**
   - Maske ve bant her karede butonun o anki konumuna, ölçeğine ve basılı haline göre yerleşiyor. Yüz dikdörtgenini artık butonun kendisi veriyor (`Button.faceRect()`): alt dudak hariç, basılıyken çökmüş konum.
@@ -931,7 +931,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **Ölçülemeyen:** DPR 3 bu tarayıcı panelinde taklit edilemiyor. Maske dünya koordinatında olduğu için DPR'den bağımsız.
 - **Görüntüler:** `docs/ui-cila/isik/oncesi-1280-yakin.jpg` (eski kod), `sonrasi-1280-yakin.jpg`, `sonrasi-telefon-yakin.jpg`, `sonrasi-1024-yakin.jpg`. Referans: `docs/ui-cila/adim2/son-1280-isik-supurmesi.jpg`; orada da bant yüzün alt yarısında ve butonun altında görünüyordu.
 
-### Düzeltme — süre halkası ilk turda erken doluyordu (2026-12-06, yerelde; yalnız istemci)
+### Düzeltme — süre halkası ilk turda erken doluyordu (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 - **Kök neden 1:** Sunucu el başında 3,5 sn bekliyor (`roundHoldMs`) ve ilk sıranın süresini bu beklemeden sonra başlatıyor. Halka ise el başı mesajı gelir gelmez başlıyordu; bu yüzden 3,5 sn erken doluyordu. Kendi süre rozetim de aynı şekilde erken sayıyordu.
 - **Kök neden 2 (ölçerken bulundu):** Sunucu süreyi tur başına değil, sırası gelen oyuncunun *her hamlesinden* sonra yeniden 45 sn'ye kuruyor (çekme, açma, işleme; süre dolunca botun yaptığı her tek hamle dahil). Halka tur boyunca tek sefer işliyordu. Örneğin 8. saniyede taş çeken oyuncuda halka sunucudan 8 sn erken bitiyordu.
 - **Değişen (protokol ve sunucu aynı):**
@@ -948,7 +948,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Seçenekler: A) böyle kalsın (halka artık doğru gösteriyor); B) süre dolunca bot turun kalanını tek seferde oynasın (sunucuda küçük değişiklik); C) tur başına toplam 45 sn olsun (sunucu ve istemci birlikte).
 - Ayrıca bir oyuncu bağlantı koparıp dönünce sunucu o anki sıranın süresini de baştan kuruyor. Halka bu nadir durumu izlemiyor.
 
-### Düzeltme — telefonda sol koltukta balonlar üst üste biniyordu (2026-12-06, yerelde)
+### Düzeltme — telefonda sol koltukta balonlar üst üste biniyordu (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 - **Bulgu (`docs/ui-cila/adim3/telefon-masa.jpg`):** Bir kusur var; üst üste binen etiket değil, *art arda gelen iki balon*. Örneğin önce "Yan taşı almadı", hemen sonra "Per dizdi". İkisi aynı yere çiziliyordu ve uzun olanın ucu ("…adı") kısa olanın yanından görünüyordu. Sol ve sağ koltukta balon ekran kenarına yaslandığı için daha belirgindi; dört koltukta da oluyordu.
 - **Değişen:**
   - Her koltuğun tek balon yeri var. Yeni balon gelince eskisi 120 ms'de solup çekiliyor.
@@ -958,7 +958,7 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - En uzun metin ("İŞLEK! Geri aldı +1 · +100") 1280×720'de ekrana sığıyor ve koltuk kartlarıyla çakışmıyor.
 - **Görüntüler:** `docs/ui-cila/koltuk/oncesi-telefon-balonlar.jpg` (eski davranışın canlandırması), `sonrasi-telefon-balonlar.jpg`, `sonrasi-tablet-balonlar.jpg`, `sonrasi-1280-uzun-balon.jpg`.
 
-### F4 — basılı tutmada yüklenme halkası ve odak (2026-12-06, yerelde)
+### F4 — basılı tutmada yüklenme halkası ve odak (2026-12-06, yayında: istemci 6b5e451; worker gerekmez)
 - **Davranış:**
   - Istakada geçerli bir yan yana perin içindeki taşa basılıyor. 120 ms sonra basılan taşın çevresinde açık altın bir halka saat yönünde dolmaya başlıyor.
   - Aynı anda kalkacak taşlar ortak bir altın çerçeveye alınıyor, ıstakadaki diğer taşlar hafif soluyor (%60).
