@@ -2100,3 +2100,51 @@ Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana 
   - Tarayıcıda online (yerel Node sunucusu): elle iki dokunuş sunucuya gidip herkese yayınlandı; dokunulmayınca 6,5 sn'de otomatik; eski sunucu taklidi (dealPref gitmeden) kısa otomatik.
 - **Denenmedi:** gerçek telefonda akıcılık (60/45 kare hedefi), Cloudflare worker'da canlı oda, iki gerçek insanla online (diğer oyuncunun ekranı), izleyici ekranı (izleyici dağıtmayı görmez, el bugünkü gibi görünür), öğretici.
 - **Açık nokta:** izleyici (test oyuncusu) ekranında dağıtma sekansı yok (§34 C12 "izleyici sekansı izler"); istenirse ayrı iş.
+
+## 45. İstişare: oda kurmada Gelişmiş'te el sınırı hem artar hem azalır (2026-12-06)
+
+Kullanıcı (aynen): "oda kurmada gelişmiş seçenekte sınır sadece arttırılıyor azaltılmıyor, +5 +1 arttırma ve azaltma koyalım"
+
+Bugün: test oyuncusunun Gelişmiş panelindeki "Sınır N · +" düğmesi yalnız +5 artırır (`maxRounds`, üst sınır `ORDER_MAX_TESTER`); azaltma yok.
+
+| # | Karar | Durum |
+|---|---|---|
+| L1 | Sınır dört düğmeyle ayarlanır: −5, −1, +1, +5. Ortada "Sınır N" yazar. | ✅ |
+| L2 | Üst sınır bugünkü gibi `ORDER_MAX_TESTER`; alt sınır 15 (herkesin varsayılanı). Sınıra dayanınca ilgili düğme soluk olur, basılırsa uyarı kartı çıkar. | 📐 |
+| L3 | Sınır, seçili el sayısının altına indirilemez: önce el çıkarılır. Basılırsa uyarı: "Önce el sayısını azalt (N el seçili)". Seçim kendiliğinden kırpılmaz. | 📐 |
+| L4 | Telefonda her düğmenin dokunma alanı ≥44 px; panelde başka hiçbir şey yer değiştirmez ya da kaybolmaz ("Toplam … el · ~… dk", "OYUN SIRASI" yerinde). Sığmıyorsa görüntüyle iki yerleşim önerilir. | 📐 |
+| L5 | Sunucu `maxRounds`'un azaltılmasını ve ±1 adımı kabul etmeli (bugünkü doğrulama kontrol edilir; gerekirse sunucu da değişir, testle). Test oyuncusu olmayanlarda değişiklik yok. | 📐 |
+
+## 46. İstişare: maçtan çıkış cezası uyarısı, online oyun düğmesinde sayaca dönüşür (2026-12-06)
+
+Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek olarak maç çıkış cezası gösterilince maç arama butonunun üstünde veya bir yerinde smooth dikdörtgen bir biçime dönüşerek sayaç olacak"
+
+| # | Karar | Durum |
+|---|---|---|
+| S1 | Menüde maçtan çıkış cezası kartı ("−100 KP · 1 dk online oyuna giremezsin") gösterildikten sonra kaybolmaz; yumuşak bir geçişle küçülüp dikdörtgen bir sayaca dönüşür. | ✅ |
+| S2 | Sayaç maç arama (ONLINE OYNA) düğmesinin üstünde ya da hemen yanında durur ve kalan süreyi geri sayar. | ✅ (tam yer tasarımda) |
+| S3 | Süre bitince sayaç yumuşakça kaybolur, düğme normale döner. Sayaç sürerken düğmeye basılırsa bugünkü gibi girilmez; sayaç kısa bir sallanmayla dikkat çeker (ayrı uyarı kartı açmaya gerek kalmaz). | 📐 |
+| S4 | Menüye ceza sürerken dönülürse (ya da uygulama yeniden açılırsa) kart animasyonu olmadan doğrudan sayaç görünür. | 📐 |
+| S5 | "Örnek olarak": aynı kalıp (uyarı kartı → kalıcı küçük gösterge) süreli başka durumlar için de kullanılabilir olsun; bileşen buna göre yazılır. Bugün bilinen tek süreli durum çıkış cezası; başkaları kullanıcıya sorulmadan eklenmez. | 📐 |
+| S6 | Önce tasarım: 812 ve 1280'de üç kare (kart, dönüşürken, sayaç) ve 2 yer seçeneği (düğmenin üstünde şerit / düğmenin içinde). Düğmenin yeri, boyu ve çevresindeki hiçbir şey kaymaz. "Animasyon az"da dönüşüm yok, doğrudan sayaç. | 📐 |
+
+## 47. Hata: dokunarak yere inme, "Öner'den sonra istemediğimi dokunup geri al" yolunu bozdu (2026-12-06)
+
+Kullanıcı canlıda (6a012cc, §39 C) denedi (aynen): "dokunarak yere inme oyunu bozmuş gibi, önceden öner diyip istemediklerimi geri almak için dokunurdum, şimdi boş yere önerdekilerin hepsini yere koymuş oldum"
+
+| # | Madde | Durum |
+|---|---|---|
+| G1 | Kök sebep: §39 C'de perler yetiyorken hazırlıktaki pere ya da şeridin boş yerine dokunmak "Kuralı Aç / Yere Koy" sayılıyor; eskiden pere dokunmak o peri ıstakaya geri alırdı. Görev chati çakışmayı raporlamıştı, istişare bunu kullanıcıya yazdı ama sonuç oyunu bozuyor: istenmeyen perler geri dönüşsüz yere iniyor. | 🔧 |
+| G2 | Eski yol geri gelir: hazırlıktaki bir perin taşlarına dokunmak her durumda o peri ıstakaya geri alır (Öner, Per Ekle ve sürükleyerek hazırlananlar için aynı). | 🔧 (kullanıcı onayı bekleniyor) |
+| G3 | Şeridin/alanın boş yerine dokunmak hiçbir şey indirmez. | 🔧 |
+| G4 | Dokunarak onay yalnız açıkça düğme gibi görünen etiketle olur ("Kuralı Aç ✓ · dokun" / "Yere Koy · dokun" işareti; ≥44 px dokunma alanı) ya da sağdaki butonla. Böylece §39 C'nin amacı (bıraktıktan sonra yakında tek dokunuşla onay) korunur. | 📐 (kullanıcıya soruldu) |
+| G5 | Aynı kural §43 A'ya (el açıldıktan sonra altın alan, henüz yayınlanmadı) da uygulanır: taşlara dokunmak geri alır, etikete dokunmak indirir. §43'ün yayını bu düzeltmeye kadar bekler. | 📐 |
+
+**§47 kullanıcı kararı (2026-12-06):** soru "Pere dokunmak geri alsın, yere indirme yalnız etiket ve butonla mı olsun?" → cevap (aynen): "Dokunarak inmeyi kaldır". G4 düşer.
+
+| # | Karar | Durum |
+|---|---|---|
+| G6 | Dokunarak yere indirme tümden kalkar (§39 C geri alınır): ne şeride, ne pere, ne etikete dokunmak per indirir. Yere indirme yalnız sağdaki butonla ("Kuralı Aç / Çiftleri Aç / Yere Koy") ve bugünkü sürükle-bırak kısayoluyla (el açılmadan önce kural tam karşılanınca bırakınca iner) olur. | ✅ |
+| G7 | Hazırlıktaki perin taşlarına dokunmak her durumda o peri ıstakaya geri alır (eski yol); boş yere dokunmak hiçbir şey indirmez. | ✅ |
+| G8 | §43 A (el açıldıktan sonra altın alan) kalır ama dokunuşla inmez: per alanda bekler, etiket tıklanamaz bir yönlendirmeye döner ("Yere Koy'a bas"), buton yanıp sönerek gösterilir. Kullanıcının §43'teki "Her zaman dokunuş ister" cevabı bu kararla "her zaman onay ister, onay butonla" olarak okunur; kullanıcıya açıkça yazıldı. | 📐 |
+| G9 | Durum yazıları ve öğretici metinlerinden "dokun" ifadeleri çıkar. | 📐 |
