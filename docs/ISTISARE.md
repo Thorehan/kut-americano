@@ -2143,6 +2143,40 @@ Bugün: test oyuncusunun Gelişmiş panelindeki "Sınır N · +" düğmesi yaln�
   - **C. Açılır kart:** toplam satırındaki düğme yerinde kalır ("Sınır 20 · değiştir"); dokununca üstünde ok uçlu bir kart açılır: −5 −1 "Sınır N" +1 +5, düğmeler 86×76 (`812-C-…`, `1280-C-…`). Panelde hiçbir şey yer değiştirmez. Bedeli: kartı açan düğme bugünkü gibi 40 dünya px (~21 px) yüksek kalır, ≥44 kuralını karşılamaz; bir dokunuş fazla.
   - Öneri: **A** (her şey tek dokunuşta, tüm hedefler ≥44 px). Seçim gelene dek kod yazılmadı.
 
+**Durum §45 kod ✅ (2026-12-07, istişare kararı: A; uyarı düğmelerin altında küçük kart; ipucu kaybolmaz).**
+
+Yerleşim:
+- Test kurucusunda Gelişmiş açıkken "Gelişmiş · açık" düğmesinin sağında: −5 −1 "Sınır N" +1 +5.
+- "Sınır N"in altında küçük "en az L · en çok 30" satırı var.
+- Görünür düğme 76×50. Dokunma alanı 86×86 (812×375'te ≈ 45 CSS px); temel düğmelere binmesin diye 9 birim aşağı kayık. Bunun için `Button.setHitSize`'a isteğe bağlı `dy` eklendi.
+- Test oyuncusu olmayanlarda hiçbir şey değişmedi.
+
+Kurallar:
+- Alt sınır 15 ya da seçili el sayısı, hangisi büyükse. Seçim kırpılmaz. Üst sınır 30.
+- Adım sınırı aşacaksa sınırda durur: 19'da −5 → 17 (17 el seçiliyken); 27'de +5 → 30.
+- Sınıra dayanan düğme soluktur. Basılırsa düğmenin altında küçük uyarı kartı çıkar:
+  - "Önce el sayısını azalt (N el seçili)";
+  - seçim 15 ya da daha azsa "En az 15 el";
+  - üstte "En fazla 30 el".
+- Art arda dokunuşlar sunucu cevabını beklemeden üst üste eklenir: yerel taslak, sıra şeridindeki gibi. 30'da iki kez −5 → 20 gider. Taslak olmasa ikisi de 25 yollardı.
+
+İpucu: "Kapatınca temel ayarlar geçerli olur" test kurucusunda kaybolmaz, toplam satırının sağına geçti. Eski "Sınır N · +" düğmesinin yeri burası. "OYUN SIRASI" ve "Toplam … el" yerinde kaldı.
+
+Sunucu: değişiklik yok (f96bdae'deki test). Worker dağıtımı gerekmez.
+
+Denendi (812×375 ve 1280×720, gerçek dokunuşla):
+- 20 → −1 → 19; −5 → 17 (düğmenin altına yakın dokunuşla, kaydırılmış alan); −1 → soluk + "Önce el sayısını azalt (17 el seçili)".
+- Bir el çıkarılınca (16) −1 tekrar çalıştı.
+- +5'lerle 30'a çıktı; +1 → soluk + "En fazla 30 el".
+- 1280'de 30 → −5, −5 → 20 (taslak birikti) → −1 → 19 → +1 → 20.
+- Yerel sunucu bu profili test oyuncusu tanımadığı için kurucu bayrağı ve sunucu cevabı tarayıcıda taklit edildi (lobi mesajı 250 ms gecikmeyle). Sunucu tarafı core testiyle doğrulandı.
+
+Not (otomasyon): aynı karede art arda gelen sentetik dokunuşlarda ikinci dokunuş, yeniden çizilen panelin altına düşebiliyor (Phaser yeni düğmeleri bir sonraki karede dokunuşa açar). Bu yüzden bir kez koltuk değişti. Bu bugünkü ± düğmeleri için de aynı. İnsan dokunuşları kareler arası geldiği için görülmedi.
+
+Görüntüler: `docs/ui-cila/sinir-dugmeleri/kod-*`.
+
+Denenmedi: gerçek test oyuncusu hesabıyla canlı sunucu; telefon cihazı.
+
 ## 46. İstişare: maçtan çıkış cezası uyarısı, online oyun düğmesinde sayaca dönüşür (2026-12-06)
 
 Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek olarak maç çıkış cezası gösterilince maç arama butonunun üstünde veya bir yerinde smooth dikdörtgen bir biçime dönüşerek sayaç olacak"
