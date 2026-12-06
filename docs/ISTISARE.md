@@ -1207,6 +1207,17 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
    - Yayından önce süren oda olup olmadığına bakılır (test oyuncusu "Odaları İzle" listesi).
 4. Süre aşımı: "Turun kalanını hemen oynasın". Süre bir kez dolunca sunucu o oyuncunun turunun kalanını tek seferde oynar. Oynayan oyuncunun süresi her hamlede yenilenmeye devam eder.
 5. Seçenek D (sürüm el sıkışması) şimdilik yok.
+6. **Karar 5 — kopup dönmek süreyi sıfırlamaz** ("Kopup dönünce sürenin 45 saniyeye sıfırlanması düzeltilsin mi?" → "Evet, düzeltilsin"):
+   - Sırası olan (ya da yan taş sorusu bekleyen) insan kopup dönünce sunucudaki bitiş anı değişmez. `turnLeft` gerçek kalan süreyi taşır.
+   - Başka birinin kopup dönmesi de süreyi etkilemez.
+   - DO yeniden başlatmasındaki 20 sn'lik pay aynen kalır.
+   - Süre kopukken dolduysa dönen oyuncuya yeni süre verilmez; turun kalanı hemen oynanır (karar 4).
+   - **Uygulama (yerelde, yayında değil):**
+     - `Room.turnClock`: insanın sıra bitiş anı sıra başında bir kez kurulur. Kopma ve dönüş bu anı değiştirmez; yeni sıra (koltuk ya da aşama değişimi) yeniler.
+     - Kopukken bugünkü gibi 4 sn sonra bot oynar.
+     - Geri yüklenen odada kayıttaki an geçerlidir.
+     - Testler (`room-timeout.test.ts`, 3 yeni test; düzeltme olmadan üçü de düşüyor): 12 sn sonra dönen oyuncuda bitiş anı aynı ve `turnLeft` = kalan süre; başka koltuğun kopup dönmesi bitiş anını değiştirmiyor; süre kopukken dolunca dönüşte tur hemen ve bir kez oynanıyor.
+     - `room-persist` oynak testi artık işlek olmayan taş seçiyor (20/20 geçti).
 
 **İzlenen klasörler (2026-12-06):**
 - Ayarı kullanıcı panelde yaptı. Kullanıcıya önerilen yollar: `apps/worker/*`, `packages/core/*`, `wrangler.jsonc`, `package.json`, `package-lock.json`. Panelde gerçekte girileni kodlayan oturum görmedi.
@@ -1354,3 +1365,74 @@ Kullanıcının sözü, aynen: "seçilen taşlar başka bir yere dokunduktan son
 | S6 📐 | **Öğretici** | Öğreticide de geçerli. Adım belirli bir seçim bekliyorsa kurtarma ipucu (§26 A5) oyuncuyu yeniden yönlendirir; bilgi adımlarındaki davranış (§26 düzeltmesi) bozulmaz. |
 
 Kabul: gerçek dokunuşla 812×375 ve 1280×720: tek taş seç → çuhaya dokun → bırakıldı; toplu seç → koltuk kartına dokun → bırakıldı; seç → pere dokun → işlendi; seç → Taş At → atıldı; seç → desteye dokun → seçim durur. Yalnız istemci; ayrı commit.
+
+## 34. İstişare: oynanabilir dağıtma, ıstakaların devrilmesi, karıştırma (2026-12-06)
+
+Kullanıcının sözü, aynen:
+
+"oyunda dağıtma sekansı oynanabilir olacak bu oynanabilirlik zor değil basit ve hızlı bir şekilde olacak. Taşlar üst üste 5'li bir şekilde yan yana dizilir, dağıtacak oyuncu clicker mekaniği ile tıklaya tıklaya dağıtmış olacak, dağıtan kişinin sağındaki oyuncuya yani başlayacak oyuncuya fazlalık taş verilecek ve gösterilecek, 5 saniye içinde oyuncu taşlara dokunmazsa otomatik dizilecek, bu seçenek ayarlardan kapatılabilir kişisel bir ayar olsun, sırası ona gelen kişi bu ayarı kapatmışsa taşlar her zaman otomatik dizilir,
+
+oyun sonlarında istekalar devrilecek ve taşlar ortaya dökülecek, aralarında ters olan düz olan da olacak, burası gerçekçi olsun, diğer el için vakit geldiğinde taşlar otomatik ters dönecek ve karıştırılacak, karıştırma takip edilemez olabildiğince hızlıdır, burada taş takip etmek felan yok. Taşlar dağıtılacak konuma konulur ve taşlar dağıtılır."
+
+İşaretler: ✅ kullanıcının kararı · 📐 istişare chatinin önerisi (kullanıcı itiraz ederse değişir) · ❓ kullanıcıya soruldu.
+
+Temel ilke: bu sekansların hepsi **görseldir**. Eller ve deste sunucuda (çekirdekte) bugünkü gibi belirlenir; dağıtma oyunu kimin hangi taşı alacağını değiştirmez. Oyuncunun dokunuşu yalnız animasyonun temposunu sürer.
+
+### A. El sonu: ıstakalar devrilir
+
+| No | Konu | Karar |
+|---|---|---|
+| A1 ✅ | **Devrilme ve dökülme** | El bitince dört ıstaka devrilir, eldeki taşlar masanın ortasına dökülür. Taşların bir kısmı yüzü açık, bir kısmı ters düşer; dağınık ve gerçekçi görünür (rastgele açı, hafif üst üste binme). |
+| A2 📐 | **El sonu ekranıyla sıra** | Sıra: bitiş hamlesi → ıstakalar devrilir (≈1 sn) → el sonu puan penceresi. Pencere ve "Istakayı gör" (el sonu dizilimi) aynen çalışır; dökülen taşlar pencerenin arkasında masada kalır. Yerdeki perler de ortadaki yığına katılır (pencere kapanırken ya da karıştırma başlarken). |
+| A3 📐 | **Bilgi sızmaz** | Dökülen taşlardan yüzü açık olanlar gerçek taşlardır; el zaten bitmiş ve eller el sonu ekranında açıklandığı için gizli bilgi yoktur. Online'da rakip elleri el sonunda zaten geliyor; gelmeyen bir durum varsa o taşlar ters düşer. |
+
+### B. Yeni el: ters dönme, karıştırma, dizme
+
+| No | Konu | Karar |
+|---|---|---|
+| B1 ✅ | **Otomatik ters dönme** | Sonraki elin vakti gelince ortadaki bütün taşlar kendiliğinden ters döner. |
+| B2 ✅ | **Hızlı karıştırma** | Taşlar ortada karıştırılır: olabildiğince hızlı, takip edilemez. Taş takibi diye bir oyun yok; karıştırma yalnız his verir. |
+| B3 ✅ | **Dağıtma konumu** | Karışan taşlar 5'li üst üste yığınlar hâlinde yan yana dizilir (dağıtılacak konum). |
+| B4 📐 | **İlk el** | Oyunun ilk elinde dökülme yok; taşlar ters yığın olarak gelir, kısa karıştırma ve dizme aynen oynar. |
+| B5 📐 | **Süre bütçesi** | Ters dönme + karıştırma + dizme toplam ≈2–2,5 sn. "Animasyon: az" ayarında bu bölüm tek kısa geçişe iner (≈0,4 sn). |
+
+### C. Oynanabilir dağıtma
+
+| No | Konu | Karar |
+|---|---|---|
+| C1 ✅ | **Dağıtan kim** | Başlayacak oyuncunun solundaki (sıra yönünde bir önceki) oyuncu dağıtır; yani dağıtanın sağındaki oyuncu başlar ve fazlalık taşı o alır. |
+| C2 ✅ | **Dokunarak dağıtma** | Dağıtan oyuncu yığınlara dokuna dokuna dağıtır (clicker). Basit ve hızlıdır; zorluk, isabet ya da ceza yok. |
+| C3 📐 | **Bir dokunuş = bir yığın** | Her dokunuş sıradaki yığını sıradaki oyuncuya yollar: gerçek okeydeki gibi 5 + 5 + 4 (üç tur × dört oyuncu = 12 dokunuş). Ekranın/masanın herhangi bir yerine dokunmak yeter (yığını nişanlamak gerekmez); hızlı art arda dokunuş kuyruğa girer. |
+| C4 ✅ | **Fazlalık taş** | Dağıtma bitince fazlalık (15.) taş başlayacak oyuncuya verilir ve herkese gösterilir (bugünkü `extraTile` gösterimi). |
+| C5 ✅ | **5 saniye kuralı** | Dağıtan oyuncu 5 sn içinde dokunmazsa taşlar kendiliğinden dağıtılır. |
+| C6 📐 | **5 sn'nin ayrıntısı** | Sayaç dağıtma konumu hazır olunca başlar ve her dokunuşta yenilenmez: ilk dokunuş 5 sn içinde gelmezse otomatik; başladıktan sonra 2 sn dokunulmazsa kalan otomatik tamamlanır. Dağıtmanın tamamı için üst sınır ≈10 sn. |
+| C7 ✅ | **Kişisel ayar** | Ayarlarda kapatılabilir: "Taşları ben dağıtayım" (varsayılan açık). Sırası gelen oyuncu ayarı kapatmışsa taşlar her zaman otomatik dağıtılır. |
+| C8 📐 | **Otomatik dağıtma** | Bot dağıtıyorsa, ayar kapalıysa ya da süre dolduysa aynı sekans kendiliğinden ve hızlı oynar (≈1,5 sn). "Animasyon: az" ayarında dağıtma tek kısa geçiştir ve oynanabilir kısım kapalı sayılır. |
+| C9 📐 | **Dağıtılan taşlar** | Yığınlar oyunculara ters gider; kendi taşların ıstakana vardığında açılır ve bugünkü gibi dizilir. Kalan yığınlar ortadaki desteye toplanır, deste sayısı görünür. |
+| C10 ✅ | **Online'da canlı görünüm** | Diğer oyuncular dağıtanın dokunuşlarını canlı görür: her dokunuş sunucudan herkese iletilir, yığın o anda uçar. (Soru: "Online'da diğer oyuncular dağıtanın dokunuşlarını canlı görsün mü?" Kullanıcının cevabı, aynen: "Evet, canlı görsün".) |
+| C11 📐 | **Sunucu ve süre** | El başı beklemesi dağıtma süresini kapsar: sıra süresi (45 sn) dağıtma bitince başlar. Dağıtma ilerlemesi kalıcı oda kaydına yazılmaz (yazma kotası harcanmaz); sunucu yeniden başlarsa dağıtma atlanır, el doğrudan başlar. Eski istemci yeni alanları yok sayar ve bugünkü gibi başlar. |
+| C12 📐 | **Öğretici ve izleyici** | Öğreticide dağıtma otomatik ve kısa (ya da hiç yok); izleyici (test oyuncusu) sekansı izler, dokunamaz. |
+
+### D. Korunanlar ve sınırlar
+
+- El sonu puan penceresi, "Istakayı gör", ×2/×4 damgası, rozet şeritleri, el başı kural duyurusu ve sıra halkası aynen kalır; yeni sekanslar bunların önüne/arkasına oturur, hiçbirini kaldırmaz.
+- Performans: 106 taş hareket eder; telefonda akıcı kalmalı (hedef 60 kare/sn, en az 45). Gerekirse yığınlar tek nesne olarak taşınır, dökülmede taş sayısı görsel olarak sınırlanır.
+- Ses ve titreşim: devrilme, karıştırma, her dağıtma dokunuşu için kısa ses + hafif titreşim (mevcut `sfx`/`HAPTIC` diliyle).
+
+### Uygulama sırası
+
+| Adım | İçerik | Not |
+|---|---|---|
+| 0 | **Tasarım yaklaşımı** (kod yok): zaman çizelgesi (her sekansın süresi), yığınların masadaki yeri (812×375 ve 1280×720 ölçüsü), dağıtma sırasında ekranda ne durur, ayar metni, sunucu mesajları taslağı. İstişare chatine rapor; kullanıcı onayından sonra kodlanır. | GORSEL.md'ye yazılır |
+| 1 | El sonu devrilme + yeni el ters dönme/karıştırma/dizme + otomatik dağıtma (yalnız istemci, görsel) | Ayrı commit |
+| 2 | Oynanabilir dağıtma: botlu oyunda (yerel) + kişisel ayar | Ayrı commit |
+| 3 | Online: dağıtma aşaması, süre, (C10'a göre) dokunuşların iletilmesi | Sunucu değişir |
+
+Sıra: §29 karar 5, §31, §32, Paket 4, §33, §30 ve Paket 3 telefon ekinden **sonra**. Yayın yalnız kullanıcının "şimdi yayınla" sözüyle.
+
+## 35. Not: arkadaş ekleme ve oyun içinde emoji gelecek (2026-12-06)
+
+Kullanıcının sözü, aynen: "not olarak arkadaş ekleme, oyun içinde emoji atma gibi özellikler de gelecek bunlar mevcut olarak kayıtta değilse kaydet"
+
+- İkisi de kayıtta vardı: **§20 K1** (Arkadaşlar: istek → onay, çevrimiçi durumu, odaya davet) ve **§20 K3** (masada avatara dokununca hazır ifadeler, emoji ve hediye; 10 sn'de bir sınırı). §26'daki 101 Okey Plus tablosunda ikisi de "Faz 4c ile" diye geçiyor.
+- Bu notla kullanıcı ikisinin de yapılacağını teyit etti. §20'deki ayrıntılar hâlâ 📐 (tasarım önerisi); sırası gelince ayrı bir istişareyle kesinleşir. Şu an iş atanmadı.
