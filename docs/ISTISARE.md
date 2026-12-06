@@ -1557,3 +1557,33 @@ Sorulan soru: "Satın alınan taş görünümü oyunda nerede görünsün?" Kull
 
 - Şimdi yalnız A2 (hata araştırma + düzeltme) ve A1'in kabulü: iki farklı taş görünümüyle, botlu ve online oyunda, 812×375 ve 1280×720 görüntüleri (`docs/ui-cila/tas-gorunumu/`): ıstaka, kendi perlerin, rakip perleri, atılan taşlar, el sonu, "Istakayı gör", izleyici. Hepsi seçili görünümde olmalı. Yalnız istemci; ayrı commit.
 - B bölümü için şimdi iş yok.
+
+## 38. İstişare: uyarılar için tek ana tasarım (2026-12-06)
+
+Kullanıcının sözü, aynen: "oyun sırasında uyarıları gösteren metin alanını sevmedim, uyarılar için bir ana tasarım ayarlanmalı ve daha okunaklı olmalı, bu ana ekran için de geçerli örnek olarak ceza aldığımızda karşımıza çıkan metin"
+
+Bugünkü durum (kod):
+- **Masada:** uyarı için ayrı bir alan yok. `TableScene.showError` masa ile ıstaka arasındaki küçük sarı durum şeridini ("Per diz · taş seçip pere dokunarak işle · taş at") 2,6 sn boyunca hata metnine çevirip sallıyor; 26 ayrı yerden çağrılıyor. Yönlendirme metni ile uyarı aynı küçük kutuyu paylaşıyor.
+- **Ana menü, lobi, profil:** `showBubble` ile küçük renkli balon (60'tan fazla çağrı; ör. "Maçtan çıkış cezası: −… KP · … dk online oyun yok"). Yeri ve boyu çağrıya göre değişiyor.
+- Ayrıca koltuk balonları (rakip hamleleri) ve rozet şeritleri var; bunlar uyarı değil, bu kararın dışında.
+
+İşaretler: ✅ kullanıcının kararı · 📐 istişare chatinin önerisi (kullanıcı görüntüleri görünce kesinleşir).
+
+| No | Konu | Karar |
+|---|---|---|
+| U1 ✅ | **Tek ana tasarım** | Oyundaki ve ana ekrandaki bütün uyarılar tek bir bileşenle, aynı görünüm ve davranışla gösterilir. |
+| U2 ✅ | **Daha okunaklı** | Uyarı metni bugünkünden belirgin biçimde büyük ve net olur; telefonda (812×375) rahat okunur. |
+| U3 📐 | **Uyarı kartı** | Koyu zeminli, kalın çerçeveli kart: solda simge, yanında en çok iki satır metin. Yazı telefonda en az ≈13 px (1280 ölçeğinde ≈25). Zeminle metin arasında yüksek karşıtlık; renk yalnız çerçeve ve simgede. |
+| U4 📐 | **Dört tür** | **Uyarı** (yapılamayan hamle, "Sıranı bekle"): turuncu-kırmızı, ünlem · **Ceza** (puan ya da KP kaybı, online yasağı): kırmızı, kaybedilen miktar büyük ve önde ("−100 KP", "+50 ceza") · **Bilgi**: nötr · **Başarı**: yeşil. Tür metinden değil çağrıdan belirlenir. |
+| U5 📐 | **Yeri** | Masada: ıstakanın hemen üstünde, masanın alt orta bölümünde; yönlendirme şeridinden ayrı ve onun üstünde. Taşları ve butonları örtmez; düzeni kaydırmaz. Menü, lobi ve profilde: üst ortada, başlığın altında sabit bir yer. Her ekranda aynı yerde çıkar. |
+| U6 📐 | **Davranış** | Kısa girişle gelir (uyarıda hafif sallanma), metnin uzunluğuna göre 2,5–5 sn kalır, dokununca kapanır. Aynı anda tek uyarı: yenisi eskisinin yerini alır; aynı uyarı yinelenirse süre uzar. Ses ve titreşim bugünkü gibi. Azaltılmış animasyonda yalnız belirme/solma. Öğreticide karartmanın üstünde kalır. |
+| U7 📐 | **Yönlendirme şeridi ayrı kalır** | Sıra yönlendirmesi ("Per diz · … · taş at") kendi şeridinde kalır, artık hata metnine dönüşmez. Şeridin yazısı da aynı okunaklılık ölçüsüne çıkarılır. |
+| U8 📐 | **Metinler** | Mevcut uyarı metinleri gözden geçirilir: kısa, ne olduğunu ve ne yapılacağını söyleyen tek cümle; iki satırı geçmez. Anlam değişmez, hiçbir uyarı kaldırılmaz. |
+| U9 📐 | **Kapsam** | `showError` ve uyarı/ceza/bilgi amaçlı `showBubble` çağrıları yeni bileşene taşınır. Koltuk balonları, rozet şeritleri, el başı kural duyurusu, öğretici kutusu ve onay pencereleri bu kararın dışında; görünümleri değişmez. |
+
+### Uygulama
+
+- **Önce tasarım (kod yok):** GORSEL.md'ye "Uyarı bileşeni" bölümü ve gerçek ekranda iki seçenekli görüntü (812×375 ve 1280×720): masada uyarı ("Sıranı bekle"), masada ceza (+50 işlek), ana menüde çıkış cezası, lobide bilgi. Her seçenek için bugünküyle yan yana. İstişare chatine rapor; kullanıcı seçince kodlanır.
+- **Sonra kod:** `apps/client/src/ui/` altında tek bileşen; çağrılar taşınır; ayrı commit. Yalnız istemci.
+- Kabul: gerçek dokunuşla iki boyutta dört tür; uzun metin (iki satır); art arda uyarılar; öğretici; azaltılmış animasyon. Görüntüler `docs/ui-cila/uyari/`.
+- Toplu yayına dahil değil; kullanıcı görüntüleri görüp karar verecek.
