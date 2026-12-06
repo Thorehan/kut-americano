@@ -155,6 +155,25 @@ Görüntüler `docs/ui-cila/guncelleme/tasarim-*` (812×375 ve 1280×720, gerçe
 - Menüde kısa "Güncellendi ✓" bildirimi çıkar.
 - Uygulamada (Capacitor) bildirim yok; yükleme ekranı var.
 
+## Arka plan karartması (İstişare §48, kalıcı ilke) · 2026-12-07
+
+**İlke.** Arka plan karartması, gölgelendirmesi ve benzeri arka plan efektleri hiçbir ekranda aşağıdan, sağdan ya da soldan kayarak, ya da ölçeklenerek gelmez. Her zaman tam ekran yerinde durur; yalnız saydamlığı değişir: açılışta belirir, kapanışta söner. Pencere ya da panel kendi hareketini korur (alttan çıkma, hafif büyüme).
+
+**Uygulama.**
+- Tek yardımcı: `apps/client/src/ui/backdrop.ts`.
+  - `sheetIn`/`sheetOut`: alttan açılan paneller için. Karartma dış kapsayıcıda yerinde kalır, panel bir iç kapsayıcıda kayar.
+  - `backdropIn`/`backdropOut`: ayrı katmandaki karartmalar için.
+  - Ortadan açılan pencereler `popIn` (ui/text.ts) ile açılır. `popIn` de karartmayı ölçeklemez, yalnız soldurur.
+- Süreler: giriş 200 ms, çıkış 150 ms. "Animasyon: az"da anında.
+- Dışına dokununca kapanma gibi dokunuş davranışları çağıranda kalır.
+- Karartma içerikle aynı kapsayıcıdaysa ve kapsayıcı hareket ediyorsa, içerik iç kapsayıcıya alınır (`splitBackdrop`).
+
+**Kontrol maddesi (her tasarım raporunda).**
+- Yeni pencere, panel, kart ya da sekansın karartması yarı açıkken tam ekran mı? Kenarında açık bant kalıyor mu?
+- Karartma kayıyor ya da büyüyor mu?
+
+Görüntüler `docs/ui-cila/karartma/` altında. Bekleme odasında Ayarlar paneli yarı açıkken önce (karartma panelle kayıyor, üstte açık bant) ve sonra (karartma tam ekran).
+
 ## Uyarı bileşeni — tasarım yaklaşımı (İstişare §38) · 2026-12-06
 
 Görüntüler `docs/ui-cila/uyari/{812,1280}-{masa-uyari,masa-ceza,menu-ceza,lobi-bilgi}.jpg`. Her dosyada yan yana üç kare var: Bugün | Seçenek A | Seçenek B. Kareler geçici bir prototipten alınan gerçek ekran; prototip commit edilmedi. Lobi karesi sahte oda verisiyle çekildi, sunucuya bağlanılmadı. Metinler örnektir; U8 gözden geçirmesi kodla birlikte yapılır.

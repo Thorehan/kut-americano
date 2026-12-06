@@ -2227,6 +2227,32 @@ Kullanıcı (aynen): "ayarla tıkladıktan sonra alt pencereden çıkan ayarlar 
 | F4 | Tek ortak yardımcı (ör. `ui/backdrop`): süre ≈180–220 ms giriş, ≈150 ms çıkış; "Animasyon: az"da anında. Karartma dokunuşu yutma davranışı (dışına dokununca kapanma vb.) bugünkü gibi kalır. | 📐 |
 | F5 | İlke GORSEL.md'ye "Arka plan karartması" başlığıyla yazılır; sonraki tasarım raporlarında kontrol maddesi olur. | 📐 |
 
+**Durum §48 (2026-12-07): F1–F5 kod ✅.**
+- **Yardımcı (F4):** `ui/backdrop.ts`.
+  - `sheetIn`/`sheetOut`: karartma yerinde belirir ve söner, panel iç kapsayıcıda kayar.
+  - `backdropIn`/`backdropOut`: ayrı katmandaki karartmalar için.
+  - Giriş 200 ms, çıkış 150 ms; "Animasyon: az"da anında.
+- **Tarama (F3), karartması kayan iki yer bulundu ve çevrildi:**
+  1. Bekleme odası "Ayarla" paneli (F1). Karartma panelle birlikte 260 birim kayıyordu. Şimdi yerinde belirip sönüyor; panel alttan çıkıp aşağı iniyor (açılış 220 ms, kapanış 150 ms).
+  2. Menü "Botlarla Oyna" penceresi. Karartma pencereyle birlikte 60 birim kayıyordu. Şimdi yerinde beliriyor; kapanışta da 150 ms'de sönüyor (önce anında yok oluyordu).
+- **Tarama, uyumlu bulunanlar (değişmedi ya da yalnız süre birleşti):**
+  - `popIn` ile açılan bütün pencereler (karartma zaten yalnız solarak geliyordu):
+    - menü: ayarlar, hediye kodu, hesap silme, online türü, maç bulundu, devam, deneyim, Küt teklifi, öğretici seçimi;
+    - lobi: eller ve kural seçimi;
+    - profil: rozet;
+    - masa: onay, el sonu, sonuçlar, puanlar, menü, oyuncu (`openOverlay`);
+    - ödül ve test oyuncusu pencereleri.
+  - Yalnız saydamlıkla gelenler: lobi "Sunucuya bağlanılıyor", menü "Nasıl oynanır", masa ıstaka görünümü, öğretici kartları, §40 kural kartı karartması, okey kutlaması. Öğreticinin spot karartması yerinde ve anında görünür (kaymaz).
+  - Profil satın alma sayfası zaten ayrıydı (karartma solar, sayfa kayar); süreleri yardımcıya bağlandı (200/150).
+  - Karartması olmayan hareketli parçalar kapsam dışı: §34 dağıtma, masadaki "İSTE/PAS" kartı (karartmasız), güncelleme kartı, ödül şeridi, öğretici kutusu.
+- **Not:** `popIn` pencerelerinin çoğu kapanırken anında yok oluyor (kayma yok). Hepsine 150 ms sönme eklemek ayrı bir değişiklik; istenirse yapılır.
+- **Denendi:** 812×375 ve 1280×720'de gerçek dokunuşla.
+  - "Ayarla" açıldı; açılış yavaşlatılıp yarı açıkken çekildi. Karartmaya dokununca kapandı.
+  - "Botlarla Oyna" açıldı ve karartmaya dokununca kapandı.
+  - "Önce" kareleri eski davranışın aynı anının taklidi: kapsayıcı aynı mesafede kaydırıldı.
+- **Görüntüler:** `docs/ui-cila/karartma/`.
+- **Denenmedi:** "Animasyon: az" açıkken; telefon cihazında.
+
 ## 49. Hata: kasma sonrası atılan taş atma yuvasının yanında büyük hâlde havada kaldı (2026-12-07)
 
 Kullanıcı ekran görüntüsüyle bildirdi (aynen): "bir kasma sonucunda atılan taş bu şekilde havada kaldı sonraki turlarda düzeldi, sebebi ne olabilir, kasma sonrasında ve sunucu bağlantısı ile ilgili mi"
