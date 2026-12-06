@@ -1650,6 +1650,12 @@ Bugünkü durum (kod):
 - **Sonra kod:** `apps/client/src/ui/` altında tek bileşen; çağrılar taşınır; ayrı commit. Yalnız istemci.
 - Kabul: gerçek dokunuşla iki boyutta dört tür; uzun metin (iki satır); art arda uyarılar; öğretici; azaltılmış animasyon. Görüntüler `docs/ui-cila/uyari/`.
 - Toplu yayına dahil değil; kullanıcı görüntüleri görüp karar verecek.
+- **Durum tasarım (2026-12-06, görev chati; kod yok, seçim bekleniyor):**
+  - Görüntüler `docs/ui-cila/uyari/{812,1280}-{masa-uyari,masa-ceza,menu-ceza,lobi-bilgi}.jpg` (her biri Bugün | A | B). Yaklaşım GORSEL.md "Uyarı bileşeni" bölümünde.
+  - A koyu kart (öneri), B krem kart (kural kartı malzemesi).
+  - Açık noktalar:
+    - U5: masada iki satırlık kart kendi per alanının altını kısa süre örtüyor; boş yer yok.
+    - Lobi onayları ("Link kopyalandı") düğmenin yanında mı kalsın?
 
 ## 39. İstişare: alt basamak yerine ıstaka eklentisi; masa küçülmez; sürükleyince dokunarak "Kuralı Aç" (2026-12-06)
 

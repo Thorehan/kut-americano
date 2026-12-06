@@ -154,3 +154,46 @@ Görüntüler `docs/ui-cila/guncelleme/tasarim-*` (812×375 ve 1280×720, gerçe
 - Açılınca online oturum varsa aynı odaya ve koltuğa, botlu oyunda kayıtlı ele dönülür.
 - Menüde kısa "Güncellendi ✓" bildirimi çıkar.
 - Uygulamada (Capacitor) bildirim yok; yükleme ekranı var.
+
+## Uyarı bileşeni — tasarım yaklaşımı (İstişare §38) · 2026-12-06
+
+Görüntüler `docs/ui-cila/uyari/{812,1280}-{masa-uyari,masa-ceza,menu-ceza,lobi-bilgi}.jpg`. Her dosyada yan yana üç kare var: Bugün | Seçenek A | Seçenek B. Kareler geçici bir prototipten alınan gerçek ekran; prototip commit edilmedi. Lobi karesi sahte oda verisiyle çekildi, sunucuya bağlanılmadı. Metinler örnektir; U8 gözden geçirmesi kodla birlikte yapılır.
+
+**Bugün.**
+- Masada uyarı, küçük yönlendirme şeridinin metnini değiştirir. Yazı 812×375'te ≈7 px.
+- Ceza üç parçadır: deste altında kırmızı balon, ıstaka kenarında yüzen "+50" ve yönlendirme şeridi.
+- Menü ve lobide balonun yeri çağrıya göre değişir. Lobide balon basılan düğmenin yanında çıkar.
+
+**Ortak ölçü (iki seçenekte aynı).**
+- Yazı 25 birim (812×375'te ≈13 px), en çok iki satır. Kartın genişliği metne göre, en çok 780.
+- Solda tür simgesi:
+  - Uyarı: turuncu, "!".
+  - Ceza: kırmızı, "!"; kaybedilen miktar 34 birimle metnin önünde ("+50", "−100 KP").
+  - Bilgi: turkuaz, "i".
+  - Başarı: yeşil, "✓".
+- Yer:
+  - Masada kartın alt kenarı yönlendirme şeridinin hemen üstünde, yatayda ortada.
+  - Menü ve lobide üst çubuğun hemen altında, ortada.
+  - Her ekranda aynı yer.
+
+**Seçenek A — koyu kart.**
+- Koyu zemin (#06191b), tür renginde 3 px çerçeve, renkli daire içinde simge, beyaz yazı.
+- Masada çuhadan ve krem taşlardan net ayrılır. Menüdeki koyu panellerle aynı ailedendir.
+
+**Seçenek B — krem kart.**
+- Kural kartı ve taş yüzüyle aynı malzeme: krem yüz, alt kalınlık, koyu dış çizgi. Solda tür renginde sekme, koyu yazı.
+- Karşıtlığı en yüksek olan bu.
+- Ancak masada krem taşlara ve sol üstteki kural kartına benzer; uyarı olduğu bir bakışta daha az belli olur.
+
+**Öneri: A.** Masada uyarı ve ceza taşlardan ve kural kartından hemen ayrılıyor; tür, çerçeve ve simge renginden okunuyor.
+
+**Çakışmalar.**
+- **U5 "taşları örtmez":**
+  - Telefonda ≥13 px yazılı iki satırlık bir kart için masada boş yer yok.
+  - Önerilen yerde kart kendi per alanının alt kısmını kısa süre örter.
+  - Masanın ortası (deste üstü) seçilirse bu kez deste ile yan per alanları örtülür.
+  - Kart 2,5–5 sn kalır ve dokununca kapanır.
+  - Menüde logonun üst yarısı, lobide oda kodu satırı örtülür.
+- **Lobi onayları:** "Kod: TEST" ve "Link kopyalandı" bugün basılan düğmenin yanında çıkar. U5'e göre sabit yere taşınırlar. Düğmenin yanında kalmaları daha anlaşılır olabilir; karar istişarede.
+- **U7:** yönlendirme şeridinin büyütülmesi görüntülerde yok; kodla birlikte yapılır.
+- **U6 (giriş, sallanma, süre, art arda gelme):** prototipte yok; kodla denenir.
