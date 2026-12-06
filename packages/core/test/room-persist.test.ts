@@ -193,12 +193,11 @@ describe('kalıcı oda: geri yüklenen oda sürer', () => {
     }
     expect(g.current).toBe(0);
     expect(g.phase).toBe('action');
-    const tile = g.players[0].hand.at(-1)!.id;
+    // işlek taş atılırsa kural gereği geri verilir (ceza); bu test düz atışı sınar, işlek olmayan taş seçilir
+    const tile = [...g.players[0].hand].reverse().find((t) => !back.game!.isIslek(t))!.id;
     back.handle(a2, { t: 'act', action: { type: 'discard', tileId: tile } });
     expect(a2.last('error')).toBeUndefined();
-    // taş işlek çıkarsa kural gereği geri verilir (ceza); ikisi de hamlenin kabul edildiğini gösterir
-    const islek = a2.last('state')!.events.some((e) => e.type === 'islek' && e.tile?.id === tile);
-    if (!islek) expect(g.players[0].discards.at(-1)?.id).toBe(tile);
+    expect(g.players[0].discards.at(-1)?.id).toBe(tile);
     back.dispose();
   });
 

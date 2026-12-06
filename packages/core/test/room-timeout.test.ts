@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Client, Room, ServerMsg } from '../src';
+import { Client, Room, ServerMsg, decideBotAction } from '../src';
 
 class FakeClient implements Client {
   msgs: ServerMsg[] = [];
@@ -78,3 +78,88 @@ describe('süre aşımı: turun kalanı hemen oynanır (§29 karar 4)', () => {
     room.dispose();
   });
 });
+
+describe('kopup dönmek süreyi sıfırlamaz (§29 karar 5)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** Koltuk 0'ın sırası başlamış ve el başı beklemesi geçmiş olsun (insanlar hamle yapmaz). */
+  function myTurnStarted(room: Room) {
+    const s = room.game!.state;
+    for (let i = 0; i < 2000 && !(s.current === 0 && (s.phase === 'draw' || s.phase === 'action')); i++) vi.advanceTimersByTime(100);
+    expect(s.current).toBe(0);
+    vi.advanceTimersByTime(T.roundHoldMs);
+    expect(s.current).toBe(0);
+  }
+
+  it('sıra 10 sn sürmüşken kopup dönen: bitiş anı aynı, turnLeft kalan süre', () => {
+    const room = new Room('KARR', 'solo', 'classic', T);
+    const a = new FakeClient();
+    room.join(a, 'Ali');
+    room.start();
+    myTurnStarted(room);
+    const token = (a.msgs.find((m) => m.t === 'joined') as { token: string }).token;
+    const at = room.snapshot().timer!.at;
+    vi.advanceTimersByTime(10_000);
+    room.disconnect(a);
+    vi.advanceTimersByTime(2_000); // kopukluk payı (4 sn) içinde döner
+    const a2 = new FakeClient();
+    room.rejoin(a2, token);
+    expect(room.snapshot().timer!.at).toBe(at);
+    const st = [...a2.msgs].reverse().find((m) => m.t === 'state') as { turnLeft?: number };
+    expect(st.turnLeft).toBe(at - Date.now());
+    expect(Math.abs(st.turnLeft! - (T.turnMs - 12_000))).toBeLessThanOrEqual(T.roundHoldMs);
+    room.dispose();
+  });
+
+  it('başka koltuğun kopup dönmesi sırası olanın süresini değiştirmez', () => {
+    const room = new Room('KARR', 'solo', 'classic', T);
+    const a = new FakeClient();
+    const b = new FakeClient();
+    room.join(a, 'Ali');
+    room.join(b, 'Banu');
+    room.start();
+    const tb = (b.msgs.find((m) => m.t === 'joined') as { token: string }).token;
+    // Banu (koltuk 1) sırasını bekler; Ali'nin sırası gelene kadar Banu'nunki bot gibi oynanmasın diye
+    // Banu hemen oynar
+    const s = room.game!.state;
+    for (let i = 0; i < 4000 && !(s.current === 0 && (s.phase === 'draw' || s.phase === 'action')); i++) {
+      const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
+      if (seat === 1 && s.phase !== 'roundOver') room.handle(b, { t: 'act', action: decideBotAction(room.game!, 1) });
+      else vi.advanceTimersByTime(100);
+    }
+    expect(s.current).toBe(0);
+    vi.advanceTimersByTime(T.roundHoldMs);
+    const at = room.snapshot().timer!.at;
+    vi.advanceTimersByTime(8_000);
+    room.disconnect(b);
+    expect(room.snapshot().timer!.at).toBe(at);
+    vi.advanceTimersByTime(1_000);
+    room.rejoin(new FakeClient(), tb);
+    expect(room.snapshot().timer!.at).toBe(at);
+    room.dispose();
+  });
+
+  it('süre kopukken dolduysa dönen oyuncuya yeni süre verilmez: tur bir kez hemen oynanır', () => {
+    const room = new Room('KARR', 'solo', 'classic', T);
+    const a = new FakeClient();
+    room.join(a, 'Ali');
+    room.start();
+    myTurnStarted(room);
+    const token = (a.msgs.find((m) => m.t === 'joined') as { token: string }).token;
+    const s = room.game!.state;
+    const at = room.snapshot().timer!.at;
+    vi.advanceTimersByTime(at - Date.now() - 1_000);
+    room.disconnect(a); // son 1 sn'de koptu
+    vi.advanceTimersByTime(2_500); // süre kopukken doldu; kopukluk payı (4 sn) henüz bitmedi
+    expect(s.current).toBe(0);
+    const discards = s.players[0].discards.length;
+    room.rejoin(new FakeClient(), token);
+    vi.advanceTimersByTime(0);
+    // dönünce süre baştan başlamadı: turun kalanı hemen ve bir kez oynandı
+    expect(s.current !== 0 || s.phase === 'claim' || s.phase === 'roundOver').toBe(true);
+    expect(s.players[0].discards.length).toBeLessThanOrEqual(discards + 1);
+    room.dispose();
+  });
+});
+

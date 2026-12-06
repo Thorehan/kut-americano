@@ -196,6 +196,11 @@ export class Room {
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   /** Geri yüklenen sıranın kayıttaki bitiş anı: yeniden bağlanan oyuncunun süresi baştan başlamaz. */
   private pinned: { key: string; at: number } | null = null;
+  /**
+   * İnsanın bu sırası için hakkı olan bitiş anı (§29 karar 5): sıra başında bir kez kurulur. Kopup dönmek
+   * ya da başka birinin kopup dönmesi bunu değiştirmez; yeni sıra (koltuk ya da aşama değişimi) yeniler.
+   */
+  private turnClock: { key: string; at: number } | null = null;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
 
@@ -658,6 +663,7 @@ export class Room {
     this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles });
     this.checkpointKey = '';
     this.pinned = null;
+    this.turnClock = null;
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -737,11 +743,21 @@ export class Room {
         delay = hold + (s.phase === 'claim' ? 650 : s.phase === 'draw' ? 950 : 850) * sc;
       }
     }
+    // insan sırası: bitiş anı sıra başında bir kez kurulur; kopup dönmek süreyi baştan başlatmaz (§29 karar 5)
+    const key = this.turnKey();
+    const humanTurn = s.phase !== 'roundOver' && !!this.seats[seat]?.human;
+    if (humanTurn && this.turnClock?.key !== key) {
+      const hold = Math.max(0, this.holdUntil - now);
+      this.turnClock = { key, at: now + hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc };
+    }
+    if (humanTurn && (kind === 'turn' || kind === 'claim')) delay = Math.max(0, this.turnClock!.at - now);
     // geri yüklenen sıra: kayıttaki bitiş anı geçerli (yeniden bağlanmak süreyi uzatmaz)
     const pin = this.pinned;
     if (pin) {
-      if (pin.key === this.turnKey()) delay = Math.max(0, pin.at - now);
-      else this.pinned = null;
+      if (pin.key === key) {
+        delay = Math.max(0, pin.at - now);
+        if (humanTurn && (kind === 'turn' || kind === 'claim')) this.turnClock = { key, at: pin.at };
+      } else this.pinned = null;
     }
     this.timerKind = kind;
     this.timerSeat = seat;
