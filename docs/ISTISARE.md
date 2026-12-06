@@ -1704,6 +1704,23 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
   - (c) Koşullu kalsın (ipucu olarak kabul).
 - **Karar düzeltmesi (istişare 📐):** seçenek (a). Tek taş seçiliyken şerit her zaman saydamlaşır, taşın işlenip işlenemeyeceğine bakılmaz; gerçek oyunda ipucu verilmez. 0,52 kabul. Kullanıcının görüntü onayı gelmeden kod yazılmaz.
 
+**Durum B3 kod ✅ (2026-12-06, görev chati; kullanıcı: "Evet, kodlansın"; yayın onayı değil, push yok):**
+- `layout.ts`: `MELD_ZONE_UP` kalktı. Şerit açıkken kendi perlerin `MELD_ZONES[0]`'da aynı yer ve boyda kalır, şerit üstlerine biner.
+- `TableScene.ts`:
+  - Şerit dolgusu ayrı bir katmanda. Altında kendi perin varsa 0,52, yoksa 0,94 (bugünkü gibi).
+  - Taş sürüklenirken ya da tek taş seçiliyken (koşulsuz, seçenek a) şerit 0,15'e, hazırlıktaki taşlar %45'e iner. Bırakınca ya da seçim kalkınca geri döner.
+  - Hazırlıktaki perler şeritte sola dizilir.
+  - Gerçek oyunda altın çerçeve ya da ipucu yok.
+  - Taş seçiliyken şeridin altındaki pere dokunulursa önce işleme denenir; uymazsa §39 C ("şeride dokun = Kuralı Aç/Yere Koy") geçerli.
+  - Sürükleyip bırakmada görünen hazırlık grubu altındaki perden önce gelir: hazırlık çerçevesine bırakılan taş hazırlığa eklenir, perin açıkta kalan kısmına bırakılan taş işlenir.
+  - Şerit kapalıyken bugünkü davranış.
+- Denendi (gerçek sürükleme ve tıklama):
+  - 812×375: sarı 7 şerit altındaki sarı 3-6'ya sürüklendi, işlendi. Sarı 2 seçilip seriye dokunuldu, başa işlendi, hazırlık bozulmadı. Uymayan kırmızı 6 seçiliyken boş şeride dokunuldu, §39 C ile per yere kondu. 7 perde hazırlık çerçevesine bırakılan taş hazırlığa eklendi (alttaki per değişmedi), serinin açık kısmına bırakılan işlendi.
+  - 1280×720: sürüklemeyle ve seçip dokunarak sarı 7 işlendi (3-4-5-6-7). Seçiliyken şerit 0,15, hazırlık 0,45; işlemeden sonra 0,52'ye döndü.
+  - `tsc` (client) temiz, core testleri 196/196.
+- Görüntüler `docs/ui-cila/hazirlik-seridi/sonra-*`: 812 ve 1280'de `az-per`, `cok-per`, `secili`; 812'de `surukle`.
+- Denenmedi: gerçek telefonda dokunma; çok oyunculu oda (davranış yalnız istemcide); öğretici ipucu açıkken sürükleme görünümü.
+
 ### C. Sürükleyip bıraktıktan sonra dokunarak "Kuralı Aç"
 
 | No | Konu | Karar |

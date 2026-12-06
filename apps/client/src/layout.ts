@@ -94,11 +94,9 @@ export const STATUS = { x: 640, y: 475 };
  * Hazırlık şeridi: dizilip henüz yere inmemiş perler ıstakanın hemen üstünde, masanın alt
  * kenarına binen bu şeritte bekler (yalnız hazırlıkta per varken ya da sıran sende taş sürüklenirken
  * görünür). İki yandaki atma yuvalarına değmez; durum yazısı şeridin hemen altında kalır.
- * Şerit açıkken kendi per alanın yukarı sıkışır (MELD_ZONE_UP).
+ * Şerit açıkken kendi perlerin yerinde ve boyunda kalır; şerit üstlerine biner (§39 B3).
  */
 export const STRIP = { x: 238, y: 388, w: 796, h: 74 };
-/** Şerit açıkken kendi perlerin: destenin altında, iki yandaki rakip alanlarının arasında. */
-export const MELD_ZONE_UP: Zone = { x0: 476, x1: 804, y0: 336, y1: 384 };
 
 /** Sol üstteki kural kartı. */
 export const RULE_CARD = { x: 10, y: 6, w: 466, h: 82 };
