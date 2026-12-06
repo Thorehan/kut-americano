@@ -1657,3 +1657,30 @@ Kullanıcının sözü, aynen: "kural tam ortada gözüküp sol üste doğru smo
 | R8 📐 | **Çakışmalar** | Ortadaki gösterim sırasında oyun durmaz ama ilk hamle beklemesi (el başı beklemesi) içinde kalır; §34 dağıtma sekansı gelince dağıtmadan sonra oynar. Öğreticide kart kapanmaz (§30 B6); orada yalnız R1–R2 oynar. İzleyicide de aynı. |
 
 Uygulama: yalnız istemci; önce kısa yaklaşım notu ve 812×375 / 1280×720'de üç kare görüntü (ortada, kayarken, kapanmış şerit), sonra kod; gerçek dokunuşla deneme; ayrı commit. Görüntüler `docs/ui-cila/kural-karti/el-basi-*`.
+
+## 41. Not: yalnız kurucuya özel test oyuncusu listesi (arkadaş eklemeden sonra) (2026-12-06)
+
+Kullanıcının sözü, aynen: "arkadaş ekleme vesaire geldikten sonra sadece bana özel kimlerin tester olduğuna dair bilgileri görebileceğim bir alan göster, tester olanlar isimleri değiştiğinde de isimleri bana güncel olarak gösterilir. Tester sayısı artarsa haberim olacak"
+
+| No | Konu | Karar |
+|---|---|---|
+| N1 ✅ | **Yalnız kurucuya özel alan** | Kimlerin test oyuncusu olduğunu gösteren bir alan yapılacak; yalnız kullanıcı (oyunun sahibi) görebilir. |
+| N2 ✅ | **Güncel adlar** | Test oyuncusu adını değiştirirse listede güncel adı görünür. |
+| N3 ✅ | **Yeni test oyuncusu haberi** | Test oyuncusu sayısı artınca kullanıcı haberdar edilir. |
+| N4 ✅ | **Zamanı** | Arkadaş ekleme ve benzeri özelliklerden (§20 K1, §35) sonra. Şimdi iş atanmadı. |
+| N5 📐 | **Sırası gelince netleşecekler** (istişare chatinin notu) | Sahip yetkisi sunucuda doğrulanmalı (yalnız istemcide gizlemek yetmez; bugünkü test oyuncusu şifresinden ayrı bir sahip yetkisi). Liste hesaba bağlı olmalı (ad değil hesap kimliği), ad her açılışta sunucudan okunur. Haber biçimi: oyun içi rozet/bildirim mi, uygulama dışı bildirim mi. Listede başka neler görünsün (katılma tarihi, son görülme, oynadığı oyun sayısı). |
+
+## 42. Çift Eli'nde basılı tutup çift kaldırma (2026-12-06)
+
+Kullanıcının görev chatine doğrudan yazdığı söz, aynen: "çift elinde de basılı tutma mekaniği olsun, çift taşlar sadece çift elinde basılı tutularak seçilebilir"
+
+Toplu yayına girsin mi sorusuna kullanıcının cevabı, aynen: "Evet, o da girsin (Recommended)".
+
+| No | Konu | Karar |
+|---|---|---|
+| Ç1 ✅ | **Çift kalkar** | Çift Eli'nde ıstakada bir taşa basılı tutunca, sol ya da sağ komşusuyla çift oluyorsa (okey dahil) iki taş birlikte kalkar. Sürüklenip hazırlık şeridine bırakılabilir ya da bırakınca seçili kalır ("Çift Ekle"). |
+| Ç2 ✅ | **Yalnız Çift Eli'nde** | Öteki ellerde basılı tutmak 2 taş kaldırmaz; 3+ taşlık seri/küt kaldırma aynen kalır. |
+| Ç3 📐 | **Seçim kuralı** | İki yan da çiftse okeysiz olan, ikisi de okeysizse soldaki kalkar. Yanında çift yoksa eskisi gibi seri/küt aranır. |
+| Ç4 📐 | **Metinler** | Kısayol/öğretici/kural metnine tek cümle: "Çift Eli'nde basılı tutunca yan yana duran çift kalkar." |
+
+Durum: Ç1–Ç3 yerelde 963afc0; 812×375'te denendi. Ç4 ve 1280×720 denemesi yapılacak.
