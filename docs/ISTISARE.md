@@ -2156,6 +2156,18 @@ Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek ol
 | S5 | "Örnek olarak": aynı kalıp (uyarı kartı → kalıcı küçük gösterge) süreli başka durumlar için de kullanılabilir olsun; bileşen buna göre yazılır. Bugün bilinen tek süreli durum çıkış cezası; başkaları kullanıcıya sorulmadan eklenmez. | 📐 |
 | S6 | Önce tasarım: 812 ve 1280'de üç kare (kart, dönüşürken, sayaç) ve 2 yer seçeneği (düğmenin üstünde şerit / düğmenin içinde). Düğmenin yeri, boyu ve çevresindeki hiçbir şey kaymaz. "Animasyon az"da dönüşüm yok, doğrudan sayaç. | 📐 |
 
+**Durum §46 (2026-12-07): tasarım ✅, seçim bekleniyor; kod yazılmadı.** Görüntüler `docs/ui-cila/ceza-sayaci/` (her seçenek için 812 ve 1280'de 1-kart, 2-dönüşürken, 3-sayaç). Kareler menünün üstüne geçici çizimle hazırlandı; profil değiştirilmedi.
+- **Ortak akış:**
+  - Kart bugünkü yerde, bugünkü metinle çıkar ("−100 KP · Maçtan çıkış cezası · 1 dk online oyun yok"). Düğme o anda kilitli görünüme geçer (gri, kilit simgesi).
+  - Kartın normal süresi (~2,5 sn) dolunca kapanmaz. Çerçevesi ~450 ms'de yumuşakça küçülüp sayacın yerine kayar: konum, boy ve köşe yuvarlaklığı birlikte değişir. Kartın yazısı ilk yarıda söner, sayaç yazısı ikinci yarıda belirir. İnişte hafif bir "oturma" (1,04 → 1).
+  - "Animasyon az"da dönüşüm yok, sayaç doğrudan belirir. Menüye ceza sürerken dönülünce de kart yok, doğrudan sayaç (S4).
+  - Süre bitince sayaç ~250 ms'de söner, düğme yeşil "ONLINE OYNA"ya döner (S3).
+  - Bileşen genel yazılır (S5): uyarı kartı + bitiş anı + hedef dikdörtgen + her saniye yazı. Bugün yalnız çıkış cezası kullanır.
+- **A. Düğmenin üstünde şerit** (`*-A-*`): 300×48 koyu şerit, kırmızı çerçeve, "🔒 Online · 00:58" (26 px). Düğmenin üst kenarına 12 px biner; "KURAL OKEY" etiketiyle düğme arasındaki boşluğa oturur. Düğme gri ve kilitli, yazısı "ONLINE OYNA" kalır. Bu sürede düğmenin üstündeki alt yazı görünmez. 812'de şerit "KURAL OKEY" etiketine değecek kadar yakın; yazı ~13,5 px.
+- **B. Düğmenin içinde** (`*-B-*`): düğme yerinde ve boyunda kalır, gri çerçevesi görünür. İçine 330×72 koyu dikdörtgen oturur: "🔒 00:58" (34 px, 812'de ~17,7 px). Düğmenin üstündeki alt yazı bugünkü gibi kalır: "Maçtan çıkış cezası · ayrıntı için dokun". Bugün de geri sayım düğmenin içinde yazıyor ("CEZA 00:58"); B bunun kart dönüşümlü hâli.
+- **Öneri: B.** Daha büyük ve okunur, logonun altını kalabalıklaştırmaz, bugünkü alışkanlığı sürdürür.
+- **Açık nokta:** bugün kilitliyken düğmeye basınca ceza ayrıntı penceresi açılıyor. S3 ise "sayaç sallanır, ayrı kart yok" diyor. Önerim: basınca sayaç sallanır ve ayrıntı penceresi bugünkü gibi açılır, özellik kaybolmasın. Alternatif: yalnız sallanır, ayrıntı penceresi kalkar.
+
 ## 47. Hata: dokunarak yere inme, "Öner'den sonra istemediğimi dokunup geri al" yolunu bozdu (2026-12-06)
 
 Kullanıcı canlıda (6a012cc, §39 C) denedi (aynen): "dokunarak yere inme oyunu bozmuş gibi, önceden öner diyip istemediklerimi geri almak için dokunurdum, şimdi boş yere önerdekilerin hepsini yere koymuş oldum"
