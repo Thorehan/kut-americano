@@ -399,6 +399,11 @@ Durum: elde 26 taş (14 + yan taşlar), yerde kendi 3 perim (3'lü küt, 4'lü s
 - Durum yazısı raydaki son taşın sağına kayar; sığmazsa sağa yaslanıp rayın üstünde durur (istişare kararı).
 - Yan çevrilen taş rayda üst kenara hizalanır, tam görünür. Görüntüler `sonra-{1280,812}-*.jpg`.
 
+**Düzeltme (§39 C, 2026-12-07).** İstişare: durum yazısı hiçbir ray taşının sayısını örtmez; Seri/Küt diz önce ıstakanın iki sırasını doldurur.
+- Seri/Küt diz: el ıstakaya sığıyorsa (≤30 taş) ray boş kalır. Önce gruplar boşluklu ve bölünmeden denenir; sığmazsa boşluklar artan yuva kadar kullanılır (önce baştaki gruplar, yani perler). 30'u aşan elde ıstaka boşluksuz dolar, yalnız sığmayanlar raya gider (sola yaslı).
+- Durum yazısı: raydaki son taşın sağına sığıyorsa orada, normal boyda. Sığmıyorsa ince hâle geçer (yükseklik 32, yazı 22; gerekirse 20, telefonda ≈10 px'ten küçük olmaz) ve ray taşlarının üst kenarının hemen üstüne çıkar. Per alanındaki ve şeritteki taşları, etiketleri, iki atma yuvasını ve "EK +N" etiketini örtmeyen ilk yer aranır; orada sığmazsa biraz daha yukarı çıkar (en çok destenin altına kadar). Uzun geçici yazılar (Öner notu gibi) de aynı kuralla.
+- Görüntüler `duzeltme-{812,1280}-{1-seri-diz-27-tas-hepsi-istakada,2-uzun-yazi-ray-ustu,3-uzun-yazi-perler-varken,4-kisa-yazi-ray-sagi,5-seri-diz-33-tas}.jpg`. `sonra-*` kayıt olarak duruyor.
+
 **Yerdeki taş için alt sınır önerisi (§39 B2).**
 - Bugünkü per alanı ölçekleri (`ZONE_SCALES`), 812×375 ve 1280×720'de taş genişliği:
 

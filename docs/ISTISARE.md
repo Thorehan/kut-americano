@@ -1765,6 +1765,29 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 - Denenmeyen: çevrim içi masa (dizilimin sunucuya gitmesi yalnız testlerle), izleyici ekranı, raydaki taşta basılı tutup per kaldırma (araçta basılı tutma yok; kod yolu ıstakadakiyle aynı), öğretici.
 - Not: uzun durum yazısı (ör. "Yan taşı almadın · diğerlerine soruluyor…") raydaki taşların bir kısmını kısa süre örtüyor (`sonra-1280-5`, `sonra-812-5`); karar gereği yazı rayın üstünde.
 
+**Durum §39 C düzeltmesi kod ✅ (2026-12-07, görev chati; push yok):** istişare: "durum yazısı hiçbir ray taşının sayısını örtmez; sığmazsa ray taşlarının üst kenarının üstüne çıkar (ince, masanın alt kenarına binebilir, per alanı taşlarını örtmez), uzun geçici yazılar da; dizme önce ıstakanın iki sırasını doldurur, gerekirse boşluklar azalır, raya yalnız sığmayanlar".
+- **Dizme (Seri/Küt diz ve otomatik dizilim):**
+  - ≤30 taşta ray boş kalır.
+  - Önce boşluklu ve grupları bölmeden. Sığmazsa boşluklar artan yuva kadar kullanılır, önce baştaki gruplar (perler) ayrılır.
+  - 30'u aşan elde ıstaka boşluksuz dolar, kalanı rayda sola yaslı.
+  - Önceki "önce ıstaka boşluklu, kalanı raya" adımı kalktı.
+- **Durum yazısı:**
+  - Raydaki son taşın sağına sığıyorsa orada, normal boyda (bugünkü gibi).
+  - Sığmıyorsa ince hâl: yükseklik 32, yazı 22 (gerekirse 20; telefonda ≈10 px'ten küçük olmaz). Ray taşlarının üst kenarının 2 birim üstüne çıkar.
+  - Yer seçimi: per alanındaki ve şeritteki taşları, şerit/yerdeki hazırlık etiketlerini, "+ yeni per" yuvasını, iki atma yuvasını ve "EK +N" etiketini örtmeyen, ortaya en yakın yer. Ray üstünde yer yoksa 8'er birim yukarı denenir, en çok destenin altına kadar.
+  - Öner notu gibi geçici yazılar da aynı yoldan geçer.
+- **Görüntüler** `docs/ui-cila/istaka-eklentisi/duzeltme-{812,1280}-*.jpg`:
+  - `1-seri-diz-27-tas-hepsi-istakada`: ray boş.
+  - `2-uzun-yazi-ray-ustu`: 40 taş, rayda 10; en uzun yazı ray taşlarının üstünde.
+  - `3-uzun-yazi-perler-varken`: yerde 4 per varken aynı yazı perlerin üstünde.
+  - `4-kisa-yazi-ray-sagi`: kısa yazı rayın sağında.
+  - `5-seri-diz-33-tas`: ıstaka dolu, rayda 3.
+- **Test:** tsc temiz (client). Tarayıcıda 812×375 ve 1280×720'de konsoldan kurulan ellerle (27, 33, 40 taş; yerde 4 per; Seri ve Küt diz) bakıldı. İstemcide birim testi yok.
+- **Denenmedi:** gerçek oyunda uzun yazının kendiliğinden çıktığı an (yazı konsoldan verildi), açmadan önce şerit ile ince yazı birlikte, öğretici, izleyici.
+- **Gözlem (değiştirilmedi):**
+  - Ray 22 taşta takıldığı için ≤30 taşta ray boş ama görünür ("EK +0").
+  - Yerde tek sıra per varken perlerin alt ucu ray taşlarının ve "EK +N" etiketinin arkasında birkaç birim kalıyor (§39 A'dan beri; `duzeltme-1280-3`).
+
 ### B. Genel ilke: yerdeki taşlar aşırı küçülmez
 
 | No | Konu | Karar |
