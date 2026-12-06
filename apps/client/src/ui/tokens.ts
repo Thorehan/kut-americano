@@ -46,6 +46,14 @@ export function motionReduced(): boolean {
   return profile().reduceMotion ?? deviceReducesMotion();
 }
 
+/**
+ * "Taşları ben dağıtayım" (§34 C7): açıksa dağıtma sırası bana gelince dokunarak dağıtırım. "Animasyon: az"
+ * açıkken dağıtma her zaman otomatik (oynanabilir kısım kapalı sayılır, §34 C8).
+ */
+export function dealByHand(): boolean {
+  return !motionReduced() && profile().dealByHand !== false;
+}
+
 /** Azaltılmış modda bütün tween'ler bu kadar hızlı oynar (süreler kısalır, akış aynı kalır). */
 export const REDUCED_TIME_SCALE = 3;
 

@@ -1,4 +1,24 @@
-import { Action, Game, GameEvent, GameLength, GameMode, GameState, RackLayout, RuleOrder, ServerMsg, decideBotAction } from '@kut/core';
+import {
+  Action,
+  DealInfo,
+  DealState,
+  Game,
+  GameEvent,
+  GameLength,
+  GameMode,
+  GameState,
+  RackLayout,
+  RuleOrder,
+  ServerMsg,
+  dealAuto,
+  dealDone,
+  dealTail,
+  dealTap,
+  dealerOf,
+  decideBotAction,
+  newDeal,
+} from '@kut/core';
+import { dealByHand } from './ui/tokens';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
 import { TutorialStage, setupTutorialGame, tutorialBotAction } from './tutorial';
@@ -7,6 +27,22 @@ import { PreviewSpec, setupPreviewGame, CIFT_ELI_ROUND } from './preview';
 
 export type ChangeListener = (events: GameEvent[]) => void;
 export type ErrorListener = (message: string) => void;
+
+/**
+ * El başı dağıtması (§34, §44), koltuklar görünüm sırasıyla (ben 0). step: tamamlanan dokunuş (0–2);
+ * auto: kalanı kendiliğinden dağıtıldı; endsAt: dokunulmazsa kalanın kendiliğinden dağıtılacağı an (Date.now).
+ */
+export interface DealNow {
+  round: number;
+  dealer: number;
+  starter: number;
+  step: number;
+  auto: boolean;
+  endsAt: number;
+}
+
+/** Yerelde dağıtma bitince botlar bu kadar daha bekler (el başı kural sekansı; sahne ayrıca uzatır). */
+const LOCAL_DEAL_HOLD = 2600;
 
 /** Masa sahnesinin konuştuğu ortak arayüz: yerel (botlarla) ya da online. */
 export interface GameController {
@@ -25,6 +61,12 @@ export interface GameController {
   start(): void;
   hold(ms: number): void;
   destroy(): void;
+  /** El başı dağıtması; null: yok (öğretici, önizleme, kayıttan dönüş, eski sunucu) ya da bitti. */
+  readonly deal: DealNow | null;
+  /** Online: sunucu dağıtmayı biliyor mu (en az bir durumda `deal` geldi). Yerelde hep true. */
+  readonly dealKnown: boolean;
+  /** Dağıtanın dokunuşu (yalnız dağıtan bensem geçerli); all: kalanı hemen otomatik. */
+  dealTap(all?: boolean): void;
 }
 
 export interface ControllerOptions {
@@ -56,6 +98,14 @@ export class LocalController implements GameController {
   private listeners = new Set<ChangeListener>();
   private speed: number;
   private destroyed = false;
+  readonly dealKnown = true;
+  /** Dağıtma oynansın mı (öğretici ve önizlemede yok). */
+  private dealsOn = true;
+  /** Yeni oyun (kayıttan dönüşte ilk el dağıtılmaz). */
+  private fresh = true;
+  private dealSt: DealState | null = null;
+  private dealRound = -1;
+  private dealTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(opts: ControllerOptions) {
     const names = opts.mode === 'team' ? ['Sen', 'Bot 1', 'Ortak', 'Bot 3'] : ['Sen', 'Bot 1', 'Bot 2', 'Bot 3'];
@@ -67,6 +117,8 @@ export class LocalController implements GameController {
       opts.mode === 'team' ? { avatar: '🤝', color: me.color } : { avatar: '🎲', color: grey },
       { avatar: '👾', color: grey },
     ];
+    this.dealsOn = !opts.tutorial && !opts.preview;
+    this.fresh = !opts.restore;
     if (opts.restore) {
       this.game = Game.restore(opts.restore);
       this.autosave = true;
@@ -98,11 +150,50 @@ export class LocalController implements GameController {
   }
 
   start() {
+    if (this.fresh && this.dealsOn) this.beginDeal();
+    this.schedule();
+  }
+
+  get deal(): DealNow | null {
+    const d = this.dealSt;
+    if (!d) return null;
+    return { round: this.dealRound, dealer: d.dealer, starter: d.starter, step: d.step, auto: d.auto, endsAt: d.until };
+  }
+
+  /** Yeni el başladı: dağıtan bensem ve ayarım açıksa dokunarak, değilse hemen otomatik (§34 C7, C8). */
+  private beginDeal() {
+    const s = this.game.state;
+    const now = Date.now();
+    this.dealSt = newDeal(s.starter, dealerOf(s.starter) === this.human && dealByHand(), now);
+    this.dealRound = s.roundIndex;
+    if (dealDone(this.dealSt)) this.holdUntil = now + dealTail(this.dealSt, now) + LOCAL_DEAL_HOLD;
+  }
+
+  dealTap(all = false) {
+    const d = this.dealSt;
+    if (!d || dealDone(d) || d.dealer !== this.human || this.destroyed) return;
+    if (!dealTap(d, Date.now(), all)) return;
+    this.afterDealStep();
+  }
+
+  /** Dağıtma ilerledi: bittiyse botlar dağıtmanın sonu + kural sekansı kadar bekler; herkese yeni durum. */
+  private afterDealStep() {
+    const d = this.dealSt!;
+    if (this.dealTimer) clearTimeout(this.dealTimer);
+    this.dealTimer = null;
+    const now = Date.now();
+    if (dealDone(d)) this.holdUntil = now + dealTail(d, now) + LOCAL_DEAL_HOLD;
+    for (const l of this.listeners) l([]);
     this.schedule();
   }
 
   /** İnsan hamlesi. Hata varsa mesajı döner. */
   act(action: Action): string | null {
+    // dağıtma sürerken hamle gelmez (sahne kapalı tutar); gelirse kalan hemen dağıtılır
+    if (this.dealSt && !dealDone(this.dealSt) && action.type !== 'nextRound') {
+      dealAuto(this.dealSt, Date.now());
+      this.afterDealStep();
+    }
     const r = this.game.act(this.human, action);
     if (!r.ok) return r.error;
     this.emit(r.events);
@@ -113,16 +204,31 @@ export class LocalController implements GameController {
   destroy() {
     this.destroyed = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.dealTimer) clearTimeout(this.dealTimer);
     this.listeners.clear();
   }
 
   private emit(events: GameEvent[]) {
     if (this.autosave && !this.destroyed) writeSave(this.game.state);
+    // yeni el: dağıtma başlar (sahne olayları işlerken dağıtmayı görür)
+    if (this.dealsOn && events.some((e) => e.type === 'roundStart')) this.beginDeal();
     for (const l of this.listeners) l(events);
   }
 
   private schedule() {
     if (this.timer || this.destroyed) return;
+    // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa kalan kendiliğinden dağıtılır
+    const d = this.dealSt;
+    if (d && !dealDone(d)) {
+      if (!this.dealTimer)
+        this.dealTimer = setTimeout(() => {
+          this.dealTimer = null;
+          if (this.destroyed || !this.dealSt || dealDone(this.dealSt)) return;
+          dealAuto(this.dealSt, Date.now());
+          this.afterDealStep();
+        }, Math.max(0, d.until - Date.now()));
+      return;
+    }
     const s = this.game.state;
     let seat: number | null = null;
     if (s.phase === 'claim') seat = s.claim!.queue[0];
@@ -141,7 +247,15 @@ export class LocalController implements GameController {
 
   /** Botları kısa süre bekletir (ör. el başı duyurusu ve dağıtım animasyonu sırasında). */
   hold(ms: number) {
-    this.holdUntil = Math.max(this.holdUntil, Date.now() + ms);
+    const until = Date.now() + ms;
+    if (until <= this.holdUntil) return;
+    this.holdUntil = until;
+    // kurulu bot hamlesi yeni beklemeye göre yeniden kurulur
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.schedule();
+    }
   }
 
   private holdUntil = 0;
@@ -189,22 +303,26 @@ export class OnlineController implements GameController {
   racks: (RackLayout | null)[] | null = null;
   /** Sunucunun bildirdiği kalan sıra süresi (ör. geri yüklenen odaya dönünce); hangi sıraya ait olduğuyla. */
   clock: { round: number; phase: string; seat: number; endsAt: number } | null = null;
+  deal: DealNow | null = null;
+  dealKnown = false;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
 
   constructor(
     private conn: Connection,
-    initial: { view: GameState; online: boolean[]; turnLeft?: number },
+    initial: { view: GameState; online: boolean[]; turnLeft?: number; deal?: DealInfo },
   ) {
     this.game = Game.fromState(initial.view);
     this.presence = initial.online;
     this.setClock(initial.view, initial.turnLeft);
+    this.setDeal(initial.view, initial.deal);
     this.unsub = conn.on((m: ServerMsg) => {
       if (m.t === 'state') {
         this.game.state = m.view;
         this.presence = m.online;
         this.setClock(m.view, m.turnLeft);
+        this.setDeal(m.view, m.deal);
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
@@ -216,6 +334,16 @@ export class OnlineController implements GameController {
   private setClock(v: GameState, left: number | undefined) {
     const seat = v.phase === 'claim' ? (v.claim?.queue[0] ?? -1) : v.current;
     this.clock = typeof left === 'number' && left >= 0 ? { round: v.roundIndex, phase: v.phase, seat, endsAt: Date.now() + left } : null;
+  }
+
+  /** Sunucunun dağıtma durumu; gelmezse dağıtma yok ya da bitti (eski sunucu hiç göndermez). */
+  private setDeal(v: GameState, d: DealInfo | undefined) {
+    if (d) this.dealKnown = true;
+    this.deal = d ? { round: v.roundIndex, dealer: d.dealer, starter: d.starter, step: d.step, auto: d.auto, endsAt: Date.now() + d.left } : null;
+  }
+
+  dealTap(all = false) {
+    this.conn.send(all ? { t: 'dealTap', all: true } : { t: 'dealTap' });
   }
 
   act(action: Action): string | null {

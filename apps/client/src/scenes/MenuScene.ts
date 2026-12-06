@@ -478,9 +478,11 @@ export class MenuScene extends Phaser.Scene {
     this.overlay = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
     const W = 440;
-    const H = 580;
+    const H = 666;
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
+    /** "Taşları ben dağıtayım" satırının altındakiler bu kadar aşağıda (§34 C7). */
+    const dy = 86;
     // satırlar 380 px: yarım düğmeler 186 px (telefonda "Animasyon: tam" Ses ile aynı boyda okunur)
     const half = 186;
     const dx = 97;
@@ -489,19 +491,19 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
     // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
-    c.add(new Button(this, GAME_W / 2, y0 + 316, 2 * dx + half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
+    c.add(new Button(this, GAME_W / 2, y0 + 316 + dy, 2 * dx + half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);
-    sep.fillRoundedRect(x0 + 28, y0 + 372, W - 56, 2, 1);
+    sep.fillRoundedRect(x0 + 28, y0 + 372 + dy, W - 56, 2, 1);
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
     const line =
       st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…';
-    c.add(txt(this, GAME_W / 2, y0 + 402, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+    c.add(txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
     c.add(
-      new Button(this, GAME_W / 2, y0 + 456, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
+      new Button(this, GAME_W / 2, y0 + 456 + dy, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
     );
     const close = () => {
       this.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
@@ -520,12 +522,24 @@ export class MenuScene extends Phaser.Scene {
       applyMotion(this);
       paint();
     }, UI.slate, 17);
+    // dağıtma (§34 C7): kişisel ayar; "Animasyon: az" açıkken dağıtma hep otomatik (anahtar soluk)
+    const deal = new Button(this, GAME_W / 2, y0 + 316, 2 * dx + half, 52, '', () => {
+      if (motionReduced()) return;
+      profile().dealByHand = profile().dealByHand === false;
+      saveProfile();
+      paint();
+    }, UI.slate, 17);
+    const dealSub = txt(this, GAME_W / 2, y0 + 349, '', 14, UI.muted, 700, { align: 'center', wordWrap: { width: W - 24 } }).setOrigin(0.5, 0);
     const paint = () => {
       sound.setLabel(sfx.muted ? 'Ses kapalı' : 'Ses açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 24);
       motion.setLabel(motionReduced() ? 'Animasyon: az' : 'Animasyon: tam');
+      const on = profile().dealByHand !== false;
+      deal.setLabel(`Taşları ben dağıtayım: ${on ? 'Açık' : 'Kapalı'}`).setColor(on && !motionReduced() ? UI.green : UI.slate);
+      deal.setAlpha(motionReduced() ? 0.55 : 1);
+      dealSub.setText(motionReduced() ? 'Animasyon azken dağıtma otomatik' : 'Kapalıysa sıra sana gelince taşlar kendiliğinden dağıtılır.');
     };
     paint();
-    c.add([sound, motion]);
+    c.add([sound, motion, deal, dealSub]);
     c.add(new Button(this, GAME_W / 2, y0 + 166, 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
     c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));

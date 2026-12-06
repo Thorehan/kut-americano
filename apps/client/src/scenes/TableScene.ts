@@ -37,6 +37,7 @@ import {
   teamOf,
   MAX_SERI_LAY,
   uniqueMeldSplit,
+  dealerOf,
 } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { clearSave, writeSave } from '../savegame';
@@ -76,6 +77,7 @@ import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, showNotice } from '../ui/notice';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
+import { DealMode, DealView, TableSpill, WaitingStacks } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { SpotCtx, TutorialRunner } from '../tutorial';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
@@ -270,6 +272,13 @@ const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
+/** Dağıtmada DAĞITAN / BAŞLAR etiketlerinin yeri (görünüm koltuğu): ben ıstakanın sol üstü, diğerleri kart üstü. */
+const DEAL_TAG_AT = [
+  { x: 150, y: 470 },
+  { x: 1206, y: 199 },
+  { x: 640, y: 82 },
+  { x: 74, y: 199 },
+];
 /** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
 const BUBBLE_MIN_MS = 700;
 
@@ -377,6 +386,16 @@ export class TableScene extends Phaser.Scene {
   private stagedTagRect: Rect | null = null;
   private actor = -1;
   private dealing = false;
+  /** El başı dağıtması (§34, §44); sürerken oyun kapalı, kendi taşlarım yığınlar geldikçe açılır. */
+  private deal: DealView | null = null;
+  /** Dağıtmada henüz ıstakama varmamış taşlarım (görünmez). */
+  private dealHide = new Set<number>();
+  private dealExtraId: number | null = null;
+  /** El sonunda ortaya dökülen taşlar (yeni elde toplanır). */
+  private spill: TableSpill | null = null;
+  /** El sonunda kendi ıstakam devrildi (taşlarım ortada). */
+  private spilled = false;
+  private waiting!: WaitingStacks;
   private dragging = false;
   /** Birlikte sürüklenen seçili taşlar (ıstaka sırasıyla) ve elle tutulanın sırası. */
   private groupDrag: { ids: number[]; lead: number } | null = null;
@@ -440,6 +459,11 @@ export class TableScene extends Phaser.Scene {
     this.stagedTagRect = null;
     this.actor = -1;
     this.dealing = false;
+    this.deal = null;
+    this.dealHide = new Set();
+    this.dealExtraId = null;
+    this.spill = null;
+    this.spilled = false;
     this.dragging = false;
     this.islekThisGame = 0;
     this.roundsWonThisGame = 0;
@@ -475,10 +499,14 @@ export class TableScene extends Phaser.Scene {
     return this.ctrl.game.state.players[0];
   }
   private get myAction() {
-    return this.s.phase === 'action' && this.s.current === 0;
+    return this.s.phase === 'action' && this.s.current === 0 && !this.dealBusy;
   }
   private get myDraw() {
-    return this.s.phase === 'draw' && this.s.current === 0;
+    return this.s.phase === 'draw' && this.s.current === 0 && !this.dealBusy;
+  }
+  /** El başı dağıtması sürüyor: hamle yok, düğmeler kapalı (§34 GORSEL 3. bölüm). */
+  private get dealBusy() {
+    return !!this.deal?.busy;
   }
 
   // ================================================================ kurulum
@@ -629,11 +657,14 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (this.press && !this.pressGroup && Phaser.Math.Distance.Between(p.worldX, p.worldY, this.press.x, this.press.y) > 8) this.cancelPress();
     });
-    this.input.on('pointerup', () => this.endPress());
+    this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      this.endPress();
+      this.onDealTap(p, over);
+    });
     this.input.on('pointerupoutside', () => this.endPress());
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
-      this.dragBlocked = !!this.tutorial?.infoStep();
+      this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy;
       if (this.dragBlocked) return;
       this.dragging = true;
       this.closeIstakaMenu();
@@ -695,17 +726,142 @@ export class TableScene extends Phaser.Scene {
     this.events.on('update', drawPress);
     this.events.once('shutdown', () => this.events.off('update', drawPress));
 
+    this.waiting = new WaitingStacks(this);
+    this.events.once('shutdown', () => {
+      this.deal?.destroy();
+      this.spill?.destroy();
+    });
     this.dealing = true;
     this.arrange('seri');
     this.lastInputAt = this.time.now;
     if (this.tutorial) for (const id of this.tutorial.initialRotations(this.s)) this.rotated.add(id);
-    this.ruleIntro();
-    this.dealBacks();
+    // yerel oyun burada dağıtmayı başlatır (yeni oyun); online'da dağıtma sunucudan gelir
+    this.ctrl.start();
+    const dealt = this.beginDeal(true);
+    if (!dealt) {
+      this.ruleIntro();
+      this.dealBacks();
+      sfx.shuffle();
+      this.resetWaiting();
+    }
     this.sync();
     this.dealing = false;
-    sfx.shuffle();
+    if (!dealt) this.ctrl.hold(this.bannerMs + 100);
+  }
+
+  /** Bekleyen yığınlar deste sayısına göre (öğretici ve önizlemede yok). */
+  private resetWaiting() {
+    if (this.tutorial || this.mode.preview || this.mode.tutorial) return this.waiting.clear();
+    this.waiting.reset(this.s.starter, this.s.deck.length);
+  }
+
+  /**
+   * Yeni elin dağıtması (§34, §44). Denetçi dağıtma bildiriyorsa onu oynatır; online'da sunucu dağıtmayı
+   * bilmiyorsa (eski sunucu) yeni elde kısa otomatik dağıtma. Dağıtma yoksa (öğretici, önizleme, kayıttan
+   * dönüş) false: el bugünkü gibi başlar.
+   */
+  private beginDeal(first: boolean): boolean {
+    const s = this.s;
+    const reduced = motionReduced();
+    let mode: DealMode = reduced ? 'instant' : 'full';
+    let info = this.ctrl.deal && this.ctrl.deal.round === s.roundIndex ? this.ctrl.deal : null;
+    if (!info) {
+      const fresh = this.ctrl.online && !this.ctrl.dealKnown && (!first || !!this.mode.roundStartAt);
+      if (!fresh || s.phase === 'roundOver' || s.phase === 'gameOver') return false;
+      info = { round: s.roundIndex, dealer: dealerOf(s.starter), starter: s.starter, step: 2, auto: true, endsAt: Date.now() };
+      if (mode === 'full') mode = 'fast';
+    }
+    this.deal?.destroy();
+    this.waiting.clear();
+    // kural kartı dağıtmada şeritte (kural sekansı dağıtmadan sonra oynar, §44 D12)
+    this.clearRuleIntro();
+    this.ruleKeepOpen = false;
+    this.ruleCollapsed = false; // bayrak önceki masadan kalmış olabilir: kart gerçekten şeride insin
+    this.setRuleCollapsed(true, false);
+    const spill = mode === 'instant' ? null : this.spill;
+    if (mode === 'instant') this.spill?.destroy();
+    this.spill = null;
+    this.dealHide = new Set(this.me.hand.map((t) => t.id));
+    this.dealExtraId = s.starter === 0 && s.extraTile ? s.extraTile.id : null;
+    // sıra süresi dağıtma bitince başlar (dağıtma sonunda yeniden kurulur)
+    this.roundHoldUntil = Date.now() + 60_000;
+    this.deal = new DealView(this, {
+      dealer: info.dealer,
+      starter: info.starter,
+      mine: info.dealer === 0 && !info.auto,
+      names: s.players.map((p) => p.name),
+      extra: s.extraTile,
+      mode,
+      spill,
+      anchor: (seat) => this.anchor(seat),
+      tagAt: (seat) => DEAL_TAG_AT[seat],
+      reveal: (n, extra) => this.dealReveal(n, extra),
+      done: () => this.dealFinished(),
+    });
+    this.deal.setState(info.step, info.auto, info.endsAt);
+    return true;
+  }
+
+  /** Denetçinin dağıtma durumunu görünüme ilet (her değişiklikte). */
+  private pollDeal() {
+    const v = this.deal;
+    if (!v?.busy) return;
+    const s = this.s;
+    // oyun başladı bile (biri taş attı, istek sorusu, el bitti): dağıtma görseli beklemeden biter
+    if (s.phase !== 'action' || s.current !== s.starter || s.players.some((p) => p.discards.length > 0)) return v.skip();
+    const d = this.ctrl.deal;
+    if (d && d.round === this.s.roundIndex) v.setState(d.step, d.auto, d.endsAt);
+    // sunucu dağıtmayı bildirmiyor (yeniden başladı, el ilerledi): kalan hemen
+    else if (this.ctrl.dealKnown) v.setState(2, true, Date.now());
+  }
+
+  /** Istakama n taş vardı: sırayla açılır (fazlalık kendi taşıyla). 15 = hepsi. */
+  private dealReveal(n: number, extra = false) {
+    const ids: number[] = [];
+    if (n >= 15) ids.push(...this.dealHide);
+    else if (extra) {
+      if (this.dealExtraId !== null && this.dealHide.has(this.dealExtraId)) ids.push(this.dealExtraId);
+    } else {
+      for (const id of this.slots) {
+        if (ids.length >= n) break;
+        if (id !== null && id !== this.dealExtraId && this.dealHide.has(id)) ids.push(id);
+      }
+    }
+    ids.forEach((id, k) => {
+      this.dealHide.delete(id);
+      const img = this.tiles.get(id);
+      if (!img) return;
+      this.tweens.killTweensOf(img);
+      const y = img.y;
+      img.setAlpha(0).setY(y - 14);
+      this.tweens.add({ targets: img, alpha: 1, y, duration: 160, delay: k * 18, ease: 'Cubic.easeOut' });
+    });
+    if (ids.length && n < 15) sfx.place(0);
+  }
+
+  /** Dağıtma görsel olarak bitti: deste ve bekleyen yığınlar yerinde, el başı kural sekansı (§40), sonra sıra. */
+  private dealFinished() {
+    this.deal = null;
+    this.dealHide.clear();
+    this.resetWaiting();
+    this.roundHoldUntil = Date.now() + ROUND_HOLD_MS;
+    this.ruleIntro();
     this.ctrl.hold(this.bannerMs + 100);
-    this.ctrl.start();
+    this.sync();
+  }
+
+  /**
+   * D4: dağıtmada dokunuş. Sahnede herhangi bir yere dokunup kaldırmak sayılır; düğmeye/menüye/uyarıya
+   * dokunmak, açık pencere ya da sürükleme sayılmaz. Masadaki taşlar ve masa alanları dokunuşu engellemez.
+   */
+  private onDealTap(p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) {
+    const v = this.deal;
+    if (!v?.canTap || this.overlayKind !== 'none' || this.istakaMenu) return;
+    if (p.getDistance() > 12) return;
+    const ok = over.every((o) => typeof o.getData?.('id') === 'number' || o.getData?.('dealTap') === true);
+    if (!ok) return;
+    v.tapped();
+    this.ctrl.dealTap();
   }
 
   /** Öğreticinin ışık tutacağı yerler (canlı konumlar; her karede okunur). */
@@ -1159,7 +1315,7 @@ export class TableScene extends Phaser.Scene {
     }
     this.deckTop = this.deckBacks[this.deckBacks.length - 1];
     this.deckCount = txt(this, DECK.x, DECK.y + 50, '', 15, '#fff', 900).setOrigin(0.5, 0).setDepth(12);
-    const zone = this.add.zone(DECK.x, DECK.y, 90, 110).setInteractive({ useHandCursor: true }).setDepth(13);
+    const zone = this.add.zone(DECK.x, DECK.y, 90, 110).setInteractive({ useHandCursor: true }).setDepth(13).setData('dealTap', true);
     zone.on('pointerdown', () => {
       if (this.myDraw) this.humanAct({ type: 'drawDeck' });
       // son taş: desteye dokunmak da ortaya vurmaktır
@@ -1170,7 +1326,7 @@ export class TableScene extends Phaser.Scene {
     // Her atma yeri: dokununca o oyuncunun attığı taşlar (en az 2 taş varsa). Soldaki yığın sıran
     // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
     DISCARD_POS.forEach((p, seat) => {
-      const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400);
+      const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400).setData('dealTap', true);
       pressable(z, () => {
         if (seat === 3 && this.myDraw && this.s.pendingDiscard) return void this.humanAct({ type: 'takeDiscard' });
         if (seat === 0 && this.lastTileFinish()) return this.tryDiscard(this.me.hand[0].id);
@@ -1268,11 +1424,17 @@ export class TableScene extends Phaser.Scene {
           this.rotated.clear();
           this.closeIstakaMenu();
           this.dealing = true;
+          this.spilled = false;
           this.arrange(this.sortBy);
-          this.ruleIntro();
-          this.dealBacks();
-          sfx.shuffle();
-          this.ctrl.hold(this.bannerMs + 100);
+          if (!this.beginDeal(false)) {
+            this.spill?.destroy();
+            this.spill = null;
+            this.ruleIntro();
+            this.dealBacks();
+            sfx.shuffle();
+            this.resetWaiting();
+            this.ctrl.hold(this.bannerMs + 100);
+          }
           break;
         case 'drawDeck':
           if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat));
@@ -1356,13 +1518,32 @@ export class TableScene extends Phaser.Scene {
             else sfx.lose();
           }
           if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold);
+          // §34 A: ıstakalar devrilir, taşlar ortaya dökülür (okey kutlaması varsa ondan sonra)
+          if (!this.tutorial && !this.mode.preview) this.time.delayedCall(okey ? Math.max(0, this.resultDelay - 900) : 250, () => this.spillHands());
           break;
         }
       }
     }
+    this.pollDeal();
     this.syncSlots();
     this.sync();
     this.dealing = false;
+  }
+
+  /** El sonu (§34 A1): dört ıstaka devrilir, eldeki taşlar ortaya dökülür; rakibin bilinmeyen taşı ters. */
+  private spillHands() {
+    const s = this.s;
+    if (s.phase !== 'roundOver' && s.phase !== 'gameOver') return;
+    this.spill?.destroy();
+    const sources = s.players.map((p, seat) => ({
+      from: seat === 0 ? { x: 474, y: 540 } : this.anchor(seat),
+      tiles: seat === 0 ? p.hand.slice() : p.hand.map((t) => (t && t.id >= 0 ? t : null)),
+    }));
+    this.spill = new TableSpill(this, sources, motionReduced());
+    this.spilled = true;
+    if (!motionReduced()) sfx.shuffle();
+    haptic(HAPTIC.light);
+    this.sync();
   }
 
   private humanAct(action: Action): boolean {
@@ -1882,6 +2063,7 @@ export class TableScene extends Phaser.Scene {
 
   private onTileTap(id: number, kind: TileKind) {
     sfx.unlock();
+    if (this.dealBusy) return;
     // öğreticinin anlatım adımı: taş seçilmez, dokunmak "Devam" sayılır
     if (this.tutorial?.infoStep()) {
       this.tutorial.tapAdvance();
@@ -2798,7 +2980,7 @@ export class TableScene extends Phaser.Scene {
         selected: sel,
         hint,
         focus,
-        place: { x, y: y - lift + drop, scale: RACK.scale, depth, angle: rot ? 90 : 0, alpha: faded ? 0.6 : undefined },
+        place: { x, y: y - lift + drop, scale: RACK.scale, depth, angle: rot ? 90 : 0, alpha: this.dealHide.has(id) || this.spilled ? 0 : faded ? 0.6 : undefined },
       });
     });
 
@@ -3089,6 +3271,8 @@ export class TableScene extends Phaser.Scene {
 
   private originFor(t: Target): Origin | null {
     if (t.kind === 'rack') {
+      // dağıtmada taşlarım yerinde görünmez başlar, yığın ıstakama varınca açılır
+      if (this.dealHide.has(t.tile.id)) return null;
       if (this.dealing) {
         const idx = this.slots.indexOf(t.tile.id);
         return { x: DECK.x, y: DECK.y, scale: 0.5, flip: true, delay: 120 + Math.max(0, idx) * 22 };
@@ -3239,7 +3423,7 @@ export class TableScene extends Phaser.Scene {
     this.ruleChip.setFontSize(g.roundNumber >= 10 ? 15 : 17);
     this.ruleName.setText(this.spinning ? 'Kural seçiliyor…' : c.name);
     this.ruleDesc.setText(this.spinning ? 'Rastgele mod: çark dönüyor' : c.description);
-    this.rulePillT.setText(`${g.roundNumber}${s.ruleOrder === 'random' ? '' : `/${g.totalRounds}`} · ${this.spinning ? 'Kural seçiliyor…' : c.name}`);
+    this.rulePillT.setText(`${g.roundNumber}${s.ruleOrder === 'random' ? '' : `/${g.totalRounds}`} · ${this.spinning || (s.ruleOrder === 'random' && this.dealBusy) ? 'Kural seçiliyor…' : c.name}`);
     this.rulePillT.setFontSize(this.rulePillT.text.length > 22 ? 17 : 20);
     if (this.rulePillRound !== g.roundNumber) {
       if (this.rulePillRound >= 0 && this.ruleCollapsed) this.pulseRulePill();
@@ -3249,7 +3433,8 @@ export class TableScene extends Phaser.Scene {
 
     // rakipler
     for (let seat = 1; seat < 4; seat++) {
-      const active = (s.phase === 'draw' || s.phase === 'action') && s.current === seat;
+      // dağıtmada sıra halkası yok (§34 GORSEL 3. bölüm)
+      const active = (s.phase === 'draw' || s.phase === 'action') && s.current === seat && !this.dealBusy;
       const thinking =
         this.ctrl.presence[seat] === false && !s.players[seat].isBot
           ? 'bağlantı koptu · bot oynuyor'
@@ -3268,9 +3453,11 @@ export class TableScene extends Phaser.Scene {
     }
 
     // deste
-    this.deckCount.setText(`${s.deck.length}`);
+    this.deckCount.setText(`${s.deck.length}`).setVisible(!this.dealBusy);
     this.updateClaimClosed();
-    this.deckBacks.forEach((b, i) => b.setVisible(s.deck.length > 2 - i));
+    this.deckBacks.forEach((b, i) => b.setVisible(!this.dealBusy && s.deck.length > 2 - i));
+    // bekleyen yığınlar: ortada ≤2 taş kalınca sıradaki alttan girer (D6, D7)
+    if (!this.dealBusy) this.waiting.update(s.deck.length, !this.dealing);
     this.deckGlow.clear();
     if (this.myDraw) {
       this.deckGlow.lineStyle(4, UI.gold, 1);
@@ -3280,7 +3467,7 @@ export class TableScene extends Phaser.Scene {
     }
 
     // sıra sende mi?
-    const myTurn = (s.phase === 'draw' || s.phase === 'action') && s.current === 0;
+    const myTurn = (s.phase === 'draw' || s.phase === 'action') && s.current === 0 && !this.dealBusy;
     this.rackGlow.clear();
     if (myTurn) {
       const b = RACK.board;
@@ -3330,6 +3517,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   private updateStatus() {
+    // dağıtmada yönlendirme şeridi gizli (ipucu hapı işini görür)
+    this.statusBox.setVisible(!this.dealBusy);
+    if (this.dealBusy) return;
     if (this.time.now < this.noteUntil) return;
     this.statusBox.setDepth(175);
     if (this.spinning) {
@@ -3404,6 +3594,9 @@ export class TableScene extends Phaser.Scene {
       .setEnabled(this.myAction && (this.selected.size === 1 || lastTile));
     b.discard.setPulse(this.myAction && lastTile);
     b.hint.setEnabled(this.s.phase !== 'roundOver' && this.s.phase !== 'gameOver');
+    // dağıtmada oyun düğmeleri soluk ve kapalı
+    if (this.dealBusy) for (const k of ['group', 'lay', 'cancel', 'discard', 'hint', 'sort'] as const) b[k].setEnabled(false).setPulse(false);
+    else b.sort.setEnabled(true);
   }
 
   // ================================================================ pencereler

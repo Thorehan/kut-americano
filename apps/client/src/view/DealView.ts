@@ -1,0 +1,688 @@
+import Phaser from 'phaser';
+import { DEAL_MS, SEATS, Tile } from '@kut/core';
+import { DECK, UI } from '../layout';
+import { TILE_H, TILE_W, tileKey } from '../textures';
+import { txt } from '../ui/text';
+import { HAPTIC } from '../ui/tokens';
+import { haptic, sfx } from '../sfx';
+
+/**
+ * Dağıtma, dökülme, karıştırma (İstişare §34, §44 D1–D12; docs/GORSEL.md "Dağıtma, dökülme, karıştırma" 7. bölüm).
+ * Bütünüyle görseldir: eller el başında çekirdekte belirlenir; dağıtma yalnız animasyonun temposunu sürer.
+ *
+ * - `TableSpill`: el sonunda ıstakalar devrilir, taşlar ortaya dökülür (≈%55'i yüzü açık).
+ * - `DealView`: yeni el: dökülenler ters döner, karışır, 22 yer (21 beşli + 1 tek) dizilir; dağıtan iki kez dokunur:
+ *   1. dokunuş sırayla herkese 5 (fazlalık hemen başlayana, yüzü bir an açık) + yine sırayla 5; 2. dokunuş sırayla 4.
+ *   Artan 49 taş: ortada küçük yığın (deste), 8 beşli ıstakaların arkasında bekler.
+ * - `WaitingStacks`: bekleyen beşliler; ortada ≤2 taş kalınca sıradakinin ortaya alttan girişi (D6, D7).
+ */
+
+/** Masadaki yığınların taş arkası ölçeği (≈46×63 birim). */
+const S = 0.44;
+/** Yığında taş başına kalınlık (birim). */
+const TH = 4.2;
+/** 22 yer: 2 sıra × 11, ortada. */
+const GRID = { x0: 405, dx: 47, rows: [214, 294] };
+/** Kendi yığınlarımın ıstakada indiği yer. */
+const MY_RACK = { x: 474, y: 560 };
+/** Uçan yığınlar her şeyin üstünde. */
+const FLY = 2100;
+/** Bekleyen yığınların yeri (görünüm koltuğu başına 2; GORSEL 7. bölüm). */
+export const WAITING_POS: { x: number; y: number }[][] = [
+  [
+    { x: 53, y: 429 },
+    { x: 104, y: 429 },
+  ],
+  [
+    { x: 1176, y: 429 },
+    { x: 1229, y: 429 },
+  ],
+  [
+    { x: 840, y: 35 },
+    { x: 888, y: 35 },
+  ],
+  [
+    { x: 53, y: 136 },
+    { x: 104, y: 136 },
+  ],
+];
+/** Ortadaki küçük yığın (deste) bu sayının altına inince bekleyen beşli alttan girer. */
+const REFILL_AT = 2;
+
+/** Bekleyen beşli sayısı: deste `r` taşken (49 → 8, ortada 9; ortada ≤2 kalınca biri girer). */
+export function waitingCount(r: number): number {
+  return Phaser.Math.Clamp(Math.floor((r - (REFILL_AT + 1)) / 5), 0, 8);
+}
+
+/** Bekleme sırası: başlayanın iki yığını önce, sonra sıra yönünde (D6: ekleme başlayanınkilerden başlar). */
+function waitingOrder(starter: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let j = 0; j < SEATS; j++) out.push(...WAITING_POS[(starter + j) % SEATS]);
+  return out;
+}
+
+/** Üst üste n taşlık yığın: üstte taş arkası, altında taşların kenar çizgileri. */
+function stackParts(scene: Phaser.Scene, n: number): Phaser.GameObjects.GameObject[] {
+  const w = TILE_W * S;
+  const h = TILE_H * S;
+  const g = scene.add.graphics();
+  for (let k = n - 1; k >= 1; k--) {
+    const y = -h / 2 + k * TH;
+    g.fillStyle(0x000000, 0.16);
+    g.fillRoundedRect(-w / 2 + 2, y + 2, w - 4, h - 5, 6);
+    g.fillStyle(0xf1e6c8, 1);
+    g.fillRoundedRect(-w / 2 + 2, y, w - 4, h - 5, 6);
+    g.lineStyle(1, 0xa99668, 0.9);
+    g.strokeRoundedRect(-w / 2 + 2, y, w - 4, h - 5, 6);
+  }
+  return [g, scene.add.image(0, 0, 'tile-back').setScale(S)];
+}
+
+function makeStack(scene: Phaser.Scene, x: number, y: number, n: number, depth: number): Phaser.GameObjects.Container {
+  return scene.add.container(x, y, stackParts(scene, n)).setDepth(depth).setData('n', n);
+}
+
+function setStackSize(c: Phaser.GameObjects.Container, n: number) {
+  c.removeAll(true);
+  c.add(stackParts(c.scene, n));
+  c.setData('n', n);
+}
+
+// ------------------------------------------------------------------ el sonu: dökülme
+
+export interface SpillSource {
+  /** Taşların döküldüğü yer (ıstaka ya da koltuk). */
+  from: { x: number; y: number };
+  /** Taşlar; bilinmeyen (rakibin gizli eli) null: ters düşer (§34 A3). */
+  tiles: (Tile | null)[];
+}
+
+/** Dökülmede en çok bu kadar taş ayrı çizilir (performans, §34 D). */
+const SPILL_MAX = 64;
+
+export class TableSpill {
+  readonly items: Phaser.GameObjects.Image[] = [];
+
+  constructor(
+    private scene: Phaser.Scene,
+    sources: SpillSource[],
+    reduced: boolean,
+  ) {
+    const all = sources.flatMap((src) => src.tiles.map((t) => ({ src, t })));
+    const keep = all.length > SPILL_MAX ? Phaser.Utils.Array.Shuffle(all.slice()).slice(0, SPILL_MAX) : all;
+    keep.forEach(({ src, t }, i) => {
+      const face = !!t && Math.random() < 0.55;
+      // ortada dağınık: elips içinde rastgele, hafif üst üste
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random());
+      const x = DECK.x + Math.cos(a) * r * 250;
+      const y = DECK.y - 6 + Math.sin(a) * r * 82;
+      const img = scene.add
+        .image(reduced ? x : src.from.x, reduced ? y : src.from.y, face ? tileKey(t!) : 'tile-back')
+        .setScale(0.38)
+        .setAngle(Phaser.Math.Between(-80, 80))
+        .setDepth(15 + (i % 20))
+        .setData('face', face);
+      this.items.push(img);
+      if (reduced) {
+        img.setAlpha(0);
+        scene.tweens.add({ targets: img, alpha: 1, duration: 150 });
+        return;
+      }
+      // ıstakalar devrilir (0,25 sn), taşlar art arda kayıp düşer (0,6 sn)
+      scene.tweens.add({
+        targets: img,
+        x,
+        y,
+        angle: Phaser.Math.Between(-170, 170),
+        duration: 420 + Math.random() * 180,
+        delay: 250 + Math.random() * 300,
+        ease: 'Cubic.easeOut',
+      });
+    });
+  }
+
+  /** Yeni el: yüzü açıklar ters döner (dalga), hepsi ortaya toplanır; sonra yok olur. */
+  gather(flipMs: number, gatherMs: number) {
+    const sc = this.scene;
+    this.items.forEach((img, i) => {
+      if (!img.active) return;
+      if (img.getData('face')) {
+        const sx = img.scaleX;
+        sc.tweens.add({
+          targets: img,
+          scaleX: 0,
+          duration: flipMs / 2,
+          delay: (i % 12) * (flipMs / 30),
+          onComplete: () => {
+            img.setTexture('tile-back');
+            sc.tweens.add({ targets: img, scaleX: sx, duration: flipMs / 2 });
+          },
+        });
+      }
+      sc.tweens.add({
+        targets: img,
+        x: DECK.x + Phaser.Math.Between(-60, 60),
+        y: DECK.y - 10 + Phaser.Math.Between(-24, 24),
+        angle: Phaser.Math.Between(-30, 30),
+        duration: gatherMs,
+        delay: flipMs,
+        ease: 'Cubic.easeIn',
+        onComplete: () => img.destroy(),
+      });
+    });
+  }
+
+  destroy() {
+    for (const img of this.items) {
+      this.scene.tweens.killTweensOf(img);
+      img.destroy();
+    }
+    this.items.length = 0;
+  }
+}
+
+// ------------------------------------------------------------------ bekleyen yığınlar
+
+export class WaitingStacks {
+  private stacks: Phaser.GameObjects.Container[] = [];
+  private order: { x: number; y: number }[] = [];
+  /** Kaç yığın ortaya girdi (0–8). */
+  private used = 0;
+
+  constructor(private scene: Phaser.Scene) {}
+
+  /** Yerleri başlayana göre kur ve deste sayısına göre göster (animasyonsuz). */
+  reset(starter: number, deck: number) {
+    this.clear();
+    this.order = waitingOrder(starter);
+    this.stacks = this.order.map((p, i) => makeStack(this.scene, p.x, p.y, 5, 8 + (i % 2)));
+    this.used = 8 - waitingCount(deck);
+    this.stacks.forEach((c, i) => c.setVisible(i >= this.used));
+  }
+
+  /** Deste azaldı: sıradaki bekleyen yığın ortaya kayar ve destenin altına girer (D7). */
+  update(deck: number, animate: boolean) {
+    if (!this.stacks.length) return;
+    const used = 8 - waitingCount(deck);
+    if (used === this.used) return;
+    if (used < this.used || !animate) {
+      this.used = used;
+      this.stacks.forEach((c, i) => c.setVisible(i >= used).setPosition(this.order[i].x, this.order[i].y).setAlpha(1).setScale(1));
+      return;
+    }
+    for (let i = this.used; i < used; i++) {
+      const c = this.stacks[i];
+      // destenin (derinlik 10–12) altından girer: üstteki taş üstte kalır
+      c.setDepth(9);
+      this.scene.tweens.add({
+        targets: c,
+        x: DECK.x,
+        y: DECK.y + 4,
+        scale: 0.5 / S,
+        duration: 350,
+        ease: 'Cubic.easeInOut',
+        onComplete: () => this.scene.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.setVisible(false).setAlpha(1).setScale(1) }),
+      });
+    }
+    this.used = used;
+  }
+
+  setVisible(v: boolean) {
+    this.stacks.forEach((c, i) => c.setVisible(v && i >= this.used));
+  }
+
+  clear() {
+    for (const c of this.stacks) {
+      this.scene.tweens.killTweensOf(c);
+      c.destroy();
+    }
+    this.stacks = [];
+    this.used = 0;
+  }
+}
+
+// ------------------------------------------------------------------ dağıtma
+
+export type DealMode = 'full' | 'fast' | 'instant';
+
+export interface DealOptions {
+  /** Görünüm koltukları (ben 0). */
+  dealer: number;
+  starter: number;
+  /** Dağıtan benim ve dokunarak dağıtıyorum. */
+  mine: boolean;
+  /** Koltuk adları (görünüm sırası). */
+  names: string[];
+  /** Fazlalık taş (herkese gösterilir). */
+  extra: Tile | null;
+  /** full: oyunun temposu · fast: eski sunucuda kısa otomatik · instant: "Animasyon: az" (tek geçiş). */
+  mode: DealMode;
+  /** Önceki elin dökülmüş taşları (ilk elde yok, §34 B4). */
+  spill: TableSpill | null;
+  /** Koltuğun merkezi (rakiplere giden yığınlar oraya uçar). */
+  anchor(seat: number): { x: number; y: number };
+  /** Koltuk etiketlerinin yeri (DAĞITAN / BAŞLAR). */
+  tagAt(seat: number): { x: number; y: number };
+  /** Istakama n taş vardı (sırayla açılır); extra: fazlalık taş benim. */
+  reveal(n: number, extra?: boolean): void;
+  /** Dağıtma görsel olarak bitti (deste ve bekleyen yığınlar yerine geçer). */
+  done(): void;
+}
+
+type Phase = 'prep' | 'ready' | 'step1' | 'gap' | 'step2' | 'rest' | 'done';
+
+export class DealView {
+  private phase: Phase = 'prep';
+  /** Sunucunun (ya da yerel denetçinin) bildirdiği tamamlanan dokunuş. */
+  private target = 0;
+  private auto = false;
+  private endsAt = 0;
+  private stacks: Phaser.GameObjects.Container[] = [];
+  private objs: Phaser.GameObjects.GameObject[] = [];
+  private timers: Phaser.Time.TimerEvent[] = [];
+  private shuffle: Phaser.GameObjects.Image[] = [];
+  private hint: Phaser.GameObjects.Container | null = null;
+  private hintKey = '';
+  private ring: Phaser.GameObjects.Graphics | null = null;
+  private ringSpan = 0;
+  private tags: Phaser.GameObjects.Container[] = [];
+  private onUpdate = () => this.drawRing();
+  private dead = false;
+
+  constructor(
+    private scene: Phaser.Scene,
+    private o: DealOptions,
+  ) {
+    scene.events.on('update', this.onUpdate);
+    this.buildTags();
+    if (o.mode === 'instant') {
+      this.phase = 'ready';
+      this.later(0, () => this.pump());
+      return;
+    }
+    this.prep();
+  }
+
+  /** Dokunuş şimdi sayılır mı (dağıtan benim, hazırlık bitti, dokunuş kaldı). */
+  get canTap(): boolean {
+    return !this.dead && this.o.mine && !this.auto && this.target < 2 && this.phase !== 'prep' && this.phase !== 'rest' && this.phase !== 'done';
+  }
+
+  get busy(): boolean {
+    return !this.dead && this.phase !== 'done';
+  }
+
+  /** Denetçinin yeni durumu: adımlar sırayla oynar (hızlı dokunuşlar kuyruğa girer). */
+  setState(step: number, auto: boolean, endsAt: number) {
+    if (this.dead) return;
+    this.target = Math.max(this.target, step);
+    this.auto = this.auto || auto;
+    this.endsAt = endsAt;
+    this.pump();
+    this.updateHint();
+  }
+
+  /** Dokunuşu hemen görünür kıl (sunucunun cevabını beklemeden hafif titreşim). */
+  tapped() {
+    haptic(HAPTIC.light);
+  }
+
+  /** Oyun dağıtmanın önüne geçti (yavaş cihaz, gecikme): kalanı beklemeden bitir. */
+  skip() {
+    if (this.dead || this.phase === 'done') return;
+    this.finish();
+  }
+
+  private t(ms: number) {
+    return this.o.mode === 'fast' ? ms * 0.55 : ms;
+  }
+
+  private later(ms: number, fn: () => void) {
+    this.timers.push(this.scene.time.delayedCall(ms, () => !this.dead && fn()));
+  }
+
+  private place(i: number) {
+    return { x: GRID.x0 + (i % 11) * GRID.dx, y: GRID.rows[Math.floor(i / 11)] };
+  }
+
+  // ---------------------------------------------------------------- hazırlık
+
+  /** Ters dönme + toplanma + karıştırma + dizme (D2: ≈1,5 sn). */
+  private prep() {
+    const sc = this.scene;
+    const total = this.t(DEAL_MS.prep);
+    const spill = this.o.spill;
+    // dökülme varsa: ters dön (0,25) + topla (0,25); yoksa ters yığın kısa karışır (§34 B4)
+    const gatherEnd = spill ? total * 0.34 : 0;
+    if (spill) spill.gather(total * 0.17, total * 0.17);
+    const shuffleEnd = total * (spill ? 0.62 : 0.5);
+    sfx.shuffle();
+    // karıştırma: ortada hızlı dalgalar, takip edilemez (B2)
+    this.later(gatherEnd, () => {
+      for (let i = 0; i < 18; i++) {
+        const img = sc.add
+          .image(DECK.x + Phaser.Math.Between(-70, 70), DECK.y - 10 + Phaser.Math.Between(-30, 30), 'tile-back')
+          .setScale(S)
+          .setAngle(Phaser.Math.Between(-60, 60))
+          .setDepth(30 + i);
+        this.shuffle.push(img);
+        const waves = 3;
+        const wave = (shuffleEnd - gatherEnd) / waves;
+        sc.tweens.chain({
+          targets: img,
+          tweens: Array.from({ length: waves }, () => ({
+            x: DECK.x + Phaser.Math.Between(-110, 110),
+            y: DECK.y - 10 + Phaser.Math.Between(-40, 40),
+            angle: Phaser.Math.Between(-120, 120),
+            duration: wave,
+            ease: 'Sine.easeInOut',
+          })),
+        });
+      }
+    });
+    // dizme: 22 yer, ortadan sırayla yerine (21 beşli + 1 tek)
+    this.later(shuffleEnd, () => {
+      for (const img of this.shuffle) img.destroy();
+      this.shuffle = [];
+      const span = total - shuffleEnd;
+      const fly = span * 0.45;
+      const gap = (span - fly) / 22;
+      for (let i = 0; i < 22; i++) {
+        const p = this.place(i);
+        const c = makeStack(sc, DECK.x, DECK.y - 10, i === 21 ? 1 : 5, 30 + i).setAngle(Phaser.Math.Between(-40, 40));
+        this.stacks.push(c);
+        sc.tweens.add({ targets: c, x: p.x, y: p.y, angle: 0, duration: fly, delay: i * gap, ease: 'Cubic.easeOut' });
+      }
+    });
+    this.later(total, () => {
+      this.phase = 'ready';
+      this.pump();
+      this.updateHint();
+    });
+  }
+
+  // ---------------------------------------------------------------- adımlar
+
+  /** Sıradaki adımı oynat: hazırlık ya da önceki adım bittiyse ve dokunuş geldiyse. */
+  private pump() {
+    if (this.dead) return;
+    if (this.o.mode === 'instant') {
+      if (this.phase === 'ready' && this.target >= 2) {
+        this.phase = 'rest';
+        this.o.reveal(15);
+        this.later(300, () => this.finish());
+      }
+      this.updateHint();
+      return;
+    }
+    if (this.phase === 'ready' && this.target >= 1) this.step1();
+    else if (this.phase === 'gap' && this.target >= 2) this.step2();
+  }
+
+  /** Bir yığını koltuğa uçur; benimse ıstakama varınca n taş açılır. */
+  private fly(c: Phaser.GameObjects.Container, seat: number, delay: number, dur: number, n: number, extra = false) {
+    const sc = this.scene;
+    const to = seat === 0 ? MY_RACK : this.o.anchor(seat);
+    this.later(delay, () => {
+      c.setDepth(FLY + delay / 10);
+      sc.tweens.add({
+        targets: c,
+        x: to.x,
+        y: to.y,
+        scale: seat === 0 ? 1.2 : 0.7,
+        duration: dur,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          if (seat === 0) this.o.reveal(n, extra);
+          sc.tweens.add({ targets: c, alpha: 0, duration: 90, onComplete: () => c.destroy() });
+        },
+      });
+    });
+  }
+
+  /** 1. dokunuş: sırayla herkese 5, fazlalık başlayana (yüzü bir an açık), sonra sırayla yine 5 (D10, D11). */
+  private step1() {
+    this.phase = 'step1';
+    this.updateHint();
+    sfx.draw();
+    const sc = this.scene;
+    const total = this.t(DEAL_MS.step1);
+    const dep = this.t(70);
+    const dur = this.t(220);
+    const st = this.o.starter;
+    for (let j = 0; j < 4; j++) this.fly(this.stacks[j], (st + j) % SEATS, j * dep, dur, 5);
+    // fazlalık: tek taş başlayana; yüzü bir an büyük açılır (C4)
+    const one = this.stacks[21];
+    const xt = this.o.extra;
+    const popAt = 4 * dep;
+    this.later(popAt, () => {
+      one.setDepth(FLY + 50);
+      const face = xt ? sc.add.image(one.x, one.y, tileKey(xt)).setScale(S).setDepth(FLY + 200) : null;
+      if (face) {
+        one.setVisible(false);
+        this.objs.push(face);
+        sc.tweens.add({ targets: face, y: one.y - 40, scale: 0.8, duration: this.t(150), ease: 'Back.easeOut' });
+      }
+      const to = st === 0 ? MY_RACK : this.o.anchor(st);
+      const target = face ?? one;
+      sc.tweens.add({
+        targets: target,
+        x: to.x,
+        y: to.y,
+        scale: st === 0 ? 0.56 : 0.3,
+        // büyük açık yüz 0,25 sn görünür, sonra başlayana uçar
+        delay: this.t(400),
+        duration: this.t(200),
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          if (st === 0) this.o.reveal(1, true);
+          sc.tweens.add({ targets: target, alpha: 0, duration: 90, onComplete: () => target.destroy() });
+          if (face) one.destroy();
+        },
+      });
+    });
+    const second = popAt + this.t(300);
+    for (let j = 0; j < 4; j++) this.fly(this.stacks[4 + j], (st + j) % SEATS, second + j * dep, dur, 5);
+    this.later(total, () => {
+      this.phase = 'gap';
+      // otomatikte iki adım arada kısa bekler (toplam ≈2 sn)
+      if (this.target >= 2 && this.auto) this.later(this.t(300), () => this.pump());
+      else this.pump();
+      this.updateHint();
+    });
+  }
+
+  /** 2. dokunuş: sırayla herkese 4 (dört beşliden 4'er; her yığında 1 kalır, D12). */
+  private step2() {
+    this.phase = 'step2';
+    this.updateHint();
+    sfx.draw();
+    const sc = this.scene;
+    const dep = this.t(60);
+    const dur = this.t(200);
+    const st = this.o.starter;
+    for (let j = 0; j < 4; j++) {
+      const src = this.stacks[8 + j];
+      const four = makeStack(sc, src.x, src.y - TH, 4, FLY);
+      setStackSize(src, 1);
+      this.fly(four, (st + j) % SEATS, j * dep, dur, 4);
+    }
+    this.later(this.t(DEAL_MS.step2), () => this.rest());
+  }
+
+  /** Artanlar: ortada küçük yığın (bir beşli + 4 tek = 9), 8 beşli ıstakaların arkasına (D5–D8). */
+  private rest() {
+    this.phase = 'rest';
+    this.updateHint();
+    const sc = this.scene;
+    const dur = this.t(DEAL_MS.rest) * 0.85;
+    const center = [12, 8, 9, 10, 11];
+    for (const i of center) {
+      const c = this.stacks[i];
+      sc.tweens.add({ targets: c, x: DECK.x, y: DECK.y, scale: 0.5 / S, duration: dur, ease: 'Cubic.easeInOut' });
+    }
+    const order = waitingOrder(this.o.starter);
+    for (let k = 0; k < 8; k++) {
+      const c = this.stacks[13 + k];
+      sc.tweens.add({ targets: c, x: order[k].x, y: order[k].y, duration: dur, delay: k * 8, ease: 'Cubic.easeInOut' });
+    }
+    sfx.tok();
+    this.later(this.t(DEAL_MS.rest), () => this.finish());
+  }
+
+  private finish() {
+    if (this.phase === 'done') return;
+    this.phase = 'done';
+    this.o.reveal(15);
+    this.o.done();
+    this.destroy();
+  }
+
+  // ---------------------------------------------------------------- etiketler, ipucu
+
+  private buildTags() {
+    const mk = (seat: number, text: string, fill: number, ink: string) => {
+      const p = this.o.tagAt(seat);
+      const t = txt(this.scene, 0, 0, text, 15, ink, 900).setOrigin(0.5);
+      const w = t.width + 22;
+      const g = this.scene.add.graphics();
+      g.fillStyle(0x000000, 0.3);
+      g.fillRoundedRect(-w / 2, -13 + 2, w, 26, 13);
+      g.fillStyle(fill, 1);
+      g.fillRoundedRect(-w / 2, -13, w, 26, 13);
+      g.lineStyle(1.5, 0xffffff, 0.35);
+      g.strokeRoundedRect(-w / 2, -13, w, 26, 13);
+      const c = this.scene.add.container(p.x, p.y, [g, t]).setDepth(1900);
+      this.tags.push(c);
+    };
+    mk(this.o.dealer, this.o.dealer === 0 ? 'DAĞITAN · SEN' : 'DAĞITAN', UI.gold, '#2a1d02');
+    mk(this.o.starter, 'BAŞLAR · +1', UI.green, '#ffffff');
+  }
+
+  /** İpucu hapı: dağıtan bensem dokun çağrısı ve süre halkası; değilse "X dağıtıyor". */
+  private updateHint() {
+    if (this.dead) return;
+    const ph = this.phase;
+    let key = '';
+    let main = '';
+    let sub = '';
+    let ring = false;
+    let dots = -1;
+    const mine = this.o.mine && !this.auto;
+    if (ph === 'prep' || ph === 'done') key = '';
+    else if (mine && ph === 'ready' && this.target < 1) {
+      key = 'ready';
+      main = 'Dağıtma sırası sende · ekrana dokun';
+      sub = "2 dokunuş: önce 10'ar taş, sonra 4'er";
+      ring = true;
+    } else if (mine && (ph === 'step1' || ph === 'gap') && this.target < 2) {
+      key = 'gap';
+      main = '1. dokunuş · sırayla 5 + 5 taş';
+      sub = 'Tekrar dokun: herkese 4 taş';
+      ring = ph === 'gap';
+      dots = 1;
+    } else if (mine && (ph === 'step2' || ph === 'rest' || this.target >= 2)) {
+      key = 'step2';
+      main = '2. dokunuş · sırayla 4 taş';
+      dots = 2;
+    } else {
+      key = 'other';
+      main = this.o.dealer === 0 ? 'Taşlar dağıtılıyor' : `${this.o.names[this.o.dealer]} dağıtıyor`;
+    }
+    const full = `${key}|${ring}|${dots}`;
+    if (full === this.hintKey) return;
+    this.hintKey = full;
+    this.hint?.destroy();
+    this.hint = null;
+    this.ring = null;
+    if (!key) return;
+    const sc = this.scene;
+    const small = key === 'other';
+    const fs = small ? 18 : 22;
+    const t = txt(sc, 0, 0, main, fs, '#ffffff', 900).setOrigin(0, 0.5);
+    const lead = ring ? 44 : dots >= 0 ? 46 : 0;
+    const w = 28 + lead + t.width + 28;
+    const h = small ? 40 : 52;
+    const g = sc.add.graphics();
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
+    g.fillStyle(0x06191b, 0.94);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    g.lineStyle(2.5, mine ? UI.gold : 0x2c5b5f, 1);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    t.setX(-w / 2 + 28 + lead);
+    const parts: Phaser.GameObjects.GameObject[] = [g, t];
+    if (ring) {
+      this.ring = sc.add.graphics();
+      this.ring.setPosition(-w / 2 + 38, 0);
+      this.ringSpan = key === 'ready' ? DEAL_MS.ready : DEAL_MS.gap;
+      parts.push(this.ring);
+    } else if (dots >= 0) {
+      const d = sc.add.graphics();
+      for (let k = 0; k < 2; k++) {
+        const filled = k < dots;
+        d.fillStyle(filled ? UI.gold : 0x2c5b5f, 1);
+        d.fillCircle(-w / 2 + 30 + k * 18, 0, 6);
+      }
+      parts.push(d);
+    }
+    if (sub) parts.push(txt(sc, 0, h / 2 + 18, sub, 16, UI.cream, 800).setOrigin(0.5).setShadow(0, 2, '#000000', 4, false, true));
+    this.hint = sc.add.container(DECK.x, 392, parts).setDepth(1950);
+    this.drawRing();
+  }
+
+  private drawRing() {
+    const g = this.ring;
+    if (!g || !g.active) return;
+    const left = Math.max(0, this.endsAt - Date.now());
+    const f = Phaser.Math.Clamp(left / this.ringSpan, 0, 1);
+    g.clear();
+    g.lineStyle(4, 0x2c5b5f, 1);
+    g.strokeCircle(0, 0, 14);
+    if (f > 0) {
+      g.lineStyle(4, UI.gold, 1);
+      g.beginPath();
+      g.arc(0, 0, 14, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2, false);
+      g.strokePath();
+    }
+    const secs = Math.ceil(left / 1000);
+    let label = g.getData('label') as Phaser.GameObjects.Text | undefined;
+    if (!label) {
+      label = txt(this.scene, 0, 0, '', 14, '#ffffff', 900).setOrigin(0.5);
+      g.setData('label', label);
+      this.hint?.add(label);
+      label.setPosition(g.x, 0);
+    }
+    label.setText(secs > 0 ? `${secs}` : '');
+  }
+
+  destroy() {
+    if (this.dead) return;
+    this.dead = true;
+    this.scene.events.off('update', this.onUpdate);
+    for (const tm of this.timers) tm.remove(false);
+    this.timers = [];
+    const fade = (o: Phaser.GameObjects.GameObject & { alpha?: number }) => {
+      if (!o.active) return;
+      this.scene.tweens.killTweensOf(o);
+      this.scene.tweens.add({ targets: o, alpha: 0, duration: 160, onComplete: () => o.destroy() });
+    };
+    for (const c of this.stacks) {
+      this.scene.tweens.killTweensOf(c);
+      c.destroy();
+    }
+    this.stacks = [];
+    for (const o of [...this.shuffle, ...this.objs]) {
+      this.scene.tweens.killTweensOf(o);
+      o.destroy();
+    }
+    this.shuffle = [];
+    this.objs = [];
+    for (const c of this.tags) fade(c);
+    this.tags = [];
+    if (this.hint) fade(this.hint);
+    this.hint = null;
+    this.ring = null;
+  }
+}

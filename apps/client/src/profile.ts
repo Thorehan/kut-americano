@@ -81,6 +81,8 @@ export interface Profile {
   tutorialLong?: number;
   /** Animasyonları azalt (Ayarlar). Seçilmediyse cihazın "hareketi azalt" tercihi geçerli. */
   reduceMotion?: boolean;
+  /** "Taşları ben dağıtayım" (Ayarlar, §34 C7). Seçilmediyse açık. */
+  dealByHand?: boolean;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
