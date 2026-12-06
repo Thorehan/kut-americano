@@ -1538,12 +1538,14 @@ Bugünkü durum: istemcide sürüm denetimi yok (§29: "sürüm el sıkışması
 
 İki açık soruya istişare kararı (📐, kullanıcı kararı değil):
 1. Sonuçlar ekranında (oyun sonu) güncelleme satırı **çıkmaz**. Bugünkü hâl kalır: kürsü ve ödül düğmelerine dokunulmaz, oyuncu menüye dönünce kartı görür.
-2. El sonu satırında × olmaz, satır yalnız "Güncelle" ile kalır. Kodda zaten böyleydi; raporda geçen 44 px altı × menü kartındakiydi. Menü kartının görünümü aynı kaldı, yalnız ×'in dokunma alanı büyüdü:
-   - Güncelle ile video düğmesi arasında yalnız 54 dünya px (≈28 CSS px) boşluk vardı.
-   - Güncelle'nin dokunma alanı 30 px sola kaydı. Solundaki kart gövdesi zaten Güncelle sayılıyordu, o taraftan bir şey kaybedilmedi.
-   - × alanı artık 84×96 dünya px (812×375'te ≈44 CSS px). Güncelle'nin bittiği yerden video düğmesinin başladığı yere kadar uzanıyor.
-   - Bedeli: Güncelle'nin görünen sağ ucundaki 30 dünya px (≈16 CSS px) artık "Sonra" sayılıyor.
-   - 812×375'te denendi: ×'in görünen simgesinin solundaki eski Güncelle bölgesine dokunmak kartı kapattı. Güncelle ile video düğmesi kendi yerinde kalıyor.
+2. El sonu satırında × olmaz, satır yalnız "Güncelle" ile kalır. Kodda zaten böyleydi; raporda geçen 44 px altı × menü kartındakiydi.
+3. Menü kartı (istişare 📐): görünen düğmenin bir kısmına dokununca ters iş ("Sonra") olması kabul edilmez; görünen alan = dokunma alanı. Uygulama:
+   - Güncelle görünür olarak sola alındı ve 128'den 116 dünya px'e daraldı. Artık 808–924 arasında, yazıyla arası 10 px.
+   - Dokunma alanı görünen eniyle aynı (yükseklik 88). Solundaki kart gövdesi de Güncelle.
+   - × alanı 928–1012 arasında, 84×96 dünya px (812×375'te ≈44 CSS px). Güncelle'nin görünen hiçbir pikseline binmiyor, video düğmesine (1012'den başlıyor) taşmıyor.
+   - Kartın yeri, video düğmesi ve × simgesi yerinde.
+   - Hit-test 812×375'te yapıldı: 805 kart gövdesi, 810–922 Güncelle, 926 boş, 930–1011 ×, 1013 video. Gerçek tıklamayla 1280×720'de ×'in sol kenarına dokununca kart kapandı.
+   - Görüntüler: `docs/ui-cila/guncelleme/sonra-812-menu-karti.jpg`, `sonra-1280-menu-karti.jpg` (yenilendi).
 
 ## 37. İstişare: taş görünümü nerede görünür; ıstaka görünümü ve kişiselleştirmeler (2026-12-06)
 

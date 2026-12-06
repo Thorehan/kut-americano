@@ -393,16 +393,17 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     c.add(this.add.image(x + 32, cy, icon('sparkle')).setScale(28 / 96).setTint(0x06191b));
     c.add(txt(this, x + 60, cy, 'Yeni sürüm hazır', 24, UI.cream, 900).setOrigin(0, 0.5));
-    const bx = x + w - 112;
+    // Güncelle (116 geniş) ×'in dokunma alanının hemen solunda biter: görünen düğme = dokunma alanı
+    const bw = 116;
+    const closeLeft = x + w + 6 - 84; // × alanı video düğmesinin başladığı yerde (kartın 6 px dışı) biter
+    const bx = closeLeft - 4 - bw / 2;
     // gövde (yıldız + yazı) → Güncelle; düğmenin solunda kalan bütün kart
-    const body = this.add.zone(x, 0, bx - 64 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
+    const body = this.add.zone(x, 0, bx - bw / 2 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(body, () => this.startUpdate());
     c.add(body);
-    // × (Sonra): görselden büyük dokunma alanı, 84×96 dünya px ≈ 44 CSS px (telefonda). Güncelle ile video
-    // düğmesi arasında bu genişlik yok: Güncelle'nin dokunma alanı 30 px sola kayar (solundaki kart gövdesi
-    // de zaten Güncelle), × alanı onun bittiği yerden video düğmesinin başladığı yere kadar uzanır.
+    // × (Sonra): görselden büyük dokunma alanı, 84×96 dünya px ≈ 44 CSS px (telefonda); Güncelle'nin
+    // görünen hiçbir pikseline binmez, video düğmesine de taşmaz.
     const xx = x + w - 24;
-    const closeLeft = bx + 64 - 30;
     const close = this.add.zone(closeLeft, 4, 84, 96).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(close, () => {
       sfx.select();
@@ -412,10 +413,7 @@ export class MenuScene extends Phaser.Scene {
     });
     c.add(close);
     c.add(this.add.image(xx, cy, icon('close')).setScale(0.46).setAlpha(0.85));
-    const upd = new Button(this, bx, cy, 128, 54, 'Güncelle', () => this.startUpdate(), UI.green, 21).setHitSize(128, 88);
-    const uh = upd.input?.hitArea as Phaser.Geom.Rectangle | undefined;
-    if (uh) uh.x = -30;
-    c.add(upd);
+    c.add(new Button(this, bx, cy, bw, 54, 'Güncelle', () => this.startUpdate(), UI.green, 21).setHitSize(bw, 88));
     if (animate && decorative()) {
       c.setAlpha(0).setY(-16);
       this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
