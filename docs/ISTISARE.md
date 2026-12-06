@@ -1142,4 +1142,10 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 - **İlk istemci-yalnız yayında doğrulanacak:** push'tan sonra `wrangler deployments list`'te yeni worker sürümü oluşmamalı.
 - **Eksik yol: `tsconfig.base.json`.** Worker derlemesi bu kökteki dosyaya da bağlı: `apps/worker/tsconfig.json` ve `packages/core/tsconfig.json` onu `extends` ediyor ve esbuild derleme hedefini oradan okur. Listeye eklenmeli.
 - **`*` söz dizimi:** Cloudflare belgesi tek `*`'ın alt klasörlere (ör. `apps/worker/src/index.ts`) inip inmediğini açıkça yazmıyor; örneklerde `packages/*` "klasördeki tüm değişiklikler" anlamında kullanılıyor. Tek `*` ile yetinilir. İlk worker değişikliğinde dağıtımın gerçekten tetiklendiği de doğrulanmalı.
-- Belge notu: 3000'den fazla dosya ya da 20'den fazla commit içeren push'ta yol eşleşmesi atlanıp derleme her durumda yapılır. **Toplu yayın 20 commit'i geçerse worker yine dağıtılır.**
+- **İlk sınama başarısız (2026-12-06 07:03 UTC):** yalnız istemci ve doküman içeren 7 commit'lik push (`c2d7e4c..6b5e451`) yine de yeni worker sürümü oluşturdu (b5c1e0f8, push'tan 36 sn sonra). Sunucu kodu değişmedi ama Durable Object'ler yeniden başladı. Sebep: Include listesinde varsayılan `*` satırı kalmıştı.
+- **Düzeltme:** kullanıcı bildirdi: "Düzelttim". Include listesinde yalnız şu altı satır kaldı: `apps/worker/*`, `packages/core/*`, `wrangler.jsonc`, `package.json`, `package-lock.json`, `tsconfig.base.json`. Exclude boş. Panel görülmedi; ayarın tuttuğu bir sonraki yalnız-doküman push'unda doğrulanacak.
+- **Cloudflare belgesine göre (Workers › Builds › Build watch paths):**
+  - Varsayılan include `[*]`, exclude `[]`.
+  - Önce exclude'a uyan yollar atılır. Kalanlardan biri bile include'a uyarsa derleme yapılır; hiçbiri uymazsa derleme atlanır.
+  - Şu durumlarda yol eşleştirmesi hiç yapılmaz, derleme her durumda yapılır: 0 dosya değişikliği, 3000 ya da daha çok dosya, 20 ya da daha çok commit (belge "20+" diyor; 20 dahil sayılır). **Bu yüzden toplu yayın 20 commit'e ulaşırsa worker yine dağıtılır.**
+  - `*` sıfır ya da daha çok karakterle eşleşir ve kuralın başında ya da sonunda olabilir. `/`'yi geçip geçmediği açık yazmıyor, ama örneklerde `project-a/*` klasörün tamamı anlamında kullanılıyor. `**` belgede yok.
