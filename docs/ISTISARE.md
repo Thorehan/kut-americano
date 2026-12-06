@@ -918,6 +918,19 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Öğretici bitiş penceresi y=170'ten başladığı için şerit onun başlığını örtmüyor; o pencereye dokunulmadı.
 - **Görüntüler:** `docs/ui-cila/rozet/oncesi-1280-oyun-sonu.jpg` (eski davranış), `sonrasi-1280-oyun-sonu.jpg`, `sonrasi-1024-oyun-sonu.jpg`, `sonrasi-telefon-pencere-kapaninca.jpg`.
 
+### Düzeltme — "Online Oyna" ışık süpürmesi aşağı kayıyordu (2026-12-06, yerelde)
+- **Kök neden:** `buildShine()` maskeyi bir kez, açılış animasyonu başlarken çiziyordu. O anda buton 16 px aşağıdaydı (giriş animasyonu öyle başlıyor). Buton yerine oturunca maske 16 px aşağıda kaldı. Bu yüzden ışık yüzün üst kısmında görünmüyor, dudağın ve butonun altındaki zeminin üstünden geçiyordu. Maske butonun basılmasını ve ölçek değişimini de izlemiyordu.
+- **Değişen:**
+  - Maske ve bant her karede butonun o anki konumuna, ölçeğine ve basılı haline göre yerleşiyor. Yüz dikdörtgenini artık butonun kendisi veriyor (`Button.faceRect()`): alt dudak hariç, basılıyken çökmüş konum.
+  - Buton soluk ya da görünmezken ışık da öyle oluyor.
+  - Süre, açı ve 6 sn aralık aynı. Kuyruk ya da ceza varken ışık geçmiyor; boşa dönünce yeniden doğru yerden başlıyor.
+- **Test:**
+  - 1280×720, 812×375 ve 1024×768: bant yüzün üst kenarından dudağa kadar; dudağa ve zemine taşmıyor.
+  - Basılıyken maske 3 px aşağı iniyor (yüzle birlikte). 1,06 ölçekte bant ve maske ölçekle büyüyor.
+  - "Animasyon: az" ayarında bant hiç oluşmuyor.
+- **Ölçülemeyen:** DPR 3 bu tarayıcı panelinde taklit edilemiyor. Maske dünya koordinatında olduğu için DPR'den bağımsız.
+- **Görüntüler:** `docs/ui-cila/isik/oncesi-1280-yakin.jpg` (eski kod), `sonrasi-1280-yakin.jpg`, `sonrasi-telefon-yakin.jpg`, `sonrasi-1024-yakin.jpg`. Referans: `docs/ui-cila/adim2/son-1280-isik-supurmesi.jpg`; orada da bant yüzün alt yarısında ve butonun altında görünüyordu.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.

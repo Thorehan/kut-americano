@@ -212,12 +212,14 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  /** "Online Oyna"nın yüzünden 6 sn'de bir geçen çapraz ışık (700 ms; boşta iken, §26 G2). */
+  /**
+   * "Online Oyna"nın yüzünden 6 sn'de bir geçen çapraz ışık (700 ms; boşta iken, §26 G2).
+   * Bant ve maskesi her karede butonun o anki konumuna, ölçeğine ve basılı haline göre yerleşir:
+   * açılışta buton 16 px aşağıdan gelirken bir kez ölçülen maske ışığı dudağa ve altına kaydırıyordu.
+   */
   private buildShine() {
     if (!decorative()) return;
     const b = this.onlineBtn;
-    const w = 400;
-    const h = 96;
     const S = RENDER_SCALE;
     const key = 'shine-band';
     if (!this.textures.exists(key)) {
@@ -234,16 +236,37 @@ export class MenuScene extends Phaser.Scene {
       ctx.fillRect(0, 0, bw * S, bh * S);
       tex.refresh();
     }
-    const band = this.add.image(b.x - w / 2 - 80, b.y, key).setScale(1 / S).setAngle(20).setAlpha(0);
+    const band = this.add.image(0, 0, key).setAngle(20).setAlpha(0);
     const m = this.make.graphics({}, false);
-    m.fillStyle(0xffffff, 1);
-    m.fillRoundedRect(b.x - w / 2 + 2, b.y - h / 2 + 2, w - 4, h - 8, 18); // yalnız yüz (alt dudak hariç)
     band.setMask(m.createGeometryMask());
     this.events.once('shutdown', () => m.destroy());
+    const run = { dx: 0, on: false }; // bandın yüz merkezine göre yatay yeri (ölçeksiz); geçiş sürüyor mu
+    const place = () => {
+      const f = b.faceRect(); // yalnız yüz (alt dudak hariç), basılıyken çökmüş
+      const s = b.scaleX;
+      m.clear();
+      m.fillStyle(0xffffff, 1);
+      m.fillRoundedRect(b.x + f.x * s, b.y + f.y * s, f.w * s, f.h * s, f.r * s);
+      band.setPosition(b.x + run.dx * s, b.y + (f.y + f.h / 2) * s).setScale(s / S);
+      band.setAlpha(run.on && b.visible ? b.alpha : 0); // buton solukken ışık da soluk
+    };
     const sweep = () => {
-      if (!band.active || matchQueue.active || onlineLockLeft() > 0 || this.overlay) return;
-      band.setPosition(b.x - w / 2 - 80, b.y).setAlpha(1);
-      this.tweens.add({ targets: band, x: b.x + w / 2 + 80, duration: 700, ease: EASE.inOut, onComplete: () => band.setAlpha(0) });
+      if (!band.active || !b.active || matchQueue.active || onlineLockLeft() > 0 || this.overlay) return;
+      const half = b.faceRect().w / 2 + 80;
+      run.dx = -half;
+      run.on = true;
+      place();
+      this.tweens.add({
+        targets: run,
+        dx: half,
+        duration: 700,
+        ease: EASE.inOut,
+        onUpdate: place,
+        onComplete: () => {
+          run.on = false;
+          place();
+        },
+      });
     };
     this.time.delayedCall(1400, sweep);
     this.time.addEvent({ delay: 6000, loop: true, callback: sweep });

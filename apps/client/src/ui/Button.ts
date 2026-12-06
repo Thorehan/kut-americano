@@ -231,6 +231,17 @@ export class Button extends Phaser.GameObjects.Container {
     scene.add.existing(this);
   }
 
+  /**
+   * Yüzün (alt dudak hariç) butona göre yerel dikdörtgeni; basılıyken çökmüş konumu verir.
+   * Üstten geçen ışık gibi süslemeler bununla maskelenir (ölçek uygulanmamış).
+   */
+  faceRect() {
+    const lip = Math.min(LIP, this.bh * 0.1);
+    const r = Math.min(18, this.bh * 0.34);
+    const drop = this.pressed && this.enabled ? this.drop() : 0;
+    return { x: -this.bw / 2 + 1.5, y: -this.bh / 2 + 1.5 + drop, w: this.bw - 3, h: this.bh - lip - 1.5, r: Math.max(2, r - 1.5) };
+  }
+
   /** Basılıyken yüzün indiği mesafe (px). */
   private drop() {
     return Math.max(0, Math.min(LIP, this.bh * 0.1) - PRESSED_LIP);
