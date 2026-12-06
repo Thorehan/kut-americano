@@ -2013,3 +2013,11 @@ Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana 
 | D9 | 5 sn dokunmazsa otomatik dağıtma ve "Taşları ben dağıtayım" ayarı aynen (§34). İki dokunuş arası bekleme kısa tutulur (öneri 2 sn). | 📐 |
 
 **Durum (2026-12-06), tasarım güncellendi (kod yok):** D2–D12 `docs/GORSEL.md` "Dağıtma, dökülme, karıştırma" 7. bölümde. Görüntüler `docs/ui-cila/dagitma/guncel-{812,1280}-{1-hazir,2-ilk-dokunus,3-yerlesim,4-ekleme}.jpg`. D8: ortada 9 taşlık küçük yığın (bir beşli + 4 tek), kalan 8 beşli oyuncu başına 2 yığın koltukların dış tarafında; ortada ≤2 taş kalınca sıradaki yığın alttan girer. D9: hazırda 5 sn, dokunuşlar arası 2 sn, otomatik toplam ≈2 sn. D4: sahne düzeyinde dokunma; düğmeye dokunmak ve açık panel sayılmaz. Açık: dağıtma yönü (§34 açık nokta). Uygulama için onay bekliyor.
+
+**§44 ek (2026-12-06), kullanıcı dağıtma sırasını netleştirdi (aynen):** "taş dağıtmada sıra sıra dağıtılacağı için tek tıklayışta bütün herkese 5 taş (yandakine fazlalık taşı direkt verilir ve gösterilir) ardından tekrar sıra sıra herkese 5 taş, daha sonraki tıklamada 4'erli sekans olacak, bittikten sonra oyun başlanılabilir olacak"
+
+| # | Karar | Durum |
+|---|---|---|
+| D10 | Taşlar oyunculara sıra sıra, beşli yığınlar hâlinde gider (aynı anda değil). | ✅ |
+| D11 | 1. dokunuş: sırayla herkese 5 taş; fazlalık taş bu turda doğrudan başlayana (dağıtanın yanındaki) verilir ve gösterilir; ardından dokunuş beklemeden yine sırayla herkese 5 taş. | ✅ (ikinci beşlinin aynı dokunuşta gelmesi istişare okuması; D3 "ilk tıklayışta 10 taş" ile tutarlı) |
+| D12 | 2. dokunuş: sırayla herkese 4 taş. Bitince oyun başlayabilir (ardından §40 kural sekansı, sıra süresi ondan sonra). | ✅ |
