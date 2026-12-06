@@ -9,6 +9,7 @@ import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
 import { header, onTap, panel, popIn, pressable, txt } from '../ui/text';
+import { sheetIn, sheetOut } from '../ui/backdrop';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
@@ -883,8 +884,8 @@ export class LobbyScene extends Phaser.Scene {
     const s = this.sheet;
     this.sheet = null;
     if (!s) return;
-    s.each((o: Phaser.GameObjects.GameObject) => o.disableInteractive());
-    this.tweens.add({ targets: s, y: 260, alpha: 0, duration: fadeDur(160), ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+    // karartma yerinde söner, panel aşağı kayar (§48)
+    sheetOut(this, s);
   }
 
   /** Alttan açılan Ayarlar paneli: temel seçenekler üstte, Gelişmiş en altta (açılınca panel büyür). */
@@ -892,6 +893,7 @@ export class LobbyScene extends Phaser.Scene {
     const l = this.lobby;
     if (!l) return;
     if (this.sheet) {
+      this.tweens.killTweensOf(this.sheet);
       this.tweens.killTweensOf(this.sheet.list);
       this.sheet.destroy();
     }
@@ -975,11 +977,8 @@ export class LobbyScene extends Phaser.Scene {
     c.add(new Button(this, x0 + W - 110, ay, 180, 52, 'Tamam', () => this.closeSheet(), UI.green, 19).setIcon(icon('check'), 22));
     if (order) this.renderAdvanced(c, order, h.max, !!l.testerHost, x0, W, top + 188);
 
-    if (animate) {
-      c.y = 260;
-      c.setAlpha(0);
-      this.tweens.add({ targets: c, y: 0, alpha: 1, duration: fadeDur(220), ease: 'Quad.easeOut' });
-    }
+    // karartma yerinde belirir, yalnız panel alttan çıkar (§48)
+    if (animate) sheetIn(this, c);
   }
 
   /**

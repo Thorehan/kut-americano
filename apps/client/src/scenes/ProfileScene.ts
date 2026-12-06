@@ -42,6 +42,7 @@ import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
 import { showNotice } from '../ui/notice';
 import type { TableData } from './MenuScene';
+import { backdropIn, backdropOut } from '../ui/backdrop';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -958,8 +959,10 @@ export class ProfileScene extends Phaser.Scene {
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
     const sheet = this.add.container(0, GAME_H);
     const close = () => {
+      dim.disableInteractive();
       this.tweens.add({ targets: sheet, y: GAME_H, duration: 180, ease: 'Cubic.easeIn' });
-      this.tweens.add({ targets: dim, alpha: 0, duration: 180, onComplete: () => c.destroy() });
+      // karartma yerinde söner (§48)
+      backdropOut(this, dim, () => c.destroy());
       this.sheet = null;
     };
     dim.on('pointerdown', close);
@@ -1004,8 +1007,7 @@ export class ProfileScene extends Phaser.Scene {
         this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData);
       }, UI.green, 22).setIcon(icon('check'), 26),
     );
-    dim.setAlpha(0);
-    this.tweens.add({ targets: dim, alpha: 1, duration: 180 });
+    backdropIn(this, dim);
     this.tweens.add({ targets: sheet, y: 0, duration: 260, ease: 'Back.easeOut' });
   }
 }

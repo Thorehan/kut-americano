@@ -18,6 +18,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }>
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
+import { sheetIn, sheetOut } from '../ui/backdrop';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
@@ -1094,9 +1095,10 @@ export class MenuScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
     const close = () => {
-      c.destroy();
-      this.overlay = null;
+      if (this.overlay === c) this.overlay = null;
       this.clearSheetRefs();
+      // karartma yerinde söner, pencere aşağı süzülür (§48)
+      sheetOut(this, c, 60);
     };
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
     dim.on('pointerdown', close);
@@ -1163,9 +1165,8 @@ export class MenuScene extends Phaser.Scene {
       ).setIcon(icon('play'), 34),
     );
     this.renderOrder();
-    c.y = 60;
-    c.setAlpha(0);
-    this.tweens.add({ targets: c, y: 0, alpha: 1, duration: 220, ease: 'Cubic.easeOut' });
+    // karartma yerinde belirir, yalnız pencere aşağıdan süzülür (§48)
+    sheetIn(this, c, 60);
   }
 
   /** Alt sayfa kapanınca (ya da sahne yeniden açılınca) seçicilere tutulan başvurular bırakılır. */
