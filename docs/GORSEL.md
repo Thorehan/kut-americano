@@ -339,6 +339,8 @@ Görüntüler `docs/ui-cila/dagitma/`, 812×375 ve 1280×720, ikisi de gerçek o
 
 **Açık kalan:** dağıtma yönü (6. bölüm) aynen açık; taslakta başlayan sağdaki Bot 1, yığınlar ondan başlayıp sıra yönünde gider. 5+5+4 sorusu D10–D12 ile kapandı (4'lük turda her yığından 1 tek taş kalır, ortadaki yığına girer).
 
+**Kodlandı (2026-12-06):** yukarıdaki 7. bölüm aynen kodlandı (`apps/client/src/view/DealView.ts`, `packages/core/src/deal.ts`). Yön: başlayan dağıtanın sağı, dağıtma başlayandan sıra yönünde. Kod görüntüleri `docs/ui-cila/dagitma/kod-{812,1280}-*.jpg`. Ayrıntı ve test: ISTISARE §44 "Durum §34/§44 kod".
+
 ## Istaka eklentisi — tasarım yaklaşımı (İstişare §39 A, §43 varsayımıyla) · 2026-12-06
 
 Görüntüler `docs/ui-cila/istaka-eklentisi/`. Hepsi geçici bir prototipten alınmış gerçek ekran; prototip tarayıcıda canlı sahnenin üstüne çizildi, kod değişmedi, commit edilmedi.

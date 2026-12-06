@@ -2051,3 +2051,29 @@ Kullanıcı §34 Adım 0 taslağını gördü (aynen): "güzel gözüküyor ana 
 | D10 | Taşlar oyunculara sıra sıra, beşli yığınlar hâlinde gider (aynı anda değil). | ✅ |
 | D11 | 1. dokunuş: sırayla herkese 5 taş; fazlalık taş bu turda doğrudan başlayana (dağıtanın yanındaki) verilir ve gösterilir; ardından dokunuş beklemeden yine sırayla herkese 5 taş. | ✅ (ikinci beşlinin aynı dokunuşta gelmesi istişare okuması; D3 "ilk tıklayışta 10 taş" ile tutarlı) |
 | D12 | 2. dokunuş: sırayla herkese 4 taş. Bitince oyun başlayabilir (ardından §40 kural sekansı, sıra süresi ondan sonra). | ✅ |
+
+**Durum §34/§44 kod ✅ (2026-12-06, görev chati; yayın ayrı onayla):**
+- **Akış:** el sonunda ıstakalar devrilir, taşlar ortaya dökülür (≈%55'i yüzü açık, en çok 64 taş). Yeni elde dökülenler ters döner, toplanır, karışır, 22 yere (21 beşli + 1 tek) dizilir (≈1,5 sn; ilk elde dökülme yok). Dağıtan bensem: "Dağıtma sırası sende · ekrana dokun", 5 sn halkası ve altında "2 dokunuş: önce 10'ar taş, sonra 4'er". 1. dokunuş: sırayla herkese 5 (başlayandan, sıra yönünde), fazlalık başlayana (yüzü 0,25 sn büyük açık), yine sırayla 5. 2. dokunuş: sırayla 4. Artanlar: ortada 9 taş (deste, sayı 49), 8 beşli ıstakaların arkasında. Ortada ≤2 taş kalınca sıradaki beşli (başlayanınkilerden başlayıp) alttan girer. Sonra §40 kural sekansı; sıra süresi ondan sonra.
+- **Yön (§34 açık nokta):** istişarenin verdiği gibi: başlayan dağıtanın sıra yönündeki sonraki koltuğu (dağıtanın sağı), dağıtma başlayandan sıra yönünde.
+- **Dokunuş (D4):** sahnede dokunup kaldırmak sayılır; masa, ıstaka, deste ve atık yerleri dahil. Düğme, menü, uyarı kartı, açık pencere ve sürükleme sayılmaz.
+- **Süreler (D9):** hazırda 5 sn, iki dokunuş arası 2 sn; dokunulmazsa kalan kendiliğinden. Otomatik dağıtma ≈2 sn. Dağıtmada oyun düğmeleri soluk ve kapalı, yönlendirme şeridi ve sıra halkası gizli, kural kartı şeritte (rastgele modda "Kural seçiliyor…").
+- **Ayar (C7):** Ayarlar'da "Taşları ben dağıtayım: Açık/Kapalı", alt yazı "Kapalıysa sıra sana gelince taşlar kendiliğinden dağıtılır." "Animasyon: az" açıkken anahtar soluk, "Animasyon azken dağıtma otomatik"; dağıtma tek 0,3 sn geçiş.
+- **Sunucu (C10, C11):**
+  - Yeni istemci katılınca `dealPref` bildirir; dağıtan `dealTap` yollar (en az 80 ms arayla, yalnız dağıtandan).
+  - `state.deal` (dağıtan, başlayan, adım 0–2, otomatik mi, kalan süre) herkese canlı gider.
+  - Dağıtma sürerken botlar oynamaz; dağıtma bitince el başı beklemesi dağıtmanın ekrandaki sonu + 3,5 sn.
+  - Dağıtan bot, bağlı değil ya da ayarı kapalıysa hemen otomatik. Dağıtanın bağlantısı koparsa kalan otomatik.
+  - Dağıtma kayda yazılmaz; geri yüklenen oda dağıtmayı atlar.
+  - **Geri uyum:** masada dağıtmayı bilen istemci yoksa sunucu eskisi gibi davranır. Eski istemcinin dağıtma sürerken yaptığı hamle dağıtmayı bitirir ve geçerli olur. Yeni istemci eski sunucuda (alan gelmez) kısa otomatik dağıtma oynar (≈2 sn, botların 3,5 sn beklemesinden önce biter).
+- **Yerel oyun:** aynı durum makinesi (`packages/core/src/deal.ts`) `LocalController` içinde. Öğretici ve önizlemede dağıtma yok; kayıttan dönüşte ilk el dağıtılmaz, sonrakiler dağıtılır.
+- **Görüntüler** `docs/ui-cila/dagitma/kod-{812,1280}-*.jpg`:
+  - `1-hazir`, `2-ilk-dokunus`, `3-ara`, `4-ikinci-dokunus`;
+  - `5-kural-sekansi`, `6-yerlesim`, `7-ekleme`;
+  - `8-el-sonu-dokulme`, `9-karistirma`, `10-bot-dagitiyor`;
+  - `812-11-ayar`.
+- **Test:**
+  - core/sunucu: `packages/core/test/deal.test.ts`, 12 test (durum makinesi; eski istemci; iki dokunuş; dağıtan olmayanın dokunuşu; 5 sn ve 2 sn otomatik; ayar kapalı ve `all`; bot dağıtan; kopma; eski istemcinin hamlesi; kayıt). Toplam 21 dosya / 210 test geçti, tsc temiz (core, client, server, worker).
+  - Tarayıcıda yerel: elle iki dokunuş (gerçek tıklamayla), otomatik, ikinci el (dökülme → karıştırma → elle dağıtma), ekleme, ayar aç/kapa, "Animasyon: az".
+  - Tarayıcıda online (yerel Node sunucusu): elle iki dokunuş sunucuya gidip herkese yayınlandı; dokunulmayınca 6,5 sn'de otomatik; eski sunucu taklidi (dealPref gitmeden) kısa otomatik.
+- **Denenmedi:** gerçek telefonda akıcılık (60/45 kare hedefi), Cloudflare worker'da canlı oda, iki gerçek insanla online (diğer oyuncunun ekranı), izleyici ekranı (izleyici dağıtmayı görmez, el bugünkü gibi görünür), öğretici.
+- **Açık nokta:** izleyici (test oyuncusu) ekranında dağıtma sekansı yok (§34 C12 "izleyici sekansı izler"); istenirse ayrı iş.
