@@ -1054,6 +1054,57 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | F4 ✅ | **Aynı davranışlar** | Basamakta da seçme, sürükleme, yan çevirme, basılı tutup per kaldırma (§26 F1), Seri/Küt diz ve "Kendi dizilimim" çalışır. El sonundaki "Istakayı gör" ve izleyici görünümü basamağı da gösterir (`RackLayout` üç sıra taşır; online istemciler dizilimi bildirirken basamağı da yollar). |
 | F5 📐 | **Telefon** | 812×375 oranında basamak açıkken masa yüksekliği azalır; perler ve deste okunur kalmalı. Kodlamadan önce bu oranda ölçülüp ekran görüntüsüyle sunulur; sığmıyorsa basamak yüksekliği kısaltılır (taşlar yarım görünür, dokununca öne gelir). |
 
+### Paket 3 tasarım yaklaşımı ve protokol uyum notu (2026-12-06 · onay bekliyor, kodlanmadı)
+
+**Kapsam:** Yalnız bekleme odası ("ONLINE ODA" ekranı) yeniden düzenlenir. Ana sayfadaki "ODA KUR / ODAYA KATIL" paneli aynı kalır. Oradaki Mod / Sıra / Eller seçimi, odaya taşınan ayarların ilk değeri olarak kalır.
+
+**Öğe envanteri (E2) — bugünkü yer → yeni yer:**
+
+| Öğe | Bugün | Yeni |
+|---|---|---|
+| Geri, "ONLINE ODA" başlığı, isim çipi + isim değiştir | üst şerit | aynı |
+| Oda kodu + Davet Et | üst orta, 64 px | üst orta, 48 px; Davet Et aynı satırda |
+| 4 koltuk kartı (avatar, isim, Hazır / bağlantı, KURUCU tacı, Takım A/B) | yatay sıra | **masa üstten** (D1): alt sen; sağ, üst, sol oyun sırasıyla (masa ekranındaki gibi). Takım modunda karşılıklı koltuklar aynı takım renginde halka taşır |
+| Mod + el özeti satırı ve seçili eller listesi | koltukların altı | masanın altında **tek satır özet** (Tekli/Takım · Sıralı/Rastgele/Seçili · n el). Seçili eller listesi altında küçük yazıyla yerinde kalır |
+| Kurucu ayar düğmeleri (Tekli, Takım, Sıralı, Rastgele, Eller · n) | özetin altında 5 düğme | özet satırına dokununca alttan açılan **Ayarlar** paneli (kurucuya "⚙ Ayarla" ipucu). Temel seçenekler üstte, **Gelişmiş** en altta ve kapalı |
+| Hazırım + geri sayım + "Hazır: x/y · bot oynar" ipucu | alt orta | aynı yer, aynı davranış |
+| Odadan Çık | sol alt | aynı |
+
+**Koltuklar (D1–D5):**
+- Boş koltuk kesik çizgili halka ve "Boş · otur" yazısıyla görünür. Dokunan oraya hemen geçer (D2).
+- Dolu koltuğa dokununca küçük baloncukta **Yer iste** çıkar.
+  - Karşı tarafa üstte bir kart açılır: "X seninle yer değişmek istiyor · Kabul / Reddet", 15 sn halkasıyla (D3). Cevap gelmezse ret sayılır.
+  - İsteği bekleyen kişi kendi koltuğunda "İstek gönderildi…" görür.
+- İkinci retten sonra o kişinin koltuğunda kilit simgesi görünür ve baloncuk "Kilitli" der. Kişi yer değiştirince kilit kalkar (D4).
+- Yer değişince yalnız ilgili iki kişinin Hazırım'ı düşer (D5). Geri sayım sırasında koltuklar soluklaşır ve dokunulmaz.
+
+**Gelişmiş el seçimi (B1–B4):** Ayarlar panelinin altında, kapalı gelir.
+- **El listesi:** 15 el, 3 sütun × 5 satır kompakt satırlar halinde: "el adı  − n +". Satırlarda "TUR" yazmaz; sıra şeritten okunur.
+- **OYUN SIRASI şeridi:** seçilen her el bir kutucuk olur (kısa adla, ör. "4K+3S", "Çift"). Kurucu kutucukları sürükleyerek sıralar.
+  - "+" kutucuğu sona ekler; "−" o elin en sondaki kutucuğunu siler.
+  - 15 kutucuk tek satıra sığar; 30'a kadar iki satır olur.
+- **Toplam ve süre:** şeridin üstünde "Toplam 9 el · ~36 dk" yazar. Tahmin el başına 4 dk'lık sabitle hesaplanır.
+- **Sınır:** toplam en az 1, en fazla 15 (B3). Test oyuncusunda "Sınır 15 · +" düğmesi görünür ve sınırı 30'a kadar çıkarır. Normal oyuncuda bu düğme yoktur.
+- **Rastgele:** Gelişmiş açıkken kapalıdır. Düğme soluk görünür; dokununca "Gelişmişte sıra elle belirlenir" der.
+- **Görünürlük:** odadakiler sırayı özet satırında görür (B4). Değişiklik herkesin Hazırım'ını sıfırlar (bugünkü kural).
+
+**Protokol uyum notu (eski istemci ↔ yeni sunucu):**
+- **Yeni istemci mesajları:** `{t:'seat', seat}` (boş koltuğa geç), `{t:'swapReq', seat}`, `{t:'swapAns', from, accept}`, test oyuncusu için `{t:'tester', token}`. Ayrıca `settings` mesajına `order?: number[]` eklenir: tekrar eden, serbest sıralı bir liste; `rules`'un yerine geçer. Eski istemcinin bunları göndermemesi sorun değildir.
+- **`LobbyInfo.rules` alanı kalır** ve oynanacak sırayı tekrarlarıyla taşır. Eski istemci "Seçili n el" sayısını ve el adlarını doğru yazar.
+  - Eski istemcinin el seçicisi tekrarları teke indirir.
+  - Eski istemcili bir kurucu "Eller"e dokunup kaydederse gelişmiş sıra tekil ve sıralı listeye döner. Bu kabul edilebilir.
+- **Yeni `LobbyInfo` alanları opsiyoneldir:** `swap?` (bekleyen istek), `locks?` (kilitli koltuklar), `maxRounds?`, `testerHost?`. Eski istemci bunları yok sayar.
+- **Yer isteği:** eski istemci kendisine gelen isteği göremez; istek 15 sn sonra ret sayılır. Eski istemci yer isteyemez.
+- **Koltuk değişimi:** `LobbyInfo.seats` gerçek koltuk sırasıyla ve `yourSeat` ile geldiği için, koltuk değişince eski istemci de doğru gösterir. Bunun için yeni mesaj türü gerekmez.
+- **Toplam sınırı sunucuda zorlanır.** 15'ten uzun sıra yalnız kurucunun hesabı test oyuncusuysa kabul edilir. Worker/server, `tester` mesajındaki hesap jetonunu AccountDO'da kontrol eder (şifre istenmez). Doğrulanmamışsa sıra 15'te kesilir.
+- **Kayıtlı ve süren oyunlar etkilenmez.** `Game` `fixedOrder` tekrarlı listeyi zaten destekliyor. Eski `rules` için `customOrder` yolu tekil ve FULL_ORDER sırasıyla kalır.
+
+**Açık sorular:**
+1. E1'deki özet "Tekli/Takım · **Kısa/Tam** · eller" diyor; arkadaş odası bugün hep Tam (15) oynuyor, Kısa seçeneği yok. Öneri: temel ayarlara **Uzunluk: Tam (15) / Kısa (5)** eklensin; Gelişmiş açıkken uzunluk şeritten gelir.
+2. Koltuk düzeni için öneri "sen hep altta" (masa ekranıyla aynı). Alternatif: 1. koltuk hep altta, herkes aynı resmi görür.
+3. Test oyuncusunun toplam sınırını yükseltmesi için hesap kontrolü yeterli mi, test şifresi de sorulsun mu? Öneri: yalnız hesap.
+4. Tahmini süre için el başına 4 dk uygun mu?
+
 ### Uygulama sırası (kodlayan oturum için)
 | Paket | İçerik | Not |
 |---|---|---|
