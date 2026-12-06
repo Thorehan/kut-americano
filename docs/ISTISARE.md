@@ -892,6 +892,18 @@ Denendi:
 - Hiçbiri adımı bitirmedi ya da senaryoyu kilitlemedi.
 - Testler 135+8 ve tip denetimi temiz.
 
+### Düzeltme — öğretici: Istaka menüsü karartmanın arkasında (2026-12-06, yerelde)
+
+Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasında kalıyor, ışık butonda duruyor.
+- **Kök sebep:** menü derinliği 950 idi, karartma 1500. Işık yalnız butonu biliyordu.
+- **Değişen:**
+  - Menü 3300'de: karartmanın ve öğretici kutusunun (3200) üstünde, pencerelerin (4000) altında.
+  - Menü açılınca ışık ve "Seri diz" etiketi ilgili satıra geçer. Halka ve etiket menünün üstünde çizilir.
+  - Menü dışına dokunulup kapatılırsa ışık butona döner; adım kilitlenmez.
+- **Diğer pencereler:** onay, okey ucu seçimi, istek, oyuncu kartı, el sonu ve öğretici pencereleri zaten 4000+ derinlikte; sorun yok.
+- **Durum satırı da karartmanın altındaydı (175).** Öğreticide uyarılar ve Öner'in "Öneri 2/3" notu artık 2,6 sn boyunca karartmanın üstünde okunur. "Öneri 2/3" notu saniyelik durum güncellemesiyle hemen siliniyordu; artık 2,6 sn kalıyor (gerçek oyunda da).
+- **Görüntüler:** `docs/ui-cila/ogretici/oncesi-telefon-istaka-menusu.jpg` (eski derinlikle canlandırma), `sonrasi-telefon-istaka-menusu.jpg`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.

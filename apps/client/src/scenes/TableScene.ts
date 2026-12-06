@@ -587,6 +587,7 @@ export class TableScene extends Phaser.Scene {
       rotated: () => this.rotated,
       rackMoves: () => this.rackMoveCount,
       sorts: () => this.sortCounts,
+      istakaRow: (name) => (this.istakaMenu ? this.istakaRows[name] ?? null : null),
       claimButton: () => (this.overlayKind === 'claim' ? this.claimYesRect : null),
       idleMs: () => this.time.now - this.lastInputAt,
     };
@@ -966,6 +967,8 @@ export class TableScene extends Phaser.Scene {
   private showError(msg: string) {
     this.errorUntil = this.time.now + 2600;
     this.setStatus(msg, 'error');
+    // öğretici: uyarı karartmanın (1500) üstünde okunur kalsın; süre bitince updateStatus geri indirir
+    if (this.tutorial) this.statusBox.setDepth(1505);
     sfx.error();
     haptic(HAPTIC.error);
     this.tweens.add({ targets: this.statusBox, x: STATUS.x + 6, duration: 45, yoyo: true, repeat: 3, onComplete: () => this.statusBox.setX(STATUS.x) });
@@ -1889,8 +1892,9 @@ export class TableScene extends Phaser.Scene {
     const b = this.buttons.sort;
     const W = 236;
     const rowH = 52;
-    const items: { label: string; ic: IconName; on: boolean; enabled: boolean; run: () => void }[] = [
+    const items: { key: 'own' | 'seri' | 'kut'; label: string; ic: IconName; on: boolean; enabled: boolean; run: () => void }[] = [
       {
+        key: 'own',
         label: 'Kendi dizilimim',
         ic: 'user',
         on: false,
@@ -1900,13 +1904,15 @@ export class TableScene extends Phaser.Scene {
             ? this.restoreManual()
             : this.showError('Henüz elle dizmedin: taşları sürükleyip kendi düzenini yap, burada saklanır.'),
       },
-      { label: 'Seri diz', ic: 'list', on: this.sortBy === 'seri', enabled: true, run: () => this.autoSort('seri') },
-      { label: 'Küt diz', ic: 'list', on: this.sortBy === 'kut', enabled: true, run: () => this.autoSort('kut') },
+      { key: 'seri', label: 'Seri diz', ic: 'list', on: this.sortBy === 'seri', enabled: true, run: () => this.autoSort('seri') },
+      { key: 'kut', label: 'Küt diz', ic: 'list', on: this.sortBy === 'kut', enabled: true, run: () => this.autoSort('kut') },
     ];
     const H = items.length * rowH + 44;
     const x = Math.min(GAME_W - W / 2 - 8, b.x);
     const y = b.y - b.height / 2 - H / 2 - 10;
-    const c = this.add.container(0, 0).setDepth(950);
+    // öğreticinin karartmasının (1500) ve kutusunun (3200) üstünde; pencereler (4000) üstte kalır
+    const c = this.add.container(0, 0).setDepth(3300);
+    this.istakaRows = {};
     // menünün dışına dokunmak kapatır
     const shield = this.add.zone(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H).setInteractive();
     shield.on('pointerdown', () => this.closeIstakaMenu());
@@ -1923,15 +1929,20 @@ export class TableScene extends Phaser.Scene {
       }, it.on ? 0xf5c451 : UI.slate, 17).setIcon(icon(it.ic), 22);
       if (!it.enabled) btn.setEnabled(false);
       c.add(btn);
+      this.istakaRows[it.key] = { x: x - (W - 24) / 2, y: by - (rowH - 8) / 2, w: W - 24, h: rowH - 8 };
     });
     c.setAlpha(0);
     this.tweens.add({ targets: c, alpha: 1, duration: 120 });
     this.istakaMenu = c;
   }
 
+  /** Açık Istaka menüsündeki satırların yerleri (öğretici ışığı için). */
+  private istakaRows: Partial<Record<'own' | 'seri' | 'kut', { x: number; y: number; w: number; h: number }>> = {};
+
   private closeIstakaMenu() {
     this.istakaMenu?.destroy();
     this.istakaMenu = null;
+    this.istakaRows = {};
   }
 
   private autoSort(by: 'seri' | 'kut') {
@@ -2038,7 +2049,13 @@ export class TableScene extends Phaser.Scene {
     }
     sfx.select();
     this.sync();
-    if (note) this.setStatus(note, 'turn');
+    if (note) {
+      // "Öneri 2/3" notu biraz kalsın (sync/saatlik güncelleme hemen ezmesin); öğreticide karartmanın üstünde
+      this.setStatus(note, 'turn');
+      this.errorUntil = this.time.now + 2600;
+      if (this.tutorial) this.statusBox.setDepth(1505);
+      this.time.delayedCall(2650, () => this.updateStatus());
+    }
   }
 
   private layLabel() {
@@ -2473,6 +2490,7 @@ export class TableScene extends Phaser.Scene {
 
   private updateStatus() {
     if (this.time.now < this.errorUntil) return;
+    this.statusBox.setDepth(175);
     if (this.spinning) {
       this.setStatus('Bu elin kuralı seçiliyor…', 'info');
       return;

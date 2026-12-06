@@ -234,6 +234,8 @@ export interface SpotCtx {
   rackMoves(): number;
   /** Istaka menüsündeki "Seri diz" ve "Küt diz" sayıları. */
   sorts(): { seri: number; kut: number };
+  /** Istaka menüsü açıksa istenen satırın yeri (kapalıysa null). */
+  istakaRow(name: 'own' | 'seri' | 'kut'): SpotRect | null;
   /** Yan taş isteği penceresindeki İSTE butonu (pencere açıksa). */
   claimButton(): SpotRect | null;
   /** Son dokunuştan bu yana geçen süre (ms). */
@@ -250,7 +252,9 @@ interface Ellipse {
   /** 'no': yapılmayacak olanı gösterir (kırmızı halka). */
   tone?: 'no';
   /** Etiketin yeri (varsayılan: üstte, yer yoksa altta). */
-  labelPos?: 'right' | 'below';
+  labelPos?: 'right' | 'below' | 'left';
+  /** Halka ve etiket açık menünün (Istaka, 3300) üstünde çizilsin. */
+  above?: boolean;
 }
 
 /** Ekranı karartır, verilen alanları yumuşak kenarlı yuvarlak ışıkla açar. Dokunmayı engellemez. */
@@ -282,6 +286,10 @@ class Spotlight {
     this.rings.clear();
     this.labels.forEach((l) => l.setVisible(false));
     if (this.level <= 0 || !spots.length) return;
+    // açık menüdeki satırı gösterirken halka ve etiket menünün üstüne çıkar
+    const top = spots.some((s) => s.above);
+    this.rings.setDepth(top ? 3350 : 1501);
+    this.labels.forEach((l) => l.setDepth(top ? 3351 : 1502));
     const pulse = 0.5 + 0.5 * Math.sin((this.scene.time.now / 1000) * 4);
     let li = 0;
     for (const s of spots) {
@@ -298,6 +306,7 @@ class Spotlight {
       // üstte yer yoksa altına yaz (ya da istenirse sağına)
       const above = s.y - s.ry - 10 - pulse * 3;
       if (s.labelPos === 'right') l.setOrigin(0, 0.5).setPosition(s.x + s.rx + 10 + pulse * 3, s.y);
+      else if (s.labelPos === 'left') l.setOrigin(1, 0.5).setPosition(s.x - s.rx - 10 - pulse * 3, s.y);
       else if (s.labelPos === 'below' || above - l.height < 6) l.setOrigin(0.5, 0).setPosition(s.x, s.y + s.ry + 10 + pulse * 3);
       else l.setOrigin(0.5, 1).setPosition(s.x, above);
     }
@@ -1483,7 +1492,12 @@ export class TutorialRunner {
       const b = c.claimButton();
       return b ? [lbl(around(b, 8), 'İSTE')] : [];
     }
-    if (st.target === 'sort') return myAction(s) ? [lbl(around(c.button('sort'), 6), 'Istaka → Seri diz')] : [];
+    if (st.target === 'sort') {
+      if (!myAction(s)) return [];
+      // menü açıkken ışık "Seri diz" satırına geçer; menü kapanırsa butona döner
+      const row = c.istakaRow('seri');
+      return row ? [{ ...lbl(around(row, 4), 'Seri diz'), labelPos: 'left', above: true }] : [lbl(around(c.button('sort'), 6), 'Istaka → Seri diz')];
+    }
     if (st.target === 'rack') return [lbl(around(c.rack(), -6), 'Bir taşı sürükle, boş yere bırak')];
     // bilgi adımı: sadece anlatılan taşı göster
     if (st.info && st.tiles) {
@@ -1578,7 +1592,7 @@ export class TutorialRunner {
     if (st.target === 'deck' && myDrawPhase(s)) return c.deck();
     if (st.target === 'side' && myDrawPhase(s)) return c.sideSpot();
     if (st.target === 'sort' && myAction(s)) {
-      const b = c.button('sort');
+      const b = c.istakaRow('seri') ?? c.button('sort');
       return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     }
     if (st.target === 'claim') {
