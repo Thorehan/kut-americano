@@ -412,8 +412,6 @@ export class TableScene extends Phaser.Scene {
   private stagedHits: { gi: number; rect: Rect }[] = [];
   /** §43: el açıldıktan sonra taş sürüklerken kendi per alanının sonundaki "+ yeni per" yuvası. */
   private newMeldSlot: Rect | null = null;
-  /** §43: yerde hazırlanan perlerin üstündeki "Yere Koy · dokun" etiketi (dokunuş alanı). */
-  private stagedTagRect: Rect | null = null;
   private actor = -1;
   private dealing = false;
   /** El başı dağıtması (§34, §44); sürerken oyun kapalı, kendi taşlarım yığınlar geldikçe açılır. */
@@ -486,7 +484,6 @@ export class TableScene extends Phaser.Scene {
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
-    this.stagedTagRect = null;
     this.actor = -1;
     this.dealing = false;
     this.deal = null;
@@ -2208,11 +2205,7 @@ export class TableScene extends Phaser.Scene {
       } else sfx.select();
       this.sync();
     } else if (kind === 'staged') {
-      // hazırlıktaki perler kuralı açmaya yetiyorsa pere dokunmak "Kuralı Aç"a basmakla aynı (§39 C)
-      if (this.layReady()) {
-        this.layStaged();
-        return;
-      }
+      // hazırlıktaki perin taşına dokunmak her durumda o peri ıstakaya geri alır (§47 G7; dokunarak yere inme yok)
       const gi = this.staged.findIndex((g) => g.includes(id));
       if (gi >= 0) {
         this.staged.splice(gi, 1);
@@ -2238,11 +2231,7 @@ export class TableScene extends Phaser.Scene {
       this.humanAct({ type: 'finishDoubleOkey' });
       return;
     }
-    // hazırlıktaki perler yetiyorsa şeride dokunmak "Kuralı Aç"a basmakla aynı (§39 C); bırakma onay sayılmaz
-    if (this.layReady() && this.onStrip(x, y)) {
-      this.layStaged();
-      return;
-    }
+    // §47 G6: şeride, hazırlık alanına ya da etikete dokunmak per indirmez; indirme yalnız butonla
     if (this.selected.size === 0) return;
     const hit = this.meldHits.find((h) => h.rect.contains(x, y));
     if (!hit) {
@@ -2505,7 +2494,7 @@ export class TableScene extends Phaser.Scene {
     const c = this.ctrl.game.contract;
     const me = this.me;
     if (me.openedThisTurn || c.mode === 'eldenBitme') return; // elden bitme: tüm el tek seferde, butonla
-    // §43: el açıldıktan sonra geçerli per de yerde, altın alanda bekler; dokununca (ya da butonla) iner
+    // §43: el açıldıktan sonra geçerli per de yerde, altın alanda bekler; yalnız butonla iner (§47 G8)
     if (me.opened) return;
     if (this.tutorial?.stageOnly()) return; // öğreticinin gösterim bölümü: perler kendi alanında kalır
     if (c.mode === 'ciftEli' && !me.opened) return; // çift eli açılışı butonla (kaç çiftle açacağın senin seçimin)
@@ -2586,8 +2575,8 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Hazırlıktaki perler şu an yere inebiliyor mu (§39 C): öyleyse şeritte "Kuralı Aç ✓ · dokun" işareti
-   * çıkar ve şeride ya da hazırlıktaki pere dokunmak butona basmakla aynı işi yapar.
+   * Hazırlıktaki perler şu an yere inebiliyor mu: öyleyse etiket yeşile/altına döner ve butona basmayı
+   * gösterir. Dokunuş per indirmez (§47 G6); indirme yalnız butonla.
    */
   private layReady(): boolean {
     const c = this.ctrl.game.contract;
@@ -2598,16 +2587,6 @@ export class TableScene extends Phaser.Scene {
     if (me.opened) return groups.every((g) => this.groupValid(g));
     if (c.mode === 'ciftEli') return groups.length === CIFT_OPEN_PAIRS && groups.every((g) => !!asCift(g));
     return groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
-  }
-
-  /** Nokta hazırlık şeridinde ya da hazırlıktaki bir perin üstünde mi. */
-  private onStrip(x: number, y: number) {
-    // §43: el açıkken şerit yok; yalnız yerdeki hazırlanan perler ve üstlerindeki etiket
-    if (this.floorStage()) {
-      // etiket bir perinin üstüne binebilir: seçili taş varken (işleme) etiket dokunuşu sayılmaz
-      if (this.selected.size === 0 && this.stagedTagRect?.contains(x, y)) return true;
-    } else if (x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h) return true;
-    return this.stagedHits.some((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
   }
 
   /**
@@ -3134,7 +3113,6 @@ export class TableScene extends Phaser.Scene {
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
-    this.stagedTagRect = null;
     const sel = this.selectedSingle();
     const canAdd = this.myAction && this.ctrl.game.canAddToMelds(0);
     const stagedFrames: Phaser.Geom.Rectangle[] = [];
@@ -3228,9 +3206,9 @@ export class TableScene extends Phaser.Scene {
     }
 
     // --- hazırlıkta bekleyen perler: "AÇILMADI" etiketi (yere inmediği belli olsun)
-    // perler yere inebiliyorsa kırmızı etiket yerine yeşil "Kuralı Aç ✓ · dokun" (§39 C): dokunuş butonla aynı
+    // perler yere inebiliyorsa kırmızı etiket yerine yeşil yönlendirme: butona bas (§47 G6, G8; dokunuş indirmez)
     const ready = this.layReady();
-    const tagText = ready ? `${this.layLabel()} ✓ · dokun` : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
+    const tagText = ready ? `Hazır · "${this.layLabel()}"a bas` : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
     // §43: el açıkken yerdeki perlerin altın alanı ve etiketi
     if (floor) this.drawFloorStaged(stagedFrames, stagedOk, ready);
     // tek etiket: şeridin sol üst kenarına biner (grup başına etiket küçük gruplarda üst üste biniyordu)
@@ -3310,8 +3288,8 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * §43 seçenek A: yerde hazırlanan her perin çevresinde altın alan.
-   * - Yere inebiliyorsa alan parlar (nabız) ve perlerin üstünde altın "Yere Koy · dokun" etiketi çıkar;
-   *   alana, perlere ya da etikete dokunmak butona basmakla aynı.
+   * - Yere inebiliyorsa alan parlar (nabız) ve perlerin üstünde altın "Yere Koy'a bas" yönlendirmesi çıkar.
+   *   Dokunuş indirmez (§47 G8): etiket tıklanamaz, buton yanıp söner; perin taşlarına dokunmak peri geri alır.
    * - Henüz per değilse kesik kırmızı çerçeve ve "Per olmadı" etiketi (bugünkü gibi yanıp söner).
    * - Per geçerli ama şu an inemiyorsa (sıra sende değil, kuralı bu sırada açtın) altın çerçeve, küçük
    *   "YERE İNMEDİ" etiketi.
@@ -3357,7 +3335,7 @@ export class TableScene extends Phaser.Scene {
       t = txt(this, 0, 0, short ? 'Per olmadı · en az 3 taş' : 'Per olmadı', 15, '#ffffff', 900, { backgroundColor: '#c8423a', padding: { x: 10, y: 4 } });
       this.stagedTags.add(t);
     } else if (ready) {
-      t = txt(this, 0, 0, `${this.layLabel()} · dokun`, 19, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 12, y: 4 } });
+      t = txt(this, 0, 0, `"${this.layLabel()}"a bas`, 19, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 12, y: 4 } });
       this.stripTag.add(t);
     } else {
       t = txt(this, 0, 0, 'YERE İNMEDİ', 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } });
@@ -3366,7 +3344,6 @@ export class TableScene extends Phaser.Scene {
     t.setOrigin(0.5, 1);
     const tx = Phaser.Math.Clamp(over.centerX, t.width / 2 + 8, GAME_W - t.width / 2 - 8);
     t.setPosition(tx, over.y - 3);
-    if (bad < 0 && ready) this.stagedTagRect = new Phaser.Geom.Rectangle(tx - t.width / 2 - 4, over.y - 3 - t.height - 4, t.width + 8, t.height + 8);
   }
 
   /**
@@ -3665,7 +3642,7 @@ export class TableScene extends Phaser.Scene {
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
-      else if (this.layReady()) t = `Perlerin hazır · ${this.floorStage() ? 'perine' : 'şeride'} dokun ya da "${this.layLabel()}"a bas`; // §39 C, §43
+      else if (this.layReady()) t = `Perlerin hazır · "${this.layLabel()}"a bas`; // §47 G9
       else if (this.staged.length && !me.opened) t = `Henüz açmadın — kural açılmadı · "${this.layLabel()}"a bas`;
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;

@@ -513,7 +513,7 @@ const BASIC: Step[] = [
   },
   {
     title: '7 · Per diz',
-    text: "Sarı 3'e basılı tut, halka dolunca per kalkar: yan yana duran sarı 3-4-5-6 birlikte → kendi alanına sürükle, sonra altın alana dokun. Ya da Öner'e bas → Yere Koy.",
+    text: "Sarı 3'e basılı tut, halka dolunca per kalkar: yan yana duran sarı 3-4-5-6 birlikte → kendi alanına sürükle, sonra Yere Koy'a bas. Ya da Öner'e bas → Yere Koy.",
     why: "Kuralı açtığın için artık başka perleri de dizebilirsin. Öner hazır perleri bulur; birden çok seçenek varsa tekrar bastıkça sıradaki gelir (Öneri 2/3).",
     tiles: ['y3', 'y4', 'y5', 'y6'],
     target: 'lay',
@@ -539,7 +539,7 @@ const BASIC: Step[] = [
   },
   {
     title: '10 · Okeyle diz',
-    text: "Okey + sarı 12 + sarı 13'ü seç; kendi alanına sürükleyip altın alana dokun ya da Per Ekle → Yere Koy.",
+    text: "Okey + sarı 12 + sarı 13'ü seç; kendi alanına sürükle ya da Per Ekle'ye bas, sonra Yere Koy.",
     why: 'Sarı 12-13 tek başına per değil; okeyi sarı 11 yerine kullanınca 11-12-13 serisi olur ve elinde tek taş kalır. (Okeyi saklamak da bir yol: sonda örneğini gösteriyoruz.)',
     tiles: ['J', 'y12', 'y13'],
     target: 'lay',
@@ -855,7 +855,7 @@ const LONG: Section[] = [
       },
       {
         title: '5 · Per diz',
-        text: "Kuralın açık: artık başka perler de dizebilirsin. Sarı 9-10-11'i seç, kendi alanına diz ve altın alana dokun.",
+        text: "Kuralın açık: artık başka perler de dizebilirsin. Sarı 9-10-11'i seç, kendi alanına diz ve Yere Koy'a bas.",
         why: 'Kural açıldıktan sonra her sırada istediğin kadar per dizebilirsin (seri en fazla 5 taş).',
         tiles: ['y9', 'y10', 'y11'],
         target: 'lay',
@@ -981,7 +981,7 @@ const LONG: Section[] = [
       },
       {
         title: '3 · Diz',
-        text: "Sarı 5-6-7'yi seç, kendi alanına diz ve altın alana dokun.",
+        text: "Sarı 5-6-7'yi seç, kendi alanına diz ve Yere Koy'a bas.",
         why: 'İstediğin taşla serin tamamlandı.',
         tiles: ['y5', 'y6', 'y7'],
         target: 'lay',
@@ -995,7 +995,7 @@ const LONG: Section[] = [
     steps: [
       {
         title: '1 · Okeyle diz',
-        text: "Okey + sarı 12 + sarı 13'ü seç, kendi alanına diz ve dokun: okey sarı 11'in yerine geçer, 11-12-13 serisi olur.",
+        text: "Okey + sarı 12 + sarı 13'ü seç, kendi alanına diz ve Yere Koy'a bas: okey sarı 11'in yerine geçer, 11-12-13 serisi olur.",
         why: 'Okey eksik taşın yerine geçtiği için bu üç taş bir seridir.',
         tiles: ['J', 'y12', 'y13'],
         target: 'lay',
