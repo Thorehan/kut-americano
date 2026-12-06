@@ -23,6 +23,10 @@ interface TileStyle {
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
 
+/**
+ * Her tema yerdeki küçük taşta da (per 0,28–0,36 ölçek, telefonda ≈20 px) tanınmalı (§37 A1):
+ * ince desen o boyda kaybolur, kimliği yüz tonu ve kenar (gövde + çizgi) rengi taşır.
+ */
 export const TILE_STYLES: Record<string, TileStyle> = {
   'tile-klasik': { body: '#b39a6a', face: ['#fffdf7', '#f6edd6', '#ecdfbf'], stroke: 'rgba(140,115,70,0.55)', shine: 0.55, colors: BASE_COLORS, okey: '#18924f' },
   'tile-gece': {
@@ -34,13 +38,13 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     okey: '#3ddc84',
   },
   'tile-mermer': {
-    body: '#8f99a3',
-    face: ['#ffffff', '#f3f5f7', '#e4e8ec'],
-    stroke: 'rgba(90,100,110,0.45)',
+    body: '#6b7682',
+    face: ['#ffffff', '#eef1f4', '#dde2e8'],
+    stroke: 'rgba(80,90,100,0.6)',
     shine: 0.6,
     colors: BASE_COLORS,
     okey: '#18924f',
-    vein: 'rgba(120,130,140,0.22)',
+    vein: 'rgba(95,105,118,0.38)',
   },
   'tile-altin': {
     body: '#9c7417',
@@ -60,36 +64,36 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     pattern: { kind: 'dots', color: 'rgba(190,80,110,0.35)' },
   },
   'tile-cini': {
-    body: '#7d93ad',
-    face: ['#ffffff', '#f4f8fc', '#e6eef6'],
-    stroke: 'rgba(40,80,140,0.4)',
+    body: '#1d4f9a',
+    face: ['#ffffff', '#eef4fc', '#dce8f7'],
+    stroke: 'rgba(29,91,184,0.85)',
     shine: 0.6,
     colors: { red: '#c8352b', yellow: '#cf8f00', blue: '#1d5bb8', black: '#16263d' },
     okey: '#18924f',
-    pattern: { kind: 'cini', color: 'rgba(29,91,184,0.42)' },
+    pattern: { kind: 'cini', color: 'rgba(29,91,184,0.55)' },
   },
   'tile-lale': {
-    body: '#b09166',
-    face: ['#fffaf0', '#f8edda', '#efdfc1'],
-    stroke: 'rgba(140,105,60,0.45)',
+    body: '#a3262a',
+    face: ['#fffbe6', '#fbeec2', '#f3dc9c'],
+    stroke: 'rgba(170,40,40,0.75)',
     shine: 0.55,
     colors: BASE_COLORS,
     okey: '#18924f',
-    pattern: { kind: 'tulip', color: 'rgba(200,53,43,0.5)' },
+    pattern: { kind: 'tulip', color: 'rgba(200,53,43,0.65)' },
   },
   'tile-saray': {
-    body: '#8a6a2a',
-    face: ['#fffbea', '#f7edcf', '#ecdcae'],
-    stroke: 'rgba(150,110,30,0.6)',
+    body: '#262a5c',
+    face: ['#fffaf0', '#f5ead2', '#e9d8b2'],
+    stroke: 'rgba(38,42,92,0.85)',
     shine: 0.6,
     colors: { red: '#b52a1f', yellow: '#a86b00', blue: '#1a4b9a', black: '#2a1d02' },
     okey: '#0f6e3a',
-    pattern: { kind: 'frame', color: 'rgba(176,128,30,0.65)' },
+    pattern: { kind: 'frame', color: 'rgba(176,128,30,0.85)' },
   },
   'tile-buz': {
-    body: '#6d8fa8',
-    face: ['#f6fcff', '#e3f2fb', '#cfe5f4'],
-    stroke: 'rgba(80,120,150,0.45)',
+    body: '#3f75a0',
+    face: ['#eef9ff', '#d4ecfa', '#b9dcf2'],
+    stroke: 'rgba(60,120,170,0.7)',
     shine: 0.7,
     colors: { red: '#d0352b', yellow: '#c78a00', blue: '#1f63c4', black: '#14202b' },
     okey: '#18924f',
@@ -97,9 +101,9 @@ export const TILE_STYLES: Record<string, TileStyle> = {
   },
   // Türk Kahvesi: krem yüz, kahve kenar ve sayılar, köşelerde fincan (eskisi koyu kahveydi, okunmuyordu)
   'tile-kahve': {
-    body: '#6b4327',
-    face: ['#fbf3e6', '#f3e4cd', '#e8d4b3'],
-    stroke: 'rgba(107,67,39,0.55)',
+    body: '#4a2c18',
+    face: ['#f6e6cf', '#e9cfad', '#dbb98f'],
+    stroke: 'rgba(90,55,30,0.7)',
     shine: 0.5,
     colors: { red: '#a8321f', yellow: '#b8790a', blue: '#1f4f8a', black: '#3b2414' },
     okey: '#1f7a45',
