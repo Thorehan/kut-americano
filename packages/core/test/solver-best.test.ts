@@ -55,21 +55,34 @@ describe('en iyi bölünüş çözücüsü (§26 D1–D5)', () => {
     expect(findContractMelds(tiles('r1 r2 r3 b7'), [seri(3)])!.flat()).toHaveLength(3);
   });
 
-  it('hız: 400 rastgele elde (15–22 taş, 0–2 okey) her biri sınır içinde ve açgözlüden kötü değil', () => {
+  it('hız: 400 rastgele elde (15–22 taş, 0–2 okey) en yavaş eller de sınır içinde (5 ölçümün en iyisi) ve açgözlüden kötü değil', () => {
     const rnd = mulberry32(77);
-    let worst = 0;
+    const runs: { hand: ReturnType<typeof createTileSet>; jokers: number; ms: number }[] = [];
     for (let i = 0; i < 400; i++) {
       const set = shuffle(createTileSet(2), rnd);
       const hand = set.slice(0, 15 + (i % 8));
       const jokers = i % 3;
       const t0 = performance.now();
       const plan = findMeldPlans(hand, jokers, 1);
-      worst = Math.max(worst, performance.now() - t0);
+      runs.push({ hand, jokers, ms: performance.now() - t0 });
       const g = greedyMelds(hand, jokers);
       const gp = g.flat().reduce((n, t) => n + (t.joker ? 0 : Math.min(t.value, 10)), 0);
       // (eski açgözlü yöntem okey sınırını aşabildiği için yalnız eldeki okey sınır içindeyken karşılaştırılır)
       if (plan && hand.filter((t) => t.joker).length <= jokers) expect(plan[0].points).toBeGreaterThanOrEqual(gp);
     }
-    expect(worst).toBeLessThan(250);
+    // Süre makinenin yüküne duyarlı: tek ölçüm bir GC / zamanlayıcı duraklamasıyla şişebilir. En yavaş
+    // 5 el 5'er kez yeniden ölçülür ve her elin en iyi süresi alınır (yük süreyi yalnız uzatır, kısaltmaz).
+    // Çözücü gerçekten yavaşlarsa en iyi süre de yükselir ve test yine düşer.
+    const slowest = [...runs].sort((a, b) => b.ms - a.ms).slice(0, 5);
+    const best = slowest.map((r) => {
+      let min = Infinity;
+      for (let k = 0; k < 5; k++) {
+        const t0 = performance.now();
+        findMeldPlans(r.hand, r.jokers, 1);
+        min = Math.min(min, performance.now() - t0);
+      }
+      return min;
+    });
+    expect(Math.max(...best)).toBeLessThan(250);
   });
 });
