@@ -1175,6 +1175,24 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - 15'ten uzun oyunlarda (yalnız test hesabı) masa ekranındaki skor tablosu denenmedi.
   - Test hesabında "Sınır 15 · +" düğmesi tarayıcıda görülmedi; birim testle sınandı.
   - Şerit sürüklemesi gerçek parmakla denenmedi.
+- **Telefon eki ve Kabul düzeltmesi (2026-12-06, görev chati; yayınlanmadı):**
+  - **Kabul kök sebebi (yeniden üretildi):** `showRoom` her `lobby` mesajında bütün oda görünümünü, istek kartı ve düğmeleri dahil yeniden kuruyordu. Parmak Kabul'deyken güncelleme gelirse kalkış yeni düğmeye düşüyor, dokunuş sayılmıyordu (basılıyken WS oyuncusu `ready` değiştirince yer değişmedi). İkinci yol: ayarlar paneli açıkken kart panelin karartma katmanının altında kalıyordu.
+  - **Düzeltme:** istek kartı ayrı katmanda (derinlik 2600, panelin üstünde). Aynı istek sürdükçe aynı Kabul/Reddet nesneleri yaşar, yalnız ad, "+n istek daha" ve halka güncellenir. Parmak basılıyken gelen oda güncellemesi parmak kalkana kadar bekletilir (en çok 1,5 sn); bu koltuk kartlarını, Hazırım'ı, Ayarla'yı ve − / + düğmelerini de korur. Aynı yarış düzeltmeden sonra 3/3 geçti.
+  - **Telefon (812×375, CSS px):**
+    - − / + düğmeleri: görünür 32×30, dokunma alanı 44,8×44,8 (önce 23×21). Gelişmiş ızgara 3 sütundan 5 sütun × 3 satıra geçti, oyun sırası korunur.
+    - Yazılar: koltuk alt yazıları 6,8 → 10,9; "Boş · otur" 9,4 → 11,5; özet satırı 9,4 → 11,5; panel el adları 7,8 → 9,9.
+    - El listesi masanın altında tek satır: "Tüm eller · 15", rastgelede eski oran metni, aksi hâlde kısa adlar + "… +N".
+    - Tam liste kaybolmadı: kurucu Ayarla ile görür; diğerleri yeni "☰ Eller" düğmesi ya da özete dokunarak salt okunur "OYNANACAK ELLER" penceresini açar.
+    - Kabul/Reddet dokunma alanı 73×44,8.
+  - **Gerçek tıklamayla denenenler:**
+    - 812×375: Kabul 4/4 (görünür düğmenin hemen dışında, halka sayarken ve araya oda güncellemesi girerken); Reddet 2/2 (ikincisi kilit koydu); − / + 5/5; boş koltuğa geçiş, Hazırım, Ayarla, Eller ve Tamam.
+    - 1280×720: Kabul, Gelişmiş panel açıkken de çalıştı.
+  - **Açık kalanlar:**
+    - Panel açıkken gelen istek kartı panelin üst satırını 15 sn'ye kadar örtüyor; kartın erişilemez olmasına tercih edildi.
+    - Panelin temel seçenek düğmeleri (~24 px), şerit kutucukları ve izleyici ekranındaki tam el listesi küçük kaldı (kapsam dışı).
+    - Gerçek telefonda parmakla basılı tutma denenmedi.
+  - core 196/196, server 8/8, dört tsc temiz.
+  - Görüntüler `docs/ui-cila/oda/`: `telefon-once-1…3`, `telefon-sonra-1…5`, `sonra-1280-1…2`.
 
 ### Uygulama sırası (kodlayan oturum için)
 *(2026-12-06 güncellendi: kullanıcı kararıyla kalıcı oda (0c) §28'in geri kalanından önce: "Evet, §28'den önce". Yayınlar toplu: "Toplu, sen saat verince". Ayrıntı §29.)*

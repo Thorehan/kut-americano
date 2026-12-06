@@ -70,6 +70,24 @@ export function handsSummary(l: LobbyInfo): string {
   return `${mode} · ${kind} · ${h.count} el · ~${estimateMinutes(h.count)} dk`;
 }
 
+/**
+ * Bekleme odasındaki kısa el özeti (telefonda okunaklı tek satır): tam oyun sırasıyla "Tüm eller · 15",
+ * değilse kısa adlar; sığmayanlar "… +N" olur (tam liste dokununca açılır). fits: yazı satıra sığar mı.
+ */
+export function handsBrief(l: LobbyInfo, fits: (s: string) => boolean): string {
+  const h = roomHands(l);
+  if (!h.list) return 'Her elin kuralı oranlarla çekilir';
+  if (h.kind === 'classic' && h.length === 'full') return `Tüm eller · ${h.count}`;
+  const names = h.list.map((i) => SHORT_NAMES[i] ?? '?');
+  const full = names.join(' · ');
+  if (fits(full)) return full;
+  for (let n = names.length - 1; n >= 1; n--) {
+    const s = `${names.slice(0, n).join(' · ')} … +${names.length - n}`;
+    if (fits(s)) return s;
+  }
+  return `${names[0]} … +${names.length - 1}`;
+}
+
 /** Oynanacak ellerin listesi (küçük yazı): gelişmişte kısa adlarla, değilse tam adlarla. */
 export function handsList(l: LobbyInfo): string {
   const h = roomHands(l);

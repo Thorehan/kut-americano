@@ -16,7 +16,7 @@ import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
 import { TEAMS } from '../ui/team';
-import { SHORT_NAMES, estimateMinutes, handsList, handsSummary, roomHands } from '../ui/roomRules';
+import { SHORT_NAMES, estimateMinutes, handsBrief, handsSummary, roomHands } from '../ui/roomRules';
 import { accountToken } from '../account';
 
 export interface LobbyData {
@@ -76,6 +76,15 @@ export class LobbyScene extends Phaser.Scene {
   /** Şeritte kutucuk sürükleniyor: gelen lobi bırakınca çizilir. */
   private dragging = false;
   private renderPending = false;
+  /** Bekleyen yeniden çizim ne zamandan beri bekliyor (parmak basılıyken gelen lobi). */
+  private pendingSince = 0;
+  /**
+   * Gelen yer isteği kartı: oda görünümünden ayrı yaşar ve aynı istek sürdükçe yerinde güncellenir
+   * (Kabul / Reddet nesneleri yeniden kurulmaz; basış ile parmak kalkışı aynı butonda kalır).
+   */
+  private swapCard: { key: string; c: Phaser.GameObjects.Container; update: (l: LobbyInfo) => void } | null = null;
+  /** Kurucu olmayanın açtığı "Oynanacak eller" penceresi. */
+  private handsPop: Phaser.GameObjects.Container | null = null;
   /** Dolu koltuğa dokununca açılan "Yer iste" baloncuğu. */
   private seatPop: Phaser.GameObjects.Container | null = null;
   /** Test oyuncusu bildirimi bu oda için gönderildi. */
@@ -105,6 +114,9 @@ export class LobbyScene extends Phaser.Scene {
     this.draft = null;
     this.dragging = false;
     this.renderPending = false;
+    this.pendingSince = 0;
+    this.swapCard = null;
+    this.handsPop = null;
     this.seatPop = null;
     this.prevLobby = null;
     this.createOrder = load('kut-rule-order') === 'random' ? 'random' : 'classic';
@@ -180,11 +192,15 @@ export class LobbyScene extends Phaser.Scene {
       // panelde az önce yapılan değişiklik sunucudan döndüyse (ya da çok beklendiyse) taslak biter
       const d = this.draft;
       if (d && (sameList(m.lobby.order?.length ? m.lobby.order : null, d.order) || Date.now() - d.at > 1500)) this.draft = null;
-      // kutucuk sürüklenirken ekran yeniden çizilmez; bırakınca çizilir
-      if (this.dragging && !m.lobby.started) {
+      // kutucuk sürüklenirken ya da parmak bir butona basılıyken ekran yeniden çizilmez; parmak
+      // kalkınca çizilir (update). Yoksa basılan buton yok edilip yenisi kurulur, parmak kalkışı yeni
+      // nesneye gider ve dokunuş kaybolur (Kabul bir kez böyle boşa gitti, §28 Paket 3).
+      if (!m.lobby.started && !m.lobby.match && (this.dragging || this.pointerDown())) {
+        if (!this.renderPending) this.pendingSince = Date.now();
         this.renderPending = true;
         return;
       }
+      this.renderPending = false;
       // maç odası: kurucu/başlat yok, oyuncular bağlanınca kendiliğinden başlar
       if (m.lobby.match) {
         if (!m.lobby.started) {
@@ -209,6 +225,20 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
+  /** Ekrana basılı bir parmak (ya da fare tuşu) var mı. */
+  private pointerDown(): boolean {
+    return this.input.manager.pointers.some((p) => p.isDown);
+  }
+
+  /** Basış sırasında gelen lobi, parmak kalkınca çizilir (takılı kalan basışta en geç 1,5 sn sonra). */
+  update() {
+    if (!this.renderPending || this.dragging) return;
+    if (this.pointerDown() && Date.now() - this.pendingSince < 1500) return;
+    this.renderPending = false;
+    const l = this.lobby;
+    if (l && !l.started && !l.match) this.showRoom(l);
+  }
+
   private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false, turnLeft?: number) {
     const ctrl = new OnlineController(connection, { view, online, turnLeft });
     // oyun şimdi başladıysa süre halkaları sunucunun el başı beklemesini hesaba katar
@@ -218,6 +248,7 @@ export class LobbyScene extends Phaser.Scene {
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
     if (this.seatPop) this.closeSeatPop();
+    else if (this.handsPop) this.closeHandsPop();
     else if (this.sheet) this.closeSheet();
     else if (this.busy) this.cancelBusy();
     else this.backToMenu();
@@ -346,6 +377,8 @@ export class LobbyScene extends Phaser.Scene {
     this.lobby = null;
     this.prevLobby = null;
     this.closeSeatPop();
+    this.closeHandsPop();
+    this.closeSwapCard();
     if (this.sheet) this.closeSheet();
     const c = this.clearView();
 
@@ -450,8 +483,9 @@ export class LobbyScene extends Phaser.Scene {
     { x: 640, y: 194 },
     { x: 400, y: 306 },
   ];
-  private static readonly SEAT_W = 236;
-  private static readonly SEAT_H = 92;
+  /** Koltuk kartı: telefonda alt yazılar okunaklı olsun diye büyük (yazılar ≥ 18–22 dünya px ≈ 9,5–11,5 CSS px). */
+  private static readonly SEAT_W = 272;
+  private static readonly SEAT_H = 104;
 
   private showRoom(l: LobbyInfo) {
     this.roomFeedback(l);
@@ -476,38 +510,44 @@ export class LobbyScene extends Phaser.Scene {
 
     this.drawTable(c, l);
 
-    // tek satır özet (kurucu dokununca ayarlar paneli açılır) + seçili eller listesi
-    const sumW = 860;
-    const sumY = 494;
+    // tek satır özet + kısa el özeti (telefonda okunaklı: 22 dünya px ≈ 11,5 CSS px). Dokununca kurucuda
+    // ayarlar paneli, diğerlerinde tam el listesi açılır (uzun liste burada kısalır, bilgi kaybolmaz).
+    const sumW = 900;
+    const sumY = 502;
     const sg = this.add.graphics();
-    groove(sg, GAME_W / 2 - sumW / 2, sumY - 25, sumW, 50, 25, 0.8);
+    groove(sg, GAME_W / 2 - sumW / 2, sumY - 26, sumW, 52, 26, 0.8);
     c.add(sg);
-    const sumT = txt(this, isHost ? GAME_W / 2 - 80 : GAME_W / 2, sumY, handsSummary(l), 18, UI.cream, 900).setOrigin(0.5);
-    c.add(sumT);
-    if (isHost) {
-      const z = this.add.zone(GAME_W / 2, sumY, sumW, 50).setInteractive({ useHandCursor: true });
-      c.add(z);
-      pressable(z, () => this.openSheet(), 25);
-      c.add(new Button(this, GAME_W / 2 + sumW / 2 - 86, sumY, 156, 42, 'Ayarla', () => this.openSheet(), UI.amber, 16).setIcon(icon('gear'), 20));
-    }
-    c.add(
-      txt(this, GAME_W / 2, sumY + 31, handsList(l), 13, UI.muted, 800, { align: 'center', wordWrap: { width: 1040 } })
-        .setOrigin(0.5, 0)
-        .setMaxLines(2),
-    );
+    const sumMaxW = sumW - 210;
+    const sumT = txt(this, GAME_W / 2 - 92, sumY, handsSummary(l), 22, UI.cream, 900).setOrigin(0.5);
+    if (sumT.width > sumMaxW) sumT.setScale(sumMaxW / sumT.width);
+    const briefY = sumY + 46;
+    const briefT = txt(this, GAME_W / 2, briefY, '', 22, '#bfe6d2', 800).setOrigin(0.5);
+    const briefMax = sumW - 60;
+    briefT.setText(handsBrief(l, (s) => briefT.setText(s).width <= briefMax));
+    const openInfo = () => (isHost ? this.openSheet() : this.openHandsPop());
+    const z = this.add.zone(GAME_W / 2, sumY + 18, sumW, 92).setInteractive({ useHandCursor: true });
+    c.add(z);
+    pressable(z, openInfo, 26);
+    c.add([sumT, briefT]);
+    // kurucuda "Ayarla", diğerlerinde "Eller" (tam liste, salt okunur)
+    const infoBtn = isHost
+      ? new Button(this, GAME_W / 2 + sumW / 2 - 92, sumY, 168, 44, 'Ayarla', openInfo, UI.amber, 18).setIcon(icon('gear'), 22)
+      : new Button(this, GAME_W / 2 + sumW / 2 - 92, sumY, 168, 44, 'Eller', openInfo, UI.slate, 18).setIcon(icon('list'), 22);
+    c.add(infoBtn);
+    if (this.handsPop) this.openHandsPop();
 
-    // gelen yer isteği kartı (üstte; 15 sn halkası)
-    this.drawSwapCard(c, l);
+    // gelen yer isteği kartı (üstte; 15 sn halkası): aynı istek sürdükçe yerinde güncellenir
+    this.syncSwapCard(l);
 
     // herkes "Hazırım" der; bağlı herkes hazır olunca oyun kendiliğinden başlar
     const me = l.seats[l.yourSeat];
-    const readyBtn = new Button(this, GAME_W / 2, 606, 320, 70, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => connection.send({ t: 'ready', ready: !me?.ready }), me?.ready ? UI.slate : UI.green, me?.ready ? 18 : 24);
+    const readyBtn = new Button(this, GAME_W / 2, 616, 320, 66, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => connection.send({ t: 'ready', ready: !me?.ready }), me?.ready ? UI.slate : UI.green, me?.ready ? 19 : 24);
     if (!me?.ready) readyBtn.setPulse(true);
     c.add(readyBtn);
     const humans = l.seats.filter((s) => s.human && s.connected);
     const readyN = humans.filter((s) => s.ready).length;
     const bots = 4 - l.seats.filter((s) => s.human).length;
-    const hint = txt(this, GAME_W / 2, 654, `Hazır: ${readyN}/${humans.length}${bots ? ` · ${bots} koltukta bot oynar` : ''} · herkes hazır olunca başlar`, 14, UI.muted, 800).setOrigin(0.5, 0);
+    const hint = txt(this, GAME_W / 2, 656, `Hazır: ${readyN}/${humans.length}${bots ? ` · ${bots} koltukta bot oynar` : ''} · herkes hazır olunca başlar`, 17, UI.muted, 800).setOrigin(0.5, 0);
     c.add(hint);
     // herkes hazır: 3 sn geri sayım; bu sürede hazırlığını geri alan (butona basan) başlamayı iptal eder
     if (l.startsIn !== undefined) {
@@ -553,7 +593,8 @@ export class LobbyScene extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.05);
     g.fillRoundedRect(tx + 14, ty + 10, tw - 28, th * 0.35, 40);
     c.add(
-      txt(this, 640, 306, l.mode === 'team' ? 'Karşılıklı oturanlar takım' : 'Oyun sırası: 1 → 2 → 3 → 4', 14, '#bfe6d2', 800)
+      // yan koltuklar arasında ~200 px kalır: iki satır
+      txt(this, 640, 306, l.mode === 'team' ? 'Karşılıklı\noturanlar takım' : 'Oyun sırası\n1 → 2 → 3 → 4', 18, '#bfe6d2', 800, { align: 'center', lineSpacing: 4 })
         .setOrigin(0.5)
         .setAlpha(0.85),
     );
@@ -589,14 +630,14 @@ export class LobbyScene extends Phaser.Scene {
         const color = s.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i];
         const emoji = s.avatar ?? s.name.slice(0, 1).toUpperCase();
         card.add(avatar(this, av, ax, y, 27, color, emoji, you ? profile().frame : 'frame-yok'));
-        const nameT = txt(this, tx0, y - 20, s.name, 18, '#fff', 900).setOrigin(0, 0.5);
-        if (nameT.width > W - 120) nameT.setScale((W - 120) / nameT.width);
+        const nameT = txt(this, tx0, y - (team >= 0 ? 28 : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
+        fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası
         card.add(nameT);
         const sent = you && mine;
         const tag = sent ? 'İstek gönderildi…' : s.connected ? (s.ready ? 'Hazır ✓' : you ? 'Sen · hazır değil' : 'Hazır değil') : 'Bağlantı koptu';
         const tagColor = sent ? UI.goldHex : !s.connected ? UI.redHex : s.ready ? UI.greenHex : UI.muted;
-        card.add(txt(this, tx0, y + 6, tag, 13, tagColor, 800).setOrigin(0, 0.5));
-        if (team >= 0) card.add(txt(this, tx0, y + 27, TEAMS[team].name, 12, TEAMS[team].hex, 900).setOrigin(0, 0.5));
+        card.add(fitW(txt(this, tx0, y + (team >= 0 ? 2 : 12), tag, 21, tagColor, 800).setOrigin(0, 0.5), W - 88 - 10));
+        if (team >= 0) card.add(txt(this, tx0, y + 30, TEAMS[team].name, 18, TEAMS[team].hex, 900).setOrigin(0, 0.5));
         if (l.locks?.includes(i)) card.add(this.add.image(x + W / 2 - 22, y + H / 2 - 22, icon('lock')).setScale(22 / 96).setTint(0xff9c8f));
       } else {
         // boş koltuk: kesik çizgili halka, "Boş · otur" (dokunan hemen geçer, §28 D2)
@@ -609,23 +650,23 @@ export class LobbyScene extends Phaser.Scene {
           cg.strokePath();
         }
         card.add(txt(this, ax, y, '+', 26, UI.muted, 900).setOrigin(0.5));
-        card.add(txt(this, tx0, y - 12, 'Boş · otur', 18, counting ? UI.muted : UI.cream, 900).setOrigin(0, 0.5));
-        card.add(txt(this, tx0, y + 14, team >= 0 ? `${TEAMS[team].name} · bot oynar` : 'Bot oynar', 13, UI.muted, 800).setOrigin(0, 0.5));
+        card.add(txt(this, tx0, y - 14, 'Boş · otur', 22, counting ? UI.muted : UI.cream, 900).setOrigin(0, 0.5));
+        card.add(fitW(txt(this, tx0, y + 16, team >= 0 ? `${TEAMS[team].name} · bot oynar` : 'Bot oynar', 19, UI.muted, 800).setOrigin(0, 0.5), W - 88 - 10));
       }
       // koltuk numarası (oyun sırası koltuk sırasıdır)
       cg.fillStyle(0x06191b, 0.9);
-      cg.fillCircle(x + W / 2 - 20, y - H / 2 + 20, 12);
-      card.add(txt(this, x + W / 2 - 20, y - H / 2 + 20, String(i + 1), 13, UI.muted, 900).setOrigin(0.5));
+      cg.fillCircle(x + W / 2 - 22, y - H / 2 + 22, 15);
+      card.add(txt(this, x + W / 2 - 22, y - H / 2 + 22, String(i + 1), 17, UI.muted, 900).setOrigin(0.5));
       if (i === l.hostSeat && s.human) {
         // kurucu: kartın üst kenarında taç + yazı (§26 G5)
-        const kt = txt(this, x + 12, y - H / 2, 'KURUCU', 12, '#3a2600', 900).setOrigin(0.5);
+        const kt = txt(this, x + 12, y - H / 2, 'KURUCU', 15, '#3a2600', 900).setOrigin(0.5);
         const pw = kt.width + 40;
         cg.fillStyle(0x06191b, 1);
-        cg.fillRoundedRect(x - pw / 2 - 2, y - H / 2 - 13, pw + 4, 26, 13);
+        cg.fillRoundedRect(x - pw / 2 - 2, y - H / 2 - 15, pw + 4, 30, 15);
         cg.fillStyle(UI.gold, 1);
-        cg.fillRoundedRect(x - pw / 2, y - H / 2 - 11, pw, 22, 11);
+        cg.fillRoundedRect(x - pw / 2, y - H / 2 - 13, pw, 26, 13);
         card.add(kt);
-        card.add(this.add.image(kt.x - kt.width / 2 - 12, y - H / 2, icon('crown')).setScale(18 / 96).setTint(0x7a4a00));
+        card.add(this.add.image(kt.x - kt.width / 2 - 12, y - H / 2, icon('crown')).setScale(21 / 96).setTint(0x7a4a00));
       }
       // geri sayımda koltuklar soluk ve dokunulmaz (§28 D5)
       if (counting) {
@@ -697,45 +738,78 @@ export class LobbyScene extends Phaser.Scene {
     this.seatPop = null;
   }
 
-  /** Gelen yer isteği: üstte kart, Kabul / Reddet ve 15 sn halkası (§28 D3). */
-  private drawSwapCard(c: Phaser.GameObjects.Container, l: LobbyInfo) {
+  /**
+   * Gelen yer isteği kartını lobiyle eşitler (§28 D3). Kart oda görünümünden ayrıdır: aynı istek
+   * (aynı isteyen → aynı koltuk) sürdükçe Kabul / Reddet butonları yerinde kalır, yalnız süre, isim ve
+   * "+n istek daha" güncellenir. Önceden kart her lobi güncellemesinde yeniden kuruluyordu; basış eski
+   * Kabul'de, parmak kalkışı yenisinde olunca dokunuş kayboluyordu.
+   */
+  private syncSwapCard(l: LobbyInfo) {
     const reqs = (l.swaps ?? []).filter((w) => w.to === l.yourSeat);
     const req = reqs[0];
-    if (!req || l.startsIn !== undefined) return;
-    const who = l.seats[req.from]?.name || 'Bir oyuncu';
-    const until = Date.now() + req.left;
-    const x0 = 290;
-    const w = 700;
-    const y0 = 76;
-    const h = 74;
-    const card = this.add.container(0, 0);
-    c.add(card);
+    if (!req || l.startsIn !== undefined || l.started) return this.closeSwapCard();
+    const key = `${l.code}:${req.from}>${l.yourSeat}`;
+    if (this.swapCard?.key === key) return this.swapCard.update(l);
+    this.closeSwapCard();
+    this.swapCard = { key, ...this.buildSwapCard(req.from) };
+    this.swapCard.update(l);
+  }
+
+  private closeSwapCard() {
+    this.swapCard?.c.destroy();
+    this.swapCard = null;
+  }
+
+  /** Kartı bir kez kurar; update(l) yazıları ve kalan süreyi tazeler. Ayar panelinin de üstünde durur. */
+  private buildSwapCard(from: number) {
+    const x0 = 230;
+    const w = 820;
+    const y0 = 70;
+    const h = 86;
+    // ayar paneli (2500) açıkken de görünür ve dokunulur; koltuk baloncuğunun (2900) altında
+    const card = this.add.container(0, 0).setDepth(2600);
     const g = this.add.graphics();
     panel(g, x0, y0, w, h, 20, 0x173f2e, 0.99, UI.gold, 1);
+    // kartın boş yerine dokunuş alttaki "Davet Et"e geçmesin
+    const block = this.add.zone(x0 + w / 2, y0 + h / 2, w, h).setInteractive();
     const ring = this.add.graphics();
-    const rx = x0 + 42;
+    const rx = x0 + 46;
     const ry = y0 + h / 2;
-    const secT = txt(this, rx, ry, '', 15, UI.goldHex, 900).setOrigin(0.5);
-    card.add([g, ring, secT]);
-    card.add(txt(this, x0 + 78, y0 + 24, `${who} seninle yer değişmek istiyor`, 18, '#fff', 900).setOrigin(0, 0.5));
-    card.add(txt(this, x0 + 78, y0 + 50, `Cevap vermezsen reddedilmiş sayılır${reqs.length > 1 ? ` · +${reqs.length - 1} istek daha` : ''}`, 13, UI.muted, 800).setOrigin(0, 0.5));
-    card.add(new Button(this, x0 + w - 180, ry, 112, 50, 'Reddet', () => connection.send({ t: 'swapAns', from: req.from, accept: false }), UI.red, 17));
-    card.add(new Button(this, x0 + w - 62, ry, 104, 50, 'Kabul', () => connection.send({ t: 'swapAns', from: req.from, accept: true }), UI.green, 17));
+    const secT = txt(this, rx, ry, '', 19, UI.goldHex, 900).setOrigin(0.5);
+    const textW = w - 92 - 300;
+    const title = txt(this, x0 + 88, y0 + 28, '', 21, '#fff', 900).setOrigin(0, 0.5);
+    const sub = txt(this, x0 + 88, y0 + 60, '', 17, UI.muted, 800).setOrigin(0, 0.5);
+    // butonlar görünürde 132×60, dokunma alanı 140×86 (telefonda ≥ 44 CSS px)
+    const kabul = new Button(this, x0 + w - 82, ry, 132, 60, 'Kabul', () => connection.send({ t: 'swapAns', from, accept: true }), UI.green, 20).setHitSize(140, 86);
+    const reddet = new Button(this, x0 + w - 82 - 146, ry, 132, 60, 'Reddet', () => connection.send({ t: 'swapAns', from, accept: false }), UI.red, 20).setHitSize(140, 86);
+    card.add([block, g, ring, secT, title, sub, reddet, kabul]);
+    let until = Date.now();
     const total = SWAP_REQ_MS;
     const tick = () => {
       const left = Math.max(0, until - Date.now());
       ring.clear();
-      ring.lineStyle(5, 0x06191b, 0.8);
-      ring.strokeCircle(rx, ry, 22);
-      ring.lineStyle(5, left < 5000 ? UI.red : UI.gold, 1);
+      ring.lineStyle(6, 0x06191b, 0.8);
+      ring.strokeCircle(rx, ry, 26);
+      ring.lineStyle(6, left < 5000 ? UI.red : UI.gold, 1);
       ring.beginPath();
-      ring.arc(rx, ry, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, left / total), false);
+      ring.arc(rx, ry, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, left / total), false);
       ring.strokePath();
       secT.setText(String(Math.ceil(left / 1000)));
     };
-    tick();
+    const fit = (t: Phaser.GameObjects.Text) => t.setScale(t.width > textW ? textW / t.width : 1);
+    const update = (l: LobbyInfo) => {
+      const reqs = (l.swaps ?? []).filter((x) => x.to === l.yourSeat);
+      const req = reqs.find((x) => x.from === from);
+      if (req) until = Date.now() + req.left;
+      fit(title.setText(`${l.seats[from]?.name || 'Bir oyuncu'} seninle yer değişmek istiyor`));
+      fit(sub.setText(`Cevap vermezsen reddedilmiş sayılır${reqs.length > 1 ? ` · +${reqs.length - 1} istek daha` : ''}`));
+      tick();
+    };
     const ev = this.time.addEvent({ delay: 100, loop: true, callback: tick });
     card.once('destroy', () => ev.remove(false));
+    card.setAlpha(0);
+    this.tweens.add({ targets: card, alpha: 1, duration: fadeDur(140) });
+    return { c: card, update };
   }
 
   /** Önceki lobiyle karşılaştırıp kısa geri bildirim: yeni koltuk, isteğin sonucu, gelen istek sesi. */
@@ -827,9 +901,9 @@ export class LobbyScene extends Phaser.Scene {
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.5).setOrigin(0).setInteractive();
     onTap(dim, () => this.closeSheet());
     c.add(dim);
-    const W = 1080;
+    const W = 1220;
     const x0 = GAME_W / 2 - W / 2;
-    const top = adv ? 26 : 470;
+    const top = adv ? 24 : 470;
     const g = this.add.graphics();
     panel(g, x0, top, W, GAME_H - top + 40, 24, UI.panel, 0.99, UI.gold, 1);
     c.add(this.add.zone(GAME_W / 2, (top + GAME_H) / 2, W, GAME_H - top).setInteractive()); // panele dokunuş kapatmasın
@@ -844,11 +918,11 @@ export class LobbyScene extends Phaser.Scene {
     const bw = 118;
     const gw = bw * 2 + 6;
     const gap = (W - 48 - gw * 4) / 3;
-    const ly = top + 46;
-    const by = top + 80;
+    const ly = top + 40;
+    const by = top + 76;
     const gx = (k: number) => x0 + 24 + k * (gw + gap);
     const seg = (k: number, label: string): [number, number] => {
-      c.add(txt(this, gx(k) + 4, ly, label, 13, UI.muted, 900).setOrigin(0, 0.5));
+      c.add(txt(this, gx(k) + 4, ly, label, 15, UI.muted, 900).setOrigin(0, 0.5));
       const sg = this.add.graphics();
       sg.fillStyle(0x06191b, 0.6);
       sg.fillRoundedRect(gx(k) - 4, by - 28, gw + 8, 56, 22);
@@ -886,7 +960,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add([solo, team, cl, rn, full, short, all, pick]);
 
     // Gelişmiş aç/kapat + Tamam
-    const ay = top + 142;
+    const ay = top + 134;
     const advBtn = new Button(this, x0 + 24 + 150, ay, 300, 48, adv ? 'Gelişmiş · açık  ▾' : 'Gelişmiş  ▸', () => {
       if (adv) this.setOrder(null);
       else this.setOrder([...(h.list ?? (h.length === 'short' ? SHORT_ORDER : FULL_ORDER))]);
@@ -894,10 +968,10 @@ export class LobbyScene extends Phaser.Scene {
     advBtn.setSelected(adv, UI.slate);
     c.add(advBtn);
     c.add(
-      txt(this, x0 + 350, ay, adv ? 'Kapatınca temel ayarlar geçerli olur' : 'Her elin adedini ve oyun sırasını elle belirle', 14, UI.muted, 800).setOrigin(0, 0.5),
+      txt(this, x0 + 350, ay, adv ? 'Kapatınca temel ayarlar geçerli olur' : 'Her elin adedini ve oyun sırasını elle belirle', 17, UI.muted, 800).setOrigin(0, 0.5),
     );
     c.add(new Button(this, x0 + W - 110, ay, 180, 52, 'Tamam', () => this.closeSheet(), UI.green, 19).setIcon(icon('check'), 22));
-    if (order) this.renderAdvanced(c, order, h.max, !!l.testerHost, x0, W, top + 200);
+    if (order) this.renderAdvanced(c, order, h.max, !!l.testerHost, x0, W, top + 188);
 
     if (animate) {
       c.y = 260;
@@ -907,14 +981,17 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   /**
-   * Gelişmiş el seçimi (§28 B2–B3): 15 el (3 sütun × 5 satır, "ad − n +"), toplam ve süre, test
+   * Gelişmiş el seçimi (§28 B2–B3): 15 el (5 sütun × 3 satır; üstte ad, altında "− n +"), toplam ve süre, test
    * oyuncusuna sınır düğmesi, OYUN SIRASI şeridi (sürükleyerek sırala; 15 tek satır, 30'a kadar iki).
    */
   private renderAdvanced(c: Phaser.GameObjects.Container, order: number[], max: number, tester: boolean, x0: number, W: number, y0: number) {
     const g = this.add.graphics();
     c.add(g);
-    const colW = (W - 48) / 3;
-    const rowH = 50;
+    // telefonda (812×375, 1 CSS px ≈ 1,92 dünya px) − / + en az 44 CSS px dokunma alanı: 86×86 dünya px (≈ 44,8 CSS px).
+    // 3 sütun × 5 satıra 84 px satır sığmadığı için 5 sütun × 3 satır: ad üstte, düğmeler altta.
+    const colW = (W - 48) / 5;
+    const rowH = 110;
+    const HIT = 86;
     const counts = new Map<number, number>();
     for (const i of order) counts.set(i, (counts.get(i) ?? 0) + 1);
     const add = (i: number, bx: number, by: number) => {
@@ -937,38 +1014,40 @@ export class LobbyScene extends Phaser.Scene {
     };
     // el listesi tam oyunun oynanış sırasıyla (seçicideki gibi)
     FULL_ORDER.forEach((ci, n) => {
-      const col = n % 3;
-      const row = Math.floor(n / 3);
+      const col = n % 5;
+      const row = Math.floor(n / 5);
       const x = x0 + 24 + col * colW;
-      const y = y0 + row * rowH;
+      const cx = x + colW / 2;
+      const ny = y0 + row * rowH; // el adı
+      const y = ny + 48; // − n +
       const cnt = counts.get(ci) ?? 0;
       g.fillStyle(cnt ? 0x2a4f2f : 0x06191b, cnt ? 0.9 : 0.55);
-      g.fillRoundedRect(x + 2, y - 22, colW - 10, 44, 14);
-      const name = txt(this, x + 16, y, CONTRACTS[ci].name, 15, cnt ? '#fff' : UI.muted, 900).setOrigin(0, 0.5);
-      const maxName = colW - 160;
-      if (name.width > maxName) name.setScale(maxName / name.width);
+      g.fillRoundedRect(x + 4, ny - 18, colW - 8, 102, 16);
+      const name = txt(this, cx, ny, CONTRACTS[ci].name, 19, cnt ? '#fff' : UI.muted, 900).setOrigin(0.5);
+      if (name.width > colW - 20) name.setScale((colW - 20) / name.width);
       c.add(name);
-      const mx = x + colW - 128;
-      const px = x + colW - 34;
-      const minus = new Button(this, mx, y, 44, 40, '−', () => remove(ci, mx, y), UI.slate, 22);
+      // görünür düğme 62×58 (≈ 32×30 CSS px), dokunma alanı 86×86 (≈ 44,8×44,8 CSS px)
+      const mx = cx - 52;
+      const px = cx + 52;
+      const minus = new Button(this, mx, y, 62, 58, '−', () => remove(ci, mx, y), UI.slate, 32).setHitSize(HIT, HIT);
       minus.setAlpha(cnt ? 1 : 0.4);
       c.add(minus);
-      c.add(txt(this, (mx + px) / 2, y, String(cnt), 19, cnt ? UI.goldHex : UI.muted, 900).setOrigin(0.5));
-      c.add(new Button(this, px, y, 44, 40, '+', () => add(ci, px, y), UI.slate, 22));
+      c.add(txt(this, cx, y - 2, String(cnt), 25, cnt ? UI.goldHex : UI.muted, 900).setOrigin(0.5));
+      c.add(new Button(this, px, y, 62, 58, '+', () => add(ci, px, y), UI.slate, 32).setHitSize(HIT, HIT));
     });
 
     // toplam ve süre (+ test oyuncusunda sınır düğmesi)
-    const ty = y0 + 5 * rowH + 4;
-    c.add(txt(this, x0 + 30, ty, `Toplam ${order.length} el · ~${estimateMinutes(order.length)} dk`, 18, UI.cream, 900).setOrigin(0, 0.5));
-    c.add(txt(this, GAME_W / 2, ty, 'OYUN SIRASI', 13, UI.muted, 900).setOrigin(0.5));
+    const ty = y0 + 2 * rowH + 84 + 28;
+    c.add(txt(this, x0 + 30, ty, `Toplam ${order.length} el · ~${estimateMinutes(order.length)} dk`, 21, UI.cream, 900).setOrigin(0, 0.5));
+    c.add(txt(this, GAME_W / 2, ty, 'OYUN SIRASI', 16, UI.muted, 900).setOrigin(0.5));
     if (tester) {
-      const lim = new Button(this, x0 + W - 110, ty, 190, 44, max < ORDER_MAX_TESTER ? `Sınır ${max} · +` : `Sınır ${max}`, () => {
+      const lim = new Button(this, x0 + W - 110, ty, 190, 40, max < ORDER_MAX_TESTER ? `Sınır ${max} · +` : `Sınır ${max}`, () => {
         if (max >= ORDER_MAX_TESTER) return void showBubble(this, x0 + W - 110, ty - 40, `En fazla ${ORDER_MAX_TESTER} el`, UI.gold);
         this.sendSettings({ maxRounds: Math.min(ORDER_MAX_TESTER, max + 5) });
       }, 0x5b3f8f, 16);
       c.add(lim);
     } else {
-      c.add(txt(this, x0 + W - 30, ty, `En fazla ${max} el`, 14, UI.muted, 800).setOrigin(1, 0.5));
+      c.add(txt(this, x0 + W - 30, ty, `En fazla ${max} el`, 18, UI.muted, 800).setOrigin(1, 0.5));
     }
 
     // OYUN SIRASI şeridi: 15 kutucuk tek satır, fazlası ikinci satır
@@ -977,7 +1056,7 @@ export class LobbyScene extends Phaser.Scene {
     const th = 46;
     const pitch = tw + 4;
     const sx = GAME_W / 2 - (perRow * pitch - 4) / 2 + tw / 2;
-    const sy = ty + 50;
+    const sy = ty + 48;
     const slot = (k: number) => ({ x: sx + (k % perRow) * pitch, y: sy + Math.floor(k / perRow) * (th + 6) });
     const rows = Math.max(1, Math.ceil(order.length / perRow));
     const nearest = (lx: number, ly: number) => {
@@ -1001,7 +1080,7 @@ export class LobbyScene extends Phaser.Scene {
       tg.fillRoundedRect(-tw / 2, -th / 2, tw, th, 9);
       tg.fillStyle(special ? 0xffd76a : 0xfff8ea, 1);
       tg.fillRoundedRect(-tw / 2, -th / 2, tw, th - 5, 9);
-      const label = txt(this, 0, -3, SHORT_NAMES[ci] ?? '?', 14, '#3a2600', 900).setOrigin(0.5);
+      const label = txt(this, 0, -3, SHORT_NAMES[ci] ?? '?', 16, '#3a2600', 900).setOrigin(0.5);
       if (label.width > tw - 6) label.setScale((tw - 6) / label.width);
       t.add([tg, label]);
       t.setSize(tw, th);
@@ -1051,8 +1130,59 @@ export class LobbyScene extends Phaser.Scene {
       });
     });
     c.add(
-      txt(this, GAME_W / 2, sy + rows * (th + 6) + 10, 'Kutucuğu sürükleyerek sırala · + sona ekler · − o elin son kutucuğunu siler', 13, UI.muted, 800).setOrigin(0.5, 0),
+      txt(this, GAME_W / 2, sy + (rows - 1) * (th + 6) + th / 2 + 12, 'Kutucuğu sürükleyerek sırala · + sona ekler · − o elin son kutucuğunu siler', 16, UI.muted, 800).setOrigin(0.5, 0),
     );
+  }
+
+  /**
+   * Kurucu olmayan için tam el listesi (salt okunur): masanın altındaki kısa özet "… +N" ile kısaldığında
+   * bilgi kaybolmasın. Açıkken lobi güncellenirse yeniden çizilir.
+   */
+  private openHandsPop() {
+    const l = this.lobby;
+    if (!l) return;
+    this.handsPop?.destroy();
+    const c = this.add.container(0, 0).setDepth(2700);
+    const fresh = !this.handsPop;
+    this.handsPop = c;
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
+    onTap(dim, () => this.closeHandsPop());
+    c.add(dim);
+    const h = roomHands(l);
+    const list = h.list ?? [];
+    const cols = 3;
+    const rows = Math.max(1, Math.ceil(list.length / cols));
+    const pitch = rows > 5 ? 34 : 44;
+    const W = 1040;
+    const H = 130 + (list.length ? rows * pitch : 50) + 80;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = Math.max(30, GAME_H / 2 - H / 2);
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
+    c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive()); // panele dokunuş kapatmasın
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'OYNANACAK ELLER'));
+    c.add(txt(this, GAME_W / 2, y0 + 56, handsSummary(l), 22, UI.cream, 900).setOrigin(0.5));
+    const ly = y0 + 104;
+    if (!list.length) {
+      c.add(txt(this, GAME_W / 2, ly + 10, 'Her elin kuralı oranlarla çekilir', 22, UI.muted, 800).setOrigin(0.5));
+    } else {
+      const colW = (W - 80) / cols;
+      list.forEach((ci, k) => {
+        const col = Math.floor(k / rows);
+        const row = k % rows;
+        const t = txt(this, x0 + 40 + col * colW, ly + row * pitch, `${k + 1}. ${CONTRACTS[ci]?.name ?? '?'}`, 21, UI.cream, 800).setOrigin(0, 0.5);
+        if (t.width > colW - 16) t.setScale((colW - 16) / t.width);
+        c.add(t);
+      });
+    }
+    c.add(new Button(this, GAME_W / 2, y0 + H - 46, 200, 60, 'Tamam', () => this.closeHandsPop(), UI.green, 20).setIcon(icon('check'), 22));
+    if (fresh) popIn(this, c);
+  }
+
+  private closeHandsPop() {
+    this.handsPop?.destroy();
+    this.handsPop = null;
   }
 
   /** Oynanacak elleri seç: 15 kural, dokunarak işaretle; en az 1 el. */
@@ -1133,6 +1263,20 @@ export class LobbyScene extends Phaser.Scene {
     this.lobby = null;
     this.showHome();
   }
+}
+
+/** Yazı en fazla w genişliğinde: taşarsa küçültülür (okunaklılık için en çok %80'e kadar, sonra kırpılır). */
+function fitW(t: Phaser.GameObjects.Text, w: number): Phaser.GameObjects.Text {
+  if (t.width <= w) return t;
+  const k = w / t.width;
+  if (k >= 0.8) return t.setScale(k);
+  t.setScale(0.8);
+  let s = t.text;
+  while (s.length > 1 && t.width * 0.8 > w) {
+    s = s.slice(0, -1);
+    t.setText(s.trimEnd() + '…');
+  }
+  return t;
 }
 
 function sameList(a: number[] | null, b: number[] | null): boolean {
