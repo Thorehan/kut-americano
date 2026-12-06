@@ -1691,7 +1691,7 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 - **Şerit kapanınca:** her şey bugünkü hâline döner.
 
 İstişare kararları (📐):
-1. Taş yalnız seçiliyken (sürüklemeden) de şerit saydamlaşır; ancak seçili taş kendi perlerinden birine işlenebiliyorsa.
+1. Taş yalnız seçiliyken (sürüklemeden) de şerit saydamlaşır. İlk hâli "ancak seçili taş kendi perlerinden birine işlenebiliyorsa" idi; aşağıdaki düzeltmeyle koşul kalktı.
 2. Sürüklerken 0,15 uygun. 0,72 fazla koyuydu: 7 perli telefonda alttaki sayılar zor seçiliyordu.
 
 **Güncelleme (görev chati):**
@@ -1702,6 +1702,7 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
   - (a) Tek taş seçiliyken her zaman saydamlaşsın (öneri).
   - (b) Yalnız öğretici ve ipucu açıkken koşullu, gerçek oyunda her zaman.
   - (c) Koşullu kalsın (ipucu olarak kabul).
+- **Karar düzeltmesi (istişare 📐):** seçenek (a). Tek taş seçiliyken şerit her zaman saydamlaşır, taşın işlenip işlenemeyeceğine bakılmaz; gerçek oyunda ipucu verilmez. 0,52 kabul. Kullanıcının görüntü onayı gelmeden kod yazılmaz.
 
 ### C. Sürükleyip bıraktıktan sonra dokunarak "Kuralı Aç"
 
