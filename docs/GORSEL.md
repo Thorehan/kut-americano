@@ -125,3 +125,32 @@ Her madde: **ne değişir · dosyalar · iş büyüklüğü (S ≤ yarım gün, 
 3. **Ana menüde arka plan kayması** olsun mu? (a) çok yavaş, azaltılmış modda kapalı (**önerim**); (b) hiç olmasın.
 4. **Sıra halkası** (online, avatar çevresinde dolan süre) eklensin mi? Önerim: **evet** (son 10 sn rozeti de kalır).
 5. **Düşük cihazda çizim ölçeği 1.25** denensin mi (daha akıcı, biraz daha yumuşak kenar)? Önerim: önce ölçelim; karar senin telefonundaki denemeden sonra.
+
+## Güncelleme bildirimi ve yükleme ekranı — tasarım yaklaşımı (İstişare §36) · 2026-12-06
+
+Görüntüler `docs/ui-cila/guncelleme/tasarim-*` (812×375 ve 1280×720, gerçek ekranda geçici prototip).
+
+**Yükleme ekranı (`index.html`, HTML/CSS).** Betik inmeden görünür.
+- Zemin: koyu çuha #0a2a2e, ortada hafif turkuaz ışık.
+- Logo: menüdeki logonun HTML kopyası, K-Ü-T basılı üç krem taş. Taşlar sırayla hafifçe iner-kalkar; azaltılmış harekette sabit.
+- Altında "KURAL OKEY" hapı, altın kenarlı ilerleme çubuğu ve durum yazısı ("Yükleniyor…" ya da "Güncelleniyor…").
+- Ölçüler ekran yüksekliğine bağlı (vh). Telefonda taş ≈47×66 px, yazı ≥14 px.
+- İlerleme gerçek adımlarla dolar: betik → yazı tipleri → dokular → menü. Oyun hazır olunca 350 ms solar; en az 300 ms görünür.
+- 10 sn'de açılmazsa çubuk yerine "Bağlantını kontrol et" ve **Yeniden dene** düğmesi (telefonda 146×48 px).
+- Güvenli alanlar için padding var; "telefonu yan çevir" katmanı üstte kalır.
+
+**Ana menü kartı.** Üst çubukta KP hapı ile video düğmesi arasındaki boşlukta (x 546–1006, y 8–80); logonun üstünde kalır, hiçbir şeyi örtmez.
+- Koyu kart, altın kenar, altın daire içinde yıldız simgesi.
+- "Yeni sürüm hazır" (24) ve yeşil **Güncelle** düğmesi.
+- Sağda × "Sonra": kart o oturumda bir sonraki menüye dönüşe kadar kapanır.
+- Telefonda düğme ve × görselden büyük dokunma alanıyla (≥84 dünya birimi ≈ 44 px).
+
+**El sonu penceresi.** Puan notu satırının yerine altın renkli satır: "Yeni sürüm hazır · güncellersen birkaç saniye içinde masana geri dönersin". Düğme sırası iki düğme olur: turuncu **Güncelle** ve yeşil **Sonraki El**.
+- "Sonra" ayrı bir düğme değil: Sonraki El'e basmak ertelemek demek; bildirim sonraki el sonunda yeniden çıkar.
+- Puan notu yalnız güncelleme satırı görünürken gizlenir; sonraki el sonunda geri gelir.
+
+**Akış.**
+- Güncelle'ye basınca önce kayıt yazılır (kayıtlı oyun, oturum, ıstaka dizilimi), sonra sayfa adresine sürüm kimliği eklenerek yeniden yüklenir; yükleme ekranı "Güncelleniyor…" der.
+- Açılınca online oturum varsa aynı odaya ve koltuğa, botlu oyunda kayıtlı ele dönülür.
+- Menüde kısa "Güncellendi ✓" bildirimi çıkar.
+- Uygulamada (Capacitor) bildirim yok; yükleme ekranı var.
