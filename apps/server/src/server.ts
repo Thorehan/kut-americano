@@ -121,6 +121,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** Test oyuncusu mu: hesap anahtarı (sunucuda kayıtlı test kodu) + şifre. */
   async function isTester(auth: string | null, pass: unknown): Promise<boolean> {
     if (!(await testerPassOk(pass))) return false;
+    return isTesterAccount(auth);
+  }
+
+  /** Yalnız hesap kontrolü (şifresiz): oda el sınırını yükseltmek için (§28 B3). */
+  async function isTesterAccount(auth: string | null): Promise<boolean> {
     const tok = parseToken(auth);
     if (!tok) return false;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
@@ -224,6 +229,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           if (err) return client.send({ t: 'error', message: err, fatal: true });
           client.room = room;
         });
+        return;
+      }
+      case 'tester': {
+        // test oyuncusu hesabı (şifresiz): doğrulanırsa oda kurucunun sınırı yükseltmesine izin verir
+        if (typeof msg.token !== 'string' || !msg.token) return;
+        void isTesterAccount(`Bearer ${msg.token}`).then((ok) => ok && client.room?.markTester(client));
         return;
       }
       case 'rejoin': {

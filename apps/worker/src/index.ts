@@ -104,6 +104,11 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
 /** Test oyuncusu mu: şifre + hesabın test kodunu kullanmış olması (AccountDO'da). */
 async function isTester(env: Env, auth: string | null, pass: unknown): Promise<boolean> {
   if (!(await testerPassOk(pass))) return false;
+  return isTesterAccount(env, auth);
+}
+
+/** Yalnız hesap kontrolü (şifresiz): hesap test kodunu kullanmış mı. Oda el sınırını yükseltmek için (§28 B3). */
+async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> {
   const tok = parseToken(auth);
   if (!tok) return false;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
@@ -259,10 +264,20 @@ export class RoomDO extends DurableObject<Env> {
     if (err) client.send({ t: 'error', message: err, fatal: true });
   }
 
+  /** Test oyuncusu hesabı (şifresiz, yalnız AccountDO): doğrulanırsa odaya bildirilir (§28 B3). */
+  private async markTester(client: SocketClient, msg: { token?: unknown }) {
+    if (typeof msg.token !== 'string' || !msg.token) return;
+    const ok = await isTesterAccount(this.env, `Bearer ${msg.token}`).catch(() => false);
+    if (ok) this.room?.markTester(client);
+  }
+
   private onMessage(client: SocketClient, msg: ClientMsg) {
     switch (msg.t) {
       case 'spectate':
         void this.spectate(client, msg);
+        return;
+      case 'tester':
+        void this.markTester(client, msg);
         return;
       case 'ping':
         client.send({ t: 'pong' });

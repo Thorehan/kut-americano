@@ -79,6 +79,23 @@ export function playRank(contract: number): number {
 export const SPECIAL_ORDER: readonly number[] = [idx('Çift Eli'), idx('Elden Bitme'), idx('Çift Eli'), idx('Elden Bitme')];
 export const SPECIAL_ROUNDS = SPECIAL_ORDER.length;
 
+// ------------------------------------------------------------ arkadaş odası: serbest el sırası (§28 B)
+
+/** Serbest sırada (gelişmiş el seçimi) toplam el sınırı: tam oyundaki el sayısı (§28 B3). */
+export const ORDER_MAX = CONTRACTS.length;
+/** Test oyuncusu kurucu, oda için toplam sınırı en fazla buna çıkarabilir (§28 B3). */
+export const ORDER_MAX_TESTER = 30;
+
+/**
+ * Serbest el sırasını doğrular: geçerli kural numaraları, tekrar ve serbest sıra serbest; en fazla
+ * `max` el (fazlası kesilir). Boş ya da geçersizse null. Tek bir el için ayrı sınır yoktur.
+ */
+export function cleanOrder(list: unknown, max: number = ORDER_MAX): number[] | null {
+  if (!Array.isArray(list)) return null;
+  const ok = list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length).slice(0, Math.max(1, Math.floor(max)));
+  return ok.length ? ok : null;
+}
+
 /** Bu uzunlukta kaç el oynanır. */
 export function roundsFor(length: GameLength): number {
   return length === 'short' ? SHORT_ROUNDS : length === 'special' ? SPECIAL_ROUNDS : CONTRACTS.length;

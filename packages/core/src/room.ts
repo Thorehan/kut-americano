@@ -3,10 +3,10 @@
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
 import { decideBotAction } from './bot';
-import { GameLength, RuleOrder, roundsFor } from './contracts';
+import { GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
-import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
+import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 
@@ -25,6 +25,8 @@ interface Seat {
   client: Client | null;
   /** Bağlantısı kopsa da koltuk bu oyuncunun (yeniden bağlanabilir). */
   human: boolean;
+  /** Hesabı sunucuda test oyuncusu olarak doğrulandı (kurucuysa toplam el sınırını yükseltebilir, §28 B3). */
+  tester?: boolean;
 }
 
 export interface RoomTiming {
@@ -61,6 +63,10 @@ const BOT_NAMES = ['Bot Ayla', 'Bot Cem', 'Bot Derya', 'Bot Emre'];
 export const READY_COUNTDOWN_MS = 3000;
 /** Geri yüklenen odada yeniden bağlanma payı (bkz. RoomTiming.restoreGraceMs). */
 export const RESTORE_GRACE_MS = 20_000;
+/** Yer değiştirme isteğinin cevap süresi; dolarsa ret sayılır (§28 D3). */
+export const SWAP_REQ_MS = 15_000;
+/** Aynı kişiye bu kadar ret sonrası istek düğmesi kilitlenir (§28 D4). */
+export const SWAP_MAX_REJECTS = 2;
 
 // ---------------------------------------------------------------- kalıcı oda (Paket 0c)
 
@@ -75,6 +81,15 @@ export interface SeatSnapshot {
   avatar?: string;
   color?: number;
   card?: PlayerCard;
+  /** Test oyuncusu (hesap doğrulandı). */
+  tester?: boolean;
+}
+
+/** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
+export interface SwapRejectSnapshot {
+  from: string;
+  to: string;
+  n: number;
 }
 
 /** Kurulu zamanlayıcının türü: insan sırası · istek sorusu · kopmuş insan · bot hamlesi · sonraki el. */
@@ -98,9 +113,18 @@ export interface RoomSnapshot {
   ruleOrder: RuleOrder;
   length: GameLength;
   isMatch: boolean;
-  /** Seçili eller (sıra numaraları; ileride tekrar ve serbest sıra olabilir — olduğu gibi saklanır). */
+  /** Seçili eller (temel ayar; tekil, tam oyun sırasıyla). */
   rules: number[] | null;
   fixedOrder: number[] | null;
+  /** Paket 3: gelişmiş el seçimi (serbest sıra, tekrarlı); null = kapalı. Eski kayıtta yok → null. */
+  order: number[] | null;
+  /** Paket 3: toplam el sınırı (15; test oyuncusu kurucu 30'a kadar). Eski kayıtta yok → 15. */
+  maxRounds: number;
+  /**
+   * Paket 3: yer değiştirme retleri (kilitler). Eski kayıtta yok → boş. Bekleyen yer istekleri
+   * kaydedilmez: geri yüklemede düşer (ret sayılmaz), isteyen yeniden ister.
+   */
+  rejects: SwapRejectSnapshot[];
   fee: number;
   table: string;
   charged: number[];
@@ -141,6 +165,15 @@ export class Room {
   rules: number[] | null = null;
   /** Maç türünün sabit el sırası (ör. 4 kez Çift Eli). */
   private fixedOrder: number[] | null = null;
+  /** Gelişmiş el seçimi (§28 B2): serbest sıralı, tekrarlı el listesi; null = kapalı (temel ayarlar geçerli). */
+  private order: number[] | null = null;
+  /** Toplam el sınırı (§28 B3): 15; yalnız test oyuncusu kurucu 30'a kadar yükseltebilir. */
+  private maxRounds = ORDER_MAX;
+  /** Bekleyen yer değiştirme istekleri (jetonla: koltuk değişse de kişiye bağlı); until = mutlak bitiş anı. */
+  private swapReqs: { from: string; to: string; until: number }[] = [];
+  private swapTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ret sayısı: `isteyenJeton>hedefJeton` → n. SWAP_MAX_REJECTS'e ulaşınca o kişiye istek kilitlenir. */
+  private swapRejects = new Map<string, number>();
   /** Masa ekonomisi: giriş ücreti, ücreti kesilen koltuklar, pot ödendi mi. */
   private fee = 0;
   private table = '';
@@ -248,7 +281,7 @@ export class Room {
    */
   summary(now = Date.now()): RoomSummary | null {
     const g = this.game;
-    const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: this.rules, ruleOrder: this.ruleOrder, updatedAt: now };
+    const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: this.order ? [...this.order] : this.rules, ruleOrder: this.order ? ('classic' as const) : this.ruleOrder, updatedAt: now };
     if (g && this.playing) {
       const online = this.online();
       return {
@@ -267,7 +300,7 @@ export class Room {
       status: 'waiting',
       players: this.seats.map((s) => ({ name: s?.human ? s.name : '', human: !!s?.human, online: !!s?.client, score: 0 })),
       round: 0,
-      total: this.fixedOrder?.length || this.rules?.length || roundsFor(this.length),
+      total: this.fixedOrder?.length || this.order?.length || this.rules?.length || roundsFor(this.length),
       contract: '',
     };
   }
@@ -368,6 +401,8 @@ export class Room {
     const seat = this.seatOf(client);
     if (seat < 0) return;
     this.seats[seat]!.client = null;
+    // bağlantısı kopanın yer istekleri düşer (ret sayılmaz)
+    if (!this.playing) this.dropSwaps([this.seats[seat]!.token]);
     this.broadcastLobby();
     if (this.game) {
       this.broadcastPresence();
@@ -406,6 +441,7 @@ export class Room {
       this.broadcastPresence();
       this.schedule();
     } else {
+      this.dropSwaps([this.seats[seat]!.token]);
       this.seats[seat] = null;
       this.ready.delete(seat);
     }
@@ -434,11 +470,27 @@ export class Room {
         if (seat !== this.hostSeat || (this.game && this.game.state.phase !== 'gameOver') || this.isMatch) return;
         this.mode = msg.mode === 'team' ? 'team' : 'solo';
         if (msg.rules !== undefined) this.rules = cleanContractList(msg.rules);
+        if (msg.length === 'short' || msg.length === 'full') this.length = msg.length;
+        // seçili eller kendi sayısıyla oynanır: uzunluk (Tam/Kısa) yalnız "tüm eller"de geçerli
+        if (this.rules) this.length = 'full';
         // seçili eller sırayla oynanır
         this.ruleOrder = !this.rules && msg.ruleOrder === 'random' ? 'random' : 'classic';
+        // toplam sınır: yalnız test oyuncusu kurucu 15'in üstüne çıkarabilir (§28 B3)
+        this.maxRounds = this.seats[seat]?.tester ? clampInt(msg.maxRounds ?? this.maxRounds, ORDER_MAX, ORDER_MAX_TESTER) : ORDER_MAX;
+        // gelişmiş el seçimi: order dizi ise açık (serbest sıra, tekrarlı), değilse kapalı (eski istemci dahil)
+        this.order = Array.isArray(msg.order) ? cleanOrder(msg.order, this.maxRounds) : null;
         // ayar değişti: herkes yeniden onaylasın
         this.ready.clear();
         this.broadcastLobby();
+        return;
+      case 'seat':
+        this.moveTo(client, seat, msg.seat);
+        return;
+      case 'swapReq':
+        this.requestSwap(client, seat, msg.seat);
+        return;
+      case 'swapAns':
+        this.answerSwap(client, seat, msg.from, msg.accept === true);
         return;
       case 'ready': {
         if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
@@ -471,12 +523,139 @@ export class Room {
     }
   }
 
+  // ---------------------------------------------------------------- koltuk seçimi / yer kapma (§28 D)
+
+  /**
+   * Sunucu bu bağlantının hesabını test oyuncusu olarak doğruladı (`tester` mesajı, AccountDO).
+   * Kurucuysa toplam el sınırını 30'a kadar yükseltebilir (§28 B3). Bayrak koltukla (kişiyle) gider.
+   */
+  markTester(client: Client) {
+    const seat = this.seatOf(client);
+    const s = seat >= 0 ? this.seats[seat] : null;
+    if (!s || s.tester) return;
+    s.tester = true;
+    if (!this.playing) this.broadcastLobby();
+  }
+
+  /** Koltuk değişikliği şu an yapılabilir mi (bekleme odası, maç değil, geri sayım yok — §28 D5). */
+  private seatsOpen(client: Client): boolean {
+    if (this.isMatch || this.playing) return false;
+    if (this.countdown) {
+      client.send({ t: 'error', message: 'Geri sayım sırasında yer değiştirilemez.' });
+      return false;
+    }
+    return true;
+  }
+
+  /** Boş koltuğa geç (§28 D2): istek gerekmez. Dolu koltuk için yer isteği gerekir. */
+  private moveTo(client: Client, seat: number, to: unknown) {
+    if (!seatIdx(to) || to === seat || !this.seatsOpen(client)) return;
+    if (this.seats[to]?.human) return client.send({ t: 'error', message: 'Bu koltuk dolu; yer isteyebilirsin.' });
+    const s = this.seats[seat]!;
+    this.seats[to] = s; // oyun sonundan kalan bot koltuğu (insan değil) da boş sayılır
+    this.seats[seat] = null;
+    if (this.hostSeat === seat) this.hostSeat = to;
+    [this.racks[seat], this.racks[to]] = [this.racks[to], this.racks[seat]];
+    this.seatsChanged([seat, to], [s.token]);
+  }
+
+  /** Dolu koltuktaki oyuncudan yer iste (§28 D3–D4). Boşalmışsa doğrudan geçer. */
+  private requestSwap(client: Client, seat: number, to: unknown) {
+    if (!seatIdx(to) || to === seat || !this.seatsOpen(client)) return;
+    const target = this.seats[to];
+    if (!target?.human) return this.moveTo(client, seat, to);
+    const me = this.seats[seat]!;
+    if (this.swapRejectCount(me.token, target.token) >= SWAP_MAX_REJECTS) return client.send({ t: 'error', message: 'Bu oyuncu isteğini iki kez reddetti.' });
+    if (this.swapReqs.some((r) => r.from === me.token)) return client.send({ t: 'error', message: 'Bekleyen bir isteğin var.' });
+    if (!target.client) return client.send({ t: 'error', message: 'Bu oyuncunun bağlantısı yok.' });
+    this.swapReqs.push({ from: me.token, to: target.token, until: Date.now() + SWAP_REQ_MS * this.timing.scale });
+    this.armSwapTimer();
+    this.broadcastLobby();
+  }
+
+  /** Gelen yer isteğine cevap (§28 D3): kabulde ikisi yer değişir; ret sayılır (iki ret = kilit). */
+  private answerSwap(client: Client, seat: number, from: unknown, accept: boolean) {
+    if (!seatIdx(from) || this.isMatch || this.playing) return;
+    const me = this.seats[seat]!;
+    const asker = this.seats[from];
+    const i = this.swapReqs.findIndex((r) => r.to === me.token && r.from === asker?.token);
+    if (i < 0 || !asker) return;
+    if (accept && this.countdown) return void client.send({ t: 'error', message: 'Geri sayım sırasında yer değiştirilemez.' });
+    this.swapReqs.splice(i, 1);
+    if (!accept) {
+      this.addSwapReject(asker.token, me.token);
+      this.armSwapTimer();
+      this.broadcastLobby();
+      return;
+    }
+    this.seats[from] = me;
+    this.seats[seat] = asker;
+    if (this.hostSeat === seat) this.hostSeat = from;
+    else if (this.hostSeat === from) this.hostSeat = seat;
+    [this.racks[seat], this.racks[from]] = [this.racks[from], this.racks[seat]];
+    this.seatsChanged([seat, from], [me.token, asker.token]);
+  }
+
+  /**
+   * Koltuk değişti: yalnız yer değiştirenlerin "Hazırım"ı düşer (geri sayım varsa iptal, §28 D5);
+   * yer değiştirenlerin bekleyen istekleri düşer, onlara karşı retler (kilitler) sıfırlanır (§28 D4).
+   */
+  private seatsChanged(seats: number[], movers: string[]) {
+    for (const i of seats) this.ready.delete(i);
+    this.dropSwaps(movers);
+    for (const k of [...this.swapRejects.keys()]) if (movers.includes(k.slice(k.indexOf('>') + 1))) this.swapRejects.delete(k);
+    this.broadcastLobby();
+  }
+
+  /** Bekleyen istekleri düşürür (ret sayılmaz): verilen jetonları içerenler ya da (boşsa) hepsi. */
+  private dropSwaps(tokens?: string[]) {
+    const before = this.swapReqs.length;
+    this.swapReqs = tokens ? this.swapReqs.filter((r) => !tokens.includes(r.from) && !tokens.includes(r.to)) : [];
+    if (this.swapReqs.length !== before || !this.swapReqs.length) this.armSwapTimer();
+  }
+
+  private swapRejectCount(from: string, to: string): number {
+    return this.swapRejects.get(`${from}>${to}`) ?? 0;
+  }
+
+  private addSwapReject(from: string, to: string) {
+    this.swapRejects.set(`${from}>${to}`, this.swapRejectCount(from, to) + 1);
+  }
+
+  /** En yakın istek bitişine tek zamanlayıcı kurar; dolan istek ret sayılır. */
+  private armSwapTimer() {
+    if (this.swapTimer) clearTimeout(this.swapTimer);
+    this.swapTimer = null;
+    if (!this.swapReqs.length) return;
+    const next = Math.min(...this.swapReqs.map((r) => r.until));
+    this.swapTimer = setTimeout(() => {
+      this.swapTimer = null;
+      const now = Date.now();
+      const gone = this.swapReqs.filter((r) => r.until <= now);
+      this.swapReqs = this.swapReqs.filter((r) => r.until > now);
+      for (const r of gone) this.addSwapReject(r.from, r.to);
+      this.armSwapTimer();
+      if (gone.length) this.broadcastLobby();
+    }, Math.max(0, next - Date.now()));
+  }
+
+  /** Oyunculara ve eski istemcilere gösterilen oynanacak liste: serbest sıra · seçili eller · Kısa'da kısa liste. */
+  private playList(): number[] | null {
+    if (this.order) return [...this.order];
+    if (this.rules) return this.rules;
+    return this.length === 'short' && this.ruleOrder === 'classic' ? [...SHORT_ORDER] : null;
+  }
+
   start() {
     let b = 0;
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
     const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color, card: s.card } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length: this.length, customOrder: this.rules ?? undefined, fixedOrder: this.fixedOrder ?? undefined, names, bots, profiles });
+    // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
+    const fixedOrder = this.fixedOrder ?? this.order ?? undefined;
+    const length = this.order && !this.fixedOrder ? 'full' : this.length;
+    this.dropSwaps();
+    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles });
     this.checkpointKey = '';
     this.pinned = null;
     this.holdUntil = Date.now() + this.timing.roundHoldMs * this.timing.scale;
@@ -692,6 +871,13 @@ export class Room {
   }
 
   lobbyFor(seat: number): LobbyInfo {
+    const now = Date.now();
+    const tokenSeat = (tok: string) => this.seats.findIndex((s) => s?.token === tok);
+    const swaps: LobbySwap[] = this.swapReqs
+      .map((r) => ({ from: tokenSeat(r.from), to: tokenSeat(r.to), left: Math.max(0, r.until - now) }))
+      .filter((r) => r.from >= 0 && r.to >= 0);
+    const mine = seat >= 0 ? this.seats[seat]?.token : undefined;
+    const locks = mine ? this.seats.map((s, i) => (s?.human && this.swapRejectCount(mine, s.token) >= SWAP_MAX_REJECTS ? i : -1)).filter((i) => i >= 0) : [];
     return {
       code: this.code,
       seats: this.seats.map((s, i) => ({
@@ -706,11 +892,19 @@ export class Room {
       hostSeat: this.hostSeat,
       yourSeat: seat,
       mode: this.mode,
-      ruleOrder: this.ruleOrder,
+      ruleOrder: this.order ? 'classic' : this.ruleOrder,
       started: !!this.game && this.game.state.phase !== 'gameOver',
       match: this.isMatch || undefined,
-      rules: this.rules,
-      startsIn: this.startAt ? Math.max(0, this.startAt - Date.now()) : undefined,
+      // eski istemciler için oynanacak liste (serbest sırada tekrarlarıyla)
+      rules: this.playList(),
+      startsIn: this.startAt ? Math.max(0, this.startAt - now) : undefined,
+      length: this.length === 'short' ? 'short' : 'full',
+      picked: this.rules,
+      order: this.order,
+      maxRounds: this.maxRounds,
+      testerHost: !!this.seats[this.hostSeat]?.tester || undefined,
+      swaps: swaps.length ? swaps : undefined,
+      locks: locks.length ? locks : undefined,
     };
   }
 
@@ -740,6 +934,8 @@ export class Room {
     if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return this.cancelCountdown();
     if (!this.allReady()) return this.cancelCountdown();
     if (this.countdown) return;
+    // geri sayımda yer değiştirilemez: bekleyen istekler düşer (ret sayılmaz, §28 D5)
+    this.dropSwaps();
     const ms = READY_COUNTDOWN_MS * this.timing.scale;
     this.startAt = Date.now() + ms;
     this.countdown = setTimeout(() => {
@@ -769,6 +965,8 @@ export class Room {
     this.matchTimer = null;
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
+    if (this.swapTimer) clearTimeout(this.swapTimer);
+    this.swapTimer = null;
     this.cancelCountdown();
   }
 
@@ -818,7 +1016,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -826,6 +1024,9 @@ export class Room {
       isMatch: this.isMatch,
       rules: this.rules ? [...this.rules] : null,
       fixedOrder: this.fixedOrder ? [...this.fixedOrder] : null,
+      order: this.order ? [...this.order] : null,
+      maxRounds: this.maxRounds,
+      rejects: this.rejectsSnapshot(),
       fee: this.fee,
       table: this.table,
       charged: [...this.charged],
@@ -838,6 +1039,15 @@ export class Room {
       matchDeadline: this.matchTimer ? this.matchDeadline : 0,
       lastActive: this.lastActive,
     };
+  }
+
+  /** Retler (yalnız odada oturan iki kişi arasındakiler; ayrılanlarınki kayda geçmez). */
+  private rejectsSnapshot(): SwapRejectSnapshot[] {
+    const seated = new Set(this.seats.map((s) => s?.token).filter((t): t is string => !!t));
+    return [...this.swapRejects]
+      .map(([k, n]) => ({ from: k.slice(0, k.indexOf('>')), to: k.slice(k.indexOf('>') + 1), n }))
+      .filter((r) => seated.has(r.from) && seated.has(r.to))
+      .sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1));
   }
 
   /**
@@ -857,6 +1067,9 @@ export class Room {
     room.isMatch = snap.isMatch;
     room.rules = snap.rules;
     room.fixedOrder = snap.fixedOrder;
+    room.order = snap.order;
+    room.maxRounds = snap.maxRounds;
+    for (const r of snap.rejects) room.swapRejects.set(`${r.from}>${r.to}`, r.n);
     room.fee = snap.fee;
     room.table = snap.table;
     room.charged = snap.charged;
@@ -915,6 +1128,8 @@ function snapshotBody(s: RoomSnapshot): string {
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const num = (x: unknown, d = 0): number => (typeof x === 'number' && Number.isFinite(x) ? x : d);
 const seatIdx = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < SEATS;
+/** Tamsayıya yuvarlar ve [lo, hi] aralığına sıkıştırır (sayı değilse lo). */
+const clampInt = (x: unknown, lo: number, hi: number): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : lo);
 const intList = (x: unknown): number[] | null => (Array.isArray(x) ? x.filter((i): i is number => Number.isInteger(i)) : null);
 const orderList = (x: unknown): number[] | null => {
   const l = intList(x);
@@ -934,7 +1149,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s) };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -974,6 +1189,11 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     isMatch: raw.isMatch === true,
     rules: orderList(raw.rules),
     fixedOrder: orderList(raw.fixedOrder),
+    order: cleanOrder(raw.order, ORDER_MAX_TESTER),
+    maxRounds: clampInt(num(raw.maxRounds, ORDER_MAX), ORDER_MAX, ORDER_MAX_TESTER),
+    rejects: (Array.isArray(raw.rejects) ? raw.rejects : [])
+      .filter((r): r is Record<string, unknown> => isObj(r) && typeof r.from === 'string' && typeof r.to === 'string' && Number.isInteger(r.n) && (r.n as number) > 0)
+      .map((r) => ({ from: r.from as string, to: r.to as string, n: r.n as number })),
     fee: Math.max(0, num(raw.fee)),
     table: typeof raw.table === 'string' ? raw.table : '',
     charged: (intList(raw.charged) ?? []).filter(seatIdx),

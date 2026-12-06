@@ -1,5 +1,5 @@
 import { Action, GameEvent, GameMode, GameState, PlayerCard } from './game';
-import { RuleOrder } from './contracts';
+import { GameLength, RuleOrder } from './contracts';
 import type { RackLayout } from './spectate';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
@@ -31,6 +31,29 @@ export interface LobbyInfo {
   rules?: number[] | null;
   /** Herkes hazır: oyun bu kadar ms sonra başlar (geri sayım; iptal edilebilir). */
   startsIn?: number;
+  // ---- Paket 3 (§28 B, D, E): yeni alanlar opsiyonel; eski istemci yok sayar.
+  // `rules` eski istemciler için oynanacak listeyi taşır (serbest sırada tekrarlarıyla, Kısa'da kısa liste).
+  /** Uzunluk (temel ayar): 'full' 15 el · 'short' 5 el (SHORT_ORDER). */
+  length?: GameLength;
+  /** Kurucunun temel ayardaki seçili elleri (null = tüm eller); `rules`'tan farklı olarak Kısa listesini ya da serbest sırayı taşımaz. */
+  picked?: number[] | null;
+  /** Gelişmiş el seçimi açık: serbest sıralı, tekrarlı el listesi (kural numaraları). Oyun bu sırayla oynanır. */
+  order?: number[] | null;
+  /** Toplam el sınırı (15; test oyuncusu kurucu 30'a kadar yükseltebilir). */
+  maxRounds?: number;
+  /** Kurucunun hesabı sunucuda test oyuncusu olarak doğrulandı (sınırı yükseltebilir). */
+  testerHost?: boolean;
+  /** Bekleyen yer değiştirme istekleri (gerçek koltuklar; left: cevap için kalan ms). */
+  swaps?: LobbySwap[];
+  /** Bu oyuncu için kilitli koltuklar: oradaki kişi isteğini iki kez reddetti (§28 D4). */
+  locks?: number[];
+}
+
+/** Bekleyen yer değiştirme isteği: `from` koltuğundaki oyuncu `to` koltuğundakiyle yer değişmek istiyor. */
+export interface LobbySwap {
+  from: number;
+  to: number;
+  left: number;
 }
 
 export type ClientMsg =
@@ -38,7 +61,20 @@ export type ClientMsg =
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
   | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string }
   | { t: 'rejoin'; code: string; token: string }
-  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null }
+  /**
+   * Kurucunun oda ayarları. length / order / maxRounds yeni istemciden gelir (§28 B): order bir dizi ise
+   * gelişmiş el seçimi açıktır (serbest sıra, tekrarlı); yoksa kapalıdır. maxRounds yalnız test oyuncusu
+   * kurucudan kabul edilir (15–30), diğerlerinde sıra 15'te kesilir.
+   */
+  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null; length?: GameLength; order?: number[] | null; maxRounds?: number }
+  /** Bekleme odasında boş koltuğa geç (§28 D2). */
+  | { t: 'seat'; seat: number }
+  /** Dolu koltuktaki oyuncudan yer iste (§28 D3; 15 sn içinde cevap gelmezse ret sayılır). */
+  | { t: 'swapReq'; seat: number }
+  /** Gelen yer isteğine cevap: from = isteyenin koltuğu. */
+  | { t: 'swapAns'; from: number; accept: boolean }
+  /** Test oyuncusu hesabını bildir (hesap anahtarı sunucuda AccountDO'da doğrulanır; şifre istenmez). */
+  | { t: 'tester'; token: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'start' }
   | { t: 'act'; action: Action }
