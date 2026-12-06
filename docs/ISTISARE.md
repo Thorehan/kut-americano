@@ -2214,3 +2214,40 @@ Kullanıcı canlıda (6a012cc, §39 C) denedi (aynen): "dokunarak yere inme oyun
   - `812-{1-oner-hazir-butona-bas,2-istenmeyen-pere-dokununca-geri,3-butonla-acildi,4-actiktan-sonra-yere-koya-bas,5-actiktan-sonra-pere-dokununca-geri}.jpg`
   - `1280-{1-cift-eli-hazir-butona-bas,2-cift-eli-cifte-dokununca-geri,3-ogretici-yere-koya-bas}.jpg`
 - **Denenmedi:** online masa (istemci içi değişiklik, protokol aynı), sürükle-bırak kısayolunun yeniden denenmesi (kod yolu değişmedi).
+
+## 48. İstişare: arka plan karartması her zaman yerinde belirir (fade); kayarak gelmez (2026-12-07)
+
+Kullanıcı (aynen): "ayarla tıkladıktan sonra alt pencereden çıkan ayarlar penceresi ile arka plan yukarı doğru çıkıyor, arka plan efektleri fade in olsun, aşağıdan sağdan soldan gelmesi kötü duruyor. Bunu oyun yapım sürecinin ana odağı da yap, arka plan gölgelendirmeyi böyle yapalım"
+
+| # | Karar | Durum |
+|---|---|---|
+| F1 | Hata: bekleme odasında "Ayarla"ya basınca alttan çıkan Ayarlar paneliyle birlikte arka plan karartması da aşağıdan yukarı kayıyor. Karartma kaymaz; yerinde, saydamlıktan belirir (fade in), kapanırken söner (fade out). Panel kendi hareketini (alttan çıkma) korur. | ✅ 🔧 |
+| F2 | Genel kural (bütün oyun, kalıcı tasarım ilkesi): arka plan karartması/gölgelendirmesi ve benzeri arka plan efektleri hiçbir ekranda aşağıdan, sağdan ya da soldan kayarak gelmez; her zaman tam ekran yerinde durur ve yalnız saydamlığı değişir. Yeni yazılan her pencere, panel, kart ve sekans bu kurala uyar. | ✅ |
+| F3 | Tarama: bütün sahnelerdeki (menü, bekleme odası, masa, profil, mağaza, el sonu, sonuçlar, öğretici, izleyici, onay pencereleri, yükleme/güncelleme) karartma ve arka plan efektleri listelenir; kayan ya da ölçeklenerek gelenler F2'ye çevrilir. Karartma içerikle aynı kapsayıcıda olduğu için kayıyorsa ayrı katmana alınır. | 📐 |
+| F4 | Tek ortak yardımcı (ör. `ui/backdrop`): süre ≈180–220 ms giriş, ≈150 ms çıkış; "Animasyon: az"da anında. Karartma dokunuşu yutma davranışı (dışına dokununca kapanma vb.) bugünkü gibi kalır. | 📐 |
+| F5 | İlke GORSEL.md'ye "Arka plan karartması" başlığıyla yazılır; sonraki tasarım raporlarında kontrol maddesi olur. | 📐 |
+
+## 49. Hata: kasma sonrası atılan taş atma yuvasının yanında büyük hâlde havada kaldı (2026-12-07)
+
+Kullanıcı ekran görüntüsüyle bildirdi (aynen): "bir kasma sonucunda atılan taş bu şekilde havada kaldı sonraki turlarda düzeldi, sebebi ne olabilir, kasma sonrasında ve sunucu bağlantısı ile ilgili mi"
+
+Görüntüde: kendi atma yuvasında (sağ alt, "AT") önceki atılan mavi 9 duruyor; hemen soluna binmiş, ıstaka boyunda (yuvadaki taştan büyük) bir mavi 4 var. Masa "Gül" görünümünde, karşıda Bot Ayla, deste 32. Sonraki turlarda kendiliğinden düzelmiş.
+
+| # | Madde | Durum |
+|---|---|---|
+| K1 | Kök sebep bulunacak. İstişarenin ilk okuması (doğrulanmadı): taş atma yuvasına bırakıldıktan sonra sürüklenen/uçan taş görseli yuvadaki yerine ve boyuna geçmeden kaldı; kasma sırasında geçiş (tween) yarıda kesildi ya da durum güncellemesi geçiş bitmeden gelip eski görseli sahipsiz bıraktı. Çevrimiçiyse sunucu cevabının gecikmesi de aynı sonucu verebilir. | 🔧 |
+| K2 | Yeniden üretme denemeleri: atma sırasında kare düşürme (CPU kısma), sekmeyi arka plana alıp dönme, çevrimiçi odada bağlantıyı kısa kesip dönme, atma animasyonu sürerken ikinci durum mesajı. | 📐 |
+| K3 | Düzeltme ilkesi: her durum güncellemesinde masadaki taş görselleri durumla eşitlenir; sahipsiz kalan (elde de, yerde de, atıkta da olmayan) görsel yok edilir; yarım kalan geçiş hedefine oturtulur. | 📐 |
+
+## 50. Test oyuncusu: iptal hatası ve test araçları alanı (2026-12-07)
+
+Kullanıcı (aynen): "tester şifresi girerken iptal basınca şifre yanlış hatası veriyor, zaten iptal bastım şifreyi girmedim. Tester alanına daha çok eklenti olsun, kendine sıraya girme cezası ekle, sıra cezasını kaldır, görevleri resetle gibi birçok seçenek olmalı, test edilebilecek sistemleri yönetebilelim"
+
+| # | Karar | Durum |
+|---|---|---|
+| T1 | Hata: test oyuncusu şifresi sorulurken İptal'e basınca "şifre yanlış" uyarısı çıkıyor. İptal (ve boş bırakıp kapatma) hiçbir uyarı göstermez, hiçbir istek göndermez. | ✅ 🔧 |
+| T2 | Test oyuncusu alanına "Test araçları" eklenir: test edilebilecek sistemleri oradan yönetiriz. Kullanıcının saydıkları: kendine sıraya girme (maçtan çıkış) cezası ekle, sıra cezasını kaldır, görevleri sıfırla. | ✅ |
+| T3 | İstişarenin önerdiği ek araçlar (kullanıcı "gibi birçok seçenek" dedi; liste tasarımda gösterilip onaylatılır): KP ekle/çıkar ve sıfırla; günlük/haftalık görev ilerlemesini tamamlanmış yap; rozetleri sıfırla; kozmetik sahipliğini sıfırla / hepsini aç; öğretici ve ilk ipuçlarını (§30 B4 vb.) sıfırla; günlük ödül/video ödülü sayaçlarını sıfırla; "yeni sürüm hazır" kartını elle göster; uyarı kartı türlerini elle göster; botlu oyunda eli/kuralı seç (belirli ele atla), elde 22+ taş kur (ray testi), dağıtan ben olayım; çevrimiçi odada bağlantıyı kes/geri bağlan; yerel kaydı tümden sıfırla (onaylı). | 📐 |
+| T4 | Güvenlik: araçlar yalnız test oyuncusu yetkisi açık hesapta görünür ve yalnız o hesabın kendi verisini etkiler; başka oyuncuyu, ortak odayı ya da başkasının bakiyesini değiştiren araç yok. Sunucuda tutulan değerler (KP, ceza vb. hangileri sunucudaysa) için sunucu test yetkisini kendisi doğrular; istemciye güvenilmez. Şifre hiçbir yere yazılmaz, görev chati şifreyi bilmez. | 📐 |
+| T5 | Geri dönüşü olmayan araçlar (sıfırlamalar) onay ister; her araç ne yaptığını uyarı kartıyla (başarı türü) bildirir. | 📐 |
+| T6 | Önce tasarım: aracın nerede duracağı (profil → test oyuncusu bölümü) ve liste düzeni 812 ve 1280'de görüntüyle; hangi değerlerin yerelde, hangilerinin sunucuda tutulduğu tabloyla. Onaydan sonra kod. T1 düzeltmesi beklemeden yapılır. | 📐 |
