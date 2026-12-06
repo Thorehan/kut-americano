@@ -2148,3 +2148,29 @@ Kullanıcı canlıda (6a012cc, §39 C) denedi (aynen): "dokunarak yere inme oyun
 | G7 | Hazırlıktaki perin taşlarına dokunmak her durumda o peri ıstakaya geri alır (eski yol); boş yere dokunmak hiçbir şey indirmez. | ✅ |
 | G8 | §43 A (el açıldıktan sonra altın alan) kalır ama dokunuşla inmez: per alanda bekler, etiket tıklanamaz bir yönlendirmeye döner ("Yere Koy'a bas"), buton yanıp sönerek gösterilir. Kullanıcının §43'teki "Her zaman dokunuş ister" cevabı bu kararla "her zaman onay ister, onay butonla" olarak okunur; kullanıcıya açıkça yazıldı. | 📐 |
 | G9 | Durum yazıları ve öğretici metinlerinden "dokun" ifadeleri çıkar. | 📐 |
+
+**Durum §47 kod ✅ (2026-12-07, görev chati; commit 33598e0, push yok):**
+- **Kaldırılan (G6):** şeride, hazırlık alanına, hazırlıktaki pere ve etikete dokunarak indirme. İndirme yalnız sağdaki butonla ("Kuralı Aç / Çiftleri Aç / Yere Koy") ve el açılmadan önceki sürükle-bırak kısayoluyla olur (kural tam karşılanınca bırakınca iner; bugünkü gibi).
+- **Geri gelen (G7):** hazırlıktaki perin taşına dokunmak her durumda o peri ıstakaya geri alır. Öner, Per Ekle ve sürükleyerek hazırlananlar için de aynı. Boş yere dokunmak hiçbir şey indirmez; seçili taş varsa yalnız seçimi bırakır (§33).
+- **Etiket (G8):**
+  - Şeritte: perler yetiyorsa yeşil 'Hazır · "Kuralı Aç"a bas' (Çift Eli'nde "Çiftleri Aç"). Yetmiyorsa bugünkü kırmızı "AÇILMADI".
+  - Yerde (§43 altın alan): altın '"Yere Koy"a bas'.
+  - İkisi de tıklanamaz. Buton yanıp söner.
+- **Metinler (G9):**
+  - Durum yazısı: 'Perlerin hazır · "…"a bas'.
+  - Öğretici, beş adım: "altın alana dokun" yerine "Yere Koy'a bas". Öğreticinin "Şimdi bas" ışığı zaten butondaydı.
+  - "taş seçip pere dokunarak işle" yazısı kaldı: işleme dokunuşla çalışmaya devam ediyor, yere indirme değil.
+- **Denendi (gerçek tıklamayla):**
+  - 812×375, 3'lü Küt:
+    - Öner küt'ü hazırladı, sarı 3-4-5 Per Ekle ile eklendi.
+    - Şeridin boş yerine dokunuldu: hiçbir şey inmedi. Sarı pere dokunuldu: ıstakaya döndü.
+    - Kalan hazır küt'ün etiketine ve boş şeride dokunuldu: inmedi. Küt'e dokunuldu: geri döndü.
+    - Öner, sonra "Kuralı Aç" butonu: açıldı.
+  - El açıldıktan sonra (yeni sıra konsoldan kuruldu): Per Ekle ile altın alan geldi. Etikete, alan kenarına, boş yere dokunuldu: inmedi. Pere dokunuldu: geri döndü. Yeniden Per Ekle, "Yere Koy": indi.
+  - 1280×720, Çift Eli: Öner 5 çifti hazırladı. Etikete ve boş şeride dokunuldu: inmedi. Bir çifte dokunuldu: geri döndü (4 çift, "AÇILMADI"). Öner, "Çiftleri Aç": açıldı.
+  - 1280×720, öğretici ("Okeyle per, son taşla bit" bölümü): metin yeni. Etikete dokunuldu: inmedi. "Yere Koy": indi, öğretici sonraki adıma geçti.
+- **Test:** 22 dosya / 218 test geçti (`--testTimeout=60000`; tarayıcı açıkken bot simülasyonları 5 sn sınırını aşıyordu, mantık değişmedi), tsc temiz (core, client, server, worker).
+- **Görüntüler** `docs/ui-cila/dokunarak-inme-kalkti/`:
+  - `812-{1-oner-hazir-butona-bas,2-istenmeyen-pere-dokununca-geri,3-butonla-acildi,4-actiktan-sonra-yere-koya-bas,5-actiktan-sonra-pere-dokununca-geri}.jpg`
+  - `1280-{1-cift-eli-hazir-butona-bas,2-cift-eli-cifte-dokununca-geri,3-ogretici-yere-koya-bas}.jpg`
+- **Denenmedi:** online masa (istemci içi değişiklik, protokol aynı), sürükle-bırak kısayolunun yeniden denenmesi (kod yolu değişmedi).
