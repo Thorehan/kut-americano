@@ -22,46 +22,33 @@ export function isTesterRecord(rec: { redeemed?: string[] } | null | undefined):
   return !!rec?.redeemed?.some((h) => REDEEM_CODES.find((c) => c.hash === h)?.reward.tester);
 }
 
-/**
- * Bir oyuncunun ıstaka dizilimi: satır başına `cols` yuva, 2 satır; boş yuva null.
- * `step`: ıstakanın alt basamağı (§28 F, üçüncü sıra; el 22 taşı bulunca açılır). Opsiyonel:
- * eski istemciler göndermez, eski sunucular yok sayar; basamakta taş yoksa hiç yazılmaz.
- */
+/** Bir oyuncunun ıstaka dizilimi: satır başına `cols` yuva, 2 satır; boş yuva null. */
 export interface RackLayout {
   cols: number;
   slots: (number | null)[];
-  step?: (number | null)[];
 }
-
-/** Basamağın yuva sayısı (istemci 15 kullanır; gelen dizilim için üst sınır). */
-export const RACK_STEP_MAX = 40;
 
 /** Gelen dizilimi temizler: yalnız eldeki taşlar, makul boyut. */
 export function cleanRack(r: unknown, hand: readonly Tile[]): RackLayout | null {
   if (!r || typeof r !== 'object') return null;
-  const o = r as { cols?: unknown; slots?: unknown; step?: unknown };
+  const o = r as { cols?: unknown; slots?: unknown };
   const cols = typeof o.cols === 'number' && Number.isInteger(o.cols) && o.cols >= 8 && o.cols <= 40 ? o.cols : 0;
   if (!cols || !Array.isArray(o.slots) || o.slots.length > cols * 2) return null;
   const ids = new Set(hand.map((t) => t.id));
   const seen = new Set<number>();
-  const keep = (x: unknown) => {
+  const slots = o.slots.map((x) => {
     if (typeof x !== 'number' || !ids.has(x) || seen.has(x)) return null;
     seen.add(x);
     return x;
-  };
-  const slots = o.slots.map(keep);
-  // basamak bozuksa (dizi değil, çok uzun) yalnız basamak düşer; üst sıralar korunur
-  const step = Array.isArray(o.step) && o.step.length <= RACK_STEP_MAX ? o.step.map(keep) : null;
-  return step?.some((x) => x !== null) ? { cols, slots, step } : { cols, slots };
+  });
+  return { cols, slots };
 }
 
 /** Dizilimi güncel ele göre süzer (elde olmayan taş boş yuva olur). */
 export function rackForHand(r: RackLayout | null, hand: readonly Tile[]): RackLayout | null {
   if (!r) return null;
   const ids = new Set(hand.map((t) => t.id));
-  const keep = (x: number | null) => (x !== null && ids.has(x) ? x : null);
-  const step = r.step?.map(keep);
-  return step?.some((x) => x !== null) ? { cols: r.cols, slots: r.slots.map(keep), step } : { cols: r.cols, slots: r.slots.map(keep) };
+  return { cols: r.cols, slots: r.slots.map((x) => (x !== null && ids.has(x) ? x : null)) };
 }
 
 /**

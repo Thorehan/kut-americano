@@ -346,29 +346,6 @@ describe('kalıcı oda: geçersiz kayıt', () => {
   });
 });
 
-describe('kalıcı oda: ıstaka alt basamağı (§28 F)', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it('basamaklı dizilim kayıttan aynen döner; basamaksız eski kayıt da yüklenir', () => {
-    const { room, a } = twoHumans();
-    const hand = room.game!.state.players[0].hand;
-    room.handle(a, { t: 'rack', cols: 15, slots: [hand[0].id, null], step: [hand[1].id] });
-    const snap = viaJson(room.snapshot()) as RoomSnapshot;
-    expect(snap.racks[0]).toEqual({ cols: 15, slots: [hand[0].id, null], step: [hand[1].id] });
-    const back = roundTrip(room);
-    expect(back.snapshot().racks[0]?.step).toEqual([hand[1].id]);
-    back.dispose();
-    // eski kayıt: racks'te step alanı hiç yok
-    const old = { ...snap, racks: [{ cols: 15, slots: [hand[0].id, null] }, null, null, null] };
-    const fromOld = Room.restore(JSON.parse(JSON.stringify(old)), T)!;
-    expect(fromOld).not.toBeNull();
-    expect(fromOld.snapshot().racks[0]).toEqual({ cols: 15, slots: [hand[0].id, null] });
-    fromOld.dispose();
-    room.dispose();
-  });
-});
-
 describe('kalıcı oda: ne zaman yazılır (yazma kotası)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

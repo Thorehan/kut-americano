@@ -60,25 +60,6 @@ describe('test oyuncusu: gizli izleme', () => {
     room.dispose();
   });
 
-  it('alt basamak (§28 F): dizilimle gelir, süzülür; eski biçim (basamaksız) aynen çalışır', () => {
-    const { room, a } = started();
-    const hand = room.game!.state.players[0].hand;
-    // yeni istemci: üst sıralar + basamak; elde olmayan ve tekrar eden taş boş yuva olur
-    room.handle(a, { t: 'rack', cols: 15, slots: [hand[0].id, null], step: [null, hand[1].id, hand[0].id, 99999] });
-    const spy = new FakeClient();
-    room.spectate(spy);
-    expect(spy.last('spectate')!.racks[0]).toEqual({ cols: 15, slots: [hand[0].id, null], step: [null, hand[1].id, null, null] });
-    // boş basamak yazılmaz; eski istemci (step yok) eskisi gibi
-    room.handle(a, { t: 'rack', cols: 15, slots: [hand[2].id], step: [null, null] });
-    expect('step' in spy.last('spectate')!.racks[0]!).toBe(false);
-    room.handle(a, { t: 'rack', cols: 15, slots: [hand[3].id] });
-    expect(spy.last('spectate')!.racks[0]).toEqual({ cols: 15, slots: [hand[3].id] });
-    // bozuk basamak yalnız basamağı düşürür
-    expect(cleanRack({ cols: 15, slots: [hand[0].id], step: 'x' }, hand)).toEqual({ cols: 15, slots: [hand[0].id] });
-    expect(cleanRack({ cols: 15, slots: [hand[0].id], step: new Array(41).fill(null) }, hand)).toEqual({ cols: 15, slots: [hand[0].id] });
-    room.dispose();
-  });
-
   it('bekleyen arkadaş odası listede görünür; lobi değişince oda listesi güncellenir (§28 A1, A5)', () => {
     const room = new Room('BEKL', 'solo', 'classic', T);
     const updates: string[] = [];
