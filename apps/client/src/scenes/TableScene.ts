@@ -525,7 +525,8 @@ export class TableScene extends Phaser.Scene {
     for (let seat = 1; seat < 4; seat++) {
       const a = SEAT_ANCHOR[seat];
       this.seats[seat] = new SeatView(this, seat, a.x, a.y, seat !== 2);
-      this.seats[seat].onTap(() => this.showPlayerCard(seat));
+      // seçim varken koltuk kartına dokunmak yalnız seçimi bırakır (§33); yoksa oyuncu kartı açılır
+      this.seats[seat].onTap(() => void (this.dropSelection() || this.showPlayerCard(seat)));
     }
 
     // rozet / seviye şeritleri el sonu, oyun sonu ve tablo penceresinin başlığını örtmesin: pencere kapanınca sırayla
@@ -1511,12 +1512,26 @@ export class TableScene extends Phaser.Scene {
       this.humanAct({ type: 'finishDoubleOkey' });
       return;
     }
-    if (!this.myAction || this.selected.size === 0) return;
+    if (this.selected.size === 0) return;
     const hit = this.meldHits.find((h) => h.rect.contains(x, y));
-    if (!hit) return;
+    if (!hit) {
+      // §33: seçimi kullanmayan yere (çuha, boş ıstaka yeri, şerit boşluğu) dokunmak seçimi bırakır —
+      // tek tek ve toplu seçim. Deste, atma yeri, düğmeler ve taşlar etkileşimli: buraya gelmez, seçim durur.
+      this.dropSelection();
+      return;
+    }
+    if (!this.myAction) return;
     const sel = this.selectedSingle();
     if (sel) this.meldAction(sel.id, hit.id, x);
     else this.addGroupToMeld(this.slots.filter((x): x is number => x !== null && this.selected.has(x)), hit.id);
+  }
+
+  /** Seçili taşları bırakır (§33). Bir şey bırakıldıysa true. */
+  private dropSelection(): boolean {
+    if (this.selected.size === 0) return false;
+    this.selected.clear();
+    this.sync();
+    return true;
   }
 
   /** Masanın ortası (deste çevresi) ya da atma yeri. */

@@ -1369,6 +1369,8 @@ Kullanıcının sözü, aynen: "seçilen taşlar başka bir yere dokunduktan son
 
 Kabul: gerçek dokunuşla 812×375 ve 1280×720: tek taş seç → çuhaya dokun → bırakıldı; toplu seç → koltuk kartına dokun → bırakıldı; seç → pere dokun → işlendi; seç → Taş At → atıldı; seç → desteye dokun → seçim durur. Yalnız istemci; ayrı commit.
 
+**Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı. `onTablePointer`: seçim varken etkileşimsiz bir yere (çuha, kendi per alanı, boş ıstaka yeri, şerit boşluğu) dokunmak seçimi bırakır; sıra sende olmasa da. Pere dokunmak eskisi gibi işler. Koltuk kartı: seçim varken dokunuş yalnız seçimi bırakır, seçim yokken oyuncu kartını açar. Deste, atma yuvaları, düğmeler, kural kartı ve taşlar etkileşimli olduğu için seçim orada durur; sürükleme ve çift dokunuş değişmedi; öğreticinin bilgi adımında boş dokunuş yine "Devam". Gerçek tıklamayla 812×375'te beş senaryo (tek taş → çuha: bırakıldı; 3 taş → Bot 3 kartı: bırakıldı, oyuncu kartı açılmadı; siyah 3 → küt 3: işlendi; seç → deste: seçim durdu; seç → Taş At: atıldı), 1280×720'de tek ve toplu seçim + çuha/koltuk kartı ve seçimsiz koltuk kartı → oyuncu kartı açıldı.
+
 ## 34. İstişare: oynanabilir dağıtma, ıstakaların devrilmesi, karıştırma (2026-12-06)
 
 Kullanıcının sözü, aynen:
