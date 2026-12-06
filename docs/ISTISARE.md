@@ -1652,6 +1652,42 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 - B2: yalnız ölçüm ve rapor.
 - C: küçük istemci işi; ayrı commit; gerçek dokunuşla iki boyutta.
 
+**Durum C (2026-12-06, görev chati):** yerelde, toplu yayına girecek.
+
+Ne değişti:
+- Hazırlıktaki perler şu an yere inebiliyorsa hazırlık şeridinin sol üst köşesinde kırmızı "AÇILMADI" yerine büyük yeşil bir işaret çıkıyor. İşaret butonun etiketini taşıyor: "Kuralı Aç ✓ · dokun", "Çiftleri Aç ✓ · dokun" ya da "Yere Koy ✓ · dokun".
+- Bu durumda şeride ya da hazırlıktaki bir pere dokunmak butona basmakla aynı işi yapıyor.
+- Durum yazısı da "Perlerin hazır · şeride dokun ya da "Kuralı Aç"a bas" oluyor. Açılmamış hâldeki yazı artık butonun gerçek etiketini kullanıyor (Çift Eli'nde "Çiftleri Aç").
+
+Bırakma neden onay sayılmaz:
+- Bugünkü sürükle-bırak kısayolu (`autoLay`) aynen duruyor. Perler kuralı tam karşılayınca bırakır bırakmaz iniyor.
+- Dokunuşa gerek kalan durumlar şunlar:
+  - Öner'in hazırladığı perler.
+  - "Per Ekle" ile hazırlanan perler.
+  - Çift Eli açılışı: bırakınca kendiliğinden açılmaz.
+  - Açtıktan sonra kendiliğinden inmeyen perler.
+
+Çakışma (raporlandı):
+- Yetmiyorsa dokunuş bugünkü gibi davranıyor: hazırlıktaki pere dokununca o per ıstakaya geri dönüyor.
+- Yetiyorsa pere dokunmak artık açıyor. O anda hazırlığı geri almak için "Geri Al" butonu kullanılıyor.
+
+Buton ve öğretici:
+- "Kuralı Aç" butonu aynen duruyor.
+- Öğretici adımları durumla ilerlediği için (ör. `opened`) iki yol da adımı geçiyor.
+- Öğreticinin gösterim bölümünde (`stageOnly`) işaret ve dokunuş kapalı.
+
+Denendi (gerçek tıklama ve sürükleme):
+- 812×375, Çift Eli: 5. çiftin iki taşı tek tek şeride bırakıldı, açılmadı. İşaret çıktı, şeridin boş yerine dokununca 5 çift açıldı.
+- 1280×720, 3'lü Küt: Öner hazırladı, işaret çıktı. Hazırlıktaki pere dokununca kural açıldı.
+- Yetmeyen hazırlık (iki taş): şeride dokunmak bir şey yapmadı, pere dokunmak peri geri aldı.
+
+Görüntüler `docs/ui-cila/dokunarak-ac/`.
+
+Denenmeyenler:
+- Telefonda gerçek parmak dokunuşu (fare tıklamasıyla denendi).
+- Açtıktan sonra "Yere Koy ✓ · dokun".
+- Online oda.
+
 ## 40. İstişare: el başında kural ortada görünür, sol üste kayar, sonra kendiliğinden kapanır (2026-12-06)
 
 Kullanıcının sözü, aynen: "kural tam ortada gözüküp sol üste doğru smooth kaysın, orada bir bildirim olduğu belli olsun, kural göze çarpmayabiliyor, oradaki kaydırmayı bilmeyen biri kuralın ne olduğunu unutabilir, anlık olarak 1-2 saniye hızlıca kural gösterilip sol üst alana kaysın, isteyen görüntü kalabalık oluyor diye indirir isteyen açar, kayıp gittikten sonra biraz bekleyip otomatik olarak kapalı konuma geçsin"

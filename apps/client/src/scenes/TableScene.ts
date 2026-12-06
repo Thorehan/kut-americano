@@ -1630,6 +1630,11 @@ export class TableScene extends Phaser.Scene {
       } else sfx.select();
       this.sync();
     } else if (kind === 'staged') {
+      // hazırlıktaki perler kuralı açmaya yetiyorsa pere dokunmak "Kuralı Aç"a basmakla aynı (§39 C)
+      if (this.layReady()) {
+        this.layStaged();
+        return;
+      }
       const gi = this.staged.findIndex((g) => g.includes(id));
       if (gi >= 0) {
         this.staged.splice(gi, 1);
@@ -1653,6 +1658,11 @@ export class TableScene extends Phaser.Scene {
     // iki okey seçiliyken ortaya / atma yerine dokunmak = çift okey
     if (this.myAction && this.doubleOkeyReady() && this.selected.size === 2 && this.isCenterDrop(x, y)) {
       this.humanAct({ type: 'finishDoubleOkey' });
+      return;
+    }
+    // hazırlıktaki perler yetiyorsa şeride dokunmak "Kuralı Aç"a basmakla aynı (§39 C); bırakma onay sayılmaz
+    if (this.layReady() && this.onStrip(x, y)) {
+      this.layStaged();
       return;
     }
     if (this.selected.size === 0) return;
@@ -1988,6 +1998,27 @@ export class TableScene extends Phaser.Scene {
   private unstageAll() {
     this.staged = [];
     this.sync();
+  }
+
+  /**
+   * Hazırlıktaki perler şu an yere inebiliyor mu (§39 C): öyleyse şeritte "Kuralı Aç ✓ · dokun" işareti
+   * çıkar ve şeride ya da hazırlıktaki pere dokunmak butona basmakla aynı işi yapar.
+   */
+  private layReady(): boolean {
+    const c = this.ctrl.game.contract;
+    const me = this.me;
+    if (!this.myAction || this.s.phase !== 'action' || !this.staged.length || me.openedThisTurn) return false;
+    if (c.mode === 'eldenBitme' || this.tutorial?.stageOnly()) return false;
+    const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
+    if (me.opened) return groups.every((g) => this.groupValid(g));
+    if (c.mode === 'ciftEli') return groups.length === CIFT_OPEN_PAIRS && groups.every((g) => !!asCift(g));
+    return groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
+  }
+
+  /** Nokta hazırlık şeridinde ya da hazırlıktaki bir perin üstünde mi. */
+  private onStrip(x: number, y: number) {
+    if (x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h) return true;
+    return this.stagedHits.some((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
   }
 
   private layStaged() {
@@ -2567,10 +2598,14 @@ export class TableScene extends Phaser.Scene {
 
     // --- hazırlıkta bekleyen perler: "AÇILMADI" etiketi (yere inmediği belli olsun)
     this.stagedTags.removeAll(true);
-    const tagText = this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
+    // perler yere inebiliyorsa kırmızı etiket yerine yeşil "Kuralı Aç ✓ · dokun" (§39 C): dokunuş butonla aynı
+    const ready = this.layReady();
+    const tagText = ready ? `${this.layLabel()} ✓ · dokun` : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
     // tek etiket: şeridin sol üst kenarına biner (grup başına etiket küçük gruplarda üst üste biniyordu)
     if (stagedFrames.length) {
-      const t = txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } }).setOrigin(0, 0.5);
+      const t = ready
+        ? txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 19, '#ffffff', 900, { backgroundColor: '#1f9a55', padding: { x: 12, y: 4 } }).setOrigin(0, 0.5)
+        : txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } }).setOrigin(0, 0.5);
       this.stagedTags.add(t);
     }
 
@@ -2888,7 +2923,8 @@ export class TableScene extends Phaser.Scene {
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
-      else if (this.staged.length && !me.opened) t = 'Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas';
+      else if (this.layReady()) t = `Perlerin hazır · şeride dokun ya da "${this.layLabel()}"a bas`; // §39 C
+      else if (this.staged.length && !me.opened) t = `Henüz açmadın — kural açılmadı · "${this.layLabel()}"a bas`;
       else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode === 'eldenBitme') t = this.eldenPartition() ? 'Elin hazır! "Elden Bit"e bas' : 'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)';
