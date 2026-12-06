@@ -1730,6 +1730,26 @@ Paket 4'ün (b01768c: tam basamak, masa 396→308) görüntülerini gören kulla
 | A5 📐 | **Tasarım soruları (önce görüntü)** | Eklentinin yeri ve biçimi için 2–3 seçenek gerçek ekranda gösterilir, ör.: (a) ıstakanın üst kenarına takılan, masanın alt kenarına hafif binen dar raf · (b) ıstakanın içinde iki sıranın önüne/arasına binen yarım boy raf (taşların üst yarısı görünür, dokununca öne gelir) · (c) ıstakanın yanına (butonlara doğru) takılan kısa uzatma. Her seçenekte: kaç taş alır, hangi şeyi örter, iPhone alt çubuğu, hazırlık şeridi ve durum yazısıyla ilişkisi. Farklı ahşap/metal tutturma gibi "sonradan takılmış" görünümü. |
 | A6 ✅ | **Deste rozeti** | Deste sayacı ve "İSTEK YOK" rozeti hiçbir durumda bir perin kenarına değmez (§32 T1). Masa küçülmediğinde rozet eski yerinde kalır; yine de denetlenir. |
 
+**Durum A tasarım (2026-12-06, görev chati; §43 varsayımıyla; kod yok, seçim bekleniyor):**
+- Görüntüler `docs/ui-cila/istaka-eklentisi/`:
+  - `secenekler-{812,1280}.jpg`: Bugün | A | B | C; elde 26 taş, yerde kendi 3 perim.
+  - `secenekler-812-serit.jpg`: açmadan önce, şerit açık.
+  - `1280-C-secili.jpg`: eklentideki taşa dokununca.
+- Yaklaşım GORSEL.md "Istaka eklentisi" bölümünde. Prototip tarayıcıda canlı sahnenin üstüne çizildi; kod değişmedi.
+- Seçenekler:
+  - **A geniş üst raf:** 10 yuva, taş tam görünür. Kendi per alanının sol yarısını ve açmadan önce şeridin "HAZIRLIK" sekmesini örtüyor.
+  - **B kısa sağ raf:** fazla taş kadar, sağa yaslı. Kendi per alanının sağ ucunu ve şeritteki hazırlık perlerini örtüyor.
+  - **C arka ray (öneri):** 15 yuvalık yükseltilmiş arka sıra, ayrı ahşap ve pirinç kelepçeli. Taşın üst yarısı (sayı) görünür, dokununca öne çıkar. Masanın yalnız alt ≈30 birimini örtüyor; kendi perlerim ve şerit açık kalıyor.
+- Üçünde de ortak:
+  - Taş ıstakadaki boyda, masa küçülmez.
+  - 22. taşta açılır, ≤21 ve boşken kapanır.
+  - Protokol aynen (30'dan sonraki yuvalar).
+  - iPhone alt boşluğu değişmez.
+- B2 alt sınır önerisi: yerdeki taş 0,34'ün altına inmesin (telefonda ≈18 px; bugün 0,14 ≈ 7,6 px). Basamaklar 0,40 / 0,37 / 0,34. Sığmayan durum için satır ekleme, alanı genişletme ya da kaydırma ayrı istişarede. Ölçüm tablosu GORSEL.md'de.
+- Açık noktalar:
+  - C'de fazla taş 9'u geçince durum yazısının yeri (rayın üstü ya da kısa süre yukarı).
+  - A1 "masa küçülmez" ile birlikte, eklenti açıkken masanın alt ≈30 biriminin örtülmesi kabul mü?
+
 ### B. Genel ilke: yerdeki taşlar aşırı küçülmez
 
 | No | Konu | Karar |

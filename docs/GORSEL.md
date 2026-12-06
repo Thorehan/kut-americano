@@ -292,3 +292,73 @@ Bunlar oyun ekranına konsoldan çizilmiş durağan taslaklardır; kod yok. Hare
 
 - **Dağıtma yönü:** sıra yönü bugün 0 → 1 → 2 → 3 (ben → sağ → üst → sol). Taslakta dağıtan ben, başlayan sağdaki Bot 1. Gerçek okeyde dağıtım sağdan başlar ve aynı yöndedir; onay gerekir.
 - **5 + 5 + 4 ve 5'li yığınlar:** üçüncü turda yığından 4 taş alınınca masada 4 tek taş kalır. Bunlar fazlalık ve desteyle birlikte toplanır. Alternatif: üçüncü tur 4'lü yığınlar hâlinde baştan dizilir; o zaman B3'teki "5'li" kuralı bozulur.
+
+## Istaka eklentisi — tasarım yaklaşımı (İstişare §39 A, §43 varsayımıyla) · 2026-12-06
+
+Görüntüler `docs/ui-cila/istaka-eklentisi/`. Hepsi geçici bir prototipten alınmış gerçek ekran; prototip tarayıcıda canlı sahnenin üstüne çizildi, kod değişmedi, commit edilmedi.
+- `secenekler-{812,1280}.jpg`: Bugün | A | B | C.
+- `secenekler-812-serit.jpg`: açmadan önce hazırlık şeridi açıkken A | B | C.
+- Tek kareler: `{812,1280}-{bugun,A,B,C}.jpg`, `812-{A,B,C}-serit.jpg`, `1280-C-serit.jpg`, `1280-C-secili.jpg`.
+
+Durum: elde 26 taş (14 + yan taşlar), yerde kendi 3 perim (3'lü küt, 4'lü seri, 3'lü seri). §43 varsayımı: açtıktan sonra hazırlık yerde, şerit yok; açmadan önce şerit bugünkü gibi.
+
+**Bugün.** 26 taş iki sıraya boşluksuz dizilir. Perler arasında boşluk kalmaz, okunması zorlaşır; 30'u geçince yuvalar sıklaşır (sıkıştırma).
+
+**Ortak kurallar (üç seçenekte de aynı):**
+- Eklenti yalnız fazla taş varken görünür. Açılma ve kapanma Paket 4'teki gibi: 22. taşta açılır; ≤21 olunca ve eklenti boşalınca kapanır.
+- Taşlar ıstakadaki boyda (0,56; telefonda ≈30 px). Hiçbir şey küçülmez, masa alçalmaz.
+- "Sonradan takılmış" görünümü:
+  - Ahşabın tonu ıstakadan farklı.
+  - Pirinç kelepçeler ve vida başları var.
+  - Köşede "EK +N" etiketi.
+- Seçme, sürükleme, yan çevirme, basılı tutup per kaldırma, Seri/Küt diz ve "Kendi dizilimim" eklentideki taşlarda da çalışır. Seri/Küt diz önce ıstakayı boşluklu doldurur, kalanı eklentiye koyar.
+- Çekilen taş ıstakada yer yoksa eklentiye düşer.
+- Protokol aynen: eklenti `RackLayout.slots`'ta 30'dan sonraki yuvalar olur (`cols` 15 kalır). İzleyici ve el sonu "Istakayı gör" de aynı yuvaları çizer.
+- iPhone alt çubuğu: üç seçenekte de ıstakanın altına bir şey eklenmez; alt boşluk (≈34 px) aynen kalır.
+
+**Seçenek A — geniş üst raf.**
+- Ne: ıstakanın üst kenarına üç kelepçeyle takılan, 10 yuvalık tam boy raf (sol baştan).
+- Kapasite: 10 taş.
+- Ne örter:
+  - Masanın alt kenarından ≈75 birim yükselir; kendi per alanının sol yarısını örter (3'lü küt ve 4'lü serinin yarısı kayboluyor).
+  - Açmadan önce hazırlık şeridinin "HAZIRLIK" sekmesini ve sol yarısını örter.
+- Durum yazısı: sağa kayar.
+- Artısı: taşlar tam görünür.
+
+**Seçenek B — kısa sağ raf.**
+- Ne: yalnız fazla taş kadar geniş (4 taşta 4 yuva) ve ıstakanın sağ ucuna yaslı raf; taş arttıkça sola doğru uzar.
+- Kapasite: 8–10 taş; fazlası durum yazısına ve sol tarafa dayanır.
+- Ne örter:
+  - Kendi per alanının sağ ucunu (3'lü serinin yarısı).
+  - Açmadan önce şeritteki hazırlık perlerinin bir kısmını.
+- Durum yazısı: sola kayar.
+- Artısı: az fazla taşta küçük yer kaplar.
+
+**Seçenek C — arka ray (öneri).**
+- Ne:
+  - Istakanın arkasına iki kelepçeyle takılan koyu ahşap bir ray; üçüncü sıra yükseltilmiş arka sıra olarak durur.
+  - Taşlar 1. sıranın arkasında. Üst kısımları (sayı) masanın alt kenarına ≈30 birim taşar; alt uçları (nokta) 1. sıranın arkasında kalır.
+- Kapasite: 15 taş (ıstaka boyu).
+- Ne örter: masanın yalnız alt ≈30 birimini. Kendi perlerim ve açmadan önceki hazırlık şeridi görünür kalıyor; şeridin alt kenarına birkaç birim biner.
+- Durum yazısı: eklentideki taşların sağında kalır. Fazla taş 9'u geçerse yazı rayın üstüne biner, ya da kısa süre yukarı kayar (kod sırasında denenecek).
+- Dokununca (`1280-C-secili`): taş 18 birim öne/yukarı çıkar ve altın çerçeve alır, tam görünür. Sürüklemek ıstakadaki gibi.
+- Artıları: masayı en az örten seçenek bu. Gerçek ıstakadaki arka sıraya da benziyor.
+
+**Öneri: C.** A ve B masada kendi perlerimi ya da açmadan önceki hazırlığı örtüyor; C ikisini de açık bırakıyor. A'nın tek artısı, taşların altının (nokta) da görünmesi.
+
+**Yerdeki taş için alt sınır önerisi (§39 B2).**
+- Bugünkü per alanı ölçekleri (`ZONE_SCALES`), 812×375 ve 1280×720'de taş genişliği:
+
+| Ölçek | 0,40 | 0,36 | 0,32 | 0,28 | 0,25 | 0,22 | 0,19 | 0,16 | 0,14 |
+|---|---|---|---|---|---|---|---|---|---|
+| 812×375 (px) | 21,7 | 19,5 | 17,3 | 15,2 | 13,5 | 11,9 | 10,3 | 8,7 | 7,6 |
+| 1280×720 (px) | 41,6 | 37,4 | 33,3 | 29,1 | 26,0 | 22,9 | 19,8 | 16,6 | 14,6 |
+
+- Istakadaki taş: 0,56 → telefonda ≈30 px.
+- Öneri: yerdeki taş **0,34'ün altına inmesin**. Telefonda ≈18,4 px, 1280'de ≈35 px; sayı ve renk rahat seçilir.
+- Basamaklar 0,40 → 0,37 → 0,34 olur.
+- Sığmayan durumlar için küçültme dışı çözümler (ayrı istişare):
+  - Alanda ikinci ve üçüncü satır: yan alanlar 192 birim yüksek, 0,34'te 3 satır sığar.
+  - Kendi alanını masanın boş ortasına doğru genişletmek.
+  - Alan içinde yatay kaydırma.
+- §32 T5'in küçülme basamağı bu sınıra göre yeniden yazılır.
