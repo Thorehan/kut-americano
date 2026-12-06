@@ -201,11 +201,15 @@ export class RoomDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: clientSide });
   }
 
-  /** Oda listesi (test oyuncuları): oyun başlayınca / el değişince kaydol, boşalınca düş. */
+  /**
+   * Oda listesi (test oyuncuları, §28 A): bekleme aşamasında, lobi değişince ve her el değişiminde
+   * kaydol; bağlı kimse kalmayınca düş.
+   */
   private wire(room: Room): Room {
     room.onUpdate = (r) => {
-      const sm = r.summary();
-      if (sm) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).listRoom(sm).catch(() => {});
+      const sm = r.connected > 0 ? r.summary() : null;
+      const mm = this.env.MATCH.get(this.env.MATCH.idFromName('global'));
+      void (sm ? mm.listRoom(sm) : mm.unlistRoom(r.code)).catch(() => {});
     };
     return room;
   }
@@ -294,21 +298,38 @@ export class MatchmakerDO extends DurableObject<Env> {
     return { code, tickets };
   });
 
-  /** Süren odalar (test oyuncusu listesi). Bellekte; DO uyursa odalar sonraki elde yeniden kaydolur. */
-  private rooms = new Map<string, RoomSummary>();
+  /**
+   * Açık odalar (test oyuncusu listesi, §28 A1/A5). Depoda da tutulur: bu DO uyuyup uyandığında
+   * (bağlantısı yokken bellekten atılınca) liste boşalmaz. Eski kayıtlar ROOM_SUMMARY_TTL_MS'te düşer.
+   */
+  private rooms: Map<string, RoomSummary> | null = null;
+
+  private async roomMap(): Promise<Map<string, RoomSummary>> {
+    if (!this.rooms) {
+      const stored = await this.ctx.storage.list<RoomSummary>({ prefix: 'room:' });
+      this.rooms = new Map([...stored.values()].map((v) => [v.code, v]));
+    }
+    return this.rooms;
+  }
 
   async listRoom(sm: RoomSummary) {
-    this.rooms.set(sm.code, sm);
+    (await this.roomMap()).set(sm.code, sm);
+    await this.ctx.storage.put(`room:${sm.code}`, sm);
   }
 
   async unlistRoom(code: string) {
-    this.rooms.delete(code);
+    const m = await this.roomMap();
+    if (!m.delete(code)) return;
+    await this.ctx.storage.delete(`room:${code}`);
   }
 
   async listRooms(): Promise<RoomSummary[]> {
     const now = Date.now();
-    for (const [k, v] of this.rooms) if (now - v.updatedAt > ROOM_SUMMARY_TTL_MS || v.phase === 'gameOver') this.rooms.delete(k);
-    return [...this.rooms.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+    const m = await this.roomMap();
+    const old = [...m.values()].filter((v) => now - v.updatedAt > ROOM_SUMMARY_TTL_MS || v.phase === 'gameOver').map((v) => v.code);
+    for (const k of old) m.delete(k);
+    if (old.length) await this.ctx.storage.delete(old.map((k) => `room:${k}`));
+    return [...m.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async fetch(req: Request): Promise<Response> {

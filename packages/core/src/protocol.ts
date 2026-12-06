@@ -56,6 +56,8 @@ export type ServerMsg =
   | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[] }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
+  /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
+  | { t: 'spectateLobby'; code: string; lobby: LobbyInfo }
   | { t: 'error'; message: string; fatal?: boolean }
   /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
   | { t: 'left'; firstHand?: boolean }

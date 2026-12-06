@@ -1,4 +1,5 @@
 import type { GameMode, Phase } from './game';
+import type { RuleOrder } from './contracts';
 import { REDEEM_CODES } from './redeem';
 import type { Tile } from './tiles';
 
@@ -50,17 +51,29 @@ export function rackForHand(r: RackLayout | null, hand: readonly Tile[]): RackLa
   return { cols: r.cols, slots: r.slots.map((x) => (x !== null && ids.has(x) ? x : null)) };
 }
 
-/** Test oyuncusunun oda listesinde görünen özet. */
+/**
+ * Test oyuncusunun oda listesinde görünen özet (§28 A). Bekleyen odalar da listelenir:
+ * status 'waiting' (oyun yok ya da bitti, koltuklar bekliyor) · 'playing' (el sürüyor).
+ */
 export interface RoomSummary {
   code: string;
   mode: GameMode;
   match: boolean;
   table?: string;
+  /** Eski sunucular göndermez: yoksa oynanıyor sayılır. */
+  status?: 'waiting' | 'playing';
+  /** Bekleyen odada boş koltuk: name '' ve human false (oyun başlarken bot oturur). */
   players: { name: string; human: boolean; online: boolean; score: number }[];
+  /** Bekleyen odada 0. */
   round: number;
   total: number;
+  /** Bekleyen odada ''. */
   contract: string;
-  phase: Phase;
+  /** Yalnız oynanan odada. */
+  phase?: Phase;
+  /** Kurucunun seçtiği eller (null = tümü) ve kural sırası (bekleme ekranı için). */
+  rules?: number[] | null;
+  ruleOrder?: RuleOrder;
   updatedAt: number;
 }
 

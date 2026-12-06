@@ -3,7 +3,7 @@
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
 import { decideBotAction } from './bot';
-import { GameLength, RuleOrder } from './contracts';
+import { GameLength, RuleOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, ServerMsg } from './protocol';
@@ -115,15 +115,27 @@ export class Room {
   private spectators = new Set<Client>();
   /** Oyuncuların ıstaka dizilimleri (gerçek koltuk sırası). */
   private racks: (RackLayout | null)[] = [null, null, null, null];
-  /** Oyun başladı / el değişti / bitti: oda listesi (test oyuncuları) için. */
+  /** Lobi değişti / oyun başladı / el değişti / bitti: oda listesi (test oyuncuları) için (§28 A5). */
   onUpdate: (room: Room) => void = () => {};
 
-  /** Kimliği sunucuda doğrulanmış test oyuncusu izlemeye başlar. */
+  /** El sürüyor mu (oyun var ve bitmedi). */
+  private get playing(): boolean {
+    return !!this.game && this.game.state.phase !== 'gameOver';
+  }
+
+  /**
+   * Kimliği sunucuda doğrulanmış test oyuncusu izlemeye başlar. Oyun başlamamışsa bekleme ekranını
+   * görür; oyun başlayınca izleme kendiliğinden masaya geçer (§28 A3).
+   */
   spectate(client: Client): string | null {
-    if (!this.game) return 'Bu odada oyun henüz başlamadı.';
     this.spectators.add(client);
-    this.sendSpectator(client, []);
+    if (this.playing) this.sendSpectator(client, []);
+    else this.sendSpectatorLobby(client);
     return null;
+  }
+
+  private sendSpectatorLobby(c: Client) {
+    c.send({ t: 'spectateLobby', code: this.code, lobby: this.lobbyFor(-1) });
   }
 
   isSpectator(client: Client): boolean {
@@ -140,22 +152,33 @@ export class Room {
     c.send({ t: 'spectate', code: this.code, view: viewFor(this.game.state, 0, true), events, online: this.online(), racks: this.racksNow() });
   }
 
-  /** Oda listesi özeti (oyun yoksa null). */
+  /**
+   * Oda listesi özeti: el sürüyorsa 'playing', yoksa koltukta insan varken 'waiting' (bekleyen arkadaş
+   * odası da listede görünür, §28 A1). Odada kimse yoksa null.
+   */
   summary(now = Date.now()): RoomSummary | null {
     const g = this.game;
-    if (!g) return null;
-    const online = this.online();
+    const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: this.rules, ruleOrder: this.ruleOrder, updatedAt: now };
+    if (g && this.playing) {
+      const online = this.online();
+      return {
+        ...base,
+        status: 'playing',
+        players: g.state.players.map((p, i) => ({ name: p.name, human: !!this.seats[i]?.human, online: online[i], score: p.score })),
+        round: g.roundNumber,
+        total: g.totalRounds,
+        contract: g.contract.name,
+        phase: g.state.phase,
+      };
+    }
+    if (!this.humans) return null;
     return {
-      code: this.code,
-      mode: this.mode,
-      match: this.isMatch,
-      table: this.table || undefined,
-      players: g.state.players.map((p, i) => ({ name: p.name, human: !!this.seats[i]?.human, online: online[i], score: p.score })),
-      round: g.roundNumber,
-      total: g.totalRounds,
-      contract: g.contract.name,
-      phase: g.state.phase,
-      updatedAt: now,
+      ...base,
+      status: 'waiting',
+      players: this.seats.map((s) => ({ name: s?.human ? s.name : '', human: !!s?.human, online: !!s?.client, score: 0 })),
+      round: 0,
+      total: this.fixedOrder?.length || this.rules?.length || roundsFor(this.length),
+      contract: '',
     };
   }
 
@@ -514,6 +537,9 @@ export class Room {
   private broadcastLobby() {
     this.checkCountdown();
     this.seats.forEach((s, i) => s?.client?.send({ t: 'lobby', lobby: this.lobbyFor(i) }));
+    // gizli izleyiciler oyun yokken bekleme ekranını görür; oda listesi de güncellenir (§28 A3, A5)
+    if (!this.playing) for (const c of this.spectators) this.sendSpectatorLobby(c);
+    this.onUpdate(this);
   }
 
   /** Bağlı herkes hazır mı (en az bir insan). */

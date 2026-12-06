@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameState, RackLayout, ServerMsg, Tile } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, GameState, LobbyInfo, RackLayout, ServerMsg, Tile } from '@kut/core';
 import { autoRack } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
@@ -91,6 +91,7 @@ export class SpectateScene extends Phaser.Scene {
         return;
       }
       if (m.t === 'spectate') this.render(m.view, m.racks, m.online);
+      else if (m.t === 'spectateLobby') this.renderLobby(m.lobby);
       else if (m.t === 'error') this.status.setText(m.message).setVisible(true);
     };
     ws.onclose = () => {
@@ -170,6 +171,39 @@ export class SpectateScene extends Phaser.Scene {
     if (s.phase === 'roundOver' || s.phase === 'gameOver') {
       this.body.add(txt(this, GAME_W / 2, 46, s.phase === 'gameOver' ? 'OYUN BİTTİ' : 'EL BİTTİ', 18, UI.goldHex, 900).setOrigin(0.5, 0));
     }
+  }
+
+  /**
+   * Bekleyen oda (§28 A3): koltuklar, kurucu, hazır olanlar, mod ve seçilen eller. Oyun başlayınca
+   * sunucu masa görünümünü yollar ve ekran kendiliğinden masaya geçer.
+   */
+  private renderLobby(l: LobbyInfo) {
+    this.status.setVisible(false);
+    this.body.removeAll(true);
+    this.body.add(txt(this, 24, 18, `GİZLİ İZLEME · ${this.code}`, 20, '#c9a6ff', 900));
+    this.body.add(txt(this, 24, 46, 'Oda bekliyor · oyun başlayınca masa kendiliğinden açılır', 16, UI.cream, 800));
+    const g = this.add.graphics();
+    this.body.add(g);
+    const W = 280;
+    const H = 170;
+    const gap = 24;
+    const left = GAME_W / 2 - (4 * W + 3 * gap) / 2;
+    const y = 150;
+    l.seats.forEach((st, i) => {
+      const x = left + i * (W + gap);
+      const host = i === l.hostSeat && st.human;
+      panel(g, x, y, W, H, 18, UI.panel, 0.95, st.ready ? UI.green : host ? UI.gold : UI.stroke, st.ready || host ? 1 : 0.5);
+      this.body.add(txt(this, x + W / 2, y + 22, `${i + 1}. KOLTUK${host ? ' · KURUCU' : ''}`, 13, host ? UI.goldHex : UI.muted, 900).setOrigin(0.5, 0));
+      this.body.add(txt(this, x + W / 2, y + 62, st.human ? st.name : 'Boş koltuk', 22, st.human ? '#fff' : UI.muted, 900).setOrigin(0.5, 0));
+      const state = st.human ? [st.connected ? 'Bağlı' : 'Bağlantı yok', st.ready ? 'Hazır ✓' : 'Hazır değil'].join(' · ') : 'Oyun başlarken bot oturur';
+      this.body.add(txt(this, x + W / 2, y + 104, state, 15, st.ready ? '#7fe0a4' : UI.cream, 800).setOrigin(0.5, 0));
+    });
+    const mode = l.mode === 'team' ? "Takım 2'ye 2 (karşılıklı oturanlar ortak)" : 'Tekli';
+    const hands = l.rules ? `Seçili ${l.rules.length} el (sırayla)` : l.ruleOrder === 'random' ? 'Rastgele kurallar' : 'Sıralı · tüm eller (15)';
+    this.body.add(txt(this, GAME_W / 2, 360, `${mode} · ${hands}`, 19, UI.cream, 900).setOrigin(0.5, 0));
+    const names = l.rules || l.ruleOrder !== 'random' ? (l.rules ?? FULL_ORDER).map((i) => CONTRACTS[i]?.name).filter(Boolean).join(' · ') : 'Her elin kuralı oranlarla çekilir';
+    this.body.add(txt(this, GAME_W / 2, 396, names, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 1100 } }).setOrigin(0.5, 0));
+    if (l.startsIn !== undefined) this.body.add(txt(this, GAME_W / 2, 520, `Herkes hazır · oyun ${Math.ceil(l.startsIn / 1000)} sn sonra başlıyor`, 20, UI.goldHex, 900).setOrigin(0.5, 0));
   }
 
   /** Oyuncunun gönderdiği dizilim; yoksa (bot / eski istemci) per gruplarına göre dizilir. */

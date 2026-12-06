@@ -1003,6 +1003,16 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
 | A4 ✅ | **Güvenlik aynı** | Yalnız test kodu kullanmış hesap **ve** şifre ile (§24 H9). İzleyici koltuklarda görünmez, hamle yapamaz. |
 | A5 📐 | **Liste kalıcılığı** | Oda, bekleme aşamasında ve her el değişiminde yeniden kaydolur; izleme penceresi açıkken liste 5 sn'de bir yenilenir. |
 
+**Uygulama durumu — Paket 2 (2026-12-06, yerelde; push ve worker dağıtımı yok):**
+- **A1:** `Room.summary()` bekleyen odayı da verir: `status: 'waiting'`, koltuklar, seçili eller ve kural sırası. Oda listede, koltukta insan varken görünür. Biten oyundan sonra lobiye dönen arkadaş odası yeniden "Bekliyor" olur.
+- **A5:** Oda her lobi değişiminde (giriş, çıkış, ayar, hazırım) ve her el değişiminde yeniden kaydolur. Bağlı kimse kalmayınca düşer.
+- **Worker:** `MatchmakerDO` listeyi DO deposunda da tutar. DO bellekten atılınca liste boşalmaz; 2 saatlik süre aşımı aynı.
+- **A2:** "ODALARI İZLE" penceresinde **Online maçlar (n)** ve **Arkadaş odaları (n)** sekmeleri var; seçilen sekme hatırlanır. Satırda oda kodu, Bekliyor/Oynanıyor rozeti, el/kural ya da mod, seçili eller ve oyuncu sayısı ile oyuncular yazar. Liste pencere açıkken 5 sn'de bir yenilenir; "Yenile" düğmesi yerinde kaldı.
+- **A3:** **Kodla İzle** ile liste boşken de izlenebilir. Bekleyen odada izleyici yeni `spectateLobby` mesajıyla bekleme ekranını görür: koltuklar, kurucu, hazır olanlar, mod, eller ve geri sayım. Oyun başlayınca ekran kendiliğinden masaya geçer.
+- **A4:** Yetki aynı; sunucu hesap ve şifreyi doğrular, izleyici koltuk tutmaz.
+- **Eski istemci uyumu:** eski istemci bekleyen odayı "El 0/n" diye listeler ve o odaya girince `spectateLobby`'yi tanımadığı için "Bağlanıyor…"da bekler. Oyun başlayınca masayı görür.
+- Görüntüler: `docs/ui-cila/izleme/`.
+
 ### B. Arkadaş odası: gelişmiş el seçimi
 | # | Konu | Karar / tasarım |
 |---|---|---|
