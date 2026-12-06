@@ -948,6 +948,16 @@ Kullanıcı bildirdi: Istaka butonu tanıtılırken menü karartmanın arkasınd
   - Seçenekler: A) böyle kalsın (halka artık doğru gösteriyor); B) süre dolunca bot turun kalanını tek seferde oynasın (sunucuda küçük değişiklik); C) tur başına toplam 45 sn olsun (sunucu ve istemci birlikte).
 - Ayrıca bir oyuncu bağlantı koparıp dönünce sunucu o anki sıranın süresini de baştan kuruyor. Halka bu nadir durumu izlemiyor.
 
+### Düzeltme — telefonda sol koltukta balonlar üst üste biniyordu (2026-12-06, yerelde)
+- **Bulgu (`docs/ui-cila/adim3/telefon-masa.jpg`):** Bir kusur var; üst üste binen etiket değil, *art arda gelen iki balon*. Örneğin önce "Yan taşı almadı", hemen sonra "Per dizdi". İkisi aynı yere çiziliyordu ve uzun olanın ucu ("…adı") kısa olanın yanından görünüyordu. Sol ve sağ koltukta balon ekran kenarına yaslandığı için daha belirgindi; dört koltukta da oluyordu.
+- **Değişen:**
+  - Her koltuğun tek balon yeri var. Yeni balon gelince eskisi 120 ms'de solup çekiliyor.
+  - Eski balon 0,7 sn'den kısa göründüyse yenisi sırada bekliyor; hiçbir balon kaybolmuyor.
+  - Balonların yeri, rengi ve süresi aynı.
+- **Test:** Dört koltukta art arda iki balon; 812×375, 1024×768 ve 1280×720. Her koltukta tek balon var.
+  - En uzun metin ("İŞLEK! Geri aldı +1 · +100") 1280×720'de ekrana sığıyor ve koltuk kartlarıyla çakışmıyor.
+- **Görüntüler:** `docs/ui-cila/koltuk/oncesi-telefon-balonlar.jpg` (eski davranışın canlandırması), `sonrasi-telefon-balonlar.jpg`, `sonrasi-tablet-balonlar.jpg`, `sonrasi-1280-uzun-balon.jpg`.
+
 ## 27. Düzeltme: el tamamen yere inemez, bitiş son taşla olur (2026-12-05)
 - Hata (bug test): elde siyah 6-7 varken siyah 5 çekilince 5-6-7 per inip el bitiyordu; "iki taşı varken yandan aldı, 3 taşla per indirip bitti". Atılacak taş yokken bitiş olmamalı.
 - Kural (çekirdekte, her yerde): perler elin tamamını kapsayamaz; elde ortaya vurulacak en az bir taş kalmalı (yalnız iki okey kalıyorsa çift okey bitişi aynen geçerli). Elden Bitme'de de 1 taş dışında hepsi dizilir, o taş ortaya vurulur.

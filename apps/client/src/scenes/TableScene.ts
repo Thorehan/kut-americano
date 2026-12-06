@@ -211,6 +211,8 @@ const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
+/** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
+const BUBBLE_MIN_MS = 700;
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
@@ -343,6 +345,7 @@ export class TableScene extends Phaser.Scene {
     this.wasMyTurn = false;
     this.roundHoldUntil = data.roundStartAt ? data.roundStartAt + ROUND_HOLD_MS : 0;
     this.ringKey = ['', '', '', ''];
+    this.seatBubbles = [0, 1, 2, 3].map(() => ({ c: null, shownAt: 0, nextAt: 0 }));
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
     this.spinning = false;
@@ -987,11 +990,30 @@ export class TableScene extends Phaser.Scene {
     this.time.delayedCall(2650, () => this.updateStatus());
   }
 
+  /**
+   * Koltuk balonu. Her koltuğun tek balon yeri var: yenisi gelince eskisi kısa sürede solup çekilir
+   * (arka arkaya gelen "Yan taşı almadı" + "Per dizdi" üst üste binmesin). Eskisi BUBBLE_MIN_MS'den
+   * kısa göründüyse yenisi o süre dolunca çıkar; hiçbir balon kaybolmaz.
+   */
   private bubble(seat: number, text: string, color: number, dark = true) {
     if (seat < 0) return;
-    if (seat === 0) showBubble(this, DECK.x, 382, text, color, dark);
-    else this.seats[seat].bubble(text, color, dark);
+    const slot = this.seatBubbles[seat];
+    const wait = slot.c?.active ? slot.shownAt + BUBBLE_MIN_MS - this.time.now : 0;
+    const at = Math.max(wait, slot.nextAt - this.time.now, 0);
+    slot.nextAt = this.time.now + at + BUBBLE_MIN_MS;
+    const show = () => {
+      const prev = slot.c;
+      if (prev?.active) {
+        this.tweens.killTweensOf(prev);
+        this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
+      }
+      slot.c = seat === 0 ? showBubble(this, DECK.x, 382, text, color, dark) : this.seats[seat].bubble(text, color, dark);
+      slot.shownAt = this.time.now;
+    };
+    if (at > 0) this.time.delayedCall(at, show);
+    else show();
   }
+  private seatBubbles: { c: Phaser.GameObjects.Container | null; shownAt: number; nextAt: number }[] = [];
 
   /** Oyuncu kartında (ben: ıstakada) kısa vurgu çerçevesi (§26 G3). Animasyonlar azaltılmışsa yok. */
   private seatFlash(seat: number, color: number) {

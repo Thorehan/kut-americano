@@ -189,16 +189,16 @@ export class SeatView {
   }
 
   /** Kısa süreli konuşma balonu (ör. "İSTEDİ!"). */
-  bubble(text: string, color: number = UI.gold, dark = true) {
+  bubble(text: string, color: number = UI.gold, dark = true): Phaser.GameObjects.Container {
     const s = this.scene;
     const { x, y } = this.anchor;
     const bx = this.vertical ? x : x;
     const by = this.vertical ? y - this.h / 2 - 22 : y + this.h / 2 + 22;
-    showBubble(s, bx, by, text, color, dark);
+    return showBubble(s, bx, by, text, color, dark);
   }
 }
 
-export function showBubble(scene: Phaser.Scene, x: number, y: number, text: string, color: number = UI.gold, dark = true) {
+export function showBubble(scene: Phaser.Scene, x: number, y: number, text: string, color: number = UI.gold, dark = true): Phaser.GameObjects.Container {
   const t = txt(scene, 0, 0, text, 17, dark ? '#1b1405' : '#fff', 900).setOrigin(0.5);
   const w = t.width + 30;
   const g = scene.add.graphics();
@@ -209,4 +209,5 @@ export function showBubble(scene: Phaser.Scene, x: number, y: number, text: stri
   const c = scene.add.container(Phaser.Math.Clamp(x, w / 2 + 6, 1280 - w / 2 - 6), y, [g, t]).setDepth(3000).setScale(0.4).setAlpha(0);
   scene.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: c, y: y - 14, alpha: 0, delay: 2600, duration: 450, onComplete: () => c.destroy() });
+  return c;
 }
