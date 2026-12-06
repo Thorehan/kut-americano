@@ -1686,3 +1686,5 @@ Toplu yayına girsin mi sorusuna kullanıcının cevabı, aynen: "Evet, o da gir
 | Ç4 📐 | **Metinler** | Kısayol/öğretici/kural metnine tek cümle: "Çift Eli'nde basılı tutunca yan yana duran çift kalkar." |
 
 Durum: Ç1–Ç3 yerelde 963afc0; 812×375'te denendi. Ç4 ve 1280×720 denemesi yapılacak.
+
+**Durum Ç4 (2026-12-06, görev chati):** cümle iki yere eklendi: uzun öğreticinin "2 · Çift Eli" kartı ve "Nasıl Oynanır → Kural & İşleme" sayfası (basılı tutup per kaldırma da aynı maddede ilk kez yazıldı). Kurallar sayfası 1280×720'de taşmadan sığıyor. Yapılmayan: Çift Eli'nde basılı tutmanın 1280×720 gerçek oyun denemesi ve öğretici kartının görüntüsü.

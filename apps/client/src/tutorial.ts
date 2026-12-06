@@ -1039,7 +1039,7 @@ const LONG: Section[] = [
       },
       {
         title: '2 · Çift Eli',
-        text: "14. el. Kural yerine çiftler: aynı renk ve sayıdan iki taş. Tam 5 çiftle açılır; sonra çift, seri ve küt dizilir. Puanlar ×2.",
+        text: "14. el. Kural yerine çiftler: aynı renk ve sayıdan iki taş. Tam 5 çiftle açılır; sonra çift, seri ve küt dizilir. Puanlar ×2. Bu elde ıstakada basılı tutunca yan yana duran çift kalkar.",
         why: "Atılan taşın eşi sendeyse sıran gelmeden 'Çifti bende' diyerek alabilirsin.",
         info: true,
         done: () => false,
