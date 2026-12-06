@@ -1335,6 +1335,7 @@ Bugünkü durum (kod: `TableScene.buildRulePanel`, `RULE_CARD` 452×82): kart ya
   - **B6:** `kut-rule-collapsed`, şeridi aşağı çekme, rozet ve fazlalık taşı aynen; öğreticide kart kapanmıyor, ▴ yok (gerçek dokunuşla denendi).
   - **A2:** tarama sonucu yok. Öğretici, ipucu, Öner ve hata metinlerinde okeyi yan çevirmeye yönlendiren yer bulunmadı; yan çevirme adımı yalnız kırmızı 4.
   - Görüntüler: `docs/ui-cila/kural-karti/`.
+  - **Düzeltme (istişare notu 1):** ▴ kartın köşesinden sarkıp "fazlalık" yazısına yaklaşıyordu. Düğme artık tamamen kartın içinde, sağ uçta dikey ortada (çap 36, dokunma alanı 84×88 → 812×375'te ~44×46 px). Bunun için kart 452'den 466'ya genişledi (Bot 2 kartına 19 birim boşluk kalıyor); fazlalık taşı açıklamanın hemen sağına alındı (ölçek 0,32). Açıklama genişliği aynı (302; Çift Eli 2 satır). Gerçek dokunuşla ▴ kapatıyor, şerit açıyor. Görüntü: `sonra-812-kart-acik.jpg` (Çift Eli açıklamasıyla).
 
 ## 31. Kural: aynı tur aynı serinin aynı ucuna en fazla 2 taş işlenir (2026-12-06)
 
@@ -1361,6 +1362,10 @@ Bugünkü durum (`game.ts` `doAddToMeld`): kuralını açmış oyuncu aynı tur 
 - Kabul: birim testler (aynı uca 3. taş reddedilir; iki uca 2+2 kabul; başka pere serbest; sonraki sırada serbest; okey sayılır; `swapJoker` sayılmaz; 8'i atınca işlek cezası; son taş cezasız; bot ve Öner sınırı aşmaz; kayıttan geri yüklenen odada sayaç korunur). core + server testleri, dört tsc temiz.
 - Yayın: yalnız kullanıcının "şimdi yayınla" sözüyle.
 - **Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı. Çekirdek: `GameState.addsThisTurn` ("perId:start/end" sayacı, `enterAction`'da sıfırlanır, oda kaydına girer; eski kayıtta yoksa 0), `LAYOFF_END_LIMIT = 2`, `layOffSpot` / `Game.addSpot` ("şimdi işlenebilir mi, hangi uca"; §21 ve §31), `isIslek` değişmedi (engellenen 8 işlek, atılırsa +50). Uç seçilmeden işlenen okey dolu uçtan boş uca kayar; uç açıkça seçildiyse reddedilir. Botlar `addSpot` ile işler; `canFinishThisTurn` uç sayacını da sayıyor. Öner yalnız elden per önerdiği için değişmedi. Öğretici en çok 2 taş işletiyor (kırmızı 4 + 5), değişiklik yok; yalnız sıra sıfırlamasına sayaç eklendi. Kural sekmesine bir satır. İstemci: ipucu parlaması `addSpot` kullanıyor; toplu işlemede 3. taş reddedilince hata metni ekranda kalıyor. Testler: `layoff-limit.test.ts` 19 test; core 196/196, server 8/8, dört tsc temiz. Canlıda etkisi için worker dağıtımı gerekir.
+- **Gerçek dokunuşla (812×375, istişare notu 2):**
+  - Toplu: kırmızı 6-7-8 seçilip Bot 1'in kırmızı 3-4-5'ine dokunuldu → 6 ve 7 işlendi, 8 reddedildi. Hata metni ekranda kaldı, 8 elde seçili.
+  - Tek tek: mavi 8 ve 9 Bot 2'nin 5-6-7'sine işlendi, 10 reddedildi, aynı metin.
+  - Görüntüler: `docs/ui-cila/iki-tas/812-toplu-6-7-8-red.jpg`, `812-tek-tek-8-9-10-red.jpg`.
 
 ## 32. İstişare: uzun seri masadan taşmasın (2026-12-06)
 
@@ -1398,6 +1403,7 @@ Kullanıcının sözü, aynen: "seçilen taşlar başka bir yere dokunduktan son
 Kabul: gerçek dokunuşla 812×375 ve 1280×720: tek taş seç → çuhaya dokun → bırakıldı; toplu seç → koltuk kartına dokun → bırakıldı; seç → pere dokun → işlendi; seç → Taş At → atıldı; seç → desteye dokun → seçim durur. Yalnız istemci; ayrı commit.
 
 **Durum (2026-12-06, görev chati):** uygulandı, yayınlanmadı. `onTablePointer`: seçim varken etkileşimsiz bir yere (çuha, kendi per alanı, boş ıstaka yeri, şerit boşluğu) dokunmak seçimi bırakır; sıra sende olmasa da. Pere dokunmak eskisi gibi işler. Koltuk kartı: seçim varken dokunuş yalnız seçimi bırakır, seçim yokken oyuncu kartını açar. Deste, atma yuvaları, düğmeler, kural kartı ve taşlar etkileşimli olduğu için seçim orada durur; sürükleme ve çift dokunuş değişmedi; öğreticinin bilgi adımında boş dokunuş yine "Devam". Gerçek tıklamayla 812×375'te beş senaryo (tek taş → çuha: bırakıldı; 3 taş → Bot 3 kartı: bırakıldı, oyuncu kartı açılmadı; siyah 3 → küt 3: işlendi; seç → deste: seçim durdu; seç → Taş At: atıldı), 1280×720'de tek ve toplu seçim + çuha/koltuk kartı ve seçimsiz koltuk kartı → oyuncu kartı açıldı.
+- **Öğretici (istişare notu 2):** kısa öğretici 1280×720'de baştan sona gerçek dokunuşla geçildi. Seçimli adımlarda (yan çevir, kuralı aç, taş at, per diz, işle, okeyi al, okeyle diz, bitir) önce seçip çuhaya dokunuldu; seçim bırakıldı, adım bozulmadı, yeniden seçilince adım tamamlandı. Bilgi adımlarında boş dokunuş yine "Devam". Bir kez, işlenen per kaydığı için dokunuşum perin dışına düştü ve seçim bırakıldı; §33'ün beklenen davranışı.
 
 ## 34. İstişare: oynanabilir dağıtma, ıstakaların devrilmesi, karıştırma (2026-12-06)
 

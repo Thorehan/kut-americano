@@ -101,6 +101,8 @@ export const STRIP = { x: 238, y: 388, w: 796, h: 74 };
 export const MELD_ZONE_UP: Zone = { x0: 476, x1: 804, y0: 336, y1: 384 };
 
 /** Sol üstteki kural kartı. */
-export const RULE_CARD = { x: 10, y: 6, w: 452, h: 82 };
+export const RULE_CARD = { x: 10, y: 6, w: 466, h: 82 };
+/** Kural kartında açıklamanın satır genişliği. */
+export const RULE_DESC_W = 302;
 /** Kural kartı kapalıyken kalan sekme (§30 B3). hitH: dokunma alanı yüksekliği (ekran üstünden; kart kadar). */
 export const RULE_PILL = { w: 330, h: 44, hitH: 86 };
