@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOT_EMOTE_MAX, Client, EMOTES, EMOTE_LIMIT, EMOTE_WINDOW_MS, EmoteLimiter, Room, ServerMsg, emoteText, isEmoteId } from '../src';
+
+/** §54 K9: masada hazır ifadeler (sabit liste, hız sınırı, görünüm sırası, seyrek bot tepkisi). */
+
+class FakeClient implements Client {
+  msgs: ServerMsg[] = [];
+  send(m: ServerMsg) {
+    this.msgs.push(m);
+  }
+  close() {}
+  emotes() {
+    return this.msgs.filter((m): m is Extract<ServerMsg, { t: 'emote' }> => m.t === 'emote');
+  }
+}
+
+const T = { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000, restoreGraceMs: 20_000 };
+
+function roomWith(n: number) {
+  const room = new Room('IFAD', 'solo', 'classic', T);
+  const cs = Array.from({ length: n }, () => new FakeClient());
+  cs.forEach((c, i) => room.join(c, ['Ali', 'Banu', 'Cem', 'Deniz'][i]));
+  return { room, cs };
+}
+
+describe('hazır ifade listesi', () => {
+  it('6 emoji + 6 söz, kimlikler benzersiz', () => {
+    expect(EMOTES.filter((e) => e.kind === 'emoji')).toHaveLength(6);
+    expect(EMOTES.filter((e) => e.kind === 'say')).toHaveLength(6);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(12);
+    expect(emoteText('congrats')).toBe('Tebrikler! 👏');
+    expect(isEmoteId('hi')).toBe(true);
+    expect(isEmoteId('küfür')).toBe(false);
+    expect(isEmoteId(7)).toBe(false);
+  });
+
+  it('sınırlayıcı: pencerede en çok 3, pencere kayınca yeniden izin', () => {
+    const l = new EmoteLimiter();
+    for (let i = 0; i < EMOTE_LIMIT; i++) expect(l.allow(0, 1000 + i)).toBe(true);
+    expect(l.allow(0, 1500)).toBe(false);
+    expect(l.allow(1, 1500)).toBe(true); // koltuk başına
+    expect(l.waitMs(0, 1500)).toBe(1000 + EMOTE_WINDOW_MS - 1500);
+    expect(l.allow(0, 1000 + EMOTE_WINDOW_MS)).toBe(true);
+  });
+});
+
+describe('odada ifade (§54 K9)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('herkese alıcının görünüm sırasıyla gider; gönderen kendini 0 görür', () => {
+    const { room, cs } = roomWith(3);
+    room.handle(cs[1], { t: 'emote', id: 'hi' });
+    expect(cs[1].emotes()).toEqual([{ t: 'emote', seat: 0, id: 'hi' }]);
+    expect(cs[0].emotes()).toEqual([{ t: 'emote', seat: 1, id: 'hi' }]);
+    expect(cs[2].emotes()).toEqual([{ t: 'emote', seat: 3, id: 'hi' }]);
+  });
+
+  it('listede olmayan kimlik ve serbest yazı yayılmaz', () => {
+    const { room, cs } = roomWith(2);
+    room.handle(cs[0], { t: 'emote', id: 'merhaba dünya' });
+    room.handle(cs[0], { t: 'emote', id: undefined as unknown as string });
+    expect(cs[1].emotes()).toHaveLength(0);
+  });
+
+  it('koltuk başına 10 sn\'de 3; fazlası sessizce düşer', () => {
+    const { room, cs } = roomWith(2);
+    for (let i = 0; i < 5; i++) room.handle(cs[0], { t: 'emote', id: 'smile' });
+    expect(cs[1].emotes()).toHaveLength(3);
+    expect(cs[0].msgs.some((m) => m.t === 'error')).toBe(false);
+    vi.advanceTimersByTime(EMOTE_WINDOW_MS);
+    room.handle(cs[0], { t: 'emote', id: 'smile' });
+    expect(cs[1].emotes()).toHaveLength(4);
+  });
+
+  it('oyun başında botlardan biri selam verir; bot başına oyunda en çok 2', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { room, cs } = roomWith(1);
+    room.handle(cs[0], { t: 'start' });
+    expect(cs[0].emotes()).toHaveLength(0);
+    vi.advanceTimersByTime(3200);
+    const e = cs[0].emotes();
+    expect(e).toHaveLength(1);
+    expect(e[0].id).toBe('hi');
+    expect(e[0].seat).not.toBe(0);
+    room.dispose();
+    expect(BOT_EMOTE_MAX).toBe(2);
+  });
+
+  it('biri eli bitirince bitirmeyen bir bot tebrik eder; sınır dolunca susar', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { room, cs } = roomWith(1);
+    room.handle(cs[0], { t: 'start' });
+    vi.advanceTimersByTime(3200); // selam: bot 1'in 1. ifadesi
+    const end = (seat: number) => (room as unknown as { broadcast(e: unknown[]): void }).broadcast([{ type: 'roundEnd', seat, text: '' }]);
+    end(0);
+    vi.advanceTimersByTime(2100);
+    expect(cs[0].emotes().map((e) => e.id)).toEqual(['hi', 'congrats']);
+    expect(cs[0].emotes()[1].seat).toBe(1);
+    // bot 1 sınırda (2); bot 1 bitirince de bot 2 tebrik eder
+    end(1);
+    vi.advanceTimersByTime(2100);
+    expect(cs[0].emotes().map((e) => [e.seat, e.id])).toEqual([[1, 'hi'], [1, 'congrats'], [2, 'congrats']]);
+    room.dispose();
+  });
+
+  it('yalnız botlu oda (insan yok) ve bot koltuğu olmayan oda selam vermez', () => {
+    const { room, cs } = roomWith(4);
+    room.handle(cs[0], { t: 'start' });
+    vi.advanceTimersByTime(5000);
+    expect(cs[0].emotes()).toHaveLength(0);
+    room.dispose();
+  });
+});

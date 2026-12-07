@@ -92,6 +92,8 @@ export type ClientMsg =
    */
   | { t: 'dealPref'; byHand: boolean }
   | { t: 'dealTap'; all?: boolean }
+  /** Hazır ifade (§54 K9): yalnız EMOTES kimlikleri; sunucu koltuk başına 10 sn'de 3 ile sınırlar. Eski sunucu yok sayar. */
+  | { t: 'emote'; id: string }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -119,6 +121,11 @@ export type ServerMsg =
   | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string }
   /** Maç bozuldu (biri ilk elde çıktı): oyuncular sıraya döner. */
   | { t: 'cancelled'; message: string }
+  /**
+   * Hazır ifade (§54 K9): seat alıcının görünüm sırasıyla (0 = kendisi; gönderen de kendi balonunu bununla
+   * görür). Gizli izleyiciye gerçek koltuk sırasıyla. Eski istemci bilinmeyen mesajı yok sayar.
+   */
+  | { t: 'emote'; seat: number; id: string }
   | { t: 'pong' };
 
 /** Oda kodu: karışabilecek harfler (O/0, I/1) yok. */

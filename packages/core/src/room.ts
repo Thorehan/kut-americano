@@ -10,6 +10,7 @@ import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg 
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, dealerOf, newDeal } from './deal';
+import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -211,6 +212,10 @@ export class Room {
   private turnClock: { key: string; at: number } | null = null;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
+  /** Hazır ifadeler (§54 K9): koltuk başına hız sınırı, botların bu oyundaki ifade sayısı, bekleyen bot ifadeleri. Kayda yazılmaz. */
+  private emoteLimit = new EmoteLimiter();
+  private botEmotes = new Map<number, number>();
+  private emoteTimers: ReturnType<typeof setTimeout>[] = [];
 
   /**
    * Kalıcılık kancası (Cloudflare RoomDO deposa yazar; Node sunucusu kullanmaz). snap null: kaydı sil.
@@ -541,6 +546,9 @@ export class Room {
         if (d && !dealDone(d) && d.dealer === seat && !s?.deal) this.finishDeal(true);
         return;
       }
+      case 'emote':
+        this.emote(seat, msg.id);
+        return;
       case 'dealTap': {
         const d = this.deal;
         if (!d || dealDone(d) || d.dealer !== seat) return;
@@ -695,6 +703,48 @@ export class Room {
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
     this.schedule();
+    // §54 K9: online odadaki botlardan biri oyun başında selam verir (seyrek; bot başına oyunda en çok 2)
+    this.botEmotes.clear();
+    const botSeats = this.seats.map((s, i) => (s?.human ? -1 : i)).filter((i) => i >= 0);
+    if (botSeats.length && this.humans > 0) this.botEmote(botSeats[Math.floor(Math.random() * botSeats.length)], 'hi', 1800 + Math.random() * 1200);
+  }
+
+  // ---------------------------------------------------------------- hazır ifadeler (§54 K9)
+
+  /** Oyuncunun ifadesi: yalnız listedeki kimlik, koltuk başına 10 sn'de 3 (fazlası sessizce düşer). */
+  private emote(seat: number, id: unknown) {
+    if (!isEmoteId(id)) return;
+    if (!this.emoteLimit.allow(seat, Date.now())) return;
+    this.sendEmote(seat, id);
+  }
+
+  /** Herkese (gönderen dahil) alıcının görünüm sırasıyla; gizli izleyiciye gerçek sırayla. */
+  private sendEmote(seat: number, id: string) {
+    this.seats.forEach((s, i) => s?.client?.send({ t: 'emote', seat: (seat - i + SEATS) % SEATS, id }));
+    for (const c of this.spectators) c.send({ t: 'emote', seat, id });
+  }
+
+  /** Bot ifadesi biraz gecikmeyle; koltuk hâlâ botsa ve bu oyunda sınırı dolmadıysa. */
+  private botEmote(seat: number, id: string, delayMs: number) {
+    const n = this.botEmotes.get(seat) ?? 0;
+    if (n >= BOT_EMOTE_MAX) return;
+    this.botEmotes.set(seat, n + 1);
+    const game = this.game;
+    const t = setTimeout(() => {
+      this.emoteTimers = this.emoteTimers.filter((x) => x !== t);
+      if (!game || this.game !== game || this.seats[seat]?.human) return;
+      this.sendEmote(seat, id);
+    }, delayMs * this.timing.scale);
+    this.emoteTimers.push(t);
+  }
+
+  /** Biri eli bitirdi: bitirmeyen botlardan biri ara sıra (yarı yarıya) tebrik eder. */
+  private botCongrats(winner: number) {
+    if (this.humans === 0 || Math.random() >= 0.5) return;
+    const bots = this.seats
+      .map((s, i) => (s?.human || i === winner || (this.botEmotes.get(i) ?? 0) >= BOT_EMOTE_MAX ? -1 : i))
+      .filter((i) => i >= 0);
+    if (bots.length) this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats', 1200 + Math.random() * 800);
   }
 
   /**
@@ -966,6 +1016,7 @@ export class Room {
   }
 
   private broadcast(events: GameEvent[]) {
+    for (const e of events) if (e.type === 'roundEnd' && e.seat >= 0) this.botCongrats(e.seat);
     for (let seat = 0; seat < SEATS; seat++) this.sendState(seat, events);
     for (const c of this.spectators) this.sendSpectator(c, events);
     if (events.some((e) => e.type === 'roundStart' || e.type === 'roundEnd' || e.type === 'gameEnd')) this.onUpdate(this);
@@ -1072,6 +1123,8 @@ export class Room {
     this.graceTimer = null;
     if (this.swapTimer) clearTimeout(this.swapTimer);
     this.swapTimer = null;
+    for (const t of this.emoteTimers) clearTimeout(t);
+    this.emoteTimers = [];
     this.cancelCountdown();
   }
 
