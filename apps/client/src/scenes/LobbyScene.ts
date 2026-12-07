@@ -72,9 +72,10 @@ export class LobbyScene extends Phaser.Scene {
   /** Kurucunun ayar paneli (alttan açılır) ve açık mı (lobi güncellenince yeniden çizilir). */
   private sheet: Phaser.GameObjects.Container | null = null;
   /**
-   * Panel açıkken altında duran görünmez tam ekran engel (§45): panel yeniden çizilince yeni nesneler ancak
-   * bir sonraki karede dokunulabilir olur; o arada gelen dokunuş (± düğmelerine hızlı basış) alttaki
-   * koltuklara ve düğmelere geçmesin. Panel kapanınca kalkar.
+   * Panel yeniden çizilirken görünmez tam ekran engel (§45): yeni nesneler ancak bir sonraki karenin
+   * başında dokunulabilir olur; o arada gelen dokunuş (± düğmelerine hızlı basış) alttaki koltuklara ve
+   * düğmelere geçmesin. Engel yalnız o ara için açıktır (yoksa karartmaya dokunup kapatmayı da yutar);
+   * panel kapanınca kalkar.
    */
   private sheetGuard: Phaser.GameObjects.Zone | null = null;
   private sheetOpen = false;
@@ -890,6 +891,18 @@ export class LobbyScene extends Phaser.Scene {
     this.renderSheet(true);
   }
 
+  /** Yeniden çizim anı için engeli aç; yeni nesneler girdi listesine alındıktan sonra (sonraki karenin başı) kapat. */
+  private armSheetGuard() {
+    if (!this.sheetGuard?.active) this.sheetGuard = this.add.zone(0, 0, GAME_W, GAME_H).setOrigin(0).setDepth(2499);
+    const g = this.sheetGuard;
+    g.setInteractive();
+    this.events.once('preupdate', () =>
+      this.events.once('postupdate', () => {
+        if (g.active && g.input) g.disableInteractive();
+      }),
+    );
+  }
+
   private closeSheet() {
     this.sheetOpen = false;
     this.dragging = false;
@@ -911,7 +924,7 @@ export class LobbyScene extends Phaser.Scene {
       this.tweens.killTweensOf(this.sheet.list);
       this.sheet.destroy();
     }
-    if (!this.sheetGuard?.active) this.sheetGuard = this.add.zone(0, 0, GAME_W, GAME_H).setOrigin(0).setDepth(2499).setInteractive();
+    this.armSheetGuard();
     const c = this.add.container(0, 0).setDepth(2500);
     this.sheet = c;
     const h = roomHands(l);
