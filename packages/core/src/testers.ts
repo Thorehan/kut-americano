@@ -16,8 +16,13 @@
  * sahibin `ownerSeenAt`'i şimdi olur (YENİ etiketleri bir sonraki açılışta kalkar).
  * Gizlilik: listede yalnız ad, eski ad, kısa kimlik, tarihler ve oyun sayısı (tam kimlik, jeton,
  * kod ya da şifre yok).
+ *
+ * §65 elle kaldırma: POST /v1/owner/testers/remove { ref } ve /restore { ref }. `ref` satırla gelen
+ * opak anahtardır (kısa kimlik çakışabilir; tam kimlik istemciye gitmez). Kaldırınca hesaba
+ * `testerRevoked` yazılır (hesap silinmez, KP geri alınmaz), dizinden düşer, `revoked:<id>` olarak
+ * "Kaldırılanlar"da durur; "Geri ver" işareti siler ve dizine yeniden yazar.
  */
-import { type AccountRecord, type AccountStore, type ApiResult, isAccountId, secretMatches } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, isAccountId, secretMatches, sha256Hex } from './account';
 import { regCard } from './names';
 import type { NameAuditRow } from './nameaudit';
 import { isTesterRecord } from './spectate';
@@ -40,13 +45,33 @@ export interface TesterEntry {
   games: number;
 }
 
-/** Sahibe giden satır: tam kimlik yerine kısa kimlik. */
-export type TesterRow = Omit<TesterEntry, 'id'> & { short: string };
+/** Sahibe giden satır: tam kimlik yerine kısa kimlik. `ref`: §65 kaldırma anahtarı (eski sunucuda yok). */
+export type TesterRow = Omit<TesterEntry, 'id'> & { short: string; ref?: string };
+
+/** §65: kaldırılan test oyuncusu (MatchmakerDO'da `revoked:<id>`). */
+export interface RevokedEntry {
+  id: string;
+  name: string;
+  at: number;
+}
+
+/** "Kaldırılanlar" satırı (yalnız yapımcıya). */
+export type RevokedRow = Omit<RevokedEntry, 'id'> & { short: string; ref: string };
+
+export interface RevokedDir {
+  put(e: RevokedEntry): Promise<void>;
+  remove(id: string): Promise<void>;
+  list(): Promise<RevokedEntry[]>;
+}
+
+export type TesterAction = 'remove' | 'restore';
 
 export interface OwnerTestersReply {
   testers: TesterRow[];
   /** §64 kuru sayım: süzgece takılan eski kayıtlı adlar (yalnız yapımcıya; eski sunucuda yok). */
   nameAudit?: NameAuditRow[];
+  /** §65 "Kaldırılanlar" (eski sunucuda yok: istemci kaldırma düğmelerini gizler). */
+  removed?: RevokedRow[];
   /** Sahibin bir önceki bakışı (bundan sonra katılanlar YENİ). 0: hiç bakmadı. */
   newSince: number;
   now: number;
@@ -72,6 +97,11 @@ export interface TesterDir {
 /** Ayarlardaki biçimle aynı kısa kimlik (ör. K-7Q2M). */
 export function testerShortId(id: string): string {
   return `K-${id.slice(1, 5).toUpperCase()}`;
+}
+
+/** §65: satırın opak kaldırma anahtarı (tam kimliği açmaz; kısa kimlik gibi çakışmaz). */
+export async function testerRef(id: string): Promise<string> {
+  return (await sha256Hex(`kut-tester-ref:${id}`)).slice(0, 16);
 }
 
 /** `OWNER_IDS` değeri → geçerli hesap kimlikleri. */
@@ -142,6 +172,69 @@ export async function dropTesterDir(rec: AccountRecord, id: string, dir: TesterD
   if (isTesterRecord(rec) || rec.testerDir) await dir.remove(id);
 }
 
+/** Hesap silinirken: kaldırılmışsa "Kaldırılanlar"dan da düşer (§65). */
+export async function dropRevoked(rec: AccountRecord, id: string, revoked: RevokedDir): Promise<void> {
+  if (rec.testerRevoked) await revoked.remove(id);
+}
+
+/**
+ * §65 hedef hesap tarafı (yetki ÖNCE `ownerTesterAction`'da denetlenir; bu yalnız sunucu içinden
+ * çağrılır). Kaldır: önce "Kaldırılanlar"a yazılır (yazılamazsa dizinde kalır, yapımcı yeniden dener),
+ * sonra hesaba işaret ve dizinden düşme. Geri ver: işaret silinir, dizine yeniden yazılır.
+ * İkisi de tekrarlanabilir. Hesap, ad, KP ve kullanılmış kodlar olduğu gibi kalır.
+ */
+export async function revokeTester(store: AccountStore, id: string, action: TesterAction, dir: TesterDir, revoked: RevokedDir, now = Date.now()): Promise<ApiResult> {
+  const rec = await store.load();
+  if (!rec) {
+    await dir.remove(id);
+    await revoked.remove(id);
+    return { status: 404, body: { error: 'Hesap bulunamadı.' } };
+  }
+  const name = testerUpdateOf(rec, id).name;
+  if (action === 'remove') {
+    const at = rec.testerRevoked?.at ?? now;
+    await revoked.put({ id, name, at });
+    if (!rec.testerRevoked) {
+      const { testerDir: _dir, ...rest } = rec;
+      await store.save({ ...rest, testerRevoked: { at } });
+    }
+    await dir.remove(id);
+    return { status: 200, body: { ok: true, name } };
+  }
+  if (rec.testerRevoked) {
+    const { testerRevoked: _rev, ...rest } = rec;
+    await store.save(rest);
+  }
+  await revoked.remove(id);
+  await syncTesterDir(store, id, dir, now, true);
+  return { status: 200, body: { ok: true, name } };
+}
+
+/**
+ * §65 yapımcı tarafı: yetki (OWNER_IDS + oturum) ve `ref` → hedef hesap. Yapımcı(lar) listede
+ * olmadığı için kendini kaldıramaz. `run`: hedef hesabın deposunda `revokeTester`.
+ */
+export async function ownerTesterAction(
+  store: AccountStore,
+  id: string,
+  secret: string,
+  ownerIds: readonly string[],
+  dir: TesterDir,
+  revoked: RevokedDir,
+  action: TesterAction,
+  body: unknown,
+  run: (target: string) => Promise<ApiResult>,
+): Promise<ApiResult> {
+  if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Yetki yok.' } };
+  const rec = await store.load();
+  if (!rec || !(await secretMatches(rec, secret))) return { status: 401, body: { error: 'Hesap bulunamadı.' } };
+  const ref = pick(body).ref;
+  if (typeof ref !== 'string' || !/^[0-9a-f]{16}$/.test(ref)) return { status: 400, body: { error: 'Geçersiz istek.' } };
+  const ids = (action === 'remove' ? await dir.list() : await revoked.list()).map((e) => e.id).filter((t) => !ownerIds.includes(t));
+  for (const t of ids) if ((await testerRef(t)) === ref) return run(t);
+  return { status: 404, body: { error: 'Oyuncu bulunamadı — liste yenilendi.' } };
+}
+
 /** Sahibin listesi. `ownerIds`: sunucunun gizli değişkeninden. */
 export async function ownerRequest(
   store: AccountStore,
@@ -153,26 +246,51 @@ export async function ownerRequest(
   now = Date.now(),
   /** §64 kuru sayım listesi (verilmezse yanıtta alan yok). */
   audit?: () => Promise<NameAuditRow[]>,
+  /** §65 "Kaldırılanlar" (verilmezse yanıtta `removed` ve satırlarda `ref` yok). */
+  revoked?: RevokedDir,
 ): Promise<ApiResult> {
   if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Yetki yok.' } };
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret))) return { status: 401, body: { error: 'Hesap bulunamadı.' } };
   const list = await dir.list();
   // sahip(ler) de test oyuncusu olabilir: kendi listesinde görünmez
-  const testers: TesterRow[] = list
-    .filter((t) => !ownerIds.includes(t.id))
-    .sort((a, b) => b.joinedAt - a.joinedAt)
-    .map(({ id: full, ...rest }) => ({ ...rest, short: testerShortId(full) }));
+  const testers: TesterRow[] = await Promise.all(
+    list
+      .filter((t) => !ownerIds.includes(t.id))
+      .sort((a, b) => b.joinedAt - a.joinedAt)
+      .map(async ({ id: full, ...rest }) => ({ ...rest, short: testerShortId(full), ...(revoked ? { ref: await testerRef(full) } : {}) })),
+  );
   const newSince = rec.ownerSeenAt ?? 0;
   if (mark) await store.save({ ...rec, ownerSeenAt: now });
   const nameAudit = audit ? await audit().catch(() => undefined) : undefined;
-  const body: OwnerTestersReply = { testers, newSince, now, ...(nameAudit ? { nameAudit } : {}) };
+  const removed = revoked ? await revokedRows(revoked, ownerIds).catch(() => undefined) : undefined;
+  const body: OwnerTestersReply = { testers, newSince, now, ...(nameAudit ? { nameAudit } : {}), ...(removed ? { removed } : {}) };
   return { status: 200, body };
 }
 
+/** "Kaldırılanlar" satırları: en yeni üstte, kısa kimlik + opak anahtar. */
+async function revokedRows(revoked: RevokedDir, ownerIds: readonly string[]): Promise<RevokedRow[]> {
+  const list = (await revoked.list()).filter((e) => !ownerIds.includes(e.id)).sort((a, b) => b.at - a.at);
+  return Promise.all(list.map(async ({ id, ...rest }) => ({ ...rest, short: testerShortId(id), ref: await testerRef(id) })));
+}
+
 /** HTTP yolu → sahip işlemi (yoksa null). */
-export function ownerOpOf(method: string, path: string): 'testers' | null {
-  return path === '/v1/owner/testers' && method === 'GET' ? 'testers' : null;
+export function ownerOpOf(method: string, path: string): 'testers' | TesterAction | null {
+  if (path === '/v1/owner/testers' && method === 'GET') return 'testers';
+  if (path === '/v1/owner/testers/remove' && method === 'POST') return 'remove';
+  if (path === '/v1/owner/testers/restore' && method === 'POST') return 'restore';
+  return null;
+}
+
+/** Bellekte "Kaldırılanlar" (yerel sunucu ve testler). */
+export function memoryRevoked(): RevokedDir & { map: Map<string, RevokedEntry> } {
+  const map = new Map<string, RevokedEntry>();
+  return {
+    map,
+    put: async (e) => void map.set(e.id, e),
+    remove: async (id) => void map.delete(id),
+    list: async () => [...map.values()],
+  };
 }
 
 /** Bellekte dizin (yerel sunucu ve testler). */

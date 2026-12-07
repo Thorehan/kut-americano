@@ -43,7 +43,11 @@ import {
   pushCardBatch,
   regCard,
   syncName,
+  dropRevoked,
   dropTesterDir,
+  memoryRevoked,
+  ownerTesterAction,
+  revokeTester,
   memoryTesters,
   ownerOpOf,
   ownerRequest,
@@ -109,6 +113,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
   const testers = memoryTesters();
   const audits = memoryNameAudit();
+  const revoked = memoryRevoked();
   /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
   const draining = new Set<string>();
   const envFor = (id: string): SocialEnv => ({
@@ -162,12 +167,18 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           return;
         }
         // K10: yalnız sahibe test oyuncusu listesi
-        if (ownerOpOf(req.method ?? 'GET', path)) {
+        const ownerOp = ownerOpOf(req.method ?? 'GET', path);
+        if (ownerOp) {
           const t = parseToken(req.headers.authorization ?? null);
           const seen = new URL(req.url ?? '/', 'http://x').searchParams.get('seen') === '1';
-          const out = t
-            ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen, Date.now(), async () => nameAuditRows(await audits.list(), ownerIds))
-            : { status: 401, body: { error: 'Giriş gerekli.' } };
+          const out = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : ownerOp === 'testers'
+              ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen, Date.now(), async () => nameAuditRows(await audits.list(), ownerIds), revoked)
+              : // §65 elle kaldırma / geri verme: yetki önce, sonra hedef hesap
+                await ownerTesterAction(accounts.store(t.id), t.id, t.secret, ownerIds, testers, revoked, ownerOp, body, (target) =>
+                  revokeTester(accounts.store(target), target, ownerOp, testers, revoked),
+                );
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -194,6 +205,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                       ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
                       : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
+                          await dropRevoked(rec, tok.id, revoked).catch(() => {});
                           await dropNameAudit(rec, tok.id, audits).catch(() => {});
                           await socialCleanup(rec, tok.id, social);
                         });

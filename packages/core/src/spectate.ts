@@ -17,10 +17,17 @@ export function normalizeTesterPass(s: unknown): string {
     .slice(0, 64);
 }
 
-/** Hesap kaydı test oyuncusu kodunu kullanmış mı (sunucu tarafı doğrulama). */
-export function isTesterRecord(rec: { redeemed?: string[] } | null | undefined): boolean {
-  return !!rec?.redeemed?.some((h) => REDEEM_CODES.find((c) => c.hash === h)?.reward.tester);
+/**
+ * Hesap kaydı test oyuncusu kodunu kullanmış mı (sunucu tarafı doğrulama). §65: yapımcı yetkiyi
+ * kaldırdıysa (`testerRevoked`) değil; sunucudaki bütün test ayrıcalıkları bu tek kapıdan düşer.
+ */
+export function isTesterRecord(rec: { redeemed?: string[]; testerRevoked?: unknown } | null | undefined): boolean {
+  if (!rec || rec.testerRevoked) return false;
+  return !!rec.redeemed?.some((h) => REDEEM_CODES.find((c) => c.hash === h)?.reward.tester);
 }
+
+/** §65: kaldırılan hesap test kodunu yeniden girince (açık ret metni; kullanıcı kararı). */
+export const TESTER_REVOKED_TEXT = 'Bu hesabın test oyunculuğu yapımcı tarafından kaldırıldı — kod kullanılamaz';
 
 /**
  * Bir oyuncunun ıstaka dizilimi: satır başına `cols` yuva, 2 satır; boş yuva null.

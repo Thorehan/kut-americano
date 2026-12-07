@@ -14,7 +14,7 @@
  *   POST   /v1/redeem   { code } → 200 { reward, already? } · 404 geçersiz · 429 çok deneme
  */
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
-import { isTesterRecord } from './spectate';
+import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 
 export interface AccountRecord {
@@ -37,6 +37,8 @@ export interface AccountRecord {
   nameLost?: string;
   /** Bırakılacak eski ad anahtarı (ad değişimi yarıda kesildiyse sonra tamamlanır). */
   nameFree?: string;
+  /** §65: yapımcı test yetkisini kaldırdı (hesap silinmez; kod yeniden girilince reddedilir). */
+  testerRevoked?: { at: number };
   /** Test oyuncusu dizinine son yazım (K10): ne zaman, hangi adla. */
   testerDir?: { at: number; name: string };
   /** Sahip: test oyuncusu listesine son bakış (K10; bundan sonra katılanlar YENİ). */
@@ -152,6 +154,9 @@ export async function accountRequest(
       await store.save({ ...rec, redeemFails: { count: fails.count + 1, since: fails.since } });
       return err(404, 'Kod geçersiz.');
     }
+    // §65: yapımcı kaldırdıysa test kodu geri getirmez ("zaten kullanılmış" yanıtından ÖNCE kesilir,
+    // yoksa istemci test işaretini geri yakar); sayılmaz, deneme hakkından düşmez
+    if (entry.reward.tester && rec.testerRevoked) return err(403, TESTER_REVOKED_TEXT);
     // zaten kullanılmış: ödül yeniden bildirilir (istemci yalnız kalıcı işaretleri geri yükler, KP tekrar verilmez)
     if (rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
     await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });

@@ -396,6 +396,85 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
   });
 });
 
+describe('§65 test oyuncusunu elle kaldırma', () => {
+  it('yapımcı kaldırır: yetki düşer, kod reddedilir, Kaldırılanlar → Geri ver; tam kimlik ve anahtar sızmaz', async () => {
+    const { REDEEM_CODES, sha256Hex, TESTER_REVOKED_TEXT } = await import('@kut/core');
+    const entry = { hash: await sha256Hex('K65SAHTEKOD'), reward: { label: 'Test oyuncusu', tester: true } };
+    REDEEM_CODES.push(entry);
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    const seen: string[] = [];
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const call = async (method: string, path: string, u?: { auth: Record<string, string> }, body?: unknown) => {
+        const r = await fetch(`${base}${path}`, { method, headers: u?.auth, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        const text = await r.text();
+        seen.push(text);
+        return { status: r.status, body: JSON.parse(text) as Record<string, unknown> };
+      };
+      const make = async (name: string) => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name, kp: 100_000 }, baseRev: 0, card: { name, level: 2, badges: 0, games: 4, wins: 1 } }) });
+        return { ...c, auth };
+      };
+      const owner = await make('Sahip');
+      const ayse = await make('Ayşe');
+      const can = await make('Can');
+      owners.push(owner.id);
+      for (const u of [ayse, can]) expect((await call('POST', '/v1/redeem', u, { code: 'K65SAHTEKOD' })).status).toBe(200);
+      type Row = { name: string; short: string; ref?: string; at?: number };
+      const list = async () => (await call('GET', '/v1/owner/testers', owner)).body as { testers: Row[]; removed?: Row[] };
+      let l = await list();
+      expect(l.testers.map((t) => t.name).sort()).toEqual(['Ayşe', 'Can']);
+      expect(l.removed).toEqual([]);
+      const ref = l.testers.find((t) => t.name === 'Ayşe')!.ref!;
+      expect(ref).toMatch(/^[0-9a-f]{16}$/);
+
+      // yetki yalnız sunucuda: giriş yok 401, test oyuncusu / sıradan hesap 403
+      expect((await call('POST', '/v1/owner/testers/remove', undefined, { ref })).status).toBe(401);
+      expect((await call('POST', '/v1/owner/testers/remove', can, { ref })).status).toBe(403);
+      expect((await call('POST', '/v1/owner/testers/remove', owner, { ref: 'K-XXXX' })).status).toBe(400);
+      expect((await call('GET', '/v1/profile', ayse)).body.tester).toBe(true);
+
+      // kaldır
+      expect(await call('POST', '/v1/owner/testers/remove', owner, { ref })).toEqual({ status: 200, body: { ok: true, name: 'Ayşe' } });
+      l = await list();
+      expect(l.testers.map((t) => t.name)).toEqual(['Can']);
+      expect(l.removed).toMatchObject([{ name: 'Ayşe', short: `K-${ayse.id.slice(1, 5).toUpperCase()}`, ref }]);
+      // kaldırılanın cihazı: GET tester:false (R2 istemcisi rozeti sessizce kaldırır); profil (KP) duruyor
+      const prof = (await call('GET', '/v1/profile', ayse)).body;
+      expect(prof.tester).toBe(false);
+      expect(prof.profile).toMatchObject({ name: 'Ayşe', kp: 100_000 });
+      // kod yeniden: açık ret
+      expect(await call('POST', '/v1/redeem', ayse, { code: 'K65SAHTEKOD' })).toEqual({ status: 403, body: { error: TESTER_REVOKED_TEXT } });
+      // profil yazımı dizine geri sokmaz
+      await call('PUT', '/v1/profile', ayse, { profile: { name: 'Ayşe', kp: 100_000 }, baseRev: 1, card: { name: 'Ayşe', level: 2, badges: 0, games: 5, wins: 1 } });
+      expect((await list()).testers.map((t) => t.name)).toEqual(['Can']);
+
+      // geri ver
+      expect((await call('POST', '/v1/owner/testers/restore', can, { ref })).status).toBe(403);
+      expect(await call('POST', '/v1/owner/testers/restore', owner, { ref })).toEqual({ status: 200, body: { ok: true, name: 'Ayşe' } });
+      l = await list();
+      expect(l.testers.map((t) => t.name).sort()).toEqual(['Ayşe', 'Can']);
+      expect(l.removed).toEqual([]);
+      expect((await call('GET', '/v1/profile', ayse)).body.tester).toBe(true);
+      expect((await call('POST', '/v1/redeem', ayse, { code: 'K65SAHTEKOD' })).body).toMatchObject({ already: true });
+
+      // sızma denetimi: hiçbir yanıtta başka hesabın tam kimliği ya da gizli anahtarı yok
+      const own = seen.filter((t) => t.includes('testers') || t.includes('"ok":true') || t.includes('removed'));
+      expect(own.length).toBeGreaterThan(0);
+      for (const t of own) for (const u of [ayse, can]) {
+        expect(t).not.toContain(u.id);
+        expect(t).not.toContain(u.token.split('.')[1]);
+      }
+    } finally {
+      REDEEM_CODES.splice(REDEEM_CODES.indexOf(entry), 1);
+      await s2.close();
+    }
+  });
+});
+
 describe('§64 kuru sayım', () => {
   it('süzgece takılan eski kayıtlı ad yalnız yapımcının listesine düşer; ad değişmez, oyuncuya bir şey gitmez', async () => {
     const owners: string[] = [];
