@@ -528,7 +528,19 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
     // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
-    c.add(new Button(this, GAME_W / 2, y0 + 316 + dy, 2 * dx + half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 19).setIcon(icon('gift'), 28));
+    // §54 K9: aynı satırın sağında masadaki hazır ifadeler (kapalıysa düğme gizli, gelenler görünmez)
+    c.add(new Button(this, GAME_W / 2 - dx, y0 + 316 + dy, half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
+    const emotes = new Button(this, GAME_W / 2 + dx, y0 + 316 + dy, half, 56, '', () => {
+      profile().showEmotes = profile().showEmotes === false;
+      saveProfile();
+      paintEmotes();
+    }, UI.slate, 17);
+    const paintEmotes = () => {
+      const on = profile().showEmotes !== false;
+      emotes.setLabel(`İfadeler: ${on ? 'Açık' : 'Kapalı'}`).setColor(on ? UI.green : UI.slate);
+    };
+    paintEmotes();
+    c.add(emotes);
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);

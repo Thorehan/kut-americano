@@ -41,7 +41,9 @@ import {
   uniqueMeldSplit,
   dealerOf,
 } from '@kut/core';
+import { EMOTES, EmoteLimiter, emoteText } from '@kut/core';
 import { GameController, LocalController } from '../controller';
+import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
@@ -639,6 +641,13 @@ export class TableScene extends Phaser.Scene {
     if (this.ctrl.online) {
       // masa ekonomisi bildirimleri (ücret · pot · iade); KP zaten profile işlendi
       this.time.addEvent({ delay: 500, loop: true, callback: () => this.showEconomyNotices() });
+    }
+    if (this.ctrl.online) {
+      // §54 K9: hazır ifadeler (koltuk görünüm sırasıyla; kendi ifadem de sunucudan döner)
+      const offEmote = connection.on((m) => {
+        if (m.t === 'emote') this.showEmote(m.seat, m.id);
+      });
+      this.events.once('shutdown', offEmote);
     }
     if (this.ctrl.online) {
       const off = connection.on((m) => {
@@ -1539,6 +1548,68 @@ export class TableScene extends Phaser.Scene {
       menu: new Button(this, 1220, 40, 54, 54, '', () => this.showGameMenu(), UI.slate).setIcon(icon('menu'), 28),
     };
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
+    // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
+    if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
+      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '😊', () => this.toggleEmoteTray(), UI.slate, 28).setHitSize(86, 86).setDepth(80);
+      this.time.addEvent({ delay: 500, loop: true, callback: () => this.emoteBtn?.setAlpha(this.emoteLimit.waitMs(0, Date.now()) > 0 ? 0.55 : 1) });
+      if (!this.ctrl.online) this.time.delayedCall(2400, () => this.botGreeting());
+    }
+  }
+
+  // ================================================================ hazır ifadeler (§54 K9)
+
+  private emoteBtn: Button | null = null;
+  private emoteTray: Phaser.GameObjects.Container | null = null;
+  /** İstemcide de aynı sınır (10 sn'de 3): düğme soluk görünür, fazlası gönderilmez. */
+  private emoteLimit = new EmoteLimiter();
+  /** "İfadelerini sustur": yalnız bu oyun, yalnız bu ekranda. */
+  private mutedSeats = new Set<number>();
+  /** Bot masası: botların bu oyundaki ifade sayısı (online odadaki botlarla aynı seyrek kural). */
+  private botEmotes = new Map<number, number>();
+
+  private toggleEmoteTray() {
+    if (this.emoteTray?.active && !this.emoteTray.getData('closing')) return this.closeEmoteTray();
+    this.emoteTray = openEmoteTray(this, (id) => this.sendEmote(id), () => this.emoteLimit.waitMs(0, Date.now()));
+  }
+
+  private closeEmoteTray() {
+    (this.emoteTray?.getData('close') as (() => void) | undefined)?.();
+    this.emoteTray = null;
+  }
+
+  private sendEmote(id: string) {
+    if (!this.emoteLimit.allow(0, Date.now())) return;
+    if (this.ctrl.online) connection.send({ t: 'emote', id });
+    else this.showEmote(0, id);
+  }
+
+  /** Gelen ifade gönderenin koltuk balonunda (krem); oyun balonuyla aynı sıra kuralı, üst üste binmez. */
+  private showEmote(seat: number, id: string) {
+    if (!emotesOn() || this.mutedSeats.has(seat)) return;
+    const text = emoteText(id);
+    // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
+    if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
+  }
+
+  /** Bot masası: oyunun başında botlardan biri selam verir (yeni oyunda). */
+  private botGreeting() {
+    if (this.ctrl.online || this.s.history.length > 0 || this.ctrl.game.roundNumber > 1) return;
+    const bots = [1, 2, 3].filter((i) => this.s.players[i]?.isBot);
+    if (bots.length) this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'hi');
+  }
+
+  /** Bot masası: biri eli bitirince bitirmeyen botlardan biri ara sıra tebrik eder. */
+  private botCongrats(winner: number) {
+    if (this.ctrl.online || this.mode.tutorial || this.mode.preview || Math.random() >= 0.5) return;
+    const bots = [1, 2, 3].filter((i) => i !== winner && this.s.players[i]?.isBot && (this.botEmotes.get(i) ?? 0) < 2);
+    if (bots.length) this.time.delayedCall(1200 + Math.random() * 800, () => this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats'));
+  }
+
+  private botEmote(seat: number, id: string) {
+    const n = this.botEmotes.get(seat) ?? 0;
+    if (n >= 2) return;
+    this.botEmotes.set(seat, n + 1);
+    this.showEmote(seat, id);
   }
 
   // ================================================================ olaylar
@@ -1684,6 +1755,7 @@ export class TableScene extends Phaser.Scene {
           break;
         case 'roundEnd': {
           const winner = e.seat;
+          if (winner >= 0) this.botCongrats(winner);
           const h = this.s.history[this.s.history.length - 1];
           const okey = winner >= 0 && !!h && (h.finishType === 'okey' || h.finishType === 'ciftOkey');
           if (okey) {
@@ -1754,7 +1826,7 @@ export class TableScene extends Phaser.Scene {
    * (arka arkaya gelen "Yan taşı almadı" + "Per dizdi" üst üste binmesin). Eskisi BUBBLE_MIN_MS'den
    * kısa göründüyse yenisi o süre dolunca çıkar; hiçbir balon kaybolmaz.
    */
-  private bubble(seat: number, text: string, color: number, dark = true) {
+  private bubble(seat: number, text: string, color: number, dark = true, size = 17) {
     if (seat < 0) return;
     const slot = this.seatBubbles[seat];
     const wait = slot.c?.active ? slot.shownAt + BUBBLE_MIN_MS - this.time.now : 0;
@@ -1766,7 +1838,7 @@ export class TableScene extends Phaser.Scene {
         this.tweens.killTweensOf(prev);
         this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
       }
-      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w)) : this.seats[seat].bubble(text, color, dark);
+      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size) : this.seats[seat].bubble(text, color, dark, size);
       slot.shownAt = this.time.now;
     };
     if (at > 0) this.time.delayedCall(at, show);
@@ -3968,6 +4040,7 @@ export class TableScene extends Phaser.Scene {
   /** Ortalanmış pencere; dim=true ise arkayı karartır ve tıklamayı keser. */
   private openOverlay(kind: OverlayKind, w: number, h: number, dim: boolean, cy = GAME_H / 2): Phaser.GameObjects.Container {
     this.closeOverlay();
+    this.closeEmoteTray();
     const c = this.add.container(0, 0).setDepth(4000);
     if (dim) {
       const r = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
@@ -5306,7 +5379,22 @@ export class TableScene extends Phaser.Scene {
     const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
     c.add(txt(this, cx, top + 250, now.slice(0, 2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
     c.add(txt(this, cx, top + 280, now.slice(2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
-    c.add(new Button(this, cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
+    // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
+    const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;
+    c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
+    if (canMute) {
+      const mute = new Button(this, cx - 110, top + H - 50, 200, 56, '', () => {
+        if (this.mutedSeats.has(seat)) this.mutedSeats.delete(seat);
+        else this.mutedSeats.add(seat);
+        paintMute();
+      }, UI.slate, 17);
+      const paintMute = () => {
+        const on = this.mutedSeats.has(seat);
+        mute.setLabel(on ? 'İfadeleri aç' : 'İfadeleri sustur').setIcon(icon(on ? 'sound' : 'mute'), 22);
+      };
+      paintMute();
+      c.add(mute);
+    }
     haptic(HAPTIC.light);
   }
 

@@ -189,12 +189,14 @@ export class SeatView {
   }
 
   /** Kısa süreli konuşma balonu (ör. "İSTEDİ!"). */
-  bubble(text: string, color: number = UI.gold, dark = true): Phaser.GameObjects.Container {
+  bubble(text: string, color: number = UI.gold, dark = true, size = 17): Phaser.GameObjects.Container {
     const s = this.scene;
     const { x, y } = this.anchor;
     const bx = this.vertical ? x : x;
-    const by = this.vertical ? y - this.h / 2 - 22 : y + this.h / 2 + 22;
-    return showBubble(s, bx, by, text, color, dark);
+    // büyük yazılı balon (emoji) kartın üstüne binmesin: yüksekliği kadar dışarı
+    const extra = (size - 17) / 2;
+    const by = this.vertical ? y - this.h / 2 - 22 - extra : y + this.h / 2 + 22 + extra;
+    return showBubble(s, bx, by, text, color, dark, undefined, size);
   }
 }
 
@@ -207,15 +209,18 @@ export function showBubble(
   dark = true,
   /** Balonun genişliğini bilerek yer seçer (ör. masadaki taşlara ve etiketlere binmesin). */
   pick?: (w: number) => { x: number; y: number },
+  /** Yazı boyu (emoji ifadeleri büyük gösterilir, §54 K9); balon yüksekliği buna göre. */
+  size = 17,
 ): Phaser.GameObjects.Container {
-  const t = txt(scene, 0, 0, text, 17, dark ? '#1b1405' : '#fff', 900).setOrigin(0.5);
-  const w = t.width + 30;
+  const t = txt(scene, 0, 0, text, size, dark ? '#1b1405' : '#fff', 900).setOrigin(0.5);
+  const h = size + 15;
+  const w = Math.max(t.width + 30, h + 8);
   if (pick) ({ x, y } = pick(w));
   const g = scene.add.graphics();
   g.fillStyle(0x000000, 0.3);
-  g.fillRoundedRect(-w / 2, -16 + 3, w, 32, 16);
+  g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
   g.fillStyle(color, 1);
-  g.fillRoundedRect(-w / 2, -16, w, 32, 16);
+  g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
   const c = scene.add.container(Phaser.Math.Clamp(x, w / 2 + 6, 1280 - w / 2 - 6), y, [g, t]).setDepth(3000).setScale(0.4).setAlpha(0);
   scene.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: c, y: y - 14, alpha: 0, delay: 2600, duration: 450, onComplete: () => c.destroy() });

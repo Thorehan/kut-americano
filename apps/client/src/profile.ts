@@ -85,6 +85,8 @@ export interface Profile {
   reduceMotion?: boolean;
   /** "Taşları ben dağıtayım" (Ayarlar, §34 C7). Seçilmediyse açık. */
   dealByHand?: boolean;
+  /** Masada hazır ifadeler (Ayarlar, §54 K9). Seçilmediyse açık; kapalıysa düğme gizli, gelenler görünmez. */
+  showEmotes?: boolean;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
