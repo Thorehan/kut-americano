@@ -328,7 +328,8 @@ export async function testerRooms(pass: string): Promise<{ ok: true; rooms: Room
 /**
  * Yalnız sahibe özel test oyuncusu listesi. Yetki sunucuda (OWNER_IDS + jeton); istemci yalnız
  * sonucu gösterir. Açılışta bir kez sorulur, yalnız test oyuncusu hesabında (sahip de test
- * oyuncusudur; sekme TEST ARAÇLARI'nda). 403 alan hesap bir gün boyunca bir daha sormaz.
+ * oyuncusudur; sekme TEST ARAÇLARI'nda). 403 alan hesap bir gün boyunca açılışta sormaz; TEST ARAÇLARI
+ * açılırken bir kez daha sorulur (§64).
  */
 const OWNER_NO_KEY = 'kut-sahip-degil';
 const OWNER_NO_MS = 24 * 60 * 60_000;
@@ -372,10 +373,29 @@ export async function fetchOwnerTesters(seen = false): Promise<OwnerTestersReply
     return 'denied';
   }
   if (r.status !== 200 || !Array.isArray(r.body.testers)) return null;
+  // sahip doğrulandı: eski ret kaydı (OWNER_IDS sonradan girildiyse) silinir
+  try {
+    localStorage.removeItem(OWNER_NO_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
   const reply = r.body as unknown as OwnerTestersReply;
   // sekme açıldıysa sunucudaki bakış şimdi: rozet söner (bu pencerede YENİ'ler dönen yanıtla görünür)
   owner = seen ? { ...reply, newSince: reply.now } : reply;
   return reply;
+}
+
+let ownerRechecked = false;
+
+/**
+ * TEST ARAÇLARI açılırken (§64 kararı): ret kaydı yok sayılır, sahip mi diye oturumda bir kez daha
+ * sorulur (OWNER_IDS sonradan girildiyse sekme hemen görünsün). Yanıt gelmezse pencere beklemeden açılır.
+ */
+export async function recheckOwner(timeoutMs = 3000): Promise<OwnerTestersReply | null> {
+  if (owner || ownerRechecked || !acc) return owner;
+  ownerRechecked = true;
+  const r = await Promise.race([fetchOwnerTesters(false), new Promise<null>((res) => setTimeout(() => res(null), timeoutMs))]);
+  return r && r !== 'denied' ? r : null;
 }
 
 /** Uygulama açılışında bir kez (menü): test oyuncusu hesabıysa sahip mi diye sorar. */

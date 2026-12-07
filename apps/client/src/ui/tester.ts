@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, OwnerTestersReply, RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
-import { fetchOwnerTesters, ownerNewTesters, ownerTestersCached, testerRooms, wipeProgressForTest } from '../account';
+import { fetchOwnerTesters, ownerNewTesters, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
@@ -63,7 +63,10 @@ export function testerPass(): string | null {
  */
 export async function unlockTesterTools(): Promise<'ok' | 'wrong' | 'cancel'> {
   if (!profile().tester) return 'cancel';
-  if (sessionPass) return 'ok';
+  if (sessionPass) {
+    await recheckOwner();
+    return 'ok';
+  }
   const v = await promptText({ title: 'TEST ARAÇLARI', note: 'Test oyuncusu şifresi', placeholder: 'Şifre', maxLength: 32, okLabel: 'Aç', password: true });
   if (!v) return 'cancel';
   if (!(await testerPassOk(v))) {
@@ -71,6 +74,7 @@ export async function unlockTesterTools(): Promise<'ok' | 'wrong' | 'cancel'> {
     return 'wrong';
   }
   sessionPass = v;
+  await recheckOwner();
   return 'ok';
 }
 
