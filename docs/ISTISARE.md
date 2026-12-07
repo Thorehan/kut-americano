@@ -2381,3 +2381,98 @@ Kullanıcı (aynen): "tester şifresi girerken iptal basınca şifre yanlış ha
 - Şimdi İptal, boş bırakıp kapatma ve Esc uyarısız kapanır; şifre denetlenmez. "Şifre yanlış" yalnız yanlış şifrede çıkar.
 - Denendi (yerel, test bayrağı geçici açılarak): İptal ve boş gönderme uyarı vermedi; yanlış şifre "Şifre yanlış" dedi. Doğru şifre denenmedi (şifre görev chatinde yok); o yol değişmedi.
 - T2–T6 tasarımı sırada; kod yazılmadı.
+
+**Durum §50 T2–T6 tasarım (2026-12-07, görev chati): 📐 onay bekleniyor; kod yazılmadı.**
+
+Görüntüler `docs/ui-cila/test-araclari/`, her biri 812 ve 1280:
+- `0-bugun`: bugünkü pencere;
+- `1-cezalar` … `6-oyun`: altı sekmenin taslağı;
+- `7-onay`: sıfırlama onayı.
+
+Taslak menünün üstüne geçici kodla çizildi, profil değiştirilmedi.
+
+Yer:
+- Giriş noktası bugünkü gibi kalır: Ayarlar'ın sol altındaki test düğmesi, sonra şifre. Profil sayfasına taşımadım; orada test bölümü yok, Ayarlar'daki giriş kaybolmasın.
+- Yeni: masa menüsüne de aynı test düğmesi eklenir (yalnız test oyuncusunda). "Oyun" sekmesindeki araçlar masada çalışır.
+
+Düzen:
+- 460×470'lik pencere, 1180×664'lük sekmeli pencereye dönüşür.
+- Solda altı sekme: Cezalar, Hesap, Görevler, Öğretici, Ekranlar, Oyun.
+- Sağda sekmenin araçları; her sekmede en çok 5 satır, kaydırma yok.
+- Her satırda başlık, bir iki satır açıklama, varsa şimdiki değer ("Kilit yok", "12.400 KP", "2/5 izlendi") ve sağda düğmeler.
+- Bugünkü üç araç (+100.000 KP, Rozet Aç, Odaları Gizlice İzle) ve "İsim değiştirme sınırsız" notu yerinde: Hesap ve Oyun sekmelerinde.
+
+Dokunma alanları (812×375'te 1 CSS px ≈ 1,92 dünya px):
+- Sekmeler 232×78 görünür; dokunma alanı 232×92, ≈48 CSS px.
+- Satır düğmeleri 64 yüksekliğinde görünür; dokunma alanı satır boyu 94, ≈49 CSS px. En dar düğme 86 genişlikte, ≈45 CSS px.
+
+Yazılar (812'de):
+- Satır başlığı 22 (≈11,5 CSS px).
+- Açıklama 15 (≈7,8 CSS px). Bugünkü penceredeki notla aynı boy ama telefonda küçük. İstenirse 17'ye çıkar; o zaman bazı açıklamalar tek satıra iner.
+
+Sekmeler ve araçlar (T2 kullanıcının istedikleri, T3 önerilenler):
+
+| Sekme | Araç | Ne yapar |
+|---|---|---|
+| Cezalar | Ceza muafiyeti: Açık / Kapalı | Bugün test oyuncusu hiç ceza almıyor (kod `tester` ise cezayı atlıyor). Kapatınca normal oyuncu gibi cezalanır. Kendine ceza verebilmek için gerekli (T2). |
+| Cezalar | Kendine çıkış cezası ver: 1 dk / 5 dk / 10 dk | Gerçek basamaklar: −100 / −250 / −500 KP ve kilit. Menüde §46 kartı ve şeridi gerçek akışla çıkar (T2). |
+| Cezalar | Kısa ceza: 15 sn | KP kesilmez. Şeridin süre bitişini hızlı denemek için. |
+| Cezalar | Cezayı kaldır | Kilit ve ceza basamağı sıfırlanır (T2). |
+| Cezalar | İlk el hakkını yenile | İlk elden cezasız çıkış hakkı (60 dk kuralı) geri gelir. |
+| Hesap | Küt Puanı: +100.000 (bugünkü) / +1.000 / −1.000 / 0 | Bakiye. |
+| Hesap | Rozetler: Rozet Aç (bugünkü) / Sıfırla | |
+| Hesap | Kozmetikler: Hepsini aç / Sıfırla | Sıfırlayınca ücretsiz olanlar kalır, takılı olan ücretsize döner. |
+| Hesap | Seviye: +1 seviye | XP eklenir. |
+| Hesap | Yerel kaydı tümden sıfırla | İki adımlı onay; açık nokta 2'ye bakın. |
+| Görevler | Görevleri sıfırla: Günlük / Haftalık | (T2) |
+| Görevler | Görevleri tamamla: Günlük / Haftalık | Hepsi "ödülü al" durumuna gelir. |
+| Görevler | Günlük ödül: Yenile / Seri +1 | |
+| Görevler | Video ödülleri: Sıfırla | Bugünkü sayaç. |
+| Görevler | Çay parası: Yenile | |
+| Öğretici | Uzun öğretici ilerlemesi: Sıfırla | |
+| Öğretici | İlk açılış: Sıfırla | Deneyim sorusu ve "Nasıl oynanır" yeniden çıkar. |
+| Öğretici | Masa ipuçları: Sıfırla | Kural ipucu vb. |
+| Öğretici | Deneyim: Değiştir | Bugünkü pencereyi açar. |
+| Ekranlar | "Yeni sürüm hazır" kartı: Göster | |
+| Ekranlar | Uyarı kartları: Başarı / Uyarı / Ceza | |
+| Ekranlar | Ödül gösterimi: Göster | |
+| Ekranlar | Maçtan çıkış kartı → sayaç: Göster | Ceza verilmez, yalnız görünüm. |
+| Oyun | Odaları gizlice izle | Bugünkü araç. |
+| Oyun | Belirli ele atla | Yalnız botlu oyun. |
+| Oyun | Elde 22 taş kur | Yalnız botlu oyun; ray testi. |
+| Oyun | Dağıtan ben olayım | Yalnız botlu oyun. |
+| Oyun | Bağlantıyı kes: 5 sn | Yalnız online odada; kendi bağlantını koparır, kendiliğinden döner. |
+
+Menüde açılınca Oyun sekmesinin masa araçları soluk görünür ve "masada çalışır" notu çıkar (`6-oyun`).
+
+Kurallar:
+- **T5:** sıfırlamalar `7-onay`daki gibi onay ister ("Geri alınamaz"). Her araç sonucu başarı türü uyarı kartıyla bildirir (ör. "Test: 1 dk ceza verildi · −100 KP").
+- **T4:**
+  - Araçlar yalnız `tester` profilinde ve şifre açıldıktan sonra görünür.
+  - Online'da yalnız kendi bağlantını koparır. Ortak odanın durumunu, başka oyuncuyu ya da sırayı değiştiren araç yok. Botlu oyun araçları yalnız LocalController'da çalışır.
+
+Nerede tutuluyor (T6):
+
+| Değer | Nerede | Sunucu denetler mi | Sunucu değişikliği |
+|---|---|---|---|
+| KP, XP/seviye, rozetler, kozmetikler, görevler, günlük ödül, video sayacı, çay parası, çıkış cezası (`leaves`), isim hakları, uzun öğretici ilerlemesi, deneyim | Cihaz: `kut-profile`. Hesap varsa bütün profil bulut yedeğine gider (AccountDO `/v1/profile`, rev ile). | Hayır. Sunucu profili yalnız saklar; içeriğine bakmaz. Online kilidi de yalnız istemcide denetleniyor. | Gerekmez |
+| Öğretici bitti, "Nasıl oynanır" görüldü, masa ipuçları (`kut-tutorial-done`, `kut-seen-howto`, `kut-rule-hint`) | Yalnız cihaz, yedeklenmez | – | Gerekmez |
+| "Yeni sürüm hazır" bayrağı (`kut-update`) | Yalnız cihaz | – | Gerekmez |
+| Test oyuncusu yetkisi | Sunucu: AccountDO'daki hediye kodu kaydı. Profilde de `tester` işareti var. | Evet: oda izleme listesi, izleme ve oda el sınırı için | Gerekmez |
+| Test şifresi | Hiçbir yerde yazılı değil; core'da yalnız özeti var, oturumda bellekte tutulur | Evet (izleme) | Gerekmez |
+| Odaları izle | Sunucu: MatchmakerDO listesi + RoomDO izleme | Evet (yetki + şifre) | Gerekmez (bugün var) |
+| Bağlantıyı kes | İstemci soketi kapatır; sunucunun bugünkü yeniden bağlanma yolu kullanılır | – | Gerekmez |
+| Botlu oyun araçları | Yalnız istemci (LocalController) | – | Gerekmez |
+
+Sunucu değişikliği gerektiren araç yok; worker dağıtımı gerekmez.
+
+T4'teki "sunucudaki değerler için sunucu test yetkisini kendisi doğrular" maddesi bugün hiçbir değere uymuyor: KP ve ceza dahil hepsi istemcide tutuluyor. Bu araçlar, istemcinin zaten yapabildiğinden fazlasını açmıyor. KP ya da ceza ileride sunucuya taşınırsa bu araçlar da sunucu yetki denetimine bağlanmalı.
+
+Açık noktalar:
+1. **Ceza muafiyeti** varsayılanı bugünkü gibi "Açık" mı kalsın? Kapatınca test oyuncusu gerçek maçta da cezalanır. Öneri: varsayılan Açık; "Kendine ceza ver" muafiyetten bağımsız çalışır.
+2. **"Yerel kaydı tümden sıfırla"** bulut yedeği açıkken ne yapsın?
+   - (a) Yalnız cihazı sıfırlar. Yedek bir sonraki açılışta geri yükleyebilir; yeni oyuncu deneyimi denenemez.
+   - (b) Yedeği de boş profille ezer. Test yetkisi hediye koduyla geri gelir, KP ve ilerleme gider.
+   - Öneri: (b), iki adımlı onayla. Bugünkü "Hesabı Sil"den farkı: hesap kimliği kalır.
+3. **Masa menüsüne test düğmesi** eklensin mi? Oyun sekmesi için gerekli. Öneri: evet, yalnız test oyuncusunda.
+4. **Açıklama yazısı** 15'te mi kalsın, 17'ye mi çıksın?
