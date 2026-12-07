@@ -4356,3 +4356,22 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
   - main 100506f'ye ileri sarıldı.
   - `giris` dalı yeni main'in üstüne taşındı. K10 ile çakışmalar çözüldü: hesap kaydı alanları, Worker / Node uçları, silmede dizin temizliği, menü importları.
   - Birleşik dal: core 291/291, sunucu 11/11, tip denetimi 4/4.
+
+**Durum K10 ek işler — RAPOR (görev chati, 2026-12-07):**
+- **Haber kartı logoya biniyordu (§52; kod `haber-konum` dalında, main'e girmedi):**
+  - Bir commit (adı "K10 haber kartı logoya binmez"; kimlik istişare mesajında).
+  - Uyarı bileşenine isteğe bağlı `y` eklendi (üst yerleşimde merkez y).
+  - "Yeni test oyuncusu" kartı y=542'de: ONLINE OYNA alt yazısı (460–480) ile alt çubuk (üst kenarı 600) arasındaki boş bant, iki yan kartın arasında.
+  - Ölçüm (1280): kart 319–961 × 511–573. Logo, yan kartlar ve alt çubukla kesişme yok. En uzun metin iki satıra kırılsa da (≈496–588, genişlik ≤780) yan kartlara değmez.
+  - Diğer uyarılar bugünkü yerinde.
+  - Önce / sonra: `docs/ui-cila/test-oyunculari-k10/{812,1280}-k10-4-haber-once`, `…-5-haber-sonra`.
+- **Canlıdaki "404" (yalnız inceleme, kod yok):**
+  - **Açılıştaki istekler denetlendi (giriş bilgisi gönderilmeden):**
+    - site sayfası, `version.json`, CSS ve JS paketi, yazı tipi dosyaları (30) hepsi 200;
+    - API kökü 200;
+    - `/v1/owner/testers` 401 (yeni Worker yayında; sahip olmayan test oyuncusuna 403, sahibe 200 döner, 404 değil).
+  - **Bulunan tek 404:** `https://thorehan.github.io/favicon.ico`.
+    - `index.html`'de simge bağlantısı (`<link rel="icon">`) yok; tarayıcı bu yüzden alan adı kökünden kendiliğinden ister.
+    - Kök, GitHub Pages'te bizim klasörümüzün dışında; dosya yok. Oyunu etkilemez.
+  - **Diğer olasılık:** site Worker'dan önce yayındaysa o arada test oyuncusu hesabında `/v1/owner/testers` bir kez 404 almış olabilir (eski Worker). Bugün yinelenmiyor.
+  - **Öneri (küçük iş, onay gelirse):** `index.html`'e uygulama simgesiyle `<link rel="icon">`; ya da istek hiç gitmesin diye `href="data:,"`.
