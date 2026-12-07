@@ -76,11 +76,14 @@ export function onOwnerState(fn: () => void): () => void {
  * girmiş gerçek test oyuncusunda geri gelir, yerel depolamada elle açılmışsa kalkar. KP geri alınmaz.
  */
 let testerTruth: boolean | null = null;
+/** Sunucu `tester` alanını göndermiyor (eski sürüm): eski davranış, yerel işarete güvenilir. */
+let legacyTesterServer = false;
 const testerListeners = new Set<() => void>();
 
 /** Sunucu bu oturumda hesabı test oyuncusu olarak doğruladı (100.000 KP hediyesi bundan sonra). */
 export function testerConfirmed(): boolean {
-  return testerTruth === true;
+  if (testerTruth !== null) return testerTruth;
+  return legacyTesterServer && !!profile().tester;
 }
 
 /** Test oyuncusu cevabı geldi; sahne kapanınca çıkar. */
@@ -90,7 +93,12 @@ export function onTesterState(fn: () => void): () => void {
 }
 
 function applyTesterReply(body: Record<string, unknown>) {
-  if (typeof body.tester !== 'boolean') return; // eski sunucu: yerel işarete dokunulmaz
+  if (typeof body.tester !== 'boolean') {
+    // eski sunucu: yerel işarete dokunulmaz, hediye eskisi gibi yerel işarete göre verilir
+    legacyTesterServer = true;
+    for (const l of [...testerListeners]) l();
+    return;
+  }
   testerTruth = body.tester;
   const p = profile();
   if (body.tester !== !!p.tester) {
@@ -363,6 +371,7 @@ export async function redeemCode(
   if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
   const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
+  if (reward.tester) testerTruth = true; // sunucu kodu az önce doğruladı (§64 R2: hediye hemen verilir)
   return { ok: true, already: !!r.body.already, reward };
 }
 
