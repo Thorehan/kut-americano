@@ -4419,3 +4419,11 @@ Sınama yerel Chromium'da yapıldı: masaüstü ve Android öykünmesi (Pixel 8 
 - **D2 (tanı, geçici):** test araçlarında ya da adreste (`?fx=0`) preFX'i kapatan bir düğme. Tester bununla düzelirse sebep kanıtlanmış olur.
 - **D3 (tanı):** bağlam kaybı ve geri gelişini sayan küçük bir kayıt, test araçlarında görünür. Cihazda ne olduğunu öğrenmeye yarar.
 - **Gerekmiyor:** `autoMobilePipeline` kapatma ya da `maxTextures` ayarı; sınamada etkileri görülmedi.
+
+## 64. ✅ Oyun sahibi etiketi + sahiplikte hile olmaması (kullanıcı, 2026-12-08)
+Kullanıcının sözü: "Tester'lar gibi Benim profilimde oyun sahibi olduğuma dair tag olsun başka insanlar da bu şekilde yapabilir mi, buradan hile yapılamaması lazım". (Aynı mesajda: OWNER_IDS girildi, `kut-sahip-degil` silinince Test Oyuncuları sekmesi göründü; adını Profil'den "Thorehan" yapacak.)
+- S1 (karar): sahibin profilinde, TEST rozeti gibi bir sahip etiketi olur.
+- S2 (karar): hile yapılamamalı → etiket yalnız sunucunun OWNER_IDS denetiminden gelir; istemcinin kendi beyanına hiçbir yerde güvenilmez. Başkalarına görünen yerlerde (oyuncu kartı vb.) etiket sunucunun kart alanından gelir; istemci kart içine kendisi yazamaz.
+- 📐 İstişare çerçevesi (tasarım paketi istenir, önce görüntü): etiket metni önerisi "YAPIMCI" (seçenek: "SAHİP", "KURUCU"); nerede görünür (menü profil kutusu, Profil, masadaki oyuncu kartı, arkadaş listesi?) — her yer için 812/1280; TEST rozetiyle yan yana duruşu (üst üste binme yok, §52); sahip hesabı yoksa/OWNER_IDS boşsa hiçbir şey görünmez; eski istemci/sunucu uyumu.
+- 📐 Güvenlik raporu istenir: (a) bugün başka biri sahip gibi görünebilir ya da sahip listesine erişebilir mi (yerel depolama oynanarak, sahte istekle, eski istemciyle) — beklenen cevap hayır, kanıtıyla; (b) TEST rozeti ve test araçları istemci tarafında taklit edilebilir mi, başkalarına nasıl görünür; (c) uygunsuz ad süzgecinin kaçırdığı adlar (kullanıcının kendi eski adı süzgeçten geçmiş) — süzgeci güçlendirme önerisi; (d) "Thorehan" ve yapımcı adına benzer adların (taklit) ayrılmış adlara eklenmesi önerisi.
+- 📐 Küçük iş önerisi (kullanıcıya soruldu, cevap bekleniyor): TEST ARAÇLARI açılırken `kut-sahip-degil` ret kaydı yok sayılıp bir kez daha sorulsun.
