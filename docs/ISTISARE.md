@@ -2202,6 +2202,29 @@ Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek ol
 - **Öneri: B.** Daha büyük ve okunur, logonun altını kalabalıklaştırmaz, bugünkü alışkanlığı sürdürür.
 - **Açık nokta:** bugün kilitliyken düğmeye basınca ceza ayrıntı penceresi açılıyor. S3 ise "sayaç sallanır, ayrı kart yok" diyor. Önerim: basınca sayaç sallanır ve ayrıntı penceresi bugünkü gibi açılır, özellik kaybolmasın. Alternatif: yalnız sallanır, ayrıntı penceresi kalkar.
 
+**Durum §46 kod (2026-12-07, görev chati): A uygulandı, yayınlanmadı.** S3 düzeltilmiş hâliyle: basınca şerit sallanır ve ayrıntı penceresi bugünkü gibi açılır.
+- **Bileşen (S5):** `apps/client/src/ui/timedStrip.ts` `TimedStrip`. Girdi: kalan süre, hedef dikdörtgen, her saniyenin yazısı, simge, renk, isteğe bağlı kart, dokunma ve bitiş. Kart verilirse bugünkü uyarı kartı bugünkü süresince görünür, sonra `takeNotice` (`notice.ts`, yeni) kartı uyarı yuvasından alır ve 450 ms'de şeride dönüşür. Kart dokunularak kapatıldıysa şerit doğrudan belirir. Bugün yalnız menüdeki çıkış cezası kullanıyor.
+- **Menü (A):**
+  - Şerit 300×44, merkezi (640, 280); üst kenarı 258, "KURAL OKEY" etiketinin alt kenarı 253. 812'de aralarında ≈2,6 CSS px boşluk var, değmiyor. Tasarımdaki 48 yükseklik bu yüzden 44 oldu.
+  - Yazı 26 px (812'de ≈13,5 CSS px). Düğmenin, etiketin ve logonun yeri ve boyu değişmedi. Şerit sürerken düğmenin üstündeki alt yazı gizli, süre bitince geri gelir.
+  - Menü açılışında şerit, oyna alanıyla birlikte 600 ms'de kendi solmasıyla gelir.
+- **Dokunma:** düğmeye ya da şeride dokununca şerit ±6 px sallanır ve ceza ayrıntısı açılır. Dokunuşta şeridin yazısı hemen tazelenir; şerit ile ayrıntıdaki süre aynı (ör. "15:12" / "15 dk 12 sn"). Dönüşüm sürerken dokunulursa ayrıntı açılır, şerit yolundan sapmaz.
+- **Süre bitince:** şerit 250 ms'de söner, düğme yeşil "ONLINE OYNA"ya döner, alt yazı geri gelir.
+- **"Animasyon az":** kart bugünkü gibi görünür ve kapanır, şerit doğrudan belirir, dönüşüm yok.
+- **Denendi** (812×375 ve 1280×720, gerçek tıklamayla):
+  - menüye ceza sürerken dönüş (S4, yeniden yükleme);
+  - kart → dönüşüm → şerit;
+  - düğmeye dokunma; şeride dokunma (1280); dönüşüm sırasında dokunma (1280);
+  - sürenin bitişi (812); "Animasyon az" (812).
+- **Görüntüler** `docs/ui-cila/ceza-sayaci/`:
+  - 812: `kod-812-{1-dogrudan-serit, 2-dokununca-sallanir-ayrinti, 3-kart, 4-donusurken, 5-serit, 6-sure-bitti, 7-animasyon-az}`
+  - 1280: `kod-1280-{1-dogrudan-serit, 2-kart, 3-donusurken, 4-serit, 5-dokununca-sallanir-ayrinti}`
+  - Dönüşürken kareleri tween yarıda durdurularak alındı.
+- **Denenmedi:**
+  - Gerçek bir online maçtan çıkıp cezayla menüye dönüş. Ceza, aynı kayıt (`leavePenalty`) ve profildeki kilit süresiyle kurularak denendi.
+  - Telefonda gerçek akış.
+- **Gözlem:** dönüşümün ortasında çerçeve ~200 ms logo ve etiketin üstünden geçiyor (kart üstte, şerit altta olduğu için).
+
 ## 47. Hata: dokunarak yere inme, "Öner'den sonra istemediğimi dokunup geri al" yolunu bozdu (2026-12-06)
 
 Kullanıcı canlıda (6a012cc, §39 C) denedi (aynen): "dokunarak yere inme oyunu bozmuş gibi, önceden öner diyip istemediklerimi geri almak için dokunurdum, şimdi boş yere önerdekilerin hepsini yere koymuş oldum"
