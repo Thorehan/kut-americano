@@ -319,7 +319,7 @@ describe('ad değişince arkadaş kartları (§61)', () => {
 
 describe('yapımcı adları (§64 R4)', () => {
   it('yapımcı adı ve taklitleri ayrılmış; yapımcı kendisi alabilir; genel ayrılmış adlar herkese kapalı', () => {
-    const fakes = ['Thorehan', 'Th0rehan', 'Thorehann', 'Thor ehan', 'THOREHAN_07', 'Törehan', 'Yapımcı', 'Yapimci 1', 'Kurucu', 'Sahip', 'Küt Sahip', 'Oyun Sahibi'];
+    const fakes = ['Thorehan', 'Th0rehan', 'Thorehann', 'Thor ehan', 'THOREHAN_07', 'Törehan', 'Yapımcı', 'Yapimci 1', 'Kurucu', 'Sahip', 'Küt Sahip', 'Oyun Sahibi', 'Küt Sahibi', 'Kut Sahibi 2', 'Kütün Sahibi', 'Oyunun Sahibi'];
     for (const n of fakes) expect(checkNameText(n), n).toMatchObject({ ok: false, problem: 'reserved' });
     for (const n of ['Thorehan', 'Yapımcı', 'Th0rehan']) expect(checkNameText(n, { owner: true }).ok, n).toBe(true);
     // yapımcıya da kapalı olanlar

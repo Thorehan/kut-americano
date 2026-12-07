@@ -78,8 +78,9 @@ const RESERVED_RE = [DEFAULT_NAME_RE, /^bot\d*$/];
  * Yapımcıya ayrılmış adlar (§64 R4): yalnız OWNER_IDS'teki hesap alabilir (sunucu `owner` ile denetler).
  * Taklitler sadeleştirilmiş anahtarla yakalanır (Th0rehan, Thorehann, Thor ehan, Thorehan07).
  */
-const OWNER_EXACT = new Set(['thorehan', 'torehan', 'yapimci', 'kurucu', 'sahip', 'kutyapimci', 'kutsahip', 'kutkurucu', 'oyunsahibi', 'oyunyapimci']);
-const OWNER_PREFIX = ['thorehan', 'yapimci', 'kutyapimci', 'kutsahip', 'kutkurucu', 'oyunsahibi', 'oyunyapimci'];
+const OWNER_EXACT = new Set(['thorehan', 'torehan', 'yapimci', 'kurucu', 'sahip', 'kutyapimci', 'kutsahip', 'kutsahibi', 'kutkurucu', 'oyunsahibi', 'oyunyapimci']);
+// "kutsahib": "Küt Sahibi" ve "Küt Sahibi 2" de (kuru sayımda görüldü; "kutsahip" yalnız -p ile yakalıyordu)
+const OWNER_PREFIX = ['thorehan', 'yapimci', 'kutyapimci', 'kutsahip', 'kutsahib', 'kutkurucu', 'kutunsahib', 'oyunsahibi', 'oyununsahib', 'oyunyapimci'];
 
 /**
  * Uygunsuz ad süzgeci (temel liste; kullanıcı adıyla ortak). Kısa kökler yanlış eşleşmesin diye
