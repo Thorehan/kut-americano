@@ -1,0 +1,323 @@
+import type { InviteRoom, PresenceServerMsg, PublicCard, SocialView, Where } from '@kut/core';
+import { PRESENCE_PING } from '@kut/core';
+import { accountApi, accountToken, publicCard } from '../account';
+import { SERVER_URLS } from './connection';
+
+/**
+ * Arkadaşlar (§54 K8 Faz A), istemci tarafı.
+ *
+ * - Liste / istekler / kod: `/v1/friends*` (HTTP). Hesap kimliği hiç görünmez; her arkadaş `ref` ile anılır.
+ * - Çevrimiçi durum ve çağrılar: uygulama görünürken tek WebSocket (`/presence`). Arka plana gidince
+ *   kapanır (arkadaşlar çevrimdışı görür), öne gelince yeniden açılır.
+ * - Eski sunucu (uç nokta yok): `available` false olur; menüdeki sekme "yakında" der, oyun etkilenmez.
+ * - Oyundayken gelen çağrı bekletilir, oyun bitince (menüye dönünce) süresi dolmamışsa gösterilir.
+ */
+
+export type FriendState = 'on' | 'room' | 'game' | 'off';
+
+export interface FriendRow {
+  ref: string;
+  card: PublicCard | null;
+  since: number;
+  state: FriendState;
+}
+
+export interface Invite {
+  ref: string;
+  card: PublicCard | null;
+  room: InviteRoom;
+  exp: number;
+}
+
+type Listener = () => void;
+
+const PING_MS = 50_000;
+
+let view: SocialView | null = null;
+/** null: henüz bilinmiyor · false: sunucu arkadaşları bilmiyor (eski sürüm) */
+let available: boolean | null = null;
+const online = new Map<string, { where: Where; card: PublicCard | null }>();
+const invites: Invite[] = [];
+const listeners = new Set<Listener>();
+let ws: WebSocket | null = null;
+let where: Where = 'menu';
+let pingTimer: ReturnType<typeof setInterval> | null = null;
+let retry = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let started = false;
+let inviteWaiters: Map<string, (r: { ok: boolean; reason?: string }) => void> = new Map();
+
+const PRESENCE_URLS = SERVER_URLS.map((u) => u.replace(/\/$/, '') + '/presence');
+
+function emit() {
+  for (const l of [...listeners]) l();
+}
+
+/** Değişiklikleri dinle (sahne kapanınca çıkar). */
+export function onFriends(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function friendsAvailable(): boolean | null {
+  return available;
+}
+
+export function socialView(): SocialView | null {
+  return view;
+}
+
+/** Arkadaşlar: önce çevrimiçi olanlar (oda > menü > oyun), sonra ada göre. */
+export function friendRows(): FriendRow[] {
+  if (!view) return [];
+  const rank: Record<FriendState, number> = { room: 0, on: 1, game: 2, off: 3 };
+  return view.friends
+    .map((f) => {
+      const o = online.get(f.ref);
+      const state: FriendState = !o ? 'off' : o.where === 'game' ? 'game' : o.where === 'room' ? 'room' : 'on';
+      return { ref: f.ref, card: o?.card ?? f.card, since: f.since, state };
+    })
+    .sort((a, b) => rank[a.state] - rank[b.state] || (a.card?.name ?? '').localeCompare(b.card?.name ?? '', 'tr'));
+}
+
+/** Rozet: bekleyen gelen istek + bekleyen çağrı sayısı. */
+export function friendsBadge(): number {
+  return (view?.incoming.length ?? 0) + liveInvites().length;
+}
+
+export function liveInvites(): Invite[] {
+  const now = Date.now();
+  for (let i = invites.length - 1; i >= 0; i--) if (invites[i].exp <= now) invites.splice(i, 1);
+  return invites.slice();
+}
+
+export function dismissInvite(ref: string) {
+  const i = invites.findIndex((x) => x.ref === ref);
+  if (i >= 0) invites.splice(i, 1);
+  emit();
+}
+
+// ------------------------------------------------------------------ HTTP
+
+type Result<T = Record<string, unknown>> = { ok: true; body: T } | { ok: false; message: string; status: number };
+
+async function call<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<Result<T>> {
+  const r = await accountApi(method, path, body);
+  if (!r) return { ok: false, status: 0, message: 'Sunucuya ulaşılamadı.' };
+  if (r.status === 404 && path === '/v1/friends') {
+    available = false;
+    emit();
+    return { ok: false, status: 404, message: 'Arkadaşlar yakında.' };
+  }
+  if (r.status !== 200) return { ok: false, status: r.status, message: String(r.body.error ?? 'Olmadı, tekrar dene.') };
+  return { ok: true, body: r.body as T };
+}
+
+/** Listeyi sunucudan yenile. */
+export async function refreshFriends(): Promise<boolean> {
+  const r = await call<SocialView>('GET', '/v1/friends');
+  if (!r.ok) return false;
+  available = true;
+  view = r.body;
+  emit();
+  return true;
+}
+
+/** Arkadaş listesi değişti: listeyi ve çevrimiçi bağlantının bilgisini yenile. */
+async function changed() {
+  await refreshFriends();
+  send({ t: 'refresh' });
+}
+
+export async function sendRequest(code: string): Promise<Result<{ state: 'sent' | 'friends' }>> {
+  const r = await call<{ state: 'sent' | 'friends' }>('POST', '/v1/friends/request', { code });
+  if (r.ok) await changed();
+  return r;
+}
+
+export async function respond(ref: string, accept: boolean): Promise<Result> {
+  const r = await call('POST', '/v1/friends/respond', { ref, accept });
+  await changed();
+  return r;
+}
+
+export async function withdraw(ref: string): Promise<Result> {
+  const r = await call('POST', '/v1/friends/withdraw', { ref });
+  await changed();
+  return r;
+}
+
+export async function removeFriend(ref: string): Promise<Result> {
+  const r = await call('POST', '/v1/friends/remove', { ref });
+  await changed();
+  return r;
+}
+
+export async function blockPlayer(ref: string): Promise<Result> {
+  const r = await call('POST', '/v1/friends/block', { ref });
+  await changed();
+  return r;
+}
+
+export async function renewCode(): Promise<Result<{ code: string }>> {
+  const r = await call<{ code: string }>('POST', '/v1/friends/code');
+  if (r.ok) await refreshFriends();
+  return r;
+}
+
+export async function setFriendSettings(s: { hidden?: boolean; noInvites?: boolean }): Promise<Result> {
+  const r = await call('POST', '/v1/friends/settings', s);
+  if (r.ok) await changed();
+  return r;
+}
+
+/** Kodu okunur yaz: K7Q2 · M9XA */
+export function prettyCode(code: string): string {
+  return code.length === 8 ? `${code.slice(0, 4)} · ${code.slice(4)}` : code;
+}
+
+// ------------------------------------------------------------------ çevrimiçi bağlantı
+
+function send(m: unknown) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+}
+
+/** Şu an nerede (menü / bekleme odası / oyun). Bekletilen çağrılar menüde gösterilir. */
+export function setWhere(w: Where) {
+  if (w === where) return;
+  where = w;
+  send({ t: 'where', where: w });
+  emit();
+}
+
+export function currentWhere(): Where {
+  return where;
+}
+
+/** Arkadaşı odama çağır. */
+export function inviteFriend(ref: string, room: InviteRoom): Promise<{ ok: boolean; reason?: string }> {
+  if (ws?.readyState !== WebSocket.OPEN) return Promise.resolve({ ok: false, reason: 'offline' });
+  send({ t: 'invite', ref, room });
+  return new Promise((resolve) => {
+    inviteWaiters.set(ref, resolve);
+    setTimeout(() => {
+      if (inviteWaiters.get(ref) === resolve) {
+        inviteWaiters.delete(ref);
+        resolve({ ok: false, reason: 'offline' });
+      }
+    }, 6000);
+  });
+}
+
+function onMessage(m: PresenceServerMsg) {
+  switch (m.t) {
+    case 'ready':
+      online.clear();
+      for (const o of m.online) online.set(o.ref, { where: o.where, card: o.card });
+      retry = 0;
+      emit();
+      return;
+    case 'status':
+      if (m.where) online.set(m.ref, { where: m.where, card: m.card ?? online.get(m.ref)?.card ?? null });
+      else online.delete(m.ref);
+      // tanımadığım ref: yeni arkadaşlık (karşı taraf kabul etti) → listeyi yenile
+      if (view && !view.friends.some((f) => f.ref === m.ref)) void refreshFriends();
+      emit();
+      return;
+    case 'invite': {
+      const i = invites.findIndex((x) => x.ref === m.ref);
+      if (i >= 0) invites.splice(i, 1);
+      invites.push({ ref: m.ref, card: m.card, room: m.room, exp: m.exp });
+      emit();
+      return;
+    }
+    case 'inviteResult': {
+      const w = inviteWaiters.get(m.ref);
+      inviteWaiters.delete(m.ref);
+      w?.({ ok: m.ok, reason: m.reason });
+      return;
+    }
+    case 'error':
+      if (m.fatal) retry = 99; // jeton geçersiz: bu oturumda tekrar deneme
+      return;
+  }
+}
+
+function open(i = 0) {
+  if (ws || document.visibilityState === 'hidden' || available === false) return;
+  const token = accountToken();
+  if (!token || i >= PRESENCE_URLS.length) return;
+  let sock: WebSocket;
+  try {
+    sock = new WebSocket(PRESENCE_URLS[i]);
+  } catch {
+    return;
+  }
+  ws = sock;
+  let opened = false;
+  sock.onopen = () => {
+    opened = true;
+    sock.send(JSON.stringify({ t: 'hello', token, where, card: publicCard() }));
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = setInterval(() => sock.readyState === WebSocket.OPEN && sock.send(PRESENCE_PING), PING_MS);
+  };
+  sock.onmessage = (e) => {
+    try {
+      onMessage(JSON.parse(String(e.data)) as PresenceServerMsg);
+    } catch {
+      /* bozuk mesaj */
+    }
+  };
+  sock.onclose = () => {
+    if (ws === sock) ws = null;
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = null;
+    online.clear();
+    emit();
+    // açılamadıysa sıradaki adres; açılıp koptuysa artan beklemeyle yeniden
+    if (!opened && i + 1 < PRESENCE_URLS.length) return open(i + 1);
+    scheduleReconnect();
+  };
+}
+
+function scheduleReconnect() {
+  if (retryTimer || retry >= 8 || document.visibilityState === 'hidden') return;
+  const delay = Math.min(60_000, 2000 * 2 ** retry++);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    open();
+  }, delay);
+}
+
+function closeSocket() {
+  const s = ws;
+  ws = null;
+  if (pingTimer) clearInterval(pingTimer);
+  pingTimer = null;
+  try {
+    s?.close(1000, 'bg');
+  } catch {
+    /* kapalı */
+  }
+  online.clear();
+}
+
+/** Uygulama açılışında bir kez: liste + çevrimiçi bağlantı; görünürlüğe göre aç/kapa. */
+export function initFriends() {
+  if (started) return;
+  started = true;
+  const boot = async () => {
+    const ok = await refreshFriends();
+    if (ok) open();
+  };
+  // hesap hazırlanırken bekle (ilk açılışta hesap birkaç sn sonra gelir)
+  setTimeout(() => void boot(), 1500);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') closeSocket();
+    else if (available) {
+      retry = 0;
+      void refreshFriends();
+      open();
+    }
+  });
+}

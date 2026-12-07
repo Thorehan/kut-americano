@@ -45,6 +45,7 @@ import {
 import { EMOTES, EmoteLimiter, emoteText } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
+import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
@@ -570,6 +571,7 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ kurulum
 
   create() {
+    setWhere('game'); // §54 K8: arkadaşlara "oyunda"; gelen çağrı oyun bitince menüde gösterilir
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);

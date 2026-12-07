@@ -36,6 +36,8 @@ import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
+import { inviteCard, openFriends } from '../ui/friends';
+import { dismissInvite, friendsBadge, liveInvites, onFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
@@ -147,6 +149,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 13, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
+    this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
 
     this.renderOrder();
 
@@ -1586,12 +1589,88 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------------------ arkadaşlar (§54 K8)
+
+  private friendsWin: { close: () => void; c: Phaser.GameObjects.Container } | null = null;
+  private friendsBadgeG: Phaser.GameObjects.Container | null = null;
+  private friendsBadgeAt = { x: 0, y: 0 };
+  private inviteC: Phaser.GameObjects.Container | null = null;
+
+  private watchFriends() {
+    this.friendsWin = null;
+    this.inviteC = null;
+    setWhere('menu');
+    const off = onFriends(() => {
+      this.paintFriendsBadge();
+      this.showInvite();
+    });
+    this.events.once('shutdown', off);
+    this.paintFriendsBadge();
+    this.time.delayedCall(900, () => this.showInvite());
+    // paylaşılan arkadaş bağlantısı (?arkadas=KOD): Ekle sekmesi kod yazılı açılır
+    const q = new URLSearchParams(location.search).get('arkadas');
+    if (q && !this.registry.get('friendLinkUsed')) {
+      this.registry.set('friendLinkUsed', true);
+      this.time.delayedCall(700, () => this.openFriendsWin('add', q.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)));
+    }
+  }
+
+  private openFriendsWin(tab?: 'list' | 'requests' | 'add', prefill?: string) {
+    if (this.friendsWin?.c.active) return;
+    sfx.select();
+    this.friendsWin = openFriends(this, { mode: 'menu', tab, prefill, depth: 1000, onClose: () => (this.friendsWin = null) });
+  }
+
+  /** Alt çubuktaki Arkadaşlar sekmesinde rozet: gelen istek + bekleyen çağrı. */
+  private paintFriendsBadge() {
+    this.friendsBadgeG?.destroy();
+    this.friendsBadgeG = null;
+    const n = friendsBadge();
+    if (!n || !this.friendsBadgeAt.x) return;
+    const { x, y } = this.friendsBadgeAt;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x06191b, 1);
+    bg.fillCircle(x, y, 13);
+    bg.fillStyle(0xe8483c, 1);
+    bg.fillCircle(x, y, 11);
+    this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 12, '#fff', 900).setOrigin(0.5)]).setDepth(6);
+  }
+
+  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. */
+  private showInvite() {
+    const inv = liveInvites().at(-1);
+    if (this.inviteC?.active && this.inviteC.getData('ref') === inv?.ref) return;
+    this.inviteC?.destroy();
+    this.inviteC = null;
+    if (!inv) return;
+    const card = inviteCard(
+      this,
+      inv,
+      498,
+      (code) => {
+        dismissInvite(inv.ref);
+        sfx.select();
+        this.scene.start('lobby', { join: code });
+      },
+      () => dismissInvite(inv.ref),
+    );
+    card.setData('ref', inv.ref);
+    this.inviteC = card;
+    if (decorative()) {
+      card.setAlpha(0);
+      this.tweens.add({ targets: card, alpha: 1, duration: 220 });
+    }
+    sfx.select();
+  }
+
   // ------------------------------------------------------------ alt sekme çubuğu
 
   private buildDock() {
     const open = (tab: number) => () => this.scene.start('profile', { tab });
-    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: number }[] = [
+    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: number; friends?: boolean }[] = [
       { label: 'Profil', ic: 'user', color: UI.blue, onTap: open(PROFILE_TAB.profil) },
+      // §54 K8: 6. sekme ikinci sırada (taslaktaki gibi); diğer beşinin sırası aynı
+      { label: 'Arkadaşlar', ic: 'team', color: 0x1f8a8a, onTap: () => this.openFriendsWin(), friends: true },
       { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: claimableCount() },
       { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler) },
       { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza) },
@@ -1612,6 +1691,7 @@ export class MenuScene extends Phaser.Scene {
       const cx = x0 + 12 + step / 2 + i * step;
       new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
       txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
+      if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
       if (it.badge) {
         // alınacak ödül sayısı
         const bg = this.add.graphics().setDepth(5);

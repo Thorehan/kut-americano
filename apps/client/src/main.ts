@@ -11,6 +11,7 @@ import { SpectateScene } from './scenes/SpectateScene';
 import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
 import { setupNative } from './native';
 import { initAccount } from './account';
+import { initFriends } from './net/friends';
 import { initEconomy } from './net/economy';
 import { setPromptInputGuard } from './ui/htmlPrompt';
 import { bootDone, bootStep } from './boot';
@@ -56,6 +57,8 @@ void loadFonts().then(() => {
   });
   // anonim hesap + bulut yedeği (sessizce; bağlantı yoksa oyun aynen çalışır)
   initAccount();
+  // arkadaşlar: liste + çevrimiçi durum (§54 K8; eski sunucuda kendiliğinden kapalı kalır)
+  initFriends();
   // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
   initEconomy();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).

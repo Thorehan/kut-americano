@@ -1,6 +1,6 @@
 import type { RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
-import { adoptProfile, onProfile, profile, resetProfile, saveProfile } from './profile';
+import { adoptProfile, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 
 /**
  * Hesap ve bulut yedeği (İstişare §15 Faz 3).
@@ -53,7 +53,7 @@ function store() {
   }
 }
 
-interface Reply {
+export interface Reply {
   status: number;
   body: Record<string, unknown>;
 }
@@ -175,7 +175,8 @@ async function sync(): Promise<void> {
 async function push(keepalive = false): Promise<void> {
   if (!acc || !acc.dirty) return;
   const sent = JSON.parse(JSON.stringify(profile())) as unknown;
-  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev }, keepalive);
+  // §54 K8: herkese açık özet (arkadaş listesinde görünür); eski sunucu yok sayar
+  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev, card: publicCard() }, keepalive);
   if (!r) {
     state = 'offline';
     schedulePush(30_000); // sonra tekrar dene
@@ -255,6 +256,19 @@ export async function redeemCode(
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
   const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
   return { ok: true, already: !!r.body.already, reward };
+}
+
+/** Herkese açık oyuncu özeti (arkadaş listesi, çağrı kartı; §54 K8). */
+export function publicCard() {
+  const p = profile();
+  return { name: p.name, avatar: p.avatar, color: p.color, ...playerCard() };
+}
+
+/** Kimliği doğrulanmış API çağrısı (hesap yoksa önce açılır). Ulaşılamazsa null. */
+export async function accountApi(method: string, path: string, body?: unknown): Promise<Reply | null> {
+  if (!acc) await sync();
+  if (!acc) return null;
+  return api(method, path, body);
 }
 
 /** Hesap anahtarı (test oyuncusu izleme bağlantısında sunucuya gönderilir). */
