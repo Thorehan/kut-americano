@@ -2776,4 +2776,28 @@ Açık noktalar:
   - telefon; online;
   - worker dağıtımı (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
 - **Gözlem (istişare, iş değil):** hazırlık şeridi açıkken sarı durum yazısı, şerit etiketinin hemen üstünde aynı cümleyi tekrar ediyor. Ayrı karar bekler; kodda değişiklik yapılmadı.
-- **Sonra gelen:** 23a6b57 (§53 kod) yayında değil.
+- **Sonra gelenler:** 23a6b57 (§53 kod) ve 91240a0 (§53 düzeltme) 91240a0 yayınında canlıya çıktı (aşağıda).
+
+## Yayın notu: 91240a0 (2026-12-07)
+
+**Yayın 91240a0 (istişare yayınladı; kullanıcı "Evet, yayınla").**
+- **İçerik (0d78479'dan sonra):**
+  - 23a6b57: §53 online tür seçiminde "i" düğmesi ve tür bilgisi penceresi;
+  - f93399e: 0d78479 yayın notu;
+  - 91240a0: §53 düzeltme (bilgi açıkken seçim penceresi söner, kapanınca geri gelir).
+  - Yalnız istemci değişti (`MenuScene.ts`); sunucu, worker ve `packages/core` değişikliği yok.
+- **Doğrulanan** (istişare, canlı, gerçek fare tıklamasıyla, 800×600 çerçeve):
+  - `git ls-remote` main = 91240a0; version.json = 91240a0-mxdb1gm0;
+  - Online Maç penceresinde dört "i" görünüyor;
+  - Tam Maç "i"sine tıklayınca bilgi açıldı, seçili tür Kısa kaldı, arkadaki seçim penceresi görünmüyor;
+  - fare tekerleğiyle liste kaydı (5 → 11);
+  - dışına tıklayınca bilgi kapandı; seçim penceresi Kısa + Çaylak seçili geri geldi;
+  - konsolda hata yok;
+  - yarım kalan oyun kartında Sonra → Günlük Ödül normal sırayla açıldı.
+- **Doğrulanan** (görev chati, yerel, yayından önce, olaylar koddan verildi): dokunma alanlarının sınırları, dört türün penceresi, kaydırma kenetlenmesi, beş kapanış yolu (geri tuşu dahil), bilgi açıkken arkadaki ×'in dokunuş almaması, seçili tür ve masanın korunması (§53 kod durumu ve düzeltme notu).
+- **Doğrulanmayan (canlıda):**
+  - telefon ve parmakla dokunuş;
+  - geri tuşu;
+  - Kısa, Elden ve Çift türlerinin penceresi;
+  - ray (31+ taş);
+  - worker (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
