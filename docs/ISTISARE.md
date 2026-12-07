@@ -3103,6 +3103,42 @@ Açık noktalar:
   6. Hediye: Faz B (öneri) / ifadelerle birlikte.
   7. Sustur: yalnız o oyun (öneri) / kalıcı (hesaba bağlı, K8 gerekir).
 
+**Durum §54 Dalga 3 — K10 Yalnız sahibe özel test oyuncusu listesi (§41; tasarım paketi, kod yok):** görüntüler `docs/ui-cila/test-oyunculari/` (812 ve 1280). Liste geçici çizim; haber kartı oyunun gerçek uyarı kartı. Adlar örnek. Sekme adları (Cezalar / Profil / Masa) temsilîdir; bugünkü sekmeler aynen kalır.
+
+- **Bugün:**
+  - Test oyuncusu yetkisi hesap kaydında: hediye kodunun özeti `redeemed`'de (`isTesterRecord`). Profilde de `tester` işareti var.
+  - Hesaplar ayrı Durable Object'ler; test oyuncularını listeleyen bir dizin yok, "kimler test oyuncusu" sorulamıyor.
+  - "Sahip" diye bir yetki yok (§41 N5).
+- **Ekranlar:**
+  1. `k10-1-haber`: sahip uygulamayı açınca, yeni test oyuncusu varsa menüde bugünkü uyarı kartı: "Yeni test oyuncusu: Ayşe, Mehmet K. · toplam 5". Günde bir kez, yalnız yeni varsa.
+  2. `k10-2-liste`: TEST ARAÇLARI'nda yalnız sahibe görünen sekme "Test Oyuncuları · 5", yeni sayısı rozette.
+     - Satır 80 yüksek: avatar, güncel ad (değiştiyse altında "eski adı"), YENİ etiketi (sahip görene kadar).
+     - Sütunlar: kısa kimlik (K-XXXX), katıldığı gün, son görülme, oyun sayısı.
+     - Bugünkü sekmeler ve araçlar yerinde.
+- **Sunucu (öneri):**
+  - **Sahip yetkisi:** worker'da gizli değişken `OWNER_IDS` (hesap kimlikleri, virgülle). Depoya yazılmaz; kullanıcı Cloudflare panelinden ya da `wrangler secret put` ile girer.
+    - Sunucu isteğin jetonundaki kimliği bu listeyle karşılaştırır. İstemcide gizlemek tek başına yetmez (§41 N5).
+    - Sahip olmayana `403`; sekme hiç çizilmez.
+  - **Dizin:** yeni sınıf ve göç gerekmesin diye mevcut tek `MatchmakerDO('global')` deposunda `tester:<id>` → `{ name, prevName, joinedAt, seenAt, games }`.
+    - Ayrı bir `TesterIndexDO` daha temiz olur ama `v4` göçü ister.
+  - **Yazma anları:**
+    - Test kodu kabul edilince AccountDO dizine ekler (`joinedAt`).
+    - Test oyuncusunun profili yazılınca: ad değiştiyse hemen, değilse en çok saatte bir `seenAt` / `games`.
+  - **Geçmiş:** bugünkü test oyuncuları dizinde yok. Profilini bir sonraki eşitlemesinde kendiliğinden eklenir (o güne kadar "katıldı" yerine "ilk görülme").
+    - Hiç açmayan eski test oyuncusu görünmez. Kullanıcı isterse kimlikleri bir kerelik elle eklenir.
+  - **Yeni sayısı:** sahibin hesap kaydında `ownerSeenAt`. `GET /v1/owner/testers` → `{ testers, newSince }`; sekme açılınca `ownerSeenAt` güncellenir.
+  - **Uç nokta:** `GET /v1/owner/testers` (yalnız sahip). Uygulama açılışında bir kez çağrılır (yalnız `OWNER_IDS`'teki hesap için anlamlı; diğerleri `403` alır ve bir daha sormaz).
+- **Workers Free etkisi:** sahip açılışında 1 istek. Test oyuncusu profil yazışında +1 RPC, saatte en çok 1 satır yazma. Önemsiz.
+- **Gizlilik:** listede yalnız ad, kısa kimlik, tarih ve sayılar. Jeton, gizli anahtar, test şifresi ya da hediye kodu yok. Kod ve şifre depoya girmez.
+- **Sıra:** §41 N4'e göre K8'den sonra. Teknik olarak K8'e bağlı değil (adı profilden okur); K8'in `card` kopyası gelince oradan okur.
+- **❓ Kullanıcı kararları:**
+  1. Sahip yetkisi: `OWNER_IDS` gizli değişkeni (öneri; senin hesap kimliğini bir kez panelde girmen gerekir) / ayrıca test şifresi de sorulsun.
+  2. Yer: TEST ARAÇLARI'nda sahip sekmesi (öneri) / ayrı menü düğmesi.
+  3. Haber: uygulama açılışında kart + sekmede rozet (öneri). Uygulama dışı bildirim (e-posta / push) yok.
+  4. Sütunlar: ad, eski ad, kısa kimlik, katıldı, son görülme, oyun (öneri). Eklenecek var mı (seviye, KP, cihaz)?
+  5. Listeden test yetkisini kaldırma düğmesi: şimdilik yok (öneri) / olsun.
+  6. Eski test oyuncuları: açınca kendiliğinden eklensin (öneri) / kimlikleri elle ekleyelim.
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
