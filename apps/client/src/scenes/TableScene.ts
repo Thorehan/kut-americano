@@ -3408,13 +3408,14 @@ export class TableScene extends Phaser.Scene {
     // --- hazırlıkta bekleyen perler: "AÇILMADI" etiketi (yere inmediği belli olsun)
     // perler yere inebiliyorsa kırmızı etiket yerine yeşil yönlendirme: butona bas (§47 G6, G8; dokunuş indirmez)
     const ready = this.layReady();
-    const tagText = ready ? `Hazır · "${this.layLabel()}"a bas` : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
+    // §54 K1 (A): etiket yalnız durumu söyler; neye basılacağını durum yazısı söyler (aynı cümle iki kez yazılmaz)
+    const tagText = ready ? 'HAZIR' : this.me.opened ? 'YERE İNMEDİ' : 'AÇILMADI';
     // §43: el açıkken yerdeki perlerin altın alanı ve etiketi
     if (floor) this.drawFloorStaged(stagedFrames, stagedOk, ready);
     // tek etiket: şeridin sol üst kenarına biner (grup başına etiket küçük gruplarda üst üste biniyordu)
     else if (stagedFrames.length) {
       const t = ready
-        ? txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 19, '#ffffff', 900, { backgroundColor: '#1f9a55', padding: { x: 12, y: 4 } }).setOrigin(0, 0.5)
+        ? txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 15, '#ffffff', 900, { backgroundColor: '#1f9a55', padding: { x: 10, y: 3 } }).setOrigin(0, 0.5)
         : txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } }).setOrigin(0, 0.5);
       this.stagedTags.add(t);
       this.stripLiftObjs.push({ obj: t, baseY: t.y });
@@ -3543,7 +3544,7 @@ export class TableScene extends Phaser.Scene {
       t = txt(this, 0, 0, short ? 'Per olmadı · en az 3 taş' : 'Per olmadı', 15, '#ffffff', 900, { backgroundColor: '#c8423a', padding: { x: 10, y: 4 } });
       this.stagedTags.add(t);
     } else if (ready) {
-      t = txt(this, 0, 0, `"${this.layLabel()}"a bas`, 19, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 12, y: 4 } });
+      t = txt(this, 0, 0, 'HAZIR', 15, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 10, y: 3 } }); // §54 K1: iş durum yazısında
       this.stripTag.add(t);
     } else {
       t = txt(this, 0, 0, 'YERE İNMEDİ', 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } });
@@ -3852,9 +3853,9 @@ export class TableScene extends Phaser.Scene {
       if (this.doubleOkeyReady()) t = 'Elinde iki okey kaldı! Ortaya sürükle ya da "Çift Okey!"';
       else if (me.hand.length === 1 && me.opened) t = me.hand[0].joker ? 'Son taş okey! Ortaya vur → okeyle bit' : 'Son taş! Ortaya vur ve bit → "Bitir!"';
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
-      else if (this.layReady()) t = `Perlerin hazır · "${this.layLabel()}"a bas`; // §47 G9
-      else if (this.staged.length && !me.opened) t = `Henüz açmadın — kural açılmadı · "${this.layLabel()}"a bas`;
-      else if (this.staged.length && c.mode !== 'eldenBitme' && !me.openedThisTurn) t = 'Dizdiğin perler yere inmedi · "Yere Koy"a bas';
+      // §54 K1 (A): hazırlık varken durum (hazır / açılmadı / yere inmedi) şeridin ya da yerdeki alanın etiketinde;
+      // burada yalnız yapılacak iş (§47 G9)
+      else if (this.layReady() || (this.staged.length && (!me.opened || (c.mode !== 'eldenBitme' && !me.openedThisTurn)))) t = `"${this.layLabel()}"a bas`;
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode === 'eldenBitme') t = this.eldenPartition() ? 'Elin hazır! "Elden Bit"e bas' : 'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)';
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
