@@ -453,6 +453,9 @@ describe('§64 yapımcı işareti (R1)', () => {
       const st = await b.wait('state');
       const players = st.view.players;
       expect(players.filter((p) => p.owner).map((p) => p.name)).toEqual(['Yapımcı Deneme']);
+      // hesap anahtarları hiçbir yayında ya da hata mesajında geri gelmez (gönderene de, diğerine de)
+      const seen = JSON.stringify([...a.msgs, ...b.msgs]);
+      for (const t of [owner.token, other.token]) expect(seen).not.toContain(t.split('.')[1]);
       a.close();
       b.close();
 
