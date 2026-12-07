@@ -7,6 +7,7 @@ import { icon } from './icons';
 import { avatar } from './hud';
 import { noticeMs, showNotice } from './notice';
 import { promptText, shareLink } from './htmlPrompt';
+import { profile } from '../profile';
 import {
   FriendRow,
   Invite,
@@ -15,7 +16,6 @@ import {
   friendsAvailable,
   inviteFriend,
   onFriends,
-  prettyCode,
   refreshFriends,
   removeFriend,
   renewCode,
@@ -28,6 +28,7 @@ import {
 
 /**
  * Arkadaşlar penceresi (§54 K8 Faz A): Arkadaşlar · İstekler · Ekle.
+ * §61 Faz A: Ekle'de oyun adıyla ekleme; arkadaş kodu ekranda yok, yerine davet bağlantısı (`?davet=`).
  * - mode 'menu': satırda "⋯" (Arkadaşlıktan çıkar, Engelle).
  * - mode 'room': bekleme odasından açılır; çevrimiçi (menüde / odada) arkadaşta "Çağır".
  * Ölçüler: satır 84, düğmelerin dokunma alanı en az 86 dünya px (≥44 CSS px, §48).
@@ -51,7 +52,7 @@ export interface FriendsOpts {
   /** Oda kipinde çağrıya giden oda özeti. */
   room?: InviteRoom;
   tab?: Tab;
-  /** Ekle sekmesinde kod kutusuna yazılı gelir (paylaşılan bağlantıdan). */
+  /** Davet bağlantısındaki kod (`?davet=` / eski `?arkadas=`): Ekle sekmesi "istek gönder" ile açılır. */
   prefill?: string;
   depth?: number;
   onClose?: () => void;
@@ -81,7 +82,10 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   c.add(body);
   let tab: Tab = opts.tab ?? 'list';
   let page = 0;
-  let prefill = opts.prefill ?? '';
+  let invite = (opts.prefill ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  /** Ekle: yazılan oyun adı ve son sonuç satırı. */
+  let nameIn = '';
+  let result: { ok: boolean; text: string } | null = null;
   let menu: Phaser.GameObjects.Container | null = null;
   let busy = false;
   const invited = new Map<string, number>();
@@ -119,9 +123,12 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     rg.fillStyle(i % 2 === 0 ? 0x0a2427 : 0x0c2c21, 1).fillRoundedRect(RX, y, RW, RH, 14);
     add(rg);
   };
-  const nameLine = (y: number, card: PublicCard | null) => {
+  const nameLine = (y: number, card: PublicCard | null, prev?: string) => {
     const n = add(txt(scene, RX + 100, y + 14, card?.name ?? 'Oyuncu', 22, '#fff', 900));
-    if (card) add(txt(scene, n.x + n.width + 12, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
+    if (!card) return;
+    const lv = add(txt(scene, n.x + n.width + 12, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
+    // §61: ad değiştiren arkadaş 14 gün eski adıyla da görünür
+    if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));
   };
   const badge = (x: number, y: number, n: number) => {
     const bg = scene.add.graphics();
@@ -253,7 +260,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   const drawList = () => {
     const rows = friendRows();
     if (!rows.length) {
-      empty('Henüz arkadaşın yok', 'Arkadaş kodunu paylaş ya da arkadaşının kodunu yaz.', {
+      empty('Henüz arkadaşın yok', 'Arkadaşını oyun adıyla ekle ya da davet bağlantını paylaş.', {
         label: 'Arkadaş Ekle',
         fn: () => {
           tab = 'add';
@@ -272,7 +279,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       dg.fillStyle(0x06191b, 1).fillCircle(RX + 72, y + RH / 2 + 22, 9);
       dg.fillStyle(DOT[f.state], 1).fillCircle(RX + 72, y + RH / 2 + 22, 7);
       add(dg);
-      nameLine(y, f.card);
+      nameLine(y, f.card, f.prev);
       add(txt(scene, RX + 100, y + 46, stateText(f), 17, f.state === 'off' ? UI.muted : f.state === 'game' ? '#ffd98a' : UI.greenHex, 800));
       const bx = RX + RW - 60;
       const more = new Button(scene, bx, y + RH / 2, 60, 60, '⋯', () =>
@@ -342,66 +349,102 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     footer('İstek 14 gün sonra kendiliğinden düşer · reddettiğin kişiye söylenmez');
   };
 
+  /** İstek gönder (ad ya da davet kodu); sonuç ad kutusunun altında yazar (§61 n-1b / n-1c). */
+  const sendTo = async (to: { name: string } | { code: string }) => {
+    if (busy) return;
+    busy = true;
+    const r = await sendRequest(to);
+    busy = false;
+    if (!c.active) return;
+    if (r.ok) {
+      const card = r.body.card;
+      const who = card ? `${card.name} (Sv ${card.level})` : 'oyuncu';
+      result = { ok: true, text: r.body.state === 'friends' ? `✓ Artık arkadaşsınız: ${who}` : `✓ İstek gitti: ${who}` };
+      if ('code' in to) invite = '';
+    } else result = { ok: false, text: r.message };
+    draw();
+  };
+
   const drawAdd = () => {
     const v = socialView();
     const cx = X0 + W / 2;
+    const bx0 = X0 + 60;
+    const bw = W - 120;
     const bg = scene.add.graphics();
-    bg.fillStyle(0x06191b, 0.75).fillRoundedRect(X0 + 60, Y0 + 124, W - 120, 176, 24);
-    bg.fillStyle(0x06191b, 0.75).fillRoundedRect(X0 + 60, Y0 + 314, W - 120, 196, 24);
+    bg.fillStyle(0x06191b, 0.75).fillRoundedRect(bx0, Y0 + 110, bw, 196, 24);
+    bg.fillStyle(0x06191b, 0.75).fillRoundedRect(bx0, Y0 + 318, bw, 180, 24);
     add(bg);
-    add(txt(scene, cx, Y0 + 148, 'SENİN ARKADAŞ KODUN', 15, UI.muted, 900).setOrigin(0.5));
+    const resultLine = (y: number, hint: string) => {
+      if (result) add(txt(scene, cx, y, result.text, result.ok ? 20 : 18, result.ok ? UI.greenHex : '#ff8a7a', 900).setOrigin(0.5));
+      else add(txt(scene, cx, y, hint, 16, UI.muted, 800).setOrigin(0.5));
+    };
+
+    if (invite) {
+      // davet bağlantısıyla gelen: tek dokunuşla istek (adla istek kapalı olsa da)
+      add(txt(scene, cx, Y0 + 122, 'DAVET BAĞLANTISIYLA GELDİN', 15, UI.goldHex, 900).setOrigin(0.5, 0));
+      add(txt(scene, cx, Y0 + 156, 'Bağlantıyı paylaşan oyuncuya arkadaşlık isteği gönderilsin mi?', 19, UI.cream, 800).setOrigin(0.5, 0));
+      add(hit(new Button(scene, cx - 150, Y0 + 222, 250, 60, 'Vazgeç', () => {
+        invite = '';
+        result = null;
+        draw();
+      }, UI.slate, 19), 250));
+      add(hit(new Button(scene, cx + 150, Y0 + 222, 250, 60, 'İstek Gönder', () => void sendTo({ code: invite }), UI.green, 20).setIcon(icon('plus'), 24), 250));
+      resultLine(Y0 + 278, 'Arkadaşın kabul edince listende görünür');
+    } else {
+      add(txt(scene, cx, Y0 + 122, 'OYUN ADIYLA EKLE', 15, UI.muted, 900).setOrigin(0.5, 0));
+      const fx = X0 + 150;
+      const fw = 560;
+      const fy = Y0 + 148;
+      const ig = scene.add.graphics();
+      ig.fillStyle(0x06191b, 0.85).fillRoundedRect(fx, fy, fw, 64, 16);
+      ig.lineStyle(2, result ? (result.ok ? UI.green : 0xe0574a) : nameIn ? UI.gold : UI.stroke, 1).strokeRoundedRect(fx, fy, fw, 64, 16);
+      add(ig);
+      add(txt(scene, fx + 20, fy + 32, nameIn || 'Arkadaşının oyun adı', 24, nameIn ? '#ffffff' : '#6f938c', 800).setOrigin(0, 0.5));
+      const ask = async () => {
+        const t = await promptText({ title: 'ARKADAŞININ OYUN ADI', value: nameIn, placeholder: 'ör. Kerem 07', maxLength: 16, okLabel: 'İstek Gönder' });
+        if (t === null || !c.active) return;
+        nameIn = t.trim().slice(0, 16);
+        result = null;
+        if (nameIn) await sendTo({ name: nameIn });
+        else draw();
+      };
+      const zone = scene.add.zone(fx + fw / 2, fy + 32, fw, 86).setInteractive({ useHandCursor: true });
+      zone.on('pointerup', () => void ask());
+      add(zone);
+      const send = new Button(scene, fx + fw + 140, fy + 32, 250, 64, 'İstek Gönder', () => (nameIn ? void sendTo({ name: nameIn }) : void ask()), UI.green, 20).setIcon(icon('plus'), 24);
+      send.setEnabled(!!nameIn);
+      add(hit(send, 250));
+      resultLine(Y0 + 244, 'Adı tam yaz: büyük/küçük harf, boşluk ve Türkçe harf fark etmez (kerem07 = Kerem 07)');
+      add(txt(scene, cx, Y0 + 278, `Senin adın: ${profile().name} · arkadaşların seni bu adla ekler`, 16, UI.cream, 800).setOrigin(0.5));
+    }
+
+    // davet bağlantısı (§61 A-5): hesaba özgü, yenilenebilir; ad ve kimlik içermez
     const code = v?.code ?? '';
-    add(txt(scene, cx, Y0 + 196, code ? prettyCode(code) : '…', 50, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 6));
-    const link = `${location.origin}${location.pathname}?arkadas=${code}`;
-    add(hit(new Button(scene, cx - 240, Y0 + 260, 220, 60, 'Paylaş', async () => {
+    const link = `${location.origin}${location.pathname}?davet=${code}`;
+    add(txt(scene, cx, Y0 + 330, 'DAVET BAĞLANTIN', 15, UI.goldHex, 900).setOrigin(0.5, 0));
+    add(txt(scene, cx, Y0 + 358, 'Bağlantını açan arkadaşın sana tek dokunuşla istek gönderir', 18, UI.cream, 800).setOrigin(0.5, 0));
+    add(hit(new Button(scene, cx - 280, Y0 + 428, 260, 58, 'Davet Et', async () => {
       if (!code) return;
-      const r = await shareLink('Küt: Kural Okey', `Küt'te arkadaş olalım! Kodum: ${prettyCode(code)}`, link);
-      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : `Kodun: ${prettyCode(code)}`);
-    }, UI.blue, 19).setIcon(icon('globe'), 22), 220));
-    add(hit(new Button(scene, cx, Y0 + 260, 220, 60, 'Kopyala', async () => {
+      const r = await shareLink('Küt: Kural Okey', `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`, link);
+      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı — Bağlantıyı Kopyala\'yı dene');
+    }, UI.blue, 19).setIcon(icon('globe'), 22), 260));
+    add(hit(new Button(scene, cx, Y0 + 428, 260, 58, 'Bağlantıyı Kopyala', async () => {
       if (!code) return;
-      const ok = await navigator.clipboard?.writeText(code).then(() => true, () => false);
-      note(ok ? 'success' : 'info', ok ? 'Kod kopyalandı' : `Kodun: ${prettyCode(code)}`);
-    }, UI.slate, 19).setIcon(icon('clipboard'), 22), 220));
-    add(hit(new Button(scene, cx + 240, Y0 + 260, 220, 60, 'Yenile', () =>
-      confirm('KODU YENİLE', 'Yeni kod alınca eski kodla istek gönderilemez. Arkadaşların listende kalır.', 'Yenile', () => void run(renewCode(), 'Yeni kodun hazır')), UI.slate, 18).setIcon(icon('dice'), 22), 220));
+      const ok = await navigator.clipboard?.writeText(link).then(() => true, () => false);
+      note(ok ? 'success' : 'info', ok ? 'Bağlantı kopyalandı' : 'Kopyalanamadı');
+    }, UI.slate, 17).setIcon(icon('clipboard'), 22), 260));
+    add(hit(new Button(scene, cx + 280, Y0 + 428, 260, 58, 'Yenile', () =>
+      confirm('BAĞLANTIYI YENİLE', 'Yeni bağlantı alınca eskisiyle istek gönderilemez. Arkadaşların listende kalır.', 'Yenile', () => void run(renewCode(), 'Yeni bağlantın hazır')), UI.slate, 18).setIcon(icon('dice'), 22), 260));
+    add(txt(scene, cx, Y0 + 470, 'Bağlantı yalnız sana özgü · "Adla istek al" kapalıyken de çalışır', 15, UI.muted, 800).setOrigin(0.5, 0));
 
-    add(txt(scene, cx, Y0 + 338, 'ARKADAŞININ KODU', 15, UI.muted, 900).setOrigin(0.5));
-    const ig = scene.add.graphics();
-    ig.fillStyle(0x0c2c21, 1).fillRoundedRect(cx - 230, Y0 + 358, 460, 70, 18);
-    ig.lineStyle(2, prefill ? UI.gold : UI.stroke, 0.8).strokeRoundedRect(cx - 230, Y0 + 358, 460, 70, 18);
-    add(ig);
-    add(txt(scene, cx, Y0 + 393, prefill ? prettyCode(prefill) : '_ _ _ _ · _ _ _ _', 34, prefill ? '#ffffff' : '#6f938c', 900).setOrigin(0.5));
-    const zone = scene.add.zone(cx, Y0 + 393, 460, 86).setInteractive({ useHandCursor: true });
-    zone.on('pointerup', async () => {
-      const t = await promptText({ title: 'ARKADAŞININ KODU', value: prefill, placeholder: 'K7Q2M9XA', maxLength: 12, upper: true, okLabel: 'Tamam' });
-      if (t === null || !c.active) return;
-      prefill = t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      draw();
-    });
-    add(zone);
-    const send = new Button(scene, cx, Y0 + 470, 300, 60, 'İstek Gönder', async () => {
-      if (prefill.length !== 8) {
-        note('info', 'Kod 8 harf olmalı');
-        return;
-      }
-      const code8 = prefill;
-      await run(
-        sendRequest(code8).then((r) => {
-          if (r.ok) prefill = '';
-          return r.ok ? { ok: true, message: '' } : r;
-        }),
-        'İstek gönderildi',
-      );
-    }, UI.green, 21).setIcon(icon('plus'), 24);
-    send.setEnabled(prefill.length === 8);
-    add(hit(send, 300));
-
-    // gizlilik (§K8 karar 5: çevrimiçi durumu varsayılan açık, buradan gizlenir)
+    // gizlilik (§K8 karar 5: çevrimiçi durumu varsayılan açık, buradan gizlenir; §61 A-4 adla istek)
     const hidden = !!v?.hidden;
     const noInv = !!v?.noInvites;
-    add(hit(new Button(scene, cx - 200, Y0 + 556, 380, 56, `Çevrimiçi görün: ${hidden ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ hidden: !hidden })), hidden ? UI.slate : UI.green, 18), 380, 76));
-    add(hit(new Button(scene, cx + 200, Y0 + 556, 380, 56, `Çağrı al: ${noInv ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ noInvites: !noInv })), noInv ? UI.slate : UI.green, 18), 380, 76));
+    const byName = v?.byName !== false;
+    const tw = 340;
+    add(hit(new Button(scene, cx - tw - 12, Y0 + 548, tw, 56, `Çevrimiçi görün: ${hidden ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ hidden: !hidden })), hidden ? UI.slate : UI.green, 18), tw, 76));
+    add(hit(new Button(scene, cx, Y0 + 548, tw, 56, `Adla istek al: ${byName ? 'Açık' : 'Kapalı'}`, () => void run(setFriendSettings({ byName: !byName })), byName ? UI.green : UI.slate, 18), tw, 76));
+    add(hit(new Button(scene, cx + tw + 12, Y0 + 548, tw, 56, `Çağrı al: ${noInv ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ noInvites: !noInv })), noInv ? UI.slate : UI.green, 18), tw, 76));
     footer(`Günde en çok ${v?.limits.requestsPerDay ?? 20} istek · istek göndermek için en az bir oyun bitirmiş ol`);
   };
 

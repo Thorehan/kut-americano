@@ -20,6 +20,8 @@ export interface FriendRow {
   card: PublicCard | null;
   since: number;
   state: FriendState;
+  /** Arkadaş adını değiştirdi: 14 gün eski adı (§61). */
+  prev?: string;
 }
 
 export interface Invite {
@@ -75,7 +77,7 @@ export function friendRows(): FriendRow[] {
     .map((f) => {
       const o = online.get(f.ref);
       const state: FriendState = !o ? 'off' : o.where === 'game' ? 'game' : o.where === 'room' ? 'room' : 'on';
-      return { ref: f.ref, card: o?.card ?? f.card, since: f.since, state };
+      return { ref: f.ref, card: o?.card ?? f.card, since: f.since, state, prev: (f as { prev?: string }).prev };
     })
     .sort((a, b) => rank[a.state] - rank[b.state] || (a.card?.name ?? '').localeCompare(b.card?.name ?? '', 'tr'));
 }
@@ -129,8 +131,9 @@ async function changed() {
   send({ t: 'refresh' });
 }
 
-export async function sendRequest(code: string): Promise<Result<{ state: 'sent' | 'friends' }>> {
-  const r = await call<{ state: 'sent' | 'friends' }>('POST', '/v1/friends/request', { code });
+/** Arkadaşlık isteği: oyun adıyla (§61) ya da davet bağlantısındaki kodla. Yanıtta karşı tarafın kartı. */
+export async function sendRequest(to: { name: string } | { code: string }): Promise<Result<{ state: 'sent' | 'friends'; card?: PublicCard | null }>> {
+  const r = await call<{ state: 'sent' | 'friends'; card?: PublicCard | null }>('POST', '/v1/friends/request', to);
   if (r.ok) await changed();
   return r;
 }
@@ -165,7 +168,7 @@ export async function renewCode(): Promise<Result<{ code: string }>> {
   return r;
 }
 
-export async function setFriendSettings(s: { hidden?: boolean; noInvites?: boolean }): Promise<Result> {
+export async function setFriendSettings(s: { hidden?: boolean; noInvites?: boolean; byName?: boolean }): Promise<Result> {
   const r = await call('POST', '/v1/friends/settings', s);
   if (r.ok) await changed();
   return r;

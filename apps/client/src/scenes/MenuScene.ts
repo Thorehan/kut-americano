@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account';
+import { deleteAccount, nameLostFlag, onNameState, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
@@ -37,6 +37,7 @@ import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { inviteCard, openFriends } from '../ui/friends';
+import { showNameLost } from '../ui/nameLost';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
@@ -599,6 +600,16 @@ export class MenuScene extends Phaser.Scene {
     c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
     c.add(new Button(this, GAME_W / 2 + dx, y0 + 242, half, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
+    // §61: arkadaş gizliliği anahtarları Arkadaşlar → Ekle'de; buradan kısayol (dokunma alanı 320×86)
+    const priv = txt(this, GAME_W / 2, y0 + H - 70, "Arkadaş gizliliği → Arkadaşlar'da", 15, '#8fd3ff', 900).setOrigin(0.5);
+    const privLine = this.add.graphics();
+    privLine.fillStyle(0x8fd3ff, 0.55).fillRect(GAME_W / 2 - priv.width / 2, y0 + H - 60, priv.width, 1.5);
+    const privZone = this.add.zone(GAME_W / 2, y0 + H - 57, 320, 86).setInteractive({ useHandCursor: true });
+    privZone.on('pointerup', () => {
+      close();
+      this.openFriendsWin('add');
+    });
+    c.add([priv, privLine, privZone]);
     // gizli test düğmesi: yalnız test oyuncularına görünür, şifre sorar
     if (profile().tester) {
       c.add(
@@ -1607,13 +1618,26 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
     this.paintFriendsBadge();
     this.time.delayedCall(900, () => this.showInvite());
-    // paylaşılan arkadaş bağlantısı (?arkadas=KOD): Ekle sekmesi kod yazılı açılır
-    const q = new URLSearchParams(location.search).get('arkadas');
+    // davet bağlantısı (§61: ?davet=KOD; eski ?arkadas=KOD da çalışır): Ekle sekmesi "istek gönder" ile açılır
+    const params = new URLSearchParams(location.search);
+    const q = params.get('davet') ?? params.get('arkadas');
     if (q && !this.registry.get('friendLinkUsed')) {
       this.registry.set('friendLinkUsed', true);
       this.time.delayedCall(700, () => this.openFriendsWin('add', q.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)));
     }
+    // §61 YENİ AD SEÇ: ad daha eski bir hesaba geçtiyse (sunucu söyler) menüde bir kez, seçilene kadar
+    const lost = () => {
+      if (!nameLostFlag() || this.nameLostC?.active) return;
+      this.time.delayedCall(900, () => {
+        if (nameLostFlag() && !this.nameLostC?.active && this.scene.isActive()) this.nameLostC = showNameLost(this, () => (this.nameLostC = null));
+      });
+    };
+    const offName = onNameState(lost);
+    this.events.once('shutdown', offName);
+    lost();
   }
+
+  private nameLostC: Phaser.GameObjects.Container | null = null;
 
   private openFriendsWin(tab?: 'list' | 'requests' | 'add', prefill?: string) {
     if (this.friendsWin?.c.active) return;
