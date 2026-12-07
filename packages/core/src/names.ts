@@ -221,7 +221,7 @@ export async function syncName(store: AccountStore, selfId: string, env: SocialE
   if (reg) {
     if (key === reg.key) {
       // aynı anahtar: yalnız yazılış (büyük/küçük harf, boşluk) değişti
-      if (want !== reg.display && nameApi === false && checkNameText(want).ok) {
+      if (want !== reg.display && nameApi === false && checkNameText(want, { owner: isOwner(env, selfId) }).ok) {
         await env.names.claim(key, { id: selfId, created: rec.createdAt, display: want, legacy: false });
         rec = await commitName(store, selfId, env, want, reg.at, now);
       } else if (want !== reg.display) {
@@ -273,13 +273,18 @@ async function suggest(env: SocialEnv, selfId: string, name: string, now: number
   return out;
 }
 
+/** İsteyen hesap oyunun yapımcısı mı (§64 R4; OWNER_IDS sunucu ortamından). */
+function isOwner(env: SocialEnv, id: string): boolean {
+  return !!env.owners?.includes(id);
+}
+
 /** Canlı denetim: ad kurallara uyuyor mu, boş mu, 7 gün doldu mu. */
 export async function checkName(store: AccountStore, selfId: string, env: SocialEnv, body: unknown, now = Date.now()): Promise<ApiResult> {
   const rec = await store.load();
   if (!rec) return err(401, 'Hesap bulunamadı.');
   if (!env.names) return err(404, 'Bulunamadı.');
   const raw = String(pick(body).name ?? '').slice(0, 40);
-  const t = checkNameText(raw);
+  const t = checkNameText(raw, { owner: isOwner(env, selfId) });
   if (!t.ok) return ok({ ok: false, reason: t.problem, message: t.message });
   const key = nameKey(t.name);
   if (rec.nameReg?.key === key) return ok({ ok: true, mine: true, name: t.name });
@@ -308,7 +313,7 @@ export async function setName(store: AccountStore, selfId: string, env: SocialEn
   if (!rec) return err(401, 'Hesap bulunamadı.');
   if (!env.names) return err(404, 'Bulunamadı.');
   const b = pick(body);
-  const t = checkNameText(String(b.name ?? '').slice(0, 40));
+  const t = checkNameText(String(b.name ?? '').slice(0, 40), { owner: isOwner(env, selfId) });
   if (!t.ok) return err(400, t.message, { reason: t.problem });
   const key = nameKey(t.name);
   const free = b.free === true && rec.nameLost !== undefined;

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { checkNameText, nameKey } from '@kut/core';
 import { nameChangeCost, profile, saveProfile } from '../profile';
-import { clearNameLost } from '../account';
+import { clearNameLost, isOwnerAccount } from '../account';
 import { checkName, claimName } from '../net/names';
 import { showNotice } from './notice';
 import { promptText } from './htmlPrompt';
@@ -34,7 +34,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
           : 'İlk isim belirleme ücretsiz.',
     foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez',
     check: async (s) => {
-      const t = checkNameText(s);
+      const t = checkNameText(s, { owner: isOwnerAccount() });
       if (!t.ok) return { ok: false, text: t.message };
       if (nameKey(t.name) === nameKey(p.name) && !o.free) {
         return t.name === p.name ? { ok: false, text: 'Şu anki adın', muted: true } : { ok: true, text: 'Yazılışı değişir ✓' };
@@ -49,7 +49,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
       return { ok: false, text: r.reason === 'taken' ? (r.suggestions.length ? 'alınmış ✗ (ya da çok benzeri) · şunlar boş:' : 'alınmış ✗ · bu ad ya da çok benzeri başkasında') : r.message, suggestions: r.suggestions };
     },
   });
-  const t = v ? checkNameText(v) : null;
+  const t = v ? checkNameText(v, { owner: isOwnerAccount() }) : null;
   const name = t?.ok ? t.name : null;
   if (!name || name === p.name) return false;
   for (let i = 0; i < cost; i++) {

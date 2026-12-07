@@ -26,6 +26,19 @@ export function nameKey(s: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
+/** Benzer görünen rakam/harfler (taklit ve süzgeç için, §64 R4/R3): 0→o, 1→i, 3→e, 4→a, 5→s, 7→t, 8→b, 9→g, q→k, w→v, x→ks. */
+const LOOK: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g', q: 'k', w: 'v', x: 'ks' };
+
+/**
+ * Sadeleştirilmiş anahtar: karşılaştırma anahtarı + benzer rakam/harf eşlemesi + ardışık aynı harf teke
+ * iner. "Th0rehan" = "Thorehann" = "thorehan". Yalnız denetim içindir; ad dizini `nameKey` kullanır.
+ */
+export function foldKey(s: string): string {
+  return nameKey(s)
+    .replace(/[0-9qwx]/g, (c) => LOOK[c] ?? c)
+    .replace(/(.)\1+/g, '$1');
+}
+
 /** Boşlukları toparlar: baş/son boşluk atılır, çift boşluk teke iner. */
 export function tidyName(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
@@ -60,6 +73,13 @@ const RESERVED_EXACT = new Set([
 ]);
 const RESERVED_PREFIX = ['admin', 'yonetici', 'moderator', 'kutdestek', 'kutresmi', 'kutekibi'];
 const RESERVED_RE = [DEFAULT_NAME_RE, /^bot\d*$/];
+
+/**
+ * Yapımcıya ayrılmış adlar (§64 R4): yalnız OWNER_IDS'teki hesap alabilir (sunucu `owner` ile denetler).
+ * Taklitler sadeleştirilmiş anahtarla yakalanır (Th0rehan, Thorehann, Thor ehan, Thorehan07).
+ */
+const OWNER_EXACT = new Set(['thorehan', 'torehan', 'yapimci', 'kurucu', 'sahip', 'kutyapimci', 'kutsahip', 'kutkurucu', 'oyunsahibi', 'oyunyapimci']);
+const OWNER_PREFIX = ['thorehan', 'yapimci', 'kutyapimci', 'kutsahip', 'kutkurucu', 'oyunsahibi', 'oyunyapimci'];
 
 /**
  * Uygunsuz ad süzgeci (temel liste; kullanıcı adıyla ortak). Kısa kökler yanlış eşleşmesin diye
@@ -105,9 +125,18 @@ export function isBadName(s: string): boolean {
   return words.some((w) => BAD_WORD.has(w));
 }
 
-export function isReservedName(s: string): boolean {
+export interface NameCheckOpts {
+  /** İsteyen hesap oyunun yapımcısı (sunucu OWNER_IDS'ten bilir): yapımcı adlarını alabilir. */
+  owner?: boolean;
+}
+
+export function isReservedName(s: string, opts: NameCheckOpts = {}): boolean {
   const key = nameKey(s);
-  return RESERVED_EXACT.has(key) || RESERVED_PREFIX.some((p) => key.startsWith(p)) || RESERVED_RE.some((r) => r.test(key));
+  if (RESERVED_RE.some((r) => r.test(key))) return true;
+  const keys = [key, foldKey(s)];
+  const hit = (exact: Set<string>, prefix: string[]) => keys.some((k) => exact.has(k) || prefix.some((p) => k.startsWith(p)));
+  if (hit(RESERVED_EXACT, RESERVED_PREFIX)) return true;
+  return !opts.owner && hit(OWNER_EXACT, OWNER_PREFIX);
 }
 
 export type NameProblem = 'length' | 'chars' | 'letters' | 'reserved' | 'bad';
@@ -121,13 +150,13 @@ export const NAME_PROBLEM_TEXT: Record<NameProblem, string> = {
 };
 
 /** Oyuncunun seçtiği ad kurallara uyuyor mu (boşluklar toparlanmış adla döner). */
-export function checkNameText(raw: string): { ok: true; name: string } | { ok: false; problem: NameProblem; message: string } {
+export function checkNameText(raw: string, opts: NameCheckOpts = {}): { ok: true; name: string } | { ok: false; problem: NameProblem; message: string } {
   const name = tidyName(raw);
   const bad = (problem: NameProblem) => ({ ok: false as const, problem, message: NAME_PROBLEM_TEXT[problem] });
   if ([...name].length < NAME_MIN || [...name].length > NAME_MAX) return bad('length');
   if (!ALLOWED_RE.test(name)) return bad('chars');
   if ((name.match(LETTER_RE) ?? []).length < 2) return bad('letters');
-  if (isReservedName(name)) return bad('reserved');
+  if (isReservedName(name, opts)) return bad('reserved');
   if (isBadName(name)) return bad('bad');
   return { ok: true, name };
 }

@@ -28,11 +28,13 @@ function world() {
   const codes = memoryCodes();
   const names = memoryNames(() => T);
   let scheduled = 0;
+  const owners: string[] = [];
   const env: SocialEnv = {
     peer: (id, op) => applyPeerOp(accounts.store(id), op, T),
     codes,
     names,
     schedule: () => void scheduled++,
+    owners,
   };
   const users = new Map<string, { id: string; secret: string }>();
   const st = (who: string) => accounts.store(users.get(who)!.id);
@@ -70,6 +72,7 @@ function world() {
     accounts,
     names,
     env,
+    owners,
     users,
     user,
     put,
@@ -309,5 +312,28 @@ describe('ad değişince arkadaş kartları (§61)', () => {
     await pushCardBatch(w.st('a'), w.env);
     const v = (await w.fr('k', 'list')).body as { incoming: { card: { name: string } }[] };
     expect(v.incoming[0].card.name).toBe('AYŞE');
+  });
+});
+
+describe('yapımcı adları (§64 R4)', () => {
+  it('yapımcı adı ve taklitleri ayrılmış; yapımcı kendisi alabilir; genel ayrılmış adlar herkese kapalı', () => {
+    const fakes = ['Thorehan', 'Th0rehan', 'Thorehann', 'Thor ehan', 'THOREHAN_07', 'Törehan', 'Yapımcı', 'Yapimci 1', 'Kurucu', 'Sahip', 'Küt Sahip', 'Oyun Sahibi'];
+    for (const n of fakes) expect(checkNameText(n), n).toMatchObject({ ok: false, problem: 'reserved' });
+    for (const n of ['Thorehan', 'Yapımcı', 'Th0rehan']) expect(checkNameText(n, { owner: true }).ok, n).toBe(true);
+    // yapımcıya da kapalı olanlar
+    for (const n of ['Admin', '4dmin', 'Adm1n', 'Destek', 'Oyuncu 5']) expect(checkNameText(n, { owner: true }), n).toMatchObject({ ok: false, problem: 'reserved' });
+    // fazla engellemez
+    for (const n of ['Sahipsiz Kedi', 'Kuru Cumhur', 'Kerem', 'Thor', 'Ahmet 1907', 'Botan', 'Moda Kız']) expect(checkNameText(n).ok, n).toBe(true);
+  });
+
+  it('sunucuda: OWNER_IDS dışındaki hesap yapımcı adını alamaz, yapımcı alır', async () => {
+    const w = world();
+    await w.user('o', 'Ali Veli');
+    await w.user('x', 'Mert Can');
+    w.owners.push(w.users.get('o')!.id);
+    expect((await w.nm('x', 'check', { name: 'Thorehan' })).body).toMatchObject({ ok: false, reason: 'reserved' });
+    expect((await w.nm('x', 'set', { name: 'Th0rehan' })).status).toBe(400);
+    expect((await w.nm('o', 'check', { name: 'Thorehan' })).body).toMatchObject({ ok: true });
+    expect((await w.nm('o', 'set', { name: 'Thorehan' })).body).toEqual({ name: 'Thorehan' });
   });
 });
