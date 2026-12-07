@@ -4527,3 +4527,10 @@ Kanıt: yerel sunucuya karşı yoklama betiği (bellekte, gerçek kod ya da şif
 - R4 ayrılmış adlar.
 - R3 süzgeç.
 - R2 yerel tester işaretinin sunucuyla düzeltilmesi.
+
+### Kararlar §64 + §63 (kullanıcı, 2026-12-08)
+- ✅ Etiket metni: "YAPIMCI" — tasarım paketteki gibi (taç mührü + Profil'de altın hap).
+- ✅ Güvenlik düzeltmeleri: "Hepsi, sırayla" — R1 (odada ad ve sahip bayrağını sunucu yazar) → mühür/hap çizimi → R4 (ayrılmış/taklit adlar; sahip engellenmez) → R3 (ad süzgeci) → R2 (yerel test işareti sunucu yanıtıyla düzeltilir; KP hediyesi doğrulamadan sonra). Her biri ayrı raporla.
+- ✅ Ret kaydı: "Evet" — TEST ARAÇLARI açılırken `kut-sahip-degil` yok sayılıp bir kez daha sorulur.
+- ✅ §63 taş parıltısı (D1): "Önce testera sorayım" — D1 ŞİMDİ YAPILMAZ; kullanıcı testerdan cihaz/ekran görüntüsü alacak.
+- Açık (karar yok): ek bulgu — kart sayıları (seviye, rozet, oyun) ve KP istemci beyanı; ayrı iş.
