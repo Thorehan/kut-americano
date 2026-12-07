@@ -2371,10 +2371,10 @@ Kullanıcı (aynen): "tester şifresi girerken iptal basınca şifre yanlış ha
 |---|---|---|
 | T1 | Hata: test oyuncusu şifresi sorulurken İptal'e basınca "şifre yanlış" uyarısı çıkıyor. İptal (ve boş bırakıp kapatma) hiçbir uyarı göstermez, hiçbir istek göndermez. | ✅ 🔧 |
 | T2 | Test oyuncusu alanına "Test araçları" eklenir: test edilebilecek sistemleri oradan yönetiriz. Kullanıcının saydıkları: kendine sıraya girme (maçtan çıkış) cezası ekle, sıra cezasını kaldır, görevleri sıfırla. | ✅ |
-| T3 | İstişarenin önerdiği ek araçlar (kullanıcı "gibi birçok seçenek" dedi; liste tasarımda gösterilip onaylatılır): KP ekle/çıkar ve sıfırla; günlük/haftalık görev ilerlemesini tamamlanmış yap; rozetleri sıfırla; kozmetik sahipliğini sıfırla / hepsini aç; öğretici ve ilk ipuçlarını (§30 B4 vb.) sıfırla; günlük ödül/video ödülü sayaçlarını sıfırla; "yeni sürüm hazır" kartını elle göster; uyarı kartı türlerini elle göster; botlu oyunda eli/kuralı seç (belirli ele atla), elde 22+ taş kur (ray testi), dağıtan ben olayım; çevrimiçi odada bağlantıyı kes/geri bağlan; yerel kaydı tümden sıfırla (onaylı). | 📐 |
-| T4 | Güvenlik: araçlar yalnız test oyuncusu yetkisi açık hesapta görünür ve yalnız o hesabın kendi verisini etkiler; başka oyuncuyu, ortak odayı ya da başkasının bakiyesini değiştiren araç yok. Sunucuda tutulan değerler (KP, ceza vb. hangileri sunucudaysa) için sunucu test yetkisini kendisi doğrular; istemciye güvenilmez. Şifre hiçbir yere yazılmaz, görev chati şifreyi bilmez. | 📐 |
-| T5 | Geri dönüşü olmayan araçlar (sıfırlamalar) onay ister; her araç ne yaptığını uyarı kartıyla (başarı türü) bildirir. | 📐 |
-| T6 | Önce tasarım: aracın nerede duracağı (profil → test oyuncusu bölümü) ve liste düzeni 812 ve 1280'de görüntüyle; hangi değerlerin yerelde, hangilerinin sunucuda tutulduğu tabloyla. Onaydan sonra kod. T1 düzeltmesi beklemeden yapılır. | 📐 |
+| T3 | İstişarenin önerdiği ek araçlar (kullanıcı "gibi birçok seçenek" dedi; liste tasarımda gösterilip onaylatılır): KP ekle/çıkar ve sıfırla; günlük/haftalık görev ilerlemesini tamamlanmış yap; rozetleri sıfırla; kozmetik sahipliğini sıfırla / hepsini aç; öğretici ve ilk ipuçlarını (§30 B4 vb.) sıfırla; günlük ödül/video ödülü sayaçlarını sıfırla; "yeni sürüm hazır" kartını elle göster; uyarı kartı türlerini elle göster; botlu oyunda eli/kuralı seç (belirli ele atla), elde 22+ taş kur (ray testi), dağıtan ben olayım; çevrimiçi odada bağlantıyı kes/geri bağlan; yerel kaydı tümden sıfırla (onaylı). | ✅ |
+| T4 | Güvenlik: araçlar yalnız test oyuncusu yetkisi açık hesapta görünür ve yalnız o hesabın kendi verisini etkiler; başka oyuncuyu, ortak odayı ya da başkasının bakiyesini değiştiren araç yok. Sunucuda tutulan değerler (KP, ceza vb. hangileri sunucudaysa) için sunucu test yetkisini kendisi doğrular; istemciye güvenilmez. Şifre hiçbir yere yazılmaz, görev chati şifreyi bilmez. | ✅ |
+| T5 | Geri dönüşü olmayan araçlar (sıfırlamalar) onay ister; her araç ne yaptığını uyarı kartıyla (başarı türü) bildirir. | ✅ |
+| T6 | Önce tasarım: aracın nerede duracağı (profil → test oyuncusu bölümü) ve liste düzeni 812 ve 1280'de görüntüyle; hangi değerlerin yerelde, hangilerinin sunucuda tutulduğu tabloyla. Onaydan sonra kod. T1 düzeltmesi beklemeden yapılır. | ✅ |
 
 **Durum §50 T1 (2026-12-07, görev chati; 49ebaad, yayınlanmadı): ✅.**
 - Sebep: şifre sorusu iptal ile yanlış şifreyi ayırmıyordu; ikisi de "olmadı" dönüyordu.
@@ -2477,6 +2477,64 @@ Açık noktalar:
 3. **Masa menüsüne test düğmesi** eklensin mi? Oyun sekmesi için gerekli. Öneri: evet, yalnız test oyuncusunda.
 4. **Açıklama yazısı** 15'te mi kalsın, 17'ye mi çıksın?
 
+**§50 kararları (2026-12-07):**
+- Kullanıcı, istişare aracılığıyla, aynen:
+  - "Evet, kodlansın"
+  - Yerel kaydı sıfırla için: "Yedeği de sıfırla" (iki adımlı onayla)
+  - Masa menüsüne test düğmesi için: "Evet, eklensin"
+  - Açıklama yazısı için: "Büyüt" (15 → 17)
+- İstişare kararı: ceza muafiyeti varsayılanı Açık; "kendine ceza ver" muafiyetten bağımsız. ✅
+
+**Durum §50 T2–T6 kod (2026-12-07, görev chati; e71a142, yayınlanmadı): ✅.**
+- **Pencere (`ui/tester.ts`):**
+  - Taslaktaki sekmeli düzen: 1180×664, 6 sekme, satır başına en çok 5 araç.
+  - Açıklama 17 px. Satırların hepsi sığdı; iki satıra inenler de kartın içinde kaldı.
+  - Sekme dokunma alanı 232×92, satır düğmeleri satır boyu 94 (812'de ≈48–49 CSS px). Kapat düğmesinin alanı 86×86.
+  - Son açılan sekme hatırlanıyor. Kilit süresi gibi değerler saniyede bir tazeleniyor.
+  - Karartma §48'e uyuyor (popIn ve popOut).
+- **Bugünkü üç araç yerinde:** +100.000 KP (Hesap), Rozet Aç (Hesap), Odaları Gizlice İzle (Oyun).
+- **Taslaktan iki küçük fark:**
+  - "Elde 22 taş kur" satırı "Elde 22+ taş kur" oldu: "22 taş" ve "31 taş" düğmeleri. 22 taş ıstakanın 30 yuvasına sığıyor; boş ray §39 C gereği görünmüyor. Ray ancak 31 taşta dolu görünüyor.
+  - "Odaları izle" masada soluk ("Menüde çalışır"); izleme sahnesi masayı kapatırdı.
+- **Cezalar:**
+  - Muafiyet profilde `testerPenalties` alanıyla tutuluyor; varsayılan açık.
+  - Kapalıyken test oyuncusu gerçek maçtan çıkışta normal ceza alıyor. Masadaki çıkış onayındaki "Test oyuncususun… ceza almazsın" yazısı da buna uyuyor.
+  - "Kendine ceza" (1/5/10 dk, gerçek basamak ve KP) ile "Kısa ceza 15 sn" `leaves.selfTest` işaretiyle muafiyetten bağımsız işliyor.
+  - Menüde ceza verilince menü yeniden açılıyor, kart §46'daki gibi şeride dönüşüyor. Masada yalnız kart çıkıyor.
+- **Hesap:** "0" ve sıfırlamalar onaylı. "Yerel kaydı tümden sıfırla" iki onay istiyor; sonra cihazı ve bulut yedeğini boş profille yazıp oyunu yeniden açıyor. Hesap kimliği kalıyor.
+- **Ekranlar:**
+  - "Yeni sürüm hazır" kartı gerçek sürüm denetimi olmadan gösteriliyor.
+  - "Kart → sayaç" 15 sn'lik bir görünüm; profil yazılmıyor.
+- **Masa menüsü:** test düğmesi yalnız test oyuncusunda, panelin sol altında (Ayarlar'dakiyle aynı, dokunma alanı 86×70). Ses, Oyuna Dön ve Maçtan Çık yerinde.
+- **Masa araçları:**
+  - Botlu oyunda: sonraki elin kuralı, elde 22/31 taş, dağıtan ben. Dağıtan ben açıkken her yeni elde başlayan sağdaki koltuk olur ve fazlalık taş ona geçer. Hepsi yalnız istemcideki yerel denetleyicide çalışıyor.
+  - Online masada: "Bağlantıyı kes 5 sn". Yalnız kendi soketin kapanıyor; arada gönderilen mesaj bağlantıyı erken açmıyor; süre bitince aynı koltuğa jetonla dönülüyor.
+- **Sunucu ve worker değişikliği yok** (client dışında dosya değişmedi).
+- **Denendi** (yerel, 812 ve 1280 görüntüleri `docs/ui-cila/test-araclari/kod-*`):
+  - Muafiyet açılıp kapandı.
+  - 1 dk ceza: −100 KP, 59 sn kilit, şerit göründü. "Kaldır" ile kilit sıfırlandı, şerit söndü.
+  - 15 sn ceza: kart, şerit ve süre bitişi.
+  - Hesap: +1.000 / −1.000.
+  - Görevler: günlük görevler 0/3'ten 3/3'e tamamlandı (alınabilir 3). Onaylı sıfırlama 0/3'e döndü.
+  - Günlük ödül yeniden alınabilir oldu; video sayacı sıfırlandı.
+  - Menüde soluk araca basınca "Masada çalışır" kartı çıktı.
+  - Botlu masada:
+    - el 31 taşa çıktı, ray dolu ("EK +1");
+    - sonraki el Çift Eli seçildi;
+    - dağıtan ben açıldı; el bitince El 2 Çift Eli oldu, başlayan Bot 1, dağıtan sen, dokunarak dağıtma.
+    - El sonu bunu denemek için konsoldan zorlandı.
+  - Lobide (yerel sunucu) 3 sn kesme: kapalı → bağlanıyor → açık, aynı oda ve jeton.
+  - Tip denetimi temiz.
+  - Şifre bende olmadığı için pencere konsoldan, menüdeki ve masadaki düğmenin verdiği ayarlarla açıldı. Düğmeden şifre yolu denenmedi.
+- **Denenmedi:**
+  - Yerel kaydı tümden sıfırlama (geri dönüşsüz; bulut yedeğine yazar).
+  - Online masada (oyun sürerken) bağlantı kesme; yalnız lobide denendi.
+  - Kozmetik ve rozet sıfırlama.
+  - Öğretici sıfırlamaları.
+  - "+1 seviye".
+  - Güncelleme kartı.
+  - Telefonda gerçek dokunuş.
+
 ## Yayın notları: 2df41c4 ve 279a108 (2026-12-07)
 
 **Yayın 2df41c4 (istişare yayınladı; canlı v0.5 · 2df41c4).**
@@ -2530,3 +2588,19 @@ Açık noktalar:
   - §50 T1.
   - Gerçek telefon.
 - **Gözlem (🔧 adayı, inceleniyor):** "Yarım kalan oyun" kartında Sonra'ya basıp ~1 sn içinde Ayarlar'a basınca Ayarlar açıldı, Günlük Ödül penceresi hemen onun üstüne açıldı.
+
+## 51. Hata: Öner, okeyi yerine koyduğu taşın sırasında göstermiyor (2026-12-07)
+
+🔧 **Kullanıcı bildirimi (aynen):** "okey ile önerirken tam olarak yerine koymayabiliyor örnek olarak yan yana 5 + 7 + okey diziyor, 5 6 7 dizmek istiyor, görüntüde yanlışlık var, yapmak istediği şeyi göstermiyor"
+
+**Ne oluyor:** Öner bir seriyi okeyle tamamlarken (5 · okey · 7) hazırlanan peri "5 · 7 · okey" sırasıyla gösteriyor. Per geçerli, ama oyuncu okeyin hangi taşın yerine geçtiğini göremiyor; öneri ne yapmak istediğini anlatmıyor.
+
+**İstişarenin koddan gördüğü (doğrulanacak):** `TableScene.suggest()` çekirdekten gelen perleri (`findContractOptions`, `findMeldPlans`, `findGreedyMelds`, `findPairs`) geldiği sırayla `staged`'e yazıyor; bulucular okeyi büyük olasılıkla perin sonuna ekliyor. Gösterim sırası düzeltilmiyor.
+
+✅ **Kararlar**
+- **O1.** Seride okey, yerine geçtiği sayının sırasında durur: 5 · okey · 7. Boşluk yoksa (5 · 6 + okey) okey üst uca gider; üst uç yoksa (12 · 13 + okey) alt uca. İki okey de aynı kuralla yerleşir.
+- **O2.** Aynı sayı perinde (7 · 7 + okey) okey sonda kalır.
+- **O3.** Kural her yerde aynı: Öner'in hazırladığı per, oyuncunun elle hazırladığı per, yere inmiş perler, el sonu ekranı, izleyici. Biri farklıysa o da düzeltilir.
+- **O4.** Yalnız sıralama değişir; hangi perin önerildiği, puan ve geçerlilik değişmez. Sunucu perin sırasını saklıyorsa ve değişiklik sunucu gerektiriyorsa kod yazmadan istişareye dön.
+
+**İstenen:** kök sebebi doğrula, O3'teki yerlerin hangilerinde sorun olduğunu listele, düzelt, çekirdeğe test ekle (5·okey·7, 5·6+okey, 12·13+okey, iki okey, 1'li uç), 812 görüntüsüyle rapor ver.
