@@ -702,6 +702,9 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
   let ownView: OwnerTestersReply | null = null;
   let ownState: 'idle' | 'loading' | 'denied' | 'offline' = 'idle';
   let ownPage = 0;
+  // §64 kuru sayım: sahip sekmesinin içinde ikinci görünüm (sekme sayısı artmasın)
+  let ownMode: 'testers' | 'audit' = 'testers';
+  let auditPage = 0;
   if (own) tabs.push({ key: 'sahip', label: `Test Oyuncuları · ${own.testers.length}`, icon: 'team', rows: [], custom: true, note: 'Yalnız ad, kısa kimlik, tarih ve oyun sayısı' });
   if (!tabs.some((t) => t.key === lastTab)) lastTab = 'ceza';
 
@@ -758,12 +761,25 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     }
     const v = ownView;
     const per = 5;
+    // görünüm seçici: test oyuncuları | ad sayımı (eski sunucuda sayım alanı yok: "—")
+    const auditN = v.nameAudit ? String(v.nameAudit.length) : '—';
+    const seg = (x: number, label: string, mode: typeof ownMode) => {
+      const b = new Button(scene, x, top + 16, 212, 46, label, () => {
+        if (ownMode === mode) return;
+        sfx.select();
+        ownMode = mode;
+        render();
+      }, UI.slate, 17).setHitSize(216, 64);
+      b.setSelected(ownMode === mode, UI.slate);
+      body.add(b);
+    };
+    seg(cx0 + 106, `Oyuncular · ${v.testers.length}`, 'testers');
+    seg(cx0 + 326, `Ad sayımı · ${auditN}`, 'audit');
+    if (ownMode === 'audit') return renderAudit(v, top, per);
     const pages = Math.max(1, Math.ceil(v.testers.length / per));
     ownPage = Math.min(ownPage, pages - 1);
     const week = v.testers.filter((t) => !t.legacy && v.now - t.joinedAt < 7 * DAY).length;
-    body.add(
-      txt(scene, cx0 + 4, top + 16, `Toplam ${v.testers.length}${week ? ` · bu hafta +${week}` : ''} · adlar her açılışta sunucudan güncel`, 17, '#ffffff', 900).setOrigin(0, 0.5),
-    );
+    foot.setText(`Toplam ${v.testers.length}${week ? ` · bu hafta +${week}` : ''} · adlar her açılışta sunucudan güncel · test yetkisi buradan kaldırılmaz`);
     if (pages > 1) {
       const pg = txt(scene, cx0 + cw - 96, top + 16, `${ownPage + 1}/${pages}`, 17, UI.cream, 900).setOrigin(0.5);
       const prev = new Button(scene, cx0 + cw - 160, top + 16, 64, 44, '‹', () => ((ownPage = Math.max(0, ownPage - 1)), render()), UI.slate, 32).setHitSize(72, 64);
@@ -812,6 +828,55 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     });
   };
 
+  /**
+   * §64 kuru sayım: bugünkü süzgece takılan ESKİ kayıtlı adlar. Yalnız sayım: ad değişmez, oyuncuya
+   * hiçbir şey görünmez. Oyuncular uygulamayı açtıkça eklenir.
+   */
+  const renderAudit = (v: OwnerTestersReply, top: number, per: number) => {
+    const rows = v.nameAudit;
+    foot.setText('Yalnız sayım: ad değişmez, oyuncuya bir şey görünmez · oyuncu uygulamayı açınca eklenir');
+    if (!rows) {
+      body.add(txt(scene, cx0 + cw / 2, top + 200, 'Sunucu bu sayımı henüz yapmıyor (eski sürüm).', 18, UI.muted, 800).setOrigin(0.5));
+      return;
+    }
+    const pages = Math.max(1, Math.ceil(rows.length / per));
+    auditPage = Math.min(auditPage, pages - 1);
+    if (pages > 1) {
+      const pg = txt(scene, cx0 + cw - 96, top + 16, `${auditPage + 1}/${pages}`, 17, UI.cream, 900).setOrigin(0.5);
+      const prev = new Button(scene, cx0 + cw - 160, top + 16, 64, 44, '‹', () => ((auditPage = Math.max(0, auditPage - 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      const next = new Button(scene, cx0 + cw - 32, top + 16, 64, 44, '›', () => ((auditPage = Math.min(pages - 1, auditPage + 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      prev.setAlpha(auditPage > 0 ? 1 : 0.42);
+      next.setAlpha(auditPage < pages - 1 ? 1 : 0.42);
+      body.add([pg, prev, next]);
+    }
+    const col = { id: cx0 + 440, why: cx0 + 620, at: cx0 + 810 };
+    const headY = top + 50;
+    body.add(txt(scene, cx0 + 24, headY, 'KAYITLI AD', 14, UI.muted, 900).setOrigin(0, 0.5));
+    for (const [x, t] of [[col.id, 'KİMLİK'], [col.why, 'NEDEN'], [col.at, 'İLK GÖRÜLME']] as const) body.add(txt(scene, x, headY, t, 14, UI.muted, 900).setOrigin(0.5));
+    if (!rows.length) {
+      body.add(
+        txt(scene, cx0 + cw / 2, top + 200, 'Süzgece takılan kayıtlı ad yok.\nOyuncular uygulamayı açtıkça sayılır.', 18, UI.muted, 800, { align: 'center', lineSpacing: 6 }).setOrigin(0.5),
+      );
+      return;
+    }
+    const g = scene.add.graphics();
+    body.add(g);
+    const rowH = 80;
+    rows.slice(auditPage * per, auditPage * per + per).forEach((r, i) => {
+      const y = top + 66 + i * (rowH + 8);
+      g.fillStyle(0x06191b, 0.55);
+      g.fillRoundedRect(cx0, y, cw, rowH, 14);
+      const cy2 = y + rowH / 2;
+      const name = txt(scene, cx0 + 24, cy2, r.name, 22, '#ffffff', 900).setOrigin(0, 0.5);
+      fitText(name, r.name, 300, 22, 15);
+      body.add(name);
+      body.add(txt(scene, col.id, cy2, r.short, 19, '#ffffff', 900).setOrigin(0.5));
+      const bad = r.reason === 'bad';
+      body.add(txt(scene, col.why, cy2, bad ? 'Uygunsuz' : 'Ayrılmış / taklit', 18, bad ? UI.redHex : UI.goldHex, 900).setOrigin(0.5));
+      body.add(txt(scene, col.at, cy2, dayMonth(r.at), 19, '#ffffff', 900).setOrigin(0.5));
+    });
+  };
+
   const loadOwner = () => {
     ownState = 'loading';
     if (lastTab === 'sahip') render();
@@ -841,8 +906,9 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       .setText(tab.custom ? 'Bu sekme yalnız oyunun sahibine görünür (sunucu doğrular)' : 'Yalnız test oyuncularına görünür · yalnız bu hesabı etkiler')
       .setColor(tab.custom ? '#c9a8ff' : UI.muted);
     if (tab.custom) {
-      renderOwner();
+      // alt yazı görünüme göre renderOwner'da (yüklenirken sekmenin notu)
       foot.setText([tab.note, 'Test yetkisi buradan kaldırılmaz'].filter(Boolean).join('   ·   '));
+      renderOwner();
       return;
     }
     const g = scene.add.graphics();
