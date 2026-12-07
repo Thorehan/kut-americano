@@ -293,6 +293,7 @@ async function push(keepalive = false): Promise<void> {
     state = 'synced';
     store();
     applyNameReply(r.body);
+    applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
     if (r.body.profile) adoptProfile(r.body.profile);

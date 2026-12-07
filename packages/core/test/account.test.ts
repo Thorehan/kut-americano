@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { memoryAccounts, parseToken, routeAccountApi } from '../src';
+import { memoryAccounts, parseToken, REDEEM_CODES, routeAccountApi } from '../src';
 
 type Body = Record<string, unknown>;
 
@@ -34,6 +34,25 @@ describe('hesap ve bulut profil', () => {
     expect((await call('DELETE', '/v1/account', auth))!.status).toBe(200);
     expect(acc.map.size).toBe(0);
     expect((await call('GET', '/v1/profile', auth))!.status).toBe(401);
+  });
+});
+
+describe('test oyuncusu cevabı (§64 R2)', () => {
+  it('GET ve PUT hesabın test oyuncusu olup olmadığını söyler (istemcinin yerel işareti buna uyar)', async () => {
+    const acc = memoryAccounts();
+    const call = (m: string, p: string, auth: string | null, body: unknown = null) => routeAccountApi(m, p, auth, body, (id) => acc.store(id));
+    const { id, token } = (await call('POST', '/v1/account', null))!.body as { id: string; token: string };
+    const auth = `Bearer ${token}`;
+    expect(((await call('GET', '/v1/profile', auth))!.body as Body).tester).toBe(false);
+    // yerelde elle açılmış işaret sunucuyu ikna etmez
+    const p1 = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Ali', tester: true }, baseRev: 0 }))!;
+    expect((p1.body as Body).tester).toBe(false);
+    // test kodu kullanılmış hesap (kod düz yazılmaz; kayıt doğrudan işaretlenir)
+    const h = REDEEM_CODES.find((c) => c.reward.tester)!.hash;
+    acc.map.set(id, { ...acc.map.get(id)!, redeemed: [h] });
+    expect(((await call('GET', '/v1/profile', auth))!.body as Body).tester).toBe(true);
+    const p2 = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Ali' }, baseRev: 1 }))!;
+    expect((p2.body as Body).tester).toBe(true);
   });
 });
 
