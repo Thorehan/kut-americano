@@ -15,8 +15,12 @@ export function emotesOn(): boolean {
 /** İfade balonu rengi: krem (oyun olaylarının renkli balonlarından ayrılır). */
 export const EMOTE_BUBBLE = 0xfff8ea;
 
-/** Tepsi yeri (taslak k9-2): puan düğmesinin altında, karartma yok; masa görünür kalır. */
-const TRAY = { x: 696, y: 78, w: 572, pad: 16 };
+/**
+ * Tepsi yeri: ifade düğmesinin (x 1022) altından sola doğru, masa keçesinin içinde (TABLE x 150…1130;
+ * sağ kenar 1120). Sağdaki koltuk kartına (x 1135+), üstteki atılan taş yığınına (y ≤ 78) ve ekran
+ * kenarına binmez; alt kenar (422) durum yazısının (≈455) üstünde kalır. Karartma yok (§62, §52 ilkesi).
+ */
+const TRAY = { x: 548, y: 86, w: 572, pad: 16 };
 const EMOJI = 86;
 const SAY_W = 180;
 const GAP = 8;
