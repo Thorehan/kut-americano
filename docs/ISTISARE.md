@@ -4427,3 +4427,103 @@ Kullanıcının sözü: "Tester'lar gibi Benim profilimde oyun sahibi olduğuma 
 - 📐 İstişare çerçevesi (tasarım paketi istenir, önce görüntü): etiket metni önerisi "YAPIMCI" (seçenek: "SAHİP", "KURUCU"); nerede görünür (menü profil kutusu, Profil, masadaki oyuncu kartı, arkadaş listesi?) — her yer için 812/1280; TEST rozetiyle yan yana duruşu (üst üste binme yok, §52); sahip hesabı yoksa/OWNER_IDS boşsa hiçbir şey görünmez; eski istemci/sunucu uyumu.
 - 📐 Güvenlik raporu istenir: (a) bugün başka biri sahip gibi görünebilir ya da sahip listesine erişebilir mi (yerel depolama oynanarak, sahte istekle, eski istemciyle) — beklenen cevap hayır, kanıtıyla; (b) TEST rozeti ve test araçları istemci tarafında taklit edilebilir mi, başkalarına nasıl görünür; (c) uygunsuz ad süzgecinin kaçırdığı adlar (kullanıcının kendi eski adı süzgeçten geçmiş) — süzgeci güçlendirme önerisi; (d) "Thorehan" ve yapımcı adına benzer adların (taklit) ayrılmış adlara eklenmesi önerisi.
 - 📐 Küçük iş önerisi (kullanıcıya soruldu, cevap bekleniyor): TEST ARAÇLARI açılırken `kut-sahip-degil` ret kaydı yok sayılıp bir kez daha sorulsun.
+
+### Durum §64 — TASARIM PAKETİ + GÜVENLİK RAPORU (görev chati, 2026-12-08; kod yok)
+Görüntüler: `docs/ui-cila/sahip-etiketi-64/`. Her biri 1280 ve 812 boyutunda; `yakin-*` dosyaları büyütülmüş kesitler.
+Görüntüler canlı uygulamanın üstüne geçici çizimle alındı. Depoya kod girmedi; geliştirme profili eski hâline döndürüldü.
+
+**1) Tasarım: iki parça, tek dil**
+- **Mühür:** avatarın sol üstünde altın daire, içinde koyu kahve taç. Sağ alttaki seviye yıldızıyla çaprazlama durur, üst üste binmez.
+  - Her yerde aynı biçimde görünür, ad uzunluğundan bağımsızdır.
+  - Taç, yıldızdan farklı bir biçim; seviye ile karışmaz.
+- **Hap:** altın hap, içinde taç + metin. Yalnız yer olan ekranlarda kullanılır.
+  - Rengi TEST morundan ayrışır: sahip = altın, test = mor.
+- Dokununca kısa bilgi: "Küt'ün yapımcısı". TEST hapındaki bilgiyle aynı davranış.
+- **Yerleşim:**
+  - **Menü profil kutusu** (`k64-1-menu-muhur`): yalnız mühür (r 10).
+    - Kutu 292 px; ad + TEST rozetinden sonra ~54 px kalıyor, hap (~90 px) sığmıyor.
+    - Ad ve TEST yerinde kalır; hiçbir şey kaldırılmaz.
+  - **Profil** (`k64-2-profil-yapimci / -sahip / -kurucu`, önce: `k64-2-profil-once`): mühür (r 15) ve adın altında iki hap yan yana, TEST solda, sahip sağda.
+    - Hap satırı ortalanır; genişlikler YAPIMCI 90, SAHİP 78, KURUCU 92 px.
+    - Hap satırı y 364 → 368'e iner. Seviye, XP çubuğu ve "Sonraki seviye" satırları 14 px aşağı kayar; alttaki bilgi kutusuna kadar yer var.
+    - Bu kaydırma gerekiyor, çünkü kalem düğmesi y 357'de bitiyor; kaydırma olmazsa sahip hapı 3 px altına girer.
+    - Uygulamada aradaki boşluk en az 4 px olmalı. Görüntüde 1 px; hap satırı y 372'ye, alt blok +18'e alınacak.
+  - **Masadaki oyuncu kartı** (`k64-3-masa-ust`, `k64-3-masa-yan`): yalnız mühür (r 8).
+    - Üst kartta ad ile ıstaka simgesi arasında hap için yer yok; yan kart da dar.
+    - Başkalarının sahibi gördüğü asıl yer burası.
+  - **Görüntüsü alınmayan yerler** (sunucu ve ikinci hesap gerekiyor), yazılı öneri:
+    - Bekleme odasındaki koltuk kartı: mühür + adın yanında küçük hap (h 18, 11 px), yer varsa.
+    - Arkadaş listesi satırı: mühür + adın sağında hap.
+    - Maç sonu sıralaması: mühür.
+- **Metin önerim: YAPIMCI.** Oyuncu için anlamı en açık olan bu; "SAHİP" mülkiyet gibi soğuk, "KURUCU" ise bekleme odasında kurucunun koltuğunda zaten görünen "KURUCU" etiketiyle (LobbyScene.ts:732) birebir çakışır. Sahip kendi odasını kurunca aynı kartta iki "KURUCU" olur.
+- **OWNER_IDS boşsa ya da hesap listede değilse:** hiçbir şey çizilmez, yer de ayrılmaz.
+- **Eski istemci:** yeni alanı tanımaz, etiket görünmez, başka bir şey bozulmaz. **Eski sunucu:** alanı göndermez, etiket görünmez.
+
+**2) Güvenlik raporu**
+Kanıt: yerel sunucuya karşı yoklama betiği (bellekte, gerçek kod ya da şifre yok) ve ad süzgeci denemesi.
+
+**(a) Sahip listesine erişim ve sahip gibi görünme**
+- **Sahip listesi (`/v1/owner/testers`) bugün güvenli.**
+  - Girişsiz istek 401 döndü, başka hesap 403.
+  - Sahibin kimliğiyle uydurma gizli anahtar 401 döndü; sahibin kimliği ile başka hesabın anahtarı da 401.
+  - Adres oyunları (sorgu parametresi, `/../`) 403 döndü. Büyük harfli yol (`/V1/OWNER/TESTERS`) API'ye hiç girmiyor, sunucunun "ok" yazısını döndürüyor (veri yok).
+  - Yetki sunucuda iki kez denetleniyor: OWNER_IDS (Worker'da, DO'ya gitmeden) ve hesabın gizli anahtarı. Yerel depolamadaki `kut-sahip-degil` yalnız istemcinin sormasını durdurur, yetki vermez.
+  - Eski istemcinin sahip ekranı yok; uç nokta aynı denetimden geçiyor.
+- **Bugün başka biri "sahip gibi" görünemez, çünkü sahip etiketi henüz yok. Ama aynı kapı ad ve kart için açık:**
+  - Oyun odasında (`create`/`join`) ad ve oyuncu kartı istemciden geliyor. Sunucu yalnız biçimi temizliyor (`room.ts` cleanName / cleanCard).
+  - Yoklamada odaya "Thorehan" ve "admin" adıyla girildi; ayrılmış ad ve uygunsuz ad süzgeci odada hiç uygulanmıyor.
+  - Kart seviye 999, 999 rozet, 99.999 oyun ve galibiyetle diğer oyuncuya ulaştı.
+  - Karta eklenen `owner`, `tester`, `title` alanları ise sunucuda düştü: cleanCard bilinmeyen alanı atıyor.
+  - Arkadaş listesindeki kart da istemcinin yazdığı karttan geliyor (cleanPublicCard). Ad, kayıtlı adla eziliyor (regCard); seviye ve sayılar istemcinin beyanı.
+- **Sonuç ve tasarım kuralı:** sahip etiketi istemcinin gönderdiği karta hiçbir zaman konmamalı.
+  - Odada: istemci hesabını zaten `tester` mesajıyla (hesap anahtarı) doğrulatıyor. Sunucu aynı adımda hesabı OWNER_IDS'e karşı denetler ve koltuğa `owner: true` yazar; doğrulanmadıkça bayrak yok.
+  - Aynı adımda koltuk adı hesabın kayıtlı adıyla ezilmeli (öneri R1). Böylece odada "Thorehan" ya da "admin" taklidi biter.
+  - Arkadaş listesinde: etiketi sunucu, kartı okurken OWNER_IDS'ten ekler; depoya yazılmaz, istemci değeri yok sayılır.
+  - Kendi ekranında: owner yanıtı (`/v1/owner/testers` 200) ya da hesap yanıtında sunucunun eklediği bir alan.
+- **Ek bulgu, kartın sayıları:** seviye, rozet ve oyun sayıları istemcinin beyanı; bugün sahte seviye gösterilebiliyor. Bu §64'ün konusu değil, ayrı bir iş olarak not edildi (sunucu sayaçları gerekir).
+
+**(b) TEST rozeti ve test araçları istemcide taklit edilebilir mi?**
+- **Kendi ekranında evet.** TEST rozeti, ücretsiz ad değiştirme fiyatı, ceza muafiyeti ve bir kerelik 100.000 KP hediyesi yerel profildeki `tester` işaretine bakıyor.
+  - Bu inceleme sırasında kanıtlandı: geliştirme tarayıcısında işaret elle açılınca rozet çıktı ve 100.000 KP yazıldı. Sonra geri alındı.
+  - KP ekonomisi bugün genel olarak istemcide tutuluyor; bu da onun bir parçası.
+- **Başkalarına görünmez.** TEST rozeti başka oyunculara hiçbir yerde çizilmiyor. Odadaki test yetkisi (30 el sınırı) sunucuda hesap kaydından denetleniyor: yoklamada sahte anahtarla `tester` mesajı yetki vermedi.
+- **Sunucunun kendi denetimleri:**
+  - Ad değişimindeki 7 gün sınırı sunucuda; sahte tester bunu aşamıyor.
+  - İzleme gibi test araçları şifre + hesap kaydı ister.
+- **Öneri R2:** yerel `tester` işareti, açılışta sunucunun hesap yanıtına göre düzeltilsin (`op: 'tester'` zaten var). 100.000 KP hediyesi de sunucu doğrulamasından sonra verilsin. Küçük iş.
+
+**(c) Uygunsuz ad süzgeci (`nametext.ts`)**
+- **Bugün geçenler** (denendi):
+  - Rakam ikamesi: S1kerim, 0rospu, Or0spu, Sh1t.
+  - Harf tekrarı: Siiktir, Yarrrak, Fuuck.
+  - Kısaltma ya da eksik harf: Amq, Mq, Orspu, Pezo.
+  - Bitişik yazım: Götveren, Piçkurusu.
+  - Listede olmayan kökler: kaltak, sürtük, taşak, siker, sikici, sikko, anan(ı), gerizekalı.
+  - Harflere bölme: "A m k" geçiyor; "F u c k" yakalanıyor.
+- **Öneri R3:**
+  - (1) Karşılaştırma anahtarına ikame eşlemesi: 0→o, 1→i, 3→e, 4→a, 5→s, 7→t, 8→b, @→a, $→s, q→k, w→v, x→ks.
+  - (2) Ardışık aynı harfi teke indirerek ikinci bir anahtar ("siiktir" → "siktir"); iki anahtar da denetlenir.
+  - (3) Tek harflik parçalar birleştirilerek bir kez daha denetlenir ("A m k" → "amk").
+  - (4) Kısa kökler (am, sik, göt, piç, oç) tam sözcük yerine sözcük başında da aranır, ama bir izin listesiyle: "Sikke", "Amasya", "Gotik", "Piçir" gibi gerçek sözcükler korunur.
+  - (5) Kök listesine eklenecekler: kaltak, sürtük, taşak/tassak, siker, sikici, sikko, anan, bacı(nı), dalyarak, götveren, piçkurusu, amq, mq, sg, orspu, pezo, gerizekalı; yabancılar fck, fuk, sht, cunt, dick, whore, slut.
+  - (6) Süzgeç zaten sunucu ve istemcide ortak; değişiklik ikisine birden gider. Yeni süzgeç eski kayıtlı adları kendiliğinden değiştirmez.
+    - Kayıtlı ad dizini bir kez taranıp yakalanan adlara bir kez ücretsiz "YENİ AD SEÇ" gösterilebilir. `nameLost` akışı bunun için hazır.
+  - (7) Testler: her yeni kural için yakalanan / geçen çift örnekler (yanlış pozitif sınaması).
+
+**(d) Ayrılmış adlar: "Thorehan" ve taklitleri**
+- **Bugün açık.** "Thorehan", "Th0rehan", "Thorehann", "Thor ehan", "Yapımcı", "Kurucu", "Sahip" hepsi alınabiliyor.
+- **Öneri R4:**
+  - Ayrılmış adlara `thorehan`, `yapimci`, `kurucu`, `sahip`, `kutyapimci`, `kutsahip` ve bunlarla başlayan adlar eklenir.
+  - Taklit denetimi R3'teki ikame ve tekrar sadeleştirmesinden sonraki anahtarla yapılır (Th0rehan, Thorehann, Thor_ehan yakalanır).
+  - **Sahibin kendisi engellenmez:** ayrılmış ad denetimine "isteyen hesap OWNER_IDS'te mi" bilgisi verilir. Sahip hesabı bu adları alabilir, başkası alamaz. Denetim sunucuda (`setName`); istemci yalnız ön uyarı gösterir.
+  - Sahip adını bugün alırsa ad dizininde onun olur; ayrılmış listeye sonradan eklemek onu etkilemez.
+- **Sıra önerisi:** kullanıcı adını Profil'den "Thorehan" yapsın. Bugün kimse almamışsa olur; ad dizini ilk alanı korur.
+
+**3) TEST ARAÇLARI ret kaydı** (onay bekliyor, yapılmadı): ret kaydını yok sayıp bir kez daha sorma önerisine katılıyorum. Kayıt yalnız soru sıklığını düşürmek için; yetki sunucuda, güvenliğe etkisi yok.
+
+**İş sırası önerisi** (hepsi onay bekler):
+- R1 + sahip bayrağı (oda koltuğu ve arkadaş kartı sunucudan).
+- Mühür ve hap çizimi.
+- R4 ayrılmış adlar.
+- R3 süzgeç.
+- R2 yerel tester işaretinin sunucuyla düzeltilmesi.
