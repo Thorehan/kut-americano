@@ -4582,3 +4582,10 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   - Uzun süredir görülmeyen/terk edilmiş hesaplar (sunucuda duran ama cihazı olmayan) da kaldırılabilmeli.
   - Uyum, Free maliyeti, testler.
 - Not: uygunsuz adın değiştirilmesi ayrı konu (§64 kuru sayım / nameLost); "kaldır" adı değiştirmez, yalnız listeden ve yetkiden düşürür.
+
+### Kararlar §65 + yayın (kullanıcı, 2026-12-08)
+- ✅ Geri verme: "Evet, 'Kaldırılanlar' + Geri ver".
+- ✅ Kaldırılanın cihazı: "Sessizce gitsin" (teşekkür bildirimi yok).
+- ✅ Kod yeniden girilince: "Açık ret metni".
+- 📐 Düğme yeri: satırda doğrudan "Kaldır" + onay (istişare varsayılanı; tasarım paketindeki öneri).
+- ✅ Ad sayımı yayını: "Evet, şimdi yayınla" — istişare `git push origin b8dff33:main` yaptı (8a7fe25..b8dff33; ad-sayimi ucu). Bir hafta sonra (≈2026-12-15) liste kullanıcıya sunulur; nameLost ayrı karar.
