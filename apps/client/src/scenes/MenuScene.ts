@@ -1466,8 +1466,9 @@ export class MenuScene extends Phaser.Scene {
       c.add(
         new Button(this, GAME_W / 2, y0 + 306, 320, 52, 'Yeni oyun başlat', () => {
           clearSave();
-          close();
-          this.showBotSheet(); // seçenekleri seçip yeni oyun
+          // §62 kararı: Botlarla Oyna, YARIM KALAN OYUN tamamen kapanınca açılır (iki pencere üst üste görünmez)
+          this.overlay = null;
+          popOut(this, c, () => this.showBotSheet()); // seçenekleri seçip yeni oyun
         }, UI.slate, 18),
       );
     } else {
