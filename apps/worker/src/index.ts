@@ -176,7 +176,10 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
-  return json(await stub.request(isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body, tok.id));
+  const r = (await stub.request(isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body, tok.id)) as ApiResult;
+  // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
+  if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
+  return json(r);
 }
 
 /** Test oyuncusu mu: şifre + hesabın test kodunu kullanmış olması (AccountDO'da). */
@@ -187,10 +190,20 @@ async function isTester(env: Env, auth: string | null, pass: unknown): Promise<b
 
 /** Yalnız hesap kontrolü (şifresiz): hesap test kodunu kullanmış mı. Oda el sınırını yükseltmek için (§28 B3). */
 async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> {
+  return !!(await accountFacts(env, auth))?.tester;
+}
+
+/**
+ * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
+ * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
+ */
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null } | null> {
   const tok = parseToken(auth);
-  if (!tok) return false;
+  if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
-  return r.status === 200 && !!(r.body as { tester?: boolean }).tester;
+  if (r.status !== 200) return null;
+  const b = r.body as { tester?: boolean; name?: string };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null };
 }
 
 function newCode(): string {
@@ -343,11 +356,14 @@ export class RoomDO extends DurableObject<Env> {
     if (err) client.send({ t: 'error', message: err, fatal: true });
   }
 
-  /** Test oyuncusu hesabı (şifresiz, yalnız AccountDO): doğrulanırsa odaya bildirilir (§28 B3). */
+  /**
+   * Hesap doğrulama (şifresiz, yalnız AccountDO; §28 B3, §64 R1): anahtar tutarsa odaya test oyuncusu,
+   * yapımcı ve kayıtlı ad bildirilir. Mesaj adı eski istemcilerle aynı kalır (`tester`).
+   */
   private async markTester(client: SocketClient, msg: { token?: unknown }) {
     if (typeof msg.token !== 'string' || !msg.token) return;
-    const ok = await isTesterAccount(this.env, `Bearer ${msg.token}`).catch(() => false);
-    if (ok) this.room?.markTester(client);
+    const facts = await accountFacts(this.env, `Bearer ${msg.token}`).catch(() => null);
+    if (facts) this.room?.markAccount(client, facts);
   }
 
   private onMessage(client: SocketClient, msg: ClientMsg) {
@@ -461,6 +477,7 @@ export class AccountDO extends DurableObject<Env> {
     const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
     return {
       peer: (id, op) => acc(id).peer(op),
+      owners: ownerIdsOf(this.env.OWNER_IDS),
       codes: {
         claim: (code, id) => acc(`code:${code}`).codeClaim(id),
         lookup: (code) => acc(`code:${code}`).codeLookup(),

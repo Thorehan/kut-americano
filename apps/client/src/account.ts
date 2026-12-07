@@ -45,6 +45,43 @@ export function onNameState(fn: () => void): () => void {
   return () => nameListeners.delete(fn);
 }
 
+/**
+ * §64: bu hesap oyunun yapımcısı mı (sunucu profil yanıtında `owner` der; OWNER_IDS + hesap anahtarı).
+ * Yalnız kendi ekranındaki işaret içindir: başkalarına görünen işareti sunucu kendisi yazar. Açılışta
+ * sunucu yanıtı gelene kadar son bilinen değer (bu hesap için) kullanılır.
+ */
+const OWNER_KEY = 'kut-yapimci';
+let ownerFlag = (() => {
+  try {
+    return !!acc && localStorage.getItem(OWNER_KEY) === acc.id;
+  } catch {
+    return false;
+  }
+})();
+const ownerListeners = new Set<() => void>();
+
+export function isOwnerAccount(): boolean {
+  return ownerFlag;
+}
+
+/** Yapımcı işareti değişti (sunucu yanıtı geldi); sahne kapanınca çıkar. */
+export function onOwnerState(fn: () => void): () => void {
+  ownerListeners.add(fn);
+  return () => ownerListeners.delete(fn);
+}
+
+function setOwnerFlag(v: boolean) {
+  if (v === ownerFlag) return;
+  ownerFlag = v;
+  try {
+    if (v && acc) localStorage.setItem(OWNER_KEY, acc.id);
+    else localStorage.removeItem(OWNER_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+  for (const l of [...ownerListeners]) l();
+}
+
 export function clearNameLost() {
   nameLost = false;
   for (const l of [...nameListeners]) l();
@@ -187,6 +224,7 @@ async function sync(): Promise<void> {
           store();
         } else if (rev === 0) acc.dirty = true;
         applyNameReply(r.body);
+        setOwnerFlag(r.body.owner === true);
       }
     }
     if (!acc) {

@@ -65,6 +65,8 @@ export interface PlayerState {
   color?: number;
   /** Profil kartı (bot ise yok). */
   card?: PlayerCard;
+  /** Oyunun yapımcısı (§64): yalnız sunucu yazar (hesap OWNER_IDS ile doğrulandı). */
+  owner?: boolean;
   hand: Tile[];
   /** Bu elin kuralı açıldı mı (kural kilidi). */
   opened: boolean;
@@ -218,7 +220,7 @@ export interface GameOptions {
   names?: string[];
   bots?: boolean[];
   /** Koltuk başına avatar/renk (görünüm). */
-  profiles?: { avatar?: string; color?: number; card?: PlayerCard }[];
+  profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean }[];
   seed?: number;
   jokerCount?: number;
   /** İlk oynanacak el (0 tabanlı) — deneme için ör. 9 = Elden Bitme. */
@@ -347,6 +349,7 @@ export class Game {
         avatar: opts.profiles?.[seat]?.avatar,
         color: opts.profiles?.[seat]?.color,
         card: opts.profiles?.[seat]?.card,
+        ...(opts.profiles?.[seat]?.owner ? { owner: true } : {}),
         hand: [],
         opened: false,
         openedThisTurn: false,

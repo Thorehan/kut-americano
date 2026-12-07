@@ -315,6 +315,8 @@ export interface SocialEnv {
   names?: NamesEnv;
   /** Kart iletimi kuyruğa girdi: iletimi başlat (Worker'da DO alarmı). */
   schedule?: () => void | Promise<void>;
+  /** Oyunun yapımcısının hesapları (§64; OWNER_IDS): listede `owner` işaretini yalnız sunucu koyar. */
+  owners?: readonly string[];
   codes: {
     /** Kod boştaysa bu hesaba yazar (true); doluysa false. */
     claim(code: string, id: string): Promise<boolean>;
@@ -350,12 +352,14 @@ async function tell(env: SocialEnv, s: SocialData, id: string, op: PeerOp): Prom
 }
 
 /** İstemciye giden görünüm: hesap kimlikleri yok, yalnız ref. */
-export function socialView(s: SocialData, now = Date.now()) {
+export function socialView(s: SocialData, now = Date.now(), owners: readonly string[] = []) {
+  // §64: yapımcı işareti kartın içinde değil, sunucunun kimlikten baktığı ayrı alan (istemci kartı yazamaz)
+  const own = (id: string) => (owners.includes(id) ? { owner: true as const } : {});
   return {
     code: s.code,
-    friends: s.friends.map((f) => ({ ref: f.ref, since: f.since, card: f.card, ...(f.prev && f.prev.until > now ? { prev: f.prev.name } : {}) })),
-    incoming: s.incoming.map((r) => ({ ref: r.ref, at: r.at, card: r.card })),
-    outgoing: s.outgoing.map((r) => ({ ref: r.ref, at: r.at, card: r.card })),
+    friends: s.friends.map((f) => ({ ref: f.ref, since: f.since, card: f.card, ...(f.prev && f.prev.until > now ? { prev: f.prev.name } : {}), ...own(f.id) })),
+    incoming: s.incoming.map((r) => ({ ref: r.ref, at: r.at, card: r.card, ...own(r.id) })),
+    outgoing: s.outgoing.map((r) => ({ ref: r.ref, at: r.at, card: r.card, ...own(r.id) })),
     hidden: s.hidden,
     noInvites: s.noInvites,
     byName: !s.noByName,
@@ -401,7 +405,7 @@ export async function friendsRequest(
         for (const f of tryNow) await tell(env, s, f.id, f.op);
         await commit();
       }
-      return ok(socialView(s, now));
+      return ok(socialView(s, now, env.owners));
     }
     case 'request': {
       // §61: oyun adıyla (anahtar: Türkçe harf / büyük-küçük / boşluk farkı yok) ya da davet koduyla

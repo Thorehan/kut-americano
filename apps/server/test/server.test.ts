@@ -395,3 +395,76 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
     }
   });
 });
+
+describe('§64 yapımcı işareti (R1)', () => {
+  it('odada ad ve yapımcı işaretini sunucu yazar; istemci taklit edemez; profil ve arkadaş listesinde işaret', async () => {
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const make = async () => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name: 'x' }, baseRev: 0, card: { name: 'x', level: 2, badges: 0, games: 3, wins: 1 } }) });
+        return { ...c, auth };
+      };
+      const owner = await make();
+      const other = await make();
+      owners.push(owner.id);
+      expect((await fetch(`${base}/v1/name`, { method: 'POST', headers: owner.auth, body: JSON.stringify({ name: 'Yapımcı Deneme' }) })).status).toBe(200);
+      expect((await fetch(`${base}/v1/name`, { method: 'POST', headers: other.auth, body: JSON.stringify({ name: 'Kerem Usta' }) })).status).toBe(200);
+
+      // kendi profil yanıtı: yalnız sahipte owner
+      const prof = async (u: { auth: Record<string, string> }) => (await (await fetch(`${base}/v1/profile`, { headers: u.auth })).json()) as { owner?: boolean };
+      expect((await prof(owner)).owner).toBe(true);
+      expect((await prof(other)).owner).toBeUndefined();
+
+      const conn = async () => {
+        const c = new TestClient(s2.port);
+        await c.open();
+        return c;
+      };
+      // değiştirilmiş istemci: ayrılmış ad + karta sahte alanlar
+      const a = await conn();
+      a.send({ t: 'create', name: 'admin', mode: 'solo', ruleOrder: 'classic', card: { level: 5, badges: 0, games: 1, wins: 0, owner: true } as never });
+      const joined = await a.wait('joined');
+      const b = await conn();
+      b.send({ t: 'join', code: joined.code, name: 'Taklitçi' });
+      let lob = await b.wait('lobby', (m) => m.lobby.seats.filter((x) => x.human).length === 2);
+      expect(lob.lobby.seats[0].name).toBe('Oyuncu 1');
+      expect(lob.lobby.seats.some((x) => x.owner)).toBe(false);
+
+      // uydurma anahtar: yapımcının kimliğiyle bile işaret yok
+      a.send({ t: 'tester', token: `${owner.id}.${'x'.repeat(30)}` });
+      // başkasının gerçek anahtarı: kayıtlı adı gelir, işaret yok
+      b.send({ t: 'tester', token: other.token });
+      lob = await a.wait('lobby', (m) => m.lobby.seats[1]?.name === 'Kerem Usta');
+      expect(lob.lobby.seats.some((x) => x.owner)).toBe(false);
+      // yapımcının gerçek anahtarı: kayıtlı ad + işaret
+      a.send({ t: 'tester', token: owner.token });
+      lob = await b.wait('lobby', (m) => m.lobby.seats[0]?.owner === true);
+      expect(lob.lobby.seats[0].name).toBe('Yapımcı Deneme');
+      expect(lob.lobby.seats[1].owner).toBeUndefined();
+
+      // oyun başlayınca masadaki oyuncuda da işaret
+      a.send({ t: 'start' });
+      const st = await b.wait('state');
+      const players = st.view.players;
+      expect(players.filter((p) => p.owner).map((p) => p.name)).toEqual(['Yapımcı Deneme']);
+      a.close();
+      b.close();
+
+      // arkadaş listesi: işareti sunucu kimlikten koyar
+      const list = async (u: { auth: Record<string, string> }) => (await (await fetch(`${base}/v1/friends`, { headers: u.auth })).json()) as { code: string; friends: { ref: string; owner?: boolean }[]; incoming: { ref: string; owner?: boolean }[] };
+      const oCode = (await list(owner)).code;
+      expect((await fetch(`${base}/v1/friends/request`, { method: 'POST', headers: other.auth, body: JSON.stringify({ code: oCode }) })).status).toBe(200);
+      const inc = (await list(owner)).incoming[0];
+      expect(inc.owner).toBeUndefined();
+      expect((await fetch(`${base}/v1/friends/respond`, { method: 'POST', headers: owner.auth, body: JSON.stringify({ ref: inc.ref, accept: true }) })).status).toBe(200);
+      expect((await list(other)).friends[0].owner).toBe(true);
+      expect((await list(owner)).friends[0].owner).toBeUndefined();
+    } finally {
+      await s2.close();
+    }
+  });
+});

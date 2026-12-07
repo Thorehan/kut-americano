@@ -15,6 +15,8 @@ export interface LobbySeat {
   you: boolean;
   /** "Hazırım" dedi mi (herkes hazır olunca oyun başlar). */
   ready?: boolean;
+  /** Oyunun yapımcısı (§64): sunucu hesabı OWNER_IDS ile doğruladı; istemci bu alanı yazamaz. */
+  owner?: boolean;
 }
 
 export interface LobbyInfo {

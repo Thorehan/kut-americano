@@ -6,6 +6,7 @@ import { decideBotAction } from './bot';
 import { GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
+import { DEFAULT_NAME_RE, isBadName, isReservedName, nameKey } from './nametext';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
@@ -30,6 +31,8 @@ interface Seat {
   human: boolean;
   /** Hesabı sunucuda test oyuncusu olarak doğrulandı (kurucuysa toplam el sınırını yükseltebilir, §28 B3). */
   tester?: boolean;
+  /** Hesabı sunucuda oyunun yapımcısı olarak doğrulandı (§64; OWNER_IDS). */
+  owner?: boolean;
   /**
    * Dağıtma tercihi (§34): true = taşları kendisi dağıtır, false = otomatik. undefined: istemci dağıtmayı
    * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
@@ -91,6 +94,8 @@ export interface SeatSnapshot {
   card?: PlayerCard;
   /** Test oyuncusu (hesap doğrulandı). */
   tester?: boolean;
+  /** Oyunun yapımcısı (hesap doğrulandı, §64). */
+  owner?: boolean;
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -571,11 +576,33 @@ export class Room {
    * Kurucuysa toplam el sınırını 30'a kadar yükseltebilir (§28 B3). Bayrak koltukla (kişiyle) gider.
    */
   markTester(client: Client) {
+    this.markAccount(client, { tester: true });
+  }
+
+  /**
+   * Sunucu bu bağlantının hesabını doğruladı (§64 R1; `tester` mesajındaki hesap anahtarıyla): test oyuncusu,
+   * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
+   * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
+   */
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
-    if (!s || s.tester) return;
-    s.tester = true;
-    if (!this.playing) this.broadcastLobby();
+    if (!s) return;
+    let changed = false;
+    if (facts.tester && !s.tester) changed = s.tester = true;
+    if (facts.owner && !s.owner) changed = s.owner = true;
+    const name = facts.name ? cleanName(facts.name, seat, true) : null;
+    if (name && name !== s.name) {
+      s.name = name;
+      changed = true;
+    }
+    if (!changed) return;
+    const p = this.playing ? this.game?.state.players[seat] : undefined;
+    if (p) {
+      p.name = s.name;
+      if (s.owner) p.owner = true;
+      this.broadcast([]);
+    } else if (!this.playing) this.broadcastLobby();
   }
 
   /** Koltuk değişikliği şu an yapılabilir mi (bekleme odası, maç değil, geri sayım yok — §28 D5). */
@@ -694,7 +721,7 @@ export class Room {
     // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
     const profiles = this.seats.map((s, i) =>
       s?.human
-        ? { avatar: s.avatar, color: s.color, card: s.card }
+        ? { avatar: s.avatar, color: s.color, card: s.card, owner: s.owner }
         : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(Math.random()) } },
     );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
@@ -1050,6 +1077,7 @@ export class Room {
         connected: !!s?.client,
         you: i === seat,
         ready: this.ready.has(i),
+        ...(s?.human && s.owner ? { owner: true } : {}),
       })),
       hostSeat: this.hostSeat,
       yourSeat: seat,
@@ -1180,7 +1208,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -1313,7 +1341,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -1384,12 +1412,19 @@ function cleanLook(look: { avatar?: unknown; color?: unknown; card?: unknown }):
   return { avatar, color, card: cleanCard(look.card) };
 }
 
-function cleanName(name: string, seat: number): string {
+/**
+ * Koltuk adı. `verified`: sunucunun hesaptan okuduğu kayıtlı ad (§64 R1). Doğrulanmamış (istemcinin
+ * gönderdiği) ad ayrılmış ya da uygunsuzsa "Oyuncu N" olur: değiştirilmiş istemci odada yapımcı ya da
+ * yönetici adıyla görünemez. Sunucunun verdiği varsayılan ad ("Oyuncu 48213") olduğu gibi kalır.
+ */
+function cleanName(name: string, seat: number, verified = false): string {
   const n = String(name ?? '')
     .replace(/[\u0000-\u001f<>]/g, '')
     .trim()
     .slice(0, 16);
-  return n || `Oyuncu ${seat + 1}`;
+  if (!n) return `Oyuncu ${seat + 1}`;
+  if (!verified && !DEFAULT_NAME_RE.test(nameKey(n)) && (isReservedName(n) || isBadName(n))) return `Oyuncu ${seat + 1}`;
+  return n;
 }
 
 export function makeCode(exists: (c: string) => boolean): string {

@@ -100,10 +100,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
   const names = memoryNames();
-  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names };
+  const ownerIds = opts.ownerIds ?? [];
+  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
   const testers = memoryTesters();
-  const ownerIds = opts.ownerIds ?? [];
   /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
   const draining = new Set<string>();
   const envFor = (id: string): SocialEnv => ({
@@ -198,6 +198,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           status: 404,
           body: { error: 'Bulunamadı.' },
         };
+        // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
+        if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // K10: test kodu şimdi kabul edildiyse dizine "katıldı"
         const rb = r.body as { reward?: { tester?: boolean }; already?: boolean };
         if (tok && path === '/v1/redeem' && r.status === 200 && rb.reward?.tester && !rb.already)
@@ -220,10 +222,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   /** Yalnız hesap kontrolü (şifresiz): oda el sınırını yükseltmek için (§28 B3). */
   async function isTesterAccount(auth: string | null): Promise<boolean> {
+    return !!(await accountFacts(auth))?.tester;
+  }
+
+  /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null } | null> {
     const tok = parseToken(auth);
-    if (!tok) return false;
+    if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
-    return r.status === 200 && !!(r.body as { tester?: boolean }).tester;
+    if (r.status !== 200) return null;
+    const b = r.body as { tester?: boolean; name?: string };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null };
   }
 
   const wss = new WebSocketServer({
@@ -369,7 +378,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'tester': {
         // test oyuncusu hesabı (şifresiz): doğrulanırsa oda kurucunun sınırı yükseltmesine izin verir
         if (typeof msg.token !== 'string' || !msg.token) return;
-        void isTesterAccount(`Bearer ${msg.token}`).then((ok) => ok && client.room?.markTester(client));
+        // §64 R1: anahtar tutarsa test oyuncusu, yapımcı (OWNER_IDS) ve kayıtlı ad odaya bildirilir
+        void accountFacts(`Bearer ${msg.token}`).then((f) => f && client.room?.markAccount(client, f));
         return;
       }
       case 'rejoin': {

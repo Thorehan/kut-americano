@@ -906,9 +906,12 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
-  /** Test oyuncusu: hesap anahtarını bir kez bildir (sunucu AccountDO'da doğrular; şifre istenmez, §28 B3). */
+  /**
+   * Hesap anahtarını odaya bir kez bildir (sunucu AccountDO'da doğrular; şifre istenmez). Test oyuncusu
+   * (§28 B3), yapımcı işareti ve kayıtlı ad (§64 R1) buradan gelir; bu yüzden her hesap gönderir.
+   */
   private sendTester(l: LobbyInfo) {
-    if (!profile().tester || this.testerSent === l.code) return;
+    if (this.testerSent === l.code) return;
     const token = accountToken();
     if (!token) return;
     this.testerSent = l.code;
