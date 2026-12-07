@@ -17,7 +17,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }>
 };
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { TimedStrip } from '../ui/timedStrip';
 import { IconName, icon } from '../ui/icons';
@@ -471,7 +471,7 @@ export class MenuScene extends Phaser.Scene {
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
     if (!this.overlay) return false;
-    this.overlay.destroy();
+    popOut(this, this.overlay);
     this.overlay = null;
     this.clearSheetRefs();
     return true;
@@ -513,7 +513,7 @@ export class MenuScene extends Phaser.Scene {
       new Button(this, GAME_W / 2, y0 + 456 + dy, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
     );
     const close = () => {
-      this.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
+      popOut(this, c);
       this.overlay = null;
     };
     c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
@@ -619,7 +619,7 @@ export class MenuScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5, 0),
     );
-    c.add(new Button(this, GAME_W / 2, y0 + H - 50, 220, 58, 'Harika!', () => c.destroy(), UI.green, 20).setIcon(icon('check'), 24));
+    c.add(new Button(this, GAME_W / 2, y0 + H - 50, 220, 58, 'Harika!', () => popOut(this, c), UI.green, 20).setIcon(icon('check'), 24));
     popIn(this, c);
   }
 
@@ -679,7 +679,7 @@ export class MenuScene extends Phaser.Scene {
         status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı — hiçbir şey silinmedi. İnternetini kontrol edip tekrar dene.');
       }, UI.red, 17),
     );
-    c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => c.destroy(), UI.slate, 18));
+    c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => popOut(this, c), UI.slate, 18));
     popIn(this, c);
   }
 
@@ -840,7 +840,7 @@ export class MenuScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
     const close = () => {
-      c.destroy();
+      popOut(this, c);
       this.overlay = null;
     };
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
@@ -1038,15 +1038,17 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  private closeMatchBox() {
-    this.matchBox?.destroy();
+  /** fade: kapanış sönerek (§48); yeniden çizimde eskisi hemen kalkar. */
+  private closeMatchBox(fade = true) {
+    if (fade) popOut(this, this.matchBox);
+    else this.matchBox?.destroy();
     this.matchBox = null;
   }
 
   /** Maç bulundu: 4 koltuk, Kabul / Reddet ve süre çubuğu (C2). Aynı maç güncellenirse yeniden çizilir. */
   private showMatchFound(seats: MatchSeat[], you: number, msLeft: number) {
     const fresh = !this.matchBox;
-    this.closeMatchBox();
+    this.closeMatchBox(false);
     const c = this.add.container(0, 0).setDepth(1500);
     this.matchBox = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.7).setOrigin(0).setInteractive());
@@ -1336,7 +1338,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'YARIM KALAN OYUN'));
     const close = () => {
-      c.destroy();
+      popOut(this, c);
       this.overlay = null;
     };
     const round = state.roundIndex - state.firstRound + 1;
@@ -1560,7 +1562,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, fromSettings ? 'DENEYİMİN' : 'HOŞ GELDİN!'));
     c.add(txt(this, GAME_W / 2, y0 + 46, 'Okey biliyor musun? Sana uygun öğreticiyi seçelim.', 22, UI.cream, 800).setOrigin(0.5, 0));
     c.add(txt(this, GAME_W / 2, y0 + 80, "Seçimini sonra Ayarlar'dan değiştirebilirsin.", 16, UI.muted, 800).setOrigin(0.5, 0));
-    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    const close = () => popOut(this, c);
     const cur = profile().experience;
     const cards: { k: Experience; ic: IconName; color: number; sub: string; tut: string }[] = [
       { k: 'new', ic: 'cap', color: 0x2e9a5c, sub: 'Hiç okey oynamadım', tut: 'Uzun öğretici · 12 kısa bölüm' },
@@ -1628,7 +1630,7 @@ export class MenuScene extends Phaser.Scene {
         lineSpacing: 6,
       }).setOrigin(0.5, 0),
     );
-    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    const close = () => popOut(this, c);
     c.add(new Button(this, GAME_W / 2 - 130, y0 + H - 52, 230, 58, 'Kısa öğretici', () => this.startTutorial('basic'), UI.green, 18).setIcon(icon('cap'), 26));
     c.add(
       new Button(this, GAME_W / 2 + 130, y0 + H - 52, 230, 58, 'Atla', () => {
@@ -1652,7 +1654,7 @@ export class MenuScene extends Phaser.Scene {
     panel(g, x0, y0, W, H, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'ÖĞRETİCİ'));
-    const close = () => this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+    const close = () => popOut(this, c);
     const n = profile().tutorialLong ?? 0;
     const total = LONG_SECTIONS.length;
     const sec = this.longSection();
@@ -1720,7 +1722,7 @@ export class MenuScene extends Phaser.Scene {
     });
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 46, 230, 58, 'Anladım', () => {
-        this.tweens.add({ targets: c, alpha: 0, duration: 140, onComplete: () => c.destroy() });
+        popOut(this, c);
         this.overlay = null;
       }, UI.slate, 20),
     );

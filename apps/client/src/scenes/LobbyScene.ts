@@ -8,7 +8,7 @@ import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
-import { header, onTap, panel, popIn, pressable, txt } from '../ui/text';
+import { header, onTap, panel, popIn, popOut, pressable, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
@@ -1220,7 +1220,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private closeHandsPop() {
-    this.handsPop?.destroy();
+    popOut(this, this.handsPop);
     this.handsPop = null;
   }
 
@@ -1280,7 +1280,7 @@ export class LobbyScene extends Phaser.Scene {
       c.add([b, box, mark, tur, name]);
     });
     const close = () => {
-      c.destroy();
+      popOut(this, c);
       this.picker = null;
     };
     c.add(new Button(this, x0 + 150, y0 + H - 46, 200, 52, 'Tümünü seç', () => {

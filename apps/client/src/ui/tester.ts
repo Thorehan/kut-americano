@@ -8,7 +8,7 @@ import { Button } from './Button';
 import { promptText } from './htmlPrompt';
 import { icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
-import { header, onTap, panel, popIn, pressable, txt } from './text';
+import { header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 import { showNotice } from './notice';
 
 /**
@@ -46,9 +46,7 @@ function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth =
   panel(g, x0, y0, W, H, 22, UI.panel, 0.98, 0x8a55ec, 1);
   c.add(g);
   c.add(header(scene, GAME_W / 2, y0, title, 0x8a55ec));
-  const close = () => {
-    scene.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.destroy() });
-  };
+  const close = () => popOut(scene, c);
   c.add(new Button(scene, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
   onTap(dim, close);
   return { c, x0, y0, W, H, close };

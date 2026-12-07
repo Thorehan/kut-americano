@@ -73,7 +73,7 @@ import {
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, showNotice } from '../ui/notice';
@@ -3733,8 +3733,7 @@ export class TableScene extends Phaser.Scene {
     this.overlayTimers.forEach((t) => (t instanceof Phaser.Tweens.Tween ? t.remove() : t.remove(false)));
     this.overlayTimers = [];
     if (this.overlay) {
-      const o = this.overlay;
-      this.tweens.add({ targets: o, alpha: 0, duration: 140, onComplete: () => o.destroy() });
+      popOut(this, this.overlay);
     }
     this.overlay = null;
     this.overlayKind = 'none';

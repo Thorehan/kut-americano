@@ -37,7 +37,7 @@ export function splitBackdrop(scene: Phaser.Scene, c: Phaser.GameObjects.Contain
 }
 
 /** Kapsayıcının ve içindeki her şeyin dokunuşunu kapatır (kapanırken ikinci dokunuş işlenmesin). */
-function disableAll(c: Phaser.GameObjects.Container) {
+export function disableAll(c: Phaser.GameObjects.Container) {
   c.each((o: Phaser.GameObjects.GameObject) => {
     if (o.input) o.disableInteractive();
     if (o instanceof Phaser.GameObjects.Container) disableAll(o);

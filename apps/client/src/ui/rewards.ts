@@ -4,7 +4,7 @@ import { GAME_H, GAME_W, UI } from '../layout';
 import { Badge, DAILY_REWARDS, Gain, KP, claimDaily, dailyAvailable } from '../profile';
 import { haptic, sfx } from '../sfx';
 import { Button } from './Button';
-import { header, panel, popIn, txt } from './text';
+import { header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { playRewardedVideo } from './videoAd';
@@ -122,7 +122,7 @@ export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
     c.add(txt(scene, x, y + 32, fmt(amt), 20, now ? '#5a3300' : '#ffffff', 900).setOrigin(0.5));
   });
   const close = (gain: Gain | null) => {
-    scene.tweens.add({ targets: c, alpha: 0, duration: 160, onComplete: () => c.destroy() });
+    popOut(scene, c);
     showGain(scene, gain);
     onDone?.();
   };

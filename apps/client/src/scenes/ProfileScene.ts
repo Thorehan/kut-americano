@@ -35,7 +35,7 @@ import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
-import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
+import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
@@ -741,7 +741,7 @@ export class ProfileScene extends Phaser.Scene {
     const view = this.badgeView(card);
     const c = this.add.container(0, 0).setDepth(2500);
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
-    onTap(dim, () => c.destroy());
+    onTap(dim, () => popOut(this, c));
     c.add(dim);
     const tierCard = card.kind === 'tier';
     const W = 620;
@@ -754,7 +754,7 @@ export class ProfileScene extends Phaser.Scene {
     const block = this.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive();
     c.add([block, g]);
     c.add(header(this, GAME_W / 2, y0, view.title.toUpperCase()));
-    c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => c.destroy(), UI.red).setIcon(icon('close'), 20));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => popOut(this, c), UI.red).setIcon(icon('close'), 20));
     // madalyon + açıklama
     const mg = this.add.graphics();
     this.drawMedal(mg, x0 + 90, y0 + 104, view.earned ? view.tier : -1, 40);

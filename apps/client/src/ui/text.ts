@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { FONT, TEXT_RES, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { DUR, EASE, HAPTIC, dur } from './tokens';
+import { DUR, EASE, HAPTIC, dur, motionReduced } from './tokens';
+import { BACKDROP_OUT_MS, disableAll } from './backdrop';
 
 export type Weight = 600 | 700 | 800 | 900;
 
@@ -69,6 +70,32 @@ export function popIn(scene: Phaser.Scene, c: Phaser.GameObjects.Container, w = 
   scene.tweens.add({ targets: c, alpha: 1, duration: dur(DUR.base), ease: EASE.out });
   inner.setScale(0.95);
   scene.tweens.add({ targets: inner, scale: 1, duration: dur(DUR.slow), ease: EASE.spring });
+}
+
+/**
+ * popIn penceresinin kapanışı (§48): dokunuş hemen kapanır (ikinci dokunuş işlenmez), pencere karartmasıyla
+ * birlikte yerinde BACKDROP_OUT_MS'de söner, sonra yok edilir. "Animasyon: az"da anında. Çağıranın
+ * durum güncellemesi (overlay = null vb.) beklemeden yapılır; onDone yok edildikten sonra çağrılır.
+ */
+export function popOut(scene: Phaser.Scene, c: Phaser.GameObjects.Container | null | undefined, onDone?: () => void) {
+  if (!c?.active || c.getData('closing')) return;
+  c.setData('closing', true);
+  disableAll(c);
+  if (motionReduced()) {
+    c.destroy();
+    onDone?.();
+    return;
+  }
+  scene.tweens.killTweensOf(c);
+  scene.tweens.add({
+    targets: c,
+    alpha: 0,
+    duration: BACKDROP_OUT_MS,
+    onComplete: () => {
+      c.destroy();
+      onDone?.();
+    },
+  });
 }
 
 /** 8 köşeli çini yıldızı (Graphics). */
