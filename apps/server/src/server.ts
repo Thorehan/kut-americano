@@ -213,6 +213,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
 
   wss.on('connection', (ws, req) => {
+    // Canlılık (30 sn ping) her bağlantıda: /presence ve /mm de pong vermezse kapanır, verirse açık kalır
+    const live = ws as WebSocket & { __alive?: boolean };
+    live.__alive = true;
+    ws.on('pong', () => (live.__alive = true));
     if ((req.url ?? '').startsWith('/presence')) {
       const pws = ws as PresenceWs;
       presenceSockets.add(pws);
@@ -240,9 +244,6 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws);
-    const live = ws as WebSocket & { __alive?: boolean };
-    live.__alive = true;
-    ws.on('pong', () => (live.__alive = true));
     ws.on('message', (data) => {
       let msg: ClientMsg;
       try {
