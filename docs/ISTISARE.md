@@ -2908,6 +2908,12 @@ Açık noktalar:
   - **Alternatif:** kökte yalnız gizlilik / destek sayfaları worker'dan sunulur (`wrangler.jsonc`'ye kök route). Bu, Pages ile aynı anda olmaz; worker değişikliği gerekir.
   - **Depoda gerekenler:** `vite` `base: './'` değişmez. `public/CNAME` isteğe bağlı (`public/` bugün git'te değil). www kullanılacaksa `ALLOWED_ORIGINS`'e `https://www.kuralokey.com` eklenir.
   - **Belirsiz:** Pages ayarı ve panelde yayılmamış kayıt panelden görülmedi.
+  - **Güncelleme 2026-12-07 (istişare ölçtü, görev chati not düştü; ayarlara dokunulmadı):**
+    - Kullanıcı GitHub Pages'te Custom domain = `kuralokey.com` girdi. DNS kayıtları girilene kadar `thorehan.github.io/kut-americano/` → 301 → `http://kuralokey.com/` ve alan adı çözülmüyordu: canlı site bir süre açılmadı.
+    - Kullanıcı DNS kayıtlarını girdi. 1.1.1.1 ve 8.8.8.8'de `kuralokey.com` ve `www` Cloudflare proxy IP'lerine çözülüyor (turuncu bulut). `https://kuralokey.com/` 200, `version.json` = `91240a0-mxdb1gm0`; `www` → 301 → kök.
+    - Bu makinenin ISS çözücüsü eski "kayıt yok" cevabını önbellekte tutuyor; yerel tarayıcıdan bir süre açılmayabilir.
+    - **Canlı adres artık `https://kuralokey.com/`** (github.io oraya yönleniyor). `ALLOWED_ORIGINS` bunu zaten içeriyor, `vite` `base: './'`.
+    - Doğrulanmayan: yeni adreste tarayıcıda oyun ve online bağlantı.
 - **K7. Mobil paket ve güncelleme:**
   - **Bugün:** Capacitor 8 Android projesi var (`apps/client/capacitor.config.ts` `com.kuralokey.app`, `apps/client/android/`); iOS yok.
     - `.github/workflows/android.yml` main'e her istemci ya da core push'unda debug APK üretir (artifact `kut-android-apk`, 14 gün).
@@ -3239,3 +3245,6 @@ Açık noktalar:
   - `tsc` temiz.
 - **Denenmedi:** online oda (sunucu aynı; değişiklik yalnız istemcide), telefon ve gerçek dokunuş.
 - **Gözlem (iş değil):** açtıktan hemen sonra geçici "KURALI AÇTI!" rozeti, hazırlanan perin "YERE İNMEDİ" etiketinin üstüne biniyor (`oner-2`; rozet birkaç saniye sonra kayboluyor).
+- **Durum rozet çakışması (kod, 2026-12-07):** `TableScene.myBubbleSpot` / `nudgeMyBubble`, `SeatView.showBubble` (`pick`). Kendi balonum (KURALI AÇTI!, Per dizdi, OKEYİ ALDI! vb.) önce bugünkü yerde (640, 382) denenir. Masadaki taşlara, "YERE İNMEDİ" / "Per olmadı" etiketlerine, "+ yeni per" yuvasına, atma yuvalarına ya da durum yazısına binecekse aynı satırda boş yere çıkar (520, 760, 400, 880, 290, 990 sırasıyla). Balon açıkken altına per hazırlanırsa 160 ms'de yana kayar. Hiç boş yer yoksa bugünkü yerde kalır. Rakip balonları değişmedi.
+  - Denenen (botlu masa, `oner-2` senaryosu): açılışta balon 777'nin soluna (x 520) çıktı; sıra dışında Öner 2-3-4'ü hazırlayınca 400'e kaydı, etiket ve taşlarla kesişen alan 0. Boş masada balon 640'ta kaldı. Rakip balonu çalışıyor. Görüntü `docs/ui-cila/rozet-cakisma/` (812 ve 1280).
+  - Denenmeyen: online masa, per satırı tamamen dolu durum (o zaman bugünkü yer).

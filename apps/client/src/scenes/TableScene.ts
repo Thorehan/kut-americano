@@ -314,6 +314,8 @@ const DEAL_TAG_AT = [
 ];
 /** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
 const BUBBLE_MIN_MS = 700;
+/** Kendi balonumun satırı (masada kendi per sıramın ortası). */
+const MY_BUBBLE_Y = 382;
 
 /** Yuvarlak köşeli dikdörtgenin çevresi (üst ortadan saat yönünde), yüklenme halkası için nokta dizisi. */
 function roundRectPath(x: number, y: number, w: number, h: number, r: number): Phaser.Math.Vector2[] {
@@ -1762,11 +1764,41 @@ export class TableScene extends Phaser.Scene {
         this.tweens.killTweensOf(prev);
         this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
       }
-      slot.c = seat === 0 ? showBubble(this, DECK.x, 382, text, color, dark) : this.seats[seat].bubble(text, color, dark);
+      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w)) : this.seats[seat].bubble(text, color, dark);
       slot.shownAt = this.time.now;
     };
     if (at > 0) this.time.delayedCall(at, show);
     else show();
+  }
+
+  /**
+   * Kendi balonumun yeri (§52 üst üste binme): önce bugünkü yer (masa ortası, kendi per sıram).
+   * Oradaki taşlara, "YERE İNMEDİ" gibi etiketlere, atma yuvalarına ya da durum yazısına binecekse
+   * aynı satırda sağa-sola kayar; hiçbir yer boş değilse bugünkü yerde kalır.
+   */
+  private myBubbleSpot(w: number, stay?: number): { x: number; y: number } {
+    const block: Rect[] = [...this.statusAvoid, this.statusBox.getBounds()];
+    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    const y = MY_BUBBLE_Y;
+    for (const x of [...(stay === undefined ? [] : [stay]), DECK.x, 520, 760, 400, 880, 290, 990]) {
+      if (x - w / 2 < 168 || x + w / 2 > GAME_W - 168) continue; // masanın içinde kalsın
+      // balon 32 yüksek; sönerken 14 px yükselir
+      const r = new Phaser.Geom.Rectangle(x - w / 2 - 6, y - 16 - 14 - 4, w + 12, 32 + 14 + 8);
+      if (!block.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(r, b))) return { x, y };
+    }
+    return { x: DECK.x, y };
+  }
+
+  /** Balon açıkken altına per hazırlanır ya da etiket çıkarsa balon boş yere kayar (yüksekliği aynı). */
+  private nudgeMyBubble() {
+    const c = this.seatBubbles[0]?.c;
+    if (!c?.active || c.alpha < 0.05) return;
+    const t = c.list.find((o) => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
+    if (!t) return;
+    const { x } = this.myBubbleSpot(t.width + 30, (c.getData('nudgeTo') as number | undefined) ?? c.x); // boşsa yerinde kalır
+    if (Math.abs(x - c.x) < 1 || c.getData('nudgeTo') === x) return;
+    c.setData('nudgeTo', x);
+    this.tweens.add({ targets: c, x, duration: dur(160), ease: EASE.out });
   }
   private seatBubbles: { c: Phaser.GameObjects.Container | null; shownAt: number; nextAt: number }[] = [];
 
@@ -3455,6 +3487,7 @@ export class TableScene extends Phaser.Scene {
       });
     if (this.newMeldSlot) avoid.push(this.newMeldSlot);
     this.statusAvoid = avoid;
+    this.nudgeMyBubble();
 
     this.tiles.sync(
       targets,

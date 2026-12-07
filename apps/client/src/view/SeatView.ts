@@ -198,9 +198,19 @@ export class SeatView {
   }
 }
 
-export function showBubble(scene: Phaser.Scene, x: number, y: number, text: string, color: number = UI.gold, dark = true): Phaser.GameObjects.Container {
+export function showBubble(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  text: string,
+  color: number = UI.gold,
+  dark = true,
+  /** Balonun genişliğini bilerek yer seçer (ör. masadaki taşlara ve etiketlere binmesin). */
+  pick?: (w: number) => { x: number; y: number },
+): Phaser.GameObjects.Container {
   const t = txt(scene, 0, 0, text, 17, dark ? '#1b1405' : '#fff', 900).setOrigin(0.5);
   const w = t.width + 30;
+  if (pick) ({ x, y } = pick(w));
   const g = scene.add.graphics();
   g.fillStyle(0x000000, 0.3);
   g.fillRoundedRect(-w / 2, -16 + 3, w, 32, 16);
