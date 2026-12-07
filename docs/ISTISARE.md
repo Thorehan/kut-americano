@@ -3119,6 +3119,37 @@ Açık noktalar:
   6. Hediye: Faz B (öneri) / ifadelerle birlikte.
   7. Sustur: yalnız o oyun (öneri) / kalıcı (hesaba bağlı, K8 gerekir).
 
+**Durum K9 — kod (görev chati, 2026-12-07; yerel, yayın yok):** 735fc54 (core), 59e5762 (istemci). Görüntüler `docs/ui-cila/ifadeler/{812,1280}-k9k-1…8`.
+- **Uygulanan kararlar:**
+  - Sabit 6 emoji + 6 söz; serbest yazı yok.
+  - Koltuk başına 10 sn'de 3. Sunucuda sessizce düşer; istemcide düğme soluk, tepside "N sn bekle".
+  - Online odadaki botlar seyrek ifade verir: oyun başında biri selam, biri eli bitirince bitirmeyen bir bot yarı yarıya tebrik. Bot başına oyunda en çok 2.
+  - Düğme taslaktaki yerde (1022, 40). Bot masasında da var; oradaki botlar aynı seyrek kuralla tepki verir.
+  - Sustur yalnız o oyun.
+  - Hediye yok (Faz B).
+- **Sunucu (core `Room`, Node sunucusu ve RoomDO ortak):**
+  - `{t:'emote', id}` → herkese `{t:'emote', seat, id}`. seat alıcının görünüm sırasıyla; gönderen de kendini 0 görür. Gizli izleyiciye gerçek sırayla gider.
+  - Bekleme odasında da yayılır.
+  - Kayda yazılmaz; dispose bekleyen bot ifadelerini temizler.
+- **İstemci:**
+  - Tepsi karartmasız, dışına dokununca kapanır; pencere açılınca da kapanır.
+  - Gelen ifade koltuk balonunda, krem zeminde. Oyun balonuyla aynı sıra kuralı, üst üste binmez.
+  - Tek emoji 28 px; hazır söz 17 px.
+  - Oyuncu kartında "İfadeleri sustur / aç".
+  - Ayarlar'da Hediye Kodu satırının sağında "İfadeler: Açık/Kapalı" (Hediye Kodu yerinde, yarım genişlik). Kapalıysa düğme gizli, gelenler görünmez.
+- **Uyum:** eski istemci `emote` mesajını yok sayar (yalnız state/error/cancelled dinliyor); eski sunucu `emote`u yok sayar (bilinmeyen mesaj `handle`'da düşer). Yeni istemci eski sunucuda düğmeyi gösterir ama ifade dönmez: yayın sırası önce sunucu.
+- **Workers Free:** gönderilen her ifade 1 DO isteği; bot ifadesi istek değil (sunucu içi zamanlayıcı). Depo yazması yok.
+- **Testler:** core 248/248 (yeni `emotes.test.ts` 8). İstemci tsc temiz.
+- **Tarayıcıda denenenler:**
+  - Bot masası: tepsi; gerçek dokunuşla "Selam! 👋"; dört koltukta balon; sustur ve susturulanın görünmemesi; Ayarlar.
+  - Yerel Node sunucusunda online oda: kendi ifadem sunucudan döndü; ham WebSocket ile oyun başında bot selamı (`emote:1:hi`) geldi.
+- **Yapılmadı / denenmedi:**
+  - Bekleme odası (Online Oda) ekranında ifade düğmesi ve balonu yok; sunucu orada da yayıyor, ekranı ayrı iş.
+  - İzleyici ekranı gelen ifadeyi göstermiyor.
+  - İki gerçek oyunculu online deneme yapılmadı (tek tarayıcı).
+  - Worker (RoomDO) yerelde çalıştırılmadı; kod ortak `Room`'da.
+- **Not:** sol koltuğun balonu bugünkü yerinde, koltuğun üstündeki atılan taş yığınına biraz biniyor; oyun balonları da aynı yerde çıkıyor (bugünkü davranış).
+
 **Durum §54 Dalga 3 — K10 Yalnız sahibe özel test oyuncusu listesi (§41; tasarım paketi, kod yok):** görüntüler `docs/ui-cila/test-oyunculari/` (812 ve 1280). Liste geçici çizim; haber kartı oyunun gerçek uyarı kartı. Adlar örnek. Sekme adları (Cezalar / Profil / Masa) temsilîdir; bugünkü sekmeler aynen kalır.
 
 - **Bugün:**
