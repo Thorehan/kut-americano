@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { CONTRACTS, OwnerTestersReply, RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
-import { fetchOwnerTesters, ownerNewTesters, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
+import { CONTRACTS, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode, testerPassOk } from '@kut/core';
+import { fetchOwnerTesters, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
@@ -703,8 +703,11 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
   let ownState: 'idle' | 'loading' | 'denied' | 'offline' = 'idle';
   let ownPage = 0;
   // §64 kuru sayım: sahip sekmesinin içinde ikinci görünüm (sekme sayısı artmasın)
-  let ownMode: 'testers' | 'audit' = 'testers';
+  let ownMode: 'testers' | 'audit' | 'removed' = 'testers';
   let auditPage = 0;
+  let removedPage = 0;
+  // §65: kaldır / geri ver isteği sürerken ikinci dokunuş yok sayılır
+  let ownBusy = false;
   if (own) tabs.push({ key: 'sahip', label: `Test Oyuncuları · ${own.testers.length}`, icon: 'team', rows: [], custom: true, note: 'Yalnız ad, kısa kimlik, tarih ve oyun sayısı' });
   if (!tabs.some((t) => t.key === lastTab)) lastTab = 'ceza';
 
@@ -764,22 +767,27 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     // görünüm seçici: test oyuncuları | ad sayımı (eski sunucuda sayım alanı yok: "—")
     const auditN = v.nameAudit ? String(v.nameAudit.length) : '—';
     const seg = (x: number, label: string, mode: typeof ownMode) => {
-      const b = new Button(scene, x, top + 16, 212, 46, label, () => {
+      const b = new Button(scene, x, top + 16, 208, 46, label, () => {
         if (ownMode === mode) return;
         sfx.select();
         ownMode = mode;
         render();
-      }, UI.slate, 17).setHitSize(216, 64);
+      }, UI.slate, 17).setHitSize(212, 64);
       b.setSelected(ownMode === mode, UI.slate);
       body.add(b);
     };
-    seg(cx0 + 106, `Oyuncular · ${v.testers.length}`, 'testers');
-    seg(cx0 + 326, `Ad sayımı · ${auditN}`, 'audit');
+    // §65: kaldırma yalnız yeni sunucuda (satırda `ref`, yanıtta `removed`); eski sunucuda düğme yok
+    const canRemove = !!v.removed;
+    if (!canRemove && ownMode === 'removed') ownMode = 'testers';
+    seg(cx0 + 104, `Oyuncular · ${v.testers.length}`, 'testers');
+    seg(cx0 + 320, `Ad sayımı · ${auditN}`, 'audit');
+    if (canRemove) seg(cx0 + 536, `Kaldırılanlar · ${v.removed!.length}`, 'removed');
     if (ownMode === 'audit') return renderAudit(v, top, per);
+    if (ownMode === 'removed') return renderRemoved(v, top, per);
     const pages = Math.max(1, Math.ceil(v.testers.length / per));
     ownPage = Math.min(ownPage, pages - 1);
     const week = v.testers.filter((t) => !t.legacy && v.now - t.joinedAt < 7 * DAY).length;
-    foot.setText(`Toplam ${v.testers.length}${week ? ` · bu hafta +${week}` : ''} · adlar her açılışta sunucudan güncel · test yetkisi buradan kaldırılmaz`);
+    foot.setText(`Toplam ${v.testers.length}${week ? ` · bu hafta +${week}` : ''} · adlar her açılışta sunucudan güncel${canRemove ? ' · Kaldır onay ister, hesap silinmez' : ''}`);
     if (pages > 1) {
       const pg = txt(scene, cx0 + cw - 96, top + 16, `${ownPage + 1}/${pages}`, 17, UI.cream, 900).setOrigin(0.5);
       const prev = new Button(scene, cx0 + cw - 160, top + 16, 64, 44, '‹', () => ((ownPage = Math.max(0, ownPage - 1)), render()), UI.slate, 32).setHitSize(72, 64);
@@ -789,7 +797,8 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       body.add([pg, prev, next]);
     }
     // sütunlar (merkez x): kimlik, katıldı, son görülme, oyun
-    const col = { id: cx0 + 440, joined: cx0 + 566, seen: cx0 + 698, games: cx0 + 822 };
+    // §65: sağ uçta "Kaldır" düğmesine yer (sütunlar sola kayar)
+    const col = canRemove ? { id: cx0 + 390, joined: cx0 + 500, seen: cx0 + 618, games: cx0 + 722 } : { id: cx0 + 440, joined: cx0 + 566, seen: cx0 + 698, games: cx0 + 822 };
     const headY = top + 50;
     body.add(txt(scene, cx0 + 84, headY, 'OYUNCU', 14, UI.muted, 900).setOrigin(0, 0.5));
     for (const [x, t] of [[col.id, 'KİMLİK'], [col.joined, 'KATILDI'], [col.seen, 'SON GÖRÜLME'], [col.games, 'OYUN']] as const)
@@ -825,6 +834,75 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       const ago = v.now - t.seenAt;
       body.add(txt(scene, col.seen, cy2, seenText(ago), 19, ago < 10 * 60_000 ? UI.greenHex : '#ffffff', 900).setOrigin(0.5));
       body.add(txt(scene, col.games, cy2, fmt(t.games), 19, '#ffffff', 900).setOrigin(0.5));
+      // §65: satırda doğrudan "Kaldır" + onay (sönük kırmızı; 812'de dokunma alanı ≈ 44 CSS px)
+      if (canRemove && t.ref) body.add(new Button(scene, cx0 + cw - 70, cy2, 112, 52, 'Kaldır', () => askRemove(t), 0x6b3a35, 18).setHitSize(120, 84));
+    });
+  };
+
+  /** §65 onay: hesap silinmez; test rozeti, araçlar ve listedeki yeri gider. */
+  const askRemove = (t: TesterRow) => {
+    const name = t.name || '(adsız)';
+    confirm(
+      'TEST YETKİSİNİ KALDIR',
+      `${name} · ${t.short}\nTest rozeti ve araçları kalkar, listeden düşer.\nHesabı, adı ve KP'si silinmez. Test kodunu yeniden giremez; "Kaldırılanlar"dan geri verebilirsin.`,
+      'Kaldır',
+      () => void ownerAct('remove', t.ref!, name),
+    );
+  };
+
+  const ownerAct = async (action: 'remove' | 'restore', ref: string, name: string) => {
+    if (ownBusy) return;
+    ownBusy = true;
+    const r = await ownerTesterAction(action, ref);
+    ownBusy = false;
+    if (!c.active) return;
+    if (!r.ok) {
+      sfx.error();
+      showNotice(scene, 'warn', r.message);
+      return;
+    }
+    sfx.select();
+    const who = r.name || name;
+    showNotice(scene, 'success', action === 'remove' ? `${who}: test yetkisi kaldırıldı` : `${who}: test yetkisi geri verildi`);
+    loadOwner();
+  };
+
+  /** §65 "Kaldırılanlar": hesap silinmedi; "Geri ver" yetkiyi ve listedeki yeri geri açar. */
+  const renderRemoved = (v: OwnerTestersReply, top: number, per: number) => {
+    const rows = v.removed ?? [];
+    foot.setText("Kaldırılan hesap silinmez · test kodunu yeniden giremez · 'Geri ver' yetkiyi geri açar");
+    const pages = Math.max(1, Math.ceil(rows.length / per));
+    removedPage = Math.min(removedPage, pages - 1);
+    if (pages > 1) {
+      const pg = txt(scene, cx0 + cw - 96, top + 16, `${removedPage + 1}/${pages}`, 17, UI.cream, 900).setOrigin(0.5);
+      const prev = new Button(scene, cx0 + cw - 160, top + 16, 64, 44, '‹', () => ((removedPage = Math.max(0, removedPage - 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      const next = new Button(scene, cx0 + cw - 32, top + 16, 64, 44, '›', () => ((removedPage = Math.min(pages - 1, removedPage + 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      prev.setAlpha(removedPage > 0 ? 1 : 0.42);
+      next.setAlpha(removedPage < pages - 1 ? 1 : 0.42);
+      body.add([pg, prev, next]);
+    }
+    const col = { id: cx0 + 440, at: cx0 + 600 };
+    const headY = top + 50;
+    body.add(txt(scene, cx0 + 24, headY, 'OYUNCU', 14, UI.muted, 900).setOrigin(0, 0.5));
+    for (const [x, t] of [[col.id, 'KİMLİK'], [col.at, 'KALDIRILDI']] as const) body.add(txt(scene, x, headY, t, 14, UI.muted, 900).setOrigin(0.5));
+    if (!rows.length) {
+      body.add(txt(scene, cx0 + cw / 2, top + 200, 'Kaldırılan test oyuncusu yok.', 18, UI.muted, 800).setOrigin(0.5));
+      return;
+    }
+    const g = scene.add.graphics();
+    body.add(g);
+    const rowH = 80;
+    rows.slice(removedPage * per, removedPage * per + per).forEach((r, i) => {
+      const y = top + 66 + i * (rowH + 8);
+      g.fillStyle(0x06191b, 0.4);
+      g.fillRoundedRect(cx0, y, cw, rowH, 14);
+      const cy2 = y + rowH / 2;
+      const name = txt(scene, cx0 + 24, cy2, r.name || '(adsız)', 22, UI.muted, 900).setOrigin(0, 0.5);
+      fitText(name, r.name || '(adsız)', 300, 22, 15);
+      body.add(name);
+      body.add(txt(scene, col.id, cy2, r.short, 19, '#ffffff', 900).setOrigin(0.5));
+      body.add(txt(scene, col.at, cy2, dayMonth(r.at), 19, '#ffffff', 900).setOrigin(0.5));
+      body.add(new Button(scene, cx0 + cw - 86, cy2, 136, 52, 'Geri ver', () => void ownerAct('restore', r.ref, r.name || '(adsız)'), UI.green, 18).setHitSize(144, 84));
     });
   };
 
@@ -907,7 +985,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       .setColor(tab.custom ? '#c9a8ff' : UI.muted);
     if (tab.custom) {
       // alt yazı görünüme göre renderOwner'da (yüklenirken sekmenin notu)
-      foot.setText([tab.note, 'Test yetkisi buradan kaldırılmaz'].filter(Boolean).join('   ·   '));
+      foot.setText(tab.note ?? '');
       renderOwner();
       return;
     }

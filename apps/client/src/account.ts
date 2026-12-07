@@ -465,6 +465,21 @@ export async function fetchOwnerTesters(seen = false): Promise<OwnerTestersReply
   return reply;
 }
 
+/**
+ * §65: yapımcı bir test oyuncusunun yetkisini kaldırır / geri verir. `ref`: listedeki satırın opak
+ * anahtarı. Yetkiyi sunucu denetler (OWNER_IDS + oturum); burada yalnız sonuç metni.
+ */
+export async function ownerTesterAction(action: 'remove' | 'restore', ref: string): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+  const off = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+  if (!acc) return { ok: false, message: off };
+  const r = await api('POST', `/v1/owner/testers/${action}`, { ref });
+  if (!r) return { ok: false, message: off };
+  if (r.status === 200) return { ok: true, name: String(r.body.name ?? '') };
+  // eski sunucu bu ucu tanımıyor (genel 404)
+  if (r.status === 404 && r.body.error === 'Bulunamadı.') return { ok: false, message: 'Sunucu bunu henüz desteklemiyor.' };
+  return { ok: false, message: String(r.body.error ?? 'İşlem yapılamadı.') };
+}
+
 let ownerRechecked = false;
 
 /**
