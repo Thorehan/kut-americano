@@ -91,6 +91,11 @@ function load(key: string): string | null {
 
 /** Sahibin "yeni test oyuncusu" haberinin son gösterildiği gün (K10). */
 const OWNER_NEWS_KEY = 'kut-sahip-haber';
+/**
+ * Haber kartının yeri (merkez y): ONLINE OYNA alt yazısı (y 460–480) ile alt çubuk (üst kenarı 600)
+ * arasındaki boş bant, iki yan kartın arasında. Logoya ve menü öğelerine binmez (§52).
+ */
+const OWNER_NEWS_Y = 542;
 
 function save(key: string, v: string) {
   try {
@@ -223,7 +228,7 @@ export class MenuScene extends Phaser.Scene {
         if (load(OWNER_NEWS_KEY) === today()) return;
         save(OWNER_NEWS_KEY, today());
         const names = fresh.slice(0, 3).map((t) => t.name).join(', ') + (fresh.length > 3 ? ` +${fresh.length - 3}` : '');
-        showNotice(this, 'info', `Yeni test oyuncusu: ${names} · toplam ${r.testers.length}`);
+        showNotice(this, 'info', `Yeni test oyuncusu: ${names} · toplam ${r.testers.length}`, { y: OWNER_NEWS_Y });
       });
     });
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;

@@ -27,6 +27,8 @@ export interface NoticeOpts {
   at?: { x: number; y: number };
   /** Varsayılan derinlik yerine (ör. pencerelerin üstünde kalsın). */
   depth?: number;
+  /** 'top' yerleşimde kartın merkez y'si (varsayılan: üst çubuğun altı). Logoya binmemesi gereken haberler için. */
+  y?: number;
 }
 
 const KIND: Record<NoticeKind, { color: number; icon: string }> = {
@@ -248,7 +250,7 @@ function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
     // öğreticinin karartması (1500) ve kutusu (3200) ile el sonu pencerelerinin (4000) üstünde okunur
     depth = 4100;
   } else {
-    cy = NOTICE_TOP + h / 2;
+    cy = opts.y ?? NOTICE_TOP + h / 2;
     depth = 4500;
   }
   cx = Phaser.Math.Clamp(cx, w / 2 + 8, GAME_W - w / 2 - 8);
