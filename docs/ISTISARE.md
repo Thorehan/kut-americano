@@ -2476,3 +2476,57 @@ Açık noktalar:
    - Öneri: (b), iki adımlı onayla. Bugünkü "Hesabı Sil"den farkı: hesap kimliği kalır.
 3. **Masa menüsüne test düğmesi** eklensin mi? Oyun sekmesi için gerekli. Öneri: evet, yalnız test oyuncusunda.
 4. **Açıklama yazısı** 15'te mi kalsın, 17'ye mi çıksın?
+
+## Yayın notları: 2df41c4 ve 279a108 (2026-12-07)
+
+**Yayın 2df41c4 (istişare yayınladı; canlı v0.5 · 2df41c4).**
+- **İçerik:**
+  - §34/§44 dağıtma sekansı (çekirdek, sunucu, istemci);
+  - §38 ortak uyarı kartı;
+  - §39 A–C ıstaka eklentisi (ray);
+  - §40 el başı kural kartı;
+  - §43 A el açıldıktan sonra yerde hazırlık (altın alan);
+  - §47 dokunarak yere inme kaldırıldı.
+- **Doğrulanan** (istişare, canlı, 800×600 çerçeve, botlu oyun):
+  - Yükleme ekranı ve çubuğu; menüde sürüm etiketi.
+  - Botlarla Oyna, dağıtma sekansı:
+    - karıştırma;
+    - "DAĞITAN" ve "BAŞLAR · +1" etiketleri;
+    - gösterilen fazlalık taş;
+    - "Bot 3 dağıtıyor";
+    - sonunda 15 taş, kalan desteler ıstaka yanlarında, orta deste 49.
+  - Öner'den sonra pere dokununca per ıstakaya döndü. Şeridin boş yerine dokunmak bir şey yapmadı. "Kuralı Aç" düğmesiyle açıldı.
+  - Konsolda hata yok.
+- **Doğrulanmayan:**
+  - Kural kartının ortadan sol üste kayışı (beklerken kaçtı).
+  - Online dağıtma (dokunarak ve otomatik).
+  - Eski sekmede güncelleme kartı.
+  - Eski istemci ile yeni sunucu (T6PC odası).
+  - Açtıktan sonra altın alan; ray (30'dan fazla taş); el sonu dökülmesi.
+  - Gerçek telefon dokunuşu.
+  - Görev chati canlı denemeleri yapamadı: tarayıcı paneli 278×272 ve eski sekme gizli.
+
+**Yayın 279a108 (kullanıcı onayı aynen "Evet, yayınla"; push istişare).**
+- **İçerik (2df41c4..279a108, 16 commit):**
+  - §45 A el sınırı −5 −1 +1 +5 (test kurucusu) ve Ayarlar paneli yeniden çizilirken dokunuş engeli;
+  - §46 A çıkış cezası kartı şerit sayaca dönüşür;
+  - §48 karartma yerinde belirir ve popIn pencereleri kapanırken 150 ms'de söner;
+  - §49 sürüklenirken elden çıkan taş havada kalmaz;
+  - §50 T1 test şifresinde İptal uyarı vermez;
+  - belge commit'leri.
+- **Yayın:**
+  - `git ls-remote` main = 279a108.
+  - version.json = 279a108-mxcnbkfg (builtAt 2026-12-07T02:23:12Z).
+  - Worker da yeniden dağıtıldı: a3917a0a (02:23:14Z). İzlenen yoldaki `packages/core` test dosyası tetikledi; işlev değişikliği yok. Elle dağıtım yapılmadı.
+- **Doğrulanan** (istişare, canlı):
+  - Menüde v0.5 · 279a108.
+  - Konsol hatasız.
+  - Yarım kalan oyun kartı geliyor.
+- **Doğrulanmayan** (canlıda):
+  - §48 sönme: ekran görüntüsüyle ölçülemedi; yerelde doğrulandı.
+  - §45 düğmeleri: test hesabı gerekir.
+  - §46 ceza sayacı.
+  - §49 gecikmeli online masa.
+  - §50 T1.
+  - Gerçek telefon.
+- **Gözlem (🔧 adayı, inceleniyor):** "Yarım kalan oyun" kartında Sonra'ya basıp ~1 sn içinde Ayarlar'a basınca Ayarlar açıldı, Günlük Ödül penceresi hemen onun üstüne açıldı.
