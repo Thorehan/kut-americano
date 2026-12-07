@@ -2826,3 +2826,19 @@ Açık noktalar:
 - **K11. Istaka görünümü ve kozmetiklerin artırılması (§37 B):** liste, fiyat, nerede görünür.
 
 **Dokunulmayan:** yerdeki perlerde en küçük taş boyu (kullanıcı: "Şimdilik dokunma").
+
+## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
+
+🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
+
+**Ne oluyor:** oyuncu kuralı açar, taş atar, sıra geçer. Sırasını beklerken Öner'e basınca "Kuralı bu sırada açtın — fazlalıklar sonraki sıranda iner." hatası çıkıyor. Oysa oyuncu yalnız bir sonraki sırada ne dizebileceğine bakmak istiyor.
+
+**İstişarenin koddan gördüğü (doğrulanacak):** `openedThisTurn` bayrağı oyuncunun bir sonraki sırası başlayınca sıfırlanıyor (`game.ts` 483/512), taş atınca değil. `TableScene.suggest()` ve `suggestOptions()` yalnız bayrağa bakıyor, sıranın kimde olduğuna bakmıyor; bu yüzden sıra başkasındayken de hata veriyor.
+
+✅ **Kararlar**
+- **Ö1.** Sıra oyuncuda değilken Öner, kuralı o tur açmış olsa bile, bir sonraki sırada dizilebilecek perleri gösterir (hazırlar); hata vermez. Öner'in sıra dışında bugün yaptığı ne ise (hazırlama, "Öneri 1/2" notu) aynen o olur.
+- **Ö2.** Hata yalnız gerçekten geçerli olduğu anda kalır: sıra oyuncudayken, kuralı o sırada açmışsa ve henüz taş atmamışsa.
+- **Ö3.** Kural değişmez: açılan sırada fazlalık inmez; sunucu denetimi aynen kalır. Yalnız istemcideki Öner koşulu değişir. Çekirdek bayrağın sıfırlanma zamanı değiştirilecekse (botlar ve sunucu da okuyor) kod yazmadan istişareye dön.
+- **Ö4.** Aynı kökten başka yerler taranır: Çift Eli'nde açtıktan sonra Öner, durum yazısı, "Yere Koy" düğmesinin sıra dışındaki hâli, elle hazırlama (`TableScene` 2662: sıra dışında hazırlamayı engelliyor mu?). Sıra dışında yanlış mesaj veren her yer listelenir ve düzeltilir.
+
+**İstenen:** yerelde yeniden üret (aç → at → sıra başkasında → Öner), düzelt, botlu masada dene (normal ve Çift Eli), 812 görüntüsü, rapor. Öncelikli: §54 Dalga 1'den önce.
