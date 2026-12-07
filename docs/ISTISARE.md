@@ -2928,6 +2928,37 @@ Açık noktalar:
     3. Canlı güncelleme ya da `server.url` (çevrimdışı ve mağaza riski).
   - `docs/MOBIL.md` bayat: ikon ve açılış ekranı 49e5a21'de eklenmiş.
 
+**✅ Kullanıcı kararları §54 Dalga 1 (istişare iletti, aynen):**
+- ✅ **K1:** "A: etiket durum, yazı iş" (yerdeki hazırlıkta da aynı).
+- ✅ **K2:** "Evet, görüntüdeki gibi" ("i" Botlarla'da "Uzunluk" satırında, Oda Kur kartının sağ üstünde, Oda Ayarları'nda Tamam'ın solunda; sıralıda eller sırayla, rastgelede çıkma oranlarıyla; mevcut düğmeler yerinde).
+- ✅ **K3:** "B: yerinde dönüşüm".
+- ✅ **K4:** "Yalnız kural kartı" (yalnız istemci; dağıtma şeridi ve sunucu değişikliği yok).
+- ✅ İstişare: odadaki "OYNANACAK ELLER" penceresi olduğu gibi kalır; kitap düğmesi kurallara gitmeye devam eder; K6 / K7 kod istemez.
+
+**Durum §54 Dalga 1 (kod):** görüntüler `docs/ui-cila/kalanlar/*-kod-k*` (812 ve 1280).
+- **K1** (e7d1add, `TableScene.ts`):
+  - Şerit etiketi yalnız durum: HAZIR / AÇILMADI / YERE İNMEDİ. Yerdeki hazırlık etiketi HAZIR.
+  - Sarı durum yazısı yalnız iş: '"Kuralı Aç"a bas', '"Yere Koy"a bas' (Çift Eli'nde düğme adı da doğru gelir).
+  - Ölçü (yerel bot masası): etiket "HAZIR" 68×23; durum yazısı kutusu 201×29 (önceden 385 geniş).
+  - Görüntüler: `kod-k1-1-hazir`, `-2-acilmadi`, `-3-yerde-hazir`, `-4-yerde-per-olmadi`.
+- **K2** (7e6bfd6; yeni `ui/handsInfo.ts`, `MenuScene.ts`, `LobbyScene.ts`):
+  - §53 penceresi ortak modüle taşındı; online tür seçimi aynı modülü kullanır (görünüş aynı, `kod-k2-0-online-regresyon`).
+  - Rastgelede 15 elin hepsi, dairede oran (%9 … %5); alt satır "N el · ~dk · her el bu listeden çekilir · aynı el art arda gelmez, en çok 2 kez".
+  - Botlarla Oyna: "i" (393, 282), r 20. Dokunma 86×86 (350–436); "Uzunluk" etiketi 334'te biter, Kısa düğmesi 441'de başlar. Başlık "KISA · SIRALI" / "KISA · RASTGELE" / "ÖZEL ELLER · SIRALI" / "TAM · SIRALI".
+  - Oda Kur kartı: "i" (578, 140), r 18; dokunma 535–621 × 97–183, altında en yakın düğme (Takım) 237'de başlar. Pencere SIRA ve ELLER seçimine göre (Tam · Sıralı / Tam · Rastgele / Seçili Eller); kart ve "ONLINE ODA" başlığı pencere açıkken söner.
+  - Oda Ayarları: "i" (1000, ay), r 18. Dokunma 86×86, 8 birim aşağıda (957–1043 × ay−35…ay+51): üstteki ELLER düğmeleri ay−35'te biter (değer, binmez), Tamam 1050'de başlar. Gelişmiş açıksa elle kurulan sıra ("GELİŞMİŞ"). Lobi güncellemesiyle yeniden çizilen panel pencere açıkken gizli kalır (denendi).
+  - Geri tuşu önce pencereyi kapatır.
+- **K3** (c7148f3, `ui/timedStrip.ts`):
+  - Kart yerinde daralır (scaleX 0,4, scaleY 0,85) ve 180 ms'de söner. Şerit kendi yerinde 110 ms'de başlar: saydamdan, 0,92 → 1,03 (240 ms) → 1 (100 ms); toplam ≈ 450 ms.
+  - Hiçbir şey yol almaz; logo ve "KURAL OKEY" etiketinin üstünden geçen çerçeve yok. "Animasyon: az" değişmedi.
+  - Kareler 0 / 112 / 225 / 338 / 450 ms: `kod-k3-0…4`, `kod-k3-yan-yana`.
+- **K4** (e13d795, `SpectateScene.ts`):
+  - roundIndex değişince ortada kart (600 geniş): "EL x / y · KISA · SIRALI", ad (40 px), açıklama, "X dağıttı · ilk sıra Y". ≈2,5 sn sonra başlıktaki el satırına küçülerek gider; dokununca hemen gider.
+  - Kart panellerin dışında: her sunucu mesajındaki yeniden çizim silmez, aynı elde yeniden çıkmaz (denendi).
+  - Görüntüler: `kod-k4-1-kart`, `-2-kuculuyor`, `-3-baslik` (`-0-belirir` ilk kare, kart henüz saydam).
+- **Denendi:** yerel tarayıcıda (812 ve 1280 görüntü), yerel oyun sunucusuyla Arkadaşla oda; `tsc` temiz.
+- **Denenmedi:** telefon ve gerçek dokunuş; "Animasyon: az" (K3, K4, pencere); gerçek gizli izleme (test şifresi gerekir; görüntüler yerel oyun durumu `render`'a verilerek alındı, bu yüzden kartta "Sen" adı geçiyor).
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
