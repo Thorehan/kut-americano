@@ -3894,3 +3894,16 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
   - Tepsi açıkken ortadaki deste altında kalıyor. Tepsi geçici; dışına dokununca kapanır.
   - Boyutlar ve 12 ifade aynen. Görüntüler `docs/ui-cila/ifade-tepsi/{812,1280}-ifade-tepsi-once/sonra`.
 - §57 e-posta ek raporu (3ed725a) ve §61 raporu (49905b0) bu mesajdan önce yazılmıştı; istişareye ayrıca bildirildi.
+
+### Kararlar §57 e-posta + §61 oyun adı (kullanıcı, 2026-12-07)
+- ✅ E-1: "Hesabını Koru'da zorunlu" (misafirden istenmez; 6 haneli kodla doğrulanınca hesap korunur).
+- ✅ E-3: "Cloudflare" (Email Sending; Paid planla; panel adımını kullanıcı yapar).
+- ✅ E-6: "Yayından önce hukukçuya sor" — kodlama ve yerel deneme sürer; aydınlatma metni taslağı + hukukçu soru listesi hazırlanır; yayın ondan sonra.
+- 📐 İstişare varsayılanı (kullanıcıya bildirildi): E-2 6 haneli kod; E-4 bir e-posta en çok 3 hesap; E-5 "kullanıcı adımı unuttum" olsun.
+- ✅ A-2: "Eski hesap adı korur" (diğeri bir kez ücretsiz yeni ad seçer; varsayılan adlar sessizce yenilenir; hiçbir hesap silinmez).
+- ✅ A-3: "7 günde bir" (bırakılan ad 30 gün kapalı; listede 14 gün "eski adı").
+- ✅ A-4: "Evet, düğme olsun" (Adla istek al: Açık/Kapalı; varsayılan açık).
+- ✅ A-6: "Uygun" — davet eden +200, gelen +100 KP; 3 online oyun; ayda 10. Ayrı faz.
+- ✅ A-7: "Adla ekleme bitince, birlikte" — K8 Faz A + §61 Faz A tek yayın; yayın onayı ayrıca sorulur.
+- 📐 İstişare varsayılanı: A-1 Türkçe harf/büyük-küçük/boşluk farkı yok sayılır; A-5 ?davet= bağlantısı kalır.
+- Yayın notu: a7241d8 canlıda doğrulandı (version.json a7241d8-mxdke15k; noindex meta sayfada).
