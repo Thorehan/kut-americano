@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
 import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -18,8 +18,9 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
-import { BACKDROP_OUT_MS, sheetIn, sheetOut } from '../ui/backdrop';
+import { sheetIn, sheetOut } from '../ui/backdrop';
 import { TimedStrip } from '../ui/timedStrip';
+import { infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
@@ -918,20 +919,7 @@ export class MenuScene extends Phaser.Scene {
       c.add(this.add.image(bx - BW / 2 + 32, by - 3, icon(info.ic)).setScale(0.3));
       c.add(txt(this, bx - BW / 2 + 60, by - 15, info.name, 19, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
       c.add(txt(this, bx - BW / 2 + 60, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
-      const ix = bx + BW / 2 + 43;
-      const iy = by - 1;
-      const ig = this.add.graphics();
-      ig.fillStyle(0x06191b, 0.55);
-      ig.fillCircle(ix, iy + 3, 20);
-      ig.fillStyle(0x0c2c21, 1);
-      ig.fillCircle(ix, iy, 20);
-      ig.lineStyle(2.5, UI.gold, 1);
-      ig.strokeCircle(ix, iy, 20);
-      c.add(ig);
-      c.add(this.add.text(ix, iy + 1, 'i', { fontFamily: 'Georgia, serif', fontSize: '27px', fontStyle: 'bold', color: '#ffe9a8' }).setOrigin(0.5));
-      const iz = this.add.zone(ix, iy, 86, 86).setInteractive({ useHandCursor: true });
-      pressable(iz, () => this.showPrefInfo(k), 43);
-      c.add(iz);
+      c.add(infoBadge(this, bx + BW / 2 + 43, by - 1, 20, () => this.showPrefInfo(k)));
     });
     paint();
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
@@ -982,135 +970,40 @@ export class MenuScene extends Phaser.Scene {
   /**
    * Online tür bilgisi (§53): o türde oynanacak eller sırasıyla. Liste odanın açıldığı ayardan
    * (prefGameOptions → fixedOrder / SHORT_ORDER / FULL_ORDER) ve kural kartının kaynağından (CONTRACTS) üretilir.
-   * Karartma yerinde solar (§48); × ve dışına dokunma kapatır; uzun listede sürükleme ve fare tekerleğiyle kayar.
+   * Pencere ortak (ui/handsInfo); seçim penceresinin içeriği bilgi açıkken söner.
    */
   private showPrefInfo(pref: MatchPref) {
-    popOut(this, this.prefInfo);
     const info = PREF_INFO[pref];
     const opt = prefGameOptions(pref);
-    const list = opt.fixedOrder ?? (opt.length === 'short' ? SHORT_ORDER : FULL_ORDER);
-    const c = this.add.container(0, 0).setDepth(1100);
-    this.prefInfo = c;
-    // seçim penceresinin içeriği (başlık rozeti ve × dahil) bilgi açıkken söner, karartması yerinde kalır;
-    // bilgi kapanınca aynen geri gelir (iki başlık ve iki × üst üste binmez; görünmezken dokunuş almaz)
-    const under = this.overlay?.list.find((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container) ?? null;
-    const showUnder = (on: boolean) => {
-      if (!under?.active || under.parentContainer?.getData('closing')) return;
-      this.tweens.killTweensOf(under);
-      under.setScale(1);
-      if (motionReduced()) {
-        under.setAlpha(on ? 1 : 0).setVisible(on);
-        return;
-      }
-      if (on) under.setVisible(true);
-      this.tweens.add({ targets: under, alpha: on ? 1 : 0, duration: on ? DUR.base : BACKDROP_OUT_MS, ease: EASE.out, onComplete: () => under.setVisible(on) });
-    };
-    showUnder(false);
-    const close = () => {
-      if (this.prefInfo === c) {
-        this.prefInfo = null;
-        this.prefInfoClose = null;
-      }
-      if (!c.getData('closing')) showUnder(true);
-      popOut(this, c);
-    };
-    this.prefInfoClose = close;
-    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.45).setOrigin(0).setInteractive();
-    onTap(dim, close);
-    c.add(dim);
-    const W = 900;
-    const X0 = GAME_W / 2 - W / 2;
-    const RX = X0 + 24; // satır solu
-    const RW = W - 64; // satır genişliği (sağda kaydırma çubuğu)
-    const GAP = 7;
-    // satırlar (yükseklik açıklamanın satır sayısına göre)
-    const rows = list.map((ci, n) => {
-      const k = CONTRACTS[ci];
-      const special = k.mode !== 'normal';
-      const name = txt(this, X0 + 116, 0, k.name, 22, special ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0);
-      const desc = txt(this, X0 + 116, 0, k.description, 18, UI.cream, 700, { wordWrap: { width: W - 180 } }).setOrigin(0, 0);
-      return { n, special, name, desc, h: Math.max(70, 38 + desc.height + 10) };
+    this.openHandsInfo({ title: info.name, list: opt.fixedOrder ?? (opt.length === 'short' ? SHORT_ORDER : FULL_ORDER), time: info.time });
+  }
+
+  /** Ortak "oynanacak eller" penceresi açık seçim penceresinin (online / botlar) üstünde (§54 K2). */
+  private openHandsInfo(o: { title: string; list: readonly number[] | null; rounds?: number; time: string }) {
+    popOut(this, this.prefInfo);
+    const h = showHandsInfo(this, {
+      ...o,
+      depth: 1100,
+      under: this.overlay,
+      onClose: () => {
+        if (this.prefInfo === h.c) {
+          this.prefInfo = null;
+          this.prefInfoClose = null;
+        }
+      },
     });
-    const contentH = rows.reduce((a, r) => a + r.h, 0) + GAP * (rows.length - 1);
-    const maxListH = GAME_H - 40 - 84 - 24 - 24;
-    const listH = Math.min(contentH, maxListH);
-    const H = 84 + listH + 24;
-    const Y0 = Math.max(40, Math.round(GAME_H / 2 - H / 2 + 8));
-    const LY = Y0 + 84; // listenin üstü
-    c.add(this.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive()); // pencereye dokunuş kapatmaz
-    const g = this.add.graphics();
-    panel(g, X0, Y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
-    c.add(g);
-    c.add(header(this, GAME_W / 2, Y0, info.name.toLocaleUpperCase('tr')));
-    c.add(txt(this, GAME_W / 2, Y0 + 52, `${list.length} el · ${info.time} · eller bu sırayla oynanır`, 19, UI.cream, 800).setOrigin(0.5));
-    // kayan liste
-    const lc = this.add.container(0, LY);
-    let y = 0;
-    for (const r of rows) {
-      const bg = this.add.graphics();
-      bg.fillStyle(r.n % 2 === 0 ? 0x0a2427 : 0x0c2c21, 1);
-      bg.fillRoundedRect(RX, y, RW, r.h, 12);
-      bg.fillStyle(r.special ? 0x8a6420 : 0x31574a, 1);
-      bg.fillCircle(X0 + 68, y + r.h / 2, 24);
-      bg.lineStyle(2, r.special ? UI.gold : UI.stroke, 1);
-      bg.strokeCircle(X0 + 68, y + r.h / 2, 24);
-      lc.add(bg);
-      lc.add(txt(this, X0 + 68, y + r.h / 2, String(r.n + 1), 20, '#ffffff', 900).setOrigin(0.5));
-      r.name.setY(y + 9);
-      r.desc.setY(y + 38);
-      lc.add([r.name, r.desc]);
-      y += r.h + GAP;
-    }
-    c.add(lc);
-    const maxScroll = Math.max(0, contentH - listH);
-    if (maxScroll > 0) {
-      const mg = this.make.graphics({}, false);
-      mg.fillStyle(0xffffff, 1);
-      mg.fillRect(RX, LY, RW, listH);
-      lc.setMask(mg.createGeometryMask());
-      c.once('destroy', () => mg.destroy());
-      const fade = this.add.graphics();
-      fade.fillGradientStyle(UI.panel, UI.panel, UI.panel, UI.panel, 0, 0, 1, 1);
-      fade.fillRect(RX, LY + listH - 40, RW, 40);
-      c.add(fade);
-      const bar = this.add.graphics();
-      c.add(bar);
-      const BX = X0 + W - 30;
-      const thumbH = Math.max(48, (listH * listH) / contentH);
-      let scroll = 0;
-      const setScroll = (v: number) => {
-        const next = Phaser.Math.Clamp(v, 0, maxScroll);
-        lc.y -= next - scroll; // popIn nesneleri iç kapsayıcıya taşır: mutlak değil, farkla kaydır
-        scroll = next;
-        fade.setVisible(scroll < maxScroll - 1);
-        bar.clear();
-        bar.fillStyle(0x000000, 0.25);
-        bar.fillRoundedRect(BX - 3, LY, 6, listH, 3);
-        bar.fillStyle(UI.stroke, 1);
-        bar.fillRoundedRect(BX - 3, LY + ((listH - thumbH) * scroll) / maxScroll, 6, thumbH, 3);
-      };
-      setScroll(0);
-      // sürükleme alanı listenin üstünde (satırlar dokunulmaz); dokunuş kapatmaz
-      const lz = this.add.zone(RX, LY, RW + 40, listH).setOrigin(0).setInteractive();
-      c.add(lz);
-      let drag: { y: number; s: number } | null = null;
-      lz.on('pointerdown', (p: Phaser.Input.Pointer) => (drag = { y: p.y, s: scroll }));
-      const move = (p: Phaser.Input.Pointer) => {
-        if (drag && p.isDown) setScroll(drag.s - (p.y - drag.y));
-      };
-      const up = () => (drag = null);
-      this.input.on('pointermove', move);
-      this.input.on('pointerup', up);
-      this.input.on('pointerupoutside', up);
-      c.once('destroy', () => {
-        this.input.off('pointermove', move);
-        this.input.off('pointerup', up);
-        this.input.off('pointerupoutside', up);
-      });
-      lz.on('wheel', (_p: Phaser.Input.Pointer, _dx: number, dy: number) => setScroll(scroll + dy * 0.6));
-    }
-    c.add(new Button(this, X0 + W - 10, Y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
-    popIn(this, c);
+    this.prefInfo = h.c;
+    this.prefInfoClose = h.close;
+  }
+
+  /** Botlarla Oyna "i" (§54 K2): seçili uzunluk ve sıraya göre eller; rastgelede çekilme oranları. */
+  private showBotHandsInfo() {
+    const len = this.lastLength;
+    const random = this.ruleOrder === 'random' && len === 'short';
+    const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
+    const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
+    const list = len === 'short' ? SHORT_ORDER : len === 'special' ? SPECIAL_ORDER : FULL_ORDER;
+    this.openHandsInfo({ title: `${lenName} · ${random ? 'Rastgele' : 'Sıralı'}`, list: random ? null : list, rounds: roundsFor(len), time: `~${mins} dk` });
   }
 
   /** Online butonu: boşta · sırada (sayaç) · cezalı (geri sayım) (C1, C7). */
@@ -1384,6 +1277,8 @@ export class MenuScene extends Phaser.Scene {
     this.segSolo = seg(y1, 0, 2, 'Tekli', 'user', () => this.setMode('solo'));
     this.segTeam = seg(y1, 1, 2, 'Takım', 'team', () => this.setMode('team'));
     row(y2, 'Uzunluk');
+    // §54 K2: etiket sütununda "i" (dokunma 86×86: etiket 334'te biter, Kısa 441'de başlar)
+    c.add(infoBadge(this, x0 + 163, y2, 20, () => this.showBotHandsInfo()));
     this.segShort = seg(y2, 0, 3, 'Kısa · 5', 'bolt', () => this.setLength('short'));
     this.segFull = seg(y2, 1, 3, 'Tam · 15', 'star', () => this.setLength('full'));
     this.segSpecial = seg(y2, 2, 3, 'Özel Eller', 'trophy', () => this.setLength('special'));

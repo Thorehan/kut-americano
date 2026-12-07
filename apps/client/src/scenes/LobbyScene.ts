@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
 import { header, onTap, panel, popIn, popOut, pressable, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
+import { HandsInfo, Under, infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
@@ -95,6 +96,10 @@ export class LobbyScene extends Phaser.Scene {
   private swapCard: { key: string; c: Phaser.GameObjects.Container; update: (l: LobbyInfo) => void } | null = null;
   /** Kurucu olmayanın açtığı "Oynanacak eller" penceresi. */
   private handsPop: Phaser.GameObjects.Container | null = null;
+  /** Oynanacak eller bilgi penceresi (§54 K2) ve hangi ekranın üstünde açıldığı. */
+  private handsInfo: HandsInfo | null = null;
+  private handsInfoOn: 'home' | 'sheet' | null = null;
+  private pageHeader: Phaser.GameObjects.Container | null = null;
   /** Dolu koltuğa dokununca açılan "Yer iste" baloncuğu. */
   private seatPop: Phaser.GameObjects.Container | null = null;
   /** Test oyuncusu bildirimi bu oda için gönderildi. */
@@ -136,7 +141,7 @@ export class LobbyScene extends Phaser.Scene {
 
     // üst çubuk
     new Button(this, 48, 44, 56, 56, '', () => this.backToMenu(), UI.slate).setIcon(icon('back'), 30);
-    header(this, GAME_W / 2, 44, 'ONLINE ODA');
+    this.pageHeader = header(this, GAME_W / 2, 44, 'ONLINE ODA');
     // oyuncu çipi: avatar + isim + düzenle (isim değişikliği video ister: C8)
     const p = profile();
     const g = this.add.graphics();
@@ -263,7 +268,8 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
-    if (this.seatPop) this.closeSeatPop();
+    if (this.handsInfo) this.closeHandsInfo();
+    else if (this.seatPop) this.closeSeatPop();
     else if (this.handsPop) this.closeHandsPop();
     else if (this.sheet) this.closeSheet();
     else if (this.busy) this.cancelBusy();
@@ -394,6 +400,7 @@ export class LobbyScene extends Phaser.Scene {
     this.prevLobby = null;
     this.closeSeatPop();
     this.closeHandsPop();
+    this.closeHandsInfo();
     this.closeSwapCard();
     if (this.sheet) this.closeSheet();
     const c = this.clearView();
@@ -405,6 +412,8 @@ export class LobbyScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, 350, 110, 'ODA KUR', UI.green));
     c.add(txt(this, 350, 160, 'Kodu arkadaşlarına gönder; boş koltuklarda bot oynar.', 15, UI.cream, 800).setOrigin(0.5, 0));
+    // §54 K2: kartın sağ üstünde "i" (dokunma 86×86: 535–621 × 97–183; orada dokunulabilir başka şey yok)
+    c.add(infoBadge(this, 578, 140, 18, () => this.showCreateInfo()));
     const rows = [262, 352, 442];
     const grooves = this.add.graphics();
     for (const gy of rows) {
@@ -506,6 +515,7 @@ export class LobbyScene extends Phaser.Scene {
   private showRoom(l: LobbyInfo) {
     this.roomFeedback(l);
     this.sendTester(l);
+    if (this.handsInfoOn === 'home') this.closeHandsInfo();
     const c = this.clearView();
     this.closeSeatPop();
     const isHost = l.hostSeat === l.yourSeat;
@@ -904,6 +914,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private closeSheet() {
+    if (this.handsInfoOn === 'sheet') this.closeHandsInfo();
     this.sheetOpen = false;
     this.dragging = false;
     const s = this.sheet;
@@ -1007,10 +1018,70 @@ export class LobbyScene extends Phaser.Scene {
         txt(this, x0 + 350, ay, adv ? 'Kapatınca temel ayarlar geçerli olur' : 'Her elin adedini ve oyun sırasını elle belirle', 17, UI.muted, 800).setOrigin(0, 0.5),
       );
     c.add(new Button(this, x0 + W - 110, ay, 180, 52, 'Tamam', () => this.closeSheet(), UI.green, 19).setIcon(icon('check'), 22));
+    // §54 K2: Tamam'ın solunda "i". Dokunma 86×86, 8 birim aşağıda (957–1043 × ay−35…ay+51):
+    // Tamam 1050'de başlar, üstteki ELLER düğmeleri ay−35'te biter; değer, binmez
+    c.add(infoBadge(this, x0 + W - 250, ay, 18, () => this.showSheetInfo(), 8));
     if (order) this.renderAdvanced(c, order, max, !!l.testerHost, x0, W, top + 188);
 
     // karartma yerinde belirir, yalnız panel alttan çıkar (§48)
     if (animate) sheetIn(this, c);
+    // bilgi açıkken lobi güncellemesiyle yeniden çizilen panel de gizli kalır
+    if (this.handsInfo && this.handsInfoOn === 'sheet') this.handsInfo.hideUnder(this.sheetUnder(c));
+  }
+
+  // ---------------------------------------------------------------- oynanacak eller bilgisi (§54 K2)
+
+  private sheetUnder(c: Phaser.GameObjects.Container): Under {
+    return this.pageHeader ? [...c.list.filter((o) => !(o instanceof Phaser.GameObjects.Rectangle && o.width >= GAME_W)), this.pageHeader] : c;
+  }
+
+  private openHandsInfo(on: 'home' | 'sheet', o: { title: string; list: readonly number[] | null; rounds: number }, under: Under) {
+    this.closeHandsInfo();
+    const h = showHandsInfo(this, {
+      ...o,
+      time: `~${estimateMinutes(o.rounds)} dk`,
+      depth: 2600,
+      under,
+      onClose: () => {
+        if (this.handsInfo === h) {
+          this.handsInfo = null;
+          this.handsInfoOn = null;
+        }
+      },
+    });
+    this.handsInfo = h;
+    this.handsInfoOn = on;
+  }
+
+  private closeHandsInfo() {
+    const h = this.handsInfo;
+    this.handsInfo = null;
+    this.handsInfoOn = null;
+    h?.close();
+  }
+
+  /** Oda Kur kartı: seçili SIRA ve ELLER'e göre (oda Tam açılır; Kısa odada seçilir). */
+  private showCreateInfo() {
+    const r = this.createRules;
+    const random = !r && this.createOrder === 'random';
+    const list = r ?? FULL_ORDER;
+    const title = r ? 'Seçili Eller' : random ? 'Tam · Rastgele' : 'Tam · Sıralı';
+    const under: Phaser.GameObjects.GameObject[] = [];
+    if (this.view) under.push(this.view);
+    if (this.pageHeader) under.push(this.pageHeader);
+    this.openHandsInfo('home', { title, list: random ? null : list, rounds: list.length }, under);
+  }
+
+  /** Oda Ayarları: panelde görünen ayara göre (Gelişmiş açıksa elle kurulan sıra). */
+  private showSheetInfo() {
+    const l = this.lobby;
+    if (!l || !this.sheet) return;
+    const order = this.currentOrder();
+    const h = roomHands({ ...l, order: [] });
+    const len = h.length === 'short' ? 'Kısa' : 'Tam';
+    const list = order ?? h.list;
+    const title = order ? 'Gelişmiş' : h.kind === 'picked' ? 'Seçili Eller' : h.kind === 'random' ? `${len} · Rastgele` : `${len} · Sıralı`;
+    this.openHandsInfo('sheet', { title, list, rounds: list?.length ?? h.count }, this.sheetUnder(this.sheet));
   }
 
   /**
