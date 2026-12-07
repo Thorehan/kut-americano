@@ -4323,3 +4323,19 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - **Görüntüler (k10-test-oyunculari dalında, `docs/ui-cila/test-oyunculari-k10/{812,1280}-k10-…`):** 0 rozet, 1 haber, 2 liste, 3 sayfa 2.
 
 **Sıradaki:** §61 Faz B (referans ödülü).
+
+## Yayın notu: a1b018e — K11 ıstaka (2026-12-07)
+
+**a1b018e (istişare yayınladı; kullanıcıya soru "Istaka kozmetiklerini yayınlayayım mı?", cevap aynen: "Evet, yayınla").**
+- **Nasıl:** origin/main b8ec43c..a1b018e. k11-istaka dalının ucu, main 4522570'in doğrusal devamı; birleştirme commit'i yok.
+- **İçerik:**
+  - Belge (main'de vardı): 22898c5, 586512b, a4a88a5 (Karar K11), 4522570 (K11 raporu).
+  - K11 kodu: 93c265f core, 3db23a2 istemci.
+  - Görüntüler: a1b018e.
+- **Denetim:** K11 raporu istişarece kabul edildi. Şerit 60×12 / 40×12 ve yerel bot ıstakası sapmaları uygun bulundu.
+- **Doğrulama:** canlı doğrulamayı istişare yapıyor; sonucu burada yazılı değil.
+- **Görev chati yerelde:**
+  - main a1b018e üstüne getirildi. K10 raporu (önceden 4522570 üstündeydi) yeniden dizildi; itilmedi.
+  - `giris` ve `k10-test-oyunculari` dalları yeni main'in üstüne taşındı.
+
+**Sıradaki:** K10 (kod hazır, rapor yukarıda; istişare denetiminde) → §61 Faz B.
