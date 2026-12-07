@@ -58,6 +58,7 @@ import {
   RACK,
   RACK_SLOTS,
   RAIL,
+  RAIL_LIFT,
   RENDER_SCALE,
   RULE_CARD,
   RULE_PILL,
@@ -120,8 +121,6 @@ const MAX_ROTATED = 6;
  * diğer taşların alt kenarıyla hizalı (havada durmaz). Yuvadan biraz taşar, komşuların kenarına biner.
  */
 const ROTATED_DROP = ((TILE_H - TILE_W) * RACK.scale) / 2;
-/** Hazırlık şeridinin içi (taşların dizildiği alan). */
-const STRIP_ZONE: Zone = { x0: STRIP.x + 70, x1: STRIP.x + STRIP.w - 8, y0: STRIP.y + 4, y1: STRIP.y + STRIP.h - 2 };
 const ZONE_SCALES = [0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14];
 /** Yan per alanlarının desteye doğru genişleyebileceği sınırlar (deste halkasına ~20 px pay, §32 T3). */
 const SIDE_GROW = { leftX1: 552, rightX0: 728 };
@@ -364,6 +363,19 @@ export class TableScene extends Phaser.Scene {
   private stepOpen = false;
   /** 22+ taşta sürükleme sürerken ray bırakma yeri olarak görünür (§39 C gözlemi 1). */
   private railDrag = false;
+  /**
+   * §52: ray kullanılırken soldaki atma yuvası, hazırlık şeridi ve soldaki per alanı yukarı kayar. railShift
+   * yerleşimin son hâli (taş hedefleri, bırakma yerleri bununla hesaplanır); railLift 0→1 kayan çizimlerin
+   * (yuva çerçevesi, dokunma alanı, şerit zemini ve etiketleri) anlık değeri. Sürüklerken değişmez.
+   */
+  private railShift = false;
+  private railLift = 0;
+  private sideSlotGfx!: Phaser.GameObjects.Graphics;
+  private sideGlowGfx!: Phaser.GameObjects.Graphics;
+  private sideShade!: Phaser.GameObjects.Graphics;
+  private sideHit: Phaser.GameObjects.Zone | null = null;
+  private stripBg!: Phaser.GameObjects.Graphics;
+  private stripLiftObjs: { obj: Phaser.GameObjects.Text; baseY: number }[] = [];
   /** Arka rayın ahşabı ve kelepçeleri; "EK +N" etiketi. */
   private railBox!: Phaser.GameObjects.Container;
   private railTag!: Phaser.GameObjects.Container;
@@ -482,6 +494,10 @@ export class TableScene extends Phaser.Scene {
     // her masa eklentisiz açılır; gerekirse ilk çizimde (sync) takılır
     this.stepOpen = false;
     this.railDrag = false;
+    this.railShift = false;
+    this.railLift = 0;
+    this.sideHit = null;
+    this.stripLiftObjs = [];
     this.selected = new Set();
     this.staged = [];
     this.sortBy = 'seri';
@@ -642,6 +658,8 @@ export class TableScene extends Phaser.Scene {
 
     this.tiles = new TileLayer(this, (id, kind) => this.onTileTap(id, kind), (kind, i) => this.onTileLand(kind, i));
     this.zoneGfx = this.add.graphics().setDepth(5);
+    this.sideGlowGfx = this.add.graphics().setDepth(5);
+    this.stripBg = this.add.graphics().setDepth(139);
     this.stripGfx = this.add.graphics().setDepth(140);
     this.stripTag = this.add.container(0, 0).setDepth(171);
     this.stagedTags = this.add.container(0, 0).setDepth(170);
@@ -935,7 +953,7 @@ export class TableScene extends Phaser.Scene {
       },
       deck: () => DECK,
       discardSpot: () => DISCARD_POS[0],
-      sideSpot: () => DISCARD_POS[3],
+      sideSpot: () => this.discardPos(3),
       rulePanel: () => ({ ...RULE_CARD }),
       selected: () => this.selected,
       stagedCount: () => this.staged.length,
@@ -953,17 +971,90 @@ export class TableScene extends Phaser.Scene {
 
   private buildStaticTable() {
     const g = this.add.graphics().setDepth(1);
+    // soldaki yuvanın çerçevesi ve soldaki per alanı ayrı çizilir: ray kullanılırken yukarı kayar / kısalır (§52)
+    this.sideSlotGfx = this.add.graphics().setDepth(1);
+    this.sideShade = this.add.graphics().setDepth(1);
     // atılan taş yuvaları
-    DISCARD_POS.forEach((p) => {
-      g.lineStyle(2, 0xffffff, 0.16);
-      g.strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
+    DISCARD_POS.forEach((p, seat) => {
+      const sg = seat === 3 ? this.sideSlotGfx : g;
+      sg.lineStyle(2, 0xffffff, 0.16);
+      sg.strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
     });
     txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 11, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
     // perlerin yeri
-    MELD_ZONES.forEach((z) => {
+    MELD_ZONES.forEach((z, seat) => {
+      if (seat === 3) return;
       g.fillStyle(0x000000, 0.07);
       g.fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
     });
+    this.applyRailLift();
+  }
+
+  /** Soldaki atılan taşın yeri (ray kullanılırken rayın üstünde, §52). */
+  private discardPos(seat: number): { x: number; y: number } {
+    const p = DISCARD_POS[seat];
+    return seat === 3 && this.railShift ? { x: p.x, y: RAIL_LIFT.sideY } : p;
+  }
+
+  /** Hazırlık şeridi (ray kullanılırken rayın üstünde, §52). */
+  private stripRect() {
+    return { ...STRIP, y: STRIP.y - (this.railShift ? RAIL_LIFT.stripDy : 0) };
+  }
+
+  /** Hazırlık şeridinin içi (taşların dizildiği alan). */
+  private stripZone(): Zone {
+    const s = this.stripRect();
+    return { x0: s.x + 70, x1: s.x + s.w - 8, y0: s.y + 4, y1: s.y + s.h - 2 };
+  }
+
+  /** Bir rakibin per alanı: ray kullanılırken soldaki kısalır; şerit de görünürken sağdaki şeride değmez (§52). */
+  private meldZone(seat: number, stripOn: boolean): Zone {
+    const z = MELD_ZONES[seat];
+    if (this.railShift && seat === 3) return { ...z, y1: RAIL_LIFT.leftMeldY1 };
+    if (this.railShift && stripOn && seat === 1) return { ...z, y1: Math.min(z.y1, RAIL_LIFT.rightMeldY1Strip) };
+    return z;
+  }
+
+  /** Ray kullanımına göre yerleşimin son hâli; değişirse kayan çizimler rayla aynı sürede kayar. */
+  private setRailShift(on: boolean, animate: boolean) {
+    if (on === this.railShift) return;
+    this.railShift = on;
+    this.tweens.killTweensOf(this.liftProxy);
+    const to = on ? 1 : 0;
+    const d = animate ? dur(DUR.slow + 90) : 0;
+    if (!d) {
+      this.railLift = to;
+      this.applyRailLift();
+      return;
+    }
+    this.liftProxy.v = this.railLift;
+    this.tweens.add({
+      targets: this.liftProxy,
+      v: to,
+      duration: d,
+      ease: on ? EASE.out : EASE.inOut,
+      onUpdate: () => {
+        this.railLift = this.liftProxy.v;
+        this.applyRailLift();
+      },
+    });
+  }
+
+  private readonly liftProxy = { v: 0 };
+
+  /** Kayan çizimleri railLift'e göre yerleştirir (taşlar kendi hedeflerine kendileri kayar). */
+  private applyRailLift() {
+    const k = this.railLift;
+    const p = DISCARD_POS[3];
+    const dy = (p.y - RAIL_LIFT.sideY) * k;
+    this.sideSlotGfx?.setY(-dy);
+    this.sideGlowGfx?.setY(-dy);
+    this.sideHit?.setY(p.y - (p.y - RAIL_LIFT.sideHitY) * k);
+    this.stripBg?.setY(-RAIL_LIFT.stripDy * k);
+    for (const o of this.stripLiftObjs) if (o.obj.active) o.obj.setY(o.baseY - RAIL_LIFT.stripDy * k);
+    const z = MELD_ZONES[3];
+    const y1 = z.y1 - (z.y1 - RAIL_LIFT.leftMeldY1) * k;
+    this.sideShade?.clear().fillStyle(0x000000, 0.07).fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, y1 - z.y0, 14);
   }
 
   private buildRulePanel() {
@@ -1376,6 +1467,10 @@ export class TableScene extends Phaser.Scene {
     // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
     DISCARD_POS.forEach((p, seat) => {
       const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400).setData('dealTap', true);
+      if (seat === 3) {
+        this.sideHit = z;
+        this.applyRailLift();
+      }
       pressable(z, () => {
         if (seat === 3 && this.myDraw && this.s.pendingDiscard) return void this.humanAct({ type: 'takeDiscard' });
         if (seat === 0 && this.lastTileFinish()) return this.tryDiscard(this.me.hand[0].id);
@@ -1844,6 +1939,8 @@ export class TableScene extends Phaser.Scene {
   private updateStep() {
     const want = this.stepUsed() || (this.railDrag && this.me.hand.length >= STEP_OPEN_AT);
     if (want !== this.stepOpen) this.setStepOpen(want, !this.dealing);
+    // §52: yalnız rayda taş varken; sürüklerken (ray bırakma yeri olarak belirip kaybolurken) titremesin
+    if (!this.dragging) this.setRailShift(this.stepUsed(), !this.dealing);
     this.updateRail();
   }
 
@@ -1999,7 +2096,13 @@ export class TableScene extends Phaser.Scene {
     const x1 = DISCARD_POS[0].x - 36;
     const avoid = [...this.statusAvoid];
     // atma yuvaları (boşken de çerçeveleri çizilebilir) ve "İSTEK YOK" rozeti
-    for (const p of [DISCARD_POS[0], DISCARD_POS[3]]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
+    for (const p of [DISCARD_POS[0], this.discardPos(3)]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
+    // §52: rayın üstüne çıkmış hazırlık şeridi; yazı şeridin üstüne (destenin yanına) kadar çıkabilir
+    const stripUp = this.railShift && this.staged.length > 0 && !this.floorStage();
+    if (stripUp) {
+      const r = this.stripRect();
+      avoid.push(new Phaser.Geom.Rectangle(r.x, r.y, r.w, r.h));
+    }
     if (this.claimTag?.visible) avoid.push(this.claimTag.getBounds());
     // rayın "EK +N" etiketi
     if (this.railTag.visible && (this.railTag.list[1] as Phaser.GameObjects.Text).visible) {
@@ -2014,7 +2117,7 @@ export class TableScene extends Phaser.Scene {
     // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
     const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
     // ray üstünden yukarı doğru 8 birimlik adımlarla; masanın ortasına (desteye) kadar
-    const yTop = DECK.y + 64 + H / 2;
+    const yTop = DECK.y + (stripUp ? 40 : 64) + H / 2;
     const bands: number[] = [];
     for (let yc = railTop - 2 - H / 2; yc > yTop; yc -= 8) bands.push(yc);
     bands.push(yTop);
@@ -3169,7 +3272,7 @@ export class TableScene extends Phaser.Scene {
     // --- atılan taşlar (her yığında en üstteki 2 taş)
     s.players.forEach((p, seat) => {
       const pile = p.discards;
-      const pos = DISCARD_POS[seat];
+      const pos = this.discardPos(seat);
       pile.slice(-2).forEach((t, k, arr) => {
         const top = k === arr.length - 1;
         const ang = ((t.id * 37) % 9) - 4;
@@ -3189,6 +3292,7 @@ export class TableScene extends Phaser.Scene {
 
     // --- perler + hazırlananlar
     this.zoneGfx.clear();
+    this.sideGlowGfx.clear();
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
@@ -3221,13 +3325,13 @@ export class TableScene extends Phaser.Scene {
       const lens = melds.map((m) => m.tiles.length);
       if (onFloor) lens.push(...groups.slice(melds.length).map((g) => g.tiles.length));
       const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
-      const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : MELD_ZONES[seat];
+      const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : this.meldZone(seat, stripOn);
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
       // yuva, sığıyorsa son perin sağına eklenir. Perler yerinden kaymaz (bırakılan yer gördüğün yer
       // olsun; ıstakada taş düzenlerken de perler oynamasın). Alan doluysa yuva çıkmaz: alanın boş
       // bir yerine bırakmak yine yeni per açar (son grup eksikse ona eklenir, bugünkü kural).
       if (mySlot) this.newMeldSlot = this.slotAfter(layM, lens.length, zone);
-      const layS = onFloor ? layM : this.layoutZone(STRIP_ZONE, groups.slice(melds.length).map((g) => g.tiles.length));
+      const layS = onFloor ? layM : this.layoutZone(this.stripZone(), groups.slice(melds.length).map((g) => g.tiles.length));
       groups.forEach((g, gi) => {
         const isMeld = g.meldId !== undefined;
         const lay = isMeld ? layM : layS;
@@ -3264,10 +3368,12 @@ export class TableScene extends Phaser.Scene {
         } else {
           const valid = this.groupValid(g.tiles);
           if (!onFloor) {
-            this.stripGfx.fillStyle(valid ? 0x5fd38a : 0xe0574a, 0.2);
-            this.stripGfx.fillRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
-            this.stripGfx.lineStyle(2.5, valid ? 0x5fd38a : 0xe0574a, 0.95);
-            this.stripGfx.strokeRoundedRect(frame.x, frame.y, frame.width, frame.height, 8);
+            // şeritle birlikte kayar (§52): şeridin taban konumuna göre çizilir
+            const fy = frame.y + (this.railShift ? RAIL_LIFT.stripDy : 0);
+            this.stripBg.fillStyle(valid ? 0x5fd38a : 0xe0574a, 0.2);
+            this.stripBg.fillRoundedRect(frame.x, fy, frame.width, frame.height, 8);
+            this.stripBg.lineStyle(2.5, valid ? 0x5fd38a : 0xe0574a, 0.95);
+            this.stripBg.strokeRoundedRect(frame.x, fy, frame.width, frame.height, 8);
           }
           this.stagedHits.push({ gi: g.staged!, rect: frame });
           stagedFrames.push(frame);
@@ -3296,6 +3402,7 @@ export class TableScene extends Phaser.Scene {
         ? txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 19, '#ffffff', 900, { backgroundColor: '#1f9a55', padding: { x: 12, y: 4 } }).setOrigin(0, 0.5)
         : txt(this, STRIP.x + 70, STRIP.y + 1, tagText, 13, '#ffffff', 900, { backgroundColor: '#e8483c', padding: { x: 9, y: 3 } }).setOrigin(0, 0.5);
       this.stagedTags.add(t);
+      this.stripLiftObjs.push({ obj: t, baseY: t.y });
     }
 
     // --- yan taş parlaması (alınabilir / istenebilir)
@@ -3304,10 +3411,12 @@ export class TableScene extends Phaser.Scene {
     this.lastFresh = fresh ? { id: fresh.tile.id, from: fresh.from } : null;
     if (!fresh && prevFresh) this.lastFresh = prevFresh; // bu çizimde uçuş hedefi için bir kez daha kullanılır
     if (fresh) {
+      // soldaki yuvanın çerçevesi yuvayla birlikte kayar (§52): taban konumda çizilir
       const p = DISCARD_POS[fresh.from];
       const mine = this.myDraw && fresh.from === 3;
-      this.zoneGfx.lineStyle(mine ? 4 : 2, mine ? UI.gold : 0xffffff, mine ? 1 : 0.45);
-      this.zoneGfx.strokeRoundedRect(p.x - 29, p.y - 38, 58, 72, 10);
+      const gg = fresh.from === 3 ? this.sideGlowGfx : this.zoneGfx;
+      gg.lineStyle(mine ? 4 : 2, mine ? UI.gold : 0xffffff, mine ? 1 : 0.45);
+      gg.strokeRoundedRect(p.x - 29, p.y - 38, 58, 72, 10);
     }
     if (this.myAction) {
       const p = DISCARD_POS[0];
@@ -3336,6 +3445,7 @@ export class TableScene extends Phaser.Scene {
       (t) => this.originFor(t),
       (id) => this.departFor(id),
     );
+    this.applyRailLift();
 
     this.updateHud();
   }
@@ -3346,9 +3456,12 @@ export class TableScene extends Phaser.Scene {
    * Görünüyorsa true döner.
    */
   private drawStrip(): boolean {
-    const g = this.stripGfx;
+    // şerit zemini stripBg'de, taban konumda; ray kullanılırken nesneyle birlikte yukarı kayar (§52)
+    const g = this.stripBg;
     g.clear();
+    this.stripGfx.clear();
     this.stripTag.removeAll(true);
+    this.stripLiftObjs = [];
     if (!this.staged.length || this.floorStage()) return false;
     const { x, y, w, h } = STRIP;
     g.fillStyle(0x000000, 0.28);
@@ -3362,6 +3475,7 @@ export class TableScene extends Phaser.Scene {
     g.fillRoundedRect(x + 6, y + 6, 54, h - 12, 11);
     const label = txt(this, x + 33, y + h / 2, 'HAZIR\nLIK', 12, '#3a2600', 900, { align: 'center', lineSpacing: -3 }).setOrigin(0.5);
     this.stripTag.add(label);
+    this.stripLiftObjs.push({ obj: label, baseY: label.y });
     return true;
   }
 
@@ -3462,7 +3576,8 @@ export class TableScene extends Phaser.Scene {
     // §43: el açıkken şerit yok; kendi per alanın ve sonundaki "+ yeni per" yuvası
     const inMine = this.inZone(MELD_ZONES[0], x, y) || this.inZone(this.myZone(), x, y);
     if (this.floorStage()) return inMine || this.onNewMeldSlot(x, y);
-    const inStrip = x >= STRIP.x && x <= STRIP.x + STRIP.w && y >= STRIP.y && y <= STRIP.y + STRIP.h;
+    const st = this.stripRect();
+    const inStrip = x >= st.x && x <= st.x + st.w && y >= st.y && y <= st.y + st.h;
     return inStrip || inMine;
   }
 
@@ -3497,7 +3612,7 @@ export class TableScene extends Phaser.Scene {
    * biter; çakışan satır olmaz (T6).
    */
   private sideGrowZone(seat: number, stripOn: boolean): Zone {
-    const z = MELD_ZONES[seat];
+    const z = this.meldZone(seat, stripOn);
     const y1 = stripOn ? Math.min(z.y1, MELD_ZONE_UP.y0 - 6) : z.y1;
     return seat === 3 ? { ...z, x1: SIDE_GROW.leftX1, y1 } : { ...z, x0: SIDE_GROW.rightX0, y1 };
   }

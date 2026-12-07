@@ -109,6 +109,17 @@ export const MELD_ZONE_RAIL: Zone = { x0: 268, x1: 1012, y0: 350, y1: 438 };
 export const STATUS = { x: 640, y: 475 };
 
 /**
+ * Ray (§39 A) kullanılırken (üstünde taş varken) rayla üst üste binen şeyler rayın tamamen üstüne çıkar (§52):
+ * - soldaki atma yuvası y 416 → sideY (taşlar ≈352–420; seçilip 18 kalkan ray taşının üst kenarı ≈423);
+ *   dokunma alanı aynı boyda (70×86), merkezi sideHitY: alt kenarı 423, ray taşlarının dokunuşunu örtmez;
+ * - soldaki oyuncunun per alanının alt kenarı 370 → leftMeldY1 (yuvanın çerçevesine değmez);
+ * - hazırlık şeridi stripDy kadar yukarı (alt kenarı rayın üst kenarında); şerit görünürken sağdaki oyuncunun
+ *   per alanının alt kenarı rightMeldY1Strip (şeride değmez).
+ * Ray kapalıyken hiçbir şey değişmez; geçiş rayın takılıp sökülmesiyle aynı sürede kayarak olur.
+ */
+export const RAIL_LIFT = { sideY: 388, sideHitY: 380, leftMeldY1: 350, stripDy: 22, rightMeldY1Strip: 362 };
+
+/**
  * Hazırlık şeridi: dizilip henüz yere inmemiş perler ıstakanın hemen üstünde, masanın alt
  * kenarına binen bu şeritte bekler (yalnız hazırlıkta per varken ya da sıran sende taş sürüklenirken
  * görünür). İki yandaki atma yuvalarına değmez; durum yazısı şeridin hemen altında kalır.
