@@ -1699,11 +1699,12 @@ export class MenuScene extends Phaser.Scene {
         p.experience = it.k;
         saveProfile();
         sfx.select();
+        // §56 kararı: KISA ÖĞRETİCİ, HOŞ GELDİN tamamen kapanınca açılır (iki pencere üst üste görünmez)
+        if (!fromSettings && it.k === 'kut') return popOut(this, c, () => this.showKutOffer());
         close();
         if (fromSettings) return showNotice(this, 'success', `Deneyim: ${EXPERIENCE_LABELS[it.k]}`);
         if (it.k === 'new') this.startTutorial('long', this.longSection());
         else if (it.k === 'okey') this.startTutorial('basic');
-        else this.showKutOffer();
       });
     });
     if (fromSettings) c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
