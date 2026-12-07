@@ -4375,3 +4375,9 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
     - Kök, GitHub Pages'te bizim klasörümüzün dışında; dosya yok. Oyunu etkilemez.
   - **Diğer olasılık:** site Worker'dan önce yayındaysa o arada test oyuncusu hesabında `/v1/owner/testers` bir kez 404 almış olabilir (eski Worker). Bugün yinelenmiyor.
   - **Öneri (küçük iş, onay gelirse):** `index.html`'e uygulama simgesiyle `<link rel="icon">`; ya da istek hiç gitmesin diye `href="data:,"`.
+
+## 63. 🔧 Bazı taşlar oyun sırasında siyaha dönüyor (kullanıcı notu, 2026-12-08)
+Kullanıcının sözü: "bazı taşlar oyun sırasında siyaha dönüyor hatası mevcut, sadece tek bir tester'da meydana geldi."
+- Bilinen: yalnız bir test oyuncusunda görüldü. Cihaz, tarayıcı, sürüm, hangi taşlar/ne zaman (ıstaka mı, yerdeki per mi, atılan taş mı), tema bilinmiyor.
+- İstişare notu (tahmin, doğrulanmadı): doku (texture) kaybı/WebGL bağlam kaybı, cihaz belleği, ya da belirli bir taş temasının dokusunun üretilememesi olabilir. K11 ıstaka dokuları (textures.ts) 2026-12-07'de değişti; hatanın bundan önce mi sonra mı görüldüğü bilinmiyor.
+- İstenen: görev chati olası sebepleri koddan incelesin (bağlam kaybında dokuların yeniden üretimi var mı, doku boyutu/sayısı sınırı), yeniden üretmeyi denesin; kullanıcıya soru sormadan rapor versin. İstişare, testerdan öğrenilebilecek bilgileri (cihaz, tarayıcı, ekran görüntüsü) kullanıcıdan ister.
