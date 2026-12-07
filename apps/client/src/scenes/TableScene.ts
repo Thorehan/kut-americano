@@ -5035,8 +5035,11 @@ export class TableScene extends Phaser.Scene {
     const tut = !!this.tutorial;
     const H = tut ? 410 : 340;
     const top = GAME_H / 2 - H / 2;
-    const c = this.openOverlay('menu', 420, H, true);
-    this.closeOnOutside(c, 420, H);
+    // test oyuncusu: panel yalnız aşağı doğru uzar (üst kenar ve düğmeler yerinde), test düğmesine yer açılır
+    const tester = !!profile().tester;
+    const extra = tester ? 20 : 0;
+    const c = this.openOverlay('menu', 420, H + extra, true, GAME_H / 2 + extra / 2);
+    this.closeOnOutside(c, 420, H + extra, GAME_H / 2 + extra / 2);
     c.add(header(this, cx, top, 'MENÜ'));
     let y = top + 82;
     const sound = new Button(this, cx, y, 320, 58, '', () => {
@@ -5059,18 +5062,19 @@ export class TableScene extends Phaser.Scene {
     }
     y += 72;
     c.add(new Button(this, cx, y, 320, 58, 'Maçtan Çık', () => this.confirmExit(), UI.red, 20).setIcon(icon('exit'), 26));
-    // test oyuncusu (§50): panelin sol alt köşesinde test araçları (Ayarlar'dakiyle aynı düğme); başka hiçbir şey kaymaz
-    if (profile().tester) {
+    // test oyuncusu (§50): panelin sol alt köşesinde, Maçtan Çık'ın sol kenarı hizasında test araçları; başka
+    // hiçbir şey kaymaz. 812'de görünen ≈73×28, dokunma ≈78×48 CSS px (≥44)
+    if (tester) {
       c.add(
-        new Button(this, cx - 210 + 36, top + H - 30, 46, 40, '', async () => {
+        new Button(this, cx - 160 + 70, top + H + extra - 52, 140, 54, 'Test', async () => {
           const r = await unlockTesterTools();
           if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
           if (r !== 'ok' || !this.scene.isActive()) return;
           const local = this.ctrl instanceof LocalController ? this.ctrl : null;
           showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });
-        }, 0x8a55ec, 14)
-          .setIcon(icon('bolt'), 20)
-          .setHitSize(86, 70),
+        }, 0x8a55ec, 18)
+          .setIcon(icon('bolt'), 22)
+          .setHitSize(150, 92),
       );
     }
   }
