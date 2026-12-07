@@ -15,6 +15,7 @@
  */
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
 import { isTesterRecord } from './spectate';
+import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 
 export interface AccountRecord {
   secretHash: string;
@@ -26,6 +27,10 @@ export interface AccountRecord {
   redeemed?: string[];
   /** Yanlış kod denemeleri (kaba denemeye karşı). */
   redeemFails?: { count: number; since: number };
+  /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
+  social?: SocialData;
+  /** Herkese açık özet: profil yazılırken istemcinin gönderdiği `card` (arkadaş listesinde görünür). */
+  card?: PublicCard | null;
 }
 
 /** Tek bir hesabın deposu (Durable Object'in kendi deposu ya da bellekteki bir kayıt). */
@@ -70,6 +75,11 @@ export async function sha256Hex(s: string): Promise<string> {
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/** Kayıttaki anahtar özeti bu anahtarla eşleşiyor mu. */
+export async function secretMatches(rec: AccountRecord, secret: string): Promise<boolean> {
+  return sameHash(rec.secretHash, await sha256Hex(secret));
+}
+
 /** Sabit süreli karşılaştırma (zamanlama ile anahtar tahmini olmasın). */
 function sameHash(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -94,12 +104,15 @@ export async function accountRequest(
   secret: string,
   body: unknown,
   now = Date.now(),
+  /** Silmeden önce (arkadaşlara haber, kodu bırakma); hata silmeyi durdurmaz. */
+  beforeDelete?: (rec: AccountRecord) => Promise<void>,
 ): Promise<ApiResult> {
   const rec = await store.load();
   if (!rec || !sameHash(rec.secretHash, await sha256Hex(secret))) return err(401, 'Hesap bulunamadı.');
   if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec) } };
   if (op === 'get') return { status: 200, body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt } };
   if (op === 'delete') {
+    await beforeDelete?.(rec).catch(() => {});
     await store.wipe();
     return { status: 200, body: { ok: true } };
   }
@@ -118,13 +131,15 @@ export async function accountRequest(
     await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
     return { status: 200, body: { reward: entry.reward } };
   }
-  const b = body as { profile?: unknown; baseRev?: unknown } | null;
+  const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown } | null;
   if (!b || typeof b.profile !== 'object' || b.profile === null || Array.isArray(b.profile)) return err(400, 'Geçersiz profil.');
   if (JSON.stringify(b.profile).length > MAX_PROFILE_BYTES) return err(413, 'Profil çok büyük.');
   const baseRev = typeof b.baseRev === 'number' ? b.baseRev : -1;
   // başka bir cihaz daha yeni bir sürüm yazmış: istemci önce onu almalı
   if (baseRev < rec.rev) return { status: 409, body: { profile: rec.profile, rev: rec.rev } };
-  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now };
+  // §54 K8: istemci herkese açık özeti de gönderir (eski istemci göndermez; eski kart kalır)
+  const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
+  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}) };
   await store.save(next);
   return { status: 200, body: { rev: next.rev } };
 }
