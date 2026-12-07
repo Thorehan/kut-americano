@@ -33,6 +33,7 @@ import {
   keepOneTile,
   findGreedyMelds,
   findPairs,
+  findCiftEliMelds,
   CIFT_OPEN_PAIRS,
   CLAIM_CLOSED_AT,
   claimsOpen,
@@ -3267,11 +3268,15 @@ export class TableScene extends Phaser.Scene {
       const pairs = findPairs(me.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
       melds = pairs.length >= CIFT_OPEN_PAIRS ? pairs.slice(0, CIFT_OPEN_PAIRS) : null;
     } else if (c.mode === 'ciftEli' && !openedNow) {
-      const real = me.hand.filter((t) => !t.joker);
-      const g = [...findPairs(real).melds];
-      const rest = real.filter((t) => !g.flat().includes(t));
-      g.push(...findGreedyMelds(rest, 0));
-      melds = g.length ? g : null;
+      // §59 Ç1: ilk basış okeyi elde tutar (bugünkü gibi); tekrar basınca okeyi kullanan diziliş
+      const keep = findCiftEliMelds(me.hand);
+      const use = findCiftEliMelds(me.hand, true);
+      const opts = [keep, ...(use.some((m) => m.some((t) => t.joker)) ? [use] : [])].filter((m) => m.length);
+      const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
+      const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
+      this.suggestState = { key, idx };
+      melds = opts[idx] ?? null;
+      if (opts.length > 1) note = idx === 0 ? 'Öneri 1/2 · okey elde · tekrar bas: okeyi kullan' : 'Öneri 2/2 · okeyi kullan · tekrar bas: okeyi tut';
     }
     if (!melds || !melds.length) {
       this.showError(

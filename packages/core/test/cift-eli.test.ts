@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, FULL_ORDER, Game, decideBotAction } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, Tile, decideBotAction, findCiftEliMelds } from '../src';
 import { tiles } from './helpers';
 
 const CIFT = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli');
@@ -158,5 +158,36 @@ describe('Çift Eli: açtıktan sonra okeyli per (§59)', () => {
     const { g, p } = opened('k9 J r1 b2');
     ok(g.act(0, { type: 'lay', melds: [p.hand.slice(0, 2).map((t) => t.id)] }));
     expect(g.state.melds.at(-1)).toMatchObject({ kind: 'cift', value: 9 });
+  });
+});
+
+describe('Çift Eli: Öner okeyli seçenek (§59 Ç1)', () => {
+  const sig = (ms: Tile[][]) => ms.map((m) => m.map((t) => (t.joker ? 'J' : `${{ red: 'r', yellow: 'y', blue: 'b', black: 'k' }[t.color!]}${t.value}`)).join(' '));
+
+  it('ilk seçenek okeyi elde tutar; ikincisi okeyi tek taşla çift yapar ve çekirdek kabul eder', () => {
+    const g = setup();
+    const p = g.state.players[0];
+    p.opened = true;
+    p.openedThisTurn = false;
+    p.hand = tiles('r4 r4 J k9 b2');
+    expect(sig(findCiftEliMelds(p.hand))).toEqual(['r4 r4']);
+    const use = findCiftEliMelds(p.hand, true);
+    expect(sig(use)).toEqual(['r4 r4', 'k9 J']);
+    ok(g.act(0, { type: 'lay', melds: use.map((m) => m.map((t) => t.id)) }));
+    expect(p.hand.map((t) => `${t.color}${t.value}`)).toEqual(['blue2']);
+  });
+
+  it('okey önce küt/seriye girer (farklı renk 4 · 4 · okey)', () => {
+    const hand = tiles('r4 y4 J b11');
+    expect(findCiftEliMelds(hand)).toEqual([]);
+    const use = findCiftEliMelds(hand, true);
+    expect(use).toHaveLength(1);
+    expect(use[0]).toHaveLength(3);
+    expect(use[0].some((t) => t.joker)).toBe(true);
+  });
+
+  it('okey yoksa iki seçenek aynıdır', () => {
+    const hand = tiles('r4 r4 y7 y8 y9 b1');
+    expect(sig(findCiftEliMelds(hand, true))).toEqual(sig(findCiftEliMelds(hand)));
   });
 });

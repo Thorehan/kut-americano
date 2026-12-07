@@ -381,6 +381,26 @@ export function findFullPartition(hand: readonly Tile[], leftoverBudget = 1): Pa
   return rec(hand.slice().sort(compareByColor), leftoverBudget);
 }
 
+/**
+ * Çift Eli'nde açtıktan sonra dizilebilecekler (Öner): gerçek taşlardan çiftler, kalanlardan küt/seri.
+ * `useJokers` kapalıyken okey elde tutulur (okeyle bitiş ×2 için; G9 kararı). Açıkken (§59 Ç1, Öner'in
+ * ikinci seçeneği) okey önce küt/seriye girer; artarsa en yüksek cezalı tek taşla çift olur.
+ */
+export function findCiftEliMelds(hand: readonly Tile[], useJokers = false): Tile[][] {
+  const real = hand.filter((t) => !t.joker);
+  const jokers = hand.filter((t) => t.joker);
+  const out = [...findPairs(real).melds];
+  const rest = real.filter((t) => !out.some((m) => m.includes(t)));
+  if (!useJokers || !jokers.length) return [...out, ...findGreedyMelds(rest, 0)];
+  const melds = findGreedyMelds([...rest, ...jokers], jokers.length);
+  out.push(...melds);
+  const used = new Set(melds.flat());
+  const leftJokers = jokers.filter((t) => !used.has(t));
+  const singles = rest.filter((t) => !used.has(t)).sort((a, b) => tilePenalty(b) - tilePenalty(a));
+  while (leftJokers.length && singles.length) out.push([singles.shift()!, leftJokers.shift()!]);
+  return out;
+}
+
 /** Çift eli: eli çiftlere böler (en fazla 1 taş dışarıda, en az `minPairs` çift). */
 /** Elden çıkarılabilecek bütün çiftler (okeyler tek taşları tamamlar); artık taş sınırı yok. */
 export function findPairs(hand: readonly Tile[]): Partition {
