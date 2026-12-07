@@ -2802,6 +2802,16 @@ Açık noktalar:
   - ray (31+ taş);
   - worker (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
 
+## Yayın notu: d380acb ve f2ec417 (2026-12-07)
+
+**d380acb (istişare yayınladı; yalnız belge).** 91240a0 yayın notu. Amaç GitHub CDN önbelleğini temizlemekti: özel alan adı kaldırıldıktan sonra sıkıştırılmış (gzip/br) sürümde eski 301 yönlendirmesi önbellekte kalmıştı (Age 1027; tarayıcılar kuralokey.com 404'e gidiyordu). Yayından sonra ls-remote main = d380acb, version.json = d380acb-mxdfd1dq, tarayıcıda 200, oyun açıldı, konsol hatasız. İşlev değişikliği yok.
+
+**f2ec417 (istişare yayınladı; kullanıcı "Evet, yayınla").**
+- **İçerik (d380acb'den sonra):** 923da10 ve aecc07d (ISTISARE §54, §55), 2af9227 (K1–K7 tasarım), d69026c (§55 Öner sıra dışı), e7d1add (K1 etiket/durum yazısı), 7e6bfd6 (K2 "i" bilgisi), c7148f3 (K3 ceza kartı dönüşümü), e13d795 (K4 izleyici kural kartı), 96dbc45 (ISTISARE), 462b96a / 2babf1f / ffb78c1 / 34bbccb (K8–K11 tasarım paketleri, kod yok), 7b3a89b (§55 ek: rozet kayması), f2ec417 (K8 görüntü düzeltmesi).
+  - Yalnız istemci yayında. K8 Faz A commit'leri (7e17a11 ve sonrası) yayında değil.
+- **Doğrulanan** (istişare, canlı, thorehan.github.io, gerçek fare): ls-remote main = f2ec417; version.json = f2ec417-mxdfsjc0; menü açılıyor, konsol hatasız; Botlarla Oyna'da "Uzunluk" yanındaki "i" görünüyor, basınca "TAM · SIRALI · 15 el · ~50 dk" penceresi açıldı, arkadaki pencere söndü, dışına tıklayınca kapandı ve Botlarla Oyna seçimleriyle geri geldi.
+- **Doğrulanmayan (canlıda):** §55 Öner sıra dışı, K1 şerit yazısı, K3 ceza dönüşümü, K4 izleyici kartı, Oda Kur / Oda Ayarları "i", rozet kayması, telefon, online.
+
 ## 54. Kalan işlerin sırası (2026-12-07)
 
 ✅ **Kullanıcı (aynen), kalanlar listesi üzerine:** "devam edelim, bitirelim"
@@ -3248,3 +3258,129 @@ Açık noktalar:
 - **Durum rozet çakışması (kod, 2026-12-07):** `TableScene.myBubbleSpot` / `nudgeMyBubble`, `SeatView.showBubble` (`pick`). Kendi balonum (KURALI AÇTI!, Per dizdi, OKEYİ ALDI! vb.) önce bugünkü yerde (640, 382) denenir. Masadaki taşlara, "YERE İNMEDİ" / "Per olmadı" etiketlerine, "+ yeni per" yuvasına, atma yuvalarına ya da durum yazısına binecekse aynı satırda boş yere çıkar (520, 760, 400, 880, 290, 990 sırasıyla). Balon açıkken altına per hazırlanırsa 160 ms'de yana kayar. Hiç boş yer yoksa bugünkü yerde kalır. Rakip balonları değişmedi.
   - Denenen (botlu masa, `oner-2` senaryosu): açılışta balon 777'nin soluna (x 520) çıktı; sıra dışında Öner 2-3-4'ü hazırlayınca 400'e kaydı, etiket ve taşlarla kesişen alan 0. Boş masada balon 640'ta kaldı. Rakip balonu çalışıyor. Görüntü `docs/ui-cila/rozet-cakisma/` (812 ve 1280).
   - Denenmeyen: online masa, per satırı tamamen dolu durum (o zaman bugünkü yer).
+
+## 56. Gizlilik: oyun şimdilik herkese açık olmasın; telif ve yapımcı adı (2026-12-07)
+
+✅ **Kullanıcı (aynen):** "şu an insanların bu oyunu görüp fikir veya oyun çalmasını istemiyorum, sadece linke sahip olanlar mı girebiliyor? bir game studio ismimiz yok, telif ve firma olarak ne yazacağız, benim kişisel yaptığım oyun olacağı için stüdyo ismi kurmadım, bu konuda napalım, funday morning olarak yapmacayağım bir oyun, bu kişisel bir oyun."
+
+**İstişarenin ölçtüğü (2026-12-07)**
+- **Site:** `https://kuralokey.com` herkese açık; adresi bilen ya da bulan herkes girer. Giriş kapısı yok. `robots.txt` Cloudflare'in hazır dosyası; arama motorlarını engellemiyor. `index.html`'de `noindex` yok.
+- **Depo:** `github.com/Thorehan/kut-americano` **herkese açık** (GitHub API: `visibility: public`, 0 çatal, 1 yıldız). Bütün kaynak kod, `docs/ISTISARE.md` (tasarım kararları, gelir modeli) ve geçmiş herkese okunur. Asıl açıklık bu.
+- **Lisans:** depoda LICENSE dosyası yok → hukuken "tüm hakları saklıdır"; ama okunmasını engellemez.
+- **Yapımcı adı:** kodda telif satırı ya da stüdyo adı yok. Uygulama kimliği `com.kuralokey.app`, adı "Küt".
+
+📐 **Seçenekler (kullanıcı kararı)**
+- **G1. Arama motorlarından gizle (küçük, hemen):** `noindex` etiketi + `robots.txt` Disallow. Adresi bilen yine girer.
+- **G2. Depoyu gizli yap:** kaynak ve belgeler kapanır. Bedeli: ücretsiz GitHub hesabında gizli depoda GitHub Pages çalışmaz. Çözüm: istemciyi Cloudflare'den yayınlamak (ücretsiz; gizli depoyla çalışır) → sonra depo gizlenir. Worker dağıtımı zaten Cloudflare'de.
+- **G3. Giriş kapısı:** (a) Cloudflare Access — yalnız izin verilen e-postalar siteyi açabilir (ücretsiz katman 50 kişi; kart isteyebilir, doğrulanacak); (b) oyun içi davet kodu — sunucu, kodu olmayan hesabı oyuna almaz (istemci yine indirilebilir).
+- **Not:** istemci kodu tarayıcıya indiği için tam gizlilik yalnız G3a ile olur; G2 kaynak ve belgeleri, G1 yalnız aramayı kapatır.
+
+📐 **Telif ve yapımcı adı (istişare görüşü; hukuki danışmanlık değildir)**
+- Şirket ya da stüdyo adı şart değil; kişisel oyun gerçek kişi adına yayınlanabilir. Telif eser yaratılınca kendiliğinden doğar.
+- Oyunda ve mağazada: "© 2026 <ad soyad ya da seçilen yapımcı adı>. Tüm hakları saklıdır." Funday Morning adı hiçbir yerde geçmez.
+- Google Play bireysel hesapta geliştirici adı görünür; para kazanılan uygulamada Google ek kimlik/adres bilgisi gösterebilir (mağaza adımında doğrulanacak).
+- İsim koruması için asıl araç marka tescili ("Küt: Kural Okey", TÜRKPATENT); telif adı korumaz.
+- Sahiplik kanıtı: git geçmişi + istenirse noter/e-tespit ya da zaman damgası.
+
+## 57. İstişare: giriş sistemi — kullanıcı adı, parola, parolamı unuttum (2026-12-07)
+
+✅ **Kullanıcı (aynen):** "Ayrıca login sistemini artık getirmeye başlayalım, kullanıcı adı ve parola, parolamı unuttum seçenekleri gibi seçenekler yavaştan oturmaya başlasın, testerlar'ın mevcut hesapların silinmesi hoş olmaz"
+
+✅ **Kesin şartlar**
+- **L1.** Kullanıcı adı + parola ile giriş; "parolamı unuttum" yolu.
+- **L2.** Mevcut hesaplar (test oyuncuları dahil) **silinmez**: bugünkü hesap, sahibine kullanıcı adı ve parola tanımlatılarak aynen devam eder (KP, rozet, kozmetik, test yetkisi, ileride arkadaşlar).
+- **L3.** Aşama aşama gelir ("yavaştan oturmaya başlasın"); bir günde zorunlu duvar olmaz.
+
+📐 **Tasarım paketi istenir (kod yok)**
+- Bugünkü hesap modeli raporu: hesap kimliği nasıl doğuyor, cihazda ne tutuluyor, AccountDO'da ne var, bulut yedeği nasıl çalışıyor, cihaz değişince ne oluyor.
+- Öneri: akışlar (ilk kez gelen / mevcut hesabını koruyan / başka cihazdan giren / çıkış), ekranlar 812 ve 1280, misafir oynama kalır mı, kullanıcı adı kuralları (benzersizlik, uzunluk, uygunsuz ad), görünen ad ile kullanıcı adı ayrımı.
+- Güvenlik: parola yalnız sunucuda, tuzlu ve yavaş özetle (Workers WebCrypto PBKDF2 ya da eşdeğeri; parametreler belgeden), düz parola hiçbir yere yazılmaz/loglanmaz; deneme sınırı ve kilit; oturum jetonu (süre, iptal, "tüm cihazlardan çık"); kullanıcı adı var/yok sızdırmama.
+- "Parolamı unuttum" seçenekleri, bedelleriyle: (a) e-posta ile sıfırlama — e-posta toplamak (KVKK, gizlilik metni) ve gönderim servisi gerekir (hangi servis, ücretsiz sınır); (b) kayıt sırasında verilen kurtarma kodu — e-posta gerekmez, kodu kaybeden hesabı kaybeder; (c) ikisi birlikte, e-posta isteğe bağlı.
+- K8 Arkadaşlar ile ilişki: arkadaşlık hesap kimliğine bağlı; giriş sistemi aynı AccountDO'ya kimlik bilgisi ekler. Faz A kodunu etkileyen bir şey varsa hemen bildirilir.
+- Aşamalar önerisi, Workers Free etkisi, eski/yeni istemci-sunucu uyumu, kullanıcıya sorulacak kararlar (öneriyle).
+
+## 58. Bulgu: alan adı değişince oyuncular sıfırdan hesapla açıyor (2026-12-07)
+
+🔧 **İstişarenin canlıda gördüğü (kuralokey.com, gerçek tarayıcı):**
+- Oyun yeni adreste açılıyor, konsol hatasız; "Arkadaşla → Oda Kur" ile sunucuda oda kuruldu (J947) → online bağlantı yeni adresten çalışıyor.
+- **Ama hesap sıfır:** aynı tarayıcıda eski adreste "Oyuncu 715 · 2.225 KP" olan profil, yeni adreste "Oyuncu 278 · 0 KP" ve "HOŞ GELDİN" penceresiyle açıldı.
+- **Sebep:** profil, hesap kimliği ve jetonu tarayıcıda site adresine göre saklanır (`kut-profile` vb.). `thorehan.github.io` ile `kuralokey.com` ayrı adres sayılır; yeni adres eski kaydı göremez. Eski adres artık yeni adrese yönlendiği için eski kayıt tarayıcıda duruyor ama ulaşılamıyor.
+- **Etki:** bugün oyunu açan her mevcut oyuncu ve test oyuncusu puanını, rozetlerini, kozmetiklerini ve test yetkisini kaybetmiş görünür. Veri silinmedi; eski adres geri gelirse geri gelir.
+
+📐 **İstişare önerisi**
+- **H1. Şimdi geri al:** GitHub → Settings → Pages → Custom domain → Remove. Eski adres yeniden çalışır, hesaplar geri gelir. (Kullanıcı adımı.)
+- **H2. Alan adına geçiş, hesap taşıma hazır olunca yapılır:** §57 giriş sistemi eski adreste yayınlanır ("hesabını koru": kullanıcı adı + parola) → oyuncular hesaplarını bağlar → sonra alan adı değişir, yeni adreste giriş yapıp hesaplarını bulurlar. Geçişten önce oyun içinde duyuru.
+- **H3.** §57 paketine eklenecek: adres değişiminde hesap taşıma akışı; giriş yapmamış oyuncu için yedek yol var mı (ör. eski adreste tek seferlik taşıma kodu).
+- Aynı sorun G2'de (istemciyi Cloudflare'den yayınlama) adres değişirse yeniden çıkar; plan buna göre yapılır.
+
+- **Durum (2026-12-07):**
+  - Kullanıcı GitHub Pages özel alan adını kaldırdı; canlı adres yeniden `https://thorehan.github.io/kut-americano/`.
+  - Kullanıcı kendi cihazında hesabının yerinde olduğunu doğruladı ("evet yerinde sorun yok").
+  - **Ders:** GitHub Pages özel alan adı değişince CDN'de eski 301 yönlendirmesi önbellekte kalabilir (sıkıştırılmış sürümde); yeni bir yayın önbelleği temizler (d380acb).
+
+## 59. Hata: Çift Eli'nde açtıktan sonra "4 · 4 · okey" kütü yere inmedi; Öner okeyi kullanmıyor (2026-12-07)
+
+🔧 **Kullanıcı (aynen):** "test olarak çift elinde nedense 4 4 okey ile 4'lü küt per açamadım, öneri olarak çift koyuyordu, son eldi ve okey elimde kaldı ceza yedim."
+
+**Bilinen:** Çift Eli, son el; oyuncu (açmış durumda olduğu anlaşılıyor) iki 4 ve okeyle küt dizmek istedi, inmedi. Öner yalnız çift önerdi. Okey elde kaldı, el sonunda cezası yazıldı.
+
+**İstişarenin koddan gördüğü (doğrulanacak):** `TableScene.suggest()` Çift Eli'nde açtıktan sonra okeyleri bilerek dışarıda bırakıyor (`real = hand.filter(!joker)`, `findGreedyMelds(rest, 0)`); yani Öner okeyli per hiç önermez. Elle dizmenin neden reddedildiği koddan belli değil.
+
+**Araştırılacak (kod yazmadan önce rapor)**
+- Çift Eli'nde açtıktan sonra okeyli küt/seri/çift kurala göre geçerli mi (ISTISARE'deki Çift Eli kuralları + `game.ts` doğrulaması)? İki 4 aynı renkteyse küt zaten olmaz (küt farklı renk ister) — bu durumda oyuncuya neden olmadığı söylendi mi?
+- Yeniden üret: açmış oyuncu, elde farklı renk 4 · 4 · okey → hazırla → Yere Koy. Aynı renk 4 · 4 · okey ile de dene. Reddediliyorsa hangi mesajla, hangi katmanda (istemci hazırlığı / çekirdek / sunucu)?
+- Öner neden okeyi dışarıda bırakıyor (bilinçli karar mı — hangi bölüm)?
+
+📐 **İstişare görüşü (kararlar rapordan sonra kesinleşir)**
+- **Ç1.** Kural okeyli pere izin veriyorsa: elle dizme çalışmalı (hata ise düzeltilir) ve Öner, okeyi elde bırakmak yerine kullanan seçeneği de göstermeli.
+- **Ç2.** Kural izin vermiyorsa: red mesajı sebebi açıkça söylemeli ("Kütte renkler farklı olmalı" gibi), sessiz ya da genel hata olmamalı.
+- **Ç3.** Elde okey varken ve el bitmek üzereyken oyuncu uyarılmalı mı (okey elde kalırsa ceza) — öneri raporda.
+
+**Durum §59 (rapor ve düzeltme, 2026-12-07):** commit b174a88. Kural değişmedi. Görüntüler `docs/ui-cila/cift-okey/` (812 ve 1280).
+- **Kural (ISTISARE G1 + `game.ts`):** Çift Eli'nde açtıktan sonraki sıralarda çift, seri ve küt dizilir; okey her birinde kullanılabilir (`asCift ?? asSeri ?? asKut`). Küt aynı sayı ve **farklı renk** ister.
+- **Yeniden üretildi (çekirdek, açmış oyuncu, Çift Eli):**
+  - farklı renk 4 · 4 · okey → 3'lü küt olarak iniyor (hata yok);
+  - aynı renk 4 · 4 · okey → küt değil; red **çekirdekte** (sunucuda da aynı çekirdek), mesaj genel: "Geçersiz per: çift, seri ya da küt olmalı.";
+  - elde yalnız bu 3 taş kaldıysa: "Elinin hepsini yere indiremezsin…" (bitiş son taşı ortaya vurarak olur).
+  - İstemcide hazırlanan grup aynı renkte iki 4 ise etiket yalnız "Per olmadı" diyordu; düğme yine basılabiliyordu, basınca çekirdeğin genel mesajı çıkıyordu.
+- **Kullanıcının durumu (en olası):** Öner'in [4, 4] çiftini önermesi iki 4'ün aynı renk olduğunu gösterir (Öner yalnız aynı renk + aynı sayıyı çift sayar). Yani 4 · 4 · okey kurala göre küt değildi; sebep söylenmediği için hata gibi göründü.
+- **Öner neden okeyi dışarıda bırakıyor:** bilinçli karar, d7fa148 (G9 dönemi): Çift Eli'nde açtıktan sonra Öner gerçek taşlarla çift/per arar, okeyi okeyle bitmek (×2) için elde tutar. Bedeli: el başkası bitirince biterse okey elde kalır ve ceza yazılır.
+- **Yapılan (Ç2):** red mesajı sebebi söyler. Çekirdekte `meldProblem`: "Kütte her taş farklı renk olmalı: iki Kırmızı 4 aynı küte girmez. İkisini çift olarak koyabilirsin." Seri, çift, taş sayısı ve 5'ten uzun seri için ayrı cümleler. Hazırlık etiketi de kısa nedeni yazar ("Küt olmadı · aynı renk", "Seri olmadı", "Çift olmadı"). Normal el ve Elden Bitme de aynı mesajları kullanır.
+  - Online masada yeni mesaj sunucu yayınlanınca görünür (sunucu aynı çekirdeği kullanır); o zamana kadar etiket yeni, hata kartı eski genel mesaj.
+- **Bu elde cezadan kaçmanın yolu vardı:** [4, 4] çift olarak iner; okey ya yerdeki bir küt/seriye işlenir ya da tek kalan bir taşla çift olur ([9, okey] geçerli, testle doğrulandı); sonra son taş atılır.
+- 📐 **Öneri — Ç1 (Öner):** Öner'in okeyi tutma kararı kalsın, ama **ikinci öneri** olarak okeyi kullanan seçenek de gösterilsin ("Öneri 2/2: okeyi kullan"), normal eldeki gibi tekrar basınca sıradaki. Kullanıcı kararı gerekir (G9'u değiştirir).
+- 📐 **Öneri — Ç3 (uyarı):** açmış oyuncunun elinde okey varken bir rakibin elinde 2 ya da daha az taş kalınca durum yazısı bir kez uyarır: "Okey elde kalırsa ceza · işle ya da çift yap". Yeni pencere yok; durum yazısı. Kullanıcı kararı gerekir.
+- **Denenmeyen:** online masa, telefon. Kullanıcının elinin tam hali bilinmiyor (iki 4'ün rengi Öner davranışından çıkarıldı).
+
+## 60. İstişare: bütün ekranlarda yazı taşması ve yazı konumu taraması (2026-12-07)
+
+✅ **Kullanıcı (aynen, görüntüyle):** "UI'daki metin düzenlemeleri tekrar gözden geçirilsin örnek olarak gönderdiğim görselde fazlalık taş yazısı alt gölge kısımda kalıyor, sadece bu ui button için değil genel olarak test edilsin, metin taşmaları metin konumlandırmalarına bakılsın"
+
+**Örnek:** kural kartında (sol üst) fazlalık taşının altındaki "fazlalık" yazısı kartın alt gölge/kenar bandına düşüyor; kartın içinde durmuyor.
+
+📐 **İstenen: tarama raporu (önce görüntü ve liste; düzeltme kodu ayrı onay)**
+- **Kapsam:** bütün ekranlar ve pencereler — menü, alt çubuk pencereleri (Profil, Görevler, Rozetler, Mağaza, Kurallar), Ayarlar, Online Maç, Botlarla Oyna, Online Oda (kur/katıl/bekleme/ayarlar/gelişmiş), masa (kural kartı açık/kapalı, koltuk kartları, durum yazıları, düğmeler, hazırlık şeridi, ray, menü), el sonu ve maç sonu, Istakayı gör, izleyici, öğretici, test araçları, uyarı kartları, güncelleme kartı, yükleme ekranı.
+- **Boyutlar:** 812×375 ve 1280×720; ayrıca en dar desteklenen telefon oranı.
+- **Bakılacaklar:** kutusundan taşan ya da kesilen yazı; gölge/kenar bandına ya da başka öğenin üstüne düşen yazı; dikey ortalanmamış düğme yazısı; satır kırılması bozuk açıklamalar; en uzun gerçek metinlerle (uzun oyuncu adı — en uzun izinli ad, büyük sayılar: 1.000.000 KP, "Sadece Elden Bitme", iki satırlık kural açıklamaları) deneme; 812'de okunmayacak kadar küçük yazı (< ≈9 CSS px).
+- **Çıktı:** numaralı bulgu listesi (ekran, öğe, ne oluyor, ölçü, önerilen düzeltme), her bulgu için kırpılmış görüntü; `docs/ui-cila/yazi-tarama/`. Mümkünse ölçümü kodla yap (yazı sınır kutusu ⊄ kapsayıcı kutusu) ki göz kaçırmasın; yöntemi yaz.
+- **Kural:** hiçbir özellik kalkmaz/yer değiştirmez; düzeltmeler yalnız yazı boyu, konumu, satır kırılması ve kutu boyu.
+
+## 61. Arkadaş ekleme oyun adıyla; adlar benzersiz; davet (referans) ödülü (2026-12-07)
+
+✅ **Kullanıcı (aynen), K8 Faz A görüntülerini görünce:** "arkadaş kodunu beğenmedim eklemeler oyun ismi ile yapılsın, oyun ismi değişirse arkadaş listesinde de aktif olarak değişsin, bununla birlikte aynı isimde oyuncular olamasın, kontrol edilsin. Arkadaş kodunu atmak kp kazandırabilir, referans kodu gibi bir mekanizma yapabiliriz"
+
+✅ **Kararlar (kullanıcı)**
+- **A1.** Arkadaş ekleme **oyun adıyla** yapılır; 8 harfli arkadaş kodu ekleme yolu olarak kalkar (K8 karar 2'nin yerine geçer).
+- **A2.** Oyun adı değişince arkadaş listelerinde güncel ad görünür (her açılışta ve açıkken canlı).
+- **A3.** **Aynı adda iki oyuncu olamaz**; sunucu denetler.
+- **A4.** Kod paylaşmak KP kazandırabilir: referans (davet) mekanizması düşünülecek — öneri istenir, karar sonra.
+
+📐 **İstişare çerçevesi (tasarım + plan raporu; Faz A kodu buna göre değişir, yayın ondan sonra)**
+- **Benzersizlik:** karşılaştırma büyük/küçük harf ve Türkçe harf duyarsız (İ/i/I/ı, Ş/ş…), baştaki/sondaki boşluk ve çift boşluk yok sayılır; görünen yazım oyuncunun yazdığı gibi kalır. Ad dizini sunucuda (hesap ↔ ad), ad değişimi tek adımda (eski ad boşalır, yenisi tutulur; yarış durumu olmaz).
+- **Mevcut adlar:** bugünkü çakışan adlar ve varsayılan "Oyuncu NNN" adları nasıl benzersizleşir (öneri: ilk sahibi korur; çakışan ikinciye ilk açılışta ad seçtirilir; varsayılan adlar sunucuda benzersiz üretilir). Kimsenin hesabı silinmez.
+- **Ad kuralları:** uzunluk, izinli karakterler, uygunsuz ad süzgeci, başkasını taklit (çok benzer ad) — öneri. Ad değiştirme sıklığı/ücreti bugün ne, benzersizlikle değişmeli mi (ad kapma/bırakma oyunu olmasın; bırakılan ad bir süre kilitli kalsın mı).
+- **Adla ekleme:** tam ad yazılır (liste/öneri yok — oyuncu adları taranamasın); bulunamadı/istek gitti ayrımı ad varlığını sızdırır — kabul edilebilir mi, sınırlar (günde 20 istek, deneme sınırı) yeterli mi. Engelleme ve "istek alma" seçeneği.
+- **Bağlantıyla ekleme** (?arkadas=) kalır mı — öneri: kalsın (WhatsApp'tan tek dokunuş), ama bağlantıdaki değer hesap kimliği sızdırmaz.
+- **§57 giriş sistemiyle ilişki:** oyun adı benzersiz olunca kullanıcı adı ile aynı şey mi olur (tek ad), yoksa ayrı mı kalır — öneriyle.
+- **Referans ödülü (A4):** KP bugün cihazda tutulduğu için ödül sunucuda doğrulanmadıkça sahte hesapla basılabilir. Öneri istenir: davet bağlantısı/kodu, ödülün koşulu (davet edilen yeni hesap + N bitmiş oyun), miktarlar (iki tarafa), günlük/toplam tavan, kötüye kullanım önlemleri, ödülün nasıl teslim edileceği (sunucu onaylı hak ediş), Workers Free etkisi.
+- **Arayüz:** Ekle sekmesinin yeni hâli (ad kutusu, hata/sonuç mesajları, davet bölümü), ad değiştirme penceresinde "bu ad alınmış" durumu; 812 ve 1280.
