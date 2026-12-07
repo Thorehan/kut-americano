@@ -26,7 +26,7 @@ import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
-import { promptText } from '../ui/htmlPrompt';
+import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
@@ -213,10 +213,28 @@ export class MenuScene extends Phaser.Scene {
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
       this.registry.set('resumeOffered', true);
-      this.time.delayedCall(700, () => this.showResume(saved.state, saved.at, false, () => showDailyPopup(this, () => this.refreshVideo())));
-    } else if (!profile().experience && this.isFreshPlayer()) this.time.delayedCall(900, () => this.showExperience());
-    else if (load('kut-seen-howto') !== '1') this.time.delayedCall(900, () => this.showHowTo());
-    else this.time.delayedCall(900, () => showDailyPopup(this, () => this.refreshVideo()));
+      this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => showDailyPopup(this, () => this.refreshVideo()))));
+    } else if (!profile().experience && this.isFreshPlayer()) this.whenFree(900, () => this.showExperience());
+    else if (load('kut-seen-howto') !== '1') this.whenFree(900, () => this.showHowTo());
+    else this.whenFree(900, () => showDailyPopup(this, () => this.refreshVideo()));
+  }
+
+  /**
+   * Açılıştaki sıradaki pencere (yarım oyun, deneyim, nasıl oynanır, günlük ödül): oyuncu o arada
+   * kendisi bir pencere açtıysa (Ayarlar, test araçları, hediye kodu…) üstüne açılmaz, o kapanınca açılır.
+   */
+  private whenFree(delay: number, fn: () => void) {
+    this.time.delayedCall(delay, () => (this.modalOpen() ? this.whenFree(250, fn) : fn()));
+  }
+
+  /** Ekranı karartan bir pencere açık mı (kapanmakta olan sayılmaz). */
+  private modalOpen(): boolean {
+    if (promptOpen()) return true;
+    return this.children.list.some((o) => {
+      if (!(o instanceof Phaser.GameObjects.Container) || !o.active || o.getData('closing')) return false;
+      const dim = o.list[0];
+      return dim instanceof Phaser.GameObjects.Rectangle && dim.width >= GAME_W && dim.height >= GAME_H && !!dim.input?.enabled;
+    });
   }
 
   /** `build` sırasında sahneye eklenen nesneler (açılış zamanlaması için). */
@@ -1636,7 +1654,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 + 130, y0 + H - 52, 230, 58, 'Atla', () => {
         close();
-        this.time.delayedCall(200, () => showDailyPopup(this, () => this.refreshVideo()));
+        this.whenFree(200, () => showDailyPopup(this, () => this.refreshVideo()));
       }, UI.slate, 18),
     );
     popIn(this, c);

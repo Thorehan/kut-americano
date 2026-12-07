@@ -19,6 +19,11 @@ function shield(el: HTMLElement) {
   inputGuard(true);
 }
 
+/** Şu an bir HTML penceresi (şifre, hediye kodu…) açık mı. */
+export function promptOpen(): boolean {
+  return openCount > 0;
+}
+
 function unshield() {
   openCount = Math.max(0, openCount - 1);
   if (!openCount) inputGuard(false);
