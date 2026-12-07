@@ -1088,8 +1088,9 @@ export class TableScene extends Phaser.Scene {
     this.ruleDesc = txt(this, 82, 38, '', 14, '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
     // fazlalık taşı açıklamanın hemen sağında; kartın sağ ucu ▴ düğmesine ayrılır (§30, hiçbir şeyi örtmez)
     const ex = 82 + RULE_DESC_W + 21;
-    this.ruleExtra = this.add.image(ex, h / 2 - 3, 'tile-back').setScale(0.32);
-    const extraT = txt(this, ex, h - 4, 'fazlalık', 10, '#7a8c88', 900).setOrigin(0.5, 1);
+    // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h); taş biraz yukarı
+    this.ruleExtra = this.add.image(ex, h / 2 - 6, 'tile-back').setScale(0.32);
+    const extraT = txt(this, ex, h - 10, 'fazlalık', 11, '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
     this.ruleStateT = txt(this, 0, 22, '', 12, '#ffffff', 900).setOrigin(0, 0.5);
