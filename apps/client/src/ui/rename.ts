@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { checkNameText, nameKey } from '@kut/core';
+import { checkNameText, nameKey, tidyName } from '@kut/core';
 import { nameChangeCost, profile, saveProfile } from '../profile';
 import { clearNameLost, isOwnerAccount } from '../account';
 import { checkName, claimName } from '../net/names';
@@ -34,6 +34,8 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
           : 'İlk isim belirleme ücretsiz.',
     foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez',
     check: async (s) => {
+      // kendi bugünkü adın (sunucunun verdiği "Oyuncu 892" dahil): süzgeçten önce, nötr yazı (§65 gözlem)
+      if (!o.free && tidyName(s) === p.name) return { ok: false, text: 'Şu anki adın', muted: true };
       const t = checkNameText(s, { owner: isOwnerAccount() });
       if (!t.ok) return { ok: false, text: t.message };
       if (nameKey(t.name) === nameKey(p.name) && !o.free) {
