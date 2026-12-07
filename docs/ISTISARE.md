@@ -3060,6 +3060,49 @@ Açık noktalar:
   9. İstek için en az 1 bitmiş oyun şartı: evet (öneri) / hayır.
   10. Odadaki "Davet Et": küçük seçim, "Arkadaşını çağır" / "Bağlantıyı paylaş" (öneri) / ayrı "Çağır" düğmesi.
 
+**Durum §54 Dalga 3 — K9 Masada hazır ifade / emoji (tasarım paketi, kod yok):** görüntüler `docs/ui-cila/ifadeler/` (812 ve 1280). Masa yerel bot oyunu. Balonlar masanın bugünkü koltuk balonu (`bubble`) ile gerçekten çizildi; düğme, tepsi ve kart geçici çizim.
+
+- **Bugün:** masada oyuncular arası ifade yok. Her koltuğun tek balon yeri var ("İSTEDİ! +1", "Per dizdi"…). Yenisi gelince eskisi kısa sürede çekilir, ikisi üst üste binmez (`BUBBLE_MIN_MS`). Ben: destenin altında (640, 382).
+- **Ekranlar:**
+  1. `k9-1-dugme`: puan düğmesinin solunda "😊" düğmesi (1022, 40; 54×54, dokunma 86×86 = 979–1065). Puan düğmesi 1070'te başlar; Bot 2'nin attığı taşlar 912'de biter.
+  2. `k9-2-tepsi`: düğmenin altında açılan tepsi (696–1268 × 78–470; karartma yok, masa görünür). Sekmeler İfade / Hediye.
+     - 6 emoji: 😄 😂 😮 😢 😤 🍵 (dokunma 86×86).
+     - 6 hazır söz: Selam! 👋 · Bol şans 🍀 · Tebrikler! 👏 · Güzel hamle 👍 · Hadi ama! ⏳ · Eyvah! 😅 (dokunma 186×86).
+     - Seçince tepsi kapanır; dışına dokunmak da kapatır. Tepsi açıkken sağdaki koltuk kartının üstünde durur (geçici).
+  3. `k9-3-balon-rakip`: gelen ifade gönderenin koltuk balonunda çıkar (krem zemin; oyun olaylarının renkli balonlarından ayrılır), ≈2,5 sn.
+     - Aynı yer ve aynı sıra kuralı: oyun balonuyla çakışınca sıraya girer, üst üste binmez.
+  4. `k9-4-balon-ben`: benim ifadem bugünkü "ben" balon yerinde (destenin altı).
+  5. `k9-5-sustur`: koltuk kartına dokununca oyuncu kartı, "İfadelerini sustur" (yalnız benim ekranımda, o oyun boyunca) ve Arkadaş Ekle (K8 Faz B).
+  6. `k9-6-hediye`: Hediye sekmesi (çay, kahve, gül, lokum; KP fiyatları örnek). Önerim Faz B, aşağıda.
+- **Akış:**
+  - Düğme → tepsi → seç → istemci `{t:'emote', id}` gönderir.
+  - Oda kimliği ve sırayı denetleyip herkese `{t:'emote', seat, id}` yayar. Gönderen de aynı mesajla balonunu görür; sunucunun reddettiği ifade görünmez.
+  - Ayarlar'da "İfadeleri göster" (açık / kapalı): kapalıysa düğme de gizlenir, gelen ifadeler gösterilmez.
+  - "Animasyon: az"da balon yerinde belirir ve söner.
+- **Sunucu:**
+  - `core`'da sabit liste `EMOTES` (kimlik → yazı). Yalnız listedeki kimlikler; serbest yazı yok, denetim gerekmez.
+  - `RoomDO`: koltuk başına sınır, 10 sn'de en çok 3 ifade (fazlası sessizce düşer; istemci de düğmeyi o süre soluk gösterir).
+  - Bekleme odasında da çalışır. İzleyiciye de gider.
+  - Eski uygulama bilinmeyen mesajı yok sayar (`controller.ts` yalnız `state` / `error` dinliyor). Eski sunucu `emote`'u yok sayar.
+- **Botlar (karar):** botlar seyrek tepki verebilir (el bitince "Tebrikler! 👏", okeyle bitene "😮"; oyun başına en çok 2). Öneri: online masadaki botlarda evet; bot masasında düğme yok.
+- **Workers Free etkisi:**
+  - Her gönderilen ifade 1 gelen WebSocket mesajı = 1 DO isteği; yayın (giden mesaj) istek sayılmaz.
+  - Oyuncu başına oyunda ≈10 ifade varsayımıyla 4 kişilik oyun ≈40 istek. Oyunun kendi mesajlarının yanında küçük.
+  - Depo yazması yok.
+- **Kötüye kullanım:** sabit liste (hakaret yazılamaz); hız sınırı sunucuda; tek kişiyi susturma; hepsini kapatma. Hesap kimliği gerekmez.
+- **Hediye (öneri: Faz B, K8 Faz B'den sonra):**
+  - Bugün KP ve profil istemcide; "aldığı hediyeler" sayacı alanın profiline sunucuda yazılmalı. Bunun için odanın koltuk hesap kimliğini bilmesi gerekir (K8 Faz B'deki jetonlu katılma).
+  - Alana KP gitmez (§D5).
+  - Gerçek parayla hediye paketleri (§D4) ödeme altyapısı ister: ayrı istişare.
+- **❓ Kullanıcı kararları:**
+  1. Düğme yeri: puan düğmesinin solunda (öneri) / koltuk kartına dokununca / ıstaka yanında.
+  2. Liste: 6 emoji + 6 söz (öneri). Değiştirmek ya da eklemek istediğin söz var mı?
+  3. Hız sınırı: 10 sn'de 3 (öneri) / §20'deki "10 sn'de bir".
+  4. Bot tepkisi: online odadaki botlarda seyrek (öneri) / hiç.
+  5. Bot masasında ifade düğmesi: yok (öneri) / var.
+  6. Hediye: Faz B (öneri) / ifadelerle birlikte.
+  7. Sustur: yalnız o oyun (öneri) / kalıcı (hesaba bağlı, K8 gerekir).
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
