@@ -3907,3 +3907,105 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - ✅ A-7: "Adla ekleme bitince, birlikte" — K8 Faz A + §61 Faz A tek yayın; yayın onayı ayrıca sorulur.
 - 📐 İstişare varsayılanı: A-1 Türkçe harf/büyük-küçük/boşluk farkı yok sayılır; A-5 ?davet= bağlantısı kalır.
 - Yayın notu: a7241d8 canlıda doğrulandı (version.json a7241d8-mxdke15k; noindex meta sayfada).
+
+**Durum §61 Faz A — RAPOR (görev chati, 2026-12-07; kod k8-arkadaslar dalında, push yok, Cloudflare'e dokunulmadı):**
+- **Nerede:** ana kopya hep main'de kalsın diye ayrı çalışma kopyası `../Kut Americano-k8` (git worktree). k8-arkadaslar dalı main'in (e9c6867) üstüne yeniden kuruldu: K8 Faz A commit'leri aynen aktarıldı, çakışmalar yalnız içe aktarma satırlarında. Eski dal ucu `k8-yedek` (4b6c72a) olarak duruyor.
+- **Commit'ler (k8-arkadaslar):**
+  - eb1c015 core
+  - 04ac8ff Worker + yerel sunucu
+  - aaa0431 istemci + görüntüler
+  - 3ffdd89 Worker düzeltmesi + yerel deneme betiği
+- **Testler:**
+  - core 266/266 (15'i yeni, `names.test.ts`), sunucu 9/9, dört paketin tip denetimi temiz;
+  - yerel `wrangler dev --local` (workerd) üstünde 22/22 uçtan uca denetim (`apps/worker/test-local-61.mjs`).
+
+**Ne yapıldı**
+- **Benzersiz oyun adı:**
+  - Anahtar: Türkçe harf, büyük/küçük harf, boşluk, _ ve . farkı yok ("Kerem 07" = "kerem07" = "KEREM_07").
+  - Ad dizini her anahtar için `name:<anahtar>` adlı küçük bir AccountDO kaydı. Yeni sınıf ya da göç yok; mevcut v1–v4 göçleriyle çalıştı.
+  - Kurallar: 3–16 karakter, harf/rakam/boşluk/_, en az 2 harf.
+  - Ayrılmış adlar: Oyuncu+sayı, Bot, Küt, Destek, Yönetici, Admin…
+  - Temel uygunsuz ad süzgeci var. Kısa kökler yalnız tam sözcükte yakalanır: "Işık", "Kasık", "Seksen" geçer.
+- **Geçiş (A-2):**
+  - Her hesap ilk profil eşitlemesinde adını dizine yazar.
+  - Varsayılan ad çakışırsa sunucu sessizce yeni "Oyuncu NNNNN" verir. Yeni hesapların varsayılanı da artık 5 hane.
+  - Seçilmiş ad çakışırsa eski hesap kazanır, sonradan bağlansa da. Diğeri menüde bir kez **YENİ AD SEÇ** görür: 3 boş öneri, "Kendim yazayım", "… olsun"; ücretsiz, video yok.
+  - KP, seviye, rozet ve arkadaşlar değişmez. Hiçbir hesap silinmez.
+- **Ad değiştirme (A-3):**
+  - Yazarken canlı denetim (500 ms): "uygun ✓" ya da "alınmış ✗ (ya da çok benzeri) · şunlar boş:" ve 3 öneri düğmesi. Kural ihlalinde nedeni yazar.
+  - Ad 7 günde bir değişir; bırakılan ad 30 gün yalnız eski sahibine açık. Video bedeli aynen. Test oyuncusu 7 gün kuralından muaf.
+  - Yazılışı aynı anahtara düşen değişiklik ("kerem 07" → "Kerem 07") serbest.
+- **Adla ekleme:**
+  - Ekle sekmesinde "OYUN ADIYLA EKLE" kutusu ve İstek Gönder. Sonuç kutunun altında yazar:
+    - "✓ İstek gitti: Kerem 07 (Sv 12)"
+    - "Bu adla oyuncu yok · adı tam yaz…"
+    - "Bu oyuncu adla istek almıyor · davet bağlantısı iste"
+  - Sınırlar: hesap başına saatte 30 deneme; IP başına saatte 60 (bellekte sayılır, depoya yazmaz); günde 20 istek; "en az bir oyun bitir" kuralı aynen.
+  - Engel sızmaz: engellenen kişiye istek "gitti" görünür.
+- **"Adla istek al" (A-4):** Ekle'nin altındaki üç anahtardan biri (Çevrimiçi görün · Adla istek al · Çağrı al); varsayılan açık.
+- **Ad değişince arkadaş kartları:**
+  - Ad değişince yeni kart arkadaşlara ve bekleyen isteklere gider. İletim DO alarmıyla 20'şerli parçalar hâlinde.
+  - Arkadaş satırında 14 gün "· eski adı: …" yazar. Yalnız yazılışı değiştiyse yazmaz.
+- **Davet bağlantısı (A-5):**
+  - Ekle'deki arkadaş kodu ekranı kalktı. Yerine "DAVET BAĞLANTIN" bölümü: Davet Et, Bağlantıyı Kopyala, Yenile.
+  - Bağlantı `?davet=KOD`. Değer K8'deki hesaba özgü rastgele koddur; ad ve kimlik içermez, Yenile ile değişir. Ekranda kod hiç görünmez. Eski `?arkadas=` de çalışır.
+  - Bağlantıyı açan "DAVET BAĞLANTISIYLA GELDİN · Vazgeç / İstek Gönder" görür. Bu yol "Adla istek al" kapalıyken de çalışır.
+  - Referans ödülü (Faz B) yok.
+- **Ayarlar:** "Arkadaş gizliliği → Arkadaşlar'da" kısayolu (dokunma alanı 320×86). Basınca Arkadaşlar → Ekle açılır. Hesabı Sil ile sürüm yazısının arasında; hiçbir şey yer değiştirmedi.
+
+**Taslaktan farkı (bilerek):** ad değiştirme penceresi oyun içi değil, bugünkü HTML penceresi. Telefon klavyesi ancak HTML kutusuyla açılıyor; canlı denetim ve öneri düğmeleri bu pencerenin içinde. 812×375'te sığar (üst 57, alt 318 px). Öneriler tek satırda.
+
+**Free alt istek sınırı (belgeden):**
+- Workers Free'de çağrı başına 50 alt istek, Paid'de 10.000 ("Subrequests per invocation | 50 | 10,000", developers.cloudflare.com/workers/platform/limits).
+- DO'dan DO'ya çağrının bu sayıya girip girmediği belgede açık yazmıyor; DO limitleri sayfası "Workers limits also apply" diyor. Bu yüzden sayılıyormuş gibi tasarlandı:
+  - kart iletimi alarm başına en çok 20 çağrı;
+  - canlı denetim en çok 1+8 dizin okuması;
+  - hesap silmede en çok 40 hesaba haber + kod + ad bırakma.
+- Alarm her nesnede tek; her setAlarm bir satır yazımı sayılır. Free'de alarm çağrıları günlük 100.000 istek kotasına girer.
+
+**Yazma sayısı (kod üzerinden sayım; SQLite satır yazımı):**
+- Canlı denetim ve IP sayacı: 0.
+- Adla istek: hesaba +1 (deneme sayacı); gerisi K8 ile aynı.
+- Ad değiştirme: ≈5 (yeni dizin kaydı, hesap, eski kaydı bırakma, hesap, alarm) + arkadaş başına 1 + 20'lik parça başına 2. 100 arkadaşlı oyuncu ≈ 115.
+- İlk eşitlemede hesap başına bir kez ≈2.
+- Free günlük satır yazımı 100.000.
+
+**Uyum:**
+- **Eski istemci + yeni sunucu:**
+  - Ad profil yolundan yazılır. Kurallara uyuyor ve boşsa sunucu kabul eder; uymuyorsa kayıtlı ad kalır ve arkadaşlar onu görür.
+  - Eski istemci kendi ekranında yazdığı adı görür. YENİ AD SEÇ bayrağını bilmez; güncelleyince görür.
+- **Yeni istemci + eski sunucu:**
+  - `/v1/name` 404 verirse ad bugünkü gibi yalnız cihazda değişir.
+  - Arkadaşlar zaten yalnız bu dalla birlikte yayınlanacak.
+- **Kartsız / social alanı olmayan eski hesap:** profil yazımı ve liste bozulmuyor (denendi).
+
+**Denenenler:**
+- Yerel Node sunucusu + tarayıcı (worktree istemcisi 5174, sunucu 2568), 812×375 ve 1280×720:
+  - adla istek (gitti / yok / adla kapalı);
+  - davet bağlantısıyla istek;
+  - gerçek ad değiştirme: karşı tarafın bekleyen isteğinde yeni ad göründü;
+  - 7 gün;
+  - YENİ AD SEÇ: yeni hesapla eski hesabın seçtiği ad, sonra öneriyi seçme; bayrak kalktı, sunucudaki ad güncellendi;
+  - Ayarlar kısayolu → Ekle.
+- `wrangler dev --local` (workerd): 22 denetim. Arada gerçek bir hata yakalandı: DO stub'ında `name` nesnenin adı olduğu için `stub.name()` RPC'si çalışmıyordu (tip denetimi görmedi). Yöntemin adı `gameName` oldu (3ffdd89).
+
+**Denenmeyenler:**
+- Gerçek Cloudflare'de çalıştırma (deploy yok).
+- workerd üzerinde /presence WebSocket'i (Node sunucusunda çalıştı).
+- Gerçek telefon dokunuşu (hit testi ve dokunma alanları sayısal denendi).
+- Gerçek bir eski istemci sürümüyle karşılıklı deneme (eski istemci API'yle taklit edildi).
+
+**Bilinen sınırlar:**
+- Ulaşılamayan arkadaşa kart iletimi yeniden denenmez: o kişi eski adı, ad yeniden değişene ya da arkadaşı çevrimiçi görünene kadar görür (çevrimiçiyken güncel kart zaten gelir).
+- 40'tan çok arkadaşı olan hesap silinince fazlasının listesinde çevrimdışı satır kalır; elle çıkarılabilir.
+- Uygunsuz ad süzgeci temel bir liste.
+
+**Görüntüler (k8-arkadaslar dalında, `docs/ui-cila/oyun-adi-faz-a/{812,1280}-…`):**
+- f-0 liste ve "eski adı";
+- f-1 Ekle, f-1b gitti, f-1c yok, f-1d adla kapalı;
+- f-2 davet bağlantısıyla gelen, f-2b gitti;
+- f-3 ad alınmış, f-3b uygun (görünüm boyutunda; HTML pencere dahil);
+- f-4 YENİ AD SEÇ;
+- f-5 Ayarlar kısayolu.
+
+**Yayın onayı:** K8 Faz A + §61 Faz A birlikte (A-7). Onay istişarede.
