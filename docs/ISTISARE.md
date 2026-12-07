@@ -3634,3 +3634,38 @@ Açık noktalar:
 4. Ek rapor §57 e-posta ile kurtarma (kod yok) + §61 raporu (kod yok; K-2 esas).
 5. K11 → K10. K9 kodu (735fc54, 59e5762) istişare denetiminde.
 Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
+
+**Durum §62 adım 1–3 (görev chati, 2026-12-07):** main origin/main'in 14 commit önünde, push yok. Görüntüler `docs/ui-cila/main-isler/` ve `docs/ui-cila/yazi-duzeltme/` (812 ve 1280).
+- **1. Dal ayrımı:** `k8-arkadaslar` = 4b6c72a (eski main'in ucu, her şey içinde). main'de K8 kodu yok; `wrangler.jsonc` origin ile aynı. `git diff --stat origin/main..main`: 141 dosya, +1061/−52 (çoğu görüntü). K8 Durum metni (131a731) main'de yok, yan dalda.
+- **2a. §56 G1 (c0ad5fc):** `index.html`'e `<meta name="robots" content="noindex, nofollow">`. robots.txt yok.
+- **2b. HOŞ GELDİN → KISA ÖĞRETİCİ (3b422fe):** "Küt biliyorum" seçilince KISA ÖĞRETİCİ, HOŞ GELDİN'in kapanış animasyonu bitince açılır. Kare kaydında HOŞ GELDİN saydamlığı 1,00 → 0,68 → 0,37 → yok; sonra KISA ÖĞRETİCİ. İki pencere aynı karede görünmüyor. Ayarlar'dan açılan Deneyim aynen.
+  - **Aynı kalıp (değiştirilmedi, yalnız bildirim):** YARIM KALAN OYUN penceresinde "Yeni oyun başlat" → `close()` ile aynı anda `showBotSheet()` açılıyor (MenuScene `showResume`). Kısa bir süre iki pencere üst üste görünebilir.
+- **2c. §59 Ç1 (2305a76):** Çift Eli'nde açtıktan sonra Öner: 1. basış bugünkü gibi okeyi elde tutar; 2. basış okeyi kullanan dizilişi gösterir (okey önce küt/seriye girer; artarsa en yüksek cezalı tek taşla çift olur); 3. basış başa döner. Durum yazısı "Öneri 1/2 · okey elde · tekrar bas: okeyi kullan" / "Öneri 2/2 · okeyi kullan · tekrar bas: okeyi tut".
+  - Okey yoksa ya da okeyli diziliş aynıysa davranış değişmez.
+  - Okeysiz dizilecek hiçbir şey yokken okeyli diziliş varsa ilk basış doğrudan onu gösterir (eskiden "dizilim yok" hatası).
+  - Çekirdek: `findCiftEliMelds` + 3 test (biri çekirdeğin dizilişi kabul ettiğini doğruluyor). Sunucu değişmedi.
+  - Görüntü: `main-isler/{812,1280}-cift-oner-1/2`.
+- **2d. §60 düzeltmeleri (55758bb):** yalnız boy/konum/kutu. Önce/sonra karşılaştırmaları `yazi-duzeltme/{812,1280}-NN-…`; sonra tam ekranlar `812-tam-sonra-…`. Zorlayıcı veri tarama ile aynı (16 harflik ad, 1.000.000 KP, seviye 71).
+  - 2 / 4 / 6 uzun ad (Menü, Profil, Online Oda): ad önce küçülür (20→15, 30→22, 19→15 px), yine sığmazsa "…". Kalem düğmesine ve KP hapına binmiyor.
+  - 3 KP: sayı "+"nın 6 px solunda biter; sığmazsa 1–4 px küçülür (sayı kısaltılmaz). Menü ve Profil.
+  - 5 Görevler 7 günlük giriş: satırlar toplam 14 px sıkıştı; "Al" 7. gün kutusunun altına indi, "500" görünüyor.
+  - 7 Öğretici "Bu elin kuralı": kartın sağında yer yok (Bot 2 koltuğuna ~19 px), kartın altı da öğretici kutusunun altında kalıyordu. Etiket kartın sol alt köşesinin hemen altında, ok yukarı ("↑").
+  - 8a: AT 11→13, fazlalık 11→13 (3 px sağa; açıklama satırına değmesin), sürüm 11→13, AÇTI/AÇMADI 12→14, Kural açık/kapalı 12→14, seviye rozeti 12→14 (100 ve üstü 12), YENİ 12→14, SEN 12→14.
+  - Tarama betiği sonra hâlinde: KP/+, ad/kalem, 500/Al ve etiket/"0 puan" çakışmaları yok. Kalan işaretler yalnız "küçük" (8b, karar yok) ve menü alt çubuğu (önceden de vardı, kapsam dışı).
+  - 8b yapılmadı.
+- **3. PBKDF2 ölçümü (K-7):** PBKDF2-HMAC-SHA256, 32 bayt çıktı, 16 bayt tuz. Makine: Intel i7-7700HQ (2017 dizüstü), Windows. Ortanca (en düşük):
+
+  | iterasyon | Node 24 WebCrypto | yerel workerd 1.20261117 (istek süresi) | Chromium (tarayıcı) |
+  |---|---|---|---|
+  | 1 | 0,5 ms | 3,8 ms (boş istek) | — |
+  | 10.000 | — | 19,9 ms (16,8) | 11,8 ms (9,6) |
+  | 100.000 | 133 ms (95) | 185 ms (145) | 166 ms (123) |
+  | 600.000 | 925 ms (590) | 1096 ms (983) | — |
+
+  - workerd'de süre Worker içinden ölçülemez (saat istek içinde durur); istek süresi dışarıdan ölçüldü, boş istek ~3–4 ms.
+  - Yerel workerd 100.001 ve 600.000'i reddetmedi. Üretimdeki 100.000 sınırı yerelde görünmüyor; Cloudflare'de denenmedi.
+  - **Sonuç:** 100.000 iterasyon bu makinede 95–185 ms. Cloudflare sunucuları birkaç kat hızlı olsa bile Free'nin 10 ms CPU sınırının çok üstünde. 10.000 iterasyon bile ~10–17 ms. Free'de güvenli bir PBKDF2 ayarı yok. Paid'de istek başına CPU sınırı yüksek (varsayılan 30 sn), 100.000 rahat sığar.
+  - Öneri (K-7, değişmedi): giriş sistemi Faz 1, Paid plana geçişle birlikte yayınlanır; iterasyon düşürülmez.
+- **Testler:** core 236/236 (+3), server 8/8, tsc temiz (core, server, worker, client), vite build tamam.
+- **Denenmeyen:** gerçek telefon, online masa (Ç1 yalnız istemcide; sunucu değişmedi), Cloudflare üzerinde PBKDF2.
+- **Tarayıcı test profili** geri yüklendi (deneyim "okey", ad/KP ilk hâli).
