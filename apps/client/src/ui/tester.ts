@@ -1,12 +1,47 @@
 import Phaser from 'phaser';
-import { RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
-import { testerRooms } from '../account';
-import { GAME_H, GAME_W, UI } from '../layout';
-import { BADGES, KP, TESTER_KP, TIERED_BADGES, TIER_NAMES, profile, saveProfile, tierState } from '../profile';
+import { CONTRACTS, RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
+import { testerRooms, wipeProgressForTest } from '../account';
+import type { LocalController } from '../controller';
+import { connection } from '../net/connection';
+import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
+import {
+  BADGES,
+  EXPERIENCE_LABELS,
+  KP,
+  LEAVE_LOCK_MIN,
+  TEA_MONEY,
+  TEA_THRESHOLD,
+  TESTER_KP,
+  THEMES,
+  TIERED_BADGES,
+  TIER_NAMES,
+  TaskProgress,
+  VIDEO_DAILY_LIMIT,
+  dailyAvailable,
+  firstHandLeaveFree,
+  grant,
+  levelOf,
+  onlineLockLeft,
+  penaltyExempt,
+  profile,
+  saveProfile,
+  testSelfPenalty,
+  themeSlot,
+  tierState,
+  today,
+  videosWatched,
+  xpForLevel,
+  yesterday,
+} from '../profile';
+import { refreshTasks, taskDef } from '../progress';
+import { clearSave } from '../savegame';
+import { forceUpdateCardForTest } from '../update';
+import { LONG_SECTIONS } from '../tutorial';
+import { fmt, showGain } from './rewards';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { promptText } from './htmlPrompt';
-import { icon } from './icons';
+import { IconName, icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 import { showNotice } from './notice';
@@ -38,54 +73,758 @@ export async function unlockTesterTools(): Promise<'ok' | 'wrong' | 'cancel'> {
   return 'ok';
 }
 
-function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth = 1200) {
+function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth = 1200, cy = GAME_H / 2) {
   const c = scene.add.container(0, 0).setDepth(depth);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   c.add(dim);
   const x0 = GAME_W / 2 - W / 2;
-  const y0 = GAME_H / 2 - H / 2;
-  c.add(scene.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive());
+  const y0 = cy - H / 2;
+  c.add(scene.add.zone(GAME_W / 2, cy, W, H).setInteractive());
   const g = scene.add.graphics();
   panel(g, x0, y0, W, H, 22, UI.panel, 0.98, 0x8a55ec, 1);
   c.add(g);
   c.add(header(scene, GAME_W / 2, y0, title, 0x8a55ec));
   const close = () => popOut(scene, c);
-  c.add(new Button(scene, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+  c.add(new Button(scene, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
   onTap(dim, close);
   return { c, x0, y0, W, H, close };
 }
 
-/** Test araçları penceresi: KP, rozet aç, odaları gizlice izle. */
-export function showTesterTools(scene: Phaser.Scene, onChange: () => void) {
-  const { c, x0, y0, W } = sheet(scene, 'TEST ARAÇLARI', 460, 470);
-  const cx = GAME_W / 2;
-  c.add(txt(scene, cx, y0 + 50, 'Yalnız test oyuncularına görünür', 15, UI.muted, 800).setOrigin(0.5));
+/** Masadan açılınca (§50): oyunla ilgili araçlar. */
+export interface TableTestHooks {
+  /** Botlu oyun (öğretici/önizleme değil); yoksa null. */
+  local: Pick<LocalController, 'testNextContract' | 'testFillHand' | 'testDealerMe' | 'testable' | 'game'> | null;
+  /** Online masa. */
+  online: boolean;
+}
+
+export interface TesterOpts {
+  depth?: number;
+  /** Kendine verilen ceza: menüde kart → şerit akışı; verilmezse kart gösterilir. */
+  onPenalty?: (pen: { kp: number; min: number; text: string }) => void;
+  /** Menüde: deneyim penceresini aç. */
+  openExperience?: () => void;
+  /** Masadan açıldıysa. */
+  table?: TableTestHooks;
+}
+
+type ToolAct = {
+  label: string | (() => string);
+  run: () => void;
+  color?: number | (() => number);
+  w: number;
+  /** Kullanılamıyorsa nedeni (soluk görünür, basınca nedeni söyler). */
+  off?: () => string | null;
+};
+type ToolRow = { title: string; desc: string; value?: () => string; valueHex?: string; acts: ToolAct[]; danger?: boolean };
+type ToolTab = { key: string; label: string; icon: IconName; rows: ToolRow[]; note?: string };
+
+const PURPLE = 0x8a55ec;
+/** Son açılan sekme (pencere kapanıp açılınca hatırlanır). */
+let lastTab = 'ceza';
+
+const mmss = (ms: number) => {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** Onay penceresi (§50 T5): geri dönüşü olmayan araçlar için. */
+function confirmTool(scene: Phaser.Scene, depth: number, title: string, body: string, ok: string, onOk: () => void) {
+  const c = scene.add.container(0, 0).setDepth(depth);
+  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.5).setOrigin(0).setInteractive();
+  c.add(dim);
+  const W = 580;
+  const H = 310;
+  const x0 = GAME_W / 2 - W / 2;
+  const y0 = GAME_H / 2 - H / 2;
+  c.add(scene.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive());
+  const g = scene.add.graphics();
+  panel(g, x0, y0, W, H, 22, UI.panel, 0.98, UI.red, 1);
+  c.add(g);
+  c.add(header(scene, GAME_W / 2, y0, title, UI.red));
+  c.add(txt(scene, GAME_W / 2, y0 + 58, body, 19, UI.cream, 800, { align: 'center', lineSpacing: 6, wordWrap: { width: W - 60 } }).setOrigin(0.5, 0));
+  const close = () => popOut(scene, c);
+  onTap(dim, close);
   c.add(
-    new Button(scene, cx, y0 + 116, W - 80, 58, `+${TESTER_KP.toLocaleString('tr')} ${KP}`, () => {
-      profile().kp += TESTER_KP;
-      saveProfile();
-      sfx.win();
-      showNotice(scene, 'success', `+${TESTER_KP.toLocaleString('tr')} ${KP} eklendi`);
-      onChange();
-    }, UI.amber, 20).setIcon(icon('plus'), 26),
+    new Button(scene, GAME_W / 2 - 140, y0 + H - 58, 250, 64, ok, () => {
+      close();
+      onOk();
+    }, UI.red, 20).setHitSize(262, 90),
   );
-  c.add(new Button(scene, cx, y0 + 192, W - 80, 58, 'Rozet Aç', () => showBadgeUnlocker(scene, onChange), UI.blue, 20).setIcon(icon('trophy'), 28));
-  c.add(new Button(scene, cx, y0 + 268, W - 80, 58, 'Odaları Gizlice İzle', () => void showRoomList(scene), 0x8a55ec, 20).setIcon(icon('globe'), 28));
+  c.add(new Button(scene, GAME_W / 2 + 140, y0 + H - 58, 250, 64, 'Vazgeç', close, UI.slate, 20).setHitSize(262, 90));
+  popIn(scene, c);
+}
+
+/**
+ * Test araçları penceresi (§50): sekmeli. Cezalar, Hesap, Görevler, Öğretici, Ekranlar, Oyun.
+ * Yalnız bu cihazdaki profili değiştirir (bulut yedeğine her değişiklik gibi gider); ortak odaya,
+ * başka oyuncuya dokunan araç yok.
+ */
+export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts: TesterOpts = {}) {
+  const depth = opts.depth ?? 1200;
+  const W = 1180;
+  const H = 664;
+  const cy = GAME_H / 2 + 14;
+  const { c, x0, y0 } = sheet(scene, 'TEST ARAÇLARI', W, H, depth, cy);
+  c.add(txt(scene, x0 + 30, y0 + 40, 'Yalnız test oyuncularına görünür · yalnız bu hesabı etkiler', 15, UI.muted, 800).setOrigin(0, 0.5));
+  const table = opts.table;
+  const local = table?.local && table.local.testable ? table.local : null;
+  const done = (text: string) => {
+    sfx.select();
+    showNotice(scene, 'success', text);
+    onChange();
+    paint();
+  };
+  const save = (text: string) => {
+    saveProfile();
+    done(text);
+  };
+  const confirm = (title: string, body: string, ok: string, run: () => void) => confirmTool(scene, depth + 200, title, body, ok, run);
+  const penalty = (pen: { kp: number; min: number; text: string }) => {
+    onChange();
+    paint();
+    if (opts.onPenalty) opts.onPenalty(pen);
+    else showNotice(scene, 'penalty', pen.text, pen.kp ? { amount: `−${pen.kp} ${KP}` } : {});
+  };
+  const onlyTable = () => (local ? null : table ? 'Yalnız botlu oyunda çalışır' : 'Masada çalışır (masa menüsündeki test düğmesi)');
+  const onlyOnline = () => (table?.online ? null : 'Yalnız online masada çalışır');
+
+  const p = () => profile();
+  const level = () => levelOf(p().xp);
+  const freeThemes = THEMES.filter((t) => t.price === 0 && !t.requires).map((t) => t.id);
+  const tasksDone = (list: TaskProgress[]) => list.filter((t) => t.progress >= (taskDef(t.id)?.target ?? 1)).length;
+
+  const tabs: ToolTab[] = [
+    {
+      key: 'ceza',
+      label: 'Cezalar',
+      icon: 'stopwatch',
+      rows: [
+        {
+          title: 'Ceza muafiyeti',
+          desc: 'Açıkken çıkış cezası almazsın. Kapalıyken normal oyuncu gibi cezalanırsın.',
+          acts: [
+            {
+              label: () => (penaltyExempt() ? 'Açık' : 'Kapalı'),
+              color: () => (penaltyExempt() ? UI.green : UI.slate),
+              w: 150,
+              run: () => {
+                p().testerPenalties = penaltyExempt();
+                save(penaltyExempt() ? 'Ceza muafiyeti açık' : 'Ceza muafiyeti kapalı: normal oyuncu gibi cezalanırsın');
+              },
+            },
+          ],
+        },
+        {
+          title: 'Kendine çıkış cezası ver',
+          desc: 'Gerçek basamaklar: KP kesilir, online kilitlenir.',
+          acts: LEAVE_LOCK_MIN.map((m, i) => ({
+            label: `${m} dk`,
+            w: 118,
+            run: () => {
+              const pen = testSelfPenalty(i);
+              sfx.error();
+              penalty({ kp: pen.kp, min: pen.min, text: `Test cezası · ${pen.min} dk online oyun yok` });
+            },
+          })),
+        },
+        {
+          title: 'Kısa ceza',
+          desc: 'Sayacı ve süre bitişini denemek için. KP kesilmez.',
+          acts: [
+            {
+              label: '15 sn',
+              w: 150,
+              run: () => {
+                testSelfPenalty(null, 15);
+                sfx.error();
+                penalty({ kp: 0, min: 0, text: 'Test cezası · 15 sn online oyun yok' });
+              },
+            },
+          ],
+        },
+        {
+          title: 'Cezayı kaldır',
+          desc: 'Kilit ve ceza basamağı sıfırlanır.',
+          value: () => (onlineLockLeft() > 0 ? `Kilit ${mmss(onlineLockLeft())}` : 'Kilit yok'),
+          acts: [
+            {
+              label: 'Kaldır',
+              color: UI.red,
+              w: 150,
+              run: () => {
+                const l = p().leaves;
+                p().leaves = { count: 0, last: 0, lockUntil: 0, firstHandAt: l.firstHandAt };
+                save('Ceza kaldırıldı');
+              },
+            },
+          ],
+        },
+        {
+          title: 'İlk el hakkını yenile',
+          desc: 'İlk elden cezasız çıkış hakkı geri gelir.',
+          value: () => (firstHandLeaveFree() ? 'Hak var' : 'Kullanıldı'),
+          acts: [
+            {
+              label: 'Yenile',
+              w: 150,
+              run: () => {
+                delete p().leaves.firstHandAt;
+                save('İlk el hakkı yenilendi');
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'hesap',
+      label: 'Hesap',
+      icon: 'user',
+      rows: [
+        {
+          title: 'Küt Puanı',
+          desc: 'Bakiyeyi ayarla.',
+          value: () => `${fmt(p().kp)} ${KP}`,
+          valueHex: UI.goldHex,
+          acts: [
+            { label: `+${fmt(TESTER_KP)}`, color: UI.amber, w: 150, run: () => ((p().kp += TESTER_KP), save(`+${fmt(TESTER_KP)} ${KP} eklendi`)) },
+            { label: '+1.000', w: 118, run: () => ((p().kp += 1000), save(`+1.000 ${KP}`)) },
+            { label: '−1.000', w: 118, run: () => ((p().kp = Math.max(0, p().kp - 1000)), save(`−1.000 ${KP}`)) },
+            {
+              label: '0',
+              color: UI.red,
+              w: 86,
+              run: () => confirm('KP SIFIRLA', `Bakiyen 0 olur (şimdi ${fmt(p().kp)} ${KP}).\nGeri alınamaz.`, 'Sıfırla', () => ((p().kp = 0), save(`${KP} sıfırlandı`))),
+            },
+          ],
+        },
+        {
+          title: 'Rozetler',
+          desc: 'Tek tek aç ya da hepsini sıfırla.',
+          value: () => `${p().badges.length}/${BADGES.length}`,
+          acts: [
+            { label: 'Rozet Aç ›', color: UI.blue, w: 170, run: () => showBadgeUnlocker(scene, () => (onChange(), paint()), depth + 100) },
+            {
+              label: 'Sıfırla',
+              color: UI.red,
+              w: 130,
+              run: () =>
+                confirm('ROZETLERİ SIFIRLA', 'Bütün rozetler silinir. Sayaçla açılanlar\n(oyun, galibiyet…) menüde yeniden verilir.\nGeri alınamaz.', 'Sıfırla', () => {
+                  p().badges = [];
+                  save('Rozetler sıfırlandı');
+                }),
+            },
+          ],
+        },
+        {
+          title: 'Kozmetikler',
+          desc: 'Taş, çuha, arka, çerçeve sahipliği.',
+          value: () => `${p().ownedThemes.length}/${THEMES.length}`,
+          acts: [
+            {
+              label: 'Hepsini aç',
+              color: UI.green,
+              w: 170,
+              run: () => {
+                p().ownedThemes = THEMES.map((t) => t.id);
+                save('Bütün kozmetikler açıldı');
+              },
+            },
+            {
+              label: 'Sıfırla',
+              color: UI.red,
+              w: 130,
+              run: () =>
+                confirm('KOZMETİKLERİ SIFIRLA', 'Yalnız ücretsizler kalır; takılı olan\nücretsize döner. Geri alınamaz.', 'Sıfırla', () => {
+                  const q = p();
+                  q.ownedThemes = [...freeThemes];
+                  for (const t of THEMES) {
+                    const slot = themeSlot(t.kind);
+                    if (!q.ownedThemes.includes(q[slot])) q[slot] = freeThemes.find((id) => THEMES.find((x) => x.id === id)?.kind === t.kind) ?? q[slot];
+                  }
+                  save('Kozmetikler sıfırlandı');
+                }),
+            },
+          ],
+        },
+        {
+          title: 'Seviye',
+          desc: 'XP ile bir sonraki seviyeye geç (seviye ödülü dahil).',
+          value: () => `Seviye ${level()}`,
+          acts: [
+            {
+              label: '+1 seviye',
+              w: 170,
+              run: () => {
+                const g = grant(0, xpForLevel(level() + 1) - p().xp);
+                showGain(scene, g);
+                done(`Seviye ${level()}`);
+              },
+            },
+          ],
+        },
+        {
+          title: 'Yerel kaydı tümden sıfırla',
+          desc: 'Profil, ayarlar, yarım oyun ve bulut yedeği sıfırlanır. Test yetkisi hediye koduyla geri gelir.',
+          danger: true,
+          acts: [
+            {
+              label: 'Sıfırla…',
+              color: UI.red,
+              w: 170,
+              run: () =>
+                confirm('KAYDI SIFIRLA', 'KP, rozetler, kozmetikler, görevler, ayarlar\nve yarım oyun silinir; bulut yedeği de\nboş profille yazılır.', 'Devam', () =>
+                  confirm('SON ONAY', 'Emin misin? Geri alınamaz.\nOyun baştan açılır.', 'Hepsini sil', () => {
+                    clearSave();
+                    void wipeProgressForTest().then((ok) => {
+                      if (!ok) showNotice(scene, 'warn', 'Yedek şimdi yazılamadı; bağlantı gelince yazılır');
+                      scene.time.delayedCall(ok ? 300 : 1800, () => location.reload());
+                    });
+                  }),
+                ),
+            },
+          ],
+        },
+      ],
+      note: 'İsim değiştirme sınırsız ve ücretsiz.',
+    },
+    {
+      key: 'gorev',
+      label: 'Görevler',
+      icon: 'clipboard',
+      rows: [
+        {
+          title: 'Görevleri sıfırla',
+          desc: 'İlerleme ve alınan ödüller silinir.',
+          acts: (['daily', 'weekly'] as const).map((k) => ({
+            label: k === 'daily' ? 'Günlük' : 'Haftalık',
+            w: 130,
+            run: () =>
+              confirm('GÖREVLERİ SIFIRLA', `${k === 'daily' ? 'Günlük' : 'Haftalık'} görevlerin ilerlemesi ve\nalınan ödülleri silinir. Geri alınamaz.`, 'Sıfırla', () => {
+                if (k === 'daily') p().tasks.day = '';
+                else p().tasks.week = '';
+                refreshTasks();
+                save(`${k === 'daily' ? 'Günlük' : 'Haftalık'} görevler sıfırlandı`);
+              }),
+          })),
+        },
+        {
+          title: 'Görevleri tamamla',
+          desc: 'Hepsi "ödülü al" durumuna gelir.',
+          value: () => {
+            refreshTasks();
+            return `${tasksDone(p().tasks.daily)}/${p().tasks.daily.length} · ${tasksDone(p().tasks.weekly)}/${p().tasks.weekly.length}`;
+          },
+          acts: (['daily', 'weekly'] as const).map((k) => ({
+            label: k === 'daily' ? 'Günlük' : 'Haftalık',
+            w: 130,
+            run: () => {
+              refreshTasks();
+              for (const t of p().tasks[k]) t.progress = Math.max(t.progress, taskDef(t.id)?.target ?? 1);
+              save(`${k === 'daily' ? 'Günlük' : 'Haftalık'} görevler tamamlandı`);
+            },
+          })),
+        },
+        {
+          title: 'Günlük ödül',
+          desc: 'Bugünkü ödül yeniden alınabilir olur.',
+          value: () => {
+            const d = dailyAvailable();
+            return d ? `${d.day}. gün · alınabilir` : `Seri ${p().daily.streak} · alındı`;
+          },
+          acts: [
+            {
+              label: 'Yenile',
+              w: 130,
+              run: () => {
+                const d = p().daily;
+                if (d.last === today()) p().daily = { last: yesterday(), streak: Math.max(0, d.streak - 1) };
+                save('Günlük ödül alınabilir');
+              },
+            },
+            {
+              label: 'Seri +1',
+              w: 130,
+              run: () => {
+                const d = p().daily;
+                p().daily = { last: d.last || yesterday(), streak: d.streak + 1 };
+                save(`Günlük seri ${p().daily.streak}`);
+              },
+            },
+          ],
+        },
+        {
+          title: 'Video ödülleri',
+          desc: 'Bugünkü izleme sayacı.',
+          value: () => `${videosWatched()}/${VIDEO_DAILY_LIMIT} izlendi`,
+          acts: [
+            {
+              label: 'Sıfırla',
+              w: 130,
+              run: () => {
+                p().videos = { day: '', count: 0 };
+                save('Video sayacı sıfırlandı');
+              },
+            },
+          ],
+        },
+        {
+          title: 'Çay parası',
+          desc: `KP ${TEA_THRESHOLD}'ün altındaysa günde bir kez +${TEA_MONEY}.`,
+          value: () => (p().teaDay === today() ? 'Bugün verildi' : 'Verilebilir'),
+          acts: [
+            {
+              label: 'Yenile',
+              w: 130,
+              run: () => {
+                delete p().teaDay;
+                save('Çay parası yeniden verilebilir');
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'ogretici',
+      label: 'Öğretici',
+      icon: 'cap',
+      rows: [
+        {
+          title: 'Uzun öğretici ilerlemesi',
+          desc: 'Bölümler baştan başlar.',
+          value: () => `${p().tutorialLong ?? 0}/${LONG_SECTIONS.length} bölüm`,
+          acts: [
+            {
+              label: 'Sıfırla',
+              w: 150,
+              run: () => {
+                delete p().tutorialLong;
+                save('Uzun öğretici baştan');
+              },
+            },
+          ],
+        },
+        {
+          title: 'İlk açılış',
+          desc: 'Deneyim sorusu, "Nasıl oynanır" ve öğreticinin "YENİ" işareti yeniden çıkar.',
+          acts: [
+            {
+              label: 'Sıfırla',
+              w: 150,
+              run: () => {
+                delete p().experience;
+                try {
+                  localStorage.removeItem('kut-seen-howto');
+                  localStorage.removeItem('kut-tutorial-done');
+                } catch {
+                  /* depolama yok */
+                }
+                save('İlk açılış sıfırlandı (menüye dönünce)');
+              },
+            },
+          ],
+        },
+        {
+          title: 'Masa ipuçları',
+          desc: 'Bir kez gösterilen ipuçları (kural kartı ipucu) yeniden gösterilir.',
+          acts: [
+            {
+              label: 'Sıfırla',
+              w: 150,
+              run: () => {
+                try {
+                  localStorage.removeItem('kut-rule-hint');
+                } catch {
+                  /* depolama yok */
+                }
+                done('Masa ipuçları sıfırlandı');
+              },
+            },
+          ],
+        },
+        {
+          title: 'Deneyim',
+          desc: 'Önerilen öğretici buna göre değişir.',
+          value: () => (p().experience ? EXPERIENCE_LABELS[p().experience!] : 'Seçilmedi'),
+          acts: [
+            {
+              label: 'Değiştir ›',
+              w: 150,
+              off: () => (opts.openExperience ? null : 'Menüde çalışır'),
+              run: () => {
+                popOut(scene, c);
+                opts.openExperience?.();
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'ekran',
+      label: 'Ekranlar',
+      icon: 'sparkle',
+      rows: [
+        {
+          title: '"Yeni sürüm hazır" kartı',
+          desc: 'Gerçek güncelleme olmadan kart gösterilir (menüde).',
+          acts: [
+            {
+              label: 'Göster',
+              w: 150,
+              run: () => {
+                forceUpdateCardForTest();
+                popOut(scene, c);
+                sfx.select();
+              },
+            },
+          ],
+        },
+        {
+          title: 'Uyarı kartları',
+          desc: 'Her türden örnek kart.',
+          acts: [
+            { label: 'Başarı', color: UI.green, w: 118, run: () => showNotice(scene, 'success', 'Örnek başarı kartı') },
+            { label: 'Uyarı', color: UI.amber, w: 118, run: () => showNotice(scene, 'warn', 'Örnek uyarı kartı') },
+            { label: 'Ceza', color: UI.red, w: 118, run: () => showNotice(scene, 'penalty', 'Örnek ceza kartı', { amount: `−100 ${KP}` }) },
+          ],
+        },
+        {
+          title: 'Ödül gösterimi',
+          desc: 'KP, XP, seviye ve rozet kazanma (bakiye değişmez).',
+          acts: [
+            {
+              label: 'Göster',
+              w: 150,
+              run: () => {
+                popOut(scene, c);
+                showGain(scene, { kp: 250, xp: 40, levelUp: level() + 1, badges: [BADGES[0]] });
+              },
+            },
+          ],
+        },
+        {
+          title: 'Maçtan çıkış kartı → sayaç',
+          desc: '15 sn görünüm; KP kesilmez, kayıt yazılmaz.',
+          acts: [
+            {
+              label: 'Göster',
+              w: 150,
+              run: () => {
+                // yalnız bellekte: profil yazılmadan kilit (yeniden açılınca yok)
+                p().leaves = { ...p().leaves, lockUntil: Date.now() + 15_000, selfTest: true };
+                penalty({ kp: 0, min: 0, text: 'Maçtan çıkış cezası · örnek görünüm' });
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'oyun',
+      label: 'Oyun',
+      icon: 'dice',
+      rows: [
+        {
+          title: 'Odaları gizlice izle',
+          desc: 'Online maçlar ve arkadaş odaları.',
+          acts: [{ label: 'İzle ›', color: PURPLE, w: 150, off: () => (table ? 'Menüde çalışır' : null), run: () => void showRoomList(scene, depth + 100) }],
+        },
+        {
+          title: 'Belirli ele atla',
+          desc: 'Sonraki el seçtiğin kural olur.',
+          value: () => (local ? `Şimdi: ${local.game.contract.name}` : ''),
+          acts: [{ label: 'Kural seç ›', w: 170, off: onlyTable, run: () => local && showRulePicker(scene, depth + 100, local, () => paint()) }],
+        },
+        {
+          title: `Elde ${STEP_OPEN_AT}+ taş kur`,
+          desc: 'Ortadan çekerek. 31 taşta ıstaka eklentisi (ray) dolu görünür.',
+          acts: [STEP_OPEN_AT, STEP_START + 1].map((n) => ({
+            label: `${n} taş`,
+            w: 118,
+            off: onlyTable,
+            run: () => {
+              const k = local?.testFillHand(n) ?? 0;
+              if (k) done(`Eline ${k} taş eklendi (${n})`);
+              else showNotice(scene, 'warn', `Elinde zaten ${n}+ taş var ya da el bitti`);
+            },
+          })),
+        },
+        {
+          title: 'Dağıtan ben olayım',
+          desc: 'Sonraki ellerde dağıtan sen olursun (açık kaldıkça).',
+          acts: [
+            {
+              label: () => (local?.testDealerMe ? 'Açık' : 'Kapalı'),
+              color: () => (local?.testDealerMe ? UI.green : UI.slate),
+              w: 150,
+              off: onlyTable,
+              run: () => {
+                if (!local) return;
+                local.testDealerMe = !local.testDealerMe;
+                done(local.testDealerMe ? 'Sonraki elden itibaren dağıtan sensin' : 'Dağıtma sırası normale döndü');
+              },
+            },
+          ],
+        },
+        {
+          title: 'Bağlantıyı kes',
+          desc: 'Yalnız kendi bağlantın kopar, 5 sn sonra kendiliğinden döner.',
+          acts: [
+            {
+              label: '5 sn',
+              w: 118,
+              off: onlyOnline,
+              run: () => {
+                if (connection.dropForTest(5000)) {
+                  popOut(scene, c);
+                  showNotice(scene, 'warn', 'Test: bağlantı 5 sn kesildi');
+                } else showNotice(scene, 'warn', 'Açık bağlantı yok');
+              },
+            },
+          ],
+        },
+      ],
+      note: table ? (table.online ? 'Botlu oyun araçları online masada çalışmaz.' : '') : 'Soluk araçlar masada çalışır (masa menüsünde test düğmesi).',
+    },
+  ];
+
+  // sekmeler (sol): 232×78 görünür, dokunma alanı 232×92 (812×375'te ≈48 CSS px)
+  const tabW = 232;
+  const tabStep = 92;
+  const tabTop = y0 + 72;
+  const tabBtns = tabs.map((t, i) => {
+    const b = new Button(scene, x0 + 24 + tabW / 2, tabTop + tabStep * i + 38, tabW, 78, t.label, () => pick(t.key), UI.slate, 21).setIcon(icon(t.icon), 30).setHitSize(tabW, tabStep);
+    c.add(b);
+    return b;
+  });
+  const cx0 = x0 + 24 + tabW + 20;
+  const cw = x0 + W - 24 - cx0;
+  const rowH = 104;
+  const body = scene.add.container(0, 0);
+  c.add(body);
+  const foot = txt(scene, cx0 + cw / 2, y0 + H - 26, '', 15, UI.muted, 800).setOrigin(0.5);
+  c.add(foot);
+  let painters: (() => void)[] = [];
+
+  const pick = (key: string) => {
+    if (lastTab !== key) sfx.select();
+    lastTab = key;
+    render();
+  };
+  function paint() {
+    painters.forEach((f) => f());
+  }
+
+  const render = () => {
+    const tab = tabs.find((t) => t.key === lastTab) ?? tabs[0];
+    tabBtns.forEach((b, i) => b.setSelected(tabs[i] === tab, UI.slate));
+    body.removeAll(true);
+    painters = [];
+    const g = scene.add.graphics();
+    body.add(g);
+    tab.rows.forEach((r, i) => {
+      const y = tabTop + i * rowH;
+      const h = rowH - 10;
+      g.fillStyle(r.danger ? 0x3a1512 : 0x06191b, r.danger ? 0.75 : 0.55);
+      g.fillRoundedRect(cx0, y, cw, h, 16);
+      if (r.danger) {
+        g.lineStyle(2, UI.red, 0.9);
+        g.strokeRoundedRect(cx0, y, cw, h, 16);
+      }
+      // düğmeler sağdan sola; dokunma alanı satır boyu (94 ≈ 49 CSS px)
+      let ax = cx0 + cw - 16;
+      const btns: { b: Button; a: ToolAct }[] = [];
+      for (const a of [...r.acts].reverse()) {
+        const label = typeof a.label === 'function' ? a.label() : a.label;
+        const col = typeof a.color === 'function' ? a.color() : (a.color ?? UI.slate);
+        const b = new Button(scene, ax - a.w / 2, y + h / 2, a.w, 64, label, () => {
+          const why = a.off?.();
+          if (why) {
+            sfx.error();
+            showNotice(scene, 'warn', why);
+            return;
+          }
+          a.run();
+        }, col, 19).setHitSize(a.w + 10, h);
+        body.add(b);
+        btns.push({ b, a });
+        ax -= a.w + 12;
+      }
+      const free = ax - cx0 - 30;
+      const off = r.acts.every((a) => !!a.off?.());
+      const title = txt(scene, cx0 + 22, y + 24, r.title, 22, r.danger ? UI.redHex : '#ffffff', 900).setOrigin(0, 0.5);
+      const desc = txt(scene, cx0 + 22, y + 42, r.desc, 17, UI.muted, 700, { lineSpacing: 1, wordWrap: { width: free } }).setOrigin(0, 0);
+      body.add([title, desc]);
+      const value = r.value ? txt(scene, ax - 4, y + 24, '', 18, r.valueHex ?? UI.cream, 900).setOrigin(1, 0.5) : null;
+      if (value) body.add(value);
+      const rowPaint = () => {
+        title.setAlpha(off ? 0.5 : 1);
+        desc.setAlpha(off ? 0.5 : 1);
+        if (value) value.setText(r.value!());
+        for (const { b, a } of btns) {
+          if (typeof a.label === 'function') b.setLabel(a.label());
+          if (typeof a.color === 'function') b.setColor(a.color());
+          b.setAlpha(a.off?.() ? 0.42 : 1);
+        }
+      };
+      painters.push(rowPaint);
+      rowPaint();
+    });
+    foot.setText([tab.note, 'Sıfırlamalar onay ister · her araç sonucu kartla bildirir'].filter(Boolean).join('   ·   '));
+  };
+  render();
+  // kalan kilit süresi gibi değerler saniyede bir tazelenir
+  const tick = scene.time.addEvent({ delay: 1000, loop: true, callback: () => c.active && paint() });
+  c.once('destroy', () => tick.remove(false));
+  popIn(scene, c);
+}
+
+/** Sonraki elin kuralını seç (botlu oyun, §50). */
+function showRulePicker(scene: Phaser.Scene, depth: number, local: NonNullable<TableTestHooks['local']>, after: () => void) {
+  const W = 1080;
+  const H = 600;
+  const { c, x0, y0, close } = sheet(scene, 'SONRAKİ EL', W, H, depth);
+  const s = local.game.state;
+  const last = s.roundIndex >= s.lastRound;
   c.add(
-    txt(scene, cx, y0 + 340, 'İsim değiştirme sınırsız ve ücretsiz.\nMaçtan çıkış cezası yok.', 15, UI.cream, 800, { align: 'center', lineSpacing: 4 }).setOrigin(0.5, 0),
+    txt(scene, GAME_W / 2, y0 + 44, last ? 'Bu son el: sonraki el yok.' : `Şimdi El ${s.roundIndex - s.firstRound + 1}: ${local.game.contract.name}`, 17, last ? UI.redHex : UI.muted, 800).setOrigin(0.5),
   );
+  const cols = 3;
+  const bw = (W - 80 - (cols - 1) * 14) / cols;
+  CONTRACTS.forEach((k, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = x0 + 40 + bw / 2 + col * (bw + 14);
+    const y = y0 + 110 + row * 92;
+    const b = new Button(scene, x, y, bw, 72, `${i + 1}. ${k.name}`, () => {
+      if (!local.testNextContract(i)) {
+        sfx.error();
+        showNotice(scene, 'warn', 'Bu son el: sonraki el yok');
+        return;
+      }
+      close();
+      sfx.select();
+      showNotice(scene, 'success', `Sonraki el: ${k.name}`);
+      after();
+    }, UI.slate, 17).setHitSize(bw + 10, 92);
+    if (last) b.setAlpha(0.42);
+    c.add(b);
+  });
   popIn(scene, c);
 }
 
 /** İstenen rozeti aç: tek rozetler açılır, seviyeli rozetler bir sonraki seviyeye çıkar. */
-function showBadgeUnlocker(scene: Phaser.Scene, onChange: () => void) {
+function showBadgeUnlocker(scene: Phaser.Scene, onChange: () => void, depth = 1300) {
   const singles = BADGES.filter((b) => !b.tier);
   const rows = singles.length + TIERED_BADGES.length;
   const perCol = Math.ceil(rows / 2);
   const rowH = 44;
   const H = Math.min(680, 110 + perCol * rowH);
   const W = 1000;
-  const { c, x0, y0 } = sheet(scene, 'ROZET AÇ', W, H, 1300);
+  const { c, x0, y0 } = sheet(scene, 'ROZET AÇ', W, H, depth);
   const g = scene.add.graphics();
   c.add(g);
   const items: { icon: BadgeIcon; name: string; state: () => string; can: () => boolean; open: () => void }[] = [
@@ -146,12 +885,12 @@ const ROOM_ROWS = 6;
  * listelenir; satıra dokununca izlenir. Liste boş olsa bile oda koduyla doğrudan izlenebilir.
  * Pencere açıkken liste 5 sn'de bir yenilenir.
  */
-async function showRoomList(scene: Phaser.Scene) {
+async function showRoomList(scene: Phaser.Scene, depth = 1300) {
   const pass = sessionPass;
   if (!pass) return;
   const W = 960;
   const H = 620;
-  const { c, x0, y0, close } = sheet(scene, 'ODALARI İZLE', W, H, 1300);
+  const { c, x0, y0, close } = sheet(scene, 'ODALARI İZLE', W, H, depth);
   const cx = GAME_W / 2;
   const watch = (code: string) => {
     close();

@@ -63,7 +63,7 @@ export interface Profile {
   daily: { last: string; streak: number };
   videos: { day: string; count: number };
   /** Online maçtan çıkış cezaları: art arda çıkışlarda ceza büyür, 24 saat temiz kalınca sıfırlanır. */
-  leaves: { count: number; last: number; lockUntil: number; firstHandAt?: number };
+  leaves: { count: number; last: number; lockUntil: number; firstHandAt?: number; selfTest?: boolean };
   /** İsim: ilk belirleme ücretsiz; sonraki değişiklikler video ister (1, 2, en fazla 3). */
   nameSet: boolean;
   nameChanges: number;
@@ -75,6 +75,8 @@ export interface Profile {
   teaDay?: string;
   /** Test oyuncusu 100.000 KP'sini aldı mı (bir kez). */
   testerKp?: boolean;
+  /** Test araçları (§50): ceza muafiyeti kapalı (test oyuncusu normal oyuncu gibi cezalanır). */
+  testerPenalties?: boolean;
   /** Okey deneyimi (ilk açılışta sorulur; Ayarlar'dan değişir): uzun ya da kısa öğretici (§26 A1). */
   experience?: Experience;
   /** Uzun öğreticide tamamlanan bölüm sayısı (kaldığı yerden sürer). */
@@ -274,7 +276,7 @@ export function thisWeek(): string {
   return `${m.getFullYear()}-${m.getMonth() + 1}-${m.getDate()}`;
 }
 
-function yesterday(): string {
+export function yesterday(): string {
   const d = new Date(Date.now() - 86_400_000);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
@@ -531,7 +533,7 @@ function leaveStep(): number {
 
 /** Şimdi çıkarsa alacağı ceza (onay sorusunda gösterilir). */
 export function leavePenalty(): { kp: number; min: number } {
-  if (profile().tester) return { kp: 0, min: 0 };
+  if (penaltyExempt()) return { kp: 0, min: 0 };
   const i = leaveStep();
   return { kp: Math.min(LEAVE_KP[i], profile().kp), min: LEAVE_LOCK_MIN[i] };
 }
@@ -539,7 +541,7 @@ export function leavePenalty(): { kp: number; min: number } {
 /** Online maçı terk etti: KP kesilir (sıfırın altına inmez), online oyun bir süre kilitlenir. */
 export function recordLeave(): { kp: number; min: number } {
   const pen = leavePenalty();
-  if (profile().tester) return pen; // test oyuncusu cezalanmaz
+  if (penaltyExempt()) return pen; // test oyuncusu (muafiyet açıkken) cezalanmaz
   const p = profile();
   const i = leaveStep();
   p.kp -= pen.kp;
@@ -559,7 +561,7 @@ export function firstHandLeaveFree(): boolean {
 
 /** İlk elden çıkış: ilk seferde ceza yok (maç bozulur); 60 dk içinde ikincisinde normal ceza. */
 export function recordFirstHandLeave(): { kp: number; min: number } | null {
-  if (profile().tester) return null; // test oyuncusu cezalanmaz
+  if (penaltyExempt()) return null; // test oyuncusu (muafiyet açıkken) cezalanmaz
   const free = firstHandLeaveFree();
   const pen = free ? null : recordLeave();
   profile().leaves.firstHandAt = Date.now();
@@ -569,8 +571,36 @@ export function recordFirstHandLeave(): { kp: number; min: number } | null {
 
 /** Online kilidinin kalan süresi (ms); 0 = serbest. */
 export function onlineLockLeft(): number {
-  if (profile().tester) return 0; // test oyuncusu kilitlenmez
-  return Math.max(0, profile().leaves.lockUntil - Date.now());
+  const l = profile().leaves;
+  // test oyuncusu kilitlenmez; kendine test aracıyla verdiği ceza muafiyetten bağımsız işler (§50)
+  if (penaltyExempt() && !l.selfTest) return 0;
+  return Math.max(0, l.lockUntil - Date.now());
+}
+
+/** Test oyuncusu ceza muafiyeti (§50): varsayılan açık; test araçlarından kapatılabilir. */
+export function penaltyExempt(): boolean {
+  const p = profile();
+  return !!p.tester && !p.testerPenalties;
+}
+
+/**
+ * Test aracı (§50): kendine çıkış cezası. step 0/1/2: gerçek basamaklar (KP kesilir, kilit 1/5/10 dk);
+ * sec verilirse yalnız o kadar saniyelik kilit (KP kesilmez). Muafiyetten bağımsız işler.
+ */
+export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min: number; sec: number } {
+  const p = profile();
+  const now = Date.now();
+  if (step === null) {
+    p.leaves = { ...p.leaves, lockUntil: now + sec * 1000, selfTest: true };
+    saveProfile();
+    return { kp: 0, min: 0, sec };
+  }
+  const i = Math.max(0, Math.min(step, LEAVE_KP.length - 1));
+  const kp = Math.min(LEAVE_KP[i], p.kp);
+  p.kp -= kp;
+  p.leaves = { ...p.leaves, count: i + 1, last: now, lockUntil: now + LEAVE_LOCK_MIN[i] * 60_000, selfTest: true };
+  saveProfile();
+  return { kp, min: LEAVE_LOCK_MIN[i], sec: 0 };
 }
 
 // ------------------------------------------------------------------ temalar

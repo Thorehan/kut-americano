@@ -89,6 +89,11 @@ function setPending(id: string) {
   for (const l of listeners) l(id);
 }
 
+/** Test aracı (§50): gerçek güncelleme olmadan "Yeni sürüm hazır" kartını göster. */
+export function forceUpdateCardForTest() {
+  setPending(`test-${Date.now().toString(36)}`);
+}
+
 /** Güncelleme bekliyor mu. */
 export function updatePending(): boolean {
   return pending !== null;

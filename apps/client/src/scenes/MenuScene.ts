@@ -145,16 +145,17 @@ export class MenuScene extends Phaser.Scene {
 
     this.renderOrder();
 
-    const pen = this.registry.get('leavePenalty') as { kp: number; min: number } | undefined;
+    const pen = this.registry.get('leavePenalty') as { kp: number; min: number; text?: string } | undefined;
     if (pen) {
       this.registry.remove('leavePenalty');
       // §46: ceza kartı gösterilir, sonra ONLINE OYNA'nın üstünde şerit sayaca dönüşür
       this.lockCardDue = true;
       this.time.delayedCall(450, () => {
         this.lockCardDue = false;
-        const text = `Maçtan çıkış cezası · ${pen.min} dk online oyun yok`;
-        if (onlineLockLeft() > 0) this.showLockStrip({ kind: 'penalty', text, amount: `−${pen.kp} ${KP}` });
-        else showNotice(this, 'penalty', text, { amount: `−${pen.kp} ${KP}` });
+        const text = pen.text ?? `Maçtan çıkış cezası · ${pen.min} dk online oyun yok`;
+        const amount = pen.kp ? `−${pen.kp} ${KP}` : '';
+        if (onlineLockLeft() > 0) this.showLockStrip({ kind: 'penalty', text, amount });
+        else showNotice(this, 'penalty', text, amount ? { amount } : {});
       });
     }
 
@@ -575,7 +576,15 @@ export class MenuScene extends Phaser.Scene {
       c.add(
         new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
           const r = await unlockTesterTools();
-          if (r === 'ok') showTesterTools(this, () => this.refreshVideo());
+          if (r === 'ok')
+            showTesterTools(this, () => this.refreshVideo(), {
+              // kendine ceza (§50): menü yeniden açılır, kart gerçek akışla şeride dönüşür (§46)
+              onPenalty: (pen) => {
+                this.registry.set('leavePenalty', pen);
+                this.scene.restart();
+              },
+              openExperience: () => this.showExperience(true),
+            });
           else if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
         }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
       );

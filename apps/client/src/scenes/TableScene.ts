@@ -77,6 +77,7 @@ import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../u
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, showNotice } from '../ui/notice';
+import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { DealMode, DealView, TableSpill, WaitingStacks } from '../view/DealView';
 import type { TableData } from './MenuScene';
@@ -94,6 +95,7 @@ import {
   grant,
   firstHandLeaveFree,
   leavePenalty,
+  penaltyExempt,
   profile,
   recordFirstHandLeave,
   recordLeave,
@@ -5039,6 +5041,20 @@ export class TableScene extends Phaser.Scene {
     }
     y += 72;
     c.add(new Button(this, cx, y, 320, 58, 'Maçtan Çık', () => this.confirmExit(), UI.red, 20).setIcon(icon('exit'), 26));
+    // test oyuncusu (§50): panelin sol alt köşesinde test araçları (Ayarlar'dakiyle aynı düğme); başka hiçbir şey kaymaz
+    if (profile().tester) {
+      c.add(
+        new Button(this, cx - 210 + 36, top + H - 30, 46, 40, '', async () => {
+          const r = await unlockTesterTools();
+          if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
+          if (r !== 'ok' || !this.scene.isActive()) return;
+          const local = this.ctrl instanceof LocalController ? this.ctrl : null;
+          showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });
+        }, 0x8a55ec, 14)
+          .setIcon(icon('bolt'), 20)
+          .setHitSize(86, 70),
+      );
+    }
   }
 
   /**
@@ -5146,7 +5162,7 @@ export class TableScene extends Phaser.Scene {
     this.closeOnOutside(c, 520, 330);
     c.add(txt(this, cx, cy - 140, 'Maçtan çıkmak istediğine emin misin?', 22, '#fff', 900).setOrigin(0.5, 0));
     let info: string;
-    if (this.leaveIsPenalized && profile().tester) {
+    if (this.leaveIsPenalized && penaltyExempt()) {
       info = 'Test oyuncususun: çıkarsan yerine bot oynar,\nceza almazsın.';
     } else if (this.inFirstHand && firstHandLeaveFree()) {
       info = [

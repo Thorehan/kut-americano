@@ -209,6 +209,11 @@ export class LocalController implements GameController {
   }
 
   private emit(events: GameEvent[]) {
+    // test aracı (§50): her yeni elde dağıtan ben olayım (dağıtan, başlayanın solundaki koltuk)
+    if (this.testDealerMe) {
+      const rs = events.find((e) => e.type === 'roundStart');
+      if (rs) this.moveStarter((this.human + 1) % 4, rs);
+    }
     if (this.autosave && !this.destroyed) writeSave(this.game.state);
     // yeni el: dağıtma başlar (sahne olayları işlerken dağıtmayı görür)
     if (this.dealsOn && events.some((e) => e.type === 'roundStart')) this.beginDeal();
@@ -243,6 +248,59 @@ export class LocalController implements GameController {
       this.timer = null;
       this.botStep(who);
     }, hold + base / this.speed);
+  }
+
+  // ---------------------------------------------------------------- test araçları (§50, yalnız botlu oyun)
+
+  /** Her yeni elde dağıtan ben olayım (açıkken). */
+  testDealerMe = false;
+
+  /** Test araçları bu oyunda çalışır mı (öğretici ve önizleme değil). */
+  get testable(): boolean {
+    return !this.tutorial && this.dealsOn;
+  }
+
+  /** Sonraki elin kuralı (CONTRACTS indeksi). Son eldeysek false. */
+  testNextContract(ci: number): boolean {
+    const s = this.game.state;
+    const next = s.roundIndex + 1;
+    if (!this.testable || next > s.lastRound) return false;
+    s.contractOrder[next] = ci;
+    if (this.autosave) writeSave(s);
+    return true;
+  }
+
+  /** Elimdeki taş sayısını ortadan çekerek n'ye çıkarır (ıstaka eklentisi testi). Eklenen sayı. */
+  testFillHand(n: number): number {
+    const s = this.game.state;
+    if (!this.testable || s.phase === 'roundOver' || s.phase === 'gameOver') return 0;
+    const hand = s.players[this.human].hand;
+    let added = 0;
+    while (hand.length < n && s.deck.length > 1) {
+      hand.push(s.deck.pop()!);
+      added++;
+    }
+    if (added) this.emit([]);
+    return added;
+  }
+
+  /** El başında başlayanı değiştirir (fazlalık taş da ona geçer); dağıtmadan önce çağrılır. */
+  private moveStarter(seat: number, rs: GameEvent) {
+    const s = this.game.state;
+    const old = s.starter;
+    const extra = s.extraTile;
+    if (old === seat || !extra) return;
+    const oh = s.players[old].hand;
+    const i = oh.findIndex((t) => t.id === extra.id);
+    if (i < 0) return;
+    oh.splice(i, 1);
+    s.players[seat].hand.push(extra);
+    s.starter = seat;
+    s.current = seat;
+    s.turnJokers = s.players[seat].hand.filter((t) => t.joker).length;
+    const e = rs as { seat?: number; text?: string };
+    e.seat = seat;
+    if (e.text) e.text = e.text.replace(`Başlayan ${s.players[old].name}`, `Başlayan ${s.players[seat].name}`);
   }
 
   /** Botları kısa süre bekletir (ör. el başı duyurusu ve dağıtım animasyonu sırasında). */

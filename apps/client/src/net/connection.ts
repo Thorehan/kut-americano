@@ -140,7 +140,7 @@ export class Connection {
   connect() {
     this.wanted = true;
     const url = this.url();
-    if (!url || this.ws) return;
+    if (!url || this.ws || Date.now() < this.downUntil) return;
     this.setStatus('connecting');
     let ws: WebSocket;
     try {
@@ -233,6 +233,32 @@ export class Connection {
       this.queue.push(m);
       this.connect();
     }
+  }
+
+  /** Test aracının bağlantı kesmesi bu ana dek sürer (§50). */
+  private downUntil = 0;
+
+  /**
+   * Test aracı (§50): bağlantıyı ms boyunca koparır, sonra kendiliğinden yeniden bağlanır (koltuğa
+   * jetonla dönülür). Yalnız kendi bağlantını etkiler. Açık bağlantı yoksa false.
+   */
+  dropForTest(ms: number): boolean {
+    const ws = this.ws;
+    if (!ws || !this.wanted) return false;
+    this.ws = null;
+    ws.onclose = null;
+    ws.close();
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.setStatus('closed');
+    this.downUntil = Date.now() + ms;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.downUntil = 0;
+      this.connect();
+    }, ms);
+    return true;
   }
 
   /** Bağlantıyı kapat (yeniden bağlanma yok). */

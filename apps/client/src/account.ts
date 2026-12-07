@@ -1,6 +1,6 @@
 import type { RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
-import { adoptProfile, onProfile, profile, resetProfile } from './profile';
+import { adoptProfile, onProfile, profile, resetProfile, saveProfile } from './profile';
 
 /**
  * Hesap ve bulut yedeği (İstişare §15 Faz 3).
@@ -218,6 +218,28 @@ export async function deleteAccount(): Promise<boolean> {
   state = 'none';
   resetProfile();
   return true;
+}
+
+/**
+ * Test aracı (§50): cihazdaki ilerlemeyi tümden sıfırla ve bulut yedeğini de boş profille ez.
+ * Hesap kimliği kalır (test yetkisi hediye koduyla geri gelir). Yedek yazılamadıysa false
+ * (cihaz yine de sıfırlanmıştır; yedek sonra gönderilir).
+ */
+export async function wipeProgressForTest(): Promise<boolean> {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  resetProfile();
+  try {
+    for (const k of ['kut-muted', 'kut-rule-hint', 'kut-rule-collapsed']) localStorage.removeItem(k);
+  } catch {
+    /* depolama yok */
+  }
+  saveProfile(); // yeni (boş) profil; dinleyici yedeği "gönderilecek" işaretler
+  if (!acc) return true;
+  acc.dirty = true;
+  store();
+  await push();
+  return state === 'synced';
 }
 
 /**
