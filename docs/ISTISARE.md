@@ -3499,6 +3499,105 @@ Açık noktalar:
 
 **Taslak ekranlar (812 ve 1280):** l-1 Ayarlar hesap satırı · l-2 Hesabını Koru · l-3 Kurtarma Kodun · l-4 Giriş Yap · l-5 Parolamı Unuttum · l-6 Hesap · l-7 HOŞ GELDİN altında giriş satırı · l-8 adres değişimi kartı. Dokunma alanları ≥86 dünya px; yazılar kutulara sığıyor, üst üste binme yok (l-2'deki "aynı ✓" ilk çekimde göz simgesinin altındaydı, düzeltildi). Parola kutusundaki "göster" simgesi taslakta geçici olarak küre; kodda göz simgesi çizilecek.
 
+**Durum §57 — EK RAPOR: e-posta ile kurtarma (görev chati, 2026-12-07; kod yok, hiçbir ayara dokunulmadı):** K-1 "E-posta ile" kararına göre. Kurtarma kodu kalktı: l-3 ekranı ve Hesap'taki "Yeni Kurtarma Kodu" düğmesi yok. Taslaklar oyunun UI parçalarıyla menünün üstüne geçici çizildi (repoda kod yok): `docs/ui-cila/eposta/{812,1280}-e-1…e-7`. Belge kaynakları Cloudflare ve Resend'in resmi sayfaları (2026-12-07'de okundu). Belgede olmayan "belgede yok" diye işaretli.
+
+**1. E-posta ne zaman istenir, zorunlu mu**
+- **Misafirden hiç istenmez.** Misafir oyun bugünkü gibi sürer (L3).
+- **Hesabını Koru'da zorunlu** (e-1). Tek kurtarma yolu e-posta; e-postasız korunan hesap parolayı unutunca kaybolur. Bu, korumanın amacına ters.
+- Sıra: kullanıcı adı → e-posta → parola (iki kez) → "Devam · Kodu Gönder" → **e-posta doğrulanınca** hesap korunur (e-2). Doğrulanmadan çıkılırsa hiçbir şey değişmez; misafir hesap aynen kalır.
+- **Bir e-posta en çok 3 hesapta** (aile tek adres kullanabilir). "Bu e-posta başka hesapta" demek gerekmez → adres varlığı sızmaz.
+- Kayıtta e-postanın yanında kısa metin: yalnız kurtarma ve güvenlik bildirimi için; reklam yok; hesap silinince silinir. Altında "Aydınlatma metni" bağlantısı.
+
+**2. Doğrulama: bağlantı mı, 6 haneli kod mu → öneri KOD**
+- **Kod (öneri):** oyun penceresinden çıkılmaz, aynı pencerede yazılır. Kod, e-postayı başka cihazda (telefonda) açan için de çalışır. İleride mobil uygulamada da aynı ekran işler. Adres değişse de (§58) bozulmaz. Adreste jeton taşınmaz (tarayıcı geçmişi ve önizleme botları açamaz).
+- **Bağlantı:** tek dokunuş, ama yeni sekmede açılır. Oyun başka adreste ya da uygulamadaysa yanlış yere gider (localStorage ayrı; §58'deki sorun). E-posta tarayıcılarındaki bağlantı önizleyicileri tek kullanımlık bağlantıyı "harcayabilir".
+- **Kod kuralları:**
+  - 6 rakam, 15 dk geçerli, 5 yanlış denemede geçersiz;
+  - "Tekrar gönder" 60 sn sonra; hesap başına saatte 3, günde 10 gönderim;
+  - IP başına saatte 10 gönderim;
+  - sunucuda yalnız özeti tutulur.
+- Konu satırında da kod yazar ("Doğrulama kodun: 482916"). Telefon bildiriminden okunur, e-postayı açmak gerekmez (e-7).
+
+**3. Yanlış adres**
+- **Yazım hatası:** doğrulama zaten yakalar (kod gelmez). e-2'de "Adresi değiştir" düğmesi var. Ayrıca yaygın alan adlarında yazım ipucu: "gmial.com" yazılınca "gmail.com mu?" (e-6, yalnız ipucu, zorlamaz).
+- **Doğrulanmamış adrese sıfırlama kodu gitmez.** Doğrulanmış ama sonra erişimi kaybedilmiş adres: oyuncu hâlâ girişliyse Hesap → E-postayı Değiştir. Girişli değilse ve adrese de ulaşamıyorsa hesabı kurtarmanın yolu yok (bugün cihazı kaybedenle aynı). Destek yolu ayrı karar; bu raporda önerilmiyor.
+
+**4. Ekranlar (812 ve 1280)**
+- **e-1 Hesabını Koru:** kullanıcı adı ("uygun ✓"), e-posta, parola + tekrar yan yana, kısa açıklama, "Aydınlatma metni", "Devam · Kodu Gönder".
+- **e-2 E-postanı Doğrula:** 6 kutu, "Doğrula", "Tekrar gönder · 42 sn" (sayaç bitene kadar kapalı), "Adresi değiştir".
+- **e-3 Parolamı Unuttum (1/2):** kullanıcı adı → "Kod Gönder". Altında "Kullanıcı adımı da unuttum": e-posta yazılır, o adrese bağlı kullanıcı adları e-postayla gönderilir. Ekranda her durumda aynı cümle çıkar.
+- **e-4 Parolamı Unuttum (2/2):** tek cümle "Bu hesapta doğrulanmış bir e-posta varsa 6 haneli kod gönderdik". Kullanıcı adı ya da e-posta varlığı sızmaz; maskeli adres de gösterilmez, çünkü o da varlığı ele verir. Kod + yeni parola (iki kez) → "Parolayı Yenile". Bütün oturumlar kapanır.
+- **e-5 Hesap:** "k•••••••@gmail.com · doğrulandı ✓". "Yeni Kurtarma Kodu" yerine "E-postayı Değiştir". Diğer düğmeler l-6'daki gibi.
+- **e-6 E-postayı Değiştir:** mevcut parola + yeni adres → "Yeni Adrese Kod Gönder". Kod doğrulanana kadar eski adres geçerli. Değişince eski adrese "e-postan değişti; sen değilsen…" bildirimi gider.
+- **e-7 Gelen e-posta örneği:** gönderen "Küt: Kural Okey <hesap@kuralokey.com>"; konu kodu içerir; "kimseyle paylaşma"; "zorunlu bildirim, reklam değil"; aydınlatma metni bağlantısı.
+- Dokunma alanları ≥86 dünya px. Yazılar kutulara sığıyor, üst üste binme yok.
+
+**5. Sunucuda saklama**
+- AccountDO: `email` (küçük harfe çevrilmiş), `emailVerified`, bekleyen kod özeti + süre + deneme sayısı, gönderim sayaçları.
+- Ad dizini (§61 ile aynı yapı): `mail:<HMAC(e-posta, Worker sırrı)>` → en çok 3 hesap kimliği. Dizinde düz adres yok. "Kullanıcı adımı unuttum" ve 3 hesap sınırı bununla çalışır.
+- Hesabı Sil: e-posta, dizin kaydı ve bekleyen kodlar birlikte silinir.
+- Loglara e-posta adresi ve kod yazılmaz.
+
+**6. Gönderim servisi (belgeden)**
+- **Cloudflare Email Service · Email Sending — öneri**
+  - **Durum: beta** ("Email Sending Beta"). GA tarihi belgede yok.
+  - **Free:** yalnız hesapta doğrulanmış hedef adreslere gönderir. Oyunculara gönderemez, yani bizim için kullanılamaz.
+  - **Paid:** ayda 3.000 e-posta dahil, sonrası 1.000 e-posta 0,35 $. Hesap başına, aylık.
+  - **Sınırlar:** yeni hesaplar "temkinli günlük kota" ile başlar ve zamanla artar; sayı belgede yok. Aşılınca bağlama hata kodu `E_DAILY_LIMIT_EXCEEDED`. Hız sınırı sayısı belgede yok. E-posta başına en çok 50 alıcı.
+  - **Şart:** alan adı Cloudflare DNS'inde olmalı. Panel kayıtları kendisi ekler: `cf-bounce` alt alanına MX + SPF, DKIM (anahtarları Cloudflare yönetir), DMARC kaydı yoksa `_dmarc` `p=reject`.
+  - **Neden öneri:** K-7 ölçümü zaten Faz 1'i Paid'e bağlıyor; bu servis ek hesap ve ek veri işleyen istemez. Kod tarafı Worker'a tek bağlama (`send_email`).
+- **Resend — yedek**
+  - **Ücretsiz plan:** günde 100, ayda 3.000 e-posta, 3 alan adı.
+  - **Pro:** ayda 20 $ (50.000 e-posta).
+  - Göndermek için doğrulanmış alan adı şart. DKIM + SPF kayıtları (TXT ve MX/CNAME) elle eklenir, DMARC doğrulamadan sonra. CNAME eklenirse Cloudflare'in turuncu bulutu (proxy) kapalı olmalı. Doğrulama çoğu zaman 15 dk, en çok 72 sa.
+  - **Artısı:** Workers Free'de de çalışır. **Eksisi:** ayrı bir yurt dışı veri işleyen ve API anahtarı (Worker sırrı); günde 100 sınırı büyürse yetmez.
+- **Kullanıcı adımları (Cloudflare, öneri) — şimdi DEĞİL, Faz 1 yayınında:**
+  1. Workers Paid plana geç (K-7 ile aynı adım).
+  2. Panel → Compute → Email Service → Email Sending → "Onboard Domain".
+  3. Alan adını seç (kuralokey.com; DNS'i Cloudflare'de olmalı, panelde görülür) → kayıtları gözden geçir → "Done". DNS 5–15 dk'da oturur.
+  4. Gönderen adresine karar ver (öneri `hesap@kuralokey.com`). Sonrası kod tarafı: `wrangler.jsonc`'a `send_email` bağlaması; dağıtım otomatik derlemeyle.
+  - Not: alan adı başka bir iş için e-posta göndermiyorsa `p=reject` DMARC sorun değil. Gönderiyorsa (ör. Google Workspace) adım 3'ten önce söylenmeli.
+- **Resend seçilirse:** hesap aç → Domains → Add Domain (öneri alt alan: `posta.kuralokey.com`) → Records sekmesindeki kayıtları Cloudflare DNS'e ekle (proxy kapalı) → doğrulanmasını bekle → API anahtarı oluştur, Worker sırrı olarak ekle (değeri bana değil panele).
+
+**7. KVKK asgari gerekleri — kesin olanlar / belirsiz olanlar**
+- **Kesin (KVKK'nın genel kuralları):**
+  - Veri toplanırken **aydınlatma** yapılır (md. 10): veri sorumlusu kim, amaç (hesap kurtarma ve güvenlik bildirimi), hukuki sebep, kime aktarılır (e-posta gönderim servisi), toplama yolu, ilgili kişinin hakları (md. 11) ve başvuru yolu. Kayıt ekranında bağlantı + oyunda ayrı sayfa (öneri `kuralokey.com/gizlilik` ve oyun içi Ayarlar → Gizlilik).
+  - **Amaçla sınırlı ve ölçülü:** yalnız kurtarma ve güvenlik bildirimi; reklam/pazarlama e-postası yok. Pazarlama olmadığı için ticari elektronik ileti izni/İYS gerekmez (işlemsel bildirim).
+  - **Saklama:** hesap durdukça; Hesabı Sil ile hemen silinir. Doğrulanmamış adresler 7 gün sonra silinir.
+  - **Güvenlik:** dizinde düz adres yok (HMAC), loglarda yok, erişim yalnız sunucuda.
+  - **Silme/düzeltme hakkı:** Hesabı Sil ve E-postayı Değiştir zaten karşılar; ayrıca bir başvuru e-posta adresi yazılır.
+- **Belirsiz (hukukçuya sorulmalı; tahmin etmiyorum):**
+  - **Yurt dışına aktarım (md. 9, 2024 değişikliği):** Cloudflare/Resend sunucuları yurt dışında. Standart sözleşme + Kurum'a bildirim gerekip gerekmediği ve nasıl yapılacağı.
+  - **VERBİS** kaydından muafiyet: bireysel geliştirici ve küçük ölçek için eşikler.
+  - **Hukuki sebep:** "sözleşmenin ifası" yeter mi, açık rıza gerekir mi (öneri: rıza kutusu koymamak, aydınlatmayla yetinmek; doğrulanmalı).
+  - **Reşit olmayan oyuncular:** yaş sorulmuyor; veli izni gerekip gerekmediği.
+  - Veri sorumlusu olarak kimin adı yazılacak (kişi mi, şirket mi). Bu §56'daki "yapımcı adı" kararına bağlı.
+
+**8. Faz etkisi**
+- **Faz 1 = Paid ile yayın** (iki sebep: PBKDF2 ölçümü ve oyunculara e-posta gönderimi). Faz 1 içeriği:
+  - Hesabını Koru (kullanıcı adı + e-posta + parola + kod doğrulama), Giriş Yap;
+  - Parolamı Unuttum (kod), Kullanıcı adımı unuttum;
+  - Hesap (Parola / E-posta değiştir, çıkışlar, Hesabı Sil);
+  - aydınlatma metni.
+- **Çıkanlar:** kurtarma kodu (l-3, "Yeni Kurtarma Kodu", l-5'teki kod alanı). RAPOR 2'deki Faz 3 (isteğe bağlı e-posta) Faz 1'in içine girdi, ayrı faz kalmadı.
+- **Faz 2 aynen:** §58 adres taşıma (l-8, tek seferlik bağlantı K-6).
+- **Ek uçlar:**
+  - `POST /v1/auth/protect` iki adımlı (başlat → `verify {code}`);
+  - `/v1/auth/forgot {username}` → `/v1/auth/reset {username, code, password}`;
+  - `/v1/auth/remind {email}`;
+  - `/v1/auth/email {password, email}` → `verify`.
+  - Yerel Node sunucusu e-posta göndermez; geliştirme kipinde sabit bir test kodu kabul eder (gerçek kodlar hiçbir yerde loglanmaz).
+- **Boyut tahmini (kod yazılmadı):** core'a kod üret/doğrula/sayaç (~150 satır + test); Worker uçları ve gönderim (~200); istemci 6 ekran (~450).
+- **Workers etkisi:** her gönderim bir istek + bir e-posta. Ayda 3.000 dahil kota küçük oyunda yeter (korunan hesap sayısı × birkaç). Aşarsa 1.000'i 0,35 $.
+
+**9. Kararlar (öneriyle)**
+- **E-1** E-posta: **Hesabını Koru'da zorunlu, misafirden istenmez** (öneri) / isteğe bağlı (unutanı kurtaramayız).
+- **E-2** Doğrulama: **6 haneli kod** (öneri) / bağlantı.
+- **E-3** Servis: **Cloudflare Email Sending (Paid ile)** (öneri; beta) / Resend ücretsiz.
+- **E-4** Bir e-posta: **en çok 3 hesap** (öneri) / tek hesap (varlık sızar: "bu e-posta kullanılıyor").
+- **E-5** "Kullanıcı adımı unuttum" (adları e-postayla hatırlatma): **evet** (öneri) / hayır.
+- **E-6** Aydınlatma metni ve yurt dışı aktarım: **yayından önce hukukçuya sorulsun** (öneri) / metni ben yazayım, sorulmasın.
+
 ## 59. Hata: Çift Eli'nde açtıktan sonra "4 · 4 · okey" kütü yere inmedi; Öner okeyi kullanmıyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "test olarak çift elinde nedense 4 4 okey ile 4'lü küt per açamadım, öneri olarak çift koyuyordu, son eldi ve okey elimde kaldı ceza yedim."
@@ -3635,7 +3734,7 @@ Açık noktalar:
 5. K11 → K10. K9 kodu (735fc54, 59e5762) istişare denetiminde.
 Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 
-**Durum §62 adım 1–3 (görev chati, 2026-12-07):** main origin/main'in 14 commit önünde, push yok. Görüntüler `docs/ui-cila/main-isler/` ve `docs/ui-cila/yazi-duzeltme/` (812 ve 1280).
+**Durum §62 adım 1–3 (görev chati, 2026-12-07):** main origin/main'in 15 commit önünde (bu not dahil), push yok. Görüntüler `docs/ui-cila/main-isler/` ve `docs/ui-cila/yazi-duzeltme/` (812 ve 1280).
 - **1. Dal ayrımı:** `k8-arkadaslar` = 4b6c72a (eski main'in ucu, her şey içinde). main'de K8 kodu yok; `wrangler.jsonc` origin ile aynı. `git diff --stat origin/main..main`: 141 dosya, +1061/−52 (çoğu görüntü). K8 Durum metni (131a731) main'de yok, yan dalda.
 - **2a. §56 G1 (c0ad5fc):** `index.html`'e `<meta name="robots" content="noindex, nofollow">`. robots.txt yok.
 - **2b. HOŞ GELDİN → KISA ÖĞRETİCİ (3b422fe):** "Küt biliyorum" seçilince KISA ÖĞRETİCİ, HOŞ GELDİN'in kapanış animasyonu bitince açılır. Kare kaydında HOŞ GELDİN saydamlığı 1,00 → 0,68 → 0,37 → yok; sonra KISA ÖĞRETİCİ. İki pencere aynı karede görünmüyor. Ayarlar'dan açılan Deneyim aynen.
