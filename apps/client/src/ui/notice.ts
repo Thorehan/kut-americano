@@ -112,6 +112,28 @@ export function hideNotice(scene: Phaser.Scene): void {
   if (s.main.kind === 'warn') close(scene, s.main);
 }
 
+/**
+ * Ekrandaki ana kartı (metni `text` olan) devral: kendi kapanma zamanlayıcısı durur, kart artık uyarı
+ * sisteminin değildir; çağıran onu dönüştürür ve yok eder (§46: kart → kalıcı sayaç). Kart yoksa
+ * (kullanıcı dokunup kapattı ya da başka uyarı yerini aldı) null.
+ */
+export function takeNotice(scene: Phaser.Scene, text: string): { c: Phaser.GameObjects.Container; w: number; h: number } | null {
+  const slot = slots.get(scene)?.main;
+  const c = slot?.c;
+  if (!slot || !c?.active || !slot.key.endsWith(`|${text}`)) return null;
+  slot.timer?.remove(false);
+  slot.timer = null;
+  slot.c = null;
+  slot.key = '';
+  slot.kind = null;
+  scene.tweens.killTweensOf(c);
+  c.each((o: Phaser.GameObjects.GameObject) => o.input && o.disableInteractive());
+  const hit = c.getData('hit') as Phaser.GameObjects.Zone;
+  // sıradaki uyarı varsa beklemesin
+  if (slot.queue.length && !slot.queueTimer) slot.queueTimer = scene.time.delayedCall(0, () => drain(scene, slot));
+  return { c, w: hit.width, h: hit.height };
+}
+
 function drain(scene: Phaser.Scene, slot: Slot) {
   slot.queueTimer = null;
   const next = slot.queue.shift();

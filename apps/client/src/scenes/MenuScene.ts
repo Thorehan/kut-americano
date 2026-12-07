@@ -19,6 +19,7 @@ import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
+import { TimedStrip } from '../ui/timedStrip';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
@@ -147,9 +148,14 @@ export class MenuScene extends Phaser.Scene {
     const pen = this.registry.get('leavePenalty') as { kp: number; min: number } | undefined;
     if (pen) {
       this.registry.remove('leavePenalty');
-      this.time.delayedCall(450, () =>
-        showNotice(this, 'penalty', `Maçtan çıkış cezası · ${pen.min} dk online oyun yok`, { amount: `−${pen.kp} ${KP}` }),
-      );
+      // §46: ceza kartı gösterilir, sonra ONLINE OYNA'nın üstünde şerit sayaca dönüşür
+      this.lockCardDue = true;
+      this.time.delayedCall(450, () => {
+        this.lockCardDue = false;
+        const text = `Maçtan çıkış cezası · ${pen.min} dk online oyun yok`;
+        if (onlineLockLeft() > 0) this.showLockStrip({ kind: 'penalty', text, amount: `−${pen.kp} ${KP}` });
+        else showNotice(this, 'penalty', text, { amount: `−${pen.kp} ${KP}` });
+      });
     }
 
     // Davet linki (?oda=ABCD) ya da yarım kalan online oda → lobiye git
@@ -751,6 +757,14 @@ export class MenuScene extends Phaser.Scene {
     // ortada online maç bulma (C1); botlarla oyun hemen altında (C3)
     // birincil: online (büyük) · ikincil: botlarla (küçük, altında; seçenekleri alt sayfada)
     this.onlineLookKey = '';
+    this.lockStrip = null;
+    this.lockCardDue = false;
+    // şerit açılışın grab/enter'ına girmesin: oyna alanıyla birlikte, kendi solmasıyla gelir
+    this.stripHold = true;
+    this.time.delayedCall(decorative() ? 600 : 0, () => {
+      this.stripHold = false;
+      this.renderOnline();
+    });
     // sahne yeniden açıldı: önceki aramanın efekt başvuruları bırakılır
     this.onlinePulse = null;
     this.searchFx = [];
@@ -786,6 +800,12 @@ export class MenuScene extends Phaser.Scene {
 
   private onlineBtn!: Button;
   private onlineSub!: Phaser.GameObjects.Text;
+  /** Çıkış cezası sayacı: ONLINE OYNA'nın üstünde şerit (§46 A). */
+  private lockStrip: TimedStrip | null = null;
+  /** Ceza kartı birazdan gelecek (menüye maçtan dönüldü): şerit kartın dönüşümüyle gelsin, ayrıca açılmasın. */
+  private lockCardDue = false;
+  /** Menü açılışı sürüyor: şerit oyna alanıyla birlikte gelsin. */
+  private stripHold = false;
   private unsubQueue: (() => void) | null = null;
   private waiting = 0;
   private onlinePulse: Phaser.Tweens.Tween | null = null;
@@ -797,7 +817,11 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     const left = onlineLockLeft();
-    if (left > 0) return this.showPenalty();
+    if (left > 0) {
+      // §46: şerit sallanır ve ceza ayrıntısı bugünkü gibi açılır
+      this.lockStrip?.shake();
+      return this.showPenalty();
+    }
     if (matchQueue.active) {
       matchQueue.stop();
       sfx.select();
@@ -908,9 +932,11 @@ export class MenuScene extends Phaser.Scene {
     };
     let sub = 'Gerçek oyuncularla · türü sen seç';
     if (left > 0) {
-      this.onlineBtn.setLabel(`CEZA ${mmss(left)}`);
+      // geri sayım düğmenin üstündeki şeritte (§46 A); düğme kilitli görünür, alt yazı şerit sürerken gizli
+      this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('lock', UI.slate);
       sub = 'Maçtan çıkış cezası · ayrıntı için dokun';
+      if (!this.lockStrip?.active && !this.lockCardDue && !this.stripHold) this.showLockStrip(null);
     } else if (matchQueue.active) {
       this.onlineBtn.setLabel(`ARANIYOR ${mmss(Date.now() - matchQueue.since)}`);
       this.onlineLook('globe', UI.amber);
@@ -921,7 +947,7 @@ export class MenuScene extends Phaser.Scene {
       this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('globe', UI.green);
     }
-    this.onlineSub.setText(sub);
+    this.onlineSub.setText(sub).setVisible(!(left > 0 && (this.lockStrip?.active || this.stripHold)));
     const searching = matchQueue.active && left <= 0;
     if (searching && !this.onlinePulse) this.startSearchGlow();
     else if (!searching && this.onlinePulse) this.stopSearchGlow();
@@ -1078,6 +1104,33 @@ export class MenuScene extends Phaser.Scene {
       haptic(HAPTIC.strong);
       popIn(this, c);
     }
+  }
+
+  /**
+   * Çıkış cezası sayacı (§46 A): ONLINE OYNA'nın üstünde, "KURAL OKEY" etiketinin (alt kenar 253) altında
+   * 300×44 şerit; düğmenin üst kenarına (288) 14 birim biner. Yazı 26 px (812×375'te ≈ 13,5 CSS px).
+   * card: önce ceza kartı, sonra dönüşüm; null: doğrudan şerit.
+   */
+  private showLockStrip(card: { kind: 'penalty'; text: string; amount: string } | null) {
+    this.lockStrip?.destroy();
+    const mmss = (ms: number) => {
+      const t = Math.max(0, Math.ceil(ms / 1000));
+      return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    };
+    this.lockStrip = new TimedStrip(this, {
+      left: () => onlineLockLeft(),
+      rect: { x: GAME_W / 2, y: 280, w: 300, h: 44 },
+      label: (ms) => `Online · ${mmss(ms)}`,
+      icon: icon('lock'),
+      fontSize: 26,
+      card: card ?? undefined,
+      onTap: () => this.onlineTap(),
+      onEnd: () => {
+        this.lockStrip = null;
+        this.renderOnline();
+      },
+    });
+    this.renderOnline();
   }
 
   /** Ceza ayrıntısı: kalan süre ve neden (C7). */
