@@ -83,12 +83,15 @@ const OWNER_PREFIX = ['thorehan', 'yapimci', 'kutyapimci', 'kutsahip', 'kutkuruc
 
 /**
  * Uygunsuz ad süzgeci (temel liste; kullanıcı adıyla ortak). Kısa kökler yanlış eşleşmesin diye
- * iki liste: uzun kökler anahtarın içinde aranır, kısa olanlar yalnız sözcüğün tamamıyla eşleşir.
+ * üç liste: uzun kökler anahtarın içinde aranır; kısa olanlar yalnız sözcüğün tamamıyla, bir kısmı da
+ * sözcük başında (izin listesindeki gerçek sözcükler hariç) eşleşir. §64 R3: benzer rakam/harf
+ * (S1kerim, 0rospu), harf tekrarı (Siiktir) ve harflere bölme (A m k) de yakalanır.
  */
 const BAD_INSIDE = [
   'orospu',
   'orosbu',
   'oruspu',
+  'orspu',
   'yarrak',
   'yarak',
   'amcik',
@@ -108,21 +111,77 @@ const BAD_INSIDE = [
   'pust',
   'yavsak',
   'serefsiz',
+  'kaltak',
+  'surtuk',
+  'tasak',
+  'tassak',
+  'pickurusu',
+  'gerizekali',
+  'bacini',
   'fuck',
   'shit',
   'bitch',
+  'whore',
+  'slut',
   'nigger',
   'nigga',
   'porno',
   'hitler',
 ];
-const BAD_WORD = new Set(['amk', 'aq', 'sik', 'got', 'oc', 'pic', 'mk', 'am', 'sex', 'seks']);
+const BAD_WORD = new Set(['amk', 'amq', 'aq', 'mk', 'mq', 'sg', 'sik', 'got', 'oc', 'pic', 'am', 'sex', 'seks', 'anan', 'anani', 'pezo', 'fck', 'fuk', 'sht', 'cunt', 'dick']);
+/** Sözcük başında da aranan kısa kökler ve onlarla başlayan gerçek sözcükler (yanlış eşleşmesin). */
+const BAD_START = ['sik', 'göt', 'got', 'piç', 'pic', 'amk', 'amq'];
+const BAD_START_OK = ['sikke', 'siklon', 'gotik', 'gotham', 'picas', 'picco', 'pichu', 'picnik'];
+const BAD_INSIDE_KEYS = BAD_INSIDE.map((w) => nameKey(w));
+/** Sadeleştirilmiş anahtarla da aranan kökler: harf tekrarı içermeyenler ("nigger" → "niger" gibi yanlış eşleşme olmasın). */
+const BAD_INSIDE_FOLDED = BAD_INSIDE_KEYS.filter((w) => foldKey(w) === w);
+
+/** Sözcük anahtarları: rakamsız hâli ve (harf içeriyorsa) benzer rakamlar harfe çevrilmiş, tekrarı sadeleşmiş hâli. */
+function wordKeys(w: string): string[] {
+  const plain = nameKey(w.replace(/\d+/g, ''));
+  if (!/[a-z]/.test(nameKey(w))) return plain ? [plain] : [];
+  return [...new Set([plain, foldKey(w)].filter(Boolean))];
+}
+
+/**
+ * Türkçe harfleri koruyan sözcük anahtarı (ı ≠ i, ö ≠ o): sözcük başı denetiminde "Sıkı", "Göktürk"
+ * gibi gerçek sözcükler kök sanılmasın. Benzer rakamlar harfe çevrilir, tekrarlar sadeleşir.
+ */
+function trKey(w: string): string {
+  return w
+    .replace(/I/g, 'ı')
+    .replace(/İ/g, 'i')
+    .toLowerCase()
+    .replace(/[0-9qwx]/g, (c) => LOOK[c] ?? c)
+    .replace(/[^a-zçğıöşü]/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
 
 export function isBadName(s: string): boolean {
   const key = nameKey(s);
-  if (BAD_INSIDE.some((w) => key.includes(nameKey(w)))) return true;
-  const words = s.split(/[\s_]+/).map((w) => nameKey(w.replace(/\d+/g, '')));
-  return words.some((w) => BAD_WORD.has(w));
+  const folded = foldKey(s);
+  if (BAD_INSIDE_KEYS.some((w) => key.includes(w)) || BAD_INSIDE_FOLDED.some((w) => folded.includes(w))) return true;
+  const parts = s.split(/[\s_.]+/).filter(Boolean);
+  // harflere bölünmüş yazım: ardışık tek harfli parçalar birleştirilir ("A m k" → "amk")
+  const joined: string[] = [];
+  let run = '';
+  for (const p of parts) {
+    if ([...p].length === 1) run += p;
+    else {
+      if (run.length > 1) joined.push(run);
+      run = '';
+    }
+  }
+  if (run.length > 1) joined.push(run);
+  const words = [...parts, ...joined];
+  if (words.flatMap(wordKeys).some((k) => BAD_WORD.has(k))) return true;
+  // sözcük başı: izin listesindeki gerçek sözcük (yazıldığı ya da sadeleşmiş hâliyle) atlanır ("Sikke" → "sike")
+  return words.some((w) => {
+    if (!/[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû]/.test(w)) return false; // yalnız rakam: "Ali 907" kök sayılmaz
+    const k = trKey(w);
+    if ([nameKey(w), k].some((x) => BAD_START_OK.some((ok) => x.startsWith(ok)))) return false;
+    return BAD_START.some((bs) => k.startsWith(bs));
+  });
 }
 
 export interface NameCheckOpts {

@@ -5,6 +5,8 @@ import {
   accountRequest,
   applyPeerOp,
   checkNameText,
+  defaultName,
+  isBadName,
   createAccount,
   friendsRequest,
   memoryAccounts,
@@ -335,5 +337,18 @@ describe('yapımcı adları (§64 R4)', () => {
     expect((await w.nm('x', 'set', { name: 'Th0rehan' })).status).toBe(400);
     expect((await w.nm('o', 'check', { name: 'Thorehan' })).body).toMatchObject({ ok: true });
     expect((await w.nm('o', 'set', { name: 'Thorehan' })).body).toEqual({ name: 'Thorehan' });
+  });
+});
+
+describe('uygunsuz ad süzgeci (§64 R3)', () => {
+  it('rakam ikamesi, harf tekrarı, harflere bölme, bitişik yazım ve yeni kökler yakalanır', () => {
+    const bad = ['S1kerim', 'Siiktir', 'Yarrrak', '0rospu', 'Or0spu', 'A m k', 'Amq', 'Mq Kerem', 'Götveren', 'Orspu', 'Kaltak', 'Sürtük', 'Taşak', 'Siker', 'Sikici', 'Sikko', 'Piçkurusu', 'Gerizekalı', 'Ananı', 'Fuuck', 'Sh1t', 'Pezo', 'S g', 'Fck You'];
+    for (const n of bad) expect(checkNameText(n), n).toMatchObject({ ok: false, problem: 'bad' });
+  });
+
+  it('gerçek ad ve sözcükler yanlış eşleşmez; varsayılan adlar etkilenmez', () => {
+    const fine = ['Işık', 'Kasık Ağrısı', 'Gotham', 'Seksen Yedi', 'Ambar', 'Amasya', 'Sikke Ustası', 'Siklon', 'Gotik Kule', 'Picasso', 'Ocak Başı', 'Ananas', 'Nijer', 'Niger', 'Ali 907', 'Kerem 1905', 'Sıkı Oyuncu', 'Tasarım', 'Göktürk', 'Pikachu', 'Mert Can', 'Ahmet 5', 'Dicle', 'Fuat'];
+    for (const n of fine) expect(checkNameText(n).ok, n).toBe(true);
+    for (let i = 0; i < 300; i++) expect(isBadName(defaultName(i % 6, Math.random)), 'varsayılan').toBe(false);
   });
 });
