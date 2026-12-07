@@ -114,5 +114,20 @@ describe('K10 test oyuncusu listesi (sahibe özel)', () => {
     const b = mergeTester(a, { id: ID_A, name: '', games: 2 }, 20);
     expect(b).toMatchObject({ name: 'Can', games: 5, seenAt: 20, joinedAt: 10 });
     expect(b.prevName).toBeUndefined();
+    // ilk kayıtta ad boştu (profil gelmeden kod girildi): sonraki ad "eski ad" sayılmaz
+    const c0 = mergeTester(null, { id: ID_A, name: '', games: 0 }, 10);
+    expect(mergeTester(c0, { id: ID_A, name: 'Can', games: 1 }, 20)).toMatchObject({ name: 'Can' });
+    expect(mergeTester(c0, { id: ID_A, name: 'Can', games: 1 }, 20).prevName).toBeUndefined();
+  });
+
+  it('sahip kendi listesinde görünmez', async () => {
+    const { acc, dir, put, makeTester } = await setup();
+    for (const id of [OWNER, ID_A]) {
+      makeTester(id);
+      await put(id, id === OWNER ? 'Sahip' : 'Ayşe');
+      await syncTesterDir(acc.store(id), id, dir, 3000, true);
+    }
+    const b = (await ownerRequest(acc.store(OWNER), OWNER, SECRET, [OWNER], dir, false)).body as OwnerTestersReply;
+    expect(b.testers.map((t) => t.name)).toEqual(['Ayşe']);
   });
 });

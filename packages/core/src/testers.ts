@@ -83,7 +83,7 @@ export function ownerIdsOf(raw: string | undefined | null): string[] {
 export function mergeTester(prev: TesterEntry | null, u: TesterUpdate, now: number): TesterEntry {
   const look = { ...(u.avatar ? { avatar: u.avatar } : {}), ...(u.color !== undefined ? { color: u.color } : {}) };
   if (!prev) return { id: u.id, name: u.name, ...look, joinedAt: now, ...(u.joined ? {} : { legacy: true }), seenAt: now, games: u.games };
-  const renamed = !!u.name && u.name !== prev.name;
+  const renamed = !!u.name && !!prev.name && u.name !== prev.name;
   const next: TesterEntry = {
     id: prev.id,
     name: u.name || prev.name,
@@ -153,7 +153,9 @@ export async function ownerRequest(
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret))) return { status: 401, body: { error: 'Hesap bulunamadı.' } };
   const list = await dir.list();
+  // sahip(ler) de test oyuncusu olabilir: kendi listesinde görünmez
   const testers: TesterRow[] = list
+    .filter((t) => !ownerIds.includes(t.id))
     .sort((a, b) => b.joinedAt - a.joinedAt)
     .map(({ id: full, ...rest }) => ({ ...rest, short: testerShortId(full) }));
   const newSince = rec.ownerSeenAt ?? 0;
