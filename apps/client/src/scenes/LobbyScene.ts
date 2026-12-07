@@ -71,6 +71,12 @@ export class LobbyScene extends Phaser.Scene {
   private busyRetry: (() => void) | null = null;
   /** Kurucunun ayar paneli (alttan açılır) ve açık mı (lobi güncellenince yeniden çizilir). */
   private sheet: Phaser.GameObjects.Container | null = null;
+  /**
+   * Panel açıkken altında duran görünmez tam ekran engel (§45): panel yeniden çizilince yeni nesneler ancak
+   * bir sonraki karede dokunulabilir olur; o arada gelen dokunuş (± düğmelerine hızlı basış) alttaki
+   * koltuklara ve düğmelere geçmesin. Panel kapanınca kalkar.
+   */
+  private sheetGuard: Phaser.GameObjects.Zone | null = null;
   private sheetOpen = false;
   /** Panelde değiştirilen, sunucudan henüz dönmemiş gelişmiş sıra (null = kapat). */
   private draft: { order: number[] | null; at: number } | null = null;
@@ -113,6 +119,7 @@ export class LobbyScene extends Phaser.Scene {
     this.busy = null;
     this.busyTimer = null;
     this.sheet = null;
+    this.sheetGuard = null;
     this.sheetOpen = false;
     this.draft = null;
     this.limitDraft = null;
@@ -888,6 +895,8 @@ export class LobbyScene extends Phaser.Scene {
     this.dragging = false;
     const s = this.sheet;
     this.sheet = null;
+    this.sheetGuard?.destroy();
+    this.sheetGuard = null;
     if (!s) return;
     // karartma yerinde söner, panel aşağı kayar (§48)
     sheetOut(this, s);
@@ -902,6 +911,7 @@ export class LobbyScene extends Phaser.Scene {
       this.tweens.killTweensOf(this.sheet.list);
       this.sheet.destroy();
     }
+    if (!this.sheetGuard?.active) this.sheetGuard = this.add.zone(0, 0, GAME_W, GAME_H).setOrigin(0).setDepth(2499).setInteractive();
     const c = this.add.container(0, 0).setDepth(2500);
     this.sheet = c;
     const h = roomHands(l);
