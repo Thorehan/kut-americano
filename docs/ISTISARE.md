@@ -4170,4 +4170,6 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
   - Belge: e9c6867, 7aac657.
 - **Yayın sırasında gereken (istişare yapıyor):** site sürümü, Worker deploy ve v4 göçü (PresenceDO), canlıda Arkadaşlar denemesi.
 - **Görev chati yerelde:** main origin/main üstüne getirildi. §57 raporu (önceden 7aac657 üstündeydi) yeniden dizildi; itilmedi. `giris` dalı yeni main'in üstüne taşındı.
-- **Doğrulama:** canlı sonuç istişareden gelecek; burada yazılı değil.
+- **Doğrulanan (istişare, canlı):** site b8ec43c; Worker 18:53Z'de deploy edildi. Canlıda Arkadaşlar sekmesi açıldı; adla arama sunucudan "Bu adla oyuncu yok" döndü.
+- **Doğrulanmayan (canlıda):** iki hesaplı deneme (istek, kabul, çağrı, ad değiştirme sonrası kart).
+- **Sonradan:** hukukçu belgesi `docs/hukuk/giris-aydinlatma-ve-sorular.md` main'e de alındı, kullanıcı ana klasörden açabilsin diye (yalnız belge; giriş kodu `giris` dalında).
