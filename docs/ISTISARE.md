@@ -4176,3 +4176,78 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 
 ### Karar K11 ıstaka (kullanıcı, 2026-12-07 — kayda geç geçirildi)
 - ✅ İstişare, K11 tasarım paketini ("Durum §54 Dalga 3 — K11", görüntüler docs/ui-cila/istaka-kozmetik/) öneri değerleriyle kullanıcıya gösterdi; cevabı, aynen: "Uygun, kodlansın (Recommended)". Yani paketteki öneriler geçerli: 9 ıstaka listesi ve fiyatları (Altın Varak rozetle), "nerede görünür" listesi, "Herkes görür" etiketi ve paketteki diğer öneriler. Paketten sapma gerekiyorsa önce istişareye yazılır. Aynı turda K9 için "Evet, kodlansın", bot ifadeleri için "Seyrek göndersin", K10 için "Evet, Arkadaşlar'dan sonra" cevapları verildi.
+
+**Durum K11 Istaka — RAPOR (görev chati, 2026-12-07; kod `k11-istaka` dalında, main'e girmedi, push yok, Cloudflare'e dokunulmadı):**
+- **Nerede:** ayrı çalışma kopyası `../Kut Americano-k11`. `k11-istaka` dalı main'in (bu rapor commit'i) üstünde.
+- **Commit'ler (k11-istaka, main'in üstündeki 3 commit; kimlikler istişare mesajında):**
+  - "K11 core"
+  - "K11 istemci"
+  - görüntüler (`docs/ui-cila/istaka-k11/`)
+- **Testler:**
+  - core 270/270 (4'ü yeni, `cosmetics.test.ts`), sunucu 9/9, dört paketin tip denetimi temiz.
+  - Uçtan uca: hem yerel Node sunucusunda hem `wrangler dev --local` (workerd) üstünde aynı WebSocket betiği çalıştı. Akış: oda kurulur (kart: Sedef Kakma + Gül çerçeve), botlarla başlar, `state`'te kart aynen döner. Botlar katalogdan ıstaka aldı.
+
+**Ne yapıldı (paket önerileriyle, kullanıcı "Uygun, kodlansın"):**
+- **Core:**
+  - `cosmetics.ts`: `RACK_IDS` (9) ve `FRAME_IDS` (9); `PlayerCard`'a seçimli `rack` / `frame`.
+  - `cleanCard` yalnız katalogdaki kimliği tutar, bilinmeyen değer düşer. Eski kartta alan hiç yazılmaz.
+  - Bot koltuğu oyun başında katalogdan rastgele ıstaka alır, koltuğa sabit. Altın Varak (rozet ödülü) botlarda yok.
+  - Sunucu ve Worker kodu değişmedi; yeni mesaj yok.
+- **Bulunan ve düzeltilen hata:** maç bulma oda kurarken oyuncu kartını düşürüyordu (yalnız ad, avatar ve renk gidiyordu). Bu yüzden maçla gelen insan oyuncu masada "Tür: Bilgisayar" görünüyordu. Kart artık odaya gidiyor; ıstaka da bu yoldan.
+- **İstemci:**
+  - 9 görünüm tek çiziciyle ve her boyda aynı: Ceviz (ücretsiz), Meşe 800, Kiraz 1.000, Kahvehane 1.200, Abanoz 1.600, Çini Kakma 2.000, Sedef Kakma 2.500, Dövme Bakır 2.800, Altın Varak (Şampiyon II rozetiyle).
+  - Profilde `rackTheme`; eski kayıtlara Ceviz kendiliğinden eklenir.
+- **Mağaza:**
+  - 5. alt sekme "Istaka" (5 × 150); ilk 7 gün "YENİ" rozeti.
+  - Kartlarda "Herkes görür" etiketi; önizleme iki raflı ıstaka üstünde 8 taş.
+  - Satın alma, onay ve Kullan bugünkü akış. Kilitli Altın Varak "Şampiyon · Gümüş · 10 oyunu birinci bitir" der.
+- **Nerede görünür (paketteki liste):**
+  - kendi masan;
+  - "Istakayı gör" (alt yazı "· ıstaka: Abanoz");
+  - el sonu satırındaki küçük ıstaka;
+  - oyuncu kartında "ISTAKA · [ıstaka] · ad" satırı (kart 70 uzadı, diğer satırlar yerinde);
+  - rakip koltuk kartında arka taşların oturduğu şerit;
+  - izleyici ekranı.
+  - Devrilme sekansı ve lobi yok (paketteki gibi).
+- **Çerçeve (B5):** artık kartla herkese gidiyor. Oyuncu kartında ve el sonu satırında herkesin çerçevesi çiziliyor.
+- **Botlar:** online'da sunucu verir; yerel bot masasında da botlar rastgele ıstaka alır, öğreticide hep Ceviz. Botun kartı istatistik göstermez ("Tür: Bilgisayar" aynen).
+
+**Paketten küçük sapmalar (bildirim):**
+- Koltuk şeridi dikey kartta 60×12, yatay kartta 40×12 (paket 60×14). Yatay kartta ad ve puan yazısına, dikeyde AÇMADI rozetine değmesin diye.
+- Yerel bot masasındaki botlar da ıstaka alıyor (paket yalnız online'ı yazıyordu); mağazanın vitrini aynı.
+
+**Uyum:**
+- **Eski istemci + yeni sunucu:**
+  - Eski kart alan taşımaz, o oyuncu herkese Ceviz / Sade görünür.
+  - Eski istemci yeni alanları yok sayar.
+  - Tek görünür fark: eski istemcide bot kartı "Bot · Seviye 1" ve sıfır istatistik gösterir (botun kartı artık ıstakayı taşıyor). Güncelleyince düzelir.
+- **Yeni istemci + eski sunucu:** eski `cleanCard` alanları siler. Herkes Ceviz / Sade görür; kendi masan yine kendi seçimin. Sıra: önce Worker (göç ve `wrangler.jsonc` değişikliği yok), sonra istemci.
+- **Kayıtlı oda:** kart oda kaydında zaten vardı; alanlar seçimli.
+
+**Workers Free:** yeni istek ya da yazım yok. Kart başına ≈40 bayt.
+
+**Denenenler (yerel; worktree istemcisi 5174, sunucu 2568; 812×375 ve 1280×720):**
+- mağaza 3 sayfa;
+- Abanoz satın alma (KP düştü, takıldı, kart `rack-abanoz` taşıdı);
+- kilitli Altın Varak;
+- botlu masa (kendi Abanoz, botlar Ceviz / Meşe / Çini Kakma şeritleri);
+- bot ve çerçeveli oyuncu kartı;
+- "Istakayı gör": oyun ortasında doğrudan açılarak denendi; çizim el sonundakiyle aynı.
+
+**Denenmeyenler:**
+- İzleyici ekranının görüntüsü (test oyuncusu şifresi gerekir); kod yolu derleniyor.
+- Tarayıcıda iki insanla maç bulma: core testi kartın odaya gittiğini gösteriyor.
+- Gerçek telefon; canlı.
+
+**Bilinen sınırlar:**
+- Çerçeve rakip koltuk kartında görünmüyor: koltuk avatarı ayrı çiziliyor, paket de istemiyordu.
+- Çerçeve lobi koltuk listesinde ve maç bulundu ekranında yok; lobi kartı taşımıyor.
+- Sahiplik cihazda (§22): değiştirilmiş istemci almadığı ıstakayı gösterebilir; oyun avantajı yok.
+
+**Görüntüler (k11-istaka dalında, `docs/ui-cila/istaka-k11/{812,1280}-k11-…`):**
+- 1 mağaza, 2 sayfa 2, 2b satın alma onayı, 2c sayfa 3 (Altın Varak);
+- 3 masa, 4 Istakayı gör;
+- 5 oyuncu kartı (çerçeveli oyuncu), 5-bot;
+- 6 dokuz görünüm.
+
+**Sıradaki:** K10 (kullanıcı: "Evet, Arkadaşlar'dan sonra").
