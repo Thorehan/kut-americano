@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg } from '@kut/core';
+import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg, dealerOf } from '@kut/core';
 import { rackRows } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
-import { applyMotion } from '../ui/tokens';
+import { DUR, EASE, applyMotion, motionReduced } from '../ui/tokens';
 import { SERVER_URLS } from '../net/connection';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
@@ -24,6 +24,9 @@ export class SpectateScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
   private closed = false;
+  /** Son görülen el (kural kartı el değişince bir kez çıkar, §54 K4). */
+  private seenRound: number | null = null;
+  private ruleCard: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('spectate');
@@ -32,6 +35,8 @@ export class SpectateScene extends Phaser.Scene {
   init(data: { code: string }) {
     this.code = data.code;
     this.closed = false;
+    this.seenRound = null;
+    this.ruleCard = null;
   }
 
   create() {
@@ -102,6 +107,64 @@ export class SpectateScene extends Phaser.Scene {
     };
   }
 
+  /**
+   * El değişince kural kartı (§54 K4, yalnız istemci): ortada ≈2,5 sn "EL x / y · uzunluk · sıra", kuralın adı,
+   * açıklaması, kimin dağıttığı ve ilk sıra; sonra başlıktaki el satırına küçülerek gider. Kart gövdenin dışında
+   * durur (her sunucu mesajında yeniden çizilen paneller onu silmez); dokununca hemen başlığa gider.
+   * "Animasyon: az"da kart yerinde belirir ve yerinde söner.
+   */
+  private showRuleCard(s: GameState, round: number, total: number, head: Phaser.GameObjects.Text) {
+    const k = CONTRACTS[s.contractOrder[s.roundIndex]];
+    if (!k) return;
+    this.ruleCard?.destroy();
+    const W = 600;
+    const len = s.length === 'short' ? 'KISA' : s.length === 'special' ? 'ÖZEL ELLER' : total === 15 ? 'TAM' : '';
+    const top = [`EL ${round} / ${total}`, len, s.ruleOrder === 'random' ? 'RASTGELE' : 'SIRALI'].filter(Boolean).join(' · ');
+    const name = (i: number) => s.players[i]?.name ?? `Koltuk ${i + 1}`;
+    const t1 = txt(this, 0, 0, top, 18, '#ffe9a8', 900).setOrigin(0.5, 0);
+    const t2 = txt(this, 0, 0, k.name, 40, k.mode !== 'normal' ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0);
+    const t3 = txt(this, 0, 0, k.description, 18, UI.cream, 700, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
+    const t4 = txt(this, 0, 0, `${name(dealerOf(s.starter))} dağıttı · ilk sıra ${name(s.starter)}`, 16, '#9fd6c2', 800).setOrigin(0.5, 0);
+    const H = 28 + t1.height + 14 + t2.height + 12 + t3.height + 18 + t4.height + 26;
+    let y = -H / 2 + 28;
+    for (const [t, gap] of [[t1, 14], [t2, 12], [t3, 18], [t4, 0]] as const) {
+      t.setY(y);
+      y += t.height + gap;
+    }
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(-W / 2, -H / 2 + 6, W, H, 22);
+    g.fillStyle(0x0c2c21, 0.98);
+    g.fillRoundedRect(-W / 2, -H / 2, W, H, 22);
+    g.lineStyle(3, UI.gold, 1);
+    g.strokeRoundedRect(-W / 2, -H / 2, W, H, 22);
+    const hit = this.add.zone(0, 0, W, H).setInteractive({ useHandCursor: true });
+    const c = this.add.container(GAME_W / 2, GAME_H / 2, [g, t1, t2, t3, t4, hit]).setDepth(40);
+    this.ruleCard = c;
+    let gone = false;
+    const away = () => {
+      if (gone || !c.active) return;
+      gone = true;
+      hit.disableInteractive();
+      this.tweens.killTweensOf(c);
+      const done = () => {
+        if (this.ruleCard === c) this.ruleCard = null;
+        c.destroy();
+      };
+      if (motionReduced()) return void this.tweens.add({ targets: c, alpha: 0, duration: 1, onComplete: done });
+      // başlıktaki el satırına küçülür (satır her mesajda yeniden çizilir; yeri aynı kalır)
+      const hx = head.active ? head.x + head.width / 2 : 160;
+      const hy = head.active ? head.y + head.height / 2 : 56;
+      this.tweens.add({ targets: c, x: hx, y: hy, scale: 0.12, alpha: 0, duration: 380, ease: 'Cubic.easeIn', onComplete: done });
+    };
+    hit.on('pointerup', away);
+    if (!motionReduced()) {
+      c.setAlpha(0).setScale(0.94);
+      this.tweens.add({ targets: c, alpha: 1, scale: 1, duration: DUR.slow, ease: EASE.out });
+    }
+    this.time.delayedCall(2500, away);
+  }
+
   private render(s: GameState, racks: (RackLayout | null)[], online: boolean[]) {
     this.status.setVisible(false);
     this.body.removeAll(true);
@@ -109,7 +172,12 @@ export class SpectateScene extends Phaser.Scene {
     const round = s.roundIndex - s.firstRound + 1;
     const total = s.lastRound - s.firstRound + 1;
     this.body.add(txt(this, 24, 18, `GİZLİ İZLEME · ${this.code}`, 20, '#c9a6ff', 900));
-    this.body.add(txt(this, 24, 46, `El ${round}/${total} · ${c?.name ?? ''} · ortada ${s.deck.length} taş`, 16, UI.cream, 800));
+    const head = txt(this, 24, 46, `El ${round}/${total} · ${c?.name ?? ''} · ortada ${s.deck.length} taş`, 16, UI.cream, 800);
+    this.body.add(head);
+    if (s.roundIndex !== this.seenRound) {
+      this.seenRound = s.roundIndex;
+      this.showRuleCard(s, round, total, head);
+    }
     const g = this.add.graphics();
     this.body.add(g);
     const W = 622;
