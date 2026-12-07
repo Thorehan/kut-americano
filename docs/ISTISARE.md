@@ -2827,6 +2827,107 @@ Açık noktalar:
 
 **Dokunulmayan:** yerdeki perlerde en küçük taş boyu (kullanıcı: "Şimdilik dokunma").
 
+**Durum §54 Dalga 1 (tasarım görüntüleri, kod yok):** görüntüler `docs/ui-cila/kalanlar/` (812 ve 1280).
+
+- **K1. Hazırlık şeridinde tekrar eden yazı** (`TableScene.ts`: şerit etiketi ≈satır 3396, durum yazısı ≈3840):
+  - **Bugün** (`k1-0-bugun-hazir`, `-acilmadi`):
+    - Perler hazırken şerit etiketi "Hazır · "Kuralı Aç"a bas" (yeşil, 19 px, 242×30). Altındaki durum yazısı "Perlerin hazır · "Kuralı Aç"a bas" (385 birim) aynı cümle.
+    - Hazır değilken etiket "AÇILMADI", yazı "Henüz açmadın — kural açılmadı · "Kuralı Aç"a bas" (617 birim). Bu bir yarı tekrar.
+    - Açmış oyuncuda aynısı "YERE İNMEDİ" / "Dizdiğin perler yere inmedi · "Yere Koy"a bas" (görüntülenmedi).
+    - Yeşil etiket yanıp söndüğü için görüntüde soluk yakalandı.
+  - **A — etiket durumu, yazı yapılacak işi söyler** (`k1-a-*`):
+    - Etiket yalnız durum: "HAZIR" (yeşil, 15 px, 68×23); "AÇILMADI" ve "YERE İNMEDİ" aynı kalır.
+    - Durum yazısı yalnız iş: '"Kuralı Aç"a bas' (201 birim).
+    - Bilgi kaybı yok: "açılmadı / hazır" etikette, "neye basılacak" yazıda.
+  - **B — etiket her şeyi söyler, yazı şerit yokmuş gibi** (`k1-b-*`):
+    - Etiket bugünkü gibi kalır.
+    - Durum yazısı şerit yokken göstereceği satıra döner (ör. "Sadece kuralı aç (3'lü Küt) ya da taş at", 470 birim).
+    - Bedeli: perler hazırken "Sadece kuralı aç" başka bir iş söylüyormuş gibi okunur.
+  - **Görev chatinin önerisi:** A. Durum yazısı oyunun her yerinde "ne yapmalı" satırı olarak kalır; etiket kısalır ve şeridin üst kenarında daha az yer kaplar.
+  - Yerdeki hazırlıkta (§43) etiket '"Yere Koy"a bas' ve yazı "Perlerin hazır · …" de aynı tekrarı yapıyor; A orada da uygulanır (görüntülenmedi).
+- **K2. Tür bilgisi (i) Botlarla Oyna ve Arkadaşla'da:**
+  - **Botlarla Oyna** (`showBotSheet`; bugün `k2-bot-0-bugun`):
+    - **A** (`k2-bot-a`, `-dokunma`): "Uzunluk" satırının etiket sütununa yeni "i" (r 20, merkez 393, 282). Dokunma 86×86 (x 350–436): etiket 334'te biter, Kısa düğmesi 441'de başlar; çakışma yok.
+    - **B** (`k2-bot-b`, `-dokunma`): ipucu satırının sonundaki bugünkü kitap düğmesi (897, 427) yerinde kalır, simgesi "i" olur ve kural kitabı yerine yeni pencereyi açar.
+      - Bu düğmenin bugünkü dokunma alanı 36×36 (812'de ≈19 CSS px), §53 ölçüsünün altında.
+      - Üstündeki Rastgele düğmesi yüzünden ancak ≈86×70'e büyür (turuncu kutu).
+    - **Öneri:** A. Kitap düğmesi kurallara gitmeye devam eder; "i" yeni ve ≥44 CSS px.
+  - **Pencere:**
+    - Sıralı: §53 penceresi; başlık seçime göre (`k2-bilgi-kisa-sirali`: "KISA · SIRALI"). Özel Eller `SPECIAL_ORDER` (4 el, ~12 dk); süreler `renderOrder`'daki 15 / 50 / 12 dk.
+    - **Rastgele** (`k2-bilgi-rastgele-ust` / `-alt`): 15 elin hepsi listelenir. Numara dairesinde çekilme oranı (%9 … %5, `RANDOM_WEIGHTS`, toplam 100). Alt satır "5 el · ~15 dk · her el bu listeden çekilir · aynı el art arda gelmez, en çok 2 kez" (`RANDOM_MAX_REPEAT`); liste kayar.
+  - **Arkadaşla — Oda Kur kartı** (`LobbyScene.showHome`; bugün `k2-oda-0-bugun`; `k2-oda-a`, `-dokunma`):
+    - "i" kartın sağ üstünde (r 18, merkez 578, 140). Dokunma 86×86 (535–621 × 97–183); orada dokunulabilir bir şey yok, alan yalnız alt yazının ucuna görsel olarak değiyor.
+    - Pencere seçili SIRA ve ELLER'e göre açılır (Tüm eller = Tam 15; Seçili = seçilen liste; Rastgele = oran listesi). Kartta uzunluk seçimi yok; Kısa odada seçiliyor.
+    - Satır etiketlerinin (MOD / SIRA / ELLER) yanına 86 birimlik alan sığmıyor: düğmelerle çakışır.
+  - **Arkadaşla — Oda Ayarları** (`renderSheet`; bugün `k2-ayar-0-bugun`; `k2-ayar-a`, `-dokunma`):
+    - "i" Tamam'ın solunda (r 18, merkez 1000, 604). Dokunma 86×86 (957–1043 × 569–655): Tamam 1050'de başlar, Seç… 569'da biter; değiyor, çakışmıyor.
+    - Gelişmiş açıkken pencere elle kurulan sırayı listeler.
+  - **Bugün zaten var:** odada "Tüm eller · 15" yazısına dokununca "OYNANACAK ELLER" penceresi açılıyor (`k2-odada-0-eller-bugun`; yalnız adlar, 3 sütun). Kalkmaz. İstenirse ayrı kararla açıklamalı §53 satırlarına geçebilir.
+- **K3. Ceza sayacı yolu (§46)** (`k3-yan-yana` = üç satır × 5 kare: kart, %25, %50, %75, şerit; tek kareler `k3-*`):
+  - **Geometri:** kart merkezi (640, 111) uyarı yuvasında; şerit (640, 280) 300×44. Logo taşları y 98–213, "KURAL OKEY" etiketi 227–247.
+  - İkisi de x 640'ta olduğu için düz yol logonun içinden geçmek zorunda. Bugün çerçeve logonun üstünden geçiyor (derinlik 4501 > logo 0); ≈%50–75 karelerinde etiketin üstünde.
+  - **A — arkadan:** aynı yol ve 450 ms; çerçeve logonun ve etiketin arkasından geçer. Yol kısalmaz.
+  - **B — yerinde (yol yok):** kart üstte yerinde daralıp ≈180 ms'de söner; şerit kendi yerinde 0,92 → 1,03 → 1 ölçek ve solmayla belirir (toplam ≈450 ms). Çerçeve hiçbir şeyin üstünden geçmez.
+  - **Öneri:** B: en kısa, çakışma yok. Kartın kendisi (1. kare) logonun üst kenarını bugün de örtüyor; bu uyarı yuvasının yeri, değişmiyor.
+- **K4. İzleyici ekranı** (`SpectateScene.ts`):
+  - **Bugün** (`k4-izleyici-0-el-basi`, `-0-oyun`): her sunucu mesajında dört panel yeniden çizilir; başlıkta "GİZLİ İZLEME · kod" ve "El 1/5 · 3'lü Küt · ortada N taş".
+    - §40 kural sekansı yok: el değişince yalnız başlık satırı değişiyor.
+    - §34/§44 dağıtma yok: sunucu izleyiciye `view` + `events` + `racks` gönderiyor (`room.ts` `sendSpectator`); dağıtma bilgisi (`dealInfoFor`) yalnız oyunculara gidiyor. `SpectateScene` `events`'i de kullanmıyor. İzleyici el başında elleri dağıtılmış görüyor.
+  - **Öneri 1** (`k4-oneri-1-kural-karti`, yalnız istemci): `roundIndex` değişince ortada ≈2,5 sn kural kartı; sonra başlığa küçülür. Kartta "EL x / y · uzunluk · sıra", ad, açıklama, kimin dağıttığı ve ilk sıra.
+  - **Öneri 2** (`k4-oneri-2-dagitma`): başlıkta "DAĞITILIYOR · Bot 3 dağıtıyor · 32 / 57" şeridi. Sunucunun izleyici mesajına dağıtma bilgisini eklemesi gerekir: sunucu ve worker değişikliği, ayrı onay.
+  - **Not:** görüntüler yerel oyun durumu `render`'a verilerek alındı. Gerçek gizli izleme test şifresi gerektirdiği için denenmedi. Masadaki karşılaştırma karesi `k4-masa-kural-karti`.
+
+**Durum §54 Dalga 2 (rapor, kod yok):**
+
+- **K5. §26 Paket 5:**
+  - Tanım: ISTISARE satır 667, "5 — İçerik | H (çekim modu + şablonlar) | Kod işi yalnız çekim modu". Yani bölüm H "Instagram: içerik ve üretim" (641–658).
+  - Yapılacaklar (hepsi açık):
+    - a hesap; b marka şablonu; c ses seçimi;
+    - d çekim modu;
+    - e ilk 9 video; f takvim; g müzik; h yapay zekâ sesi etiket kuralı; i reklam (mağaza bağlantısı olmadan yok); j ölçüm.
+  - Durum:
+    - a–c ve e–j kod dışı işler; depoda hiçbir kayıt yok (depo dışında yapılıp yapılmadığı bilinmiyor).
+    - d kısmen: §50 test araçlarındaki "Belirli ele atla" ve "Elde N+ taş kur" (`tester.ts`, `controller.ts`; e71a142, 49ebaad) hazır el kurmanın bir parçası. Belirli taşlarla sahne kurma, temiz kayıt görünümü (arayüzü gizleme) ve 9:16 dikey kadraj çerçevesi yok.
+  - Kalanlar:
+    - çekim modu temiz görünüm (UI, önce görüntü);
+    - 9:16 çerçeve (UI, önce görüntü);
+    - hazır sahne kurma (test aracı, önce tasarım);
+    - içerik işleri kullanıcının.
+- **K6. `kuralokey.com` açılmıyor** (yalnız okundu; wrangler çalıştırılmadı, Cloudflare'e dokunulmadı):
+  - **Bulgular:**
+    - NS `elma` / `scott.ns.cloudflare.com` (yetki devri doğru); SOA var (bölge etkin).
+    - Kök alan adında A / AAAA / CNAME / TXT kaydı yok (yanıt boş). `www` NXDOMAIN.
+    - `api.kuralokey.com` A 172.67.164.131 / 104.21.15.218, https 200 (worker özel alan adı çalışıyor).
+    - `curl` kök ve www: "Could not resolve host".
+  - **Depo:** `wrangler.jsonc` route yalnız `api.kuralokey.com`. `ALLOWED_ORIGINS` zaten `https://kuralokey.com` içeriyor. CNAME dosyası yok. `docs/ALAN_ADI.md`: kök alan adı "sonra, mağaza adımında" diye bırakılmış.
+  - **Teşhis:** kök alan adı ve www için hiç DNS kaydı yok; alan adı hiçbir siteye bağlanmamış. GitHub Pages'te özel alan adı da büyük olasılıkla boş.
+  - **Kullanıcının adımları (oyun GitHub Pages'ten kuralokey.com'da açılsın istenirse):**
+    1. Cloudflare → kuralokey.com → DNS → Records → Add record. Dört A kaydı: `@` → 185.199.108.153, .109.153, .110.153, .111.153. İstenirse dört AAAA: 2606:50c0:8000::153 … 8003::153. Bir CNAME: `www` → thorehan.github.io. Hepsi "DNS only" (gri bulut). IP'ler GitHub Pages belgesinden doğrulanmalı.
+    2. GitHub → depo → Settings → Pages → Custom domain: `kuralokey.com` → Save. DNS doğrulanınca "Enforce HTTPS".
+    3. İsteğe bağlı: sertifika çıktıktan sonra kayıtlar turuncu buluta (proxied) alınır, SSL/TLS "Full".
+  - **Alternatif:** kökte yalnız gizlilik / destek sayfaları worker'dan sunulur (`wrangler.jsonc`'ye kök route). Bu, Pages ile aynı anda olmaz; worker değişikliği gerekir.
+  - **Depoda gerekenler:** `vite` `base: './'` değişmez. `public/CNAME` isteğe bağlı (`public/` bugün git'te değil). www kullanılacaksa `ALLOWED_ORIGINS`'e `https://www.kuralokey.com` eklenir.
+  - **Belirsiz:** Pages ayarı ve panelde yayılmamış kayıt panelden görülmedi.
+- **K7. Mobil paket ve güncelleme:**
+  - **Bugün:** Capacitor 8 Android projesi var (`apps/client/capacitor.config.ts` `com.kuralokey.app`, `apps/client/android/`); iOS yok.
+    - `.github/workflows/android.yml` main'e her istemci ya da core push'unda debug APK üretir (artifact `kut-android-apk`, 14 gün).
+    - İmzalı AAB yalnız `KUT_KEYSTORE_BASE64` gizli değişkeni varsa üretilir (`kut-android-aab`). Tanımlı mı, buradan bilinmiyor (`gh` yok).
+    - Play'e ya da Release'e otomatik yükleme yok. versionCode = çalıştırma numarası, versionName 0.6.0.
+  - **Güncelleme:**
+    - Web dosyaları APK'nin içine gömülü: `server.url` yok, canlı güncelleme eklentisi yok.
+    - `update.ts:40` `enabled = !isNative && PROD`: uygulamada güncelleme denetimi çalışmaz.
+    - Web yayını telefondaki uygulamayı güncellemez; yeni APK / AAB kurulmalı.
+    - Sunucu ortak: protokol değişirse eski uygulama bozulabilir (sürüm uyumu denetimine bakılmadı).
+    - §36 A4 (≈satır 1547): "mağazadan güncelle" akışı mağaza yayınında ayrı istişare.
+  - **Gerekenler:**
+    - Kullanıcı: Play Console hesabı (kişisel, tek sefer ücret); yükleme anahtarı + 4 GitHub gizli değişkeni; AAB'yi kapalı teste yükleme; 12 test kullanıcısıyla 14 gün (§13 adım 7); mağaza formları; marka araması.
+    - Kod tarafı: gizlilik / KVKK / şartlar sayfaları (yok); mağaza görselleri ve metinleri; hesap silme; sürüm uyumu ya da zorunlu güncelleme kartı; isteğe bağlı Play'e otomatik yükleme.
+  - **Güncelleme seçenekleri (karar):**
+    1. Her sürümde mağazaya AAB.
+    2. Sunucudan "en düşük desteklenen sürüm" + Play'e yönlendiren kart.
+    3. Canlı güncelleme ya da `server.url` (çevrimdışı ve mağaza riski).
+  - `docs/MOBIL.md` bayat: ikon ve açılış ekranı 49e5a21'de eklenmiş.
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
