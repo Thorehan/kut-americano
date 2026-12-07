@@ -165,15 +165,20 @@ export class TileLayer {
         });
         this.sprites.set(id, img);
         this.animateTo(img, key, t, dur, o, land ?? (o ? { kind: t.kind, index: 0, delay: 0, silent: true } : null));
-      } else if (!img.getData('dragging')) {
-        const moved =
-          Math.abs(img.x - p.x) > 0.5 || Math.abs(img.y - p.y) > 0.5 || Math.abs(img.scaleY - p.scale) > 0.002 || img.texture.key !== key;
-        if (moved) this.animateTo(img, key, t, dur, null, land);
-        else {
-          img.setDepth(p.depth);
-          if (land) this.onLand(land.kind, land.index);
+      } else {
+        // §49: sürüklenirken elden çıkan taş (sunucunun önceki atışı onaylaması, süre dolunca otomatik atış)
+        // parmakta kalmaz; sürükleme bırakılır ve taş yeni yerine gider. Elde kalan taş sürüklenirken dokunulmaz.
+        if (img.getData('dragging') && t.kind !== 'rack') img.setData('dragging', false).setData('dragged', false);
+        if (!img.getData('dragging')) {
+          const moved =
+            Math.abs(img.x - p.x) > 0.5 || Math.abs(img.y - p.y) > 0.5 || Math.abs(img.scaleY - p.scale) > 0.002 || img.texture.key !== key;
+          if (moved) this.animateTo(img, key, t, dur, null, land);
+          else {
+            img.setDepth(p.depth);
+            if (land) this.onLand(land.kind, land.index);
+          }
+          img.setAlpha(t.dim ? 0.55 : p.alpha ?? 1);
         }
-        img.setAlpha(t.dim ? 0.55 : p.alpha ?? 1);
       }
 
       // etkileşim türü

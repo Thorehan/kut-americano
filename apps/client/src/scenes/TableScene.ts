@@ -430,6 +430,8 @@ export class TableScene extends Phaser.Scene {
   private dragging = false;
   /** Birlikte sürüklenen seçili taşlar (ıstaka sırasıyla) ve elle tutulanın sırası. */
   private groupDrag: { ids: number[]; lead: number } | null = null;
+  /** Sürüklenen taşlar (tek ya da grup); durum güncellemesinde elden çıktıysa sürükleme iptal edilir (§49). */
+  private dragIds: number[] | null = null;
   /** Istakada basılı tutma (§26 F1): zamanlayıcılar, kalkacak per ve basışın başladığı an. */
   private press: { id: number; x: number; y: number; run: number[]; at: number; timer: Phaser.Time.TimerEvent; charge: Phaser.Time.TimerEvent } | null = null;
   private pressGroup: number[] | null = null;
@@ -716,7 +718,8 @@ export class TableScene extends Phaser.Scene {
           this.groupDrag = { ids: order, lead: order.indexOf(id) };
         }
       }
-      for (const gid of this.groupDrag?.ids ?? [id]) {
+      this.dragIds = this.groupDrag?.ids ?? [id];
+      for (const gid of this.dragIds) {
         const img = this.tiles.get(gid);
         if (!img) continue;
         img.setData('dragged', true).setData('dragging', true);
@@ -733,7 +736,7 @@ export class TableScene extends Phaser.Scene {
       if (this.canStageOnFloor()) this.sync();
     });
     this.input.on('drag', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image, x: number, y: number) => {
-      if (this.dragBlocked) return;
+      if (this.dragBlocked || !this.dragging) return;
       obj.setPosition(x, y);
       const gd = this.groupDrag;
       if (!gd) return;
@@ -748,7 +751,10 @@ export class TableScene extends Phaser.Scene {
         this.dragBlocked = false;
         return;
       }
+      // durum güncellemesi sürüklemeyi iptal ettiyse (§49) bırakış işlenmez
+      if (!this.dragging) return void this.sync();
       this.dragging = false;
+      this.dragIds = null;
       const gd = this.groupDrag;
       this.groupDrag = null;
       for (const gid of gd?.ids ?? [obj.getData('id') as number]) this.tiles.get(gid)?.setData('dragging', false);
@@ -1447,7 +1453,39 @@ export class TableScene extends Phaser.Scene {
     else if (kind === 'meld') sfx.place(i);
   }
 
+  /**
+   * §49: sürüklenen taşlardan biri artık elde değilse (çevrimiçide önceki atışın sunucu onayı sürükleme
+   * sırasında geldi, süre dolup otomatik atıldı ya da yeni el başladı) sürükleme iptal edilir: parmakta
+   * kalan bayraklar temizlenir, elde kalan grup taşlarının Phaser sürüklemesi bitirilir; sonraki sync
+   * taşları yerlerine götürür. Böylece hiçbir taş sürükleme boyunda havada kalmaz.
+   */
+  private abortStaleDrag() {
+    if (!this.dragging || !this.dragIds) return;
+    const hand = new Set(this.me.hand.map((t) => t.id));
+    if (this.dragIds.every((id) => hand.has(id))) return;
+    for (const id of this.dragIds) {
+      const img = this.tiles.get(id);
+      if (!img) continue;
+      img.setData('dragging', false).setData('dragged', false);
+      // elde kalan taşın sürüklemesini bitir (yeniden açınca sürüklenebilir kalır)
+      if (img.input?.enabled) {
+        this.input.disable(img);
+        this.input.enable(img);
+      }
+    }
+    this.dragging = false;
+    this.dragIds = null;
+    this.groupDrag = null;
+    this.pressDrag = false;
+    this.clearPressFocus();
+    if (this.railDrag) {
+      this.railDrag = false;
+      this.updateStep();
+    }
+  }
+
   private onEvents(events: GameEvent[]) {
+    this.abortStaleDrag();
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
       this.actor = e.seat;
