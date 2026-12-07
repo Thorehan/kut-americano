@@ -3377,6 +3377,97 @@ Açık noktalar:
   - Kullanıcı kendi cihazında hesabının yerinde olduğunu doğruladı ("evet yerinde sorun yok").
   - **Ders:** GitHub Pages özel alan adı değişince CDN'de eski 301 yönlendirmesi önbellekte kalabilir (sıkıştırılmış sürümde); yeni bir yayın önbelleği temizler (d380acb).
 
+**Durum §57 + §58 — RAPOR 2 (görev chati, 2026-12-07; kod yok, hiçbir ayara dokunulmadı):** Giriş sistemi tasarım paketi + adres değişiminde hesap taşıma. Ekran taslakları oyunun kendi UI parçalarıyla menünün üstüne geçici çizildi (repoda kod yok): `docs/ui-cila/giris/{812,1280}-l-1…l-8`. Belge kaynakları Cloudflare/OWASP/Resend resmi sayfaları (2026-12-07'de okundu); belgede olmayan "ölçülecek" diye işaretli.
+
+**1. Bugünkü hesap modeli (koddan: `packages/core/src/account.ts`, `apps/client/src/account.ts`, `apps/worker/src/index.ts`)**
+- İlk açılışta istemci `POST /v1/account` → sunucu rastgele kimlik (`k` + 19 karakter) ve 40 karakterlik gizli anahtar üretir. Her hesap bir AccountDO (kimlik adıyla); DO anahtarın yalnız SHA-256 özetini saklar.
+- Cihazda (tarayıcının o adres için localStorage'ı): `kut-account` = {id, token = "id.anahtar", rev, dirty}; `kut-profile` = KP, seviye, rozetler, kozmetikler, ayarlar.
+- AccountDO'da: anahtar özeti, profil kopyası (≤64 KB), rev, oluşturma/güncelleme zamanı, test yetkisi (hediye kodu kullanımı), K8 herkese açık kart + arkadaşlıklar.
+- Bulut yedeği: açılışta `GET /v1/profile` (buluttaki rev daha yeniyse onu alır); profil değişince `PUT /v1/profile {profile, baseRev, card}`; sunucu daha yeniyse 409 → buluttaki alınır.
+- Cihaz/adres değişince: yeni yer kendi yeni hesabını açar; eskisine ulaşmanın yolu yok. Sunucu 401 verirse (hesap silinmiş/anahtar geçersiz) istemci **sessizce yeni hesap açar** ve yerel ilerlemeyi ona yazar (aşağıda 12. maddede önemli).
+
+**2. §58 doğrulama (istenen 1)**
+- **Evet:** kimlik ve jeton yalnız tarayıcının o adres için localStorage'ında. Buluttaki yedek sunucuda duruyor ama ona giden tek anahtar o jeton.
+- **Bugün yeni adresten eski hesabı geri almanın oyun içinde yolu yok** (giriş, taşıma kodu, dışa aktarma yok). Teknik olarak eski adreste geliştirici araçlarından `kut-account` kopyalanıp yeni adrese yapıştırılabilir; oyunculara önerilemez.
+- Eski adres yeni adrese yönlenirse (301) o adresin localStorage'ını okuyacak sayfa kalmaz → taşıma **yönlendirmeden önce, eski adreste** yapılmalı. Yeni adresin eski adresi gizli çerçeveyle (iframe) okuması da çalışmaz: tarayıcılar üçüncü taraf çerçevenin depolamasını ayırıyor (storage partitioning).
+
+**3. Önerilen model**
+- **Misafir oynama kalır** (kayıt duvarı yok, L3). "Hesabını Koru" = mevcut AccountDO'ya kullanıcı adı + parola **eklenir**; kimlik değişmez → KP, rozet, kozmetik, test yetkisi, arkadaşlar aynen kalır (L2). Hiçbir hesap silinmez, hiçbir şey taşınmaz.
+- **Kullanıcı adı** (giriş için): 3–16, `a–z 0–9 _`, büyük/küçük harf duyarsız, benzersiz; ayrılmış ad listesi (admin, kut, destek…) + uygunsuz ad süzgeci (§61 ile aynı süzgeç). Türkçe harf yok önerisi: başka klavyede/cihazda giriş kolay, "ı/i" karışmaz.
+- **Görünen ad (oyun adı) ayrı kalır** (Türkçe harfli, değişebilir). §61 oyun adını benzersiz yapınca "tek ad" da mümkün; önerim **ayrı**: kullanıcı adı kimseye görünmez (hedefli parola denemesi zorlaşır), oyun adı değişince giriş adı değişmez. (Karar K-2.)
+- **Ad dizini:** yeni tek bir dizin DO'su (öneri adı `NamesDO`, SQLite): normalize kullanıcı adı → hesap kimliği. §61'in oyun adı dizini aynı DO'da ikinci tablo olabilir; ad alma/bırakma tek DO içinde tek adım (yarış yok).
+
+**4. Akışlar**
+- **A. İlk kez gelen:** bugünkü gibi misafir başlar. HOŞ GELDİN'in altında tek satır "Hesabım var · Giriş yap" (l-7) — başka cihazda hesabı olan buradan girer. Duvar yok.
+- **B. Hesabını koruyan:** Ayarlar → hesap satırı "Misafir hesap · K-7Q2M · bulut yedeği açık ✓" + [Hesabını Koru] [Giriş Yap] (l-1) → HESABINI KORU (l-2: kullanıcı adı canlı denetim "uygun ✓", parola en az 8, tekrar) → Kaydet → KURTARMA KODUN (l-3) bir kez gösterilir, "Kodu kaydettim" ile kapanır → Ayarlar'da satır "kerem_07 · korumalı ✓ · [Hesap]" olur.
+- **C. Başka cihazdan giren:** Ayarlar → Giriş Yap ya da HOŞ GELDİN satırı → GİRİŞ YAP (l-4). Bu cihazda ilerlemesi olan misafir hesap varsa önce sorulur: "Bu cihazdaki misafir ilerleme (Oyuncu 278 · 120 KP) bırakılacak" — **birleştirme yok** (KP cihazda tutulduğu için birleştirme sahte KP kapısı olur; ayrıca karmaşık). İlerlemesiz misafir sorulmadan bırakılır. Giriş sonrası buluttaki profil indirilir.
+- **D. Çıkış:** HESAP (l-6) → "Bu Cihazdan Çık": bu cihazın oturumu sunucuda silinir, yerel profil temizlenir, oyun misafir olarak yeniden başlar. **Korumasız hesapta çıkış düğmesi yok** (çıkış = hesabı kaybetmek); bugünkü "Hesabı Sil" ayrı ve olduğu gibi kalır.
+- **E. Bütün cihazlardan çık** (l-6): bu cihaz hariç tüm oturumlar silinir. Parola değişince ve parola sıfırlanınca da otomatik.
+- **F. Parolamı unuttum** (l-5): kullanıcı adı + kurtarma kodu + yeni parola → "Parolayı Yenile"; eski kod geçersiz olur, yeni kurtarma kodu gösterilir (l-3 tekrar), tüm oturumlar kapanır. Alttaki "Kodum yok · e-postama bağlantı gönder" satırı yalnız ileride (c) seçilir ve e-posta eklenmişse görünür.
+- **Hatırlatma** (korumasız, ilerlemesi olan hesaplar): menüde kapatılabilir kart (l-8 benzeri) yalnız belirli anlarda — test yetkisi alınınca, ilk arkadaş eklenince, adres değişimi duyurusunda. Israrcı değil; kapatılınca 7 gün görünmez.
+
+**5. Güvenlik**
+- **Parola yalnız sunucuda:** HTTPS ile gelir, yalnız AccountDO içinde özetlenir; saklanan {alg, iterasyon, 16 bayt rastgele tuz, özet}. Düz parola hiçbir yere yazılmaz; istek gövdeleri ve hata mesajları loglanmaz (bugün de gövde loglanmıyor; kodda ayrıca denetlenecek).
+- **Özet:** WebCrypto PBKDF2-HMAC-SHA256 (Workers'ta argon2/bcrypt yok). OWASP PBKDF2-SHA256 için 600.000 iterasyon öneriyor; Workers'ta PBKDF2 **100.000 iterasyonla sınırlı** (belgede yazmıyor; workerd'de bilinen sınır, kodlarken ölçülecek). Öneri: 100.000 + Worker sırrıyla "biber" (pepper: özet ayrıca gizli bir anahtarla HMAC'lenir; DO verisi sızsa bile çevrimdışı deneme işe yaramaz). İterasyon kayıtta saklandığı için ileride girişte sessizce yükseltilebilir.
+- **CPU riski:** Workers Free'de istek başına CPU sınırı 10 ms. 100.000 PBKDF2 tek istekte büyük olasılıkla 10 ms'yi aşar (ölçülecek; tahmin değil, ölçüm yapılmadan yayın yok). Paid'de sınır yüksek. Bkz. K-7.
+- **Deneme sınırı ve kilit:** hesap başına 5 yanlış → 15 dk kilit, tekrarında 1 sa, sonra 24 sa; başarılı giriş sayacı sıfırlar. IP başına dakikada 10 giriş/kurtarma denemesi (Worker'da, dizin DO'sunda sayaç). Kurtarma kodu denemesi aynı sayaçlara tabi.
+- **Kullanıcı adı sızdırmama:** girişte tek mesaj "Kullanıcı adı ya da parola yanlış"; olmayan ad için de sahte özet hesaplanır (süre eşit), olmayan ada da sahte kilit sayacı işler. Kayıtta "bu ad alınmış" demek zorunlu (her oyunda böyle); ad denetimi hız sınırlı (yazarken 500 ms bekleme + IP başına dakikada 30).
+- **Oturum jetonu:** her girişte yeni rastgele oturum (sunucuda yalnız SHA-256 özeti + cihaz etiketi "Android · Chrome" + oluşturma + son görülme). Süre: **180 gün kayan** (kullanıldıkça uzar, 180 gün kullanılmazsa düşer). Hesap ekranında "2 cihazda giriş açık". Bugünkü misafir anahtarı o hesabın "ilk cihaz" oturumu sayılır (geriye uyum).
+- **Kurtarma kodu:** 16 karakter (karışan harfler yok: 0/O, 1/I yok), 80 bit; yalnız özeti saklanır (yüksek rastgelelikte SHA-256 yeter); tek kullanımlık.
+- Parola değişimi mevcut parolayı ister. Hesabı Sil korumalı hesapta parola ister.
+
+**6. "Parolamı unuttum" seçenekleri ve bedelleri**
+- **(a) E-posta ile sıfırlama:** e-posta toplanır → KVKK aydınlatma metni + gizlilik politikası + silme yolu gerekir. Gönderim: Cloudflare Email Service Free'de **yalnız doğrulanmış adreslere** gönderir (oyunculara gönderemez); Paid'de ayda 3.000 dahil, sonrası 1.000 e-posta 0,35 $. Resend ücretsiz: günde 100, ayda 3.000; alan adı DNS doğrulaması ister (kullanıcı adımı, alan adı gerekir). Ayrıca e-posta doğrulama ekranı, spam klasörü sorunları, tek kullanımlık 30 dk bağlantı.
+- **(b) Kurtarma kodu:** maliyet 0, kişisel veri yok, dış servis yok. Risk: parolayı unutup kodu da kaybeden hesabı kaybeder — bugün cihazı kaybeden de kaybediyor, yani bugünden kötü değil.
+- **(c) İkisi:** kod zorunlu, e-posta isteğe bağlı sonradan eklenir.
+- **Öneri: şimdi (b);** e-posta alanı veri modelinde yer tutsun, (c) ileride Faz 3 olarak açılabilsin.
+
+**7. K8 Arkadaşlar ile ilişki**
+- Arkadaşlık AccountDO kimliğine bağlı; giriş aynı kimliğe kimlik bilgisi ekler → arkadaşlıklar, kart, davetler aynen kalır. **Faz A kodunu etkileyen bir şey yok.**
+- Giriş yapılan ikinci cihaz aynı kimliği kullanır; PresenceHub çok soketli hesabı zaten destekliyor (475f62f). Kodlanacak tek ek: oturumu silinen cihazın açık presence soketi kapatılır (hello'da jeton doğrulanıyor; iptalde soket kesilir).
+- §61 (adla ekleme, benzersiz ad) ile ortak parça: ad dizini DO'su ve uygunsuz ad süzgeci. §61 raporu bununla birlikte tasarlanırsa tek iş olur.
+
+**8. §58 adres değişiminde hesap taşıma (H2/H3, istenen 2)**
+- **Önkoşul:** eski adres taşıma bitene kadar **yönlendirmesiz açık** kalır (taşıma eski adresin localStorage'ından okunur).
+- **Adım 1:** giriş sistemi (Faz 1) eski adreste yayınlanır.
+- **Adım 2:** eski adreste menü kartı (l-8): "Oyunun adresi değişecek: hesabını koru · [Koru]" — yalnız korumasız ve ilerlemesi olan hesaplara; tarih belli olunca karta tarih yazılır.
+- **Adım 3:** yeni adres açılır; eski adres bir süre (öneri 4 hafta) açık kalır ve yönlendirme yerine kart gösterir: korumalıysa "Yeni adrese geç" (yeni adreste giriş yapar), değilse önce "Koru".
+- **Adım 4:** ancak sonra eski adres yeni adrese yönlenir.
+- **Giriş yapmamış oyuncu için yedek yol (H3) — tek seferlik taşıma bağlantısı:** eski adreste "Yeni adrese taşı" düğmesi sunucudan 10 dk geçerli, tek kullanımlık kod alır ve yeni adresi `…/#tasi=KOD` ile açar (adresin # sonrası sunucuya/loglara gitmez). Yeni adres kodu sunucuda yeni bir oturuma çevirir; kullanıcı adı/parola gerekmez. Risk: bağlantıyı başkasına iletirse hesabı verir → 10 dk + tek kullanım + "bu bağlantıyı kimseyle paylaşma" yazısı. Öneri: Faz 2'de olsun (K-6).
+- **G2 maddesi (istenen):** istemci ileride Cloudflare'den yayınlanırsa (G2) ya da mobil uygulama çıkarsa adres yine değişir → **aynı sorun yeniden çıkar**; bu taşıma planı ve giriş sistemi her ikisini de çözer. Kural önerisi: "adres değişimi ancak giriş sistemi yayındayken ve 4 haftalık taşıma süresiyle yapılır." Mobil uygulama (ayrı depolama) için de oyuncu giriş yaparak hesabını bulur.
+
+**9. HOŞ GELDİN / KISA ÖĞRETİCİ üst üste binmesi (istenen 3)**
+- **Sebep (koddan):** `MenuScene.showExperience` içinde seçim yapılınca `close()` → `popOut` başlar (pencere 150 ms'de solar) ve aynı anda `showKutOffer()` çağrılır; KISA ÖĞRETİCİ `popIn` ile hemen açılır → iki pencere ~150 ms üst üste görünür ("Küt biliyorum" seçiminde).
+- **Düzeltme (tek satır, içerik/sıra değişmez):** yeni pencere eskisi tamamen kapanınca açılır: `popOut(this, c, () => this.showKutOffer())` (popOut zaten `onDone` alıyor; hareket azaltılmışsa anında çağırıyor). Kullanıcı kararı verildi ("Evet, düzeltilsin"); atanınca ayrı commit.
+
+**10. Aşamalar**
+- **Faz 1 (sunucu → istemci):** dizin DO'su; AccountDO'ya kimlik alanları (kullanıcı adı, parola özeti, kurtarma kodu özeti, oturumlar, kilit sayaçları); uçlar `POST /v1/auth/protect`, `/v1/auth/login`, `/v1/auth/recover`, `/v1/auth/logout {all?}`, `/v1/auth/password`, `/v1/auth/recovery-code`, `GET /v1/auth/me`; yerel Node sunucusunda aynı core işlevleri (bellek içi). İstemci: l-1…l-7. Testler: core birim testleri (özet, kilit, sızdırmazlık, oturum iptali) + yerelde uçtan uca.
+- **Faz 2 (§58 taşıma):** l-8 kartı, duyuru, tek seferlik taşıma bağlantısı, eski adres kartı; sonra adres geçişi.
+- **Faz 3 (isteğe bağlı):** e-posta (c).
+
+**11. Workers Free etkisi**
+- Yeni bir SQLite DO sınıfı (Free'de var; wrangler.jsonc'a yeni göç etiketi — dağıtım otomatik derlemeyle, elle wrangler yok).
+- İstek sayısı: giriş/koruma seyrek; ad denetimi yazarken bekletmeli → günlük sınıra etkisi küçük.
+- Depolama: hesap başına <1 KB ek.
+- **Asıl risk CPU:** PBKDF2 (5. madde). Ölçüm Faz 1'in ilk adımı.
+
+**12. Eski/yeni istemci-sunucu uyumu**
+- **Eski istemci + yeni sunucu:** eski uçlar aynen; misafir anahtarı geçerli kalır; korumalı hesap eski istemcide de oynar.
+- **Dikkat:** "Bütün cihazlardan çık" eski istemcili bir cihazın anahtarını iptal ederse, o cihaz 401 alır ve bugünkü davranışla **sessizce yeni misafir hesap açıp yerel ilerlemeyi ona kopyalar** (test yetkisi ve arkadaşlar o kopyada olmaz; asıl hesap sağlam kalır). Yeni istemci 401'de `{reason: 'signedOut'}` görünce yeni hesap açmaz, "Oturum kapandı · Giriş yap" gösterir. Eski istemciler güncelleme bildirimiyle (§36) hızla yenilendiği için risk kısa süreli.
+- **Yeni istemci + eski sunucu:** `/v1/auth/*` 404 → hesap düğmeleri görünmez, misafir olarak bugünkü gibi çalışır. Yine de sıra: önce sunucu, sonra istemci.
+
+**13. Kullanıcıya sorulacak kararlar (öneriyle)**
+- **K-1** Parolamı unuttum: **(b) kurtarma kodu şimdi** (öneri) / (a) e-posta / (c) ikisi.
+- **K-2** Kullanıcı adı ile oyun adı: **ayrı** (öneri) / tek ad (§61 benzersiz adla birleşir).
+- **K-3** Kullanıcı adı karakterleri: **a–z 0–9 _, 3–16** (öneri) / Türkçe harfler de.
+- **K-4** Başka cihazda girişte misafir ilerleme: **bırakılır, birleşmez** (öneri) / birleştir.
+- **K-5** Oturum süresi: **180 gün kayan** (öneri) / 30 gün / süresiz.
+- **K-6** Tek seferlik taşıma bağlantısı Faz 2'de: **evet** (öneri) / hayır, yalnız kullanıcı adı + parola.
+- **K-7** Yayın zamanı: PBKDF2 ölçümü Free'de 10 ms'yi aşarsa **Faz 1 Paid plana geçişle birlikte yayınlanır** (öneri; iterasyonu güvensiz düşürmek yok) / ölçüm ne derse desin Free'de dene.
+- **K-8** Hatırlatma kartı: **yalnız belirli anlarda, kapatılınca 7 gün yok** (öneri) / hiç / her açılışta.
+
+**Taslak ekranlar (812 ve 1280):** l-1 Ayarlar hesap satırı · l-2 Hesabını Koru · l-3 Kurtarma Kodun · l-4 Giriş Yap · l-5 Parolamı Unuttum · l-6 Hesap · l-7 HOŞ GELDİN altında giriş satırı · l-8 adres değişimi kartı. Dokunma alanları ≥86 dünya px; yazılar kutulara sığıyor, üst üste binme yok (l-2'deki "aynı ✓" ilk çekimde göz simgesinin altındaydı, düzeltildi). Parola kutusundaki "göster" simgesi taslakta geçici olarak küre; kodda göz simgesi çizilecek.
+
 ## 59. Hata: Çift Eli'nde açtıktan sonra "4 · 4 · okey" kütü yere inmedi; Öner okeyi kullanmıyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "test olarak çift elinde nedense 4 4 okey ile 4'lü küt per açamadım, öneri olarak çift koyuyordu, son eldi ve okey elimde kaldı ceza yedim."
