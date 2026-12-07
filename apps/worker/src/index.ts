@@ -58,6 +58,15 @@ import {
   pushCardBatch,
   regCard,
   syncName,
+  TesterDir,
+  TesterEntry,
+  TesterUpdate,
+  dropTesterDir,
+  mergeTester,
+  ownerIdsOf,
+  ownerOpOf,
+  ownerRequest,
+  syncTesterDir,
 } from '@kut/core';
 
 /**
@@ -70,6 +79,7 @@ import {
  *   /v1/friends…   → arkadaşlar (hesabın AccountDO'sunda; bkz. core/social.ts)
  *   /v1/name…      → oyun adı denetimi / değiştirme (§61; ad dizini `name:<anahtar>` AccountDO kayıtları)
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
+ *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
  */
@@ -80,6 +90,11 @@ export interface Env {
   MATCH: DurableObjectNamespace<MatchmakerDO>;
   PRESENCE: DurableObjectNamespace<PresenceDO>;
   ALLOWED_ORIGINS?: string;
+  /**
+   * Sahip hesap kimlikleri, virgülle (K10). Gizli değişken: depoya yazılmaz; panelden ya da
+   * `wrangler secret put OWNER_IDS` ile girilir. Boşsa kimse sahip değildir.
+   */
+  OWNER_IDS?: string;
 }
 
 function allowedOrigins(env: Env): string[] {
@@ -145,6 +160,14 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1' } : body;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
+  }
+  // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (ownerOpOf(req.method, path)) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    const owners = ownerIdsOf(env.OWNER_IDS);
+    if (!owners.includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
@@ -394,15 +417,42 @@ export class AccountDO extends DurableObject<Env> {
    * yazımında ad eşitlemesi (§61) için. Eski çağrılarda yok.
    */
   async request(op: 'get' | 'put' | 'delete' | 'redeem' | 'tester', secret: string, body: unknown, id?: string): Promise<ApiResult> {
-    return accountRequest(
+    const r = await accountRequest(
       this.store(),
       op,
       secret,
       body,
       Date.now(),
-      id ? (rec) => socialCleanup(rec, id, this.social()) : undefined,
+      id
+        ? async (rec) => {
+            await dropTesterDir(rec, id, this.testers()).catch(() => {});
+            await socialCleanup(rec, id, this.social());
+          }
+        : undefined,
       id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
     );
+    // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
+    if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
+      const rb = r.body as { reward?: { tester?: boolean }; already?: boolean };
+      const joined = op === 'redeem' && !!rb.reward?.tester && !rb.already;
+      if (op === 'put' || joined) await syncTesterDir(this.store(), id, this.testers(), Date.now(), joined).catch(() => false);
+    }
+    return r;
+  }
+
+  /** Test oyuncusu dizini: tek MatchmakerDO('global') deposunda `tester:<id>` (K10). */
+  private testers(): TesterDir {
+    const mm = () => this.env.MATCH.get(this.env.MATCH.idFromName('global'));
+    return {
+      upsert: (u, now) => mm().testerUpsert(u, now),
+      remove: (id) => mm().testerRemove(id),
+      list: () => mm().testerList(),
+    };
+  }
+
+  /** Sahibin test oyuncusu listesi (K10). OWNER_IDS burada da denetlenir. */
+  async ownerTesters(id: string, secret: string, seen: boolean): Promise<ApiResult> {
+    return ownerRequest(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), this.testers(), seen);
   }
 
   // ---------------------------------------------------------------- arkadaşlar (§54 K8)
@@ -441,7 +491,10 @@ export class AccountDO extends DurableObject<Env> {
   /** Oyun adı işlemi (§61). Yöntem adı `name` olamaz: DO stub'ında `name` nesnenin adıdır. */
   async gameName(op: NameOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
     if (op === 'check' && !this.checks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
-    return nameRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
+    const r = await nameRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
+    // K10: test oyuncusu adını değiştirdiyse dizin hemen güncellenir
+    if (op === 'set' && r.status === 200) await syncTesterDir(this.store(), id, this.testers()).catch(() => false);
+    return r;
   }
 
   async friends(op: FriendsOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
@@ -619,6 +672,20 @@ export class MatchmakerDO extends DurableObject<Env> {
     const m = await this.roomMap();
     if (!m.delete(code)) return;
     await this.ctx.storage.delete(`room:${code}`);
+  }
+
+  // Test oyuncusu dizini (K10): `tester:<id>` → TesterEntry. Yalnız AccountDO'lar yazar, sahip okur.
+  async testerUpsert(u: TesterUpdate, now: number): Promise<void> {
+    const key = `tester:${u.id}`;
+    await this.ctx.storage.put(key, mergeTester((await this.ctx.storage.get<TesterEntry>(key)) ?? null, u, now));
+  }
+
+  async testerRemove(id: string): Promise<void> {
+    await this.ctx.storage.delete(`tester:${id}`);
+  }
+
+  async testerList(): Promise<TesterEntry[]> {
+    return [...(await this.ctx.storage.list<TesterEntry>({ prefix: 'tester:' })).values()];
   }
 
   async listRooms(): Promise<RoomSummary[]> {

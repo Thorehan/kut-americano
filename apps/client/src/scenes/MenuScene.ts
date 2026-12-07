@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { deleteAccount, nameLostFlag, onNameState, redeemCode, shortAccountId, syncState } from '../account';
+import { checkOwnerOnce, deleteAccount, nameLostFlag, onNameState, ownerNewTesters, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
@@ -24,7 +24,7 @@ import { infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
@@ -88,6 +88,9 @@ function load(key: string): string | null {
     return null;
   }
 }
+
+/** Sahibin "yeni test oyuncusu" haberinin son gösterildiği gün (K10). */
+const OWNER_NEWS_KEY = 'kut-sahip-haber';
 
 function save(key: string, v: string) {
   try {
@@ -212,6 +215,17 @@ export class MenuScene extends Phaser.Scene {
       };
       this.time.delayedCall(1500, showTea);
     }
+    // K10: sahip hesabıysa yeni test oyuncusu haberi (günde bir kez, yalnız yeni varsa; yetki sunucuda)
+    void checkOwnerOnce().then((r) => {
+      const fresh = ownerNewTesters(r);
+      if (!r || !fresh.length || load(OWNER_NEWS_KEY) === today() || !this.sys.isActive()) return;
+      this.whenFree(1800, () => {
+        if (load(OWNER_NEWS_KEY) === today()) return;
+        save(OWNER_NEWS_KEY, today());
+        const names = fresh.slice(0, 3).map((t) => t.name).join(', ') + (fresh.length > 3 ? ` +${fresh.length - 3}` : '');
+        showNotice(this, 'info', `Yeni test oyuncusu: ${names} · toplam ${r.testers.length}`);
+      });
+    });
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');

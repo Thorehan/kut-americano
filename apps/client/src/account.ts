@@ -1,4 +1,4 @@
-import type { RoomSummary } from '@kut/core';
+import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
 import { adoptProfile, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 
@@ -321,4 +321,70 @@ export async function testerRooms(pass: string): Promise<{ ok: true; rooms: Room
   if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı.' };
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Liste alınamadı.') };
   return { ok: true, rooms: (r.body.rooms as RoomSummary[]) ?? [] };
+}
+
+// ---------------------------------------------------------------- sahip (K10)
+
+/**
+ * Yalnız sahibe özel test oyuncusu listesi. Yetki sunucuda (OWNER_IDS + jeton); istemci yalnız
+ * sonucu gösterir. Açılışta bir kez sorulur, yalnız test oyuncusu hesabında (sahip de test
+ * oyuncusudur; sekme TEST ARAÇLARI'nda). 403 alan hesap bir gün boyunca bir daha sormaz.
+ */
+const OWNER_NO_KEY = 'kut-sahip-degil';
+const OWNER_NO_MS = 24 * 60 * 60_000;
+let owner: OwnerTestersReply | null = null;
+let ownerAsked = false;
+
+/** Bu oturumda sahip olduğu doğrulandıysa son liste (yoksa null: sekme çizilmez). */
+export function ownerTestersCached(): OwnerTestersReply | null {
+  return owner;
+}
+
+/** Listede sahibin henüz görmediği (YENİ) test oyuncuları. */
+export function ownerNewTesters(r: OwnerTestersReply | null = owner) {
+  return r ? r.testers.filter((t) => t.joinedAt > r.newSince) : [];
+}
+
+function ownerDeniedRecently(): boolean {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OWNER_NO_KEY) ?? 'null') as { id?: string; at?: number } | null;
+    return !!raw && raw.id === acc?.id && Date.now() - (raw.at ?? 0) < OWNER_NO_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sahip listesini al. `seen`: sekme açıldı (sunucu bakışı kaydeder; YENİ'ler sonraki açılışta kalkar).
+ * 'denied': sahip değil · null: ulaşılamadı.
+ */
+export async function fetchOwnerTesters(seen = false): Promise<OwnerTestersReply | 'denied' | null> {
+  if (!acc) return null;
+  const r = await api('GET', `/v1/owner/testers${seen ? '?seen=1' : ''}`);
+  if (!r) return null;
+  if (r.status === 403) {
+    owner = null;
+    try {
+      localStorage.setItem(OWNER_NO_KEY, JSON.stringify({ id: acc.id, at: Date.now() }));
+    } catch {
+      /* depolama kapalı */
+    }
+    return 'denied';
+  }
+  if (r.status !== 200 || !Array.isArray(r.body.testers)) return null;
+  const reply = r.body as unknown as OwnerTestersReply;
+  // sekme açıldıysa sunucudaki bakış şimdi: rozet söner (bu pencerede YENİ'ler dönen yanıtla görünür)
+  owner = seen ? { ...reply, newSince: reply.now } : reply;
+  return reply;
+}
+
+/** Uygulama açılışında bir kez (menü): test oyuncusu hesabıysa sahip mi diye sorar. */
+export async function checkOwnerOnce(): Promise<OwnerTestersReply | null> {
+  if (ownerAsked) return owner;
+  if (!profile().tester || !acc || ownerDeniedRecently()) return null;
+  ownerAsked = true;
+  const r = await fetchOwnerTesters(false);
+  // ulaşılamadıysa bir sonraki menü açılışında yeniden denenir
+  if (r === null) ownerAsked = false;
+  return r && r !== 'denied' ? r : null;
 }

@@ -335,3 +335,63 @@ describe('arkadaşlar ve çevrimiçi durum (§54 K8)', () => {
     expect((await list(a)).friends).toEqual([]);
   });
 });
+
+describe('sahibe özel test oyuncusu listesi (K10)', () => {
+  it('test kodu → dizin; liste yalnız sahibe; ad değişimi; hesap silinince düşer', async () => {
+    const { REDEEM_CODES, sha256Hex } = await import('@kut/core');
+    // depodaki gerçek kod değil: yalnız bu teste özel sahte test oyuncusu kodu
+    const entry = { hash: await sha256Hex('K10SAHTEKOD'), reward: { label: 'Test oyuncusu', tester: true } };
+    REDEEM_CODES.push(entry);
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const make = async (name: string) => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        let rev = 0;
+        const put = async (n: string) => {
+          const r = (await (await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name: n }, baseRev: rev, card: { name: n, level: 2, badges: 0, games: 4, wins: 1 } }) })).json()) as { rev: number };
+          rev = r.rev;
+        };
+        await put(name);
+        return { ...c, auth };
+      };
+      const owner = await make('Sahip');
+      const ayse = await make('Ayşe');
+      const can = await make('Can');
+      owners.push(owner.id);
+      const list = async (u: { auth: Record<string, string> }, seen = false) => fetch(`${base}/v1/owner/testers${seen ? '?seen=1' : ''}`, { headers: u.auth });
+
+      expect((await list(ayse)).status).toBe(403);
+      expect((await fetch(`${base}/v1/owner/testers`)).status).toBe(401);
+      const empty = (await (await list(owner)).json()) as { testers: unknown[]; newSince: number };
+      expect(empty).toMatchObject({ testers: [], newSince: 0 });
+
+      // Ayşe test kodunu girer: hemen dizinde
+      const red = await fetch(`${base}/v1/redeem`, { method: 'POST', headers: ayse.auth, body: JSON.stringify({ code: 'K10SAHTEKOD' }) });
+      expect(red.status).toBe(200);
+      type Rows = { testers: { name: string; prevName?: string; short: string; games: number; legacy?: boolean }[]; newSince: number };
+      let rows = (await (await list(owner, true)).json()) as Rows;
+      expect(rows.testers).toHaveLength(1);
+      expect(rows.testers[0]).toMatchObject({ name: 'Ayşe', games: 4, short: `K-${ayse.id.slice(1, 5).toUpperCase()}` });
+      expect(rows.testers[0].legacy).toBeUndefined();
+      expect(JSON.stringify(rows)).not.toContain(ayse.id);
+      // test oyuncusu olmayan Can listede yok; Ayşe adını değiştirir → eski adı görünür
+      // §61: ad, ad uç noktasıyla değişir (profil yazımı kayıtlı adı değiştirmez)
+      expect((await fetch(`${base}/v1/name`, { method: 'POST', headers: ayse.auth, body: JSON.stringify({ name: 'Ayşe Kaya' }) })).status).toBe(200);
+      rows = (await (await list(owner)).json()) as Rows;
+      expect(rows.testers.map((t) => t.name)).toEqual(['Ayşe Kaya']);
+      expect(rows.testers[0].prevName).toBe('Ayşe');
+      expect(rows.newSince).toBeGreaterThan(0);
+      // test oyuncusu hesabını silerse listeden düşer
+      expect((await fetch(`${base}/v1/account`, { method: 'DELETE', headers: ayse.auth })).status).toBe(200);
+      rows = (await (await list(owner)).json()) as Rows;
+      expect(rows.testers).toEqual([]);
+      void can;
+    } finally {
+      REDEEM_CODES.splice(REDEEM_CODES.indexOf(entry), 1);
+      await s2.close();
+    }
+  });
+});

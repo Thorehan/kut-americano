@@ -43,6 +43,11 @@ import {
   pushCardBatch,
   regCard,
   syncName,
+  dropTesterDir,
+  memoryTesters,
+  ownerOpOf,
+  ownerRequest,
+  syncTesterDir,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -54,6 +59,8 @@ export interface ServerOptions {
   allowedOrigins?: string[];
   /** Maç bulma zamanlaması (testte kısaltılır). */
   matchTiming?: MatchTiming;
+  /** Sahip hesap kimlikleri (K10; Worker'daki OWNER_IDS gizli değişkeninin eşi). */
+  ownerIds?: string[];
 }
 
 export interface RunningServer {
@@ -94,6 +101,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
   const names = memoryNames();
   const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names };
+  // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
+  const testers = memoryTesters();
+  const ownerIds = opts.ownerIds ?? [];
   /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
   const draining = new Set<string>();
   const envFor = (id: string): SocialEnv => ({
@@ -146,6 +156,15 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        // K10: yalnız sahibe test oyuncusu listesi
+        if (ownerOpOf(req.method ?? 'GET', path)) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const seen = new URL(req.url ?? '/', 'http://x').searchParams.get('seen') === '1';
+          const out = t ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen) : { status: 401, body: { error: 'Giriş gerekli.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         const friendsOp = friendsOpOf(req.method ?? 'GET', path);
         const nameOp = nameOpOf(req.method ?? 'GET', path);
         const tok = parseToken(req.headers.authorization ?? null);
@@ -166,7 +185,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                     ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
                       ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
-                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), (rec) => socialCleanup(rec, tok.id, social));
+                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
+                          await dropTesterDir(rec, tok.id, testers).catch(() => {});
+                          await socialCleanup(rec, tok.id, social);
+                        });
+          if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -175,6 +198,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           status: 404,
           body: { error: 'Bulunamadı.' },
         };
+        // K10: test kodu şimdi kabul edildiyse dizine "katıldı"
+        const rb = r.body as { reward?: { tester?: boolean }; already?: boolean };
+        if (tok && path === '/v1/redeem' && r.status === 200 && rb.reward?.tester && !rb.already)
+          await syncTesterDir(accounts.store(tok.id), tok.id, testers, Date.now(), true).catch(() => false);
         res.writeHead(r.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(r.body));
       });

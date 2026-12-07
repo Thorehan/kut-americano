@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { CONTRACTS, RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
-import { testerRooms, wipeProgressForTest } from '../account';
+import { CONTRACTS, OwnerTestersReply, RoomSummary, normalizeCode, testerPassOk } from '@kut/core';
+import { fetchOwnerTesters, ownerNewTesters, ownerTestersCached, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
@@ -43,7 +43,8 @@ import { Button } from './Button';
 import { promptText } from './htmlPrompt';
 import { IconName, icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
-import { header, onTap, panel, popIn, popOut, pressable, txt } from './text';
+import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
+import { avatar } from './hud';
 import { showNotice } from './notice';
 
 /**
@@ -117,7 +118,7 @@ type ToolAct = {
   off?: () => string | null;
 };
 type ToolRow = { title: string; desc: string; value?: () => string; valueHex?: string; acts: ToolAct[]; danger?: boolean };
-type ToolTab = { key: string; label: string; icon: IconName; rows: ToolRow[]; note?: string };
+type ToolTab = { key: string; label: string; icon: IconName; rows: ToolRow[]; note?: string; /** Satır yerine özel çizim (K10 sahip sekmesi). */ custom?: boolean };
 
 const PURPLE = 0x8a55ec;
 /** Son açılan sekme (pencere kapanıp açılınca hatırlanır). */
@@ -166,7 +167,8 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
   const H = 664;
   const cy = GAME_H / 2 + 14;
   const { c, x0, y0 } = sheet(scene, 'TEST ARAÇLARI', W, H, depth, cy);
-  c.add(txt(scene, x0 + 30, y0 + 40, 'Yalnız test oyuncularına görünür · yalnız bu hesabı etkiler', 15, UI.muted, 800).setOrigin(0, 0.5));
+  const subtitle = txt(scene, x0 + 30, y0 + 40, '', 15, UI.muted, 800).setOrigin(0, 0.5);
+  c.add(subtitle);
   const table = opts.table;
   const local = table?.local && table.local.testable ? table.local : null;
   const done = (text: string) => {
@@ -691,15 +693,38 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     },
   ];
 
-  // sekmeler (sol): 232×78 görünür, dokunma alanı 232×92 (812×375'te ≈48 CSS px)
+  // K10: yalnız sahibe (sunucu doğruladıysa) test oyuncusu listesi sekmesi; bugünkü sekmeler yerinde
+  const own = ownerTestersCached();
+  let ownView: OwnerTestersReply | null = null;
+  let ownState: 'idle' | 'loading' | 'denied' | 'offline' = 'idle';
+  let ownPage = 0;
+  if (own) tabs.push({ key: 'sahip', label: `Test Oyuncuları · ${own.testers.length}`, icon: 'team', rows: [], custom: true, note: 'Yalnız ad, kısa kimlik, tarih ve oyun sayısı' });
+  if (!tabs.some((t) => t.key === lastTab)) lastTab = 'ceza';
+
+  // sekmeler (sol): 232×78 görünür, dokunma alanı 232×92 (812×375'te ≈48 CSS px).
+  // Sahip sekmesiyle 7 sekme: 232×74, adım 84 (≈44 CSS px) — pencereye sığsın
   const tabW = 232;
-  const tabStep = 92;
+  const tabStep = tabs.length > 6 ? 84 : 92;
+  const tabH = tabs.length > 6 ? 74 : 78;
   const tabTop = y0 + 72;
   const tabBtns = tabs.map((t, i) => {
-    const b = new Button(scene, x0 + 24 + tabW / 2, tabTop + tabStep * i + 38, tabW, 78, t.label, () => pick(t.key), UI.slate, 21).setIcon(icon(t.icon), 30).setHitSize(tabW, tabStep);
+    const b = new Button(scene, x0 + 24 + tabW / 2, tabTop + tabStep * i + tabH / 2, tabW, tabH, t.label, () => pick(t.key), UI.slate, t.custom ? 17 : 21).setIcon(icon(t.icon), t.custom ? 26 : 30).setHitSize(tabW, tabStep);
     c.add(b);
     return b;
   });
+  // sahip sekmesinde yeni sayısı rozeti (bakınca söner)
+  const ownIdx = tabs.findIndex((t) => t.key === 'sahip');
+  let ownBadge: Phaser.GameObjects.Container | null = null;
+  if (ownIdx >= 0) {
+    ownBadge = scene.add.container(x0 + 24 + tabW - 6, tabTop + tabStep * ownIdx + 6);
+    const n = ownerNewTesters(own).length;
+    const bg = scene.add.graphics();
+    bg.fillStyle(0x06191b, 1).fillCircle(0, 0, 19);
+    bg.fillStyle(UI.red, 1).fillCircle(0, 0, 16);
+    ownBadge.add([bg, txt(scene, 0, 1, `+${n}`, 14, '#fff', 900).setOrigin(0.5)]);
+    ownBadge.setVisible(n > 0);
+    c.add(ownBadge);
+  }
   const cx0 = x0 + 24 + tabW + 20;
   const cw = x0 + W - 24 - cx0;
   const rowH = 104;
@@ -714,6 +739,91 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     lastTab = key;
     render();
   };
+
+  /** Sahip sekmesi (K10): açılınca sunucudan güncel liste (bakış kaydedilir), sayfa başına 5 satır. */
+  const renderOwner = () => {
+    const top = tabTop;
+    const bottom = y0 + H - 52;
+    if (!ownView) {
+      const msg =
+        ownState === 'denied' ? 'Yetki yok: sunucu bu hesabı sahip olarak tanımadı.' : ownState === 'offline' ? 'Sunucuya ulaşılamadı.' : 'Liste yükleniyor…';
+      body.add(txt(scene, cx0 + cw / 2, (top + bottom) / 2 - 20, msg, 20, ownState === 'denied' ? UI.redHex : UI.muted, 800).setOrigin(0.5));
+      if (ownState === 'offline') body.add(new Button(scene, cx0 + cw / 2, (top + bottom) / 2 + 44, 190, 64, 'Yenile', () => loadOwner(), UI.slate, 19).setHitSize(200, 90));
+      if (ownState === 'idle') loadOwner();
+      return;
+    }
+    const v = ownView;
+    const per = 5;
+    const pages = Math.max(1, Math.ceil(v.testers.length / per));
+    ownPage = Math.min(ownPage, pages - 1);
+    const week = v.testers.filter((t) => !t.legacy && v.now - t.joinedAt < 7 * DAY).length;
+    body.add(
+      txt(scene, cx0 + 4, top + 16, `Toplam ${v.testers.length}${week ? ` · bu hafta +${week}` : ''} · adlar her açılışta sunucudan güncel`, 17, '#ffffff', 900).setOrigin(0, 0.5),
+    );
+    if (pages > 1) {
+      const pg = txt(scene, cx0 + cw - 96, top + 16, `${ownPage + 1}/${pages}`, 17, UI.cream, 900).setOrigin(0.5);
+      const prev = new Button(scene, cx0 + cw - 160, top + 16, 64, 44, '‹', () => ((ownPage = Math.max(0, ownPage - 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      const next = new Button(scene, cx0 + cw - 32, top + 16, 64, 44, '›', () => ((ownPage = Math.min(pages - 1, ownPage + 1)), render()), UI.slate, 32).setHitSize(72, 64);
+      prev.setAlpha(ownPage > 0 ? 1 : 0.42);
+      next.setAlpha(ownPage < pages - 1 ? 1 : 0.42);
+      body.add([pg, prev, next]);
+    }
+    // sütunlar (merkez x): kimlik, katıldı, son görülme, oyun
+    const col = { id: cx0 + 440, joined: cx0 + 566, seen: cx0 + 698, games: cx0 + 822 };
+    const headY = top + 50;
+    body.add(txt(scene, cx0 + 84, headY, 'OYUNCU', 14, UI.muted, 900).setOrigin(0, 0.5));
+    for (const [x, t] of [[col.id, 'KİMLİK'], [col.joined, 'KATILDI'], [col.seen, 'SON GÖRÜLME'], [col.games, 'OYUN']] as const)
+      body.add(txt(scene, x, headY, t, 14, UI.muted, 900).setOrigin(0.5));
+    if (!v.testers.length) {
+      body.add(
+        txt(scene, cx0 + cw / 2, top + 200, 'Henüz test oyuncusu yok.\nTest kodunu giren ya da uygulamayı açan test oyuncusu burada görünür.', 18, UI.muted, 800, { align: 'center', lineSpacing: 6 }).setOrigin(0.5),
+      );
+      return;
+    }
+    const g = scene.add.graphics();
+    body.add(g);
+    const rowH = 80;
+    v.testers.slice(ownPage * per, ownPage * per + per).forEach((t, i) => {
+      const y = top + 66 + i * (rowH + 8);
+      const fresh = t.joinedAt > v.newSince;
+      g.fillStyle(fresh ? 0x10302a : 0x06191b, fresh ? 0.9 : 0.55);
+      g.fillRoundedRect(cx0, y, cw, rowH, 14);
+      if (fresh) {
+        g.lineStyle(2, UI.gold, 0.85);
+        g.strokeRoundedRect(cx0, y, cw, rowH, 14);
+      }
+      const cy2 = y + rowH / 2;
+      body.add(avatar(scene, g, cx0 + 44, cy2, 24, t.color ?? 0x3a6a8a, t.avatar ?? (t.name.slice(0, 1).toLocaleUpperCase('tr') || '?')));
+      const name = txt(scene, cx0 + 84, t.prevName ? cy2 - 11 : cy2, t.name || '(adsız)', 22, '#ffffff', 900).setOrigin(0, 0.5);
+      fitText(name, t.name || '(adsız)', 210, 22, 15);
+      body.add(name);
+      if (t.prevName) body.add(txt(scene, cx0 + 84, cy2 + 16, `eski adı: ${t.prevName}`, 15, UI.muted, 800).setOrigin(0, 0.5));
+      if (fresh) body.add(pill(scene, Math.min(cx0 + 84 + name.displayWidth + 40, cx0 + 344), cy2 + (t.prevName ? -11 : 0), 'YENİ'));
+      body.add(txt(scene, col.id, cy2, t.short, 19, '#ffffff', 900).setOrigin(0.5));
+      body.add(txt(scene, col.joined, t.legacy ? cy2 - 9 : cy2, dayMonth(t.joinedAt), 19, '#ffffff', 900).setOrigin(0.5));
+      if (t.legacy) body.add(txt(scene, col.joined, cy2 + 15, 'ilk görülme', 14, UI.muted, 800).setOrigin(0.5));
+      const ago = v.now - t.seenAt;
+      body.add(txt(scene, col.seen, cy2, seenText(ago), 19, ago < 10 * 60_000 ? UI.greenHex : '#ffffff', 900).setOrigin(0.5));
+      body.add(txt(scene, col.games, cy2, fmt(t.games), 19, '#ffffff', 900).setOrigin(0.5));
+    });
+  };
+
+  const loadOwner = () => {
+    ownState = 'loading';
+    if (lastTab === 'sahip') render();
+    void fetchOwnerTesters(true).then((r) => {
+      if (!c.active) return;
+      if (r === 'denied') ownState = 'denied';
+      else if (r === null) ownState = 'offline';
+      else {
+        ownView = r;
+        ownState = 'idle';
+        ownBadge?.setVisible(false);
+        tabBtns[ownIdx]?.setLabel(`Test Oyuncuları · ${r.testers.length}`);
+      }
+      if (lastTab === 'sahip') render();
+    });
+  };
   function paint() {
     painters.forEach((f) => f());
   }
@@ -723,6 +833,14 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     tabBtns.forEach((b, i) => b.setSelected(tabs[i] === tab, UI.slate));
     body.removeAll(true);
     painters = [];
+    subtitle
+      .setText(tab.custom ? 'Bu sekme yalnız oyunun sahibine görünür (sunucu doğrular)' : 'Yalnız test oyuncularına görünür · yalnız bu hesabı etkiler')
+      .setColor(tab.custom ? '#c9a8ff' : UI.muted);
+    if (tab.custom) {
+      renderOwner();
+      foot.setText([tab.note, 'Test yetkisi buradan kaldırılmaz'].filter(Boolean).join('   ·   '));
+      return;
+    }
     const g = scene.add.graphics();
     body.add(g);
     tab.rows.forEach((r, i) => {
@@ -987,3 +1105,33 @@ function roomPlayers(rm: RoomSummary): string {
   if (rm.status === 'waiting') return rm.players.map((p) => (p.human ? `${p.online ? '●' : '○'} ${p.name}` : '· boş')).join('   ');
   return rm.players.map((p) => `${p.human ? (p.online ? '●' : '○') : '·'} ${p.name}${p.human ? '' : ' (bot)'} (${p.score})`).join('   ');
 }
+
+const DAY = 24 * 60 * 60_000;
+const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+/** "7 Ara" (K10 listesi). */
+function dayMonth(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** Son görülme: şimdi · 25 dk önce · 3 sa önce · dün · 4 gün önce (sunucu saatine göre). */
+function seenText(ago: number): string {
+  if (ago < 10 * 60_000) return 'şimdi';
+  if (ago < 60 * 60_000) return `${Math.floor(ago / 60_000)} dk önce`;
+  if (ago < DAY) return `${Math.floor(ago / (60 * 60_000))} sa önce`;
+  if (ago < 2 * DAY) return 'dün';
+  return `${Math.floor(ago / DAY)} gün önce`;
+}
+
+/** Küçük sarı etiket (YENİ). */
+function pill(scene: Phaser.Scene, x: number, y: number, label: string) {
+  const w = 64;
+  const h = 26;
+  const cc = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  g.fillStyle(UI.gold, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 13);
+  cc.add([g, txt(scene, 0, 1, label, 13, '#3a2600', 900).setOrigin(0.5)]);
+  return cc;
+}
+
