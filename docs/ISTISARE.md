@@ -4534,3 +4534,39 @@ Kanıt: yerel sunucuya karşı yoklama betiği (bellekte, gerçek kod ya da şif
 - ✅ Ret kaydı: "Evet" — TEST ARAÇLARI açılırken `kut-sahip-degil` yok sayılıp bir kez daha sorulur.
 - ✅ §63 taş parıltısı (D1): "Önce testera sorayım" — D1 ŞİMDİ YAPILMAZ; kullanıcı testerdan cihaz/ekran görüntüsü alacak.
 - Açık (karar yok): ek bulgu — kart sayıları (seviye, rozet, oyun) ve KP istemci beyanı; ayrı iş.
+
+### Kararlar ve yayın §64 (kullanıcı, 2026-12-08)
+- ✅ Yayın: "Evet, yayınla" — istişare `git push origin 8a7fe25:main` yaptı (100506f..8a7fe25; sahip-guvenlik ucu). Kapsam: haber kartı yeri, ret kaydı, R1–R4, R2, yapımcı mührü/hapı, KURUCU ev ikonu.
+- ✅ Eski kayıtlı uygunsuz adlar: "Önce say" — kuru sayım yapılır (hiçbir ad değişmez; sayaç ve liste yalnız yapımcıya görünür); bir hafta sonra sonuç kullanıcıya sunulur. nameLost uygulaması ayrı karar.
+
+## Yayın notu: 8a7fe25 — §64 yapımcı etiketi ve güvenlik (2026-12-08)
+
+**8a7fe25 (istişare yayınladı; kullanıcıya soru yayın, cevap aynen: "Evet, yayınla").**
+- **Nasıl:** ileri sarma, birleştirme commit'i yok. origin/main 100506f..8a7fe25 (`sahip-guvenlik` ucu). Görev chati yerel main'i 8a7fe25'e ileri sardı.
+- **İçerik (sırayla):**
+  - 8b3ea32 haber kartı yeri (§52 / K10);
+  - 1e9da8a ret kaydı (TEST ARAÇLARI bir kez daha sorar);
+  - 2244a79 R1: odada ad ve yapımcı işaretini sunucu yazar;
+  - c2d2314 mühür ve YAPIMCI hapı;
+  - 180d3b0 R4 ayrılmış adlar;
+  - bfbcd33 R3 süzgeç;
+  - de887d6, 8fc931f, 080e130 R2 test oyuncusu işareti;
+  - a432c53 anahtar sızmaz testleri + yerel workerd betiği;
+  - 8a7fe25 KURUCU ev ikonu, mühür halka dışında;
+  - görüntüler `docs/ui-cila/sahip-guvenlik/`.
+- **Yayın öncesi denetim (görev chati):**
+  - core 282/282, sunucu 11/11, tip denetimi 4/4.
+  - Yerel `wrangler dev --local` (sahte `OWNER_IDS`) 27/27: `apps/worker/test-local-64.mjs`.
+- **Yayında gereken:** Worker de güncellenmeli. Eski Worker `tester` alanını göndermez; yeni istemci o zaman eski davranışa döner. Yapımcı işareti için `OWNER_IDS` (K10'dan beri tanımlı) yeterli; yeni gizli değişken yok.
+- **Uyum:**
+  - Yeni alanlar isteğe bağlı.
+  - Eski istemci yeni sunucuda: anahtarsız adı süzülür, mühür görmez.
+  - Mevcut kayıtlı adlara dokunulmadı; kuru sayım ayrı dalda.
+- **Doğrulama:** canlı doğrulamayı istişare yapıyor.
+- **Görev chati yerelde:** `giris` dalı 8a7fe25'in üstüne taşındı.
+  - Çakışmalar çözüldü:
+    - core hesap 'get'/'tester' yanıtı (oturum dokunuşu + `tester` + kayıtlı ad);
+    - sunucu testleri (iki describe birlikte);
+    - istemci `account.ts` (yapımcı/test işaretleri + giriş durumu) ve MenuScene importları.
+  - Ek: girişte (`adoptLogin`) yapımcı/test işaretleri girilen hesaba göre ayarlanır; cihazdan çıkınca (`forgetDevice`) sıfırlanır.
+  - Birleşik dal: core 297/297, sunucu 12/12, tip denetimi 4/4.
