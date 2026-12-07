@@ -3515,6 +3515,43 @@ Açık noktalar:
 - **Çıktı:** numaralı bulgu listesi (ekran, öğe, ne oluyor, ölçü, önerilen düzeltme), her bulgu için kırpılmış görüntü; `docs/ui-cila/yazi-tarama/`. Mümkünse ölçümü kodla yap (yazı sınır kutusu ⊄ kapsayıcı kutusu) ki göz kaçırmasın; yöntemi yaz.
 - **Kural:** hiçbir özellik kalkmaz/yer değiştirmez; düzeltmeler yalnız yazı boyu, konumu, satır kırılması ve kutu boyu.
 
+**Durum §60 — tarama raporu (görev chati, 2026-12-07):** Görüntüler `docs/ui-cila/yazi-tarama/`: bulgu kırpıntıları `{812,1280}-NN-…`, taranan ekranların 812 tam görüntüleri `812-{m,p,l,t}NN-…`. Yalnız örnek bulgu (1) düzeltildi (f9438f8); diğerleri onay bekler.
+
+**Yöntem (kodla ölçüm + göz):**
+- Tarayıcıda geçici bir betik (repoya girmedi) etkin sahnelerin bütün görünür nesnelerini dolaşır; her `Text` için dünya sınır kutusunu alır ve şunlara bakar:
+  - **ekran dışı:** kutu 1280×720 dışına taşıyor mu;
+  - **düğmeden taşma:** `Button` yazısı + simgesi düğme genişliğinden (iç boşluk düşülerek) taşıyor mu;
+  - **yazı üst üste:** aynı katmandaki iki yazının glif kutuları kesişiyor mu (gölge kopyaları ayıklanır);
+  - **yazı düğme üstünde:** bir yazı başka bir düğmenin kenarını kesiyor mu (kart zemini olan boş düğmenin tamamen içindeki yazı sayılmaz);
+  - **küçük yazı:** dünya boyu × ölçek.
+- Bir modal (tam ekran karartma) açıksa yalnız onun üstündekiler sayılır.
+- Her ekranda çekim + ölçüm; bulgular gözle doğrulandı. Gölge/kenar bandı gibi çizime bağlı sorunlar ölçüme girmediği için her ekran ayrıca gözle incelendi.
+- **Zorlayıcı veri:** 16 harflik büyük harfli ad `MEHMETCANÖZDEMİR`, 1.000.000 KP, seviye 71, el sonu ve maç sonunda 4 haneli puanlar. Profil yedeklenip sonra geri yüklendi.
+- **Ölçek:** oyun FIT ile ölçekleniyor. 812×375 telefonda ölçek 375/720 = **0,521** (812/1280 değil). En dar desteklenen 640×360'ta 0,5. **9 CSS px ≈ 17,3 dünya px.**
+
+**Bulgular**
+1. **Kural kartı · "fazlalık" yazısı** kartın alt kalınlık bandına (h−7…h) düşüyordu (yazı alt kenarı h−4). **Düzeltildi:** alt kenar h−10, boy 10→11, taş 3 px yukarı. `01-fazlalik-once/sonra`.
+2. **Menü sol üst · uzun ad:** 16 harflik ad profil kutusunun sağ kenarını ~13 px aşıyor, KP kutusuna değiyor. Öneri: ad, kutu içine sığana kadar 22→16 px küçülür, yine sığmazsa "…". `02-uzun-ad-menu`.
+3. **Menü ve Profil üst · 7 haneli KP:** "1.000.000", "+" düğmesine 8 px biniyor. Öneri: sayı "+" düğmesinin 6 px solunda biter; sığmazsa boyu 1–3 px küçülür. `03-kp-arti-dugmesi`.
+4. **Profil · uzun ad:** ad kalem düğmesinin altında kalıyor, son harf kesik ("…ÖZDEMİ"). Öneri: ad alanı kalemin soluna kadar, 2.'deki sığdırma. `04-uzun-ad-profil`.
+5. **Görevler · 7 GÜNLÜK GİRİŞ:** 7. gün kutusunun ödül yazısı ("500") "Al" düğmesinin altında kalıyor (26×11 px örtüşme). Öneri: "Al" düğmesi kutulara binmeyecek yere iner (kutuların altı, "Seri: 0 gün" satırının sağı); gerekirse kutu satırları birkaç px sıkışır. `05-gunluk-7gun-al`.
+6. **Online Oda sağ üst · uzun ad:** ad kalem düğmesinin altında kalıyor (41×14 px). Öneri: 2. ve 4. ile aynı sığdırma. `06-uzun-ad-oda`.
+7. **Öğretici 1. adım · "← Bu elin kuralı" etiketi** Bot 2 koltuk kartının üstüne biniyor, kartın "0 puan" yazısını örtüyor. Öneri: etiket kural kartının hemen sağında, koltuk kartının sol kenarından en az 8 px önce biter; sığmazsa kural kartının altına. `08-ogretici-ok-koltuk`.
+8. **Küçük yazılar (genel; tek tek değil, kural kararı gerekir):** 812×375'te 9 CSS px altı = 17,3 dünya px altı. Ölçülen:
+   - **11 px (5,7 CSS):** masada atma yuvası "AT", "fazlalık", sürüm yazısı.
+   - **12 px (6,3 CSS):** koltuk kartı "AÇTI ✓ / AÇMADI", kural kartı "Kural açık/kapalı", seviye rozeti, "YENİ", maç sonu "SEN".
+   - **13 px (6,8 CSS):** 7 günlük giriş gün etiketleri, rozet açıklamaları.
+   - **14 px (7,3 CSS):** Online Maç tür alt satırları ve masa ücretleri, el sonu satırları, koltuk "0 puan", kural açıklaması.
+   - Kaynakta `txt()` çağrılarının ~188/360'ı ≤17 px; düğme yazılarının 29/99'u ≤17 px.
+   - Görüntüler: `09-kucuk-masa-yazilari`, `10-online-mac-alt-satirlar`.
+   - Öneri: iki basamak. (a) Şimdi: 11–12 px olanlar yerinde 13–14 px'e çıkar (yer var; yalnız boy/konum). (b) Sonra: ayrı bir tasarım işi olarak "en küçük yazı 14 px (7,3 CSS), açıklama 15 px" kuralı. 17 px tabanı bütün düzeni değiştirir; önermem.
+
+**Temiz çıkanlar:** Ayarlar, Botlarla Oyna, Nasıl Oynanır, HOŞ GELDİN, KISA ÖĞRETİCİ, öğretici seçimi, Online Maç (boy dışında), Rozetler, Mağaza, Online Oda (kur/katıl, bekleme, oda ayarları), masa (kural kartı açık/kapalı, koltuklar, durum yazısı, düğmeler, oyun menüsü, alma sorusu, Istakayı gör), el sonu, maç sonu, güncelleme kartı, uyarı kartı (iki satır), test araçları. Uzun ad koltuk kartında ve oda koltuğunda "…" ile doğru kısalıyor. "Seç…" düğmesi kesik sanıldı ama yazının kendisi böyle (bulgu değil).
+
+**Taranmadı (sonraki turda):** ray açık hâli, hazırlık alanı (yerde bekleyen perler), izleyici, Arkadaşlar dolu hâli (K8 görüntüleri `docs/ui-cila/arkadaslar/` var), takım modu masası, maç bulundu kartı, ceza kilidi şeridi, yükleme ekranı (HTML), oyuncu kartı.
+
+**Karar istenen:** 2–7 düzeltilsin mi (yalnız boy/konum/kutu; özellik yeri değişmez). 8 için (a) şimdi mi, (b) ayrı iş olarak mı.
+
 ## 61. Arkadaş ekleme oyun adıyla; adlar benzersiz; davet (referans) ödülü (2026-12-07)
 
 ✅ **Kullanıcı (aynen), K8 Faz A görüntülerini görünce:** "arkadaş kodunu beğenmedim eklemeler oyun ismi ile yapılsın, oyun ismi değişirse arkadaş listesinde de aktif olarak değişsin, bununla birlikte aynı isimde oyuncular olamasın, kontrol edilsin. Arkadaş kodunu atmak kp kazandırabilir, referans kodu gibi bir mekanizma yapabiliriz"
