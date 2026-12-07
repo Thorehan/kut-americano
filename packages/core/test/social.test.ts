@@ -282,6 +282,26 @@ describe('çevrimiçi durum ve çağrı (§54 K8)', () => {
     expect(c.got.at(-1)).toMatchObject({ ok: false, reason: 'off' });
   });
 
+  it('çağrı sınırı yeniden bağlanınca ya da ikinci cihazdan sıfırlanmaz', async () => {
+    const w = presenceWorld(pair);
+    await w.connect('b');
+    const room = { code: 'abcd', mode: 'solo', length: 'short', n: 2 };
+    const a1 = await w.connect('a', 'room');
+    await w.hub.message(a1, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a1.got.at(-1)).toMatchObject({ ok: true });
+    const a2 = await w.connect('a', 'room');
+    await w.hub.message(a2, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a2.got.at(-1)).toMatchObject({ ok: false, reason: 'rate' });
+    w.drop(a1);
+    w.drop(a2);
+    const a3 = await w.connect('a', 'room');
+    await w.hub.message(a3, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a3.got.at(-1)).toMatchObject({ ok: false, reason: 'rate' });
+    w.tick(2 * 60_000 + 1);
+    await w.hub.message(a3, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a3.got.at(-1)).toMatchObject({ ok: true });
+  });
+
   it('iki cihaz: biri kapanınca diğeri çevrimiçi kalır', async () => {
     const w = presenceWorld(pair);
     const a = await w.connect('a');

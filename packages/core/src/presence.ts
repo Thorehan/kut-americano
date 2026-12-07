@@ -80,7 +80,28 @@ export function cleanInviteRoom(r: unknown): InviteRoom | null {
 }
 
 export class PresenceHub {
+  /**
+   * Çağrı sınırları hesaba bağlı: bağlantı kapanıp yeniden açılınca ya da ikinci cihazdan sıfırlanmaz.
+   * Bellekte tutulur (Worker'da nesne uyanıkken); ayrıca her bağlantının ekinde (uykuda da kalır).
+   */
+  private limits = new Map<string, { sentAt: number[]; lastTo: Record<string, number> }>();
+
   constructor(private deps: PresenceDeps) {}
+
+  /** Hesabın çağrı geçmişi: bellek + açık bağlantılarının ekleri birleşik (en sıkı olan). */
+  private limitsOf(id: string, now: number) {
+    const sentAt = new Set<number>(this.limits.get(id)?.sentAt ?? []);
+    const lastTo: Record<string, number> = { ...this.limits.get(id)?.lastTo };
+    for (const s of this.socketsOf(id)) {
+      const a = s.att()!;
+      for (const t of a.sentAt) sentAt.add(t);
+      for (const [r, t] of Object.entries(a.lastTo)) lastTo[r] = Math.max(lastTo[r] ?? 0, t);
+    }
+    return {
+      sentAt: [...sentAt].filter((t) => now - t < 3_600_000).sort((x, y) => x - y),
+      lastTo: Object.fromEntries(Object.entries(lastTo).filter(([, t]) => now - t < INVITE_SAME_FRIEND_MS)),
+    };
+  }
 
   private now() {
     return this.deps.now?.() ?? Date.now();
@@ -190,8 +211,8 @@ export class PresenceHub {
         const f = att.friends.find((x) => x.ref === ref);
         if (!f || !room) return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'notFriend' });
         const now = this.now();
-        const sentAt = att.sentAt.filter((t) => now - t < 3_600_000);
-        if (sentAt.length >= INVITES_PER_HOUR || now - (att.lastTo[ref] ?? 0) < INVITE_SAME_FRIEND_MS)
+        const { sentAt, lastTo } = this.limitsOf(att.id, now);
+        if (sentAt.length >= INVITES_PER_HOUR || now - (lastTo[ref] ?? 0) < INVITE_SAME_FRIEND_MS)
           return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'rate' });
         const targets = this.socketsOf(f.id);
         if (!targets.length) return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'offline' });
@@ -199,9 +220,13 @@ export class PresenceHub {
         // alıcı beni engellemiş / arkadaşlıktan çıkarmışsa ya da çağrı almıyorsa: gönderene yalnız "olmadı"
         if (!tAtt.friends.some((x) => x.id === att.id)) return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'notFriend' });
         if (tAtt.noInvites) return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'off' });
-        const lastTo = Object.fromEntries(Object.entries(att.lastTo).filter(([, t]) => now - t < INVITE_SAME_FRIEND_MS));
         lastTo[ref] = now;
-        sock.setAtt({ ...att, sentAt: [...sentAt, now], lastTo });
+        sentAt.push(now);
+        sock.setAtt({ ...att, sentAt, lastTo });
+        this.limits.set(att.id, { sentAt, lastTo });
+        // bellek sınırsız büyümesin: saati dolmuş kayıtlar atılır
+        if (this.limits.size > 2000)
+          for (const [id, l] of this.limits) if (!l.sentAt.some((t) => now - t < 3_600_000)) this.limits.delete(id);
         for (const t of targets) t.send({ t: 'invite', ref, card: att.card, room, exp: now + INVITE_TTL_MS });
         sock.send({ t: 'inviteResult', ref, ok: true });
         return;
