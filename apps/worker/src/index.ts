@@ -46,6 +46,18 @@ import {
   presenceInfo,
   secretMatches,
   socialCleanup,
+  NAME_LIMITS,
+  NameClaim,
+  NameIndexRec,
+  NameOp,
+  RateWindow,
+  indexClaim,
+  indexRelease,
+  nameOpOf,
+  nameRequest,
+  pushCardBatch,
+  regCard,
+  syncName,
 } from '@kut/core';
 
 /**
@@ -56,6 +68,7 @@ import {
  *   /mm            → maç bulma sırası (tek MatchmakerDO)
  *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
  *   /v1/friends…   → arkadaşlar (hesabın AccountDO'sunda; bkz. core/social.ts)
+ *   /v1/name…      → oyun adı denetimi / değiştirme (§61; ad dizini `name:<anahtar>` AccountDO kayıtları)
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
@@ -77,7 +90,8 @@ function allowedOrigins(env: Env): string[] {
 }
 
 /** Hesap API'si: CORS, gövde sınırı, hesabın Durable Object'ine yönlendirme. */
-async function accountApi(req: Request, env: Env, path: string): Promise<Response> {
+async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const path = url.pathname;
   const origin = req.headers.get('Origin') ?? '';
   const allowed = allowedOrigins(env);
   const okOrigin = !origin || !allowed.length || allowed.includes(origin);
@@ -94,7 +108,8 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
 
   let body: unknown = null;
   const friendsOp = friendsOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp))) {
+  const nameOp = nameOpOf(req.method, path);
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -116,7 +131,20 @@ async function accountApi(req: Request, env: Env, path: string): Promise<Respons
   if (friendsOp) {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    // §61 adla ekleme: IP başına saatte 60 deneme (toplu ad taramasına karşı; sayaç bellekte, depoya yazmaz)
+    if (friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string') {
+      const ip = req.headers.get('CF-Connecting-IP') ?? 'yerel';
+      if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${ip}`)).ipHit(NAME_LIMITS.ipTriesPerHour)))
+        return json({ status: 429, body: { error: 'Çok fazla ad denendi — biraz sonra tekrar dene.' } });
+    }
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).friends(friendsOp, tok.id, tok.secret, body));
+  }
+  // oyun adı (§61): denetim (GET, ?name=) ve değiştirme (POST)
+  if (nameOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1' } : body;
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).name(nameOp, tok.id, tok.secret, b));
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
@@ -151,7 +179,7 @@ function newCode(): string {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url.pathname);
+    if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
     }
@@ -361,9 +389,20 @@ export class AccountDO extends DurableObject<Env> {
     return createAccount(this.store(), id, secret);
   }
 
-  /** `id`: jetondaki kimlik (bu nesne o kimlikle adlandırıldı); silmede arkadaşlara haber için. Eski çağrılarda yok. */
+  /**
+   * `id`: jetondaki kimlik (bu nesne o kimlikle adlandırıldı); silmede arkadaşlara haber, profil
+   * yazımında ad eşitlemesi (§61) için. Eski çağrılarda yok.
+   */
   async request(op: 'get' | 'put' | 'delete' | 'redeem' | 'tester', secret: string, body: unknown, id?: string): Promise<ApiResult> {
-    return accountRequest(this.store(), op, secret, body, Date.now(), id ? (rec) => socialCleanup(rec, id, this.social()) : undefined);
+    return accountRequest(
+      this.store(),
+      op,
+      secret,
+      body,
+      Date.now(),
+      id ? (rec) => socialCleanup(rec, id, this.social()) : undefined,
+      id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
+    );
   }
 
   // ---------------------------------------------------------------- arkadaşlar (§54 K8)
@@ -377,7 +416,31 @@ export class AccountDO extends DurableObject<Env> {
         lookup: (code) => acc(`code:${code}`).codeLookup(),
         release: (code, id) => acc(`code:${code}`).codeRelease(id),
       },
+      // §61 ad dizini: anahtar başına tek kayıt (yeni sınıf / göç yok)
+      names: {
+        claim: (key, a) => acc(`name:${key}`).nameClaim(a),
+        lookup: (key) => acc(`name:${key}`).nameLookup(),
+        release: (key, id) => acc(`name:${key}`).nameRelease(id),
+      },
+      // kart iletimi: bu nesnenin alarmı 20'şerli parçalarla gönderir (Free: çağrı başına 50 alt istek)
+      schedule: async () => {
+        if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 500);
+      },
     };
+  }
+
+  /** Kart iletim kuyruğundan bir parça; kalan varsa alarm yeniden kurulur. */
+  async alarm() {
+    const more = await pushCardBatch(this.store(), this.social());
+    if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
+  }
+
+  /** Canlı ad denetimi: hesap başına saatte 120 (bellekte sayılır). */
+  private checks = new RateWindow(NAME_LIMITS.checksPerHour);
+
+  async name(op: NameOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    if (op === 'check' && !this.checks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    return nameRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
   }
 
   async friends(op: FriendsOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
@@ -394,7 +457,8 @@ export class AccountDO extends DurableObject<Env> {
     const st = this.store();
     const rec = await st.load();
     if (!rec || !(await secretMatches(rec, secret))) return null;
-    const c = cleanPublicCard(card);
+    // §61: kayıtlı oyun adı varsa kart onunla yazılır
+    const c = regCard(rec, cleanPublicCard(card));
     if (c && JSON.stringify(c) !== JSON.stringify(rec.card)) await st.save({ ...rec, card: c });
     return presenceInfo({ ...rec, card: c ?? rec.card }, id);
   }
@@ -419,6 +483,31 @@ export class AccountDO extends DurableObject<Env> {
 
   async codeRelease(id: string): Promise<void> {
     if ((await this.ctx.storage.get<string>('owner')) === id) await this.ctx.storage.deleteAll();
+  }
+
+  // Ad dizini (§61): `name:<anahtar>` adlı nesne yalnız tek kayıt tutar. Al / bırak tek nesnede tek adım.
+  async nameClaim(a: { id: string; created: number; display: string; legacy: boolean }): Promise<NameClaim> {
+    const r = indexClaim((await this.ctx.storage.get<NameIndexRec>('name')) ?? null, a, Date.now());
+    if (r.next) await this.ctx.storage.put('name', r.next);
+    return r.reply;
+  }
+
+  async nameLookup(): Promise<NameIndexRec | null> {
+    const cur = (await this.ctx.storage.get<NameIndexRec>('name')) ?? null;
+    return cur && (cur.owner !== null || (cur.until ?? 0) > Date.now()) ? cur : null;
+  }
+
+  async nameRelease(id: string): Promise<void> {
+    const next = indexRelease((await this.ctx.storage.get<NameIndexRec>('name')) ?? null, id, Date.now());
+    if (next) await this.ctx.storage.put('name', next);
+  }
+
+  // IP sayacı (§61 adla ekleme): `ip:<adres>` adlı nesnede yalnız bellekte; depoya yazmaz.
+  private ipWin: RateWindow | null = null;
+
+  async ipHit(max: number): Promise<boolean> {
+    this.ipWin ??= new RateWindow(max);
+    return this.ipWin.hit('ip');
   }
 }
 

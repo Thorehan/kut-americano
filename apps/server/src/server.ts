@@ -35,6 +35,14 @@ import {
   presenceInfo,
   secretMatches,
   socialCleanup,
+  NAME_LIMITS,
+  RateWindow,
+  memoryNames,
+  nameOpOf,
+  nameRequest,
+  pushCardBatch,
+  regCard,
+  syncName,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -83,7 +91,26 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const accounts = memoryAccounts();
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
-  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes };
+  // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
+  const names = memoryNames();
+  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names };
+  /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
+  const draining = new Set<string>();
+  const envFor = (id: string): SocialEnv => ({
+    ...social,
+    schedule: () => {
+      if (draining.has(id)) return;
+      draining.add(id);
+      const step = async () => {
+        const more = await pushCardBatch(accounts.store(id), social).catch(() => false);
+        if (more) setTimeout(() => void step(), 300);
+        else draining.delete(id);
+      };
+      setTimeout(() => void step(), 100);
+    },
+  });
+  const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
+  const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path.startsWith('/v1/')) {
@@ -120,13 +147,26 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           return;
         }
         const friendsOp = friendsOpOf(req.method ?? 'GET', path);
+        const nameOp = nameOpOf(req.method ?? 'GET', path);
         const tok = parseToken(req.headers.authorization ?? null);
-        if (friendsOp || (path === '/v1/account' && req.method === 'DELETE')) {
+        const isPut = path === '/v1/profile' && req.method === 'PUT';
+        if (friendsOp || nameOp || isPut || (path === '/v1/account' && req.method === 'DELETE')) {
+          const q = new URL(req.url ?? '/', 'http://x').searchParams;
+          const ip = req.socket.remoteAddress ?? 'yerel';
+          const byName = friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string';
           const out = !tok
             ? { status: 401, body: { error: 'Giriş gerekli.' } }
-            : friendsOp
-              ? await friendsRequest(accounts.store(tok.id), tok.id, tok.secret, friendsOp, body, social, secretMatches)
-              : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), (rec) => socialCleanup(rec, tok.id, social));
+            : byName && !ipTries.hit(ip)
+              ? { status: 429, body: { error: 'Çok fazla ad denendi — biraz sonra tekrar dene.' } }
+              : friendsOp
+                ? await friendsRequest(accounts.store(tok.id), tok.id, tok.secret, friendsOp, body, envFor(tok.id), secretMatches)
+                : nameOp === 'check' && !nameChecks.hit(tok.id)
+                  ? { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } }
+                  : nameOp
+                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1' } : body, envFor(tok.id), secretMatches)
+                    : isPut
+                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
+                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), (rec) => socialCleanup(rec, tok.id, social));
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -202,7 +242,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       const st = accounts.store(tok.id);
       const rec = await st.load();
       if (!rec || !(await secretMatches(rec, tok.secret))) return null;
-      const c = cleanPublicCard(card);
+      const c = regCard(rec, cleanPublicCard(card));
       if (c) await st.save({ ...rec, card: c });
       return presenceInfo({ ...rec, card: c ?? rec.card }, tok.id);
     },
