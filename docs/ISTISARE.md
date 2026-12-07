@@ -4381,3 +4381,41 @@ Kullanıcının sözü: "bazı taşlar oyun sırasında siyaha dönüyor hatası
 - Bilinen: yalnız bir test oyuncusunda görüldü. Cihaz, tarayıcı, sürüm, hangi taşlar/ne zaman (ıstaka mı, yerdeki per mi, atılan taş mı), tema bilinmiyor.
 - İstişare notu (tahmin, doğrulanmadı): doku (texture) kaybı/WebGL bağlam kaybı, cihaz belleği, ya da belirli bir taş temasının dokusunun üretilememesi olabilir. K11 ıstaka dokuları (textures.ts) 2026-12-07'de değişti; hatanın bundan önce mi sonra mı görüldüğü bilinmiyor.
 - İstenen: görev chati olası sebepleri koddan incelesin (bağlam kaybında dokuların yeniden üretimi var mı, doku boyutu/sayısı sınırı), yeniden üretmeyi denesin; kullanıcıya soru sormadan rapor versin. İstişare, testerdan öğrenilebilecek bilgileri (cihaz, tarayıcı, ekran görüntüsü) kullanıcıdan ister.
+
+### Durum §63 — İNCELEME RAPORU (görev chati, 2026-12-08; kod değişmedi)
+Sınama yerel Chromium'da yapıldı: masaüstü ve Android öykünmesi (Pixel 8 UA, Phaser'ın mobil çizim yolu `MobilePipeline` devrede). Taş dokuları ve masa kodu okundu.
+- **Bağlam kaybı:** WebGL bağlamı `WEBGL_lose_context` ile düşürülüp geri getirildi; o sırada 3 taş seçiliydi (parıltılı). Masaüstünde de mobil yolda da siyah taş çıkmadı.
+  - Phaser 3.90 bağlam geri gelince bütün dokuları yeniden yüklüyor; bizim tuvalde ürettiğimiz taş, ıstaka ve tema dokuları da buna dahil. Parıltı ara katmanlarını da yeniden kuruyor.
+  - Geri gelişten sonra yapılan yeni seçimler de doğru çizildi.
+- **Bağlam kayıpken sahne kurulması:** masa sahnesi yeniden kuruldu (`createTextures` kayıp sırasında çalıştı). Geri gelişte görüntü doğru.
+- **Kullanılan dokunun silinmesi:** zorla denendi; sonuç siyah taş değil, çizim hatası ve donma. Normal akışta bu olmuyor: sahneler tek tek çalışıyor, `createTextures` yalnız sahne kurulurken ve tema imzası değişince dokuyu yeniliyor.
+- **Doku bütçesi:**
+  - 173 doku, yaklaşık 27 MB. En büyükleri masa ve menü zemini (1920×1080) ile ıstaka (1386×297). Bunlara 40 yazı nesnesi ekleniyor; çizim tuvali sabit 1920×1080.
+  - En zayıf cihazların doku sınırı (4096) bile en büyük dokumuzun üstünde.
+  - Düşük bellekte bağlam kaybı olabilir, ama yukarıdaki sınamaya göre oyun bundan kurtuluyor.
+- **K11 ıstaka değişikliği:** ıstaka dokuları boyut başına önbelleğe alınıyor ve tema imzasına `rackTheme` eklendi; taş dokularına dokunmuyor. Taş siyahlığıyla bir bağı görülmedi.
+- **Uçan taşın gölgesi:** `TileLayer.flyArc` taşın siyaha boyanmış bir kopyasını gölge olarak çiziyor (en çok %22 görünürlük).
+  - Gölge her yolda siliniyor: uçuş bitince, durdurulunca, taş yok olunca. Arta kalma yolu bulunmadı.
+  - Arta kalsa bile soluk bir gölge olur, siyah taş değil.
+
+**En güçlü aday: taş parıltısı (`preFX.addGlow`).** Doğrulanmadı; cihaz gerekiyor.
+- Parıltı şu taşlarda var: seçili (sarı), işlek (yeşil), önerilen (mavi). Masadaki 3 rozette de kullanılıyor (TableScene ~4688, 4704, 4814).
+- Phaser forumunda bilinen bir bildirim var: bazı Android cihazlarda `addGlow` uygulanan nesne düz renkli bir dikdörtgene dönüyor. Masaüstünde ve iOS'ta sorun yok, hata iletisi yok, çözümü yok: https://phaser.discourse.group/t/fx-not-working-on-android/15055
+- Bizdeki ayar ağır: kalite 0.12 ve uzaklık 10–20. Bu, piksel başına yaklaşık 530–1060 doku okuması yapan bir mediump gölgelendirici demek; ayrıca 6 ayrı gölgelendirici çeşidi var.
+- Bu ayar bazı mobil GPU'larda siyah ya da düz renk sonuç verebilir. O zaman "bazı taşlar", o an seçili, önerilen ya da işlek olan taşlar olur.
+- Masaüstünde yeniden üretilemedi.
+
+**Testerdan istenebilecek bilgiler** (sebebi ayırt eder):
+- (a) Siyah olan taş seçili mi, Öner'e basınca mı oluyor, işlek taş mı? Seçim kalkınca düzeliyor mu?
+- (b) Cihaz modeli, Android ya da iOS sürümü, tarayıcı ve sürümü.
+- (c) Ekran görüntüsü.
+- (d) Siyahlık kalıcı mı, yoksa sekme ya da uygulama değiştirip dönünce mi başlıyor? İkincisi bağlam kaybına işaret eder.
+
+**Düzeltme önerileri** (onay bekler, hiçbiri yapılmadı):
+- **D1 (önerim):** parıltıyı GPU efektinden çıkarmak.
+  - Parıltı tuvalde bir kez çizilen bir doku olur, taşın arkasına konur; `preFX` hiç kullanılmaz.
+  - Görünüm aynıya yakın kalır, her cihazda güvenli ve daha ucuz olur.
+  - Küçük bir iş: `TileLayer` setGlow/disableGlow, `textures.ts`'te 3 parıltı dokusu, masadaki 3 preFX de aynı yolla.
+- **D2 (tanı, geçici):** test araçlarında ya da adreste (`?fx=0`) preFX'i kapatan bir düğme. Tester bununla düzelirse sebep kanıtlanmış olur.
+- **D3 (tanı):** bağlam kaybı ve geri gelişini sayan küçük bir kayıt, test araçlarında görünür. Cihazda ne olduğunu öğrenmeye yarar.
+- **Gerekmiyor:** `autoMobilePipeline` kapatma ya da `maxTextures` ayarı; sınamada etkileri görülmedi.
