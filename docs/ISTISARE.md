@@ -2801,3 +2801,28 @@ Açık noktalar:
   - Kısa, Elden ve Çift türlerinin penceresi;
   - ray (31+ taş);
   - worker (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
+
+## 54. Kalan işlerin sırası (2026-12-07)
+
+✅ **Kullanıcı (aynen), kalanlar listesi üzerine:** "devam edelim, bitirelim"
+
+📐 **İstişarenin kurduğu sıra** (her UI işi önce görüntü; kod ve yayın ayrı onay ister; "bitirelim" tek tek işlerin tasarım/yayın onayı yerine geçmez):
+
+**Dalga 1 — küçük işler (tasarım görüntüsü, sonra kod)**
+- **K1. Hazırlık şeridinde tekrar eden yazı:** şerit açıkken sarı durum yazısı şerit etiketiyle aynı cümleyi söylüyor. Öneri: şerit görünürken durum yazısı aynı cümleyi tekrar etmez (ya etiket ya durum yazısı kalır); hiçbir bilgi kaybolmaz.
+- **K2. Tür bilgisi (i) Botlarla Oyna ve Arkadaşla oda kurmada (§53 B6):** sıralı seçimde aynı pencere; rastgele sırada "hangi eller çıkabilir" listesi.
+- **K3. Ceza sayacı yolu (§46):** çerçevenin logonun üstünden geçmeyen daha kısa yolu; bugünkü hâlle yan yana.
+- **K4. İzleyici ekranı:** kural sekansı (§40) ve dağıtma (§34/§44) izleyicide nasıl görünüyor; eksikse öneri.
+
+**Dalga 2 — durum raporu (kod yok)**
+- **K5. §26 Paket 5:** içinde ne kaldı, ne yapıldı; kalanların listesi.
+- **K6. `kuralokey.com` açılmıyor:** yalnız okuyarak teşhis (DNS sorguları); Cloudflare ayarına dokunulmaz. Kullanıcının panelde yapacağı adımlar yazılır.
+- **K7. Mobil uygulama güncelleme akışı:** bugün mobil paket var mı, yoksa neye bağlı; yapılacaksa ne gerekir.
+
+**Dalga 3 — büyük özellikler (önce tasarım istişaresi, kullanıcı kararları, sonra kod)**
+- **K8. Arkadaşlar (§20 K1, §35):** istek → onay, çevrimiçi durumu, odaya davet. Tasarım paketi: ekranlar, akış, sunucu veri modeli, Workers Free sınırlarına etkisi, kötüye kullanım sınırları.
+- **K9. Masada emoji / hazır ifade (§20 K3, §35).**
+- **K10. Yalnız sahibe özel test oyuncusu listesi (§41):** K8'den sonra.
+- **K11. Istaka görünümü ve kozmetiklerin artırılması (§37 B):** liste, fiyat, nerede görünür.
+
+**Dokunulmayan:** yerdeki perlerde en küçük taş boyu (kullanıcı: "Şimdilik dokunma").
