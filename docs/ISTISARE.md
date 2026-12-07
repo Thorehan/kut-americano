@@ -2662,6 +2662,21 @@ Açık noktalar:
 
 **İstenen:** bugünkü tür seçimi ekranı + "i" yerleşimi için 2 seçenek (düğmenin içinde sağ köşe / düğmenin dışında yanında) + açılmış bilgi penceresi; 812 ve 1280. Türlerin ve el listelerinin koddaki kaynağı raporda yazılsın.
 
+**Durum §53 (tasarım, kod yok):** görüntüler `docs/ui-cila/tur-bilgi/` (812 ve 1280).
+- `tur-0-bugun`: bugünkü "ONLINE MAÇ" penceresi (`MenuScene.showOnlinePicker`): 2×2 tür düğmesi (320×76, merkezler x 470/810, y 207/299; sütun arası 20, satır arası 16 birim), masa seçimi, Maç Ara.
+- `tur-1-a-icinde` (+ `-dokunma`, mor = "i" 86×86, yeşil = tür düğmesinin kalan alanı): "i" düğmenin içinde sağda (daire r 17, 812'de ≈18 px görünür). Düğmelerin yeri ve boyu hiç değişmez; tür düğmesinin dokunma alanı sağdan 86 birim daralır (234×76), "i" alanı ayrı. Bedeli: "Sadece Elden Bitme" adı "i" alanına kadar uzanır (sığar ama sıkışık; ad 18 px'e inmeli ya da "i" alanı 80'e daralır); düğmedeki soluk çini yıldızının üstüne biner (bu düğmelerde yıldız kapatılmalı).
+- `tur-2-b-yaninda` (+ `-dokunma`): "i" düğmenin dışında, sağında (daire r 20, 812'de ≈21 px). Tür düğmeleri 320 → 272 birim daralır ve 8 birim sola kayar (merkezler 410/784); "i" alanları 86×86 (merkez x 589/963), panelin içinde. Yazılar sığar, hiçbir şey üst üste binmez, alanlar ayrık. Bedeli: tür düğmeleri daralır (B5'in izin verdiği "gerektiği kadar").
+- **Görev chatinin önerisi:** B (yanında). Çakışma ve sıkışma yok; "i"nin ayrı bir dokunuş olduğu daha açık. A seçilirse ad yazısı küçülür ve yıldız kalkar.
+- `tur-3-bilgi-kisa`, `tur-4-bilgi-tam-ust` / `-alt` (kaydırılmış), `tur-5-bilgi-cift`: açılmış bilgi penceresi. Başlık türün adı; alt satır "N el · ~süre · eller bu sırayla oynanır"; her satırda el numarası (özel eller altın), kuralın adı (22 px) ve kural kartındaki açıklama (18 px, gerekirse 2 satır). İçerik kısa ise pencere içeriğe göre küçülür; Tam Maç'ta (15 el) liste kayar, sağda kaydırma çubuğu ve altta solma. Karartma 0,45 ve yerinde solar (§48; seçim penceresinin üstünde ikinci karartma), × (dokunma 86) ve dışına dokunma kapatır.
+- **Tahmini süre:** Kısa ~15 dk ve Tam ~50 dk bugünkü `PREF_INFO` metninden; "Sadece Elden Bitme" ve "Sadece Çift Eli" için bugün süre yazmıyor, görüntüde ~12 dk (el başına ≈3 dk tahmini) — istişarenin onayı gerekir.
+
+**Koddaki kaynaklar**
+- Türler: `packages/core/src/match.ts` → `MatchPref`, `MATCH_PREFS`, `prefGameOptions(pref)` (oda bu ayarla açılır; sunucu `apps/server/src/server.ts` ve worker `apps/worker/src/index.ts` `prepareMatch` aynı işlevi kullanır, sıralı "classic").
+- El sırası: `prefGameOptions` → Kısa: `SHORT_ORDER` (5 el: 3'lü Küt, 3'lü Seri, 4'lü Küt + 3'lü Seri, 5'li Seri, Çift Eli); Tam: `FULL_ORDER` (13 normal el kolaydan zora, sonra Çift Eli, Elden Bitme); Elden: `fixedOrder [13,13,13,13]`; Çift: `[14,14,14,14]` (`packages/core/src/contracts.ts`).
+- Kural adı ve açıklaması: `CONTRACTS[i].name` / `.description` (`contracts.ts`), kural kartıyla aynı kaynak. Pencere bu listeyi `prefGameOptions` + `SHORT_ORDER`/`FULL_ORDER`'dan üretir; ikinci liste yazılmaz.
+- Düğme metinleri: `apps/client/src/scenes/MenuScene.ts` `PREF_INFO` (ad, "5 el · ~15 dk" vb. elle yazılmış; el sayısı koddan türetilebilir).
+- **B6 (başka yerler, kapsam dışı):** Botlarla Oyna (Kısa/Tam/Özel + Sıralı/Rastgele; rastgelede liste önceden bilinmez, yalnız oranlar) ve Arkadaşla oda kurma (aynı seçenekler) aynı pencereden yararlanabilir.
+
 ## Yayın notu: d07021f (2026-12-07)
 
 **Yayın d07021f (istişare yayınladı; kullanıcı "Evet, yayınla").**
