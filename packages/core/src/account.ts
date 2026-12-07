@@ -37,6 +37,10 @@ export interface AccountRecord {
   nameLost?: string;
   /** Bırakılacak eski ad anahtarı (ad değişimi yarıda kesildiyse sonra tamamlanır). */
   nameFree?: string;
+  /** Test oyuncusu dizinine son yazım (K10): ne zaman, hangi adla. */
+  testerDir?: { at: number; name: string };
+  /** Sahip: test oyuncusu listesine son bakış (K10; bundan sonra katılanlar YENİ). */
+  ownerSeenAt?: number;
 }
 
 export interface NameReg {
