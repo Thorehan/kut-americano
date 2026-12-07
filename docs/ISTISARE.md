@@ -2177,6 +2177,15 @@ Görüntüler: `docs/ui-cila/sinir-dugmeleri/kod-*`.
 
 Denenmedi: gerçek test oyuncusu hesabıyla canlı sunucu; telefon cihazı.
 
+**Durum §45 koruma (2026-12-07, görev chati; f764be0 + düzeltme bc31fc6, yayınlanmadı):** yukarıdaki otomasyon notundaki geçiş kapatıldı.
+- Panel her yeniden çizildiğinde (± düğmeleri, el seçimi vb.) panelin altına görünmez tam ekran bir engel konur. Engel yeni düğmeler dokunuşa açılana dek (sonraki karenin başı) açık kalır, sonra kapanır. O arada gelen dokunuş alttaki koltuklara ve düğmelere geçmez.
+- İlk sürümde (f764be0) engel panel açık kaldıkça açıktı ve panelin dışına dokunup kapatmayı da yutuyordu. bc31fc6 ile engel yalnız o ara için açık; dışarı dokununca kapanma geri geldi.
+- Denendi (yerel sunucu, bekleme odası, kurucu):
+  - Panel açıkken engel kapalı, en üstteki nesne karartma.
+  - Yeniden çizimle aynı karede en üstteki nesne engel; iki kare sonra engel kapalı, karartma yine en üstte.
+  - Panelin dışına gerçek tıklama paneli kapattı; engel de kalktı.
+- Denenmedi: telefonda gerçek hızlı ± basışı. Tarayıcı paneli küçük (278×272) olduğundan görüntü alınmadı; yukarıdakiler sahnenin dokunma testiyle ölçüldü.
+
 ## 46. İstişare: maçtan çıkış cezası uyarısı, online oyun düğmesinde sayaca dönüşür (2026-12-06)
 
 Kullanıcı (§38 koyu kart uyarılarını gördükten sonra, aynen): "örnek olarak maç çıkış cezası gösterilince maç arama butonunun üstünde veya bir yerinde smooth dikdörtgen bir biçime dönüşerek sayaç olacak"
@@ -2310,6 +2319,18 @@ Kullanıcı (aynen): "ayarla tıkladıktan sonra alt pencereden çıkan ayarlar 
 - **Görüntüler:** `docs/ui-cila/karartma/`.
 - **Denenmedi:** "Animasyon: az" açıkken; telefon cihazında.
 
+**Durum §48 kapanış sönmesi (2026-12-07, görev chati; 68c2869, yayınlanmadı):** yukarıdaki nottaki ayrı değişiklik yapıldı.
+- `popOut` (`ui/text.ts`): kapanış başlar başlamaz pencerenin dokunuşları kapanır (ikinci basış işlenmez), pencere karartmasıyla birlikte 150 ms'de yerinde söner, sonra kaldırılır. "Animasyon: az"da anında kalkar.
+- Bağlananlar:
+  - menü: ayarlar, online türü, yarım oyun, deneyim, kısa öğretici, öğretici seçimi, nasıl oynanır, geri tuşu, maç bulundu;
+  - lobi: oynanacak eller, el seçici;
+  - profil: rozet ayrıntısı;
+  - masa: `closeOverlay` (onay, el sonu, sonuçlar, puanlar, menü, oyuncu);
+  - test aracı paneli, günlük ödül.
+- "Maç bulundu" güncellenip yeniden çizilirken eskisi sönmeden hemen kalkar (üst üste iki pencere görünmesin).
+- Denendi (yerel): pencere kapanışta yerinde sönüp kalktı; "Animasyon: az"da anında kalktı.
+- Denenmedi: telefonda; görüntü alınmadı (tarayıcı paneli küçük).
+
 ## 49. Hata: kasma sonrası atılan taş atma yuvasının yanında büyük hâlde havada kaldı (2026-12-07)
 
 Kullanıcı ekran görüntüsüyle bildirdi (aynen): "bir kasma sonucunda atılan taş bu şekilde havada kaldı sonraki turlarda düzeldi, sebebi ne olabilir, kasma sonrasında ve sunucu bağlantısı ile ilgili mi"
@@ -2321,6 +2342,26 @@ Görüntüde: kendi atma yuvasında (sağ alt, "AT") önceki atılan mavi 9 duru
 | K1 | Kök sebep bulunacak. İstişarenin ilk okuması (doğrulanmadı): taş atma yuvasına bırakıldıktan sonra sürüklenen/uçan taş görseli yuvadaki yerine ve boyuna geçmeden kaldı; kasma sırasında geçiş (tween) yarıda kesildi ya da durum güncellemesi geçiş bitmeden gelip eski görseli sahipsiz bıraktı. Çevrimiçiyse sunucu cevabının gecikmesi de aynı sonucu verebilir. | 🔧 |
 | K2 | Yeniden üretme denemeleri: atma sırasında kare düşürme (CPU kısma), sekmeyi arka plana alıp dönme, çevrimiçi odada bağlantıyı kısa kesip dönme, atma animasyonu sürerken ikinci durum mesajı. | 📐 |
 | K3 | Düzeltme ilkesi: her durum güncellemesinde masadaki taş görselleri durumla eşitlenir; sahipsiz kalan (elde de, yerde de, atıkta da olmayan) görsel yok edilir; yarım kalan geçiş hedefine oturtulur. | 📐 |
+
+**Durum §49 (2026-12-07, görev chati; b57bb85, yayınlanmadı): kök sebep bulundu ve düzeltildi.**
+- **Kök sebep (K1), koddan doğrulandı.** Yalnız çevrimiçi masada olur; kasma ya da gecikme pencereyi genişletir.
+  1. Oyuncu taşı atar. İstemci durumu değiştirmez, sunucunun onayını bekler; taş görseli ıstakada kalır.
+  2. Onay gelmeden oyuncu aynı taşı yeniden sürüklemeye başlar.
+  3. Onay gelir, taş ıstakadan atma yuvasına geçer. Masa çizimi (`TileLayer.sync`) sürüklenen taşı "sürükleniyor" diye atlar. Phaser'da taşın dokunulabilirliği kapanınca sürükleme sessizce düşer, sürükleme bitti olayı gelmez. Bu yüzden "sürükleniyor" işareti hiç temizlenmez.
+  4. Taş parmağın son yerinde, ıstaka boyunda (1,12×) kalır. Görüntüdeki gibi atma yuvasının yanına biner.
+  5. Taş atma yığınının görünen kısmından çıkınca ya da biri alınca kendiliğinden düzelir ("sonraki turlarda düzeldi").
+  - Botlu (çevrimdışı) oyunda olmaz: orada atış durumu anında değiştirir, aynı taşı yeniden sürükleme fırsatı kalmaz.
+- **Düzeltme (K3):**
+  - Masa çizimi: elde olmayan bir taşın "sürükleniyor" işareti temizlenir, taş hedefine (yuvaya, kendi boyunda) gider.
+  - Her durum güncellemesinde: sürüklenen taşlardan biri elden çıktıysa sürükleme iptal edilir (grup sürükleme, ray, basılı tutma odağı dahil). Elde kalan taşların sürüklemesi düzgünce bitirilir.
+  - İptal edilmiş sürüklemenin geç gelen hareket ve bırakma olayları işlenmez.
+- **Denendi (yerel istemci):**
+  - Taş sürüklenirken atılmış gibi durum güncellemesi verildi. Taş yuvaya, yuva boyunda (0,44×) indi; havada kalmadı.
+  - Normal sürükle-bırak atış çalışıyor.
+  - Tip denetimi temiz.
+- **Denenmedi:**
+  - Gerçek gecikmeli çevrimiçi masada yeniden üretme (K2: kare düşürme, sekme değiştirme, bağlantı kesme).
+  - Birden çok taşlı grup sürüklemede elden çıkma.
 
 ## 50. Test oyuncusu: iptal hatası ve test araçları alanı (2026-12-07)
 
@@ -2334,3 +2375,9 @@ Kullanıcı (aynen): "tester şifresi girerken iptal basınca şifre yanlış ha
 | T4 | Güvenlik: araçlar yalnız test oyuncusu yetkisi açık hesapta görünür ve yalnız o hesabın kendi verisini etkiler; başka oyuncuyu, ortak odayı ya da başkasının bakiyesini değiştiren araç yok. Sunucuda tutulan değerler (KP, ceza vb. hangileri sunucudaysa) için sunucu test yetkisini kendisi doğrular; istemciye güvenilmez. Şifre hiçbir yere yazılmaz, görev chati şifreyi bilmez. | 📐 |
 | T5 | Geri dönüşü olmayan araçlar (sıfırlamalar) onay ister; her araç ne yaptığını uyarı kartıyla (başarı türü) bildirir. | 📐 |
 | T6 | Önce tasarım: aracın nerede duracağı (profil → test oyuncusu bölümü) ve liste düzeni 812 ve 1280'de görüntüyle; hangi değerlerin yerelde, hangilerinin sunucuda tutulduğu tabloyla. Onaydan sonra kod. T1 düzeltmesi beklemeden yapılır. | 📐 |
+
+**Durum §50 T1 (2026-12-07, görev chati; 49ebaad, yayınlanmadı): ✅.**
+- Sebep: şifre sorusu iptal ile yanlış şifreyi ayırmıyordu; ikisi de "olmadı" dönüyordu.
+- Şimdi İptal, boş bırakıp kapatma ve Esc uyarısız kapanır; şifre denetlenmez. "Şifre yanlış" yalnız yanlış şifrede çıkar.
+- Denendi (yerel, test bayrağı geçici açılarak): İptal ve boş gönderme uyarı vermedi; yanlış şifre "Şifre yanlış" dedi. Doğru şifre denenmedi (şifre görev chatinde yok); o yol değişmedi.
+- T2–T6 tasarımı sırada; kod yazılmadı.
