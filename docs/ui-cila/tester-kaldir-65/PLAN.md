@@ -1,6 +1,13 @@
-# §65 Test oyuncusunu elle kaldırma — tasarım + plan (kod yok)
+# §65 Test oyuncusunu elle kaldırma — tasarım, plan ve uygulama
 
-Görüntüler bu klasörde, her biri 812 ve 1280 genişlikte. Geçici sahte veriyle çekildi, sahte kod commit'lenmedi.
+**Durum:** kararlar alındı (ISTISARE "Kararlar §65"), plan aşağıdaki gibi uygulandı. Görüntüler GERÇEK koddan, yerel Node sunucusu + Vite ile çekildi (812 ve 1280). Yalnız test oyuncusu kodu sahte: gerçek kod depoda yok, sahte kod yalnız yerel düzenek sürecindeydi.
+
+| Commit | Ne |
+|---|---|
+| 9969537 | Ad penceresi: kendi mevcut adında nötr "Şu anki adın" |
+| 4903da4 | core + yerel sunucu: kaldır / geri ver, kod reddi, testler |
+| ac3c500 | Worker uçları + "Kaldırılanlar" deposu, yerel workerd R5 |
+| ddef286 | İstemci: "Kaldır" + onay, "Kaldırılanlar", "Geri ver" |
 
 | Dosya | Ne gösteriyor |
 |---|---|
@@ -8,9 +15,9 @@ Görüntüler bu klasörde, her biri 812 ve 1280 genişlikte. Geçici sahte veri
 | `k65-2-onay` | Onay penceresi (mevcut `confirmTool`: kırmızı başlık, kırmızı onay, Vazgeç) |
 | `k65-3-kaldirildi` | Kaldırdıktan sonra: satır listeden düşer, "{ad}: test yetkisi kaldırıldı" bildirimi |
 | `k65-4-kaldirilanlar` | "Kaldırılanlar" görünümü: ad (soluk), KİMLİK, KALDIRILDI tarihi, yeşil "Geri ver" |
-| `k65-5-kod-reddi` | Kaldırılan hesap test kodunu yeniden girerse gördüğü ret |
-| `k65-6-bilgi` | Seçenek: kaldırılanın cihazında tek seferlik teşekkür bildirimi (karar 2) |
-| `k65-0-ad-penceresi-sonra` | Ayrı gözlem: ad penceresi artık kendi mevcut adın için "Şu anki adın" yazıyor (b40922b) |
+| `k65-5-kod-reddi` | Kaldırılan hesabın cihazı: açılışta TEST rozeti sessizce gitti, KP duruyor; test kodunu yeniden girince sunucunun ret metni |
+| `k65-6-geri-verildi` | "Geri ver" sonrası: "Kaldırılanlar" boşaldı, sekme sayısı yeniden 5 |
+| `k65-0-ad-penceresi-sonra` | Ayrı gözlem: ad penceresi artık kendi mevcut adın için "Şu anki adın" yazıyor (9969537) |
 
 ## Yerleşim (812)
 - Satırdaki "Kaldır" düğmesi 112×52, dokunma alanı 120×84. Sağ uçta duruyor, kimlik, katılma ve görülme sütunları yerinde kalıyor.
@@ -79,13 +86,13 @@ Sınırlar: DO istekleri 100k/gün, yazılan satır 100k/gün, okunan satır 5M/
 - **Yerel workerd:** `test-local-64.mjs` dosyasına R5 adımı. Kaldır → hedef GET `tester: false` → kod reddi → geri ver.
 - **İstemci:** 812/1280 görüntüler.
 
-## Kullanıcıya sorulacak kararlar (öneriyle)
-1. **Geri verme yolu:** "Kaldırılanlar" + "Geri ver" *(öneri)*, ya da geri dönüşsüz kaldırma.
-2. **Kaldırılanın cihazında:** sessizce gitsin *(öneri; §65 çerçevesi ve §64 R2 yolu)*, ya da tek seferlik teşekkür bildirimi (`k65-6`).
-3. **Kod yeniden girilirse:** açık ret metni *(öneri, `k65-5`)*, ya da genel "Kod geçersiz".
-4. **Düğmenin yeri:** satırda doğrudan "Kaldır" + onay *(öneri; tek dokunuşla bulunur, onay yanlış dokunuşu keser)*, ya da "…" menüsü (bir adım fazla).
+## Kararlar (kullanıcı; hepsi öneriyle aynı)
+1. ✅ **Geri verme yolu:** "Kaldırılanlar" + "Geri ver".
+2. ✅ **Kaldırılanın cihazında:** sessizce gitsin (teşekkür bildirimi yok).
+3. ✅ **Kod yeniden girilirse:** açık ret metni (`k65-5`).
+4. 📐 **Düğmenin yeri:** satırda doğrudan "Kaldır" + onay (istişare varsayılanı).
 
 ## Ayrıca (aynı dal)
-- b40922b: ad penceresinde kutuda kendi mevcut adın dururken ("Oyuncu 892" dahil) artık "ayrılmış" uyarısı çıkmıyor; nötr "Şu anki adın" yazıyor.
+- 9969537: ad penceresinde kutuda kendi mevcut adın dururken ("Oyuncu 892" dahil) artık "ayrılmış" uyarısı çıkmıyor; nötr "Şu anki adın" yazıyor.
   - Yalnız istemci değişti, sunucu değişmedi; uyumlu.
   - Neden: sunucunun verdiği hazır ad süzgeçte ayrılmış sayılıyordu. Kendi adın denetimi artık süzgeçten önce çalışıyor; Kaydet yine pasif.
