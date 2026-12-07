@@ -77,6 +77,33 @@ class Sock {
   }
 }
 
+// §64 kuru sayım: `sayim-hazirla <dosya2>` yeni yapımcı hesabı açar (kimliği basar); Worker `--var OWNER_IDS:<o>`
+// ile yeniden başlar; `sayim <dosya> <dosya2>`: eski yapımcının "Thorehan" adı yalnız yeni yapımcının listesine düşer.
+if (step === 'sayim-hazirla') {
+  const o = await account('Yeni Yapımcı');
+  writeFileSync(file, JSON.stringify({ id: o.id, tok: o.tok }));
+  console.log(o.id);
+  process.exit(0);
+}
+if (step === 'sayim') {
+  const old = JSON.parse(readFileSync(file, 'utf8'));
+  const neu = JSON.parse(readFileSync(process.argv[5], 'utf8'));
+  const g = await api('GET', '/v1/profile', null, old.tok);
+  ok(g.status === 200 && g.body.name === 'Thorehan' && g.body.owner === undefined, 'eski yapımcı artık yapımcı değil; adı aynen duruyor', JSON.stringify({ name: g.body.name, owner: g.body.owner }));
+  ok(g.body.nameLost === undefined && !JSON.stringify(g.body).toLowerCase().includes('audit'), 'oyuncuya hiçbir alan gitmez (nameLost yok)');
+  await api('GET', '/v1/profile', null, old.tok);
+  ok((await api('GET', '/v1/owner/testers', null, old.tok)).status === 403, 'liste yapımcı olmayana 403');
+  const l = await api('GET', '/v1/owner/testers', null, neu.tok);
+  const rows = l.body.nameAudit ?? [];
+  const row = rows.find((r) => r.name === 'Thorehan');
+  ok(l.status === 200 && !!row && row.reason === 'reserved' && row.short === `K-${old.id.slice(1, 5).toUpperCase()}`, 'yeni yapımcının listesinde: Thorehan · ayrılmış · kısa kimlik', JSON.stringify(rows));
+  ok(!JSON.stringify(l.body).includes(old.id), 'listede tam kimlik yok');
+  ok(rows.filter((r) => r.name === 'Thorehan').length === 1, 'iki açılış tek satır');
+  console.log(out.join('\n'));
+  console.log(`${out.filter((x) => x.startsWith('OK')).length}/${n} geçti`);
+  process.exit(process.exitCode ?? 0);
+}
+
 const owner = JSON.parse(readFileSync(file, 'utf8'));
 const tag = Date.now().toString(36).slice(-4);
 
