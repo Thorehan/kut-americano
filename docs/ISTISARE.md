@@ -2959,6 +2959,107 @@ Açık noktalar:
 - **Denendi:** yerel tarayıcıda (812 ve 1280 görüntü), yerel oyun sunucusuyla Arkadaşla oda; `tsc` temiz.
 - **Denenmedi:** telefon ve gerçek dokunuş; "Animasyon: az" (K3, K4, pencere); gerçek gizli izleme (test şifresi gerekir; görüntüler yerel oyun durumu `render`'a verilerek alındı, bu yüzden kartta "Sen" adı geçiyor).
 
+**Durum §54 Dalga 3 — K8 Arkadaşlar (tasarım paketi, kod yok):** görüntüler `docs/ui-cila/arkadaslar/` (812 ve 1280). Görüntüler oyunun kendi parçalarıyla menünün ve odanın üstüne geçici çizildi (depoya kod yazılmadı). Arkadaş adları örnek.
+
+- **Bugün ne var (kaynak):**
+  - Hesap anonim: `k` + 19 harf kimlik ve gizli anahtar, her hesap bir `AccountDO` (`core/account.ts`). Profil istemcinin yazdığı JSON (en çok 64 KB).
+  - Menüde gösterilen "K-XXXX" yalnız kimliğin ilk 4 harfi; aramaya yetmez.
+  - Oda bir `RoomDO`; katılma mesajı hesap kimliği taşımıyor (yalnız ad, avatar, `PlayerCard`). Odada "Davet Et" bağlantı paylaşıyor.
+  - Çevrimiçi durumu tutan bir yer yok.
+- **Ekranlar:**
+  1. `k8-1-menu-sekme`: alt çubukta 6. sekme "Arkadaşlar"; bekleyen istek ve çağrı sayısı kırmızı rozette. Çubuk 664 → 792 genişler (244–1036); yan kartlara değmez. Bugünkü 5 sekme yerinde.
+  2. `k8-2-liste`: ARKADAŞLAR penceresi, üç sekme: Arkadaşlar · İstekler · Ekle (sekme dokunma alanı 250×86).
+     - Önce çevrimiçi olanlar. Satır 84 yüksek: avatar ve durum noktası (yeşil çevrimiçi, sarı oyunda, gri çevrimdışı), ad, seviye, durum ("Oyunda · Tam maç · El 7/15", "Son görülme 2 sa önce").
+     - Satırda "Profil" (180×86) ve "⋯" (86×86). "⋯" altında: Profil, Arkadaşlıktan çıkar, Engelle.
+  3. `k8-3-istekler`: gelen istekler (Kabul / Reddet / "⋯" → Engelle), gönderdiklerin (Geri çek). İstek 14 gün sonra kendiliğinden düşer.
+  4. `k8-4-ekle`: "Senin arkadaş kodun" (8 harf, örn. K7Q2 · M9XA) ile Paylaş / Kopyala; altında arkadaşının kodu ve İstek Gönder. Kod kutusuna dokununca bugünkü yazı penceresi (`promptText`) açılır.
+  5. `k8-5-cagri`: çağrı alan oyuncu, menüde kart: "Ayşe seni odasına çağırıyor · Tekli · Kısa · 2/4 kişi · 9:42", Katıl ve ×.
+     - Kart logonun üstünde değil: Botlarla Oyna yazısıyla alt çubuk arasındaki boşlukta (y 498–586); yan kartlara ve çubuğa değmez.
+  6. `k8-7-oda-bugun` → `k8-8-odadan-cagir`: bekleme odasında arkadaş listesi "oda" kipinde açılır. Çevrimiçi olanda "Çağır", oyunda / çevrimdışı olanda yalnız yazı.
+     - Bugünkü "Davet Et" (bağlantı paylaşma) kalkmaz. Öneri: Davet Et'e basınca küçük seçim, "Arkadaşını çağır" / "Bağlantıyı paylaş".
+  7. `k8-6-oyuncu-karti`: odada / masada bir oyuncunun kartı. Seviye, rozet, oyun, galibiyet (bugünkü `PlayerCard`); Arkadaş Ekle, Engelle.
+  8. `k8-9-arkadas-karti`: arkadaşın kartı: "Arkadaşın · tarihten beri", Odama Çağır, "⋯ Diğer".
+- **Akış:**
+  - **Ekleme:** A kodu yazar (ya da masada kartından Arkadaş Ekle) → B'nin İstekler sekmesine düşer, sekmede rozet → B Kabul → ikisinin listesine eklenir.
+    - Reddette A'ya bildirim gitmez; A'nın listesinde "Bekliyor" 14 gün sonra düşer.
+    - Engellenen kişiden istek ve çağrı gelmez; o kişiye hiçbir şey söylenmez.
+  - **Çevrimiçi:** uygulama açıkken (görünürken) tek, hafif bir bağlantı (aşağıda PresenceDO). Arkadaşın durumu anında güncellenir. Uygulama arka plana gidince çevrimdışı.
+  - **Çağrı:** odadaki oyuncu "Çağır" → çevrimiçi arkadaşa kart.
+    - Arkadaş menüdeyse ya da Arkadaşla ekranındaysa hemen görür. Oyundaysa kart oyun bitince çıkar (10 dk içindeyse).
+    - Katıl → bugünkü "kodla katıl" yolu. Oda dolduysa ya da oyun başladıysa "Oda doldu" uyarısı.
+  - **Hesap silme:** silinen hesap arkadaşlarının listesinden de düşer.
+- **Sunucu veri modeli (öneri):**
+  - `AccountDO` kaydına (profilin dışında, sunucunun yönettiği) `social` alanı:
+    - `friends: { id, since }[]` (≤100)
+    - `incoming: { from, at, via: 'kod' | 'masa' }[]` (≤100; dolarsa en eski düşer)
+    - `outgoing: { to, at }[]` (≤50)
+    - `blocked: string[]` (≤500)
+    - `code` (arkadaş kodu)
+    - `sent: { day, n }` (günlük istek sayacı)
+    - `codeFails: { count, since }` (yanlış kod denemeleri)
+    - `card: { name, avatar, color, level, badges, games, wins }`: profil yazılınca sunucunun kopyaladığı herkese açık özet.
+  - Arkadaş satırındaki ad ve avatar: listeye eklerken alınan kopya. Arkadaş çevrimiçiyse PresenceDO'daki güncel kart kullanılır (her listeyi açışta 100 hesaba tek tek sorulmaz).
+  - **Kod dizini:** kod başına küçük bir kayıt (`ACCOUNTS.idFromName('code:K7Q2M9XA')` → `{ id }`). 8 harf, 32 harfli alfabe (≈10¹² olasılık). "Kodu yenile" eski kaydı siler.
+  - **PresenceDO (yeni, tek):**
+    - İstemci uygulama açıkken `/presence` WebSocket'i açar. Sunucu hesap jetonunu bir kez doğrular (AccountDO).
+    - Bağlantı hesap kimliği etiketiyle kabul edilir (Hibernation API: `acceptWebSocket(ws, [id])`); durum (menüde / odada / oyunda) bağlantının ekinde.
+    - Çevrimiçi mi = o etiketle açık bağlantı var mı. Depoya yazma yok.
+    - Çağrılar bu nesnenin belleğinde ve bağlantı eklerinde, 10 dk. Kalıcı değil; bilerek.
+    - Sayı büyürse kimliğe göre parçalara bölünür (`presence:0..N`).
+  - **Uç noktalar:**
+    - `POST /v1/friends/request { code }`
+    - `POST /v1/friends/respond { from, accept }`
+    - `POST /v1/friends/remove { id }`, `POST /v1/friends/block { id }`
+    - `GET /v1/friends` (liste + istekler)
+    - `POST /v1/friends/code` (yenile)
+    - Çağrı ve durum PresenceDO bağlantısında: `{t:'invite', to, room}`, `{t:'status', where}`.
+  - İki hesabı birden değiştiren işler (kabul, çıkarma, engelleme) önce işlemi yapanın kaydına yazar, sonra diğerine RPC ile. İkinci yazma başarısızsa bir sonraki `GET /v1/friends`'te onarılır (karşı tarafta olmayan arkadaşlık "bekliyor"a döner).
+  - **Masadan ekleme:** oda koltuğun hesap kimliğini bilmeli.
+    - Katılma mesajına jeton eklenir; RoomDO katılışta bir kez doğrular (katılış başına +1 DO isteği).
+    - Kimlikler istemcilere gönderilmez; istek odanın üzerinden "koltuk 3" diye yapılır.
+    - Protokol değişikliği: eski uygulamada masadan ekleme görünmez, gerisi çalışır.
+  - **Yerel Node sunucusu** aynı mantığı kullanır: yeni `core/social.ts` saf mantık ve testleri, hesap gibi.
+- **Workers Free etkisi:**
+  - Sınırlar (Cloudflare belgeleri, 00:00 UTC'de sıfırlanır):
+    - Workers: 100.000 istek/gün.
+    - Durable Objects: 100.000 istek/gün (HTTP, RPC ve WebSocket mesajları dahil), 13.000 GB-sn süre, 5 milyon satır okuma, 100.000 satır yazma, toplam 5 GB.
+    - Bir sınır aşılırsa o türdeki işlemler hata verir.
+  - Tahmin (oyuncu başına günde, uygulama ≈30 dk açık):
+    - PresenceDO: bağlanma 1–3, durum değişimi ≈4, liste açma ≈5, çağrı ≈1 → ≈15 DO isteği.
+    - Arkadaş işlemleri ≈2 (×2 hesap) → ≈4 DO isteği, ≈4 satır yazma.
+    - Worker isteği ≈8.
+  - **500 günlük oyuncu:** ≈10.000 DO isteği (sınırın %10'u), ≈2.000 satır yazma (%2), Worker ≈4.000 (%4).
+  - **2.000 günlük oyuncu:** ≈40.000 DO isteği (%40).
+  - Asıl yük oyunun kendisi: oyundaki her WebSocket mesajı bir DO isteği. Bugünkü oyun trafiği ölçülmedi; Cloudflare panelinde görülür (panele dokunulmadı).
+  - Süre (GB-sn): Hibernation API ile bekleyen bağlantı süre yazmaz; yalnız mesaj işlenirken. Standart `accept()` kullanılırsa bağlantı boyunca süre yazar, bu yüzden kullanılmamalı.
+  - Sonuç: test döneminde Free yeter. Yayında zaten kararlaştırılan ücretli plana geçilir. Arkadaşlar oyuna göre küçük bir pay ekler.
+  - Doğrulanmayan: bağlantıyı canlı tutma mesajlarının (`setWebSocketAutoResponse`) isteğe sayılıp sayılmadığı.
+- **Kötüye kullanım sınırları (öneri):**
+  - Günde en çok 20 istek; bekleyen giden en çok 50; arkadaş en çok 100.
+  - Yanlış kod: saatte 10 deneme, sonra 1 saat kilit (kod tahmini olmasın).
+  - Aynı kişiye reddedildikten sonra 30 gün yeni istek gitmez (gönderen bunu bilmez, "Bekliyor" görünür).
+  - Çağrı yalnız arkadaşa; aynı arkadaşa 2 dk'da bir, saatte en çok 30; çağrı 10 dk geçerli. Ayarlarda "Çağrı alma" ve "Çevrimiçi durumumu gizle".
+  - Engelleme her şeyi keser (istek, çağrı, masadan ekleme); arkadaşlıktan da çıkarır.
+  - İstek gönderebilmek için hesap en az 1 oyun bitirmiş olmalı (bedava hesaplarla toplu istek olmasın).
+  - Serbest yazı yok (sohbet yok); görünen tek yazı bugünkü oyuncu adı.
+  - Hesap kimliği istemcilere gitmez; kodu bilmek yalnız istek göndermeye yarar.
+- **Bölünme (öneri):**
+  - **Faz A:** kodla ekleme, istek / kabul / ret / engelle, liste, çevrimiçi durum, odadan çağrı ve çağrı kartı, alt çubuk sekmesi.
+  - **Faz B:** masadan ekleme (oda protokolü), oyuncu kartı, "son birlikte oynadıkların".
+  - **Faz C:** K10, yalnız sahibe özel test oyuncusu listesi (sahip yetkisi sunucuda; aynı `card` kopyasıyla güncel adlar).
+  - Hepsi sunucu ve worker değişikliği. Yeni Durable Object sınıfı için `wrangler.jsonc`'ye `v4` göçü (`new_sqlite_classes: ["PresenceDO"]`) ve yayın gerekir: kullanıcı onayı.
+- **❓ Kullanıcı kararları:**
+  1. Giriş: alt çubukta 6. sekme "Arkadaşlar" (öneri) / profil kartında / Arkadaşla kartında.
+  2. Ekleme yolu: 8 harfli arkadaş kodu + paylaşım bağlantısı (öneri) / yalnız bağlantı.
+  3. Masadan ekleme ilk sürümde mi (öneri: Faz B; oda protokolü değişir)?
+  4. Reddedilen istek gönderene söylensin mi (öneri: hayır)?
+  5. Çevrimiçi durumu arkadaşlara varsayılan açık + Ayarlar'da gizle (öneri) / varsayılan kapalı.
+  6. Oyundayken gelen çağrı: oyun bitince gösterilir (öneri) / hiç gösterilmez / masada küçük işaret.
+  7. Arkadaşın odasına çağrısız "Katıl": yok (öneri) / var.
+  8. Sayılar: 100 arkadaş, günde 20 istek, çağrı 2 dk'da bir, 10 dk geçerli. Onay ya da değişiklik.
+  9. İstek için en az 1 bitmiş oyun şartı: evet (öneri) / hayır.
+  10. Odadaki "Davet Et": küçük seçim, "Arkadaşını çağır" / "Bağlantıyı paylaş" (öneri) / ayrı "Çağır" düğmesi.
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
