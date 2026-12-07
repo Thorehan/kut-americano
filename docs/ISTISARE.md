@@ -2632,3 +2632,52 @@ Açık noktalar:
 - Ray kapalıyken hiçbir şey değişmez; hiçbir özellik kalkmaz.
 - Aynı taramada rayla çakışan başka ne varsa (durum yazısı, kendi atma yuvası, sıra göstergesi, deste yığınları) listelenir.
 - 812 ve 1280 görüntüsü: bugünkü hâl + R1, R2, R3; ray 31 ve 40 taşla.
+
+**Durum §52 (tasarım, kod yok):** görüntüler `docs/ui-cila/ray-cakisma/` (812 ve 1280; ray 31 taş = 1 ray taşı, 40 taş = 10 ray taşı; aynı el).
+- `ray-0-bugun-31/40`: soldaki atılan taş (DISCARD_POS[3] 206,416; taş y≈384–448, ölçek 0,44) rayın üst kenarına (y 440) ve ray taşlarının üst ucuna (≈441) biner. 40 taşta 2. ve 3. ray taşının ("10", "3") sayı köşesini örter; taş derinliği 300, ray taşları 160–175 olduğu için atılan taş hep üstte.
+- `ray-1-r1-yuva-yukari-31/40` (R1): ray görünürken yuva y 416 → 400 (yalnız 16 birim; çerçeve 365–431, taş ≈368–432). Rayla arada ≈9 birim boşluk; dokunma alanı (70×86) aynı boyda ve ray taşlarına değmez. Not: yuva çerçevesinin üst kenarı soldaki oyuncunun per alanına (MELD_ZONES[3], y1 370) 5 birim girer; o alan dolarsa en alt per ile yuva birbirine değebilir. Ray açıkken o alanın alt kenarını 362'ye çekmek bunu kapatır (perler ≈%5 küçülür).
+- `ray-2-r2-ray-kisa-31/40` (R2): ray x 16 → 250'den başlar; ray taşları 5. sütundan (x 264) başlar. Bedeli: ray 15 yerine 11 yuva (toplam 41). 40 taşa yetiyor ama ray, ıstakanın sol 4 sütununu kapsamıyor; ray taşları alt sıradaki taşlarla aynı sütunda başlamaz (A1'deki "ıstakanın arkasına takılan ray" görüntüsü bozulur).
+- `ray-3-r3-saydam-31/40` (R3): rayın yuva altındaki kısmı (x 168–244) ve oradaki ray taşları saydam (0,42). Atılan taş net, ama oyuncunun kendi 2 ray taşı soluk ve okunmaz hâle gelir; üst üste binme kalkmaz, yalnız gizlenir (§52 ilkesine ters).
+- **Görev chatinin önerisi:** R1. Taş ve dokunma alanı tam kalır, ray ve ıstaka hiç değişmez, yalnız yuva 16 birim kayar (ray açılırken ray ile aynı sürede).
+
+**Aynı taramada rayla çakışan başka şeyler**
+1. **Hazırlık şeridi (en büyüğü):** `ray-4-serit-ve-secili-40`. Kural açılmadan hazırlanan perlerin şeridi (STRIP y 388–462) ray açıkken rayın arkasında kalır: şeridin alt 22 birimi, "HAZIRLIK" rozetinin alt yarısı ve hazırlanan taşların alt yarısı görünmez (taşlar rayın arkasında). Öneri: ray açıkken şerit 22 birim yukarı (y 366–440), aynı R1 / MELD_ZONE_RAIL mantığıyla; yan rakip per alanlarına 4 birim değer.
+2. **Soldaki yuvanın dokunma alanı:** 70×86 bölge (y 373–459, derinlik 400) 2. ve 3. ray taşının üst 18 birimini örter. Ölçüldü: (190,449) ve (220,449) noktasında en üstteki nesne yuva bölgesi, ray taşı değil. Oraya dokunmak ray taşını seçmek yerine atılan taşları açar ya da (sıran sendeyken) yan taşı alır. R1 bunu da çözer (bölge y 357–443).
+3. **Seçili ray taşı:** seçilince 18 birim kalkar (üst ≈423) ve 2.–3. sütunda soldaki atılan taşa değer (aynı görüntü). R1 ile arada yine ≈−9 birim kalır: seçili 2. sütun taşı yuvanın alt köşesine değebilir; R1'de yuva y 396 seçilirse değmez (çerçeve 361–427).
+4. **Durum yazısı:** ray açıkken ince hâliyle ray taşlarının üstüne çıkar (§39 C); ray ve per alanıyla çakışmaz, ama hazırlık şeridi açıkken şeridin üst kenarına biner (`ray-4`, "Perlerin hazır" yazısı şeridin üstünde). Şerit yukarı kayarsa yazının yeri yeniden ayarlanmalı.
+5. **"EK +N" etiketi:** rayın sağ üstünde, masanın alt kenarına biner (tasarım gereği, §39 C); başka şeyle çakışmaz.
+6. **Çakışmayanlar:** kendi atma yuvan ve "AT" (x 1048–1100; ray 932'de biter), sağ alttaki deste yığını, sağ düğmeler, Bot 3 kartı, orta deste, el açıkken per alanı (MELD_ZONE_RAIL zaten yukarıda).
+
+## 53. İstişare: online maç aramada tür düğmelerinin yanında bilgi (i) düğmesi (2026-12-07)
+
+✅ **Kullanıcı (aynen):** "online maç aratmada tür seçerken butonların yanında mini info button işareti olsun, orada hangi ellerin oynanacağı daha detaylı gözüksün."
+
+📐 **İstişare çerçevesi (görüntü istenir, kod değil)**
+- **B1.** Online oyun türü seçimindeki her tür düğmesinin yanında küçük bir "i" işareti olur. Tür düğmesinin kendisi bugünkü gibi çalışır (seçer); "i" ayrı bir dokunuştur, türü seçmez.
+- **B2.** "i"ye basınca o türde oynanacak eller sırasıyla ve ayrıntılı görünür: el numarası, kuralın adı, kısa açıklaması (kural kartındaki metinle aynı kaynak — elle ikinci bir liste yazılmaz), el sayısı ve tahmini süre.
+- **B3.** "i" işareti küçük görünebilir ama dokunma alanı ≥44 CSS px; tür düğmesinin dokunma alanıyla çakışmaz.
+- **B4.** Bilgi penceresi §48'e uyar (karartma yerinde solar), dışına dokununca ve × ile kapanır; liste uzunsa kaydırılır, 812'de okunur yazı boyu.
+- **B5.** Hiçbir şey kalkmaz ya da yer değiştirmez; tür düğmelerinin boyu ancak gerekiyorsa ve en az kadar daralır. Üst üste binme olmaz (§52 ilkesi).
+- **B6.** Aynı bilgi başka yerde de işe yarıyorsa (Botlarla Oyna, Arkadaşla oda kurma) listelenir ama bu işin kapsamı yalnız online tür seçimi; genişletme ayrı karar.
+
+**İstenen:** bugünkü tür seçimi ekranı + "i" yerleşimi için 2 seçenek (düğmenin içinde sağ köşe / düğmenin dışında yanında) + açılmış bilgi penceresi; 812 ve 1280. Türlerin ve el listelerinin koddaki kaynağı raporda yazılsın.
+
+## Yayın notu: d07021f (2026-12-07)
+
+**Yayın d07021f (istişare yayınladı; kullanıcı "Evet, yayınla").**
+- **İçerik (279a108'den sonra):**
+  - 95a4a12: §50 test araçları tasarımı (belge ve görüntüler);
+  - cf79448: 2df41c4 ve 279a108 yayın notları;
+  - 66b0b3a: menüde açılıştaki otomatik pencereler (Günlük Ödül vb.) açık bir pencerenin üstüne açılmaz;
+  - e71a142: §50 test araçları sekmeli pencere ve masa menüsünde test düğmesi;
+  - d07021f: §50 belge ve 28 görüntü.
+  - Yalnız istemci değişti; sunucu ve worker değişikliği yok.
+- **Doğrulanan** (istişare, canlı):
+  - `git ls-remote` main = d07021f; version.json = d07021f-mxcrif98 (builtAt 2026-12-07T04:20:30Z);
+  - yükleme ekranı ve menü açılıyor; konsolda hata yok.
+- **Doğrulanmayan:**
+  - canlıda test araçları penceresinin kendisi (şifre gerekir); yerelde konsoldan aynı ayarlarla açıldı ve denendi (§50 durum notu);
+  - Günlük Ödül bekleme düzeltmesi (66b0b3a) canlıda; yerelde Ayarlar açıkken beklediği görüldü;
+  - telefon;
+  - worker dağıtımı (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
+- **Sonra gelenler (yayında değil):** d135066 (§51 okey sırası), d32823b (test düğmesi boyu).
