@@ -2680,4 +2680,20 @@ Açık noktalar:
   - Günlük Ödül bekleme düzeltmesi (66b0b3a) canlıda; yerelde Ayarlar açıkken beklediği görüldü;
   - telefon;
   - worker dağıtımı (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
-- **Sonra gelenler (yayında değil):** d135066 (§51 okey sırası), d32823b (test düğmesi boyu).
+- **Sonra gelenler:** d135066 (§51 okey sırası) ve d32823b (test düğmesi boyu) d32823b yayınında canlıya çıktı (aşağıda).
+
+## Yayın notu: d32823b (2026-12-07)
+
+**Yayın d32823b (istişare yayınladı; kullanıcı "Evet, yayınla").**
+- **İçerik (d07021f'den sonra):**
+  - d135066: §51 Öner ve hazırlanan perlerde okey yerine geçtiği taşın sırasında (çekirdekte `displayOrder` + 10 test; masada hazırlanan perler ve Elden Bitme önerisinin ıstaka dizilimi). `packages/core` değişti ama yalnız yeni bir işlev eklendi; sunucu ve worker kodunda değişiklik yok, oyun kuralları ve mesajlar aynı.
+  - d32823b: masa menüsündeki test düğmesi "Test" yazılı ve büyük (812'de görünen ≈73×28, dokunma ≈78×48 CSS px); panel yalnız test oyuncusunda 20 birim aşağı uzar.
+- **Doğrulanan** (istişare, canlı):
+  - `git ls-remote` main = d32823b; version.json = d32823b-mxcti1od (builtAt 2026-12-07T05:16:12Z);
+  - menü açılıyor; konsolda hata yok.
+- **Doğrulanan** (görev chati, yerel, yayından önce): okeyli Öner (5 · okey · 7, okey · 12 · 13, 5 · 6 · okey), elle hazırlanan per, yere inince aynı sıra, Elden Bitme önerisi; test düğmesi ölçüleri ve diğer menü düğmelerinin yeri (§51 ve §50 durum notları).
+- **Doğrulanmayan (canlıda):**
+  - okeyli Öner sırası (okeyli el denk gelmedi);
+  - Test düğmesi (şifre gerekir);
+  - telefon; online;
+  - worker yeniden dağıtımı: `packages/core` değiştiği için bekleniyor; istişare dağıtım listesini sorguluyor, sonuç henüz yok.
