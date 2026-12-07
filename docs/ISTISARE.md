@@ -4173,3 +4173,6 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - **Doğrulanan (istişare, canlı):** site b8ec43c; Worker 18:53Z'de deploy edildi. Canlıda Arkadaşlar sekmesi açıldı; adla arama sunucudan "Bu adla oyuncu yok" döndü.
 - **Doğrulanmayan (canlıda):** iki hesaplı deneme (istek, kabul, çağrı, ad değiştirme sonrası kart).
 - **Sonradan:** hukukçu belgesi `docs/hukuk/giris-aydinlatma-ve-sorular.md` main'e de alındı, kullanıcı ana klasörden açabilsin diye (yalnız belge; giriş kodu `giris` dalında).
+
+### Karar K11 ıstaka (kullanıcı, 2026-12-07 — kayda geç geçirildi)
+- ✅ İstişare, K11 tasarım paketini ("Durum §54 Dalga 3 — K11", görüntüler docs/ui-cila/istaka-kozmetik/) öneri değerleriyle kullanıcıya gösterdi; cevabı, aynen: "Uygun, kodlansın (Recommended)". Yani paketteki öneriler geçerli: 9 ıstaka listesi ve fiyatları (Altın Varak rozetle), "nerede görünür" listesi, "Herkes görür" etiketi ve paketteki diğer öneriler. Paketten sapma gerekiyorsa önce istişareye yazılır. Aynı turda K9 için "Evet, kodlansın", bot ifadeleri için "Seyrek göndersin", K10 için "Evet, Arkadaşlar'dan sonra" cevapları verildi.
