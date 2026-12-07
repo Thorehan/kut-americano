@@ -2648,6 +2648,23 @@ Açık noktalar:
 5. **"EK +N" etiketi:** rayın sağ üstünde, masanın alt kenarına biner (tasarım gereği, §39 C); başka şeyle çakışmaz.
 6. **Çakışmayanlar:** kendi atma yuvan ve "AT" (x 1048–1100; ray 932'de biter), sağ alttaki deste yığını, sağ düğmeler, Bot 3 kartı, orta deste, el açıkken per alanı (MELD_ZONE_RAIL zaten yukarıda).
 
+✅ **Kararlar (kullanıcı, istişare aracılığıyla):**
+- Soldaki atılan taşın raya binmesi → **"Yuva tam yukarı"**: ray açılınca atma yuvası rayın tamamen üstüne çıkar; seçili ray taşı bile değmez; bedeli soldaki oyuncunun per alanı ray açıkken biraz kısalır (y≈388 / per alanının alt kenarı ≈350).
+- Hazırlık şeridi rayın arkasında kalıyor → **"Evet, şerit de kaysın"**: ray açıkken şerit rayın üstüne kayar, durum yazısı ona göre yerleşir.
+- Şartlar: ray kapalıyken hiçbir konum değişmez; geçiş yumuşak; atılan taşın dokunma alanı küçülmez ve ray taşlarının dokunuşunu örtmez; sürüklerken ray açılıp kapanınca yuva/şerit titremez; sağ alt yuva ve diğer çakışmayanlar yerinde; sunucu değişikliği yok.
+
+**Durum §52 (kod, 3eab140):** ✅
+- **Ne zaman:** rayda taş varken (rayın görünür olduğu her an değil): taş sürüklenirken ray bırakma yeri olarak belirip kaybolduğunda hiçbir şey kaymaz; taş raya bırakılınca bir kez kayar. Ray kapalıyken bütün konumlar eski hâlinde (ölçüldü: 15 taşta atılan taş 383–449, dokunma 373–459, şerit 388).
+- **Soldaki yuva:** y 416 → 388. Atılan taş 355–421 (ikinci taş 4 birim yukarıda), çerçeve 353–419. Seçili (18 kalkan) ray taşının üst kenarı 424 → arada 3 birim; değmez.
+- **Dokunma alanı:** 70×86 aynı boy; merkez 380 → 337–423. Ray taşlarının üst kenarına (2. ve 3. sütun, y 444) dokunmak artık ray taşını buluyor (önce yuva bölgesiydi); seçili taşın üst kenarında da ray taşı. Yuvanın ortası ve üstü (y 340, 388) yuva bölgesi.
+- **Soldaki per alanı:** alt kenar 370 → 350 (çerçevenin üstü 353); arka plandaki soluk alan da kısalır.
+- **Hazırlık şeridi:** 22 birim yukarı, 366–440 (alt kenarı rayın üst kenarında). Hazırlanan taşlar 375–427, tam görünür; "HAZIRLIK" rozeti ve etiketi şeritle birlikte kayar. Bırakma yeri de şeritle birlikte. Şerit görünürken sağdaki oyuncunun per alanı 362'de biter (şeride değmez); ray kullanılmıyorsa ya da şerit yoksa 370.
+- **Durum yazısı:** ince hâlde yer ararken şeridi de çakışmaz yerler arasında sayar; gerekirse destenin yanına kadar çıkar (40 taş + şeritte destenin solunda, 315–341).
+- **Geçiş:** yerleşim (taş hedefleri, bırakma yerleri, durum yazısının yeri) son hâle göre hesaplanır; taşlar kendi hedeflerine kayar. Yuva çerçevesi, parlaması, dokunma alanı, şerit zemini, çerçeveleri ve etiketleri rayın takılma süresiyle (DUR.slow + 90) aynı sürede kayar; ara değer görüldü (0,76'da çerçeve −21).
+- **Değişmeyenler:** kendi atma yuvan ve "AT", sağ alttaki deste yığını, düğmeler, ray ve ıstaka, el açıkken per alanı (MELD_ZONE_RAIL).
+- **Görüntüler** (`docs/ui-cila/ray-cakisma/`, 812 ve 1280): `kod-ray-31`, `kod-ray-40`, `kod-ray-40-secili` (2. sütundaki ray taşı seçili), `kod-ray-40-serit` (kural açılmadan hazırlanan per + durum yazısı).
+- **Denenmedi:** online masa, telefon; seçili taşın yuvaya değmediği 812 dışındaki oranlarda (1280 aynı dünya koordinatı).
+
 ## 53. İstişare: online maç aramada tür düğmelerinin yanında bilgi (i) düğmesi (2026-12-07)
 
 ✅ **Kullanıcı (aynen):** "online maç aratmada tür seçerken butonların yanında mini info button işareti olsun, orada hangi ellerin oynanacağı daha detaylı gözüksün."
@@ -2705,10 +2722,10 @@ Açık noktalar:
   - d32823b: masa menüsündeki test düğmesi "Test" yazılı ve büyük (812'de görünen ≈73×28, dokunma ≈78×48 CSS px); panel yalnız test oyuncusunda 20 birim aşağı uzar.
 - **Doğrulanan** (istişare, canlı):
   - `git ls-remote` main = d32823b; version.json = d32823b-mxcti1od (builtAt 2026-12-07T05:16:12Z);
-  - menü açılıyor; konsolda hata yok.
+  - menü açılıyor; konsolda hata yok;
+  - worker da d32823b'de (packages/core değiştiği için yeniden dağıtıldı).
 - **Doğrulanan** (görev chati, yerel, yayından önce): okeyli Öner (5 · okey · 7, okey · 12 · 13, 5 · 6 · okey), elle hazırlanan per, yere inince aynı sıra, Elden Bitme önerisi; test düğmesi ölçüleri ve diğer menü düğmelerinin yeri (§51 ve §50 durum notları).
 - **Doğrulanmayan (canlıda):**
   - okeyli Öner sırası (okeyli el denk gelmedi);
   - Test düğmesi (şifre gerekir);
-  - telefon; online;
-  - worker yeniden dağıtımı: `packages/core` değiştiği için bekleniyor; istişare dağıtım listesini sorguluyor, sonuç henüz yok.
+  - telefon; online.
