@@ -4570,3 +4570,15 @@ Kanıt: yerel sunucuya karşı yoklama betiği (bellekte, gerçek kod ya da şif
     - istemci `account.ts` (yapımcı/test işaretleri + giriş durumu) ve MenuScene importları.
   - Ek: girişte (`adoptLogin`) yapımcı/test işaretleri girilen hesaba göre ayarlanır; cihazdan çıkınca (`forgetDevice`) sıfırlanır.
   - Birleşik dal: core 297/297, sunucu 12/12, tip denetimi 4/4.
+
+## 65. ✅ Yapımcı test oyuncularını elle kaldırabilsin (kullanıcı, 2026-12-08)
+Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak elle kaldırabilme özelliği getir". Bağlam: Test Oyuncuları listesinde uygunsuz adlı bir satır var; kullanıcı bunun kendi eski bir hesabı olduğunu düşünüyor ("bu benim galiba"); yapımcı hesabı listede görünmüyor ve yapımcı etiketi doğru çalışıyor. Bu, K10'daki "yetki kaldırma düğmesi yok" kararının yerine geçer.
+- T1 (karar): yapımcı, Test Oyuncuları sekmesinden bir test oyuncusunu elle kaldırabilir.
+- 📐 İstişare çerçevesi (tasarım + plan raporu, önce görüntü; kod yok):
+  - Yetki yalnız sunucuda (OWNER_IDS + oturum); istemci beyanına güvenilmez; §64'teki yoklamaların aynısı yeni uç için de yapılır.
+  - "Kaldır" ne yapar: hesabın test yetkisi kalkar ve listeden düşer; HESAP SİLİNMEZ (KP, XP, rozet, ad kalır). Verilmiş 100.000 KP geri alınmaz (istişare varsayılanı; KP cihazda).
+  - Aynı test kodu ortak olduğu için kaldırılan hesap kodu yeniden girip geri gelebilir → hesaba "kaldırıldı" işareti; kod yeniden girilince reddedilir. Yapımcı geri alabilir mi (kaldırılanlar listesi / "geri ver")? Öneriyle.
+  - Yanlış dokunuşa karşı onay adımı; satırda "…" ya da "Kaldır" düğmesinin yeri (812'de dokunma alanı, satır düzeni bozulmadan); kaldırılan oyuncunun cihazında ne görünür (TEST rozeti ve araçlar sessizce gider — §64 R2 yolu).
+  - Uzun süredir görülmeyen/terk edilmiş hesaplar (sunucuda duran ama cihazı olmayan) da kaldırılabilmeli.
+  - Uyum, Free maliyeti, testler.
+- Not: uygunsuz adın değiştirilmesi ayrı konu (§64 kuru sayım / nameLost); "kaldır" adı değiştirmez, yalnız listeden ve yetkiden düşürür.
