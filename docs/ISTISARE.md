@@ -4048,3 +4048,106 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - f-5 Ayarlar kısayolu.
 
 **Yayın onayı:** K8 Faz A + §61 Faz A birlikte (A-7). Onay istişarede.
+
+**Durum §57 Giriş Faz 1 — RAPOR (görev chati, 2026-12-07; kod `giris` dalında, main'e girmedi, push yok, Cloudflare'e dokunulmadı):**
+- **Nerede:** ayrı çalışma kopyası `../Kut Americano-giris` (git worktree). `giris` dalı k8-arkadaslar'ın (3ffdd89) üstünde: giriş, K8 + §61'in hesap/silme yollarına dokunduğu için onların üstüne kuruldu. Paid plana geçişe kadar main'e girmez (K-7).
+- **Commit'ler (giris):**
+  - 8862579 core (`auth.ts`, 15 yeni test)
+  - 6719a30 Worker + yerel sunucu (`/v1/auth/*`, dizinler, sahte posta kutusu, `apps/worker/test-local-giris.mjs`)
+  - ab3b8c1 istemci (ekranlar, hesap durumu, Ayarlar)
+  - 8b971e6 hukukçu belgesi (`docs/hukuk/giris-aydinlatma-ve-sorular.md`)
+  - a6bc3cc görüntüler (`docs/ui-cila/giris-faz1/`)
+- **Testler:**
+  - core 281/281, sunucu 10/10 (yeni HTTP giriş testi), dört paketin tip denetimi temiz;
+  - yerel `wrangler dev --local` (workerd) üstünde 35/35 uçtan uca denetim. Parola karması (PBKDF2 100k) workerd'de istek başına ≈0,5–1,1 sn (bu makinede).
+  - Sır (`AUTH_PEPPER`) yoksa giriş uçları 503 verir; §61 denetimi 22/22 aynen geçer.
+  - wrangler günlüğünde e-posta, parola ya da kod yok.
+
+**Ne yapıldı**
+- **Hesabını Koru (E-1, E-2, K-2, K-3):**
+  - Misafirden hiçbir şey istenmez. Korumak isteyen kullanıcı adı (a–z, 0–9, _; 3–16), e-posta ve parola (en az 8) yazar.
+  - Yazarken kullanıcı adı denetimi, e-posta yazım ipucu ("gmial.com → gmail.com?").
+  - 6 haneli kod e-postaya gider: 15 dk geçerli, 5 yanlışta geçersiz, kalan hak yazılır. Doğrulanınca hesap korunur; ilerleme ve oyun adı aynen kalır.
+  - Kullanıcı adı oyun adından ayrıdır ve kimseye görünmez.
+- **Giriş Yap:**
+  - Yanlış kullanıcı adı ve yanlış parola aynı yanıtı alır. 5 yanlışta kilit: 15 dk → 1 sa → 24 sa. Olmayan ad için sahte kilit yalnız bellekte tutulur.
+  - Cihazda misafir ilerleme varsa (oynamış ya da başlangıç KP'sinden fazlası) önce "EMİN MİSİN?" sorulur; birleştirilmez (K-4).
+  - Girişte bulut profili iner, oyun yeniden başlar.
+  - Ayarlar'da ve HOŞ GELDİN'de "Hesabım var · Giriş yap" var.
+- **Parolamı unuttum:** kod hesabın e-postasına gider ("varsa gönderdik", hesap olup olmadığı belli edilmez). Yeni parolayla bütün oturumlar kapanır, bu cihaz girer.
+- **Kullanıcı adımı unuttum (E-5):** e-postaya bağlı kullanıcı adları o adrese gider.
+- **Hesap ekranı:**
+  - Kullanıcı adı, maskeli e-posta, kaç cihazda açık olduğu.
+  - Parolayı Değiştir (öbür cihazlar kapanır), E-postayı Değiştir (yeni adrese kod; eski adrese "değişti" bildirimi), Bu Cihazdan Çık, Bütün Cihazlardan Çık, Hesabı Sil.
+  - Korunmuş hesap yalnız parolayla silinir; ad yazma onayı aynen önce gelir.
+- **Oturumlar (K-5):**
+  - 180 gün kayan süre, en çok 10 oturum; sunucuda yalnız karması tutulur.
+  - Bugünkü misafir anahtarı "İlk cihaz" oturumu sayılır.
+  - Oturum kapanınca o cihaz yeni misafir açmaz; "OTURUM KAPANDI · Giriş Yap / Misafir olarak baştan başla" görür.
+  - Çıkış, parola ya da sıfırlamada anlık bağlantılar 4002 ile kapanır. Kapanmış oturum yeniden bağlanırken reddedilir ve istemci oturumu hemen yoklar.
+- **Sınırlar:**
+  - aynı adrese 60 sn;
+  - hesap başına saatte 3, günde 10 e-posta;
+  - IP başına saatte 10 gönderim, dakikada 10 giriş;
+  - bir e-posta en çok 3 hesapta (E-4).
+- **E-posta:** Worker'da `env.EMAIL.send(...)` (Cloudflare Email Sending). Yerelde `DEV_MAIL=1` ile sahte posta kutusu (`GET /v1/dev/outbox`). Node sunucusu hep sahte kutuyu kullanır.
+
+**Paid plana geçişte yapılacaklar (kullanıcı/istişare; ben yapmadım):**
+1. `wrangler secret put AUTH_PEPPER`: uzun rastgele değer, bir daha değişmez. Değişirse bütün parolalar ve e-posta dizini geçersiz olur.
+2. `wrangler.jsonc`'ye `send_email` bağı (`EMAIL`) ve `MAIL_FROM` (ör. hesap@kuralokey.com); Email Sending'de alan adı onayı.
+3. Hukukçu onayı (E-6) ve aydınlatma metnindeki yer tutucular.
+4. `giris` dalını main'e almak; yayın onayı.
+
+**Uyum:**
+- **Eski istemci + yeni sunucu:**
+  - Korunmamış hesaplar bugünkü gibi çalışır.
+  - Korunmuş hesabı eski istemci silemez (403 "Hesabı silmek için parolanı yaz."); güncelleyince parola sorulur.
+  - Oturumu kapanan eski istemci 401 alınca yeni misafir açar; korunmuş hesap sunucuda durur, giriş yapılınca geri gelir.
+- **Yeni istemci + eski sunucu:** `/v1/auth/me` yoksa hesap düğmeleri hiç görünmez; Ayarlar bugünkü düzende kalır.
+- **Göç yok:** `auth` alanı hesap kaydına isteğe bağlı eklendi.
+
+**Taslaktan farkı (bilerek):** giriş ekranları oyun içi (Phaser) pencere değil, HTML sayfa. Telefon klavyesi, parola yöneticisi ve e-postadan gelen kodun otomatik doldurulması (`one-time-code`) ancak gerçek HTML kutusuyla çalışıyor. Görünüm oyun pencereleriyle aynı: altın başlık, kırmızı ✕, yeşil-mavi panel. Hepsi 812×375'te kaydırmadan sığar; düğmeler ≥44 px.
+
+**Denenenler (yerel Node sunucusu 2568 + worktree istemcisi 5174, tarayıcı):**
+- 812×375: Hesabını Koru (yazım ipucu, yanlış kod → kalan hak, doğru kod), Ayarlar satırı, Hesap ekranı;
+- çık onayı → yeni misafir; yeni misafir sorulmadan girer; ilerlemeli misafirde EMİN MİSİN;
+- yanlış parola, doğru giriş: Deniz Usta 1.100 KP ve aynı hesap kimliği geri geldi;
+- Parolayı Değiştir: eşleşmeme uyarısı; değişince eski parola reddedildi;
+- E-postayı Değiştir: kod, doğrulama, eski adrese bildirim;
+- Kullanıcı adımı unuttum: e-postada ad var;
+- Parolamı unuttum: yanlış kod, doğru kod → giriş;
+- başka "cihazdan" Bütün Cihazlardan Çık → OTURUM KAPANDI;
+- parolayla silme: yanlış parola hiçbir şey silmedi; doğru parola sildi, kullanıcı adı yeniden alınabilir oldu;
+- aydınlatma taslağı.
+- 1280×720: Ayarlar, korundu, Hesap, HOŞ GELDİN girişi, Giriş Yap.
+
+**Denenmeyenler:**
+- Gerçek Cloudflare ve gerçek e-posta gönderimi (Email Sending beta; Paid'de).
+- Gerçek telefon: klavye, parola yöneticisi, kod otomatik doldurma.
+- Görünür sekmede anlık bağlantı üstünden canlı "oturum kapandı". Tarayıcı paneli gizliydi; oyun gizli sekmede bağlanmıyor. Bağlantı reddinde çağrılan yoklama işlevi doğrudan çalıştırıldı ve ekran çıktı.
+- Hukukçu incelemesi.
+
+**Bilinen sınırlar:**
+- Hesabın saatlik 3 e-posta hakkı dolduysa "Parolamı unuttum" yine "varsa gönderdik" der (hesap varlığını sızdırmamak için). Kullanıcı bir saat bekler. Denemede böyle oldu: aynı hesaba saatte 3 kod gitmişti.
+- Sıfırlama kodunda kalan hak sayısı yazılmıyor (yalnız "kod yanlış ya da süresi dolmuş").
+- Sahte kilit ve IP sayaçları bellekte: Worker'da nesne uyuyunca sıfırlanır.
+
+**Hukukçu belgesi (`docs/hukuk/giris-aydinlatma-ve-sorular.md`, giris dalında):**
+- Oyun içi kısa sürüm; KVKK md. 10 bentlerine göre tam metin.
+- 13 soru:
+  - Cloudflare ile yurt dışı aktarım (md. 9, 2024 değişikliği), VERBİS;
+  - hukuki sebep: sözleşme mi, açık rıza mı;
+  - reşit olmayanlar, veri sorumlusunun kim olacağı;
+  - işlemsel e-posta ve İYS, saklama süreleri, IP logları;
+  - çerez ve localStorage, silme süresi, ihlal bildirimi;
+  - reklam ve satın alma gelince ne değişeceği.
+- Yer tutucular: veri sorumlusu adı, adres, başvuru e-postası, sürüm tarihi.
+- Hukuki kesinlik iddiası yok; oyundaki metin "TASLAK" yazar.
+
+**Görüntüler (giris dalında, `docs/ui-cila/giris-faz1/{812,1280}-g-…`):**
+- g-1 Ayarlar, g-2 Hesabını Koru, g-3 doğrula, g-4 korundu, g-5 Hesap, g-6 çık onayı;
+- g-7 HOŞ GELDİN girişi, g-8 Giriş Yap, g-9 misafir ilerleme onayı;
+- g-10 parola değiştir, g-11 parola yenile, g-12 kullanıcı adımı unuttum;
+- g-13 oturum kapandı, g-14 parolayla silme, g-15 aydınlatma taslağı.
+
+**Sıradaki (§62 sırası):** K11 → K10, sonra §61 Faz B (referans ödülü).
