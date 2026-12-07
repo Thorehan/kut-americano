@@ -23,6 +23,26 @@ import {
   routeAccountApi,
   accountRequest,
   testerPassOk,
+  PresenceAtt,
+  PresenceHub,
+  PresenceSocket,
+  SocialEnv,
+  applyPeerOp,
+  cleanPublicCard,
+  friendsOpOf,
+  friendsRequest,
+  memoryCodes,
+  presenceInfo,
+  secretMatches,
+  socialCleanup,
+  NAME_LIMITS,
+  RateWindow,
+  memoryNames,
+  nameOpOf,
+  nameRequest,
+  pushCardBatch,
+  regCard,
+  syncName,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -69,6 +89,28 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   // Hesap / bulut profil: yerel geliştirmede bellekte (Cloudflare'de her hesap bir Durable Object)
   const accounts = memoryAccounts();
+  // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
+  const codes = memoryCodes();
+  // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
+  const names = memoryNames();
+  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names };
+  /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
+  const draining = new Set<string>();
+  const envFor = (id: string): SocialEnv => ({
+    ...social,
+    schedule: () => {
+      if (draining.has(id)) return;
+      draining.add(id);
+      const step = async () => {
+        const more = await pushCardBatch(accounts.store(id), social).catch(() => false);
+        if (more) setTimeout(() => void step(), 300);
+        else draining.delete(id);
+      };
+      setTimeout(() => void step(), 100);
+    },
+  });
+  const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
+  const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path.startsWith('/v1/')) {
@@ -100,6 +142,31 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const out = ok
             ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
             : { status: 403, body: { error: 'Yetki yok.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        const friendsOp = friendsOpOf(req.method ?? 'GET', path);
+        const nameOp = nameOpOf(req.method ?? 'GET', path);
+        const tok = parseToken(req.headers.authorization ?? null);
+        const isPut = path === '/v1/profile' && req.method === 'PUT';
+        if (friendsOp || nameOp || isPut || (path === '/v1/account' && req.method === 'DELETE')) {
+          const q = new URL(req.url ?? '/', 'http://x').searchParams;
+          const ip = req.socket.remoteAddress ?? 'yerel';
+          const byName = friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string';
+          const out = !tok
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : byName && !ipTries.hit(ip)
+              ? { status: 429, body: { error: 'Çok fazla ad denendi — biraz sonra tekrar dene.' } }
+              : friendsOp
+                ? await friendsRequest(accounts.store(tok.id), tok.id, tok.secret, friendsOp, body, envFor(tok.id), secretMatches)
+                : nameOp === 'check' && !nameChecks.hit(tok.id)
+                  ? { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } }
+                  : nameOp
+                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1' } : body, envFor(tok.id), secretMatches)
+                    : isPut
+                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
+                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), (rec) => socialCleanup(rec, tok.id, social));
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -158,7 +225,51 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table) };
   }, opts.matchTiming);
 
+  // Çevrimiçi durum (§54 K8): Worker'daki PresenceDO'nun yerel eşi
+  type PresenceWs = WebSocket & { __att?: PresenceAtt | null };
+  const presenceSockets = new Set<PresenceWs>();
+  const wrapPresence = (ws: PresenceWs): PresenceSocket => ({
+    att: () => ws.__att ?? null,
+    setAtt: (a) => void (ws.__att = a),
+    send: (m) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)),
+    close: (code, reason) => ws.close(code ?? 1000, reason ?? ''),
+  });
+  const presence = new PresenceHub({
+    sockets: () => [...presenceSockets].map(wrapPresence),
+    hello: async (token, card) => {
+      const tok = parseToken(`Bearer ${token}`);
+      if (!tok) return null;
+      const st = accounts.store(tok.id);
+      const rec = await st.load();
+      if (!rec || !(await secretMatches(rec, tok.secret))) return null;
+      const c = regCard(rec, cleanPublicCard(card));
+      if (c) await st.save({ ...rec, card: c });
+      return presenceInfo({ ...rec, card: c ?? rec.card }, tok.id);
+    },
+    info: async (id) => {
+      const rec = await accounts.store(id).load();
+      return rec ? presenceInfo(rec, id) : null;
+    },
+  });
+
   wss.on('connection', (ws, req) => {
+    // Canlılık (30 sn ping) her bağlantıda: /presence ve /mm de pong vermezse kapanır, verirse açık kalır
+    const live = ws as WebSocket & { __alive?: boolean };
+    live.__alive = true;
+    ws.on('pong', () => (live.__alive = true));
+    if ((req.url ?? '').startsWith('/presence')) {
+      const pws = ws as PresenceWs;
+      presenceSockets.add(pws);
+      ws.on('message', (data) => {
+        const raw = String(data);
+        if (raw.length <= MAX_MSG_BYTES) void presence.message(wrapPresence(pws), raw);
+      });
+      ws.on('close', () => {
+        presenceSockets.delete(pws);
+        presence.close(wrapPresence(pws), [...presenceSockets].map(wrapPresence));
+      });
+      return;
+    }
     if ((req.url ?? '').startsWith('/mm')) {
       const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
       ws.on('message', (data) => {
@@ -173,9 +284,6 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws);
-    const live = ws as WebSocket & { __alive?: boolean };
-    live.__alive = true;
-    ws.on('pong', () => (live.__alive = true));
     ws.on('message', (data) => {
       let msg: ClientMsg;
       try {

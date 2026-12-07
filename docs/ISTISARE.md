@@ -3076,6 +3076,45 @@ Açık noktalar:
   9. İstek için en az 1 bitmiş oyun şartı: evet (öneri) / hayır.
   10. Odadaki "Davet Et": küçük seçim, "Arkadaşını çağır" / "Bağlantıyı paylaş" (öneri) / ayrı "Çağır" düğmesi.
 
+**Durum §54 K8 Faz A (kod, 2026-12-07; yayın yok):** commit'ler 7e17a11 (çekirdek), a57c392 (sunucu + Worker), 475f62f ve f6508ca (ekler), a6cd980 (istemci). Görüntüler `docs/ui-cila/arkadaslar/{812,1280}-k8a-*.jpg`.
+- **Ne geldi:**
+  - Alt çubukta 2. sırada "Arkadaşlar"; mevcut 5 sekme aynı sırada.
+  - Pencere: Arkadaşlar · İstekler · Ekle. Kodla istek, kabul / ret / geri çek, arkadaşlıktan çık, engelle (onaylı). 8 harfli kod + `?arkadas=KOD` bağlantısı.
+  - Çevrimiçi durum: menüde / bekleme odasında / oyunda / çevrimdışı.
+  - Menüde çağrı kartı: Katıl → odaya katılır. Oyundayken gelen çağrı masada gösterilmez; menüye dönünce, süresi dolmadıysa çıkar.
+  - Odada "Davet Et" → "Arkadaşını çağır" / "Bağlantıyı paylaş".
+- **Sunucu:** bütün sınırlar sunucuda: 100 arkadaş, günde 20 istek, giden en çok 50, yanlış kodda 10 deneme / 1 saat kilit, ret sonrası 30 gün sessiz, en az 1 bitmiş oyun (test oyuncusu muaf), çağrı aynı arkadaşa 2 dk'da bir, saatte 30, 10 dk geçerli. İstemcilere hesap kimliği gitmez; yalnız arkadaşlık başına rastgele `ref`.
+- **Worker:** `wrangler.jsonc`'de `PRESENCE` bağı ve `v4` göçü (`new_sqlite_classes: ["PresenceDO"]`) kodda hazır. PresenceDO tek ve küresel; Hibernation API, durum bağlantı ekinde, `ping`→`pong` otomatik yanıt. **wrangler çalıştırılmadı, dağıtım yok;** yayın kullanıcı onayıyla istişare push'unda.
+- **Bağlantıyı canlı tutma ve istek sayısı (Cloudflare belgesi):**
+  - Bağlantıyı açmak 1 istek.
+  - Gelen WebSocket mesajları 20:1 oranıyla isteğe sayılır; giden mesajlar ücretsiz.
+  - Otomatik yanıt (`setWebSocketAutoResponse`) nesneyi uyandırmaz ve süre yazmaz. **Belgede isteğe sayılıp sayılmadığı yazmıyor.**
+  - En kötü durumda (sayılırsa): istemci 50 sn'de bir ping atar, kişi başı saatte 72 mesaj ≈ 3,6 istek. Gün boyu açık 100 kişi ≈ 8.600 istek/gün (Free 100.000).
+  - Uygulama arka plana gidince bağlantı kapanır.
+- **Uyum (ölçüldü):**
+  - **Eski istemci + yeni sunucu:** protokol değişmedi; eski akışlar sunucu testlerinde geçiyor. Eski istemcide Arkadaşlar arayüzü yok; `card` göndermediği için kodu bilinse de ona gelen istekte kartı boş görünür, yeni istemciye geçince dolar. Profil yedeği aynen çalışıyor.
+  - **Yeni istemci + eski sunucu** (f2ec417 ayrı worktree'de çalıştırıldı):
+    - `/v1/friends` 404 → pencerede "Arkadaşlar yakında".
+    - `/presence` hiç denenmiyor.
+    - "Davet Et" eskisi gibi doğrudan paylaşım.
+    - Profil `PUT` (fazla `card` alanıyla) 200.
+    - Konsolda istisna yok; yalnız tarayıcının 404 kaydı.
+- **Yerel testte bulunup düzeltilenler:**
+  - Çağrı sınırı yeniden bağlanınca sıfırlanıyordu → hesaba bağlandı.
+  - Yerel Node sunucusu `/presence` (ve öteden beri `/mm`) bağlantılarını 60 sn'de kesiyordu → canlılık denetimi düzeltildi; Worker etkilenmez.
+  - "⋯" menüsü her satırda aynı yerde açılıyordu → düzeltildi.
+  - Çağrı kartı başlığı Katıl'a, bildirim dipnota biniyordu → düzeltildi (§52).
+- **Sapma:** "Çevrimiçi görün" ve "Çağrı al" anahtarları Ayarlar yerine Arkadaşlar → Ekle sekmesinde. Sebep: Ayarlar sayfası dolu; ekleme düzeni bozardı. İstenirse Ayarlar'a taşınır.
+- **Denenmeyen:**
+  - Worker çalışma zamanı (yalnız tsc; wrangler yasak).
+  - Gerçek telefon.
+  - Süresi dolmuş çağrının menüde hiç çıkmaması: kodda süzülüyor, 10 dk beklenmedi. Süre sunucu saatine göre; telefon saati çok kaymışsa erken ya da geç düşebilir.
+  - Engeli kaldırma arayüzü (Faz A'da yok).
+  - Oyuncu kartı ve masadan ekleme (Faz B).
+- **Not (§58 ile ilgili):**
+  - Paylaşım bağlantısı o anki adresle kurulur (`location.origin`).
+  - Arkadaşlık hesaba bağlı. Alan adı değişip oyuncu yeni hesapla açılırsa arkadaşları da görünmez; §57 hesap taşıma çözülünce birlikte gelir.
+
 **Durum §54 Dalga 3 — K9 Masada hazır ifade / emoji (tasarım paketi, kod yok):** görüntüler `docs/ui-cila/ifadeler/` (812 ve 1280). Masa yerel bot oyunu. Balonlar masanın bugünkü koltuk balonu (`bubble`) ile gerçekten çizildi; düğme, tepsi ve kart geçici çizim.
 
 - **Bugün:** masada oyuncular arası ifade yok. Her koltuğun tek balon yeri var ("İSTEDİ! +1", "Per dizdi"…). Yenisi gelince eskisi kısa sürede çekilir, ikisi üst üste binmez (`BUBBLE_MIN_MS`). Ben: destenin altında (640, 382).

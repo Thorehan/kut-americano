@@ -286,7 +286,7 @@ export function yesterday(): string {
 function defaults(): Profile {
   let name = 'Oyuncu';
   try {
-    name = localStorage.getItem('kut-name') || `Oyuncu ${100 + Math.floor(Math.random() * 900)}`;
+    name = localStorage.getItem('kut-name') || `Oyuncu ${10000 + Math.floor(Math.random() * 90000)}`;
   } catch {
     /* depolama yok */
   }

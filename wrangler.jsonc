@@ -11,14 +11,16 @@
       // her oyuncu hesabı (bulut profil) bir Durable Object
       { "name": "ACCOUNTS", "class_name": "AccountDO" },
       // maç bulma sırası (tek, küresel)
-      { "name": "MATCH", "class_name": "MatchmakerDO" }
+      { "name": "MATCH", "class_name": "MatchmakerDO" },
+      { "name": "PRESENCE", "class_name": "PresenceDO" }
     ]
   },
   // Ücretsiz planda sadece SQLite tabanlı Durable Object kullanılabilir
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomDO"] },
     { "tag": "v2", "new_sqlite_classes": ["AccountDO"] },
-    { "tag": "v3", "new_sqlite_classes": ["MatchmakerDO"] }
+    { "tag": "v3", "new_sqlite_classes": ["MatchmakerDO"] },
+    { "tag": "v4", "new_sqlite_classes": ["PresenceDO"] }
   ],
   "vars": {
     // Virgülle ayrılmış izinli kökenler (boşsa hepsi). Yerel geliştirme için localhost da açık.

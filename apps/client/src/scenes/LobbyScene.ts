@@ -20,6 +20,8 @@ import { holdBanners } from '../ui/rewards';
 import { TEAMS } from '../ui/team';
 import { SHORT_NAMES, estimateMinutes, handsBrief, handsSummary, roomHands } from '../ui/roomRules';
 import { accountToken } from '../account';
+import { openFriends } from '../ui/friends';
+import { friendsAvailable, setWhere } from '../net/friends';
 
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
@@ -401,6 +403,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private showHome() {
+    setWhere('menu');
     this.lobby = null;
     this.prevLobby = null;
     this.closeSeatPop();
@@ -517,7 +520,41 @@ export class LobbyScene extends Phaser.Scene {
   private static readonly SEAT_W = 272;
   private static readonly SEAT_H = 104;
 
+  /** Davet Et altında küçük seçim (§54 K8). */
+  private inviteChoice(x: number, y: number, share: () => Promise<void>) {
+    const l = this.lobby;
+    if (!l) return;
+    const m = this.add.container(0, 0).setDepth(1400);
+    const shield = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.35).setOrigin(0).setInteractive();
+    onTap(shield, () => m.destroy());
+    m.add(shield);
+    const w = 330;
+    const h = 170;
+    const mx = Math.min(x - w / 2, GAME_W - w - 12);
+    const my = y + 34;
+    const g = this.add.graphics();
+    panel(g, mx, my, w, h, 18, 0x0c2c21, 0.99, UI.gold, 1);
+    m.add(g);
+    const pick = (fn: () => void) => () => {
+      m.destroy();
+      fn();
+    };
+    m.add(
+      new Button(this, mx + w / 2, my + 48, w - 30, 62, 'Arkadaşını çağır', pick(() => {
+        const cur = this.lobby ?? l;
+        openFriends(this, {
+          mode: 'room',
+          depth: 1500,
+          room: { code: cur.code, mode: cur.mode, length: cur.length === 'full' ? 'full' : 'short', n: cur.seats.filter((st) => st?.human).length },
+        });
+      }), UI.green, 19).setIcon(icon('team'), 24).setHitSize(w - 30, 76),
+    );
+    m.add(new Button(this, mx + w / 2, my + 122, w - 30, 62, 'Bağlantıyı paylaş', pick(() => void share()), UI.blue, 19).setIcon(icon('globe'), 22).setHitSize(w - 30, 76));
+    popIn(this, m);
+  }
+
   private showRoom(l: LobbyInfo) {
+    setWhere('room');
     this.roomFeedback(l);
     this.sendTester(l);
     if (this.handsInfoOn === 'home') this.closeHandsInfo();
@@ -532,11 +569,13 @@ export class LobbyScene extends Phaser.Scene {
     c.add(txt(this, codeT.x - codeT.width / 2 - 18, codeY, 'ODA KODU', 14, UI.muted, 900).setOrigin(1, 0.5));
     const url = `${location.origin}${location.pathname}?oda=${l.code}`;
     const inviteX = codeT.x + codeT.width / 2 + 24 + 80;
+    const share = async () => {
+      const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
+      showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
+    };
     c.add(
-      new Button(this, inviteX, codeY, 160, 50, 'Davet Et', async () => {
-        const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
-        showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
-      }, UI.amber, 17),
+      // §54 K8 karar 10: küçük seçim "Arkadaşını çağır" / "Bağlantıyı paylaş" (sunucu arkadaşları bilmiyorsa doğrudan paylaşım)
+      new Button(this, inviteX, codeY, 160, 50, 'Davet Et', () => (friendsAvailable() ? this.inviteChoice(inviteX, codeY, share) : void share()), UI.amber, 17),
     );
 
     this.drawTable(c, l);

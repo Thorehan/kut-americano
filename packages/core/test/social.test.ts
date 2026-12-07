@@ -1,0 +1,313 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AccountStore,
+  PresenceAtt,
+  PresenceHub,
+  PresenceServerMsg,
+  PresenceSocket,
+  SOCIAL_LIMITS,
+  SocialEnv,
+  accountRequest,
+  applyPeerOp,
+  createAccount,
+  friendsRequest,
+  memoryAccounts,
+  memoryCodes,
+  newAccountCredentials,
+  presenceInfo,
+  secretMatches,
+  socialCleanup,
+} from '../src';
+
+function world() {
+  const accounts = memoryAccounts();
+  const codes = memoryCodes();
+  let down = new Set<string>();
+  const env: SocialEnv = {
+    peer: async (id, op) => {
+      if (down.has(id)) throw new Error('ulaşılamadı');
+      return applyPeerOp(accounts.store(id), op);
+    },
+    codes,
+  };
+  const users = new Map<string, { id: string; secret: string }>();
+  async function user(name: string, games = 1) {
+    const { id, secret } = newAccountCredentials();
+    await createAccount(accounts.store(id), id, secret);
+    await accountRequest(accounts.store(id), 'put', secret, { profile: { name }, baseRev: 0, card: { name, level: 3, badges: 1, games, wins: 0 } });
+    users.set(name, { id, secret });
+    return name;
+  }
+  async function call(name: string, op: Parameters<typeof friendsRequest>[3], body: unknown = null) {
+    const u = users.get(name)!;
+    return friendsRequest(accounts.store(u.id), u.id, u.secret, op, body, env, secretMatches);
+  }
+  async function view(name: string) {
+    return (await call(name, 'list')).body as {
+      code: string;
+      friends: { ref: string; card: { name: string } }[];
+      incoming: { ref: string; card: { name: string } }[];
+      outgoing: { ref: string; card: { name: string } }[];
+    };
+  }
+  return { accounts, codes, env, users, user, call, view, setDown: (ids: string[]) => (down = new Set(ids)) };
+}
+
+describe('arkadaşlar (§54 K8)', () => {
+  it('kodla istek → kabul → iki tarafta arkadaş; kimlik istemciye gitmez', async () => {
+    const w = world();
+    await w.user('Ayşe');
+    await w.user('Can');
+    const can = await w.view('Can');
+    expect(can.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    const r = await w.call('Ayşe', 'request', { code: can.code.toLowerCase().replace(/(....)/, '$1 ') });
+    expect(r.status).toBe(200);
+    expect((r.body as { state: string }).state).toBe('sent');
+    const inbox = await w.view('Can');
+    expect(inbox.incoming.map((x) => x.card.name)).toEqual(['Ayşe']);
+    expect((await w.view('Ayşe')).outgoing.map((x) => x.card.name)).toEqual(['Can']);
+    const acc = await w.call('Can', 'respond', { ref: inbox.incoming[0].ref, accept: true });
+    expect(acc.status).toBe(200);
+    const a = await w.view('Ayşe');
+    const c = await w.view('Can');
+    expect(a.friends.map((f) => f.card.name)).toEqual(['Can']);
+    expect(c.friends.map((f) => f.card.name)).toEqual(['Ayşe']);
+    expect(a.friends[0].ref).toBe(c.friends[0].ref); // ortak ref
+    expect(a.outgoing).toEqual([]);
+    const json = JSON.stringify([a, c]);
+    for (const u of w.users.values()) expect(json).not.toContain(u.id);
+  });
+
+  it('karşılıklı istek kendiliğinden arkadaşlık olur', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    await w.call('A', 'request', { code: (await w.view('B')).code });
+    const r = await w.call('B', 'request', { code: (await w.view('A')).code });
+    expect((r.body as { state: string }).state).toBe('friends');
+    expect((await w.view('A')).friends).toHaveLength(1);
+    expect((await w.view('B')).incoming).toEqual([]);
+  });
+
+  it('ret gönderene söylenmez; 30 gün yeni istek sessizce düşer', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    const code = (await w.view('B')).code;
+    await w.call('A', 'request', { code });
+    const inc = (await w.view('B')).incoming[0];
+    await w.call('B', 'respond', { ref: inc.ref, accept: false });
+    expect((await w.view('A')).outgoing).toHaveLength(1); // "Bekliyor" kalır
+    await w.call('A', 'withdraw', { ref: (await w.view('A')).outgoing[0].ref });
+    const again = await w.call('A', 'request', { code });
+    expect((again.body as { state: string }).state).toBe('sent');
+    expect((await w.view('B')).incoming).toEqual([]);
+  });
+
+  it('engel: arkadaşlıktan çıkarır, yeni istek sessizce düşer', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    await w.call('A', 'request', { code: (await w.view('B')).code });
+    await w.call('B', 'respond', { ref: (await w.view('B')).incoming[0].ref, accept: true });
+    await w.call('B', 'block', { ref: (await w.view('B')).friends[0].ref });
+    expect((await w.view('A')).friends).toEqual([]);
+    expect((await w.view('B')).friends).toEqual([]);
+    await w.call('A', 'request', { code: (await w.view('B')).code });
+    expect((await w.view('B')).incoming).toEqual([]);
+    const back = await w.call('B', 'request', { code: (await w.view('A')).code });
+    expect(back.status).toBe(409);
+  });
+
+  it('sınırlar: en az 1 oyun, günde 20 istek, yanlış kod kilidi, kendi kodun', async () => {
+    const w = world();
+    await w.user('Yeni', 0);
+    await w.user('B');
+    expect((await w.call('Yeni', 'request', { code: (await w.view('B')).code })).status).toBe(403);
+    expect((await w.call('B', 'request', { code: (await w.view('B')).code })).status).toBe(400);
+    for (let i = 0; i < SOCIAL_LIMITS.codeFails; i++) expect((await w.call('B', 'request', { code: 'ZZZZZZZZ' })).status).toBe(404);
+    expect((await w.call('B', 'request', { code: 'ZZZZZZZZ' })).status).toBe(429);
+
+    const w2 = world();
+    await w2.user('S');
+    const names: string[] = [];
+    for (let i = 0; i < SOCIAL_LIMITS.requestsPerDay + 1; i++) names.push(await w2.user(`T${i}`));
+    const res: number[] = [];
+    for (const n of names) res.push((await w2.call('S', 'request', { code: (await w2.view(n)).code })).status);
+    expect(res.slice(0, SOCIAL_LIMITS.requestsPerDay).every((s) => s === 200)).toBe(true);
+    expect(res[SOCIAL_LIMITS.requestsPerDay]).toBe(429);
+  });
+
+  it('kod yenilenince eski kod çalışmaz', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    const old = (await w.view('B')).code;
+    const r = await w.call('B', 'code');
+    const fresh = (r.body as { code: string }).code;
+    expect(fresh).not.toBe(old);
+    expect((await w.call('A', 'request', { code: old })).status).toBe(404);
+    expect((await w.call('A', 'request', { code: fresh })).status).toBe(200);
+  });
+
+  it('karşı tarafa ulaşılamazsa sonraki listede onarılır', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    await w.call('A', 'request', { code: (await w.view('B')).code });
+    await w.call('B', 'respond', { ref: (await w.view('B')).incoming[0].ref, accept: true });
+    w.setDown([w.users.get('B')!.id]);
+    await w.call('A', 'remove', { ref: (await w.view('A')).friends[0].ref });
+    expect((await w.view('B')).friends).toHaveLength(1); // henüz ulaşamadı
+    w.setDown([]);
+    await w.view('A'); // onarım
+    expect((await w.view('B')).friends).toEqual([]);
+  });
+
+  it('hesap silinince arkadaşların listesinden düşer, kod bırakılır', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    const code = (await w.view('B')).code;
+    await w.call('A', 'request', { code });
+    await w.call('B', 'respond', { ref: (await w.view('B')).incoming[0].ref, accept: true });
+    const b = w.users.get('B')!;
+    await accountRequest(w.accounts.store(b.id), 'delete', b.secret, null, Date.now(), (rec) => socialCleanup(rec, b.id, w.env));
+    expect((await w.view('A')).friends).toEqual([]);
+    expect(w.codes.map.has(code)).toBe(false);
+  });
+
+  it('eski kayıt (social yok) ve kartsız profil yazımı bozulmaz', async () => {
+    const accounts = memoryAccounts();
+    const { id, secret } = newAccountCredentials();
+    const st: AccountStore = accounts.store(id);
+    await createAccount(st, id, secret);
+    expect((await accountRequest(st, 'put', secret, { profile: { a: 1 }, baseRev: 0 })).status).toBe(200);
+    const rec = (await st.load())!;
+    expect(rec.card).toBeUndefined();
+    expect(presenceInfo(rec, id).friends).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------ çevrimiçi durum
+
+function presenceWorld(infos: Record<string, { friends: { id: string; ref: string }[]; noInvites?: boolean; hidden?: boolean }>) {
+  const socks = new Set<FakeSock>();
+  let t = 1_000_000;
+  const info = (id: string) =>
+    infos[id] ? { id, friends: infos[id].friends, hidden: !!infos[id].hidden, noInvites: !!infos[id].noInvites, card: { name: id, level: 1, badges: 0, games: 1, wins: 0 } } : null;
+  const hub = new PresenceHub({ sockets: () => socks, hello: async (tok) => info(tok), info: async (id) => info(id), now: () => t });
+  class FakeSock implements PresenceSocket {
+    a: PresenceAtt | null = null;
+    got: PresenceServerMsg[] = [];
+    closed = false;
+    att() {
+      return this.a;
+    }
+    setAtt(a: PresenceAtt) {
+      this.a = a;
+    }
+    send(m: PresenceServerMsg) {
+      this.got.push(m);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  async function connect(id: string, where: 'menu' | 'room' | 'game' = 'menu') {
+    const s = new FakeSock();
+    socks.add(s);
+    await hub.message(s, JSON.stringify({ t: 'hello', token: id, where }));
+    return s;
+  }
+  function drop(s: FakeSock) {
+    socks.delete(s);
+    hub.close(s, [...socks, s].filter((x) => x !== s));
+  }
+  return { hub, connect, drop, tick: (ms: number) => (t += ms), socks };
+}
+
+describe('çevrimiçi durum ve çağrı (§54 K8)', () => {
+  const pair = { a: { friends: [{ id: 'b', ref: 'r1' }] }, b: { friends: [{ id: 'a', ref: 'r1' }] }, c: { friends: [] } };
+
+  it('bağlanınca arkadaş görünür, yer değişir, kapanınca çevrimdışı', async () => {
+    const w = presenceWorld(pair);
+    const a = await w.connect('a');
+    const b = await w.connect('b', 'room');
+    expect(b.got[0]).toMatchObject({ t: 'ready', online: [{ ref: 'r1', where: 'menu' }] });
+    expect(a.got.at(-1)).toMatchObject({ t: 'status', ref: 'r1', where: 'room' });
+    await w.hub.message(b, JSON.stringify({ t: 'where', where: 'game' }));
+    expect(a.got.at(-1)).toMatchObject({ t: 'status', ref: 'r1', where: 'game' });
+    w.drop(b);
+    expect(a.got.at(-1)).toEqual({ t: 'status', ref: 'r1', where: null });
+  });
+
+  it('geçersiz jeton kapatılır; hello olmadan mesaj kapatılır', async () => {
+    const w = presenceWorld(pair);
+    const x = await w.connect('yok');
+    expect(x.closed).toBe(true);
+    const s = [...w.socks][0];
+    s.closed = false;
+    await w.hub.message(s, JSON.stringify({ t: 'where', where: 'game' }));
+    expect(s.closed).toBe(true);
+  });
+
+  it('gizli kullanıcı çevrimdışı görünür', async () => {
+    const w = presenceWorld({ ...pair, b: { ...pair.b, hidden: true } });
+    const a = await w.connect('a');
+    await w.connect('b');
+    expect(a.got.some((m) => m.t === 'status' && m.where !== null)).toBe(false);
+  });
+
+  it('çağrı: yalnız arkadaşa, çevrimiçiyse; 2 dk sınırı; çağrı alma kapalıysa olmaz', async () => {
+    const w = presenceWorld({ ...pair, c: { friends: [{ id: 'd', ref: 'r2' }] }, d: { friends: [{ id: 'c', ref: 'r2' }], noInvites: true } });
+    const a = await w.connect('a', 'room');
+    const room = { code: 'abcd', mode: 'solo', length: 'short', n: 2 };
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: false, reason: 'offline' });
+    const b = await w.connect('b');
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: true });
+    expect(b.got.at(-1)).toMatchObject({ t: 'invite', ref: 'r1', room: { code: 'ABCD', n: 2 } });
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a.got.at(-1)).toMatchObject({ ok: false, reason: 'rate' });
+    w.tick(2 * 60_000 + 1);
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a.got.at(-1)).toMatchObject({ ok: true });
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'zzz', room }));
+    expect(a.got.at(-1)).toMatchObject({ ok: false, reason: 'notFriend' });
+    const c = await w.connect('c', 'room');
+    await w.connect('d');
+    await w.hub.message(c, JSON.stringify({ t: 'invite', ref: 'r2', room }));
+    expect(c.got.at(-1)).toMatchObject({ ok: false, reason: 'off' });
+  });
+
+  it('çağrı sınırı yeniden bağlanınca ya da ikinci cihazdan sıfırlanmaz', async () => {
+    const w = presenceWorld(pair);
+    await w.connect('b');
+    const room = { code: 'abcd', mode: 'solo', length: 'short', n: 2 };
+    const a1 = await w.connect('a', 'room');
+    await w.hub.message(a1, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a1.got.at(-1)).toMatchObject({ ok: true });
+    const a2 = await w.connect('a', 'room');
+    await w.hub.message(a2, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a2.got.at(-1)).toMatchObject({ ok: false, reason: 'rate' });
+    w.drop(a1);
+    w.drop(a2);
+    const a3 = await w.connect('a', 'room');
+    await w.hub.message(a3, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a3.got.at(-1)).toMatchObject({ ok: false, reason: 'rate' });
+    w.tick(2 * 60_000 + 1);
+    await w.hub.message(a3, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a3.got.at(-1)).toMatchObject({ ok: true });
+  });
+
+  it('iki cihaz: biri kapanınca diğeri çevrimiçi kalır', async () => {
+    const w = presenceWorld(pair);
+    const a = await w.connect('a');
+    const b1 = await w.connect('b');
+    await w.connect('b', 'game');
+    w.drop(b1);
+    expect(a.got.at(-1)).toMatchObject({ t: 'status', ref: 'r1', where: 'game' });
+  });
+});

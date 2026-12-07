@@ -14,4 +14,8 @@ export * from './match';
 export * from './redeem';
 export * from './spectate';
 export * from './deal';
+export * from './social';
+export * from './nametext';
+export * from './names';
+export * from './presence';
 export * from './emotes';
