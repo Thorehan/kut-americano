@@ -3875,3 +3875,22 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - **Testler:** core 236/236 (+3), server 8/8, tsc temiz (core, server, worker, client), vite build tamam.
 - **Denenmeyen:** gerçek telefon, online masa (Ç1 yalnız istemcide; sunucu değişmedi), Cloudflare üzerinde PBKDF2.
 - **Tarayıcı test profili** geri yüklendi (deneyim "okey", ad/KP ilk hâli).
+
+### Kararlar ve yayın (kullanıcı, 2026-12-07) — §62 adım 1–3 üzerine
+- ✅ Yayın: "Evet, hepsini yayınla" — istişare `git push origin a7241d8:main` yaptı (f2ec417..a7241d8). Kapsam: §59 + Ç1, §56 G1, HOŞ GELDİN geçişi, §60 düzeltmeleri, K9 ifadeler. Bilinen kusur: ifade tepsisi açıkken sağ koltuk kartını örtüyor ve sağ kenara dayanıyor → düzeltilecek (§52 ilkesi).
+- ✅ K-7: "Ücretli plana geçince" — giriş sistemi şimdi kodlanır ve yerelde denenir; Cloudflare Paid plana geçilince yayınlanır. İterasyon düşürülmez. Geçiş zamanını kullanıcı seçer.
+- ✅ YARIM KALAN OYUN → "Yeni oyun başlat" geçişi: "Evet, düzeltilsin" — HOŞ GELDİN'deki aynı düzeltme.
+
+### Kararlar ve yayın (kullanıcı, 2026-12-07; istişare iletti)
+- 🚀 **Yayın:** "Evet, hepsini yayınla (Recommended)". İstişare a7241d8'i origin/main'e itti (f2ec417..a7241d8): dal ayrımı sonrası main (K8 kodu yok), §59 Ç2 ve Ç1, §56 G1 noindex, HOŞ GELDİN geçişi, K9 hazır ifadeler, §60 düzeltmeleri. Canlı doğrulamayı istişare yapıyor.
+- ✅ **Giriş sistemi yayın zamanı** (PBKDF2 rakamlarıyla soruldu): "Ücretli plana geçince (Recommended)". Faz 1 kodlanabilir ve yerelde denenir; yayın Paid plana geçişle. İterasyon düşürülmez. Kodlama, e-posta ek raporu onaylandıktan sonra başlar.
+- ✅ **YARIM KALAN OYUN → "Yeni oyun başlat":** "Evet, düzeltilsin (Recommended)". HOŞ GELDİN'deki aynı düzeltme.
+- 📐 **Ek iş (istişare, §52 ilkesi):** K9 ifade tepsisi 812'de sağdaki koltuk kartını (Bot 1) örtüyor ve sağ kenara dayanıyordu. Tepsi koltuk kartlarına ve kenara binmeyecek; hiçbir ifade ya da düğme kalkmayacak.
+
+**Durum (görev chati, 2026-12-07):** iki küçük iş main'de, push yok.
+- **f4ffc49 YARIM KALAN OYUN:** "Yeni oyun başlat" seçilince BOTLARLA OYNA, YARIM KALAN OYUN tamamen kapanınca açılır. Kare kaydı: 1,00 → 0,83 → 0,48 → 0,05 → yok, sonra BOTLARLA OYNA 0 → 0,60 → 1,00. İki pencere aynı karede yok.
+- **b029041 ifade tepsisi:** ifade düğmesinin altından sola doğru, masa keçesinin içinde. Konum x 548–1120, y 86–422 (eskiden 696–1268, 78–414).
+  - Sağdaki koltuk kartı, üstteki ve sağdaki atılan taş yığınları ve ekran kenarı açık kalıyor. Alt kenar durum yazısının üstünde.
+  - Tepsi açıkken ortadaki deste altında kalıyor. Tepsi geçici; dışına dokununca kapanır.
+  - Boyutlar ve 12 ifade aynen. Görüntüler `docs/ui-cila/ifade-tepsi/{812,1280}-ifade-tepsi-once/sonra`.
+- §57 e-posta ek raporu (3ed725a) ve §61 raporu (49905b0) bu mesajdan önce yazılmıştı; istişareye ayrıca bildirildi.
