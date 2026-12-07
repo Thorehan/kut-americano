@@ -4251,3 +4251,75 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - 6 dokuz görünüm.
 
 **Sıradaki:** K10 (kullanıcı: "Evet, Arkadaşlar'dan sonra").
+
+**Durum K10 Test Oyuncuları — RAPOR (görev chati, 2026-12-07; kod `k10-test-oyunculari` dalında, main'e girmedi, push yok, Cloudflare'e dokunulmadı):**
+- **Nerede:** ayrı çalışma kopyası `../Kut Americano-k10`. `k10-test-oyunculari` dalı main'in (bu rapor commit'i) üstünde.
+- **Commit'ler (k10-test-oyunculari, main'in üstündeki 4 commit; kimlikler istişare mesajında):**
+  - "K10 sunucu" (çekirdek, Worker, Node)
+  - "K10 sunucu: sahip kendi listesinde görünmez"
+  - "K10 istemci"
+  - görüntüler (`docs/ui-cila/test-oyunculari-k10/`)
+- **Uygulanan kararlar:** paketteki 6 sorunun hepsinde öneri uygulandı (kayıtta yalnız "Evet, Arkadaşlar'dan sonra" cevabı var; öneri dışı bir cevap varsa dalda değiştirilir):
+  1. Sahip yetkisi yalnız `OWNER_IDS` gizli değişkeni; ayrıca şifre yok. TEST ARAÇLARI'nın kendi şifresi zaten var.
+  2. Yer: TEST ARAÇLARI'nda 7. sekme.
+  3. Haber: açılışta kart ve sekmede rozet. Uygulama dışı bildirim yok.
+  4. Sütunlar: ad, eski ad, kısa kimlik, katıldı, son görülme, oyun.
+  5. Yetki kaldırma düğmesi yok.
+  6. Eski test oyuncuları uygulamayı açınca kendiliğinden eklenir.
+- **Sunucu:**
+  - `GET /v1/owner/testers[?seen=1]` → `{ testers, newSince, now }`. Worker'da kimlik `OWNER_IDS`'te değilse hesap nesnesine hiç gidilmez (403); hesap nesnesi jetonu ve `OWNER_IDS`'i yeniden denetler.
+  - Listede tam kimlik yok, yalnız kısa kimlik (Ayarlar'daki `K-XXXX` biçimi). Jeton, kod ve şifre de yok.
+  - Dizin `MatchmakerDO('global')` deposunda `tester:<id>`. Yeni sınıf, göç ve `wrangler.jsonc` değişikliği yok.
+  - Yazma anları:
+    - test kodu kabulü (katıldı);
+    - ad değişimi (§61 ad uç noktası dahil) hemen;
+    - profil yazımında en çok saatte bir (son görülme, oyun).
+  - Hesabını silen test oyuncusu dizinden düşer.
+  - Node geliştirme sunucusunda aynı uç nokta var (`OWNER_IDS` ortam değişkeni, bellekte dizin).
+- **İstemci:**
+  - **Açılış:** yalnız test oyuncusu hesabında bir kez sorulur. 403 alan hesap bir gün sormaz.
+  - **Haber kartı:** yeni varsa günde bir kez bugünkü uyarı kartı, örnek: "Yeni test oyuncusu: Ayşe, Mehmet K · toplam 6". Günlük ödül gibi açılış pencereleri kapanınca çıkar.
+  - **Sekme:** yalnız sunucu sahip dediyse "Test Oyuncuları · N", rozette "+yeni". Sekme açılınca bakış kaydedilir; YENİ etiketleri o pencerede görünür, sonraki açılışta kalkar.
+  - **Liste:** satır 80 yüksek, sayfa başına 5. Eski test oyuncusunda tarih altında "ilk görülme". Son görülme: şimdi / dk / sa / dün / gün.
+- **Paketten küçük sapmalar (bildirim):**
+  - **Sahip kendi listesinde yok.** Sahip de test oyuncusu olduğu için kendi listesine düşüyordu.
+  - **Sekme boyu:** 7 sekme pencereye sığsın diye sekmeler 232×74, adım 84 (812'de ≈44 CSS px; bugün 92). Bugünkü 6 sekme yerinde.
+  - **403 hatırlama:** paket "bir daha sormaz" diyordu; burada bir gün sormaz. `OWNER_IDS` sonradan girilirse sahip kilitli kalmasın diye.
+  - **"Bu hafta +N":** yalnız katılma anı bilinenleri sayar (eski test oyuncuları hariç).
+- **Testler:**
+  - core 272/272 (+6), sunucu 10/10 (+1, uçtan uca HTTP), tip denetimi 4/4.
+  - **Worker yerelde (`wrangler dev --local`, `--var OWNER_IDS`, geçici sahte test kodu; commit'lenmedi):**
+    - giriş yoksa 401;
+    - sahip olmayan test oyuncusu 403;
+    - sahip ama yanlış anahtar 401;
+    - boş liste;
+    - kod kabulünden sonra liste: test kodu girmeyen hesap listede yok;
+    - tam kimlik sızmıyor;
+    - ad değişimi "eski adı" ile göründü;
+    - `seen=1` sonrası yeni 0;
+    - hesap silinince listeden düştü.
+- **Uyum:**
+  - **Eski istemci + yeni sunucu:** hiçbir şey değişmez. Test oyuncularının profil yazımları dizini yine doldurur.
+  - **Yeni istemci + eski sunucu:** uç nokta yok (404). Yalnız test oyuncusu hesabında, her menü açılışında bir istek daha gider; sekme ve kart çıkmaz.
+  - **Sıra:** önce Worker, sonra site.
+- **Yayında gereken (kullanıcı / istişare; görev chati yapmaz):**
+  - Sahibin tam hesap kimliğini `OWNER_IDS` gizli değişkenine girmek (Cloudflare paneli ya da `wrangler secret put OWNER_IDS`).
+  - Tam kimlik, tarayıcı depolamasındaki `kut-account` kaydının `id` alanıdır; jetonun noktadan önceki kısmı. Jetonun tamamı girilmemeli: içinde gizli anahtar var. Geçersiz değer sessizce yok sayılır.
+  - Sahip hesabı test oyuncusu olmalı (TEST ARAÇLARI ancak öyle açılır).
+- **Workers Free:**
+  - Sahip açılışında 1 istek; sekme açılınca 1 istek ve 1 yazma.
+  - Test oyuncusu başına saatte en çok 1 RPC ve 2 satır yazma (dizin + hesap kaydı).
+- **Denenenler (yerel Node sunucusu, worktree istemcisi 5174; 812 ve 1280):**
+  - örnek 6 test oyuncusu (sahte kodla);
+  - haber kartı;
+  - aynı gün ikinci açılışta kartın çıkmaması;
+  - rozet "+2" ve bakınca sönmesi;
+  - liste ve sayfa 2.
+- **Denenmeyenler:**
+  - Gerçek test koduyla akış (kod depoda yok; sahte kodla denendi).
+  - Tarayıcıda 403 yolu (sunucu testinde var).
+  - Masadan açılan TEST ARAÇLARI'nda 7 sekme (aynı kod).
+  - Telefon; canlı.
+- **Görüntüler (k10-test-oyunculari dalında, `docs/ui-cila/test-oyunculari-k10/{812,1280}-k10-…`):** 0 rozet, 1 haber, 2 liste, 3 sayfa 2.
+
+**Sıradaki:** §61 Faz B (referans ödülü).
