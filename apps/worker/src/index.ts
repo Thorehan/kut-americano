@@ -61,7 +61,13 @@ import {
   TesterDir,
   TesterEntry,
   TesterUpdate,
+  dropRevoked,
   dropTesterDir,
+  ownerTesterAction,
+  revokeTester,
+  type RevokedDir,
+  type RevokedEntry,
+  type TesterAction,
   mergeTester,
   ownerIdsOf,
   ownerOpOf,
@@ -85,6 +91,7 @@ import {
  *   /v1/name…      → oyun adı denetimi / değiştirme (§61; ad dizini `name:<anahtar>` AccountDO kayıtları)
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
+ *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
  */
@@ -129,7 +136,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   let body: unknown = null;
   const friendsOp = friendsOpOf(req.method, path);
   const nameOp = nameOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp))) {
+  const ownerOp = ownerOpOf(req.method, path);
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -167,12 +175,14 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
   }
   // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
-  if (ownerOpOf(req.method, path)) {
+  if (ownerOp) {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const owners = ownerIdsOf(env.OWNER_IDS);
     if (!owners.includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
-    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
+    const own = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
+    if (ownerOp === 'testers') return json(await own.ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
+    return json(await own.ownerTesterAction(ownerOp, tok.id, tok.secret, body));
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
@@ -447,6 +457,7 @@ export class AccountDO extends DurableObject<Env> {
       id
         ? async (rec) => {
             await dropTesterDir(rec, id, this.testers()).catch(() => {});
+            await dropRevoked(rec, id, this.revoked()).catch(() => {});
             await dropNameAudit(rec, id, this.audits()).catch(() => {});
             await socialCleanup(rec, id, this.social());
           }
@@ -484,10 +495,32 @@ export class AccountDO extends DurableObject<Env> {
     };
   }
 
+  /** §65 "Kaldırılanlar": tek MatchmakerDO('global') deposunda `revoked:<id>`. */
+  private revoked(): RevokedDir {
+    const mm = () => this.env.MATCH.get(this.env.MATCH.idFromName('global'));
+    return {
+      put: (e) => mm().revokedPut(e),
+      remove: (id) => mm().revokedRemove(id),
+      list: () => mm().revokedList(),
+    };
+  }
+
   /** Sahibin test oyuncusu listesi (K10). OWNER_IDS burada da denetlenir. */
   async ownerTesters(id: string, secret: string, seen: boolean): Promise<ApiResult> {
     const owners = ownerIdsOf(this.env.OWNER_IDS);
-    return ownerRequest(this.store(), id, secret, owners, this.testers(), seen, Date.now(), async () => nameAuditRows(await this.audits().list(), owners));
+    return ownerRequest(this.store(), id, secret, owners, this.testers(), seen, Date.now(), async () => nameAuditRows(await this.audits().list(), owners), this.revoked());
+  }
+
+  /** §65 yapımcı tarafı: yetki + ref burada (sahibin nesnesi); hedef hesabın nesnesi işi yapar. */
+  async ownerTesterAction(action: TesterAction, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    return ownerTesterAction(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), this.testers(), this.revoked(), action, body, (target) =>
+      this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(target)).testerRevoke(action, target),
+    );
+  }
+
+  /** §65 hedef tarafı: yalnız Worker içinden (sahip nesnesi yetkiyi denetledikten sonra) çağrılır. */
+  async testerRevoke(action: TesterAction, id: string): Promise<ApiResult> {
+    return revokeTester(this.store(), id, action, this.testers(), this.revoked());
   }
 
   // ---------------------------------------------------------------- arkadaşlar (§54 K8)
@@ -722,6 +755,19 @@ export class MatchmakerDO extends DurableObject<Env> {
 
   async testerList(): Promise<TesterEntry[]> {
     return [...(await this.ctx.storage.list<TesterEntry>({ prefix: 'tester:' })).values()];
+  }
+
+  // §65 "Kaldırılanlar": `revoked:<id>` → RevokedEntry. Yalnız AccountDO'lar yazar, yapımcı okur.
+  async revokedPut(e: RevokedEntry): Promise<void> {
+    await this.ctx.storage.put(`revoked:${e.id}`, e);
+  }
+
+  async revokedRemove(id: string): Promise<void> {
+    await this.ctx.storage.delete(`revoked:${id}`);
+  }
+
+  async revokedList(): Promise<RevokedEntry[]> {
+    return [...(await this.ctx.storage.list<RevokedEntry>({ prefix: 'revoked:' })).values()];
   }
 
   // §64 kuru sayım: `nameaudit:<id>` → NameAuditEntry. Yalnız AccountDO'lar yazar, yapımcı okur.

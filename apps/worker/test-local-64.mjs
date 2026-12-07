@@ -3,6 +3,7 @@
 //      (bir hesap açar; kimliği ve anahtarı yalnız <dosya>ya yazar, ekrana anahtar basılmaz)
 //   2) aynı --persist-to ile `wrangler dev --local --var OWNER_IDS:<kimlik>` → `node … <adres> dene <dosya>`
 // §64: R1 (oda adı/yapımcı işaretini sunucu yazar), anahtar sızmaz, R2 tester alanı, R3/R4 ad reddi.
+// §65 R5 (`r5-hazirla` / `r5`): yapımcı test oyuncusunu kaldırır / geri verir (aşağıda; geçici sahte kod girişiyle).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { WebSocket } from 'ws';
 
@@ -99,6 +100,76 @@ if (step === 'sayim') {
   ok(l.status === 200 && !!row && row.reason === 'reserved' && row.short === `K-${old.id.slice(1, 5).toUpperCase()}`, 'yeni yapımcının listesinde: Thorehan · ayrılmış · kısa kimlik', JSON.stringify(rows));
   ok(!JSON.stringify(l.body).includes(old.id), 'listede tam kimlik yok');
   ok(rows.filter((r) => r.name === 'Thorehan').length === 1, 'iki açılış tek satır');
+  console.log(out.join('\n'));
+  console.log(`${out.filter((x) => x.startsWith('OK')).length}/${n} geçti`);
+  process.exit(process.exitCode ?? 0);
+}
+
+// §65 R5: yapımcı test oyuncusunu elle kaldırır / geri verir. Depoda gerçek test kodu yok (yalnız özeti):
+// Worker, yerelde sahte test kodu ekleyen geçici bir girişle başlatılır (commit'lenmez; K10'daki gibi).
+//   `r5-hazirla <dosya>` yapımcı hesabı açar (kimliği basar) → Worker `--var OWNER_IDS:<kimlik>` → `r5 <dosya>`
+if (step === 'r5-hazirla') {
+  const o = await account('R5 Yapımcı');
+  writeFileSync(file, JSON.stringify({ id: o.id, tok: o.tok }));
+  console.log(o.id);
+  process.exit(0);
+}
+/** Yeni odada kendi koltuğu: anahtar gönderilince sunucunun yazdığı ad ve test işareti. */
+async function seatOf(tok) {
+  const s = new Sock(`${WS}/ws?new=1`);
+  await s.open();
+  s.send({ t: 'create', name: 'x', mode: 'solo', ruleOrder: 'classic', card: { level: 1, badges: 0, games: 1, wins: 0 } });
+  await s.wait('joined');
+  s.send({ t: 'tester', token: tok });
+  const lb = await s.wait('lobby', (m) => !!m.lobby.seats[0]?.name && !['x', 'Oyuncu 1'].includes(m.lobby.seats[0].name));
+  s.close();
+  return lb ? { name: lb.lobby.seats[0].name, tester: !!lb.lobby.testerHost } : null; // lobide kurucunun test işareti
+}
+if (step === 'r5') {
+  const own = JSON.parse(readFileSync(file, 'utf8'));
+  const CODE = process.env.K65_CODE ?? 'K65SAHTEKOD';
+  const seen = [];
+  const call = async (m, p, b, t) => {
+    const r = await api(m, p, b, t);
+    seen.push(JSON.stringify(r.body));
+    return r;
+  };
+  const tag = Date.now().toString(36).slice(-4);
+  const ayse = await account(`Ayşe ${tag}`);
+  const can = await account(`Can ${tag}`);
+  for (const u of [ayse, can]) await call('POST', '/v1/redeem', { code: CODE }, u.tok);
+  ok((await call('GET', '/v1/profile', null, ayse.tok)).body.tester === true, 'Ayşe test oyuncusu (sahte kod kabul)');
+  let l = await call('GET', '/v1/owner/testers', null, own.tok);
+  const row = (l.body.testers ?? []).find((t) => t.name === `Ayşe ${tag}`);
+  ok(l.status === 200 && Array.isArray(l.body.removed) && !!row && /^[0-9a-f]{16}$/.test(row.ref ?? ''), 'liste: satırda opak ref, removed alanı var');
+  const ref = row?.ref;
+  ok((await call('POST', '/v1/owner/testers/remove', { ref })).status === 401, 'giriş yoksa 401');
+  ok((await call('POST', '/v1/owner/testers/remove', { ref }, can.tok)).status === 403, 'test oyuncusu (yapımcı değil) 403');
+  ok((await call('POST', '/v1/owner/testers/remove', { ref: 'K-XXXX' }, own.tok)).status === 400, 'bozuk ref 400');
+  ok((await call('POST', '/v1/owner/testers/remove', { ref: '0123456789abcdef' }, own.tok)).status === 404, 'bilinmeyen ref 404');
+  const rm = await call('POST', '/v1/owner/testers/remove', { ref }, own.tok);
+  ok(rm.status === 200 && rm.body.name === `Ayşe ${tag}`, 'kaldır 200', JSON.stringify(rm.body));
+  l = await call('GET', '/v1/owner/testers', null, own.tok);
+  ok(!l.body.testers.some((t) => t.ref === ref) && l.body.removed.some((t) => t.ref === ref && t.short === `K-${ayse.id.slice(1, 5).toUpperCase()}`), 'listeden düştü, Kaldırılanlar\'da');
+  const g = await call('GET', '/v1/profile', null, ayse.tok);
+  ok(g.status === 200 && g.body.tester === false && g.body.profile?.name === `Ayşe ${tag}`, 'kaldırılanın GET yanıtı tester:false; hesap duruyor');
+  const re = await call('POST', '/v1/redeem', { code: CODE }, ayse.tok);
+  ok(re.status === 403 && /yapımcı tarafından kaldırıldı/.test(re.body.error ?? ''), 'kod yeniden: açık ret 403', re.body.error);
+  // oda: koltuktaki test işaretini sunucu yazar (R1 yolu) → kaldırılınca gelmez
+  const seat = await seatOf(ayse.tok);
+  ok(!!seat && seat.tester === false, 'odada test işareti yok', JSON.stringify(seat));
+  ok((await call('POST', '/v1/owner/testers/restore', { ref }, can.tok)).status === 403, 'geri ver: yapımcı değil 403');
+  const rs = await call('POST', '/v1/owner/testers/restore', { ref }, own.tok);
+  ok(rs.status === 200, 'geri ver 200');
+  l = await call('GET', '/v1/owner/testers', null, own.tok);
+  ok(l.body.testers.some((t) => t.ref === ref) && !l.body.removed.some((t) => t.ref === ref), 'listeye döndü, Kaldırılanlar boşaldı');
+  ok((await call('GET', '/v1/profile', null, ayse.tok)).body.tester === true, 'geri verilince tester:true');
+  ok((await call('POST', '/v1/redeem', { code: CODE }, ayse.tok)).body.already === true, 'kod "zaten kullanılmış" (KP yeniden verilmez)');
+  const seat2 = await seatOf(ayse.tok);
+  ok(!!seat2 && seat2.tester === true, 'geri verilince odada test işareti (pozitif kontrol)', JSON.stringify(seat2));
+  const all = seen.join('\n');
+  ok(![ayse, can].some((u) => all.includes(u.id)), 'hiçbir yanıtta tam kimlik yok');
+  ok(![ayse, can, own].some((u) => all.includes(u.tok.split('.')[1])), 'hiçbir yanıtta hesap anahtarı yok');
   console.log(out.join('\n'));
   console.log(`${out.filter((x) => x.startsWith('OK')).length}/${n} geçti`);
   process.exit(process.exitCode ?? 0);
