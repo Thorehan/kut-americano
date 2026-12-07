@@ -31,6 +31,7 @@ export type IconName =
   | 'check'
   | 'lock'
   | 'gift'
+  | 'home'
   // rozetler (§26 G5: emoji yerine çizim)
   | 'teamStar'
   | 'stopwatch'
@@ -383,6 +384,24 @@ const ICONS: Record<IconName, Draw> = {
     c.stroke();
     rr(c, 18, 44, 60, 42, 10);
     c.fill();
+  },
+  // ev: oda kurucusu (Türkçede "ev sahibi"; YAPIMCI tacıyla karışmasın, §64)
+  home: (c) => {
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(48, 10);
+    c.lineTo(90, 46);
+    c.lineTo(80, 46);
+    c.lineTo(80, 86);
+    c.lineTo(16, 86);
+    c.lineTo(16, 46);
+    c.lineTo(6, 46);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    rr(c, 38, 56, 20, 30, 4);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
   },
   gift: (c) => {
     rr(c, 14, 40, 68, 44, 6);

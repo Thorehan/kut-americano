@@ -148,7 +148,8 @@ export class SeatView {
     // §64: yapımcı mührü avatarın sol üstünde (yalnız sunucunun yazdığı işaretle)
     if (p.owner && !this.ownerMark) {
       const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-      this.ownerMark = ownerSeal(this.scene, x - 17, y - 17, 8);
+      // süre halkasının (r 28) dışında, kartın köşesinde: halkaya binmez (§52)
+      this.ownerMark = ownerSeal(this.scene, x - 27, y - 27, 8);
       this.root.add(this.ownerMark);
     }
     this.ownerMark?.setVisible(!!p.owner);

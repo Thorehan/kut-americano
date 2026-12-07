@@ -736,7 +736,7 @@ export class LobbyScene extends Phaser.Scene {
       cg.fillCircle(x + W / 2 - 22, y - H / 2 + 22, 15);
       card.add(txt(this, x + W / 2 - 22, y - H / 2 + 22, String(i + 1), 17, UI.muted, 900).setOrigin(0.5));
       if (i === l.hostSeat && s.human) {
-        // kurucu: kartın üst kenarında taç + yazı (§26 G5)
+        // kurucu: kartın üst kenarında ev + yazı (§26 G5; taç YAPIMCI mührünün, §64)
         const kt = txt(this, x + 12, y - H / 2, 'KURUCU', 15, '#3a2600', 900).setOrigin(0.5);
         const pw = kt.width + 40;
         cg.fillStyle(0x06191b, 1);
@@ -744,7 +744,7 @@ export class LobbyScene extends Phaser.Scene {
         cg.fillStyle(UI.gold, 1);
         cg.fillRoundedRect(x - pw / 2, y - H / 2 - 13, pw, 26, 13);
         card.add(kt);
-        card.add(this.add.image(kt.x - kt.width / 2 - 12, y - H / 2, icon('crown')).setScale(21 / 96).setTint(0x7a4a00));
+        card.add(this.add.image(kt.x - kt.width / 2 - 12, y - H / 2, icon('home')).setScale(20 / 96).setTint(0x7a4a00));
       }
       // geri sayımda koltuklar soluk ve dokunulmaz (§28 D5)
       if (counting) {
