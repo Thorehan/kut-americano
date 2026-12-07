@@ -396,6 +396,42 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
   });
 });
 
+describe('§64 kuru sayım', () => {
+  it('süzgece takılan eski kayıtlı ad yalnız yapımcının listesine düşer; ad değişmez, oyuncuya bir şey gitmez', async () => {
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const make = async () => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name: 'x' }, baseRev: 0, card: { name: 'x', level: 2, badges: 0, games: 3, wins: 1 } }) });
+        return { ...c, auth };
+      };
+      const old = await make();
+      const owner = await make();
+      // "eski" ad: o gün yapımcı olan hesap "Thorehan"ı aldı; sonra yapımcı listesinden çıktı
+      owners.push(old.id);
+      expect((await fetch(`${base}/v1/name`, { method: 'POST', headers: old.auth, body: JSON.stringify({ name: 'Thorehan' }) })).status).toBe(200);
+      owners.splice(0, owners.length, owner.id);
+      const prof = (await (await fetch(`${base}/v1/profile`, { headers: old.auth })).json()) as Record<string, unknown>;
+      expect(prof.name).toBe('Thorehan');
+      expect(prof.nameLost).toBeUndefined();
+      expect(JSON.stringify(prof)).not.toMatch(/audit/i);
+      const list = async (u: { auth: Record<string, string> }) => fetch(`${base}/v1/owner/testers`, { headers: u.auth });
+      expect((await list(old)).status).toBe(403);
+      const body = (await (await list(owner)).json()) as { nameAudit?: { short: string; name: string; reason: string }[] };
+      expect(body.nameAudit).toEqual([expect.objectContaining({ name: 'Thorehan', reason: 'reserved', short: `K-${old.id.slice(1, 5).toUpperCase()}` })]);
+      expect(JSON.stringify(body)).not.toContain(old.id);
+      // yapımcının kendi temiz adı listede yok; hesap silinince liste boşalır
+      expect((await fetch(`${base}/v1/account`, { method: 'DELETE', headers: old.auth })).status).toBe(200);
+      expect(((await (await list(owner)).json()) as { nameAudit?: unknown[] }).nameAudit).toEqual([]);
+    } finally {
+      await s2.close();
+    }
+  });
+});
+
 describe('§64 yapımcı işareti (R1)', () => {
   it('odada ad ve yapımcı işaretini sunucu yazar; istemci taklit edemez; profil ve arkadaş listesinde işaret', async () => {
     const owners: string[] = [];

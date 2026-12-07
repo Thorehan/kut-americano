@@ -41,6 +41,8 @@ export interface AccountRecord {
   testerDir?: { at: number; name: string };
   /** Sahip: test oyuncusu listesine son bakış (K10; bundan sonra katılanlar YENİ). */
   ownerSeenAt?: number;
+  /** §64 kuru sayım: kayıtlı ad bugünkü süzgece takıldı (yalnız sayım; ad değişmez). */
+  nameAudit?: { name: string; at: number };
 }
 
 export interface NameReg {

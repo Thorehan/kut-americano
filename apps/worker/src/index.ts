@@ -67,6 +67,11 @@ import {
   ownerOpOf,
   ownerRequest,
   syncTesterDir,
+  NameAuditDir,
+  NameAuditEntry,
+  dropNameAudit,
+  nameAuditRows,
+  syncNameAudit,
 } from '@kut/core';
 
 /**
@@ -442,6 +447,7 @@ export class AccountDO extends DurableObject<Env> {
       id
         ? async (rec) => {
             await dropTesterDir(rec, id, this.testers()).catch(() => {});
+            await dropNameAudit(rec, id, this.audits()).catch(() => {});
             await socialCleanup(rec, id, this.social());
           }
         : undefined,
@@ -453,7 +459,19 @@ export class AccountDO extends DurableObject<Env> {
       const joined = op === 'redeem' && !!rb.reward?.tester && !rb.already;
       if (op === 'put' || joined) await syncTesterDir(this.store(), id, this.testers(), Date.now(), joined).catch(() => false);
     }
+    // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
+    if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
     return r;
+  }
+
+  /** §64 kuru sayım dizini: tek MatchmakerDO('global') deposunda `nameaudit:<id>`. */
+  private audits(): NameAuditDir {
+    const mm = () => this.env.MATCH.get(this.env.MATCH.idFromName('global'));
+    return {
+      put: (e) => mm().auditPut(e),
+      remove: (id) => mm().auditRemove(id),
+      list: () => mm().auditList(),
+    };
   }
 
   /** Test oyuncusu dizini: tek MatchmakerDO('global') deposunda `tester:<id>` (K10). */
@@ -468,7 +486,8 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Sahibin test oyuncusu listesi (K10). OWNER_IDS burada da denetlenir. */
   async ownerTesters(id: string, secret: string, seen: boolean): Promise<ApiResult> {
-    return ownerRequest(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), this.testers(), seen);
+    const owners = ownerIdsOf(this.env.OWNER_IDS);
+    return ownerRequest(this.store(), id, secret, owners, this.testers(), seen, Date.now(), async () => nameAuditRows(await this.audits().list(), owners));
   }
 
   // ---------------------------------------------------------------- arkadaşlar (§54 K8)
@@ -703,6 +722,19 @@ export class MatchmakerDO extends DurableObject<Env> {
 
   async testerList(): Promise<TesterEntry[]> {
     return [...(await this.ctx.storage.list<TesterEntry>({ prefix: 'tester:' })).values()];
+  }
+
+  // §64 kuru sayım: `nameaudit:<id>` → NameAuditEntry. Yalnız AccountDO'lar yazar, yapımcı okur.
+  async auditPut(e: NameAuditEntry): Promise<void> {
+    await this.ctx.storage.put(`nameaudit:${e.id}`, e);
+  }
+
+  async auditRemove(id: string): Promise<void> {
+    await this.ctx.storage.delete(`nameaudit:${id}`);
+  }
+
+  async auditList(): Promise<NameAuditEntry[]> {
+    return [...(await this.ctx.storage.list<NameAuditEntry>({ prefix: 'nameaudit:' })).values()];
   }
 
   async listRooms(): Promise<RoomSummary[]> {

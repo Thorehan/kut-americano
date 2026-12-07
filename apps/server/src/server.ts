@@ -48,6 +48,10 @@ import {
   ownerOpOf,
   ownerRequest,
   syncTesterDir,
+  dropNameAudit,
+  memoryNameAudit,
+  nameAuditRows,
+  syncNameAudit,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -104,6 +108,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
   const testers = memoryTesters();
+  const audits = memoryNameAudit();
   /** Hesabın kart iletimi (Worker'daki DO alarmının eşi): 20'şerli parçalar, arada kısa bekleme. */
   const draining = new Set<string>();
   const envFor = (id: string): SocialEnv => ({
@@ -160,7 +165,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (ownerOpOf(req.method ?? 'GET', path)) {
           const t = parseToken(req.headers.authorization ?? null);
           const seen = new URL(req.url ?? '/', 'http://x').searchParams.get('seen') === '1';
-          const out = t ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen) : { status: 401, body: { error: 'Giriş gerekli.' } };
+          const out = t
+            ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen, Date.now(), async () => nameAuditRows(await audits.list(), ownerIds))
+            : { status: 401, body: { error: 'Giriş gerekli.' } };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -187,6 +194,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                       ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
                       : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
+                          await dropNameAudit(rec, tok.id, audits).catch(() => {});
                           await socialCleanup(rec, tok.id, social);
                         });
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
@@ -200,6 +208,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
+        // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
+        if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200) await syncNameAudit(accounts.store(tok.id), tok.id, audits, ownerIds.includes(tok.id)).catch(() => false);
         // K10: test kodu şimdi kabul edildiyse dizine "katıldı"
         const rb = r.body as { reward?: { tester?: boolean }; already?: boolean };
         if (tok && path === '/v1/redeem' && r.status === 200 && rb.reward?.tester && !rb.already)

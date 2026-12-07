@@ -19,6 +19,7 @@
  */
 import { type AccountRecord, type AccountStore, type ApiResult, isAccountId, secretMatches } from './account';
 import { regCard } from './names';
+import type { NameAuditRow } from './nameaudit';
 import { isTesterRecord } from './spectate';
 
 /** Ad değişmedikçe dizin en çok bu aralıkla yazılır (son görülme / oyun sayısı). */
@@ -44,6 +45,8 @@ export type TesterRow = Omit<TesterEntry, 'id'> & { short: string };
 
 export interface OwnerTestersReply {
   testers: TesterRow[];
+  /** §64 kuru sayım: süzgece takılan eski kayıtlı adlar (yalnız yapımcıya; eski sunucuda yok). */
+  nameAudit?: NameAuditRow[];
   /** Sahibin bir önceki bakışı (bundan sonra katılanlar YENİ). 0: hiç bakmadı. */
   newSince: number;
   now: number;
@@ -148,6 +151,8 @@ export async function ownerRequest(
   dir: TesterDir,
   mark: boolean,
   now = Date.now(),
+  /** §64 kuru sayım listesi (verilmezse yanıtta alan yok). */
+  audit?: () => Promise<NameAuditRow[]>,
 ): Promise<ApiResult> {
   if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Yetki yok.' } };
   const rec = await store.load();
@@ -160,7 +165,8 @@ export async function ownerRequest(
     .map(({ id: full, ...rest }) => ({ ...rest, short: testerShortId(full) }));
   const newSince = rec.ownerSeenAt ?? 0;
   if (mark) await store.save({ ...rec, ownerSeenAt: now });
-  const body: OwnerTestersReply = { testers, newSince, now };
+  const nameAudit = audit ? await audit().catch(() => undefined) : undefined;
+  const body: OwnerTestersReply = { testers, newSince, now, ...(nameAudit ? { nameAudit } : {}) };
   return { status: 200, body };
 }
 
