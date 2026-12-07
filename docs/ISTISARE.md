@@ -4151,3 +4151,23 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
 - g-13 oturum kapandı, g-14 parolayla silme, g-15 aydınlatma taslağı.
 
 **Sıradaki (§62 sırası):** K11 → K10, sonra §61 Faz B (referans ödülü).
+
+## Yayın notu: fe3c1b5 ve b8ec43c (2026-12-07)
+
+**fe3c1b5 (istişare yayınladı; kullanıcıya soru "Bu iki düzeltmeyi yayınlayayım mı?", cevap aynen: "Evet, yayınla").**
+- **İçerik (a7241d8..fe3c1b5):**
+  - f4ffc49 YARIM KALAN OYUN → Botlarla Oyna: yeni pencere, eskisi tamamen kapanınca açılır.
+  - b029041 K9 ifade tepsisi koltuk kartına ve ekran kenarına binmez.
+  - Belge: 3ed725a (§57 ek rapor), 49905b0 (§61 raporu), fe3c1b5 (ISTISARE).
+- **Doğrulama:** canlı doğrulamayı istişare yapıyor; sonucu burada yazılı değil.
+
+**b8ec43c (istişare yayınladı; kullanıcıya soru "Arkadaşlar'ı (oyun adıyla ekleme dahil) yayınlayayım mı?", cevap aynen: "Evet, yayınla").**
+- **Nasıl:** istişare, çalışma kopyalarına dokunmadan birleştirme commit'i kurdu: main (7aac657) + k8-arkadaslar (3ffdd89), çakışmasız. origin/main: fe3c1b5..b8ec43c.
+- **Denetim (görev chati):** `git diff 3ffdd89 b8ec43c` yalnız `docs/ISTISARE.md`; kod ağacı k8-arkadaslar ile aynı. fe3c1b5'e göre 80 dosya, +4045/−38.
+- **İçerik:**
+  - K8 Faz A: be11864, 59970ac, f14e09d, 1bb82a3, 795fff2, 6d7d421.
+  - §61 Faz A: eb1c015, 04ac8ff, aaa0431, 3ffdd89.
+  - Belge: e9c6867, 7aac657.
+- **Yayın sırasında gereken (istişare yapıyor):** site sürümü, Worker deploy ve v4 göçü (PresenceDO), canlıda Arkadaşlar denemesi.
+- **Görev chati yerelde:** main origin/main üstüne getirildi. §57 raporu (önceden 7aac657 üstündeydi) yeniden dizildi; itilmedi. `giris` dalı yeni main'in üstüne taşındı.
+- **Doğrulama:** canlı sonuç istişareden gelecek; burada yazılı değil.
