@@ -31,6 +31,18 @@ export interface AccountRecord {
   social?: SocialData;
   /** Herkese açık özet: profil yazılırken istemcinin gönderdiği `card` (arkadaş listesinde görünür). */
   card?: PublicCard | null;
+  /** Ad dizinindeki oyun adı (§61): anahtar, görünen ad, son seçilmiş değişiklik zamanı (0: hiç). */
+  nameReg?: NameReg;
+  /** Ad daha eski bir hesaba geçti (anahtar): istemci bir kez ücretsiz YENİ AD SEÇ gösterir. */
+  nameLost?: string;
+  /** Bırakılacak eski ad anahtarı (ad değişimi yarıda kesildiyse sonra tamamlanır). */
+  nameFree?: string;
+}
+
+export interface NameReg {
+  key: string;
+  display: string;
+  at: number;
 }
 
 /** Tek bir hesabın deposu (Durable Object'in kendi deposu ya da bellekteki bir kayıt). */
@@ -106,11 +118,17 @@ export async function accountRequest(
   now = Date.now(),
   /** Silmeden önce (arkadaşlara haber, kodu bırakma); hata silmeyi durdurmaz. */
   beforeDelete?: (rec: AccountRecord) => Promise<void>,
+  /** Profil yazıldıktan sonra (§61 ad eşitlemesi); dönen alanlar yanıta eklenir. */
+  afterPut?: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<ApiResult> {
   const rec = await store.load();
   if (!rec || !sameHash(rec.secretHash, await sha256Hex(secret))) return err(401, 'Hesap bulunamadı.');
   if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec) } };
-  if (op === 'get') return { status: 200, body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt } };
+  if (op === 'get')
+    return {
+      status: 200,
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}) },
+    };
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
     await store.wipe();
@@ -141,7 +159,8 @@ export async function accountRequest(
   const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
   const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}) };
   await store.save(next);
-  return { status: 200, body: { rev: next.rev } };
+  const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
+  return { status: 200, body: { ...extra, rev: next.rev } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

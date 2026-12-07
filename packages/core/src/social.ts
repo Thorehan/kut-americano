@@ -12,16 +12,21 @@
  *
  * Uç noktalar (JSON, Authorization: Bearer id.anahtar):
  *   GET  /v1/friends                         → liste, istekler, kod, ayarlar
- *   POST /v1/friends/request  { code }        → { state: 'sent' | 'friends' }
+ *   POST /v1/friends/request  { code } | { name } → { state: 'sent' | 'friends', card? }
+ *        (name: oyun adıyla, §61; code: davet bağlantısı `?davet=` / eski `?arkadas=`)
  *   POST /v1/friends/respond  { ref, accept } → { ok }
  *   POST /v1/friends/withdraw { ref }         → { ok }  (gönderdiğin isteği geri çek)
  *   POST /v1/friends/remove   { ref }         → { ok }
  *   POST /v1/friends/block    { ref }         → { ok }
  *   POST /v1/friends/code                     → { code } (yenile)
- *   POST /v1/friends/settings { hidden?, noInvites? } → { ok }
+ *   POST /v1/friends/settings { hidden?, noInvites?, byName? } → { ok }
+ *
+ * §61 Faz A: arkadaş kodu ekranda gösterilmez; aynı kod hesabın davet anahtarıdır (`?davet=KOD`,
+ * yenilenebilir). Ad değişince kart arkadaşlara parça parça iletilir (`push`, DO alarmı).
  */
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
+import { nameKey } from './nametext';
 
 /** Herkese açık oyuncu özeti (profil yazılırken istemcinin gönderdiği; sunucu temizler). */
 export interface PublicCard {
@@ -39,6 +44,8 @@ export interface FriendEntry {
   ref: string;
   since: number;
   card: PublicCard | null;
+  /** Arkadaş adını değiştirdi: 14 gün "eski adı" görünür (§61). */
+  prev?: { name: string; until: number };
 }
 
 export interface RequestEntry {
@@ -71,6 +78,12 @@ export interface SocialData {
   /** Çağrı alma. */
   noInvites: boolean;
   fix: PendingFix[];
+  /** Adla istek alma (§61 A-4; varsayılan açık). */
+  noByName: boolean;
+  /** Adla ekleme denemeleri (saatlik; toplu ad taramasına karşı). */
+  nameTries: { count: number; since: number };
+  /** Kartımı (ad değişti) iletilecek hesaplar; DO alarmıyla parça parça. */
+  push?: { self: string; ids: string[]; prev: string | null };
 }
 
 export const SOCIAL_LIMITS = {
@@ -85,6 +98,15 @@ export const SOCIAL_LIMITS = {
   rejectQuietMs: 30 * 24 * 60 * 60_000,
   /** Bir listede en çok kaç onarım denenir. */
   fixPerList: 5,
+  /** Adla ekleme: hesap başına saatte (§61). */
+  nameTries: 30,
+  nameTryMs: 60 * 60_000,
+  /** Arkadaş listesinde "eski adı" süresi. */
+  prevNameMs: 14 * 24 * 60 * 60_000,
+  /** Kart iletimi: bir alarmda en çok (Workers Free: çağrı başına 50 alt istek). */
+  pushBatch: 20,
+  /** Hesap silinirken aynı çağrıda haber verilen en çok hesap (alt istek sınırı). */
+  cleanupPeers: 40,
 } as const;
 
 export const FRIEND_CODE_LENGTH = 8;
@@ -144,6 +166,8 @@ export function emptySocial(): SocialData {
     hidden: false,
     noInvites: false,
     fix: [],
+    noByName: false,
+    nameTries: { count: 0, since: 0 },
   };
 }
 
@@ -167,20 +191,25 @@ export function pruneSocial(s: SocialData, now: number): SocialData {
 
 /** Karşı hesabın kaydında uygulanan işlem (o hesabın nesnesinde, tek seferde). */
 export type PeerOp =
-  | { k: 'req'; from: string; ref: string; card: PublicCard | null }
+  | { k: 'req'; from: string; ref: string; card: PublicCard | null; via?: 'code' | 'name' }
   | { k: 'accept'; from: string; ref: string; card: PublicCard | null }
   | { k: 'withdraw'; from: string }
   | { k: 'remove'; from: string }
   | { k: 'block'; from: string }
-  | { k: 'deleted'; from: string };
+  | { k: 'deleted'; from: string }
+  /** Arkadaşın kartı değişti (ad / görünüm); prev: eski ad (ad değiştiyse). */
+  | { k: 'card'; from: string; card: PublicCard | null; prev?: string | null }
+  /** Ad dizini: bu hesabın adı daha eski bir hesaba geçti (§61 A-2). */
+  | { k: 'nameLost'; key: string };
 
 export interface PeerReply {
   /**
    * req: 'ok' istek bırakıldı · 'mutual' karşı taraf zaten istek göndermişti, artık arkadaşsınız ·
    * 'friends' zaten arkadaşsınız · 'quiet' sessizce düştü (engel, yakın ret, dolu ya da hesap yok).
+   * 'noname' adla istek kapalı (§61; engel yine 'quiet').
    * accept: 'ok' · 'gone' (istek geri çekilmiş). Diğerleri: 'ok'.
    */
-  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone';
+  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone' | 'noname';
   /** mutual / friends: iki tarafın kullanacağı ref. */
   ref?: string;
   /** Karşı tarafın kartı (gönderdiklerin listesinde ad görünsün). */
@@ -207,6 +236,7 @@ export async function applyPeerOp(store: AccountStore, op: PeerOp, now = Date.no
         await save({ ...s, outgoing: without(s.outgoing, op.from), incoming: without(s.incoming, op.from), friends: [...s.friends, { id: op.from, ref: out.ref, since: now, card: op.card ?? out.card }] });
         return { r: 'mutual', ref: out.ref, card: me };
       }
+      if (op.via === 'name' && s.noByName) return { r: 'noname' };
       if (s.rejected.some((x) => x.id === op.from)) return { r: 'quiet', card: me };
       let incoming = without(s.incoming, op.from);
       incoming.push({ id: op.from, ref: op.ref, at: now, card: op.card });
@@ -229,14 +259,62 @@ export async function applyPeerOp(store: AccountStore, op: PeerOp, now = Date.no
     case 'deleted':
       await save({ ...s, friends: without(s.friends, op.from), incoming: without(s.incoming, op.from), outgoing: without(s.outgoing, op.from) });
       return { r: 'ok' };
+    case 'card': {
+      const card = op.card;
+      let hit = false;
+      const upd = <T extends { id: string; card: PublicCard | null }>(a: T[]) =>
+        a.map((x) => {
+          if (x.id !== op.from) return x;
+          hit = true;
+          return { ...x, card };
+        });
+      const friends = upd(s.friends).map((f) =>
+        f.id === op.from && op.prev && card && nameKey(op.prev) !== nameKey(card.name)
+          ? { ...f, prev: { name: op.prev, until: now + SOCIAL_LIMITS.prevNameMs } }
+          : f,
+      );
+      const incoming = upd(s.incoming);
+      const outgoing = upd(s.outgoing);
+      if (hit) await save({ ...s, friends, incoming, outgoing });
+      return { r: 'ok' };
+    }
+    case 'nameLost': {
+      if (rec.nameReg?.key !== op.key) return { r: 'ok' };
+      await store.save({ ...rec, nameReg: undefined, nameLost: op.key });
+      return { r: 'ok' };
+    }
   }
 }
 
 // ------------------------------------------------------------------ hesabın kendi işlemleri
 
+/** Ad dizini kaydı (anahtar başına; §61). owner null: ad bırakıldı, `until`e kadar `prev` dışında kimseye verilmez. */
+export interface NameIndexRec {
+  owner: string | null;
+  /** Sahibin hesap açılış zamanı (çakışmada eski hesap kazanır). */
+  created: number;
+  display: string;
+  prev?: string;
+  until?: number;
+}
+
+export type NameClaim = { r: 'ok' } | { r: 'taken' } | { r: 'stolen'; loser: string };
+
+export interface NamesEnv {
+  /** legacy: Faz A'dan önce seçilmiş ad (çakışmada eski hesap kazanır). */
+  claim(key: string, a: { id: string; created: number; display: string; legacy: boolean }): Promise<NameClaim>;
+  lookup(key: string): Promise<NameIndexRec | null>;
+  /** Ad bu hesabınsa bırakılır (30 gün kimseye verilmez). */
+  release(key: string, id: string): Promise<void>;
+}
+
 export interface SocialEnv {
   /** Karşı hesabın nesnesinde işlemi uygular (Worker'da RPC). */
   peer(id: string, op: PeerOp): Promise<PeerReply>;
+  /** Ad dizini (§61; yoksa adla ekleme kapalı). */
+  names?: NamesEnv;
+  /** Kart iletimi kuyruğa girdi: iletimi başlat (Worker'da DO alarmı). */
+  schedule?: () => void | Promise<void>;
   codes: {
     /** Kod boştaysa bu hesaba yazar (true); doluysa false. */
     claim(code: string, id: string): Promise<boolean>;
@@ -272,14 +350,15 @@ async function tell(env: SocialEnv, s: SocialData, id: string, op: PeerOp): Prom
 }
 
 /** İstemciye giden görünüm: hesap kimlikleri yok, yalnız ref. */
-export function socialView(s: SocialData) {
+export function socialView(s: SocialData, now = Date.now()) {
   return {
     code: s.code,
-    friends: s.friends.map((f) => ({ ref: f.ref, since: f.since, card: f.card })),
+    friends: s.friends.map((f) => ({ ref: f.ref, since: f.since, card: f.card, ...(f.prev && f.prev.until > now ? { prev: f.prev.name } : {}) })),
     incoming: s.incoming.map((r) => ({ ref: r.ref, at: r.at, card: r.card })),
     outgoing: s.outgoing.map((r) => ({ ref: r.ref, at: r.at, card: r.card })),
     hidden: s.hidden,
     noInvites: s.noInvites,
+    byName: !s.noByName,
     limits: { friends: SOCIAL_LIMITS.friends, requestsPerDay: SOCIAL_LIMITS.requestsPerDay },
   };
 }
@@ -322,44 +401,68 @@ export async function friendsRequest(
         for (const f of tryNow) await tell(env, s, f.id, f.op);
         await commit();
       }
-      return ok(socialView(s));
+      return ok(socialView(s, now));
     }
     case 'request': {
-      const fails = now - s.codeFails.since < SOCIAL_LIMITS.codeLockMs ? s.codeFails : { count: 0, since: now };
-      if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denendi — bir saat sonra tekrar dene.');
-      const code = normalizeFriendCode(String(b.code ?? ''));
-      const target = isFriendCode(code) ? await env.codes.lookup(code) : null;
-      if (!target || target === selfId) {
-        if (target !== selfId) {
-          s.codeFails = { count: fails.count + 1, since: fails.since };
+      // §61: oyun adıyla (anahtar: Türkçe harf / büyük-küçük / boşluk farkı yok) ya da davet koduyla
+      const byName = typeof b.name === 'string';
+      let target: string | null = null;
+      if (byName) {
+        const tries = now - s.nameTries.since < SOCIAL_LIMITS.nameTryMs ? s.nameTries : { count: 0, since: now };
+        if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin — biraz sonra tekrar dene.');
+        s.nameTries = { count: tries.count + 1, since: tries.since };
+        const key = nameKey(String(b.name).slice(0, 40));
+        const hit = key.length >= 2 && env.names ? await env.names.lookup(key) : null;
+        target = hit?.owner ?? null;
+        if (!target) {
           await commit();
-          return err(404, 'Bu kodla bir oyuncu bulunamadı.');
+          return err(404, 'Bu adla oyuncu yok · adı tam yaz (büyük/küçük harf, boşluk fark etmez)');
         }
-        return err(400, 'Bu senin kendi kodun.');
+        if (target === selfId) {
+          await commit();
+          return err(400, 'Bu senin adın.');
+        }
+      } else {
+        const fails = now - s.codeFails.since < SOCIAL_LIMITS.codeLockMs ? s.codeFails : { count: 0, since: now };
+        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denendi — bir saat sonra tekrar dene.');
+        const code = normalizeFriendCode(String(b.code ?? ''));
+        target = isFriendCode(code) ? await env.codes.lookup(code) : null;
+        if (!target || target === selfId) {
+          if (target !== selfId) {
+            s.codeFails = { count: fails.count + 1, since: fails.since };
+            await commit();
+            return err(404, 'Bu bağlantının sahibi bulunamadı (bağlantı yenilenmiş olabilir).');
+          }
+          return err(400, 'Bu senin kendi davet bağlantın.');
+        }
       }
-      if (s.blocked.includes(target)) return err(409, 'Bu oyuncuyu engelledin.');
-      if (s.friends.some((f) => f.id === target)) return ok({ state: 'friends' });
-      if (s.outgoing.some((r) => r.id === target)) return ok({ state: 'sent' });
-      if (s.friends.length >= SOCIAL_LIMITS.friends) return err(409, `En çok ${SOCIAL_LIMITS.friends} arkadaşın olabilir.`);
-      if (s.outgoing.length >= SOCIAL_LIMITS.outgoing) return err(429, 'Bekleyen isteklerin çok — biraz bekle ya da geri çek.');
+      const save = async (r: ApiResult) => (byName && (await commit()), r);
+      if (s.blocked.includes(target)) return save(err(409, 'Bu oyuncuyu engelledin.'));
+      const known = s.friends.find((f) => f.id === target);
+      if (known) return save(ok({ state: 'friends', card: known.card }));
+      const pending = s.outgoing.find((r) => r.id === target);
+      if (pending) return save(ok({ state: 'sent', card: pending.card }));
+      if (s.friends.length >= SOCIAL_LIMITS.friends) return save(err(409, `En çok ${SOCIAL_LIMITS.friends} arkadaşın olabilir.`));
+      if (s.outgoing.length >= SOCIAL_LIMITS.outgoing) return save(err(429, 'Bekleyen isteklerin çok — biraz bekle ya da geri çek.'));
       const sent = s.sent.day === dayOf(now) ? s.sent : { day: dayOf(now), n: 0 };
-      if (sent.n >= SOCIAL_LIMITS.requestsPerDay) return err(429, `Günde en çok ${SOCIAL_LIMITS.requestsPerDay} istek gönderebilirsin.`);
-      if ((rec0.card?.games ?? 0) < 1 && !isTesterRecord(rec0)) return err(403, 'İstek göndermek için önce bir oyun bitir.');
+      if (sent.n >= SOCIAL_LIMITS.requestsPerDay) return save(err(429, `Günde en çok ${SOCIAL_LIMITS.requestsPerDay} istek gönderebilirsin.`));
+      if ((rec0.card?.games ?? 0) < 1 && !isTesterRecord(rec0)) return save(err(403, 'İstek göndermek için önce bir oyun bitir.'));
       const ref = newRef();
-      const reply = await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null }).catch(() => null);
-      if (!reply) return err(503, 'Şu an gönderilemedi — biraz sonra tekrar dene.');
+      const reply = await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null, via: byName ? 'name' : 'code' }).catch(() => null);
+      if (!reply) return save(err(503, 'Şu an gönderilemedi — biraz sonra tekrar dene.'));
+      if (reply.r === 'noname') return save(err(403, 'Bu oyuncu adla istek almıyor · davet bağlantısı iste'));
       s.sent = { day: sent.day, n: sent.n + 1 };
-      s.codeFails = { count: 0, since: 0 };
+      if (!byName) s.codeFails = { count: 0, since: 0 };
       if ((reply.r === 'mutual' || reply.r === 'friends') && reply.ref) {
         s.incoming = without(s.incoming, target);
         s.friends = [...without(s.friends, target), { id: target, ref: reply.ref, since: now, card: reply.card ?? null }];
         await commit();
-        return ok({ state: 'friends', ref: reply.ref });
+        return ok({ state: 'friends', ref: reply.ref, card: reply.card ?? null });
       }
       // 'ok' ya da 'quiet': gönderen farkı bilmez (§K8 ret/engel söylenmez)
       s.outgoing = [...without(s.outgoing, target), { id: target, ref, at: now, card: reply.card ?? null }];
       await commit();
-      return ok({ state: 'sent', ref });
+      return ok({ state: 'sent', ref, card: reply.card ?? null });
     }
     case 'respond': {
       const req = s.incoming.find((r) => r.ref === b.ref);
@@ -417,18 +520,25 @@ export async function friendsRequest(
     case 'settings': {
       if (typeof b.hidden === 'boolean') s.hidden = b.hidden;
       if (typeof b.noInvites === 'boolean') s.noInvites = b.noInvites;
+      if (typeof b.byName === 'boolean') s.noByName = !b.byName;
       await commit();
-      return ok({ hidden: s.hidden, noInvites: s.noInvites });
+      return ok({ hidden: s.hidden, noInvites: s.noInvites, byName: !s.noByName });
     }
   }
 }
 
-/** Hesap silinmeden önce: arkadaşlara / isteklere haber ver, kodu bırak (hata olsa da silme sürer). */
+/**
+ * Hesap silinmeden önce: arkadaşlara / isteklere haber ver, kodu ve oyun adını bırak (hata olsa da
+ * silme sürer). Aynı çağrıda en çok 40 hesaba haber verilir (Workers Free alt istek sınırı 50);
+ * fazlasının listesinde silinen hesap çevrimdışı görünür, kendileri çıkarabilir.
+ */
 export async function socialCleanup(rec: AccountRecord, selfId: string, env: SocialEnv): Promise<void> {
+  if (rec.nameReg && env.names) await env.names.release(rec.nameReg.key, selfId).catch(() => {});
   if (!rec.social) return;
   const s = socialOf(rec);
-  const ids = new Set([...s.friends, ...s.incoming, ...s.outgoing].map((x) => x.id));
-  await Promise.all([...ids].map((id) => env.peer(id, { k: 'deleted', from: selfId }).catch(() => null)));
+  // önce arkadaşlar, sonra istekler
+  const ids = [...new Set([...s.friends, ...s.incoming, ...s.outgoing].map((x) => x.id))].slice(0, SOCIAL_LIMITS.cleanupPeers);
+  await Promise.all(ids.map((id) => env.peer(id, { k: 'deleted', from: selfId }).catch(() => null)));
   if (s.code) await env.codes.release(s.code, selfId).catch(() => {});
 }
 
