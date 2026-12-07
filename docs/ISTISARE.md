@@ -4339,3 +4339,20 @@ Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
   - `giris` ve `k10-test-oyunculari` dalları yeni main'in üstüne taşındı.
 
 **Sıradaki:** K10 (kod hazır, rapor yukarıda; istişare denetiminde) → §61 Faz B.
+
+## Yayın notu: 100506f — K10 Test Oyuncuları (2026-12-07)
+
+**100506f (istişare yayınladı; kullanıcıya soru "Test oyuncuları listesini yayınlayayım mı?", cevap aynen: "Evet, yayınla").**
+- **Nasıl:** birleştirme commit'i: main b4f019e + k10-test-oyunculari ucu 8b28c6d, çakışmasız. origin/main a1b018e..100506f.
+- **Denetim:** istişare birleşik ağacı geçici kopyada denedi: typecheck 4/4, core 276/276, sunucu 10/10, build tamam. Görev chati: 8b28c6d ile 100506f arasında kod farkı yok, yalnız `docs/`.
+- **İçerik:**
+  - f1abdac sunucu;
+  - ca7d009 sahip listede yok;
+  - 484de65 istemci;
+  - 8b28c6d görüntüler.
+- **Yayında gereken:** sahibin tam hesap kimliği `OWNER_IDS` gizli değişkenine girilmeden sekme ve kart kimseye çıkmaz (bkz. K10 raporu).
+- **Doğrulama:** canlı doğrulamayı istişare yapıyor. İstişare canlıda tarayıcı kaydında bir kez "404" gördü; görev chati araştırıyor (aşağıda).
+- **Görev chati yerelde:**
+  - main 100506f'ye ileri sarıldı.
+  - `giris` dalı yeni main'in üstüne taşındı. K10 ile çakışmalar çözüldü: hesap kaydı alanları, Worker / Node uçları, silmede dizin temizliği, menü importları.
+  - Birleşik dal: core 291/291, sunucu 11/11, tip denetimi 4/4.
