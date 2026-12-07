@@ -3282,6 +3282,65 @@ Açık noktalar:
 - İsim koruması için asıl araç marka tescili ("Küt: Kural Okey", TÜRKPATENT); telif adı korumaz.
 - Sahiplik kanıtı: git geçmişi + istenirse noter/e-tespit ya da zaman damgası.
 
+**Durum §56 — RAPOR 1 (görev chati, 2026-12-07; kod yok, hiçbir ayara dokunulmadı):** Belge kaynakları Cloudflare ve GitHub'ın resmi belgeleri (2026-12-07'de okundu). Belgede yazmayanlar "belgede yok" diye işaretli.
+
+- **(a) G1 — aramadan gizle:**
+  - `apps/client/index.html` `<head>`'e `<meta name="robots" content="noindex, nofollow">`. GitHub Pages'te de çalışan tek yol bu.
+  - **robots.txt bugün işe yaramaz:** proje sitesi `thorehan.github.io/kut-americano/` altında; arama motorları robots.txt'yi yalnız alanın kökünde (`thorehan.github.io/robots.txt`) okur, o da kullanıcının ayrı `thorehan.github.io` deposuna ait. GitHub Pages özel başlık (`X-Robots-Tag`) da koyamıyor (belgede yalnız Enterprise Server için var).
+  - Kendi alan adında (G2'den sonra) robots.txt ve başlık çalışır. Yeri: Vite `apps/client/public/` klasörünü olduğu gibi siteye kopyalar. Bu klasör bugün git'te değil (yalnız yerel `art/`, 27 MB); robots.txt eklenirse **yalnız o dosya** commit'lenir. Ya da G2'deki `_headers` ile `X-Robots-Tag: noindex`.
+  - **Dikkat:** `Disallow: /` ile `noindex` birlikte konmaz. Tarama yasaklanırsa arama motoru `noindex`'i göremez ve önceden dizine girmiş sayfa kalabilir. Önce yalnız `noindex`; dizinden düşünce istenirse `Disallow`.
+  - kuralokey.com'daki robots.txt Cloudflare'in "managed robots.txt"i: yalnız yapay zekâ tarayıcılarını engeller (GPTBot, ClaudeBot, CCBot vb.), **arama motorlarını engellemez**.
+  - G1 asıl açıklığı kapatmaz: kaynak kod ve ISTISARE depoda herkese açık.
+- **(b) G2 — depoyu gizli yapmak:**
+  - **GitHub Free'de gizli depodan Pages yayını yok.** GitHub Pro'da var (belge: plan karşılaştırması). Pro'da da site herkese açık kalır; yalnız kaynak gizlenir.
+  - **⚠ §58 sorunu G2'de de var:** istemci Cloudflare'e taşınırsa adres değişir (`thorehan.github.io` → `kuralokey.com`). Tarayıcıdaki profil ve hesap jetonu adrese bağlı olduğundan bütün oyuncular yine sıfır hesapla açar. Bu yüzden iki yol var:
+    - **G2-A (önerim, kısa vade):** GitHub Pro'ya geç → depoyu gizli yap → Pages aynı adresten yayınlamaya devam eder. Adres değişmez, hesap kaybı yok, iş akışları aynen çalışır. Bedeli: aylık ücret (fiyat GitHub panelinde doğrulanacak). Gizli depoda GitHub Actions dakikaları sınırlıdır; Android derlemesi her push'ta çalıştığı için dakika sayılır (Free/Pro dakika sınırı belgeden doğrulanmadı).
+    - **G2-B (ücretsiz, §57'den sonra):** istemci ikinci bir Cloudflare Worker olarak static assets ile yayınlanır, kuralokey.com'a bağlanır. Ancak §57 hesap taşıma (kullanıcı adı + parola ya da taşıma kodu) yayınlanıp oyuncular hesaplarını bağladıktan **sonra**.
+  - **G2-B planı:**
+    - **Seçim: Workers static assets** (Cloudflare yeni projeler için Pages yerine bunu öneriyor). Statik dosya istekleri **ücretsiz ve sınırsız**; Free'de sürüm başına 20.000 dosya, dosya başına 25 MiB. `_headers` destekleniyor (`X-Robots-Tag` buradan).
+    - **Yapı:** aynı depodan ikinci Worker (ör. `kut-web`).
+      - `apps/client/wrangler.jsonc`: `assets.directory` = `./dist`, `not_found_handling` = `"404-page"` (oyun tek sayfa, yönlendirme yok).
+      - Workers Builds aynı depoya ikinci kez bağlanır; her Worker'ın kendi kök klasörü ve yapılandırması olur (belge: advanced setups).
+      - Derleme `npm ci && npm run build` (depo kökünde; çalışma alanları gerekli), `VITE_SERVER_URL` derleme değişkeni.
+      - Free: ayda 3.000 derleme dakikası, aynı anda 1 derleme.
+      - Mevcut oyun Worker'ı (`kut-americano`, `api.kuralokey.com`) değişmez.
+    - **Gizli depo:** Workers Builds'in gizli depoyla çalıştığı belgede açıkça yazmıyor. Cloudflare GitHub uygulaması "erişebildiğin depolar" ile çalışıyor; gizli depoya izin verilince görünmesi beklenir. Erişim kalkarsa yeni derleme durur, yayındaki kalır.
+    - **`pages.yml`:** depoda `.github/workflows/deploy.yml`. G2-B'de silinmez; tetikleyici `workflow_dispatch`'e çekilir (yedek). Adres yerleşince kaldırılır. `npm test` adımı Workers Builds komutuna eklenir.
+    - **DNS:** kuralokey.com bugün GitHub Pages'e bakan kayıtlar taşıyor. Worker'a "Custom Domain" eklenirken o ad üzerinde CNAME varsa eklenemez (belge); önce eski kayıt silinir. Kısa bir boşluk olabilir (kesinti süresi belgede yok).
+    - **Kesintisiz geçiş:** önce `kut-web` workers.dev'de ya da `oyun.kuralokey.com` gibi alt adda denenir (workers.dev Türkiye'de engelli olduğundan alt ad önerilir). Sonra kök ada geçilir; eski Pages adresi bir süre açık kalır.
+    - **Android:** etkilenmez. Uygulama web dosyalarını içinde taşır (`capacitor://localhost` / `https://localhost`), sunucusu `api.kuralokey.com`. `android.yml` GitHub Actions'ta çalışmaya devam eder. Gizli depoda dakika sayılır.
+    - **`ALLOWED_ORIGINS`:** kuralokey.com zaten listede; alt ad ya da workers.dev denenirse eklenmeli (wrangler.jsonc, sunucu yayını).
+    - **Kullanıcı adımları (G2-B, sırayla):**
+      1. §57 hesap taşıma yayında ve duyuruldu.
+      2. Cloudflare → Workers → Create → depoyu seç → kök klasör / derleme / dağıtım komutu → değişkenler.
+      3. Alt adla dene.
+      4. Pages özel alan adı ayarının boş olduğunu doğrula; kuralokey.com'daki eski Pages DNS kayıtlarını sil.
+      5. `kut-web` → Domains & Routes → Custom Domain: `kuralokey.com`.
+      6. Oyunda doğrula.
+      7. GitHub'da depoyu Private yap.
+      8. Pages iş akışını kapat.
+- **(c) G3 — giriş kapısı:**
+  - **Cloudflare Access (Zero Trust Free):**
+    - **Kart istenir:** "Free plan seçilse de bu adım gerekir, ücret alınmaz" (belge).
+    - **Kişi sınırı belgede bulunamadı:** bilinen "50 kişi" eski bir fatura sayfasından; doğrulanmadı.
+    - **WebSocket'i kırar:** Worker düzeyindeki Access "WebSocket bağlantılarını desteklemiyor", yükseltme isteği 403 alır (belge). `api.kuralokey.com` korunursa online oyun ve mobil uygulama çalışmaz.
+    - Doğru kurulum: Access **yalnız site adına** (kuralokey.com) uygulanır, `api.kuralokey.com` açık kalır. Bu Cloudflare'de bir alanda (zone) olmayı ister. GitHub Pages adresinde (thorehan.github.io) Access uygulanamaz → önce G2-B.
+    - **Mobil uygulama:** Access'ten etkilenmez (dosyalar uygulamanın içinde). Uygulamaya servis jetonu gömmek önerilmez (APK'dan çıkarılır).
+  - **Oyun içi davet kodu (G3b):**
+    - Mevcut hediye kodu altyapısı kullanılabilir: `REDEEM_CODES` + hesap başına `redeemed` + yanlış denemede kilit (8 deneme / 1 saat).
+    - Yeni ödül `access: true`; sunucu oda kurma, katılma ve eşleşmeyi kodu olmayan hesaba kapatır. Test oyuncuları kendiliğinden geçer.
+    - **Sınırı:** yalnız online korunur. Botlu oyun tamamen istemcide çalışır, site açık olduğu sürece herkes oynar ve görür. Gerçek gizlilik ancak Access (site) + gizli depo ile olur.
+- **(d) Git geçmişi taraması** (254 commit, bütün dallar, eklenen satırlar):
+  - Taranan desenler: OpenAI/GitHub/AWS anahtarı, özel anahtar bloğu, Bearer jetonu, JWT, parola ataması, e-posta, telefon, keystore dosyası, hediye/test kodu biçimi.
+  - **Anahtar, parola, jeton, e-posta, telefon bulunmadı.** Commit yazar e-postaları GitHub'ın `noreply` adresi. Keystore yalnız `.gitignore` ve `android.yml` içinde adı geçiyor (f4d1f45); dosya hiç commit'lenmemiş. `.env.local` git dışı (OpenAI anahtarı orada, `tools/gen-art.mjs` okuyor).
+  - **⚠ Bulgu — test oyuncusu kodu:** `packages/core/src/redeem.ts` (commit 658881b) kodun **tuzsuz SHA-256 özetini** tutuyor. Kodun biçimi (önek + 8 harf/rakam) bilindiğinden olası kod sayısı küçük; herkese açık depoda bu özet, ekran kartıyla çevrimdışı kaba denemeye açık (sunucudaki 8 deneme kilidi buna engel değil). Değer burada yazılmadı.
+    - **Öneri:** depo gizlenince yeni test kodu çıkarılsın. Özeti depoda değil, Worker gizli değişkeninde tutulsun (HMAC, gizli anahtarla). Eski özet yalnız "mevcut test oyuncusunu tanıma" için kalsın, yeni kullanımı kapatılsın. Böylece mevcut test oyuncuları yetkisini kaybetmez. Kod değişikliği ayrı onay.
+- **Telif satırı yeri (öneri; metni kullanıcı seçer):**
+  - Ayarlar penceresinin en altında, sürüm kimliğinin yanında tek satır: "© 2026 … · v0.5".
+  - İkinci yer yükleme ekranının altı (küçük, soluk).
+  - Menüde sağ alttaki sürüm yazısına eklenmesi önerilmez (kalabalık).
+  - Mağaza açıklamasında ayrıca.
+
 ## 57. İstişare: giriş sistemi — kullanıcı adı, parola, parolamı unuttum (2026-12-07)
 
 ✅ **Kullanıcı (aynen):** "Ayrıca login sistemini artık getirmeye başlayalım, kullanıcı adı ve parola, parolamı unuttum seçenekleri gibi seçenekler yavaştan oturmaya başlasın, testerlar'ın mevcut hesapların silinmesi hoş olmaz"
@@ -3384,3 +3443,8 @@ Açık noktalar:
 - **§57 giriş sistemiyle ilişki:** oyun adı benzersiz olunca kullanıcı adı ile aynı şey mi olur (tek ad), yoksa ayrı mı kalır — öneriyle.
 - **Referans ödülü (A4):** KP bugün cihazda tutulduğu için ödül sunucuda doğrulanmadıkça sahte hesapla basılabilir. Öneri istenir: davet bağlantısı/kodu, ödülün koşulu (davet edilen yeni hesap + N bitmiş oyun), miktarlar (iki tarafa), günlük/toplam tavan, kötüye kullanım önlemleri, ödülün nasıl teslim edileceği (sunucu onaylı hak ediş), Workers Free etkisi.
 - **Arayüz:** Ekle sekmesinin yeni hâli (ad kutusu, hata/sonuç mesajları, davet bölümü), ad değiştirme penceresinde "bu ad alınmış" durumu; 812 ve 1280.
+
+### Kararlar §59 (kullanıcı, 2026-12-07)
+- ✅ Ç1: "Evet, 2. öneri olsun" — Çift Eli'nde Öner ilk basışta bugünkü gibi okeyi tutar; tekrar basınca okeyi kullanan dizilişi gösterir.
+- ✅ Ç3: "Hayır, gerek yok" — okey uyarısı eklenmez.
+- ✅ Yayın yolu: "Arkadaşlar'ı ayır" — K8 Faz A kodu (7e17a11, a57c392, 475f62f, f6508ca, a6cd980, 131a731) yan dala alınır; main'de yalnız yayınlanabilir işler kalır. Hiçbir iş kaybolmaz. Yayın onayı ayrıca sorulur.
