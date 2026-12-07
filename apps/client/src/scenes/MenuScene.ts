@@ -556,8 +556,9 @@ export class MenuScene extends Phaser.Scene {
     if (profile().tester) {
       c.add(
         new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
-          if (await unlockTesterTools()) showTesterTools(this, () => this.refreshVideo());
-          else showNotice(this, 'warn', 'Şifre yanlış');
+          const r = await unlockTesterTools();
+          if (r === 'ok') showTesterTools(this, () => this.refreshVideo());
+          else if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
         }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
       );
     }

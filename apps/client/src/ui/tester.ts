@@ -21,18 +21,21 @@ export function testerPass(): string | null {
   return sessionPass;
 }
 
-/** Şifreyi sor (oturumda bir kez). Doğruysa true. */
-export async function unlockTesterTools(): Promise<boolean> {
-  if (!profile().tester) return false;
-  if (sessionPass) return true;
+/**
+ * Şifreyi sor (oturumda bir kez). 'ok': açıldı · 'wrong': yanlış şifre · 'cancel': İptal, boş bırakıp
+ * kapatma ya da yetki yok (§50 T1: iptalde uyarı yok, şifre denetlenmez).
+ */
+export async function unlockTesterTools(): Promise<'ok' | 'wrong' | 'cancel'> {
+  if (!profile().tester) return 'cancel';
+  if (sessionPass) return 'ok';
   const v = await promptText({ title: 'TEST ARAÇLARI', note: 'Test oyuncusu şifresi', placeholder: 'Şifre', maxLength: 32, okLabel: 'Aç', password: true });
-  if (!v) return false;
+  if (!v) return 'cancel';
   if (!(await testerPassOk(v))) {
     sfx.error();
-    return false;
+    return 'wrong';
   }
   sessionPass = v;
-  return true;
+  return 'ok';
 }
 
 function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth = 1200) {
