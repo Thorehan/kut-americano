@@ -18,7 +18,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
-import { sheetIn, sheetOut } from '../ui/backdrop';
+import { BACKDROP_OUT_MS, sheetIn, sheetOut } from '../ui/backdrop';
 import { TimedStrip } from '../ui/timedStrip';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
@@ -110,6 +110,8 @@ export class MenuScene extends Phaser.Scene {
   private overlay: Phaser.GameObjects.Container | null = null;
   /** Online tür seçiminin üstündeki bilgi penceresi (§53); seçim penceresiyle birlikte kapanır. */
   private prefInfo: Phaser.GameObjects.Container | null = null;
+  /** Bilgi penceresini kapatır ve alttaki seçim penceresini geri getirir. */
+  private prefInfoClose: (() => void) | null = null;
 
   constructor() {
     super('menu');
@@ -492,7 +494,8 @@ export class MenuScene extends Phaser.Scene {
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
     if (this.prefInfo?.active) {
-      popOut(this, this.prefInfo);
+      if (this.prefInfoClose) this.prefInfoClose();
+      else popOut(this, this.prefInfo);
       this.prefInfo = null;
       return true;
     }
@@ -877,6 +880,7 @@ export class MenuScene extends Phaser.Scene {
     const close = () => {
       popOut(this, this.prefInfo);
       this.prefInfo = null;
+      this.prefInfoClose = null;
       popOut(this, c);
       this.overlay = null;
     };
@@ -987,10 +991,30 @@ export class MenuScene extends Phaser.Scene {
     const list = opt.fixedOrder ?? (opt.length === 'short' ? SHORT_ORDER : FULL_ORDER);
     const c = this.add.container(0, 0).setDepth(1100);
     this.prefInfo = c;
+    // seçim penceresinin içeriği (başlık rozeti ve × dahil) bilgi açıkken söner, karartması yerinde kalır;
+    // bilgi kapanınca aynen geri gelir (iki başlık ve iki × üst üste binmez; görünmezken dokunuş almaz)
+    const under = this.overlay?.list.find((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container) ?? null;
+    const showUnder = (on: boolean) => {
+      if (!under?.active || under.parentContainer?.getData('closing')) return;
+      this.tweens.killTweensOf(under);
+      under.setScale(1);
+      if (motionReduced()) {
+        under.setAlpha(on ? 1 : 0).setVisible(on);
+        return;
+      }
+      if (on) under.setVisible(true);
+      this.tweens.add({ targets: under, alpha: on ? 1 : 0, duration: on ? DUR.base : BACKDROP_OUT_MS, ease: EASE.out, onComplete: () => under.setVisible(on) });
+    };
+    showUnder(false);
     const close = () => {
-      if (this.prefInfo === c) this.prefInfo = null;
+      if (this.prefInfo === c) {
+        this.prefInfo = null;
+        this.prefInfoClose = null;
+      }
+      if (!c.getData('closing')) showUnder(true);
       popOut(this, c);
     };
+    this.prefInfoClose = close;
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.45).setOrigin(0).setInteractive();
     onTap(dim, close);
     c.add(dim);

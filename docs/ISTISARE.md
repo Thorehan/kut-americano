@@ -2718,7 +2718,13 @@ Açık noktalar:
   - beş kapanış yolu;
   - `tsc` temiz.
 - **Sınanmayan:** gerçek fare ya da parmakla dokunuş ve sürükleme (olaylar koddan verildi); telefon; online maç arama akışının kendisi (değişmedi).
-- **Not:** bilgi penceresi seçim penceresinin üstünde açılır. Kısa'da ve özel türlerde alttaki "ONLINE MAÇ" başlığı karartmanın arkasında yarı görünür (görüntü `kod-tur-bilgi-kisa`); tasarımdaki gibi.
+- ~~**Not:** bilgi penceresi seçim penceresinin üstünde açılır. Kısa'da ve özel türlerde alttaki "ONLINE MAÇ" başlığı karartmanın arkasında yarı görünür (görüntü `kod-tur-bilgi-kisa`); tasarımdaki gibi.~~ Düzeltildi (aşağıda).
+- **Düzeltme (istişare isteği):**
+  - Sorun: iki başlık rozeti ve iki × üst üste görünüyordu; yanlış ×'e basma riski vardı (§52 ilkesi).
+  - Çözüm: bilgi açılınca seçim penceresinin içeriği (panel, "ONLINE MAÇ" rozeti, ×, düğmeler) 150 ms'de söner ve gizlenir; seçim penceresinin karartması yerinde kalır (§48). Bilgi kapanınca (×, dışına dokunma, geri tuşu) içerik 180 ms'de geri gelir. "Animasyon: az"da anında.
+  - Seçili tür ve masa aynen kalır: Tam + Esnaf seçiliyken dört türün bilgisi açılıp kapatıldı, seçim değişmedi.
+  - Bilgi açıkken arkadaki seçim × noktasında (1010, 89) isabet listesinde yalnız iki karartma var; × yok (gizli nesne dokunuş almaz). Rozet noktasında da durum aynı. Bilgi kapalıyken aynı nokta seçim ×'ine isabet eder.
+  - Görüntüler yenilendi: `kod-tur-bilgi-kisa`, `-tam-ust`, `-tam-alt`, `-elden`, `-cift` (812 ve 1280).
 
 ## Yayın notu: d07021f (2026-12-07)
 
