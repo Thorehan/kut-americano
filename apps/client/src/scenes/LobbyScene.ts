@@ -8,7 +8,7 @@ import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
 import { promptText, shareLink } from '../ui/htmlPrompt';
-import { header, onTap, panel, popIn, popOut, pressable, txt } from '../ui/text';
+import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { HandsInfo, Under, infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
@@ -150,7 +150,7 @@ export class LobbyScene extends Phaser.Scene {
     avatar(this, av, GAME_W - 282, 44, 22, p.color, p.avatar, p.frame);
     this.nameT = txt(this, GAME_W - 250, 44, '', 19, '#fff', 900).setOrigin(0, 0.5);
     new Button(this, GAME_W - 46, 44, 44, 44, '', () => this.editName(), UI.amber).setIcon(icon('edit'), 22);
-    this.nameT.setText(playerName());
+    this.fitName();
     this.status = txt(this, GAME_W / 2, 700, '', 15, UI.muted, 800).setOrigin(0.5, 1);
 
     this.events.once('shutdown', () => {
@@ -285,8 +285,13 @@ export class LobbyScene extends Phaser.Scene {
     this.scene.start('menu');
   }
 
+  /** §60: ad kalem düğmesinin altına girmez (kalem GAME_W−68'de başlar): önce küçülür, sonra "…". */
+  private fitName() {
+    fitText(this.nameT, playerName(), 176, 19, 15);
+  }
+
   private async editName() {
-    if (await renamePlayer(this, { x: GAME_W - 170, y: 100 })) this.nameT.setText(playerName());
+    if (await renamePlayer(this, { x: GAME_W - 170, y: 100 })) this.fitName();
   }
 
   // ---------------------------------------------------------------- görünümler

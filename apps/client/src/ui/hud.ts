@@ -4,7 +4,7 @@ import { CINI_CELL } from '../textures';
 import { Button } from './Button';
 import { icon } from './icons';
 import { botFace } from './badgeIcons';
-import { txt } from './text';
+import { fitText, txt } from './text';
 import { fmt } from './rewards';
 import { EASE, decorative } from './tokens';
 
@@ -28,7 +28,11 @@ export function menuBackdrop(scene: Phaser.Scene, drift = false) {
  * KP sayarak artar (400 ms) ve jeton parlar (§26 G2). Azalış ve azaltılmış animasyonda anında yazılır.
  * Dönen fonksiyon yeni değeri gösterir; aynı yazı için önceki sayımı keser.
  */
-export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, coin: Phaser.GameObjects.Image, start: number) {
+export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, coin: Phaser.GameObjects.Image, start: number, maxW = 0) {
+  // §60: 7 haneli KP "+" düğmesine binmesin: sığmazsa boy 1–4 px küçülür (sayı kısaltılmaz)
+  const size = parseInt(String(text.style.fontSize), 10) || 25;
+  const show = (v: number) => (maxW ? fitText(text, fmt(v), maxW, size, size - 4, false) : text.setText(fmt(v)));
+  show(start);
   let shown = start;
   const baseScale = coin.scale;
   const state = { v: start };
@@ -37,7 +41,7 @@ export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, co
     if (to <= shown || !decorative() || !text.active) {
       shown = to;
       state.v = to;
-      text.setText(fmt(to));
+      show(to);
       return;
     }
     state.v = shown;
@@ -47,8 +51,8 @@ export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, co
       v: to,
       duration: 400,
       ease: EASE.out,
-      onUpdate: () => text.active && text.setText(fmt(Math.round(state.v))),
-      onComplete: () => text.active && text.setText(fmt(to)),
+      onUpdate: () => text.active && show(Math.round(state.v)),
+      onComplete: () => text.active && show(to),
     });
     // jeton: kısa beyaz parlama + büyüyüp yerine oturma
     scene.tweens.killTweensOf(coin);
@@ -73,7 +77,8 @@ export function kpPill(scene: Phaser.Scene, x: number, y: number, value: number,
   g.strokeRoundedRect(x, y - 22, w, 44, 22);
   const coin = scene.add.image(x + 12, y, 'coin').setScale(0.66);
   const t = txt(scene, x + 42, y, fmt(value), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
-  const count = kpCounter(scene, t, coin, value);
+  // sayı "+" düğmesinin 6 px solunda biter (düğme yoksa hapın iç kenarında)
+  const count = kpCounter(scene, t, coin, value, onPlus ? w - 41 - 6 - 42 : w - 42 - 16);
   if (onTap) scene.add.zone(x + w / 2, y, w, 44).setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
   const plus = onPlus ? new Button(scene, x + w - 20, y, 42, 42, '', onPlus, UI.green).setIcon(icon('plus'), 22) : null;
   return {

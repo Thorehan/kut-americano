@@ -35,7 +35,7 @@ import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { renamePlayer } from '../ui/rename';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
-import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
@@ -225,6 +225,8 @@ export class ProfileScene extends Phaser.Scene {
     c.add(txt(this, cx + 60, 267, String(lvl), 20, '#5a3300', 900).setOrigin(0.5));
 
     const name = txt(this, cx, 334, p.name, 30, DARK, 900).setOrigin(0.5);
+    // §60: ad kalem düğmesinin altına girmez (kalem en sağda x 387'den başlar): önce küçülür, sonra "…"
+    fitText(name, p.name, 282, 30, 22);
     c.add(name);
     if (p.tester) {
       // test oyuncusu: isim altında belirgin etiket (dokununca açıklama)
@@ -445,7 +447,8 @@ export class ProfileScene extends Phaser.Scene {
     const streakDay = d ? d.day : ((p.daily.streak - 1) % DAILY_REWARDS.length) + 1;
     DAILY_REWARDS.forEach((amt, i) => {
       const x = 878 + (i % 4) * 88;
-      const y = 166 + Math.floor(i / 4) * 92;
+      // §60: satırlar 8+6 px sıkıştı; "Al" düğmesi 7. gün kutusunun altına iner (eskiden "500"ün üstüne biniyordu)
+      const y = 158 + Math.floor(i / 4) * 86;
       const past = i + 1 < streakDay || (!d && i + 1 === streakDay);
       const now = !!d && i + 1 === streakDay;
       const bg = this.add.graphics();
@@ -459,10 +462,10 @@ export class ProfileScene extends Phaser.Scene {
       else c.add(this.add.image(x + 38, y + 44, 'coin').setScale(0.42));
       c.add(txt(this, x + 38, y + 68, fmt(amt), 14, now ? '#5a3300' : '#fff', 900).setOrigin(0.5));
     });
-    const db = new Button(this, 1150, 348, 150, 52, d ? 'Al' : 'Yarın', () => showDailyPopup(this, () => this.redraw()), UI.amber, 19).setIcon(icon('gift'), 24);
+    const db = new Button(this, 1150, 358, 150, 52, d ? 'Al' : 'Yarın', () => showDailyPopup(this, () => this.redraw()), UI.amber, 19).setIcon(icon('gift'), 24);
     db.setEnabled(!!d);
     c.add(db);
-    c.add(txt(this, 868, 348, `Seri: ${p.daily.streak} gün`, 17, UI.cream, 900).setOrigin(0, 0.5));
+    c.add(txt(this, 868, 358, `Seri: ${p.daily.streak} gün`, 17, UI.cream, 900).setOrigin(0, 0.5));
 
     c.add(sectionTitle(this, 868, 446, 'ÖDÜLLÜ VİDEO'));
     const left = videosLeft();

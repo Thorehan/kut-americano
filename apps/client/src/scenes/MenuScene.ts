@@ -17,7 +17,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
 };
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { TimedStrip } from '../ui/timedStrip';
 import { infoBadge, showHandsInfo } from '../ui/handsInfo';
@@ -145,7 +145,7 @@ export class MenuScene extends Phaser.Scene {
     this.enter(play, 600, 16);
     this.enter(dock, 780, 20);
     this.buildShine();
-    txt(this, GAME_W - 14, 708, VERSION, 11, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
+    txt(this, GAME_W - 14, 708, VERSION, 13, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
 
     this.renderOrder();
@@ -346,8 +346,10 @@ export class MenuScene extends Phaser.Scene {
     star8(st, 72, 64, 15, 0.7);
     st.fillStyle(UI.gold, 1);
     star8(st, 72, 64, 12.5, 0.7);
-    txt(this, 72, 65, String(lvl), 12, '#5a3300', 900).setOrigin(0.5);
+    txt(this, 72, 65, String(lvl), lvl >= 100 ? 12 : 14, '#5a3300', 900).setOrigin(0.5);
     const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
+    // §60: uzun ad kutuda kalır (TEST rozeti varsa onun solunda): önce küçülür, sonra "…"
+    fitText(nameT, p.name, p.tester ? 154 : 198, 20, 15);
     if (p.tester) {
       // test oyuncusu işareti
       const tx = Math.min(92 + nameT.width + 8, 254);
@@ -376,7 +378,7 @@ export class MenuScene extends Phaser.Scene {
     kg.strokeRoundedRect(328, 22, 206, 44, 22);
     const coin = this.add.image(340, 44, 'coin').setScale(0.66);
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
-    this.setKp = kpCounter(this, this.kpText, coin, p.kp); // KP sayarak artar (§26 G2)
+    this.setKp = kpCounter(this, this.kpText, coin, p.kp, 117); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda biter
     this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }));
     new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), UI.green).setIcon(icon('plus'), 22);
 
@@ -1545,7 +1547,7 @@ export class MenuScene extends Phaser.Scene {
       bg.fillStyle(locked ? 0x8a9a98 : 0xe8483c, 1);
       bg.fillRoundedRect(w / 2 - 72, -h / 2 - 10, 78, 24, 12);
       c.add(bg);
-      c.add(txt(this, w / 2 - 33, -h / 2 + 2, tag, 12, '#fff', 900).setOrigin(0.5));
+      c.add(txt(this, w / 2 - 33, -h / 2 + 2, tag, 14, '#fff', 900).setOrigin(0.5));
     }
     c.setSize(w, h);
     c.setInteractive({ useHandCursor: !locked });

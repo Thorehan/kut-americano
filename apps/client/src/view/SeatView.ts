@@ -77,7 +77,7 @@ export class SeatView {
       this.countT = txt(scene, w / 2 - 76, -8, '', 17, UI.cream, 900).setOrigin(0, 0.5);
       for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(w / 2 - 100 + i * 5, -8, 'tile-back').setScale(0.18));
       this.badgeBg = scene.add.graphics();
-      this.badgeT = txt(scene, w / 2 - 52, 17, '', 12, '#fff', 900).setOrigin(0.5);
+      this.badgeT = txt(scene, w / 2 - 52, 17, '', 14, '#fff', 900).setOrigin(0.5);
     }
     this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setStroke('#06191b', 4);
     this.clock = scene.add.graphics();

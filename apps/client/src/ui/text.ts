@@ -27,6 +27,18 @@ export function txt(
   });
 }
 
+/**
+ * §60: yazıyı `maxW` genişliğe sığdırır. Önce boy `size`'dan `min`'e kadar 1'er px küçülür; yine
+ * sığmazsa (ellipsis açıkken) sonu "…" ile kısalır. Yazı her değiştiğinde yeniden çağrılır.
+ */
+export function fitText(t: Phaser.GameObjects.Text, s: string, maxW: number, size: number, min: number, ellipsis = true): Phaser.GameObjects.Text {
+  let fs = size;
+  t.setFontSize(fs).setText(s);
+  while (t.width > maxW && fs > min) t.setFontSize(--fs);
+  if (ellipsis) for (let n = s.length - 1; n > 0 && t.width > maxW; n--) t.setText(s.slice(0, n).trimEnd() + '…');
+  return t;
+}
+
 /** Panelin üst kenarına oturan safran başlık şeridi (kenarları çini yıldızlı). */
 export function header(scene: Phaser.Scene, cx: number, top: number, title: string, color = UI.gold): Phaser.GameObjects.Container {
   const c = scene.add.container(cx, top);

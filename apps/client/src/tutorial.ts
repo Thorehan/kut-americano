@@ -254,6 +254,8 @@ interface Ellipse {
   tone?: 'no';
   /** Etiketin yeri (varsayılan: üstte, yer yoksa altta). */
   labelPos?: 'right' | 'below' | 'left';
+  /** Etiketin sol üst köşesi (verilirse labelPos'a bakılmaz). */
+  labelAt?: { x: number; y: number };
   /** Halka ve etiket açık menünün (Istaka, 3300) üstünde çizilsin. */
   above?: boolean;
 }
@@ -306,7 +308,8 @@ class Spotlight {
         .setVisible(true);
       // üstte yer yoksa altına yaz (ya da istenirse sağına)
       const above = s.y - s.ry - 10 - pulse * 3;
-      if (s.labelPos === 'right') l.setOrigin(0, 0.5).setPosition(s.x + s.rx + 10 + pulse * 3, s.y);
+      if (s.labelAt) l.setOrigin(0, 0).setPosition(s.labelAt.x, s.labelAt.y + pulse * 3);
+      else if (s.labelPos === 'right') l.setOrigin(0, 0.5).setPosition(s.x + s.rx + 10 + pulse * 3, s.y);
       else if (s.labelPos === 'left') l.setOrigin(1, 0.5).setPosition(s.x - s.rx - 10 - pulse * 3, s.y);
       else if (s.labelPos === 'below' || above - l.height < 6) l.setOrigin(0.5, 0).setPosition(s.x, s.y + s.ry + 10 + pulse * 3);
       else l.setOrigin(0.5, 1).setPosition(s.x, above);
@@ -1478,7 +1481,12 @@ export class TutorialRunner {
     const deckSpot = (label: string): Ellipse => ({ ...lbl(dot(c.deck(), 72), label), labelPos: 'below' });
     const rec = this.recovery(s, st);
     if (rec?.spots.length) return rec.spots;
-    if (st.target === 'rule') return [{ ...lbl(around(c.rulePanel(), 6), '← Bu elin kuralı'), labelPos: 'right' }];
+    if (st.target === 'rule') {
+      // §60: sağda yer yok (kart ile Bot 2'nin koltuk kartı arasında ~19 px) ve ortası öğretici kutusunun
+      // altında kalır: etiket kartın sol alt köşesinin hemen altında (kutunun solundaki boşlukta)
+      const r = c.rulePanel();
+      return [{ ...lbl(around(r, 6), '↑ Bu elin kuralı'), labelAt: { x: r.x + 8, y: r.y + r.h + 12 } }];
+    }
     if (st.target === 'deck') {
       if (!myDrawPhase(s)) return [];
       out.push(deckSpot('Buradan çek'));

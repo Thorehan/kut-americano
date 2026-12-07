@@ -993,7 +993,7 @@ export class TableScene extends Phaser.Scene {
       sg.lineStyle(2, 0xffffff, 0.16);
       sg.strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
     });
-    txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 11, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
+    txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
     // perlerin yeri
     MELD_ZONES.forEach((z, seat) => {
       if (seat === 3) return;
@@ -1097,13 +1097,14 @@ export class TableScene extends Phaser.Scene {
     this.ruleName = txt(this, 82, 9, '', 22, '#123c41', 900);
     this.ruleDesc = txt(this, 82, 38, '', 14, '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
     // fazlalık taşı açıklamanın hemen sağında; kartın sağ ucu ▴ düğmesine ayrılır (§30, hiçbir şeyi örtmez)
-    const ex = 82 + RULE_DESC_W + 21;
+    // §60: "fazlalık" 13 px'e çıktı; 3 px sağa kaydı ki açıklama satırına değmesin (▴ düğmesine hâlâ ≥3 px var)
+    const ex = 82 + RULE_DESC_W + 24;
     // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h); taş biraz yukarı
     this.ruleExtra = this.add.image(ex, h / 2 - 6, 'tile-back').setScale(0.32);
-    const extraT = txt(this, ex, h - 10, 'fazlalık', 11, '#7a8c88', 900).setOrigin(0.5, 1);
+    const extraT = txt(this, ex, h - 10, 'fazlalık', 13, '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
-    this.ruleStateT = txt(this, 0, 22, '', 12, '#ffffff', 900).setOrigin(0, 0.5);
+    this.ruleStateT = txt(this, 0, 22, '', 14, '#ffffff', 900).setOrigin(0, 0.5);
     c.add([g, this.ruleChip, this.ruleName, this.ruleDesc, this.ruleExtra, extraT, this.ruleStateBg, this.ruleStateT]);
     // tutamak: yukarı kaydır → kart yukarı çekilir, küçük şerit kalır. Oyunda tutamak sağ alttaki ▴
     // düğmesine alındı (§30 B2; ince gri çizgi açıklama satırının üstüne biniyordu); öğreticide aynen.
@@ -5023,7 +5024,7 @@ export class TableScene extends Phaser.Scene {
         ag.fillRoundedRect(x - 30, ay - (place === 0 ? 62 : 56), 60, 22, 11);
         ag.fillStyle(UI.gold, 1);
         ag.fillRoundedRect(x - 28, ay - (place === 0 ? 60 : 54), 56, 18, 9);
-        grp.add(txt(this, x, ay - (place === 0 ? 51 : 45), 'SEN', 12, '#5a3300', 900).setOrigin(0.5));
+        grp.add(txt(this, x, ay - (place === 0 ? 51 : 45), 'SEN', 14, '#5a3300', 900).setOrigin(0.5));
       }
       grp.add(txt(this, x, ay + (place === 0 ? 50 : 44), e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       if (e.sub) grp.add(txt(this, x, ay + (place === 0 ? 70 : 64), e.sub, 13, UI.muted, 800).setOrigin(0.5));
