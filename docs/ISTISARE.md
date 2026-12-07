@@ -2755,3 +2755,19 @@ Açık noktalar:
   - okeyli Öner sırası (okeyli el denk gelmedi);
   - Test düğmesi (şifre gerekir);
   - telefon; online.
+
+## Yayın notu: 0d78479 (2026-12-07)
+
+**Yayın 0d78479 (istişare yayınladı; kullanıcı "Evet, yayınla").**
+- **İçerik (d32823b'den sonra):**
+  - 3eab140: §52 ray kullanılırken soldaki atma yuvası, dokunma alanı ve hazırlık şeridi rayın üstüne çıkar (`TableScene.ts`, `layout.ts` `RAIL_LIFT`). Ray kapalıyken yerler değişmez.
+  - Doküman ve görüntü commit'leri: debbf48 (§52 tasarım, d07021f notu), ce9b422 (§52 ölçü düzeltmesi), 63f60d6 (d32823b notu), b40d4f5 (§53 tasarım, kod yok), 0d78479 (§52 kararlar ve kod durumu).
+  - Yalnız istemci değişti; sunucu, worker ve `packages/core` değişikliği yok.
+- **Doğrulanan** (istişare, canlı): `git ls-remote` main = 0d78479; version.json = 0d78479-mxcxipzw (builtAt 2026-12-07T07:08:42Z).
+- **Doğrulanan** (görev chati, yerel, yayından önce): 15 / 31 / 40 taşta yuva, dokunma alanı ve şerit ölçüleri; seçili ray taşıyla 3 birim boşluk; sürüklerken kayma olmaması (§52 kod durumu).
+- **Doğrulanmayan (canlıda):**
+  - ray açıkken yuva ve şerit kayması (31+ taş gerekir);
+  - telefon; online;
+  - worker dağıtımı (yalnız istemci değiştiği için beklenmiyor, bakılmadı).
+- **Gözlem (istişare, iş değil):** hazırlık şeridi açıkken sarı durum yazısı, şerit etiketinin hemen üstünde aynı cümleyi tekrar ediyor. Ayrı karar bekler; kodda değişiklik yapılmadı.
+- **Sonra gelen:** 23a6b57 (§53 kod) yayında değil.
