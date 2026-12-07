@@ -2604,3 +2604,31 @@ Açık noktalar:
 - **O4.** Yalnız sıralama değişir; hangi perin önerildiği, puan ve geçerlilik değişmez. Sunucu perin sırasını saklıyorsa ve değişiklik sunucu gerektiriyorsa kod yazmadan istişareye dön.
 
 **İstenen:** kök sebebi doğrula, O3'teki yerlerin hangilerinde sorun olduğunu listele, düzelt, çekirdeğe test ekle (5·okey·7, 5·6+okey, 12·13+okey, iki okey, 1'li uç), 812 görüntüsüyle rapor ver.
+
+**Durum §51 (kod):** ✅ düzeltildi.
+- **Kök sebep (doğrulandı):** bulucular (`seriCandidates`, `candidatesContaining` → `findContractOptions`, `findMeldPlans`, `findFullPartition`) okeyi perin sonuna ekliyor. Yere inen per `asSeri`/`asKut`/`asCift` ile yeniden sıralandığı için yerde sıra doğruydu; ama henüz inmemiş gruplar ekranda geldiği sırayla çiziliyordu.
+- **Sorunlu yerler:** Öner'in hazırladığı per (şeritte ve §43 ile yerde), oyuncunun elle hazırladığı per (bırakma/seçme sırasıyla görünüyordu), Elden Bitme'de Öner'in ıstaka dizilimi.
+- **Sorunsuz yerler:** yere inmiş perler, el sonu, izleyici (hepsi perin oyundaki sırasını gösterir), işleme (`withTile`) ve okey alma.
+- **Düzeltme:** çekirdekte `displayOrder(tiles, cift)`: grubun yere indiğinde alacağı sıra (`asCift`/`asSeri`/`asKut`; per değilse olduğu gibi). Masada hazırlanan perler bu sırayla çizilir (kural açılışında grubun yorumu kuralla eşleşir); Elden Bitme önerisi ıstakaya bu sırayla dizilir. Yalnız gösterim: `staged` içeriği, önerilen per, puan, geçerlilik değişmez. Sunucu değişikliği yok.
+- **Test:** `packages/core/test/display-order.test.ts` (10 test: 5·okey·7, 5·6+okey, 12·13+okey, iki okey, 1'li uç, küt/çift, eksik grup, kök sebep); çekirdek 221/221.
+- **Görüntüler:** `docs/ui-cila/okey-sira/` (812 ve 1280): `okey-0-once` (eski: 5·7·okey), `okey-1-kural-oner`, `okey-2-acikken-oner` (okey·12·13 ve 5·6·okey), `okey-3-yerde`, `okey-4-elle` (7·okey·5 bırakıldı → 5·okey·7), `okey-5-elden-bitme`.
+
+## 52. İstişare: ıstaka eklentisi (ray) açıkken soldaki oyuncunun attığı taşla üst üste binme (2026-12-07)
+
+✅ **Kullanıcı (aynen):** "açılan ek alanda solumuzdaki oyuncunun attığı taş üste biniyor ve görüntü olarak kötü gözüküyor, atılan taşın olduğu kısım daha saydam gözüksün ya da bunun bir çaresini bul, görselde üst üste binmeler vesaire azaltılmalı"
+
+**Ne oluyor:** ray (§39 C, y 350–438) açılınca masanın sol alt köşesindeki atma yuvası (soldaki oyuncunun attığı, bizim alabileceğimiz taş) rayla aynı yere düşüyor; taş rayın/ray taşlarının üstüne biniyor.
+
+📐 **İlke (kalıcı):** ekranda üst üste binme azaltılır. Bir alan açılınca altında kalan şeyler ya kenara çekilir ya da açılan alan onlara yer bırakır; iki katman aynı yerde okunmaz hâlde durmaz.
+
+📐 **Tasarım seçenekleri (görüntü istenir, kod değil):**
+- **R1 — yuva yukarı çekilir (istişarenin önerisi):** ray görünürken sol alt (ve gerekiyorsa sağ alt) atma yuvası rayın üstüne kayar; perler için `MELD_ZONE_RAIL` ne yapıyorsa aynısı. Taş hep tam görünür ve alınabilir kalır.
+- **R2 — ray yer bırakır:** ray sol uçtan atma yuvası kadar kısa başlar; yuva yerinde kalır.
+- **R3 — saydamlık (kullanıcının ilk fikri):** rayın atma yuvası altındaki kısmı saydamlaşır, atılan taş net görünür.
+
+**Şartlar**
+- Soldaki oyuncunun attığı taş her durumda tam okunur ve dokunarak/sürükleyerek alınabilir; dokunma alanı küçülmez.
+- Ray taşları sürüklenirken atma yuvasıyla karışmaz (yanlış yere bırakma olmaz).
+- Ray kapalıyken hiçbir şey değişmez; hiçbir özellik kalkmaz.
+- Aynı taramada rayla çakışan başka ne varsa (durum yazısı, kendi atma yuvası, sıra göstergesi, deste yığınları) listelenir.
+- 812 ve 1280 görüntüsü: bugünkü hâl + R1, R2, R3; ray 31 ve 40 taşla.

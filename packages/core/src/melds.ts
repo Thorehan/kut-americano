@@ -98,6 +98,18 @@ export function asAnyMeld(tiles: readonly Tile[]): MeldShape | null {
   return asSeri(tiles) ?? asKut(tiles);
 }
 
+/**
+ * Henüz yere inmemiş bir grubun (Öner'in ya da oyuncunun hazırladığı per, elden bitme dizilimi)
+ * ekranda gösterim sırası: yere indiğinde alacağı sıra (§51). Seride okey yerine geçtiği sayının
+ * yerinde durur (5 · okey · 7); boşluk yoksa üst uca, üst uç yoksa alt uca gider. Kütte ve çiftte
+ * okey sondadır. Per değilse (eksik/yanlış grup) sıra olduğu gibi kalır.
+ * cift: Çift Eli'nde iki taşlık grup önce çift olarak yorumlanır.
+ */
+export function displayOrder(tiles: readonly Tile[], cift = false): Tile[] {
+  const sh = (cift ? asCift(tiles) : null) ?? asSeri(tiles) ?? asKut(tiles);
+  return sh ? sh.tiles : [...tiles];
+}
+
 export function seriEnd(m: MeldShape): number {
   return m.value + m.tiles.length - 1;
 }

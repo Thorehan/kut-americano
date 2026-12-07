@@ -22,6 +22,7 @@ import {
   asCift,
   asKut,
   asSeri,
+  displayOrder,
   compareByColor,
   compareByValue,
   findContractMelds,
@@ -1775,7 +1776,8 @@ export class TableScene extends Phaser.Scene {
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
   private arrange(by: 'seri' | 'kut', given?: Tile[][]) {
-    const groups = given ?? arrangeGroups(this.me.hand, by);
+    // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
+    const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by);
     // önce ıstakanın iki sırası dolar (boşluklar gerekirse azalır); eklentiye yalnız sığmayanlar
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
   }
@@ -3077,6 +3079,22 @@ export class TableScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Hazırlanan perlerin ekranda gösterim sırası (§51): yere indiğinde alacağı sıra; okey yerine
+   * geçtiği taşın yerinde. Kural açılışında grupların yorumu kuralla eşleşir (küt/seri ikisi de
+   * olabilen grup kuralın istediği gibi). Yalnız gösterim: this.staged'in sırası değişmez.
+   */
+  private stagedShown(byId: Map<number, Tile>): Tile[][] {
+    const groups = this.staged.map((g) => g.map((id) => byId.get(id)!).filter(Boolean));
+    const c = this.ctrl.game.contract;
+    if (c.mode === 'normal' && !this.me.opened && groups.length === c.reqs.length) {
+      const m = matchContract(groups, c.reqs);
+      if (m) return m.map((sh) => sh.tiles);
+    }
+    const cift = c.mode === 'ciftEli';
+    return groups.map((g) => displayOrder(g, cift));
+  }
+
   private layLabel() {
     const c = this.ctrl.game.contract;
     if (c.mode === 'eldenBitme') return 'Elden Bit';
@@ -3192,7 +3210,7 @@ export class TableScene extends Phaser.Scene {
       const firstPer = melds.findIndex((m) => m.kind !== 'cift');
       const breakAt = firstPer > 0 ? firstPer : -1;
       const groups: { tiles: Tile[]; meldId?: number; staged?: number }[] = melds.map((m) => ({ tiles: m.tiles, meldId: m.id }));
-      if (seat === 0) this.staged.forEach((g, gi) => groups.push({ tiles: g.map((id) => byId.get(id)!).filter(Boolean), staged: gi }));
+      if (seat === 0) this.stagedShown(byId).forEach((tiles, gi) => groups.push({ tiles, staged: gi }));
       const mySlot = seat === 0 && slotOn;
       if (!groups.length && !mySlot) continue;
       // yerdeki perler kendi alanında; hazırlananlar el açılmadan önce ıstakanın üstündeki şeritte,
