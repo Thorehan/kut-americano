@@ -1,5 +1,5 @@
 import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
-import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES } from './melds';
+import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
 
@@ -681,7 +681,7 @@ export class Game {
       } else {
         shapes = tileGroups.map((g) => {
           const sh = asSeri(g) ?? asKut(g);
-          if (!sh) throw new RuleError('Geçersiz per: küt ya da seri olmalı.');
+          if (!sh) throw new RuleError(meldProblem(g).text);
           return sh;
         });
       }
@@ -689,7 +689,7 @@ export class Game {
       if (tooMany) throw new RuleError('Elden bitmede taşlar tek seferde dizilir, yalnız 1 taş ortaya vurulur.');
       shapes = tileGroups.map((g) => {
         const sh = asSeri(g) ?? asKut(g);
-        if (!sh) throw new RuleError('Geçersiz per: küt ya da seri olmalı.');
+        if (!sh) throw new RuleError(meldProblem(g).text);
         return sh;
       });
     } else {
@@ -705,7 +705,7 @@ export class Game {
       } else {
         shapes = tileGroups.map((g) => {
           const sh = asCift(g) ?? asSeri(g) ?? asKut(g);
-          if (!sh) throw new RuleError('Geçersiz per: çift, seri ya da küt olmalı.');
+          if (!sh) throw new RuleError(meldProblem(g, true).text);
           return sh;
         });
       }

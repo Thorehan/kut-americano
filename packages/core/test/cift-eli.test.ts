@@ -128,3 +128,35 @@ describe('Çift Eli: "çifti bende"', () => {
     }
   });
 });
+
+describe('Çift Eli: açtıktan sonra okeyli per (§59)', () => {
+  function opened(hand: string) {
+    const g = setup();
+    const p = g.state.players[0];
+    p.hand = tiles(hand);
+    p.opened = true;
+    p.openedThisTurn = false;
+    return { g, p };
+  }
+
+  it('farklı renk 4 · 4 · okey küt olarak iner', () => {
+    const { g, p } = opened('r4 b4 J k9');
+    ok(g.act(0, { type: 'lay', melds: [p.hand.slice(0, 3).map((t) => t.id)] }));
+    expect(g.state.melds.at(-1)).toMatchObject({ kind: 'kut', value: 4 });
+  });
+
+  it('aynı renk 4 · 4 · okey küt olmaz; sebep açıkça söylenir, çift olarak iner', () => {
+    const { g, p } = opened('r4 r4 J k9');
+    const r = g.act(0, { type: 'lay', melds: [p.hand.slice(0, 3).map((t) => t.id)] });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toBe('Kütte her taş farklı renk olmalı: iki Kırmızı 4 aynı küte girmez. İkisini çift olarak koyabilirsin.');
+    ok(g.act(0, { type: 'lay', melds: [p.hand.slice(0, 2).map((t) => t.id)] }));
+    expect(g.state.melds.at(-1)).toMatchObject({ kind: 'cift', value: 4 });
+  });
+
+  it('okey tek taşla çift olur', () => {
+    const { g, p } = opened('k9 J r1 b2');
+    ok(g.act(0, { type: 'lay', melds: [p.hand.slice(0, 2).map((t) => t.id)] }));
+    expect(g.state.melds.at(-1)).toMatchObject({ kind: 'cift', value: 9 });
+  });
+});

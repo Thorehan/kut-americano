@@ -1,4 +1,4 @@
-import { COLORS, Color, MAX_VALUE, Tile, colorIndex } from './tiles';
+import { COLORS, Color, MAX_VALUE, Tile, colorIndex, tileName } from './tiles';
 
 /** kut: aynı sayı farklı renk · seri: aynı renk ardışık · cift: aynı renk aynı sayı (çift eli) */
 export type MeldKind = 'kut' | 'seri' | 'cift';
@@ -87,6 +87,38 @@ export function asCift(tiles: readonly Tile[]): MeldShape | null {
   if (reals.length === 2 && (reals[0].color !== reals[1].color || reals[0].value !== reals[1].value)) return null;
   const ref = reals[0];
   return { kind: 'cift', tiles: [...reals, ...jokers], color: ref?.color ?? null, value: ref?.value ?? 0 };
+}
+
+/**
+ * Geçersiz grubun nedeni (§59): genel "geçersiz per" yerine neyin eksik olduğu söylenir.
+ * `text` hata kartında, `short` hazırlık etiketinde. cift: Çift Eli'nde açmış oyuncu (2 taşlık çift geçerli).
+ */
+export function meldProblem(tiles: readonly Tile[], cift = false): { short: string; text: string } {
+  const { reals } = split(tiles);
+  const n = tiles.length;
+  if (cift && n === 2) return { short: 'Çift olmadı', text: 'Çift aynı renk ve aynı sayıdan iki taş olur (biri okey olabilir).' };
+  if (n < 3)
+    return {
+      short: 'Per olmadı · en az 3 taş',
+      text: cift ? 'Per en az 3 taş olur; 2 taşla yalnız çift (aynı renk, aynı sayı) dizilir.' : 'Per en az 3 taş olur.',
+    };
+  if (reals.length && reals.every((t) => t.value === reals[0].value)) {
+    if (n > 4) return { short: 'Küt en çok 4 taş', text: 'Küt en çok 4 taş olur (her renkten bir).' };
+    const seen = new Set<Color | null>();
+    for (const t of reals) {
+      if (seen.has(t.color))
+        return {
+          short: 'Küt olmadı · aynı renk',
+          text: `Kütte her taş farklı renk olmalı: iki ${tileName(t)} aynı küte girmez.${cift ? ' İkisini çift olarak koyabilirsin.' : ''}`,
+        };
+      seen.add(t.color);
+    }
+  }
+  if (reals.length && reals.every((t) => t.color === reals[0].color)) {
+    if (n > MAX_SERI_LAY && asSeri(tiles)) return { short: `Seri en çok ${MAX_SERI_LAY} taş`, text: `Seri en fazla ${MAX_SERI_LAY} taşla dizilir; fazlasını ayrı per yap.` };
+    return { short: 'Seri olmadı', text: "Seri aynı renkte ardışık sayılardan olur (13'ten 1'e geçilmez; boşluğu okey doldurur)." };
+  }
+  return { short: 'Per olmadı', text: 'Küt: aynı sayı, farklı renkler. Seri: aynı renk, ardışık sayılar.' };
 }
 
 export function asKind(kind: MeldKind, tiles: readonly Tile[]): MeldShape | null {

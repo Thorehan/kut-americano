@@ -20,6 +20,7 @@ import {
   matchContract,
   Meld,
   asCift,
+  meldProblem,
   asKut,
   asSeri,
   displayOrder,
@@ -3573,8 +3574,10 @@ export class TableScene extends Phaser.Scene {
     const over = bad >= 0 ? boxes[bad] : boxes.reduce((u, b) => Phaser.Geom.Rectangle.Union(u, b, new Phaser.Geom.Rectangle()));
     let t: Phaser.GameObjects.Text;
     if (bad >= 0) {
-      const short = (this.staged[bad]?.length ?? 0) < 3 && this.ctrl.game.contract.mode !== 'ciftEli';
-      t = txt(this, 0, 0, short ? 'Per olmadı · en az 3 taş' : 'Per olmadı', 15, '#ffffff', 900, { backgroundColor: '#c8423a', padding: { x: 10, y: 4 } });
+      // §59: etiket nedeni söyler (ör. "Küt olmadı · aynı renk"); açılışta kurala bakıldığı için genel kalır
+      const grp = (this.staged[bad] ?? []).map((id) => this.tileById(id)).filter((x): x is Tile => !!x);
+      const why = this.me.opened ? meldProblem(grp, this.ctrl.game.contract.mode === 'ciftEli').short : grp.length < 3 && this.ctrl.game.contract.mode !== 'ciftEli' ? 'Per olmadı · en az 3 taş' : 'Per olmadı';
+      t = txt(this, 0, 0, why, 15, '#ffffff', 900, { backgroundColor: '#c8423a', padding: { x: 10, y: 4 } });
       this.stagedTags.add(t);
     } else if (ready) {
       t = txt(this, 0, 0, 'HAZIR', 15, '#3a2600', 900, { backgroundColor: '#ffc845', padding: { x: 10, y: 3 } }); // §54 K1: iş durum yazısında
