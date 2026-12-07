@@ -144,7 +144,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1' } : body;
-    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).name(nameOp, tok.id, tok.secret, b));
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
@@ -438,7 +438,8 @@ export class AccountDO extends DurableObject<Env> {
   /** Canlı ad denetimi: hesap başına saatte 120 (bellekte sayılır). */
   private checks = new RateWindow(NAME_LIMITS.checksPerHour);
 
-  async name(op: NameOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+  /** Oyun adı işlemi (§61). Yöntem adı `name` olamaz: DO stub'ında `name` nesnenin adıdır. */
+  async gameName(op: NameOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
     if (op === 'check' && !this.checks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
     return nameRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
   }
