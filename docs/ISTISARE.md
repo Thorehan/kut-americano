@@ -4589,3 +4589,24 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - ✅ Kod yeniden girilince: "Açık ret metni".
 - 📐 Düğme yeri: satırda doğrudan "Kaldır" + onay (istişare varsayılanı; tasarım paketindeki öneri).
 - ✅ Ad sayımı yayını: "Evet, şimdi yayınla" — istişare `git push origin b8dff33:main` yaptı (8a7fe25..b8dff33; ad-sayimi ucu). Bir hafta sonra (≈2026-12-15) liste kullanıcıya sunulur; nameLost ayrı karar.
+
+## Yayın notu: b8dff33 — §64 ad kuru sayımı + R4 ek (2026-12-08)
+
+**b8dff33 (istişare yayınladı; kullanıcının cevabı aynen: "Evet, şimdi yayınla").**
+- **Nasıl:** ileri sarma, birleştirme commit'i yok. origin/main 8a7fe25..b8dff33 (`ad-sayimi` ucu). Görev chati yerel main'deki yalnız-belge commit'lerini (§65 notu, §65 kararları) b8dff33'ün üstüne aldı.
+- **İçerik (sırayla):**
+  - d4f2b5b kuru sayım (sunucu): süzgece takılan eski kayıtlı adlar yalnız sayılır, hiçbir ad değişmez. Hazır "Oyuncu N" adları sayılmaz. Kayıt yalnız durum değişince yazılır.
+  - 85d8adb R4 ek: "Küt Sahibi" / "Oyunun Sahibi" de yapımcı taklidi sayılır.
+  - e4c188d istemci: TEST ARAÇLARI yapımcı sekmesinde "Ad sayımı" görünümü (kısa kimlik + ad).
+  - 6ec9da1 görüntü düzeltmesi; görüntüler `docs/ui-cila/ad-sayimi-64/`.
+  - b8dff33 yerel workerd denemesi (`sayim-hazirla` / `sayim`).
+- **Yayın öncesi denetim (görev chati):**
+  - core 285/285, sunucu 12/12, tip denetimi 4/4.
+  - Yerel workerd 6/6.
+- **Yayında gereken:** Worker de güncellenmeli. Eski Worker `nameAudit` alanını göndermez; yeni istemci o zaman "Ad sayımı · 0" gösterir. Yeni gizli değişken yok.
+- **Maliyet:** sayım yalnız durum değişince yazar (bir hesabın adı süzgece ilk takıldığında ya da kurtulduğunda); sürekli yazım yok. Liste yapımcı sekmesi açılınca okunur.
+- **Uyum:**
+  - Yeni alanlar isteğe bağlı.
+  - Eski istemci yeni sunucuda değişiklik görmez.
+- **Doğrulama:** canlı doğrulamayı istişare yapıyor. Bir hafta sonra (≈2026-12-15) liste kullanıcıya sunulur; nameLost ayrı karar.
+- **Görev chati yerelde:** `giris` ve `tester-kaldir` dalları yeni main'in üstüne taşındı. b40922b ("Şu anki adın") `tester-kaldir` dalında; §65 ile aynı yayında çıkar.
