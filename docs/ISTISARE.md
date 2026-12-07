@@ -3607,3 +3607,30 @@ Açık noktalar:
 - ✅ Ç1: "Evet, 2. öneri olsun" — Çift Eli'nde Öner ilk basışta bugünkü gibi okeyi tutar; tekrar basınca okeyi kullanan dizilişi gösterir.
 - ✅ Ç3: "Hayır, gerek yok" — okey uyarısı eklenmez.
 - ✅ Yayın yolu: "Arkadaşlar'ı ayır" — K8 Faz A kodu (7e17a11, a57c392, 475f62f, f6508ca, a6cd980, 131a731) yan dala alınır; main'de yalnız yayınlanabilir işler kalır. Hiçbir iş kaybolmaz. Yayın onayı ayrıca sorulur.
+
+### Kararlar §56 (kullanıcı, 2026-12-07)
+- ✅ G1: "Evet, eklensin" — index.html'e noindex, nofollow meta etiketi.
+- ✅ G2: kullanıcının sözü: "oyun bitince açık kaynak kapatırız, şu an testerlar buradan giriyor, mobil app yaptıktan sonra private yapalım" — depo ŞİMDİ gizlenmez; mobil uygulama çıktıktan sonra gizlenecek. GitHub Pro / Cloudflare'e taşıma şimdilik yok.
+- ✅ Test kodu özeti: "Evet, depo gizlenince" — o zamana kadar dokunulmaz.
+- ✅ HOŞ GELDİN → KISA ÖĞRETİCİ geçişi: "Evet, düzeltilsin" — yeni pencere eskisi tamamen kapanınca açılır; içerik ve sıra değişmez.
+- G3 (giriş kapısı): sorulmadı, karar yok; yapılmaz.
+
+### Kararlar §57 (kullanıcı, 2026-12-07) — RAPOR 2 üzerine
+- ✅ Genel akış: "Uygun, ilerlensin" — misafir oyun sürer; "Hesabını Koru" mevcut hesaba kullanıcı adı + parola ekler; hiçbir hesap silinmez.
+- ✅ K-1 Parolamı unuttum: "E-posta ile" — kurtarma kodu DEĞİL. (l-3 kurtarma kodu ekranı ve Hesap'taki "Yeni Kurtarma Kodu" düğmesi bu hâliyle geçersiz; e-posta akışı tasarlanacak.)
+- ✅ K-2 Ad sayısı: "Ayrı iki ad" — kullanıcı adı gizli, yalnız girişte; oyun adı görünen ad (§61: benzersiz, arkadaş ekleme bununla).
+- ✅ K-7: "Ölç, sonra karar verelim" — PBKDF2 CPU süresi önce yerelde ölçülür; sonuç rakamla kullanıcıya sorulur. Güvenlik düşürülmez.
+- 📐 İstişare varsayılanları (kullanıcıya bildirildi, itiraz gelirse değişir): K-3 a–z 0–9 _ 3–16; K-4 başka cihazda girişte misafir ilerleme birleşmez (önce sorulur); K-5 180 gün kayan oturum; K-6 tek seferlik taşıma bağlantısı Faz 2'de; K-8 hatırlatma kartı yalnız belirli anlarda, kapatılınca 7 gün yok.
+- Açık (ek rapor istenir): e-posta zorunlu mu / ne zaman istenir, doğrulama, gönderim servisi (maliyet, DNS adımları), KVKK asgari gerekleri (aydınlatma metni, saklama, silme), e-postanın sunucuda nasıl tutulacağı, e-postası olmayan/yanlış yazan oyuncu.
+
+### Kararlar §60 (kullanıcı, 2026-12-07)
+- ✅ Bulgular 2–8(a): "Evet, düzeltilsin" — yalnız yazı boyu, konum ve kutu değişir; hiçbir özellik kalkmaz/taşınmaz. 8(b) ("en küçük yazı 14 px" genel kuralı) ayrı iş, karar yok.
+
+## 62. 📐 İstişare iş sırası (2026-12-07) — mesajlar ulaşmadığı için buraya da yazıldı
+İstişare chatinin 2026-12-07'de gönderdiği 6 atama mesajı görev chatine ulaşmadı (sırada bekliyor). Aynı atamalar aşağıda; kullanıcı sözleri yukarıdaki "Kararlar §56/§57/§59/§60" ve §61'de aynen yazılı.
+1. **Arkadaşlar'ı yan dala ayır** (kullanıcı: "Arkadaşlar'ı ayır"). `k8-arkadaslar` dalı bugünkü ucu korur; main, origin/main (f2ec417) üstüne yalnız Arkadaşlar-dışı commit'lerle yeniden kurulur. K8 kod commit'leri (7e17a11, a57c392, 475f62f, f6508ca, a6cd980, 131a731; wrangler.jsonc v4 göçü dahil) main'de olmaz. Çakışma çözülemezse dur. Force-push yok, push yok. Sonra tsc + testler + build; `git diff origin/main..main --stat` ve wrangler.jsonc'nin origin ile aynı olduğu raporlanır.
+2. main'de ayrı commit'ler: §59 Ç1 (Öner 2. basış okeyli), §56 G1 (noindex meta), HOŞ GELDİN → KISA ÖĞRETİCİ geçişi, §60 bulgular 2–8(a) (önce/sonra görüntü). Tek rapor; yayın onayını istişare alır.
+3. PBKDF2 yerel CPU ölçümü (§57 K-7) → rakam istişareye.
+4. Ek rapor §57 e-posta ile kurtarma (kod yok) + §61 raporu (kod yok; K-2 esas).
+5. K11 → K10. K9 kodu (735fc54, 59e5762) istişare denetiminde.
+Kullanıcıya soru yok; push yok; Cloudflare ayarına dokunma.
