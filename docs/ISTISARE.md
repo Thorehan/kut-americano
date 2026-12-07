@@ -2679,7 +2679,7 @@ Açık noktalar:
 
 **İstenen:** bugünkü tür seçimi ekranı + "i" yerleşimi için 2 seçenek (düğmenin içinde sağ köşe / düğmenin dışında yanında) + açılmış bilgi penceresi; 812 ve 1280. Türlerin ve el listelerinin koddaki kaynağı raporda yazılsın.
 
-**Durum §53 (tasarım, kod yok):** görüntüler `docs/ui-cila/tur-bilgi/` (812 ve 1280).
+**Durum §53 (tasarım):** görüntüler `docs/ui-cila/tur-bilgi/` (812 ve 1280).
 - `tur-0-bugun`: bugünkü "ONLINE MAÇ" penceresi (`MenuScene.showOnlinePicker`): 2×2 tür düğmesi (320×76, merkezler x 470/810, y 207/299; sütun arası 20, satır arası 16 birim), masa seçimi, Maç Ara.
 - `tur-1-a-icinde` (+ `-dokunma`, mor = "i" 86×86, yeşil = tür düğmesinin kalan alanı): "i" düğmenin içinde sağda (daire r 17, 812'de ≈18 px görünür). Düğmelerin yeri ve boyu hiç değişmez; tür düğmesinin dokunma alanı sağdan 86 birim daralır (234×76), "i" alanı ayrı. Bedeli: "Sadece Elden Bitme" adı "i" alanına kadar uzanır (sığar ama sıkışık; ad 18 px'e inmeli ya da "i" alanı 80'e daralır); düğmedeki soluk çini yıldızının üstüne biner (bu düğmelerde yıldız kapatılmalı).
 - `tur-2-b-yaninda` (+ `-dokunma`): "i" düğmenin dışında, sağında (daire r 20, 812'de ≈21 px). Tür düğmeleri 320 → 272 birim daralır ve 8 birim sola kayar (merkezler 410/784); "i" alanları 86×86 (merkez x 589/963), panelin içinde. Yazılar sığar, hiçbir şey üst üste binmez, alanlar ayrık. Bedeli: tür düğmeleri daralır (B5'in izin verdiği "gerektiği kadar").
@@ -2693,6 +2693,32 @@ Açık noktalar:
 - Kural adı ve açıklaması: `CONTRACTS[i].name` / `.description` (`contracts.ts`), kural kartıyla aynı kaynak. Pencere bu listeyi `prefGameOptions` + `SHORT_ORDER`/`FULL_ORDER`'dan üretir; ikinci liste yazılmaz.
 - Düğme metinleri: `apps/client/src/scenes/MenuScene.ts` `PREF_INFO` (ad, "5 el · ~15 dk" vb. elle yazılmış; el sayısı koddan türetilebilir).
 - **B6 (başka yerler, kapsam dışı):** Botlarla Oyna (Kısa/Tam/Özel + Sıralı/Rastgele; rastgelede liste önceden bilinmez, yalnız oranlar) ve Arkadaşla oda kurma (aynı seçenekler) aynı pencereden yararlanabilir.
+
+**Kararlar §53 (kullanıcı, istişare aracılığıyla, aynen):**
+- ✅ "i" işareti nerede dursun? → "B: düğmenin yanında".
+- ✅ Elden Bitme ve Çift Eli'nde tahmini süre? → "\"~12 dk\" yazsın" ("~" kalır).
+- ✅ Bu hâliyle kodlansın mı? → "Evet, kodlansın".
+- Koşullar: "i" türü seçmez; dokunma ≥44 CSS px ve tür düğmesinden ayrı; pencere §48'e uyar; liste CONTRACTS'tan üretilir (ikinci liste yok); gerekenden fazla bir şey kalkmaz ya da yer değiştirmez; kapsam yalnız online tür seçimi (Botlarla / Arkadaşla değil); sunucu değişikliği yok.
+
+**Durum §53 (kod):** `apps/client/src/scenes/MenuScene.ts`; görüntüler `docs/ui-cila/tur-bilgi/kod-tur-*` (812 ve 1280).
+- **Tür düğmeleri** (`showOnlinePicker`): 320 → 272 birim; merkezler x 410 / 784, y aynı (207 / 299). İkon, ad ve açıklama düğmenin soluna göre yerleşir (ikon +32, yazılar +60); yazılar ve boyları aynı.
+- **"i" düğmesi:** daire r 20, merkez x 589 / 963 (y −1). Dokunma alanı 86×86 (812'de ≈45 CSS px): x 546–632 ve 920–1006, panel 260–1020 içinde. Tür düğmesi alanı 274–546 ve 648–920, yani "i" alanıyla bitişik, çakışmıyor. Basınca kısa koyulaşma (`pressable`). Türü seçmez: "i"ye dokununca seçili tür değişmedi.
+- **Bilgi penceresi** (`showPrefInfo`):
+  - Liste `prefGameOptions(pref)` → `fixedOrder` / `SHORT_ORDER` / `FULL_ORDER` ile, ad ve açıklama `CONTRACTS`'tan; odanın açıldığı ayarla aynı kaynak.
+  - Süre `PREF_INFO.time`: Kısa ~15 dk, Tam ~50 dk, Elden ve Çift ~12 dk. Tür düğmelerindeki metinler değişmedi.
+  - Pencere 900 birim. Başlık türün adı (büyük harf); alt satır "N el · ~süre · eller bu sırayla oynanır" (19). Satırda numara (özel eller altın), ad (22), açıklama (18, gerekirse 2 satır).
+  - Kısa: panel y 125–611. Elden ve Çift: 164–573. Tam: 40–696, liste 548 birim, 600 birim kayar.
+  - Tam'da sürükleme ve fare tekerleği; uçlarda kenetlenir. Sağda kaydırma çubuğu; altta solma, sona gelince gizlenir.
+  - Karartma 0,45, yerinde solar (`popIn` / `popOut`, §48).
+  - Kapanış: × (dokunma 86×86), dışına dokunma, Android geri tuşu (önce bilgi, sonra seçim). Seçim penceresi kapanırsa bilgi de kapanır. Pencerenin ve listenin içine dokunmak kapatmaz.
+- **Sınanan** (yerel, tarayıcıda, olay benzetimiyle):
+  - nokta nokta dokunma testi (545 → tür, 547 → "i", 633 → panel; sağ sütunda da aynı);
+  - "i" seçimi değiştirmez;
+  - dört pencere; Tam'da 200 birim sürükleme, bırakınca durma, tekerlekle sona kenetlenme;
+  - beş kapanış yolu;
+  - `tsc` temiz.
+- **Sınanmayan:** gerçek fare ya da parmakla dokunuş ve sürükleme (olaylar koddan verildi); telefon; online maç arama akışının kendisi (değişmedi).
+- **Not:** bilgi penceresi seçim penceresinin üstünde açılır. Kısa'da ve özel türlerde alttaki "ONLINE MAÇ" başlığı karartmanın arkasında yarı görünür (görüntü `kod-tur-bilgi-kisa`); tasarımdaki gibi.
 
 ## Yayın notu: d07021f (2026-12-07)
 

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, roundsFor } from '@kut/core';
+import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
 import { deleteAccount, redeemCode, shortAccountId, syncState } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -8,12 +8,12 @@ import { TABLES, tableFee } from '@kut/core';
 import type { MatchPref, MatchSeat, TableId } from '@kut/core';
 import { tableName } from '../net/economy';
 
-/** Online maç türleri (ad · açıklama · ikon). */
-const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName }> = {
-  short: { name: 'Kısa Maç', desc: '5 el · ~15 dk', ic: 'bolt' },
-  full: { name: 'Tam Maç', desc: '15 el · ~50 dk', ic: 'star' },
-  elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt' },
-  cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy' },
+/** Online maç türleri (ad · açıklama · ikon · bilgi penceresindeki tahmini süre, §53). */
+const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; time: string }> = {
+  short: { name: 'Kısa Maç', desc: '5 el · ~15 dk', ic: 'bolt', time: '~15 dk' },
+  full: { name: 'Tam Maç', desc: '15 el · ~50 dk', ic: 'star', time: '~50 dk' },
+  elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt', time: '~12 dk' },
+  cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy', time: '~12 dk' },
 };
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
@@ -108,6 +108,8 @@ export class MenuScene extends Phaser.Scene {
   private segHint: Phaser.GameObjects.Text | null = null;
   private quickSub!: Phaser.GameObjects.Text;
   private overlay: Phaser.GameObjects.Container | null = null;
+  /** Online tür seçiminin üstündeki bilgi penceresi (§53); seçim penceresiyle birlikte kapanır. */
+  private prefInfo: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('menu');
@@ -489,6 +491,11 @@ export class MenuScene extends Phaser.Scene {
 
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
+    if (this.prefInfo?.active) {
+      popOut(this, this.prefInfo);
+      this.prefInfo = null;
+      return true;
+    }
     if (!this.overlay) return false;
     popOut(this, this.overlay);
     this.overlay = null;
@@ -868,6 +875,8 @@ export class MenuScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
     const close = () => {
+      popOut(this, this.prefInfo);
+      this.prefInfo = null;
       popOut(this, c);
       this.overlay = null;
     };
@@ -890,19 +899,35 @@ export class MenuScene extends Phaser.Scene {
     const order: MatchPref[] = ['short', 'full', 'elden', 'cift'];
     const btns: Button[] = [];
     const paint = () => btns.forEach((b, i) => b.setSelected(order[i] === pref, UI.slate));
+    // §53 B: tür düğmesi 272 birim, sağında ayrı "i" (dokunma 86×86, türü seçmez); alanlar bitişik, çakışmaz
+    const BW = 272;
     order.forEach((k, i) => {
-      const bx = GAME_W / 2 + (i % 2 === 0 ? -170 : 170);
+      const bx = GAME_W / 2 + (i % 2 === 0 ? -230 : 144);
       const by = y0 + 128 + Math.floor(i / 2) * 92;
       const info = PREF_INFO[k];
-      const b = new Button(this, bx, by, 320, 76, '', () => {
+      const b = new Button(this, bx, by, BW, 76, '', () => {
         pref = k;
         paint();
       }, UI.slate, 18);
       btns.push(b);
       c.add(b);
-      c.add(this.add.image(bx - 128, by - 3, icon(info.ic)).setScale(0.3));
-      c.add(txt(this, bx - 100, by - 15, info.name, 19, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
-      c.add(txt(this, bx - 100, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
+      c.add(this.add.image(bx - BW / 2 + 32, by - 3, icon(info.ic)).setScale(0.3));
+      c.add(txt(this, bx - BW / 2 + 60, by - 15, info.name, 19, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
+      c.add(txt(this, bx - BW / 2 + 60, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
+      const ix = bx + BW / 2 + 43;
+      const iy = by - 1;
+      const ig = this.add.graphics();
+      ig.fillStyle(0x06191b, 0.55);
+      ig.fillCircle(ix, iy + 3, 20);
+      ig.fillStyle(0x0c2c21, 1);
+      ig.fillCircle(ix, iy, 20);
+      ig.lineStyle(2.5, UI.gold, 1);
+      ig.strokeCircle(ix, iy, 20);
+      c.add(ig);
+      c.add(this.add.text(ix, iy + 1, 'i', { fontFamily: 'Georgia, serif', fontSize: '27px', fontStyle: 'bold', color: '#ffe9a8' }).setOrigin(0.5));
+      const iz = this.add.zone(ix, iy, 86, 86).setInteractive({ useHandCursor: true });
+      pressable(iz, () => this.showPrefInfo(k), 43);
+      c.add(iz);
     });
     paint();
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
@@ -947,6 +972,120 @@ export class MenuScene extends Phaser.Scene {
         this.renderOnline();
       }, UI.green, 26).setIcon(icon('globe'), 30),
     );
+    popIn(this, c);
+  }
+
+  /**
+   * Online tür bilgisi (§53): o türde oynanacak eller sırasıyla. Liste odanın açıldığı ayardan
+   * (prefGameOptions → fixedOrder / SHORT_ORDER / FULL_ORDER) ve kural kartının kaynağından (CONTRACTS) üretilir.
+   * Karartma yerinde solar (§48); × ve dışına dokunma kapatır; uzun listede sürükleme ve fare tekerleğiyle kayar.
+   */
+  private showPrefInfo(pref: MatchPref) {
+    popOut(this, this.prefInfo);
+    const info = PREF_INFO[pref];
+    const opt = prefGameOptions(pref);
+    const list = opt.fixedOrder ?? (opt.length === 'short' ? SHORT_ORDER : FULL_ORDER);
+    const c = this.add.container(0, 0).setDepth(1100);
+    this.prefInfo = c;
+    const close = () => {
+      if (this.prefInfo === c) this.prefInfo = null;
+      popOut(this, c);
+    };
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.45).setOrigin(0).setInteractive();
+    onTap(dim, close);
+    c.add(dim);
+    const W = 900;
+    const X0 = GAME_W / 2 - W / 2;
+    const RX = X0 + 24; // satır solu
+    const RW = W - 64; // satır genişliği (sağda kaydırma çubuğu)
+    const GAP = 7;
+    // satırlar (yükseklik açıklamanın satır sayısına göre)
+    const rows = list.map((ci, n) => {
+      const k = CONTRACTS[ci];
+      const special = k.mode !== 'normal';
+      const name = txt(this, X0 + 116, 0, k.name, 22, special ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0);
+      const desc = txt(this, X0 + 116, 0, k.description, 18, UI.cream, 700, { wordWrap: { width: W - 180 } }).setOrigin(0, 0);
+      return { n, special, name, desc, h: Math.max(70, 38 + desc.height + 10) };
+    });
+    const contentH = rows.reduce((a, r) => a + r.h, 0) + GAP * (rows.length - 1);
+    const maxListH = GAME_H - 40 - 84 - 24 - 24;
+    const listH = Math.min(contentH, maxListH);
+    const H = 84 + listH + 24;
+    const Y0 = Math.max(40, Math.round(GAME_H / 2 - H / 2 + 8));
+    const LY = Y0 + 84; // listenin üstü
+    c.add(this.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive()); // pencereye dokunuş kapatmaz
+    const g = this.add.graphics();
+    panel(g, X0, Y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, Y0, info.name.toLocaleUpperCase('tr')));
+    c.add(txt(this, GAME_W / 2, Y0 + 52, `${list.length} el · ${info.time} · eller bu sırayla oynanır`, 19, UI.cream, 800).setOrigin(0.5));
+    // kayan liste
+    const lc = this.add.container(0, LY);
+    let y = 0;
+    for (const r of rows) {
+      const bg = this.add.graphics();
+      bg.fillStyle(r.n % 2 === 0 ? 0x0a2427 : 0x0c2c21, 1);
+      bg.fillRoundedRect(RX, y, RW, r.h, 12);
+      bg.fillStyle(r.special ? 0x8a6420 : 0x31574a, 1);
+      bg.fillCircle(X0 + 68, y + r.h / 2, 24);
+      bg.lineStyle(2, r.special ? UI.gold : UI.stroke, 1);
+      bg.strokeCircle(X0 + 68, y + r.h / 2, 24);
+      lc.add(bg);
+      lc.add(txt(this, X0 + 68, y + r.h / 2, String(r.n + 1), 20, '#ffffff', 900).setOrigin(0.5));
+      r.name.setY(y + 9);
+      r.desc.setY(y + 38);
+      lc.add([r.name, r.desc]);
+      y += r.h + GAP;
+    }
+    c.add(lc);
+    const maxScroll = Math.max(0, contentH - listH);
+    if (maxScroll > 0) {
+      const mg = this.make.graphics({}, false);
+      mg.fillStyle(0xffffff, 1);
+      mg.fillRect(RX, LY, RW, listH);
+      lc.setMask(mg.createGeometryMask());
+      c.once('destroy', () => mg.destroy());
+      const fade = this.add.graphics();
+      fade.fillGradientStyle(UI.panel, UI.panel, UI.panel, UI.panel, 0, 0, 1, 1);
+      fade.fillRect(RX, LY + listH - 40, RW, 40);
+      c.add(fade);
+      const bar = this.add.graphics();
+      c.add(bar);
+      const BX = X0 + W - 30;
+      const thumbH = Math.max(48, (listH * listH) / contentH);
+      let scroll = 0;
+      const setScroll = (v: number) => {
+        const next = Phaser.Math.Clamp(v, 0, maxScroll);
+        lc.y -= next - scroll; // popIn nesneleri iç kapsayıcıya taşır: mutlak değil, farkla kaydır
+        scroll = next;
+        fade.setVisible(scroll < maxScroll - 1);
+        bar.clear();
+        bar.fillStyle(0x000000, 0.25);
+        bar.fillRoundedRect(BX - 3, LY, 6, listH, 3);
+        bar.fillStyle(UI.stroke, 1);
+        bar.fillRoundedRect(BX - 3, LY + ((listH - thumbH) * scroll) / maxScroll, 6, thumbH, 3);
+      };
+      setScroll(0);
+      // sürükleme alanı listenin üstünde (satırlar dokunulmaz); dokunuş kapatmaz
+      const lz = this.add.zone(RX, LY, RW + 40, listH).setOrigin(0).setInteractive();
+      c.add(lz);
+      let drag: { y: number; s: number } | null = null;
+      lz.on('pointerdown', (p: Phaser.Input.Pointer) => (drag = { y: p.y, s: scroll }));
+      const move = (p: Phaser.Input.Pointer) => {
+        if (drag && p.isDown) setScroll(drag.s - (p.y - drag.y));
+      };
+      const up = () => (drag = null);
+      this.input.on('pointermove', move);
+      this.input.on('pointerup', up);
+      this.input.on('pointerupoutside', up);
+      c.once('destroy', () => {
+        this.input.off('pointermove', move);
+        this.input.off('pointerup', up);
+        this.input.off('pointerupoutside', up);
+      });
+      lz.on('wheel', (_p: Phaser.Input.Pointer, _dx: number, dy: number) => setScroll(scroll + dy * 0.6));
+    }
+    c.add(new Button(this, X0 + W - 10, Y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
     popIn(this, c);
   }
 
