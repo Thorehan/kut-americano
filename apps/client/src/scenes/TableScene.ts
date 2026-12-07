@@ -2463,7 +2463,9 @@ export class TableScene extends Phaser.Scene {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
-      else if (this.isStageDrop(x, y) && this.myAction && this.ctrl.game.contract.mode !== 'eldenBitme') {
+      else if (hit) this.showError('İşlemek için sıranı bekle.'); // çoklu taşla aynı (onGroupDrop)
+      // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
+      else if (this.isStageDrop(x, y) && !this.dealBusy && this.ctrl.game.contract.mode !== 'eldenBitme') {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
@@ -2505,12 +2507,13 @@ export class TableScene extends Phaser.Scene {
     } else if (this.isStageDrop(x, y) && this.ctrl.game.contract.mode === 'eldenBitme') {
       this.showError("Elden Bitme'de yere taş dizilmez · elin hazır olunca Elden Bit'e bas.");
     } else if (this.isStageDrop(x, y)) {
-      if (this.myAction) {
+      // §55 Ö4: sıra dışında da hazırlanır ("Per Ekle" gibi); yere indirme yalnız sırada (autoLay)
+      if (!this.dealBusy) {
         this.stageGroup(ids);
         this.selected.clear();
         sfx.tok();
         this.autoLay();
-      } else this.showError('Per dizmek için sıranı bekle.');
+      } else this.showError('Dağıtma bitince dizebilirsin.');
     } else if (this.onDiscardSlot(x, y)) {
       this.showError('Bir seferde tek taş atılır.');
     }
@@ -3104,12 +3107,21 @@ export class TableScene extends Phaser.Scene {
   /** Öner'in seçenekleri (aynı el ve durumda tekrar basınca sıradakine geçer; §26 D4). */
   private suggestState: { key: string; idx: number } | null = null;
 
+  /**
+   * Kural bu sırada açıldı ve sıra hâlâ oyuncuda (taş atılmadı) (§55 Ö2). `openedThisTurn` oyuncunun
+   * bir sonraki sırası başlayana kadar açık kalır; sıra geçtiyse engel değildir: Öner bir sonraki
+   * sırada dizilebilecekleri gösterir (Ö1). Kural değişmez, sunucu denetimi aynen kalır (Ö3).
+   */
+  private openedNow(): boolean {
+    return this.me.openedThisTurn && this.s.phase === 'action' && this.s.current === 0;
+  }
+
   /** Kural açma / per dizme seçenekleri, iyiden kötüye (en fazla 3). */
   private suggestOptions(): Tile[][][] {
     const c = this.ctrl.game.contract;
     const me = this.me;
     if (c.mode === 'normal' && !me.opened) return findContractOptions(me.hand, c.reqs).slice(0, 3);
-    if (c.mode === 'normal' && !me.openedThisTurn) {
+    if (c.mode === 'normal' && !this.openedNow()) {
       const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
       if (!plans) {
         const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
@@ -3125,7 +3137,8 @@ export class TableScene extends Phaser.Scene {
     const me = this.me;
     let melds: Tile[][] | null = null;
     let note = '';
-    if (c.mode === 'normal' && !me.openedThisTurn) {
+    const openedNow = this.openedNow();
+    if (c.mode === 'normal' && !openedNow) {
       const opts = this.suggestOptions();
       const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
       const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
@@ -3147,7 +3160,7 @@ export class TableScene extends Phaser.Scene {
       // tam 5 çift (gerçek çiftler önce)
       const pairs = findPairs(me.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
       melds = pairs.length >= CIFT_OPEN_PAIRS ? pairs.slice(0, CIFT_OPEN_PAIRS) : null;
-    } else if (c.mode === 'ciftEli' && !me.openedThisTurn) {
+    } else if (c.mode === 'ciftEli' && !openedNow) {
       const real = me.hand.filter((t) => !t.joker);
       const g = [...findPairs(real).melds];
       const rest = real.filter((t) => !g.flat().includes(t));
@@ -3156,8 +3169,10 @@ export class TableScene extends Phaser.Scene {
     }
     if (!melds || !melds.length) {
       this.showError(
-        c.mode === 'normal' && me.openedThisTurn
+        c.mode === 'normal' && openedNow
           ? 'Kuralı bu sırada açtın — fazlalıklar sonraki sıranda iner.'
+          : c.mode === 'ciftEli' && openedNow
+            ? 'Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner.'
           : c.mode === 'normal' && me.opened
             ? 'Dizilecek yeni per yok — tek taş seçip parlayan pere işleyebilirsin.'
             : 'Şu an açılabilecek bir dizilim yok.',

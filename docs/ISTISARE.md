@@ -2943,3 +2943,33 @@ Açık noktalar:
 - **Ö4.** Aynı kökten başka yerler taranır: Çift Eli'nde açtıktan sonra Öner, durum yazısı, "Yere Koy" düğmesinin sıra dışındaki hâli, elle hazırlama (`TableScene` 2662: sıra dışında hazırlamayı engelliyor mu?). Sıra dışında yanlış mesaj veren her yer listelenir ve düzeltilir.
 
 **İstenen:** yerelde yeniden üret (aç → at → sıra başkasında → Öner), düzelt, botlu masada dene (normal ve Çift Eli), 812 görüntüsü, rapor. Öncelikli: §54 Dalga 1'den önce.
+
+**Durum §55 (kod):** `apps/client/src/scenes/TableScene.ts`; görüntüler `docs/ui-cila/oner-sira/` (812 ve 1280).
+- **Kök sebep doğrulandı:**
+  - `openedThisTurn` oyuncunun bir sonraki sırası başlayınca sıfırlanıyor (`game.ts` `enterAction`); taş atınca sıfırlanmıyor.
+  - `suggest()` ve `suggestOptions()` yalnız bu bayrağa bakıyordu.
+  - Çift Eli'nde aynı kök başka bir yanlış mesaj da veriyordu: açtıktan sonra hem sırada hem sıra dışında "Şu an açılabilecek bir dizilim yok."
+- **Düzeltme:**
+  - Yeni `openedNow()`: bayrak açık ve sıra oyuncuda, aşama `action` (taş atılmamış).
+  - Öner'deki üç koşul buna bağlandı (normal ve Çift Eli). Sıra dışında ya da sıranın çekme aşamasında Öner, bir sonraki sırada dizilebilecekleri hazırlar (Ö1).
+  - Hata yalnız sırada, açtıktan sonra ve taş atmadan çıkar (Ö2). Normal elde mesaj aynı; Çift Eli'nde "Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner."
+  - Çekirdek, sunucu ve kural değişmedi (Ö3).
+- **Ö4 tarama** (sıra dışında `openedThisTurn` okuyan yerler):
+  - Değişmeyenler: `autoLay`, `layReady`, `tryDiscard` (sorma kutusu), durum yazısı (sıra sendeyken dalı) ve Yere Koy düğmesi. Hepsi zaten `myAction` ile korunuyor; sıra dışında etkileri yok.
+  - **Elle hazırlama** tutarsızdı: sıra dışında "Per Ekle" ve Öner hazırlıyor, ama sürükleyerek hazırlama engelleniyordu. Çok taşta "Per dizmek için sıranı bekle." çıkıyordu, tek taş sessizce yok sayılıyordu.
+    - Artık sürükleyerek hazırlama da sıra dışında olur; yere indirme yine yalnız sırada (`autoLay` `myAction` ister).
+    - Dağıtma sürerken: "Dağıtma bitince dizebilirsin."
+  - Sıra dışında bir perin üstüne tek taş bırakılınca artık çok taşla aynı mesaj çıkar: "İşlemek için sıranı bekle." Önceden ses vermiyordu. Pere uymayan taş kendi alanında hazırlığa düşer; bu bugün de böyle.
+  - `canAddToMelds` mesajı ("Kuralı bu sırada açtın — işleme sonraki sırada.") yalnız sırada çağrılıyor; doğru.
+- **Denendi** (yerel, botlu masa, olaylar koddan verildi):
+  - **Normal** (Kısa, 3'lü Küt):
+    - Öner → kural hazırlanır → Kuralı Aç. Sırada Öner hata verir (`oner-1`).
+    - Taş at → sıra Bot 1'de → Öner hatasız r2-r3-r4 serisini hazırlar (`oner-2`).
+    - Sıra gelir, hazırlık durur (`oner-3`). Ortadan çek → "Perlerin hazır · "Yere Koy"a bas" (`oner-4`) → seri yere indi.
+    - Sıra dışında iki taş sürükle → hazırlandı; tek taş → hazırlandı; hata yok (`oner-5`).
+  - **Çift Eli** (Kısa 5. el):
+    - Öner → 5 çift → aç. Sırada Öner yeni mesajı verir (`oner-6`).
+    - Taş at → sıra başkasında → Öner hatasız y6-y7-y8 serisini hazırlar (`oner-7`).
+  - `tsc` temiz.
+- **Denenmedi:** online oda (sunucu aynı; değişiklik yalnız istemcide), telefon ve gerçek dokunuş.
+- **Gözlem (iş değil):** açtıktan hemen sonra geçici "KURALI AÇTI!" rozeti, hazırlanan perin "YERE İNMEDİ" etiketinin üstüne biniyor (`oner-2`; rozet birkaç saniye sonra kayboluyor).
