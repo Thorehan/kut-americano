@@ -2,6 +2,7 @@ import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SH
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
+import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
 
 export const SEATS = 4;
 export const HAND_SIZE = 14;
@@ -35,6 +36,10 @@ export interface PlayerCard {
   badges: number;
   games: number;
   wins: number;
+  /** Herkesin gördüğü ıstaka (K11; yoksa Ceviz). */
+  rack?: RackId;
+  /** Herkesin gördüğü avatar çerçevesi (K11, §37 B5; yoksa Sade). */
+  frame?: FrameId;
 }
 
 /** Ağdan gelen kartı temizler (geçersizse yok sayılır). */
@@ -42,7 +47,13 @@ export function cleanCard(c: unknown): PlayerCard | undefined {
   if (!c || typeof c !== 'object') return undefined;
   const o = c as Record<string, unknown>;
   const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
-  return { level: Math.max(1, n(o.level, 999)), badges: n(o.badges, 999), games: n(o.games, 1e6), wins: n(o.wins, 1e6) };
+  const card: PlayerCard = { level: Math.max(1, n(o.level, 999)), badges: n(o.badges, 999), games: n(o.games, 1e6), wins: n(o.wins, 1e6) };
+  // K11: yalnız katalogdaki kimlikler; bilinmeyen değer düşer (eski kartta alan hiç yok)
+  const rack = cleanRackId(o.rack);
+  const frame = cleanFrameId(o.frame);
+  if (rack) card.rack = rack;
+  if (frame) card.frame = frame;
+  return card;
 }
 
 export interface PlayerState {

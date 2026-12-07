@@ -11,6 +11,7 @@ import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, dealerOf, newDeal } from './deal';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
+import { botRack } from './cosmetics';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -690,7 +691,12 @@ export class Room {
     let b = 0;
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
-    const profiles = this.seats.map((s, i) => (s?.human ? { avatar: s.avatar, color: s.color, card: s.card } : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57 }));
+    // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
+    const profiles = this.seats.map((s, i) =>
+      s?.human
+        ? { avatar: s.avatar, color: s.color, card: s.card }
+        : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(Math.random()) } },
+    );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
     const fixedOrder = this.fixedOrder ?? this.order ?? undefined;
     const length = this.order && !this.fixedOrder ? 'full' : this.length;

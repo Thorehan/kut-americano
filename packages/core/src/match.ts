@@ -237,7 +237,7 @@ export class Matchmaker {
     p.starting = true;
     try {
       const { code, tickets } = await this.createRoom(
-        p.entries.map(({ name, avatar, color }) => ({ name, avatar, color })),
+        p.entries.map(({ name, avatar, color, card }) => ({ name, avatar, color, card })),
         p.pref,
         p.table,
       );

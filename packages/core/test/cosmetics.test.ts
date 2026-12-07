@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { BOT_RACKS, Client, MatchPlayer, Matchmaker, MMClient, MMServerMsg, RACK_IDS, Room, ServerMsg, botRack, cleanCard, viewFor } from '../src';
+
+class FakeClient implements Client {
+  msgs: ServerMsg[] = [];
+  send(m: ServerMsg) {
+    this.msgs.push(m);
+  }
+  close() {}
+}
+class FakeMM implements MMClient {
+  msgs: MMServerMsg[] = [];
+  send(m: MMServerMsg) {
+    this.msgs.push(m);
+  }
+}
+const T = { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 };
+
+describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
+  it('kart yalnız katalogdaki ıstaka/çerçeveyi taşır; bilinmeyen düşer, eski kart aynen', () => {
+    expect(cleanCard({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-sedef', frame: 'frame-nar' })).toEqual({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-sedef', frame: 'frame-nar' });
+    expect(cleanCard({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-elmas', frame: '<b>' })).toEqual({ level: 5, badges: 2, games: 9, wins: 3 });
+    // eski istemcinin kartı: alanlar hiç yazılmaz
+    expect(Object.keys(cleanCard({ level: 1, badges: 0, games: 0, wins: 0 })!)).toEqual(['level', 'badges', 'games', 'wins']);
+  });
+
+  it('bot ıstakası katalogdan; Altın Varak (rozet ödülü) botlarda yok', () => {
+    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 1);
+    expect(BOT_RACKS).not.toContain('rack-altin');
+    expect(botRack(0)).toBe('rack-ceviz');
+    expect(botRack(0.9999)).toBe(BOT_RACKS[BOT_RACKS.length - 1]);
+    expect(botRack(1)).toBe(BOT_RACKS[BOT_RACKS.length - 1]);
+  });
+
+  it('oda: oyuncunun ıstakası ve çerçevesi herkese gider; bot koltukları ıstaka alır', () => {
+    const room = new Room('ISTK', 'solo', 'classic', T);
+    const a = new FakeClient();
+    expect(room.join(a, 'Ayşe', { card: { level: 7, badges: 1, games: 4, wins: 2, rack: 'rack-abanoz', frame: 'frame-gul' } })).toBe(0);
+    room.handle(a, { t: 'start' });
+    const g = room.game!;
+    expect(g).not.toBeNull();
+    // başka bir koltuğun görünümünde de (herkes görür)
+    const v = viewFor(g.state, 2);
+    expect(v.players.find((p) => p.name === 'Ayşe')!.card).toMatchObject({ rack: 'rack-abanoz', frame: 'frame-gul' });
+    for (const p of v.players.filter((x) => x.name !== 'Ayşe')) {
+      expect(p.isBot).toBe(true);
+      expect(BOT_RACKS).toContain(p.card!.rack);
+      expect(p.card!.frame).toBeUndefined();
+    }
+    room.dispose();
+  });
+});
+
+describe('maç bulma kartı odaya taşır (K11 için gerekli düzeltme)', () => {
+  let mm: Matchmaker | null = null;
+  afterEach(() => mm?.dispose());
+  it('kuyruktaki kart (ıstaka dahil) oda kurulurken gider', async () => {
+    const created: MatchPlayer[][] = [];
+    mm = new Matchmaker(
+      async (players) => {
+        created.push(players);
+        return { code: 'ABCD', tickets: players.map((_, i) => `t${i}`) };
+      },
+      { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 60_000 },
+      () => 1000,
+    );
+    const cs = Array.from({ length: 4 }, (_, i) => {
+      const c = new FakeMM();
+      mm!.handle(c, { t: 'queue', name: `P${i}`, card: { level: i + 1, badges: 0, games: 0, wins: 0, rack: 'rack-kiraz' } });
+      return c;
+    });
+    cs.forEach((c) => mm!.handle(c, { t: 'accept' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(created).toHaveLength(1);
+    expect(created[0].map((p) => p.card?.level)).toEqual([1, 2, 3, 4]);
+    expect(created[0].every((p) => p.card?.rack === 'rack-kiraz')).toBe(true);
+  });
+});
