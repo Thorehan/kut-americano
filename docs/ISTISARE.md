@@ -3139,6 +3139,61 @@ Açık noktalar:
   5. Listeden test yetkisini kaldırma düğmesi: şimdilik yok (öneri) / olsun.
   6. Eski test oyuncuları: açınca kendiliğinden eklensin (öneri) / kimlikleri elle ekleyelim.
 
+**Durum §54 Dalga 3 — K11 Istaka görünümü ve kozmetiklerin artırılması (§37 B; tasarım paketi, kod yok):** görüntüler `docs/ui-cila/istaka-kozmetik/` (812 ve 1280). Mağaza, masa, "Istakayı gör" ve oyuncu kartı gerçek ekranlar; ıstaka çizimleri ve 5'li alt sekme geçici çizim. Rakip ıstakaları örnek (botlara verildi).
+
+- **Bugün:**
+  - Istaka tek doku: `textures.ts` `rack` (ceviz degrade, damar çizgileri, iki raf). Yalnız kendi masanda görünüyor.
+  - "Istakayı gör" (`TableScene.showRackView`) ve izleyici (`SpectateScene`) başkasının ıstakasını sabit kahverengi kutularla çiziyor; oyuncu kartında ıstaka yok.
+  - Mağaza 4 alt sekme (Taşlar 12, Masa 9, Taş Arkası 9, Çerçeve 9), sayfa başına 4 kart.
+  - **Kimlik kozmetikleri bugün başkasına gitmiyor:** çerçeve yalnız kendi ekranında; rakip kartları `frame-yok` çiziliyor. Sunucuya yalnız `avatar`, `color` ve `card` (seviye/rozet/oyun/galibiyet) gidiyor. B2/B5'in "herkes görür"ü için bu yol açılmalı.
+- **Liste ve fiyat (öneri, §11 ekonomisiyle aynı aralık):**
+
+  | No | Ad | Fiyat | Görünüş |
+  |---|---|---|---|
+  | 1 | Ceviz | ücretsiz (bugünkü) | koyu ceviz, ince damar |
+  | 2 | Meşe | 800 KP | açık bal rengi ahşap |
+  | 3 | Kiraz | 1.000 KP | kızıl ahşap |
+  | 4 | Kahvehane | 1.200 KP | yeşil boyalı, kenarları aşınmış |
+  | 5 | Abanoz | 1.600 KP | siyah ahşap, altın çizgi ve raf kenarı |
+  | 6 | Çini Kakma | 2.000 KP | ceviz, üst kenarda çini şerit |
+  | 7 | Sedef Kakma | 2.500 KP | koyu ceviz, üst kenarda sedef baklava |
+  | 8 | Dövme Bakır | 2.800 KP | bakır, dövme izleri |
+  | 9 | Altın Varak | Şampiyon II rozeti (10 oyun birinci) | altın, varak pulları |
+
+  - Rozet sırası diğerleriyle uyumlu: Yakut taş Şampiyon I, Taç çerçeve Şampiyon III.
+  - Gerçek parayla özel ıstaka (§11 gelir 3) şimdi yok; Faz 4'te.
+- **Ekranlar:**
+  1. `k11-0-bugun-magaza`: bugünkü mağaza (karşılaştırma).
+  2. `k11-1-magaza`, `k11-2-magaza-sayfa2`: alt sekme satırına 5. sekme **Istaka** (5 × 150 genişlik; dokunma alanı 150×86, kartlara değmez). İlk haftada "YENİ" rozeti.
+     - Kart bugünkü kartın aynısı. Önizleme: iki raflı küçük ıstaka üstünde 8 taş, sol üstte **"Herkes görür"** etiketi. Satın alma, onay sayfası ve "Kullan" bugünkü akış.
+  3. `k11-3-masa`: kendi ıstakan seçtiğin görünümde (örnek Sedef Kakma). Taşlar ıstakanın çoğunu örter; gövde rengi, üst bant ve raflar arada görünür.
+     - Rakip koltuk kartında arka taşların oturduğu **küçük ıstaka şeridi** (60×14), o oyuncunun ıstakası. Yeni öğe eklemiyor, var olan arka taşların altına giriyor: üst üste binme yok.
+  4. `k11-4-istakayi-gor`: el sonu "Istakayı gör" penceresinde tahta o oyuncunun ıstakası (örnek Abanoz); alt yazıya "· ıstaka: Abanoz". İzleyici ekranı aynı tahtayı kullanır.
+  5. `k11-5-oyuncu-karti`: masada oyuncu kartına bir satır: "ISTAKA · [küçük ıstaka] · Abanoz". Kart 70 uzar, diğer satırlar yerinde.
+  6. `k11-6-tum-istakalar`: 9 görünüm yan yana, taşlarla.
+- **Nerede görünür (B3 kesin liste önerisi):**
+  - Kendi masan (her zaman, kendi seçimin).
+  - Herkese: el sonu "Istakayı gör", izleyici ekranı, masadaki oyuncu kartı, rakip koltuk kartındaki şerit.
+  - Şimdilik yok: §34 devrilme sekansı. Bugün rakip ıstakası çizilmiyor, taşlar koltuktan dökülüyor; oraya ıstaka eklemek ayrı bir animasyon işi (📝). Lobi koltuk listesi de şimdilik yok (kalabalık).
+  - B5: ıstaka kimlik kozmetiği. Taş yüzü ve çuha kendi ekranında kalır (A1).
+- **Sunucu ve veri (öneri; çekirdek + sunucu + worker, istişare onayı gerekir):**
+  - `PlayerCard`'a seçimli iki alan: `rack?: string`, `frame?: string`. Çerçeve de B5 gereği aynı yoldan herkese gider; bugün eksik olan bu.
+  - `cleanCard` yalnız katalogdaki kimlikleri kabul eder (çekirdekte `RACK_IDS` / `FRAME_IDS`); bilinmeyen değer düşer, Ceviz/Sade çizilir.
+  - Yeni mesaj yok: alanlar bugünkü `create` / `join` / maç bulma `card`'ıyla gider, `state`'te oyuncuyla döner. Eski istemci alanı yok sayar.
+  - **Sıra:** önce sunucu/worker (bugünkü `cleanCard` bilinmeyen alanı siler, istemci önce çıkarsa kimse görmez), sonra istemci.
+  - **Doğrulama sınırı:** KP ve sahip olunan temalar cihazda (§22). Değiştirilmiş bir istemci almadığı ıstakayı gösterebilir. Oyun avantajı yok; tam koruma KP sunucuya taşınınca.
+- **Workers Free etkisi:** ek istek yok. `card` başına ≈40 bayt, mesaj sayısı aynı. Önemsiz.
+- **Botlar:** online maçta bot koltukları için öneri: botlar katalogdan rastgele ıstaka (koltuğa sabit). Mağazanın vitrini olur. Alternatif: hep Ceviz.
+- **İstemci işi (onaydan sonra):** `ThemeKind`'e `rack`, profilde `rackTheme` (bugün `themeSlot` bilinmeyen türü `frame`'e yazıyor, ayrılmalı). `textures.ts`'de `RACK_STYLES` ve `drawRack(stil, boy)`. `TableScene` `rack` dokusu, `showRackView`, `showPlayerCard`, `SeatView` şeridi, `SpectateScene`. Mağaza 5. sekme. Profil sekmesindeki "Çerçeve ve taş arkası desenleri Mağaza'da" yazısına ıstaka eklenir.
+- **B4 (kişiselleştirmeleri artırma):** bu paketle mağaza 39'dan 48 öğeye çıkar. Diğer türlere yeni öğe (sezonluk/bayram temaları, §11 pazarlama) ayrı paket; şimdi yok.
+- **❓ Kullanıcı kararları:**
+  1. Liste: 9 ıstaka (öneri) / çıkarılacak ya da eklenecek var mı?
+  2. Fiyatlar: 800–2.800 KP + Altın Varak rozetle (öneri) / farklı aralık.
+  3. Nerede görünür: kendi masan + Istakayı gör + izleyici + oyuncu kartı + koltuk şeridi (öneri). Devrilme sekansı ve lobi şimdilik yok.
+  4. Çerçeve de aynı işle herkese görünsün (öneri; B5 ile uyumlu) / yalnız ıstaka.
+  5. Botların ıstakası: katalogdan rastgele (öneri) / hep Ceviz.
+  6. Mağaza etiketi: ıstaka kartlarında "Herkes görür" (öneri). Taş ve masa kartlarına "Yalnız sende" de eklensin mi?
+
 ## 55. Hata: kuralı açıp taş attıktan sonra, sıra beklenirken Öner "bu sırada açtın" hatası veriyor (2026-12-07)
 
 🔧 **Kullanıcı (aynen):** "kilit açıldıktan sonra sıradaki tur için taş attığımda öner butonu hâla bu tur açtın diğer tur açabilirsin hatası veriyor, zaten sıra bende değil, taşları yere inemem sadece müsait mi diye kontrol ediyorum"
