@@ -3702,6 +3702,113 @@ Açık noktalar:
 - **Referans ödülü (A4):** KP bugün cihazda tutulduğu için ödül sunucuda doğrulanmadıkça sahte hesapla basılabilir. Öneri istenir: davet bağlantısı/kodu, ödülün koşulu (davet edilen yeni hesap + N bitmiş oyun), miktarlar (iki tarafa), günlük/toplam tavan, kötüye kullanım önlemleri, ödülün nasıl teslim edileceği (sunucu onaylı hak ediş), Workers Free etkisi.
 - **Arayüz:** Ekle sekmesinin yeni hâli (ad kutusu, hata/sonuç mesajları, davet bölümü), ad değiştirme penceresinde "bu ad alınmış" durumu; 812 ve 1280.
 
+**Durum §61 — RAPOR (görev chati, 2026-12-07; kod yok, hiçbir ayara dokunulmadı):** Esas K-2 "Ayrı iki ad": **oyun adı** görünen, benzersiz, arkadaş ekleme bununla. **Kullanıcı adı** gizli, yalnız giriş için. Taslaklar `docs/ui-cila/oyun-adi/{812,1280}-n-1…n-4` (oyunun UI parçalarıyla geçici çizim; Arkadaşlar penceresi k8-arkadaslar dalındaki gerçek pencerenin ölçüleriyle).
+
+**Kullanıcının sözü (aynen):** "arkadaş kodunu beğenmedim eklemeler oyun ismi ile yapılsın, oyun ismi değişirse arkadaş listesinde de aktif olarak değişsin, bununla birlikte aynı isimde oyuncular olamasın, kontrol edilsin. Arkadaş kodunu atmak kp kazandırabilir, referans kodu gibi bir mekanizma yapabiliriz"
+
+**1. Benzersizlik ve ad dizini**
+- **Karşılaştırma anahtarı:** ad şöyle sadeleştirilir:
+  - Türkçe küçük harfe çevrilir (İ→i, I→ı);
+  - Türkçe harfler sadeleşir (ı→i, ö→o, ü→u, ş→s, ç→c, ğ→g);
+  - boşluk, "_" ve "." atılır.
+  - "Kerem 07", "kerem07", "KEREM_07" ve "Kérem07" aynı anahtara düşer (kerem07). Taklit ("Kerem07" ↔ "Kerem 07") olmaz; adla ekleyen büyük/küçük harf ya da Türkçe harf düşünmez.
+- **Görünen ad** yazıldığı gibi kalır ("Kerem 07").
+- **Dizin:** K8'deki arkadaş kodu dizini ile aynı yöntem. Her anahtar için AccountDO sınıfında küçük bir kayıt (`name:kerem07` → hesap kimliği, alınma zamanı, bırakılma zamanı). Ad alma tek kayıtta tek adımdır; iki kişi aynı anda alamaz. Merkezî bir darboğaz yok.
+  - K-2'deki "aynı DO'da iki dizin" böyle karşılanır. Kullanıcı adı (`user:kerem_07`) ve e-posta (`mail:<HMAC>`) da aynı sınıfta, ayrı ön ekle.
+  - RAPOR 2'deki ayrı NamesDO önerisinden vazgeçiyorum: yeni göç/sınıf gerekmez.
+- **Ad değişimi:** önce yeni ad alınır, sonra eski ad bırakılır. Arada kesilirse eski kayıt hesapta "bırakılacak" olarak kalır ve bir sonraki istekte tamamlanır.
+
+**2. Bugünkü aynı adlar ve "Oyuncu NNN" varsayılanları (hiçbir hesap silinmez)**
+- **Bugün:** varsayılan ad `Oyuncu 100–999` (900 olasılık), çakışma kesin var. Adlar yalnız cihazda ve AccountDO'daki kart kopyasında; dizin yok.
+- **Geçiş (Faz A yayınından sonra):** her hesap ilk bağlandığında (profil eşitleme) adını dizinde almaya çalışır.
+  - **Varsayılan ad** (`nameSet` yok) çakışırsa sunucu sessizce yeni boş varsayılan verir: `Oyuncu` + 4–6 hane. Oyuncu bir şey seçmemişti, soru da sorulmaz.
+  - **Seçilmiş ad** çakışırsa **eski hesap** (oluşturma tarihi önce olan) adı korur. Yeni hesap bir sonraki menü açılışında bir kez "YENİ AD SEÇ" görür (n-4): ücretsiz, video yok, 3 boş öneri + "Kendim yazayım".
+    - Sonradan eski hesap gelirse adı ondan alır; diğerine aynı pencere çıkar. İlk gelenin değil, eskinin hakkı: kimin önce oyunu açtığına bağlı olmaz.
+  - KP, seviye, rozet, test yetkisi ve arkadaşlar etkilenmez; yalnız görünen ad değişir.
+- Test oyuncuları: aynı kurala tabi. İstişare isterse test oyuncusuna öncelik verilebilir; önerim yok.
+
+**3. Ad kuralları ve değiştirme sıklığı**
+- **Kurallar:**
+  - 3–16 karakter: Türkçe harfler, rakam, boşluk, "_"; en az 2 harf;
+  - başta/sonda ya da çift boşluk yok;
+  - uygunsuz ad süzgeci (kullanıcı adıyla ortak);
+  - ayrılmış adlar: Bot 1–3, Küt, Destek, Yönetici, Oyuncu + sayı (yalnız sunucu verir).
+- **Sıklık:**
+  - bugünkü video bedeli aynen (1/2/3 video; test oyuncusu ücretsiz);
+  - **7 günde bir** değişir;
+  - bırakılan ad **30 gün** kimseye verilmez (arkadaşının adını hemen kapıp onu taklit etmek olmasın).
+- **"Bu ad alınmış" (n-3):** yazarken canlı denetim (500 ms bekleme). "alınmış ✗" + 3 boş öneri (ada sayı/ek); "Kaydet" kapalı. Uygun ad (n-3b) "uygun ✓" + arkadaş listesinde adın hemen değişeceği notu.
+- Ad penceresi bugün HTML istemi (`promptText`); canlı denetim ve öneri düğmeleri için oyun içi pencereye çevrilir.
+
+**4. Adla ekleme ve ad varlığının sızması**
+- **Akış (n-1):** Ekle sekmesinde tek kutu: adı tam yaz → "İstek Gönder". Sonuç kutunun altında:
+  - "✓ İstek gitti: Kerem 07 (Sv 12)" (n-1b);
+  - "Bu adla oyuncu yok · adı tam yaz (büyük/küçük harf, boşluk fark etmez)" (n-1c).
+  - Liste/otomatik tamamlama yok (oyuncu adları taranamaz).
+- **Sızma:** oyun adı zaten herkese açık (masada, maç sonunda görünüyor). "Bu adla oyuncu yok" demek bir sır açmaz; gizli olan kullanıcı adıdır ve ona hiçbir ekranda dokunulmaz.
+  - Toplu tarama sınırı: hesap başına saatte 30 ad denemesi, günde 20 istek (K8 sınırı aynen), IP başına saatte 60 deneme.
+- **"Adla istek al: Açık/Kapalı"** (n-1 alt satır; varsayılan Açık). Kapalıysa yanıt "Bu oyuncu adla istek almıyor · davet bağlantısı iste". Engellenmişsen yanıt "İstek gitti" gibi görünür (engel sızmaz; K8'deki gibi).
+- K8'deki "istek için en az bir oyun bitir" kuralı aynen.
+
+**5. Ad değişince listede canlı değişsin (bugün değişmiyor)**
+- **Bugün (k8-arkadaslar):** arkadaşın kartı (ad, avatar, seviye) arkadaşlık kurulduğu anda kopyalanır, sonra güncellenmez. Kullanıcının istediği "aktif olarak değişsin" bu hâliyle çalışmaz.
+- **Öneri:** ad (ya da avatar) değişince hesap arkadaşlarına yeni kartı iletir (peer op `card`; K8'deki onarım kuyruğu ile, ulaşamazsa sonra yeniden).
+  - 100 arkadaş tek istekte gönderilmez; DO alarmıyla 20'şerli parçalarla.
+  - Workers Free'de istek başına alt istek sınırı var (belgeden doğrulanacak). Bu yüzden parçalı.
+- Çevrimiçi arkadaşlarda Presence zaten güncel kartı taşıyabilir. Liste açılınca kart da yenilenir.
+- Ad değiştiren arkadaşın satırında **14 gün "eski adı: …"** yazar (kimin kim olduğu karışmasın).
+
+**6. ?arkadas= bağlantısı ve arkadaş kodu**
+- **Arkadaş kodu ekranı kalkar** (kullanıcı beğenmedi): Ekle'deki "SENİN ARKADAŞ KODUN", Kopyala/Yenile ve kod kutusu yerine ad kutusu.
+- **Bağlantı kalır ve davet bağlantısıyla birleşir:** `…/?davet=XXXXXXXX`. Değer hesaba özgü rastgele davet anahtarıdır; hesap kimliği ve ad içermez, yenilenebilir.
+  - Açan kişinin hesabı varsa: bugünkü gibi Ekle'ye gelir, istek tek dokunuşla gider.
+  - Yeni oyuncuysa: arkadaşlık + referans kaydı (n-2).
+- Eski `?arkadas=KOD` bağlantıları geçiş süresince çalışır (kod → hesap dizini durur, yalnız ekranda gösterilmez).
+
+**7. Referans ödülü (sunucu onaylı hak ediş)**
+- **Koşul:**
+  - davetle gelen **yeni hesap** (bağlantıyla açılan, ilk açılıştan sonra 7 gün içinde bağlanan);
+  - **3 online oyun bitirir.** Online oyunun sonu sunucuda (RoomDO) kesin; bot masası istemcide olduğu için sayılmaz.
+- **Miktar:** davet eden **+200 KP**, davet edilen **+100 KP**. Kıyas: günlük giriş 100–500, video +100.
+- **Tavan:**
+  - davet eden başına ayda 10 ödüllü davet, toplam 50;
+  - davet edenin hesabı en az 7 günlük ve en az 3 online oyun bitirmiş olmalı;
+  - aynı IP'den gelen davetler ayda 2 ile sınırlı (aile/okul aynı ağda olabilir; tamamen engellemiyorum).
+- **Teslim (hak ediş):** KP bugün cihazda tutuluyor. Sunucu ödülü hesaba "bekleyen ödül" olarak yazar (`grants: [{id, kp, sebep}]`). İstemci profil eşitlemede alır, bir kez uygular, kimliğiyle onaylar (aynı ödül iki kez uygulanmaz). Ekranda ödül kartı: "Kerem 07'nin daveti tamamlandı · +200 KP".
+- **Sahte hesaba karşı:**
+  - yeni hesap açmak kolay, ama 3 online oyun ≈ 30–45 dk;
+  - aylık tavan;
+  - IP sınırı;
+  - davet edenin kendi online geçmişi şartı.
+  - Kalan risk: KP cihazda tutulduğu için hileci zaten KP'sini elle yazabilir. Bu tasarım ödülün "meşru yoldan" seri basılmasını sınırlar; KP'nin kendisini korumaz.
+- **Workers etkisi:**
+  - oyun sonunda insan oyuncu başına bir sayaç yazımı (RoomDO → AccountDO);
+  - ödül anında iki hesaba birer yazım;
+  - Free'de çalışır, Paid gerektirmez.
+- **Ekran:**
+  - n-1'deki "DAVET ET · İKİNİZ DE KP KAZANIN" bölümü ("Davet Et", "Bağlantıyı Kopyala", aylık sayaç);
+  - n-2: davetle gelenin HOŞ GELDİN altındaki şeridi ("Kerem 07 seni davet etti · arkadaş listene eklendi · 3 online oyun bitir").
+
+**8. Faz A (kod değişiklikleri ve boyut; kod yazılmadı)**
+- **Nerede:** K8 Arkadaşlar kodu k8-arkadaslar dalında; §61 onun üstüne kurulur. Önerim: K8 Faz A + §61 Faz A birlikte tek yayın. Arkadaş kodu hiç yayınlanmadan adla eklemeye geçilir; oyuncu kodu hiç görmez.
+- **Faz A (ad):**
+  - **core:** ad anahtarı (sadeleştirme), ad kuralları, süzgeç, dizin al/bırak/sorgula, ayrılmış adlar, 7 gün/30 gün kuralları, çakışma çözümü (eski hesap kazanır), `request {name}`, `card` iletimi, "eski adı" alanı. ~350 satır + ~200 satır test.
+  - **Worker:** `name:` kayıtları (yeni sınıf/göç yok), `GET /v1/name/check`, `POST /v1/name`, profil eşitlemede adı al, arkadaşlara kart iletimi (alarm). ~150 satır. Yerel Node sunucusu aynı core işlevleri.
+  - **İstemci:** Ekle sekmesi (ad kutusu, sonuç satırları, "Adla istek al" anahtarı), oyun içi ad penceresi (canlı denetim, öneriler), YENİ AD SEÇ penceresi, listede "eski adı". ~400 satır.
+- **Faz B (referans):** davet anahtarı ve `?davet=`, oyun sonu sayacı, bekleyen ödül teslimi, tavanlar, n-1 davet bölümü ve n-2 şeridi. ~350 satır + test.
+- **Uyum:**
+  - **eski istemci + yeni sunucu:** ad eşitlemesi profil üzerinden olduğu için eski istemci adını yine gönderir. Çakışırsa sunucu kartı yeni varsayılanla yazar; eski istemci kendi ekranında eski adı görür, güncelleyince düzelir.
+  - **yeni istemci + eski sunucu:** ad uçları 404 → ad denetimi atlanır, bugünkü gibi. Sıra yine önce sunucu.
+
+**9. Kararlar (öneriyle)**
+- **A-1** Benzerlik: **Türkçe harf, büyük/küçük harf, boşluk/_ farkı yok sayılır** (öneri) / yalnız büyük/küçük harf.
+- **A-2** Çakışan seçilmiş adlar: **eski hesap adı korur, yeni hesap ücretsiz yeniden seçer** (öneri) / ilk bağlanan alır.
+- **A-3** Değiştirme: **video bedeli aynen + 7 günde bir + bırakılan ad 30 gün kapalı + listede 14 gün "eski adı"** (öneri) / yalnız video bedeli.
+- **A-4** "Adla istek al" kapatma anahtarı: **evet, varsayılan açık** (öneri) / hayır.
+- **A-5** Arkadaş kodu ekranı kalkar, **bağlantı `?davet=` olarak kalır** (öneri) / bağlantı da kalksın.
+- **A-6** Referans: **davet eden +200, gelen +100 KP; koşul 3 online oyun; ayda 10, toplam 50** (öneri) / farklı miktar/koşul.
+- **A-7** Yayın: **K8 Faz A + §61 Faz A birlikte; referans (Faz B) ayrı** (öneri) / K8'i kodla yayınla, ad sonra.
+
 ### Kararlar §59 (kullanıcı, 2026-12-07)
 - ✅ Ç1: "Evet, 2. öneri olsun" — Çift Eli'nde Öner ilk basışta bugünkü gibi okeyi tutar; tekrar basınca okeyi kullanan dizilişi gösterir.
 - ✅ Ç3: "Hayır, gerek yok" — okey uyarısı eklenmez.
