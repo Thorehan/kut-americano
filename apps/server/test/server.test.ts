@@ -418,6 +418,8 @@ describe('§64 yapımcı işareti (R1)', () => {
       const prof = async (u: { auth: Record<string, string> }) => (await (await fetch(`${base}/v1/profile`, { headers: u.auth })).json()) as { owner?: boolean };
       expect((await prof(owner)).owner).toBe(true);
       expect((await prof(other)).owner).toBeUndefined();
+      // §64 R2: test oyuncusu cevabı her zaman (kodu kullanmamış hesapta false)
+      expect((await prof(other) as { tester?: boolean }).tester).toBe(false);
 
       const conn = async () => {
         const c = new TestClient(s2.port);

@@ -70,6 +70,37 @@ export function onOwnerState(fn: () => void): () => void {
   return () => ownerListeners.delete(fn);
 }
 
+/**
+ * §64 R2: sunucunun test oyuncusu cevabı (hesap kaydında test kodu var mı). null: bu oturumda henüz
+ * gelmedi ya da sunucu eski (alan yok). Yerel `tester` işareti buna göre düzeltilir: başka cihazda kod
+ * girmiş gerçek test oyuncusunda geri gelir, yerel depolamada elle açılmışsa kalkar. KP geri alınmaz.
+ */
+let testerTruth: boolean | null = null;
+const testerListeners = new Set<() => void>();
+
+/** Sunucu bu oturumda hesabı test oyuncusu olarak doğruladı (100.000 KP hediyesi bundan sonra). */
+export function testerConfirmed(): boolean {
+  return testerTruth === true;
+}
+
+/** Test oyuncusu cevabı geldi; sahne kapanınca çıkar. */
+export function onTesterState(fn: () => void): () => void {
+  testerListeners.add(fn);
+  return () => testerListeners.delete(fn);
+}
+
+function applyTesterReply(body: Record<string, unknown>) {
+  if (typeof body.tester !== 'boolean') return; // eski sunucu: yerel işarete dokunulmaz
+  testerTruth = body.tester;
+  const p = profile();
+  if (body.tester !== !!p.tester) {
+    if (body.tester) p.tester = true;
+    else delete p.tester;
+    saveProfile();
+  }
+  for (const l of [...testerListeners]) l();
+}
+
 function setOwnerFlag(v: boolean) {
   if (v === ownerFlag) return;
   ownerFlag = v;
@@ -225,6 +256,7 @@ async function sync(): Promise<void> {
         } else if (rev === 0) acc.dirty = true;
         applyNameReply(r.body);
         setOwnerFlag(r.body.owner === true);
+        applyTesterReply(r.body);
       }
     }
     if (!acc) {

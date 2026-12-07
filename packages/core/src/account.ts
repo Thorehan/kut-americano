@@ -132,7 +132,8 @@ export async function accountRequest(
   if (op === 'get')
     return {
       status: 200,
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}) },
+      // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}) },
     };
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});

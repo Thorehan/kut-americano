@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, ownerNewTesters, redeemCode, shortAccountId, syncState } from '../account';
+import { checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onTesterState, ownerNewTesters, redeemCode, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -202,12 +202,18 @@ export class MenuScene extends Phaser.Scene {
       this.time.delayedCall(500, () => showNotice(this, 'success', 'Güncellendi'));
     }
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
-    // test oyuncusu: bir kez 100.000 KP
-    const tkp = grantTesterKp();
-    if (tkp) {
-      this.refreshVideo();
-      this.time.delayedCall(700, () => showNotice(this, 'success', `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`));
-    }
+    // test oyuncusu: bir kez 100.000 KP — yalnız sunucu hesabı doğruladıktan sonra (§64 R2; yerel işaret yetmez)
+    const giveTesterKp = () => {
+      if (!testerConfirmed() || !this.sys.isActive()) return;
+      const tkp = grantTesterKp();
+      if (tkp) {
+        this.refreshVideo();
+        this.time.delayedCall(700, () => showNotice(this, 'success', `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`));
+      }
+    };
+    giveTesterKp();
+    const offTester = onTesterState(giveTesterKp);
+    this.events.once('shutdown', offTester);
     // çay parası: KP 100'ün altına düştüyse günde bir kez destek (Çaylak masasına dönebilsin)
     const tea = claimTeaMoney();
     if (tea) {
