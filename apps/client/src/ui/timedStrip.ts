@@ -5,9 +5,9 @@ import { motionReduced } from './tokens';
 
 /**
  * Süreli durum göstergesi (İstişare §46, S5): uyarı kartı → kalıcı küçük şerit sayaç. Kart bugünkü
- * yerinde, bugünkü süresince görünür; sonra kapanmaz, çerçevesi yumuşakça küçülüp şeridin yerine
- * kayar (konum, boy ve köşe birlikte), kartın yazısı söner, sayaç belirir ve hafifçe oturur. Süre bitince
- * şerit söner. "Animasyon: az"da dönüşüm yok: kart bugünkü gibi kapanır, şerit doğrudan belirir.
+ * yerinde, bugünkü süresince görünür; sonra yerinde dönüşür (§54 K3 B): kart kendi yerinde daralıp söner,
+ * şerit kendi yerinde solarak ve hafifçe büyüyüp oturarak belirir. Hiçbir şey ekranda yol almaz, logonun ya
+ * da başka bir şeyin üstünden geçmez. Süre bitince şerit söner. "Animasyon: az"da dönüşüm yok: kart bugünkü gibi kapanır, şerit doğrudan belirir.
  * Bugün tek kullanan: maçtan çıkış cezası (menü, ONLINE OYNA düğmesinin üstü).
  */
 export interface TimedStripOpts {
@@ -33,7 +33,11 @@ export interface TimedStripOpts {
 }
 
 const BG = 0x06191b;
-const MORPH_MS = 450;
+/** Yerinde dönüşüm (§54 K3 B): kart CARD_OUT_MS'de söner; şerit STRIP_AT'te başlar, toplam ≈ 450 ms. */
+const CARD_OUT_MS = 180;
+const STRIP_AT = 110;
+const STRIP_IN_MS = 240;
+const STRIP_SETTLE_MS = 100;
 
 export class TimedStrip {
   private readonly scene: Phaser.Scene;
@@ -71,7 +75,7 @@ export class TimedStrip {
       if (this.dead) return;
       const got = takeNotice(scene, card.text);
       if (!got) return void this.build(1, true);
-      this.morph(got.c, got.w, got.h);
+      this.morph(got.c);
     });
   }
 
@@ -156,39 +160,26 @@ export class TimedStrip {
     return { c, g, t, ic };
   }
 
-  private morph(card: Phaser.GameObjects.Container, cw: number, ch: number) {
+  private morph(card: Phaser.GameObjects.Container) {
     const s = this.scene;
-    const { rect } = this.o;
-    const from = { x: (card.getData('x0') as number) ?? card.x, y: card.y, w: cw, h: ch };
-    const parts = this.build(0);
     this.morphing = true;
-    const { c, g, t, ic } = parts;
-    c.setDepth(card.depth + 1).setPosition(from.x, from.y);
-    // kartın kendi yazısı ve simgesi hızla söner; çerçeve bizim çizdiğimizle sürer
-    s.tweens.add({ targets: card, alpha: 0, duration: MORPH_MS * 0.4, onComplete: () => card.destroy() });
-    const p = { v: 0 };
+    // kart yerinde (merkezine doğru) daralıp söner
+    s.tweens.killTweensOf(card);
+    card.setX((card.getData('x0') as number | undefined) ?? card.x); // sallanma yarıda kesildiyse yerine
+    s.tweens.add({ targets: card, scaleX: 0.4, scaleY: 0.85, alpha: 0, duration: CARD_OUT_MS, ease: 'Cubic.easeIn', onComplete: () => card.destroy() });
+    // şerit kendi yerinde: saydamdan, 0,92 → 1,03 → 1
+    const { c } = this.build(1);
+    c.setAlpha(0).setScale(0.92);
     s.tweens.add({
-      targets: p,
-      v: 1,
-      duration: MORPH_MS,
-      ease: 'Cubic.easeInOut',
-      onUpdate: () => {
-        const v = p.v;
-        c.setPosition(from.x + (rect.x - from.x) * v, from.y + (rect.y - from.y) * v);
-        this.frame(g, from.w + (rect.w - from.w) * v, from.h + (rect.h - from.h) * v, 16 + (12 - 16) * v);
-        const a = Phaser.Math.Clamp((v - 0.35) / 0.65, 0, 1);
-        t.setAlpha(a);
-        ic?.setAlpha(a);
-      },
+      targets: c,
+      alpha: 1,
+      scale: 1.03,
+      delay: STRIP_AT,
+      duration: STRIP_IN_MS,
+      ease: 'Cubic.easeOut',
       onComplete: () => {
-        this.morphing = false;
-        if (!c.active) return;
-        c.setPosition(rect.x, rect.y).setDepth(this.o.depth ?? 10);
-        this.frame(g, rect.w, rect.h, 12);
-        t.setAlpha(1);
-        ic?.setAlpha(1);
-        c.setScale(1.04);
-        s.tweens.add({ targets: c, scale: 1, duration: 160, ease: 'Back.easeOut' });
+        if (!c.active) return void (this.morphing = false);
+        s.tweens.add({ targets: c, scale: 1, duration: STRIP_SETTLE_MS, ease: 'Quad.easeInOut', onComplete: () => (this.morphing = false) });
       },
     });
   }
