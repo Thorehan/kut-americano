@@ -354,7 +354,7 @@ async function tell(env: SocialEnv, s: SocialData, id: string, op: PeerOp): Prom
 /** İstemciye giden görünüm: hesap kimlikleri yok, yalnız ref. */
 export function socialView(s: SocialData, now = Date.now(), owners: readonly string[] = []) {
   // §64: yapımcı işareti kartın içinde değil, sunucunun kimlikten baktığı ayrı alan (istemci kartı yazamaz)
-  const own = (id: string) => (owners.includes(id) ? { owner: true as const } : {});
+  const own = (id: string): { owner?: true } => (owners.includes(id) ? { owner: true } : {});
   return {
     code: s.code,
     friends: s.friends.map((f) => ({ ref: f.ref, since: f.since, card: f.card, ...(f.prev && f.prev.until > now ? { prev: f.prev.name } : {}), ...own(f.id) })),

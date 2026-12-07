@@ -22,6 +22,8 @@ export interface FriendRow {
   state: FriendState;
   /** Arkadaş adını değiştirdi: 14 gün eski adı (§61). */
   prev?: string;
+  /** Oyunun yapımcısı (§64; işareti sunucu koyar, kartın içinde değil). */
+  owner?: boolean;
 }
 
 export interface Invite {
@@ -77,7 +79,7 @@ export function friendRows(): FriendRow[] {
     .map((f) => {
       const o = online.get(f.ref);
       const state: FriendState = !o ? 'off' : o.where === 'game' ? 'game' : o.where === 'room' ? 'room' : 'on';
-      return { ref: f.ref, card: o?.card ?? f.card, since: f.since, state, prev: (f as { prev?: string }).prev };
+      return { ref: f.ref, card: o?.card ?? f.card, since: f.since, state, prev: (f as { prev?: string }).prev, owner: f.owner === true };
     })
     .sort((a, b) => rank[a.state] - rank[b.state] || (a.card?.name ?? '').localeCompare(b.card?.name ?? '', 'tr'));
 }

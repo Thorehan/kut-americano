@@ -12,6 +12,7 @@ import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from '..
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { HandsInfo, Under, infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
+import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
 import { icon } from '../ui/icons';
@@ -19,7 +20,7 @@ import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
 import { TEAMS } from '../ui/team';
 import { SHORT_NAMES, estimateMinutes, handsBrief, handsSummary, roomHands } from '../ui/roomRules';
-import { accountToken } from '../account';
+import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
 import { friendsAvailable, setWhere } from '../net/friends';
 
@@ -150,6 +151,7 @@ export class LobbyScene extends Phaser.Scene {
     panel(g, GAME_W - 316, 14, 300, 60, 30, UI.panel, 0.92, UI.stroke, 1);
     const av = this.add.graphics();
     avatar(this, av, GAME_W - 282, 44, 22, p.color, p.avatar, p.frame);
+    if (isOwnerAccount()) ownerSeal(this, GAME_W - 282 - 17, 27, 9); // §64: kendi yapımcı mührü
     this.nameT = txt(this, GAME_W - 250, 44, '', 19, '#fff', 900).setOrigin(0, 0.5);
     new Button(this, GAME_W - 46, 44, 44, 44, '', () => this.editName(), UI.amber).setIcon(icon('edit'), 22);
     this.fitName();
@@ -703,6 +705,12 @@ export class LobbyScene extends Phaser.Scene {
         const nameT = txt(this, tx0, y - (team >= 0 ? 28 : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
         fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası
         card.add(nameT);
+        if (s.owner) {
+          // §64: yapımcı (sunucunun yazdığı işaret) — avatarda mühür, adın yanında hap (yer varsa)
+          card.add(ownerSeal(this, ax - 21, y - 21, 9, true));
+          const px = tx0 + nameT.displayWidth + 10;
+          if (px + ownerPillWidth(this, 20, 11) <= x + W / 2 - 44) card.add(ownerPill(this, px, nameT.y, 20, 11));
+        }
         const sent = you && mine;
         const tag = sent ? 'İstek gönderildi…' : s.connected ? (s.ready ? 'Hazır ✓' : you ? 'Sen · hazır değil' : 'Hazır değil') : 'Bağlantı koptu';
         const tagColor = sent ? UI.goldHex : !s.connected ? UI.redHex : s.ready ? UI.greenHex : UI.muted;

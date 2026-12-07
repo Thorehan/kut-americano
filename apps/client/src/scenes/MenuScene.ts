@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkOwnerOnce, deleteAccount, nameLostFlag, onNameState, ownerNewTesters, redeemCode, shortAccountId, syncState } from '../account';
+import { checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, ownerNewTesters, redeemCode, shortAccountId, syncState } from '../account';
+import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
@@ -363,6 +364,12 @@ export class MenuScene extends Phaser.Scene {
     panel(g, 16, 14, 292, 60, 30, UI.panel, 0.92, UI.stroke, 1);
     const av = this.add.graphics();
     avatar(this, av, 50, 44, 22, p.color, p.avatar, p.frame);
+    // §64: yapımcı mührü avatarın sol üstünde (sunucu doğruladıysa; yanıt gelince görünür/kaybolur)
+    const seal = ownerSeal(this, 31, 27, 10).setVisible(isOwnerAccount());
+    const offOwner = onOwnerState(() => {
+      if (seal.active) seal.setVisible(isOwnerAccount());
+    });
+    this.events.once('shutdown', offOwner);
     // seviye: safran çini yıldızı
     const st = this.add.graphics();
     st.fillStyle(0x06191b, 1);

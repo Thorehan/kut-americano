@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
 import { panel, pressable, txt } from '../ui/text';
+import { ownerSeal } from '../ui/ownerMark';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
@@ -29,6 +30,7 @@ export class SeatView {
   private h: number;
   private last = '';
   private teamTag: Phaser.GameObjects.Container | null = null;
+  private ownerMark: Phaser.GameObjects.Graphics | null = null;
   /** Online süre halkası (avatarın çevresinde dolar; §26 G3). */
   private clock: Phaser.GameObjects.Graphics;
   private clockEvt: Phaser.Time.TimerEvent | null = null;
@@ -130,7 +132,7 @@ export class SeatView {
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
     const rack = p.card?.rack ?? 'rack-ceviz';
-    const sig = [p.name, p.hand.length, p.opened, p.score, active, team, thinking, rack].join('|');
+    const sig = [p.name, p.hand.length, p.opened, p.score, active, team, thinking, rack, !!p.owner].join('|');
     if (sig === this.last) return;
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
@@ -143,6 +145,13 @@ export class SeatView {
     if (bot) face.setTexture(icon(bot));
     if (p.color !== undefined) this.paintAvatar(p.color);
     this.nameT.setText(p.name);
+    // §64: yapımcı mührü avatarın sol üstünde (yalnız sunucunun yazdığı işaretle)
+    if (p.owner && !this.ownerMark) {
+      const { x, y } = this.root.getData('avPos') as { x: number; y: number };
+      this.ownerMark = ownerSeal(this.scene, x - 17, y - 17, 8);
+      this.root.add(this.ownerMark);
+    }
+    this.ownerMark?.setVisible(!!p.owner);
     this.countT.setText(`${p.hand.length}`);
     this.scoreT.setText(`${team ? `Takım ${team} · ` : ''}${p.score} puan`);
     this.thinkT.setText(thinking);

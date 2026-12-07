@@ -40,6 +40,8 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
+import { isOwnerAccount } from '../account';
+import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
 import type { TableData } from './MenuScene';
 import { backdropIn, backdropOut } from '../ui/backdrop';
@@ -246,17 +248,27 @@ export class ProfileScene extends Phaser.Scene {
     // §60: ad kalem düğmesinin altına girmez (kalem en sağda x 387'den başlar): önce küçülür, sonra "…"
     fitText(name, p.name, 282, 30, 22);
     c.add(name);
+    // §64: yapımcı (sunucu doğruladıysa) — avatarda taç mührü, isim altında altın hap
+    const owner = isOwnerAccount();
+    if (owner) c.add(ownerSeal(this, cx - 52, 160, 15, true));
+    // test oyuncusu ve yapımcı etiketleri isim altında yan yana, ortalı (dokununca açıklama). Yapımcı hapı
+    // varsa satır kalem düğmesinin altından taşmasın diye 10 px, alttaki seviye bloğu 18 px aşağı iner.
+    const ow = owner ? ownerPillWidth(this, 24, 12) : 0;
+    const pillY = owner ? 374 : 364;
+    const dy = owner ? 18 : 0;
+    let px = cx - ((p.tester ? 140 : 0) + (p.tester && owner ? 8 : 0) + ow) / 2;
     if (p.tester) {
-      // test oyuncusu: isim altında belirgin etiket (dokununca açıklama)
       const tg = this.add.graphics();
       tg.fillStyle(0x8a55ec, 1);
-      tg.fillRoundedRect(cx - 70, 352, 140, 24, 12);
+      tg.fillRoundedRect(px, pillY - 12, 140, 24, 12);
       c.add(tg);
-      c.add(txt(this, cx, 364, '★ TEST OYUNCUSU', 12, '#ffffff', 900).setOrigin(0.5));
-      const z = this.add.zone(cx, 364, 140, 24).setInteractive({ useHandCursor: true });
+      c.add(txt(this, px + 70, pillY, '★ TEST OYUNCUSU', 12, '#ffffff', 900).setOrigin(0.5));
+      const z = this.add.zone(px + 70, pillY, 140, 24).setInteractive({ useHandCursor: true });
       z.on('pointerdown', () => showNotice(this, 'info', 'Test oyuncusu: maçtan çıkış gibi cezalar uygulanmaz'));
       c.add(z);
+      px += 148;
     }
+    if (owner) c.add(ownerPill(this, px, pillY, 24, 12));
     c.add(
       new Button(this, Math.min(410, cx + name.width / 2 + 34), 334, 46, 46, '', async () => {
         if (await renamePlayer(this, { x: cx, y: 290 })) this.redraw();
@@ -265,17 +277,17 @@ export class ProfileScene extends Phaser.Scene {
 
     const need = xpForLevel(lvl + 1) - xpForLevel(lvl);
     const have = p.xp - xpForLevel(lvl);
-    c.add(txt(this, 72, 388, `Seviye ${lvl}`, 22, DARK, 900).setOrigin(0, 0.5));
-    c.add(txt(this, 408, 388, `${have} / ${need} XP`, 17, SOFT, 900).setOrigin(1, 0.5));
+    c.add(txt(this, 72, 388 + dy, `Seviye ${lvl}`, 22, DARK, 900).setOrigin(0, 0.5));
+    c.add(txt(this, 408, 388 + dy, `${have} / ${need} XP`, 17, SOFT, 900).setOrigin(1, 0.5));
     const xb = this.add.graphics();
     xb.fillStyle(0x06191b, 0.9);
-    xb.fillRoundedRect(70, 408, 340, 22, 11);
+    xb.fillRoundedRect(70, 408 + dy, 340, 22, 11);
     xb.fillStyle(0x21a957, 1);
-    xb.fillRoundedRect(73, 411, Math.max(14, (334 * have) / need), 16, 8);
+    xb.fillRoundedRect(73, 411 + dy, Math.max(14, (334 * have) / need), 16, 8);
     xb.fillStyle(0xffffff, 0.35);
-    xb.fillRoundedRect(76, 413, Math.max(8, (328 * have) / need), 5, 3);
+    xb.fillRoundedRect(76, 413 + dy, Math.max(8, (328 * have) / need), 5, 3);
     c.add(xb);
-    c.add(txt(this, cx, 446, `Sonraki seviyede +${fmt(100 * (lvl + 1))} ${KP}`, 16, SOFT, 800).setOrigin(0.5, 0));
+    c.add(txt(this, cx, 446 + dy, `Sonraki seviyede +${fmt(100 * (lvl + 1))} ${KP}`, 16, SOFT, 800).setOrigin(0.5, 0));
 
     const note = this.add.graphics();
     note.fillStyle(0x123c41, 0.08);

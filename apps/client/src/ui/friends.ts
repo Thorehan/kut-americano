@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
+import { ownerPill, ownerSeal } from './ownerMark';
 import { noticeMs, showNotice } from './notice';
 import { promptText, shareLink } from './htmlPrompt';
 import { profile } from '../profile';
@@ -112,21 +113,25 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => (body.add(o), o);
   const hit = (b: Button, w: number, h = 86) => b.setHitSize(w, h);
 
-  const face = (x: number, y: number, r: number, card: PublicCard | null, i: number) => {
+  const face = (x: number, y: number, r: number, card: PublicCard | null, i: number, owner = false) => {
     const ag = scene.add.graphics();
     add(ag);
     const look = card?.avatar ?? (card?.name ?? '?').slice(0, 1).toUpperCase();
     add(avatar(scene, ag, x, y, r, card?.color ?? AV_COLORS[i % 4], look));
+    // §64: yapımcı mührü (işareti sunucu kimlikten koyar)
+    if (owner) add(ownerSeal(scene, x - r * 0.78, y - r * 0.78, 9));
   };
   const rowBg = (y: number, i: number) => {
     const rg = scene.add.graphics();
     rg.fillStyle(i % 2 === 0 ? 0x0a2427 : 0x0c2c21, 1).fillRoundedRect(RX, y, RW, RH, 14);
     add(rg);
   };
-  const nameLine = (y: number, card: PublicCard | null, prev?: string) => {
+  const nameLine = (y: number, card: PublicCard | null, prev?: string, owner = false) => {
     const n = add(txt(scene, RX + 100, y + 14, card?.name ?? 'Oyuncu', 22, '#fff', 900));
     if (!card) return;
-    const lv = add(txt(scene, n.x + n.width + 12, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
+    let lx = n.x + n.width + 12;
+    if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 11)).getData('width') as number) + 10;
+    const lv = add(txt(scene, lx, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
     // §61: ad değiştiren arkadaş 14 gün eski adıyla da görünür
     if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));
   };
@@ -274,12 +279,12 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE).forEach((f, i) => {
       const y = Y0 + 126 + i * (RH + 8); // satır başına sabit: "⋯" menüsü kendi satırında açılır
       rowBg(y, i);
-      face(RX + 50, y + RH / 2, 28, f.card, i);
+      face(RX + 50, y + RH / 2, 28, f.card, i, !!f.owner);
       const dg = scene.add.graphics();
       dg.fillStyle(0x06191b, 1).fillCircle(RX + 72, y + RH / 2 + 22, 9);
       dg.fillStyle(DOT[f.state], 1).fillCircle(RX + 72, y + RH / 2 + 22, 7);
       add(dg);
-      nameLine(y, f.card, f.prev);
+      nameLine(y, f.card, f.prev, !!f.owner);
       add(txt(scene, RX + 100, y + 46, stateText(f), 17, f.state === 'off' ? UI.muted : f.state === 'game' ? '#ffd98a' : UI.greenHex, 800));
       const bx = RX + RW - 60;
       const more = new Button(scene, bx, y + RH / 2, 60, 60, '⋯', () =>
@@ -331,8 +336,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     items.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE).forEach((r, i) => {
       const y = Y0 + 126 + i * (RH + 8);
       rowBg(y, i);
-      face(RX + 50, y + RH / 2, 28, r.card, i);
-      nameLine(y, r.card);
+      face(RX + 50, y + RH / 2, 28, r.card, i, !!r.owner);
+      nameLine(y, r.card, undefined, !!r.owner);
       add(txt(scene, RX + 100, y + 46, r.kind === 'in' ? `Sana istek gönderdi · ${ago(r.at)}` : `Gönderdin · bekliyor · ${ago(r.at)}`, 17, UI.muted, 800));
       const bx = RX + RW - 60;
       if (r.kind === 'in') {

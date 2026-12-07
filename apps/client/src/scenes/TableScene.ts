@@ -82,6 +82,7 @@ import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
+import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, showNotice } from '../ui/notice';
@@ -4317,6 +4318,7 @@ export class TableScene extends Phaser.Scene {
       const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
       // seçili çerçeve (kozmetik; K11 ile herkesinki görünür)
       C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), this.frameOf(i)));
+      if (p.owner) C.add(ownerSeal(this, ax - 15, y - 15, 7));
       if (isWinner) {
         G.fillStyle(0x06191b, 1);
         star8(G, ax + 18, y + 17, 12, 0.72);
@@ -5357,7 +5359,14 @@ export class TableScene extends Phaser.Scene {
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
     c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1), this.frameOf(seat)));
-    c.add(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900));
+    const nameT = txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900);
+    c.add(nameT);
+    if (p.owner) {
+      // §64: yapımcı — avatarda mühür, adın yanında hap (yer varsa)
+      c.add(ownerSeal(this, cx - W / 2 + 70 - 31, top + 70 - 31, 12, true));
+      const px = nameT.x + nameT.width + 12;
+      if (px + ownerPillWidth(this, 22, 12) <= cx + W / 2 - 24) c.add(ownerPill(this, px, top + 57, 22, 12));
+    }
     const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
     // botun kartı yalnız ıstakasını taşır (K11): istatistik gösterilmez
