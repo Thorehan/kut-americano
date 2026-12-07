@@ -281,3 +281,57 @@ describe('maç bulma (WebSocket /mm)', () => {
     cb.close();
   });
 });
+
+describe('arkadaşlar ve çevrimiçi durum (§54 K8)', () => {
+  it('HTTP ile istek/kabul, /presence ile durum ve çağrı', async () => {
+    const base = `http://localhost:${srv.port}`;
+    const make = async (name: string) => {
+      const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { token: string };
+      const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+      await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name }, baseRev: 0, card: { name, level: 2, badges: 0, games: 3, wins: 1 } }) });
+      return { token: c.token, auth };
+    };
+    const a = await make('Ayşe');
+    const b = await make('Can');
+    const list = async (u: { auth: Record<string, string> }) => (await (await fetch(`${base}/v1/friends`, { headers: u.auth })).json()) as { code: string; friends: { ref: string }[]; incoming: { ref: string }[] };
+    const bCode = (await list(b)).code;
+    const req = await fetch(`${base}/v1/friends/request`, { method: 'POST', headers: a.auth, body: JSON.stringify({ code: bCode }) });
+    expect(req.status).toBe(200);
+    const inc = (await list(b)).incoming[0];
+    expect((await fetch(`${base}/v1/friends/respond`, { method: 'POST', headers: b.auth, body: JSON.stringify({ ref: inc.ref, accept: true }) })).status).toBe(200);
+    const ref = (await list(a)).friends[0].ref;
+    expect(ref).toBe(inc.ref);
+    expect((await fetch(`${base}/v1/friends`)).status).toBe(401);
+
+    const sock = (token: string, where: string) =>
+      new Promise<{ ws: WebSocket; got: Record<string, unknown>[] }>((resolve) => {
+        const ws = new WebSocket(`ws://localhost:${srv.port}/presence`);
+        const got: Record<string, unknown>[] = [];
+        ws.on('message', (d) => {
+          const m = JSON.parse(String(d));
+          got.push(m);
+          if (m.t === 'ready') resolve({ ws, got });
+        });
+        ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', token, where })));
+      });
+    const until = async (got: Record<string, unknown>[], pred: (m: Record<string, unknown>) => boolean) => {
+      for (let i = 0; i < 100 && !got.some(pred); i++) await new Promise((r) => setTimeout(r, 20));
+      return got.find(pred);
+    };
+    const pa = await sock(a.token, 'room');
+    const pb = await sock(b.token, 'menu');
+    expect(pb.got[0]).toMatchObject({ t: 'ready', online: [{ ref, where: 'room' }] });
+    expect(await until(pa.got, (m) => m.t === 'status' && m.where === 'menu')).toBeTruthy();
+    pa.ws.send(JSON.stringify({ t: 'invite', ref, room: { code: 'ABCD', mode: 'solo', length: 'short', n: 1 } }));
+    const inv = await until(pb.got, (m) => m.t === 'invite');
+    expect(inv).toMatchObject({ ref, room: { code: 'ABCD' }, card: { name: 'Ayşe' } });
+    pa.ws.send('{"t":"ping"}');
+    expect(await until(pa.got, (m) => m.t === 'pong')).toBeTruthy();
+    pb.ws.close();
+    expect(await until(pa.got, (m) => m.t === 'status' && m.where === null)).toBeTruthy();
+    pa.ws.close();
+    // hesap silinince arkadaşın listesinden düşer
+    expect((await fetch(`${base}/v1/account`, { method: 'DELETE', headers: b.auth })).status).toBe(200);
+    expect((await list(a)).friends).toEqual([]);
+  });
+});
