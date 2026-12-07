@@ -43,6 +43,7 @@ import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '.
 import { showNotice } from '../ui/notice';
 import type { TableData } from './MenuScene';
 import { backdropIn, backdropOut } from '../ui/backdrop';
+import { rackPreview } from '../ui/rackArt';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -72,7 +73,24 @@ const SHOP_KINDS: { kind: ThemeKind; label: string }[] = [
   { kind: 'felt', label: 'Masa' },
   { kind: 'back', label: 'Taş Arkası' },
   { kind: 'frame', label: 'Çerçeve' },
+  { kind: 'rack', label: 'Istaka' },
 ];
+
+/** K11: Istaka sekmesi ilk görüldüğü günden 7 gün "YENİ" rozeti taşır. */
+const RACK_NEW_KEY = 'kut-istaka-yeni';
+function rackTabIsNew(): boolean {
+  try {
+    const now = Date.now();
+    const since = Number(localStorage.getItem(RACK_NEW_KEY) ?? '');
+    if (!since) {
+      localStorage.setItem(RACK_NEW_KEY, String(now));
+      return true;
+    }
+    return now - since < 7 * 24 * 3600_000;
+  } catch {
+    return false;
+  }
+}
 
 const DARK = '#123c41';
 const SOFT = '#4d6b68';
@@ -412,7 +430,7 @@ export class ProfileScene extends Phaser.Scene {
           }),
       );
     });
-    c.add(txt(this, 855, 600, 'Çerçeve ve taş arkası desenleri Mağaza\'da.', 16, UI.muted, 800).setOrigin(0.5));
+    c.add(txt(this, 855, 600, 'Çerçeve, taş arkası ve ıstaka desenleri Mağaza\'da.', 16, UI.muted, 800).setOrigin(0.5));
     c.add(
       new Button(this, 855, 646, 240, 50, 'Mağazaya git', () => {
         this.shopKind = 'frame';
@@ -849,8 +867,21 @@ export class ProfileScene extends Phaser.Scene {
         this.shopPage = 0;
         this.redraw();
       },
-      170,
+      150,
     );
+    if (rackTabIsNew()) {
+      // 5. sekmenin (Istaka) sağ üst köşesi: 5 × 150 genişlik, aradaki 6 boşlukla
+      const bw = 150;
+      const w = SHOP_KINDS.length * (bw + 6) + 14;
+      const tx = GAME_W / 2 - w / 2 + 7 + bw / 2 + (SHOP_KINDS.length - 1) * (bw + 6) + 3 + bw / 2 - 22;
+      const tag = this.add.graphics();
+      tag.fillStyle(0x06191b, 1);
+      tag.fillRoundedRect(tx - 30, 232 - 38, 60, 26, 13);
+      tag.fillStyle(UI.red, 1);
+      tag.fillRoundedRect(tx - 28, 232 - 36, 56, 22, 11);
+      c.add(tag);
+      c.add(txt(this, tx, 232 - 25, 'YENİ', 13, '#ffffff', 900).setOrigin(0.5));
+    }
     const all = THEMES.filter((t) => t.kind === this.shopKind);
     const per = 4;
     const pages = Math.ceil(all.length / per);
@@ -888,6 +919,8 @@ export class ProfileScene extends Phaser.Scene {
       );
     } else if (t.kind === 'felt') {
       c.add(this.add.image(px, py, `preview-${t.id}`).setScale(0.95 * k));
+    } else if (t.kind === 'rack') {
+      c.add(rackPreview(this, t.id, px, py + 6 * k, 196 * k));
     } else {
       const g = this.add.graphics();
       c.add(g);
@@ -907,6 +940,20 @@ export class ProfileScene extends Phaser.Scene {
     g.fillRoundedRect(x + 12, y + 12, w - 24, 200, 16);
     c.add(g);
     this.preview(c, t, x + w / 2, y + 112, 1.2);
+    if (t.kind === 'rack') {
+      // K11: ıstaka masadaki herkese görünür
+      const lbl = txt(this, x + 50, y + 34, 'Herkes görür', 14, UI.goldHex, 900).setOrigin(0, 0.5);
+      const pill = this.add.graphics();
+      pill.fillStyle(0x0b2a2b, 1);
+      pill.lineStyle(2, UI.gold, 0.8);
+      pill.fillRoundedRect(x + 22, y + 20, lbl.width + 42, 28, 14);
+      pill.strokeRoundedRect(x + 22, y + 20, lbl.width + 42, 28, 14);
+      pill.lineStyle(2, UI.gold, 1);
+      pill.strokeCircle(x + 38, y + 34, 7);
+      pill.lineBetween(x + 31, y + 34, x + 45, y + 34);
+      pill.strokeEllipse(x + 38, y + 34, 6, 14);
+      c.add([pill, lbl]);
+    }
     if (using) {
       const tag = this.add.graphics();
       tag.fillStyle(0x06191b, 1);

@@ -5,6 +5,7 @@ import { panel, pressable, txt } from '../ui/text';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
+import { rackImage } from '../ui/rackArt';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -21,6 +22,9 @@ export class SeatView {
   private scoreT: Phaser.GameObjects.Text;
   private thinkT: Phaser.GameObjects.Text;
   private backs: Phaser.GameObjects.Image[] = [];
+  /** K11: arka taşların oturduğu küçük ıstaka şeridi (o oyuncunun ıstakası). */
+  private strip: Phaser.GameObjects.Image | null = null;
+  private stripId = '';
   private w: number;
   private h: number;
   private last = '';
@@ -97,6 +101,17 @@ export class SeatView {
     av.fillCircle(x, y - 6, 14);
   }
 
+  /** Arka taşların altına o oyuncunun ıstakası: yeni öğe değil, taşların oturduğu şerit (K11). */
+  private paintStrip(rack: string) {
+    this.stripId = rack;
+    this.strip?.destroy();
+    const { w, h } = this;
+    // dikey kartta 60×12 (taş sayısının soluna kadar), yatay kartta 40×12 (ad ve puan yazısına girmez)
+    const box = this.vertical ? { x: -52, y: -h / 2 + 88, w: 60, h: 12 } : { x: w / 2 - 116, y: -1, w: 40, h: 12 };
+    this.strip = rackImage(this.scene, rack, box.x, box.y, box.w, box.h, [], 4);
+    this.root.addAt(this.strip, this.root.getIndex(this.backs[0]));
+  }
+
   /** Oyuncu kartına dokununca (profil penceresi). */
   onTap(fn: () => void) {
     const z = this.scene.add.zone(0, 0, this.w + 8, this.h + 8).setInteractive({ useHandCursor: true });
@@ -114,9 +129,11 @@ export class SeatView {
 
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
-    const sig = [p.name, p.hand.length, p.opened, p.score, active, team, thinking].join('|');
+    const rack = p.card?.rack ?? 'rack-ceviz';
+    const sig = [p.name, p.hand.length, p.opened, p.score, active, team, thinking, rack].join('|');
     if (sig === this.last) return;
     this.last = sig;
+    if (rack !== this.stripId) this.paintStrip(rack);
 
     const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toUpperCase());
     const bot = botFace(look);

@@ -82,6 +82,7 @@ import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
+import { rackImage } from '../ui/rackArt';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -104,6 +105,7 @@ import {
   leavePenalty,
   penaltyExempt,
   profile,
+  rackName,
   recordFirstHandLeave,
   recordLeave,
   saveProfile,
@@ -4313,8 +4315,8 @@ export class TableScene extends Phaser.Scene {
       if (rank) rankMark(rx0 + 22, y, rank.rank, rank.prevRank);
       const ax = rx0 + (rank ? 62 : 34);
       const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
-      // kendi avatarında seçili çerçeve (kozmetik)
-      C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), i === 0 ? profile().frame : 'frame-yok'));
+      // seçili çerçeve (kozmetik; K11 ile herkesinki görünür)
+      C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), this.frameOf(i)));
       if (isWinner) {
         G.fillStyle(0x06191b, 1);
         star8(G, ax + 18, y + 17, 12, 0.72);
@@ -4330,10 +4332,8 @@ export class TableScene extends Phaser.Scene {
       // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük); dokununca o oyuncunun ıstakası
       if (p.hand.length) {
         const rx = X.rack;
-        G.fillStyle(0x3a2412, 1);
-        G.fillRoundedRect(rx, y - 24, 150, 30, 7);
-        G.fillStyle(0x7a5130, 1);
-        G.fillRoundedRect(rx + 3, y - 21, 144, 24, 5);
+        // K11: o oyuncunun ıstakası
+        C.add(rackImage(this, this.rackOf(i), rx, y - 24, 150, 30, [], 7));
         const n = Math.min(p.hand.length, 15);
         for (let k = 0; k < n; k++) C.add(this.add.image(rx + 11 + k * 9.2, y - 9, 'tile-back').setScale(0.1));
         C.add(txt(this, rx + 75, y + 17, `${p.hand.length} taş · Istakayı gör ›`, 14, UI.goldHex, 900).setOrigin(0.5));
@@ -4451,6 +4451,16 @@ export class TableScene extends Phaser.Scene {
    * El sonunda bir oyuncunun ıstakası: taşlar oyuncunun dizdiği gibi (online'da sunucudan gelen
    * dizilim; botlarda per gruplarına göre). Sonuç ekranının üstünde açılır, dokununca kapanır.
    */
+  /** Koltuğun ıstakası (K11): kendin için profildeki seçim, diğerleri için kartla gelen. */
+  private rackOf(seat: number): string | undefined {
+    return seat === 0 ? profile().rackTheme : this.s.players[seat]?.card?.rack;
+  }
+
+  /** Koltuğun çerçevesi (K11, §37 B5): kendin için profildeki seçim, diğerleri için kartla gelen. */
+  private frameOf(seat: number): string {
+    return seat === 0 ? profile().frame : (this.s.players[seat]?.card?.frame ?? 'frame-yok');
+  }
+
   private showRackView(seat: number) {
     const p = this.s.players[seat];
     if (!p?.hand.length) return;
@@ -4473,7 +4483,9 @@ export class TableScene extends Phaser.Scene {
     c.add(header(this, cx, top, `${p.name.toLocaleUpperCase('tr')} · ISTAKA`));
     const known = seat === 0 || !!this.ctrl.racks?.[seat];
     const note = known ? '' : p.isBot ? ' · bot: perlere göre dizili' : ' · dizilimi gelmedi, perlere göre dizildi';
-    c.add(txt(this, cx, top + 44, `${p.hand.length} taş kaldı${note}`, 15, UI.muted, 800).setOrigin(0.5, 0));
+    // K11: o oyuncunun ıstakası (herkes görür)
+    const rackId = this.rackOf(seat);
+    c.add(txt(this, cx, top + 44, `${p.hand.length} taş kaldı${note} · ıstaka: ${rackName(rackId)}`, 15, UI.muted, 800).setOrigin(0.5, 0));
     // ıstaka tahtası (eklentide taş varsa altında, rayın koyu ahşabıyla üçüncü sıra; taşlar tam görünür)
     const bw = W - 60;
     if (step) {
@@ -4484,12 +4496,7 @@ export class TableScene extends Phaser.Scene {
       g.fillStyle(0x5a3a1c, 1);
       g.fillRect(cx - bw / 2 + 5, top + 346, bw - 10, 4);
     }
-    g.fillStyle(0x3a2412, 1);
-    g.fillRoundedRect(cx - bw / 2, top + 76, bw, 190, 14);
-    g.fillStyle(0x7a5130, 1);
-    g.fillRoundedRect(cx - bw / 2 + 5, top + 81, bw - 10, 180, 12);
-    g.fillStyle(0x5a3a1c, 1);
-    g.fillRect(cx - bw / 2 + 5, top + 170, bw - 10, 4);
+    c.add(rackImage(this, rackId, cx - bw / 2, top + 76, bw, 190, [92, 178], 14));
     const pitch = Math.min(60, (bw - 30) / cols);
     const sc = Math.min(RACK.scale, (pitch - 2) / (TILE_W - 8));
     const x0 = cx - (cols * pitch) / 2 + pitch / 2;
@@ -5340,7 +5347,7 @@ export class TableScene extends Phaser.Scene {
     if (!p) return;
     sfx.select();
     const W = 520;
-    const H = 400;
+    const H = 470; // K11: ıstaka satırı için 70 uzadı; diğer satırlar yerinde
     const cx = GAME_W / 2;
     const cy = GAME_H / 2 - 10;
     const top = cy - H / 2;
@@ -5349,11 +5356,13 @@ export class TableScene extends Phaser.Scene {
     const g = this.add.graphics();
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
-    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1)));
+    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1), this.frameOf(seat)));
     c.add(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900));
     const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
-    const lvl = p.card ? `Seviye ${p.card.level}` : '';
+    // botun kartı yalnız ıstakasını taşır (K11): istatistik gösterilmez
+    const human = p.card && !p.isBot ? p.card : undefined;
+    const lvl = human ? `Seviye ${human.level}` : '';
     const sub = txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800);
     c.add(sub);
     if (s.mode === 'team') {
@@ -5363,12 +5372,12 @@ export class TableScene extends Phaser.Scene {
     }
     // kart: seviye / rozet / oyun / galibiyet (bot ise yalnız bu oyun)
     const won = s.history.filter((h) => h.winner === seat).length;
-    const cells: [string, string][] = p.card
+    const cells: [string, string][] = human
       ? [
-          ['Rozet', `${p.card.badges}`],
-          ['Oyun', `${p.card.games}`],
-          ['Galibiyet', `${p.card.wins}`],
-          ['Oran', p.card.games ? `%${Math.round((p.card.wins / p.card.games) * 100)}` : '—'],
+          ['Rozet', `${human.badges}`],
+          ['Oyun', `${human.games}`],
+          ['Galibiyet', `${human.wins}`],
+          ['Oran', human.games ? `%${Math.round((human.wins / human.games) * 100)}` : '—'],
         ]
       : [
           ['Tür', 'Bilgisayar'],
@@ -5387,6 +5396,23 @@ export class TableScene extends Phaser.Scene {
     const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
     c.add(txt(this, cx, top + 250, now.slice(0, 2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
     c.add(txt(this, cx, top + 280, now.slice(2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
+    // K11: ISTAKA · [küçük ıstaka] · adı
+    {
+      const rackId = this.rackOf(seat);
+      const y = top + 342;
+      g.fillStyle(0x06191b, 0.7);
+      g.fillRoundedRect(cx - W / 2 + 34, y - 28, W - 68, 56, 14);
+      const label = txt(this, 0, y, 'ISTAKA', 14, UI.muted, 900).setOrigin(0, 0.5);
+      const name = txt(this, 0, y, rackName(rackId), 20, UI.cream, 900).setOrigin(0, 0.5);
+      const rw = 104;
+      const total = label.width + 18 + rw + 18 + name.width;
+      const x0 = cx - total / 2;
+      label.x = x0;
+      c.add(label);
+      c.add(rackImage(this, rackId, x0 + label.width + 18, y - 14, rw, 28, [], 6));
+      name.x = x0 + label.width + 18 + rw + 18;
+      c.add(name);
+    }
     // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
     const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;
     c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));

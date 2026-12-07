@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { icon } from '../ui/icons';
 import { panel, txt } from '../ui/text';
 import { testerPass } from '../ui/tester';
+import { rackImage } from '../ui/rackArt';
 import { handsList, handsSummary } from '../ui/roomRules';
 
 /**
@@ -202,10 +203,8 @@ export class SpectateScene extends Phaser.Scene {
       const pitch = Math.min(40, (W - 32) / cols);
       const rowH = rows.length > 2 ? 42 : 62;
       const sc = Math.min(0.4, (pitch + 2) / TILE_W, (rowH - 4) / TILE_H);
-      g.fillStyle(0x5a3a1c, 1);
-      g.fillRoundedRect(x + 12, y + 62, W - 24, 132, 12);
-      g.fillStyle(0x7a5130, 1);
-      g.fillRoundedRect(x + 16, y + 66, W - 32, 124, 10);
+      // K11: o oyuncunun ıstakası (raflar taş sıralarının altında)
+      this.body.add(rackImage(this, p.card?.rack, x + 12, y + 62, W - 24, 132, rows.length > 2 ? [41, 83, 123] : [63, 123], 12));
       const y0 = rows.length > 2 ? y + 86 : y + 98;
       rows.forEach((row, r) =>
         row.forEach((id, col) => {

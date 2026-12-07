@@ -1,4 +1,5 @@
-import type { PlayerCard } from '@kut/core';
+import type { PlayerCard, RackId } from '@kut/core';
+import { DEFAULT_RACK, cleanFrameId, cleanRackId } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
@@ -58,6 +59,8 @@ export interface Profile {
   /** Taş arkası deseni ve avatar çerçevesi (kozmetik). */
   backTheme: string;
   frame: string;
+  /** Istaka görünümü (K11; herkes görür). */
+  rackTheme: string;
   /** Günlük (her gün) ve haftalık (pazartesi) görevler. */
   tasks: { day: string; daily: TaskProgress[]; week: string; weekly: TaskProgress[] };
   daily: { last: string; streak: number };
@@ -95,7 +98,7 @@ export const EXPERIENCE_LABELS: Record<Experience, string> = { new: 'Tamamen yen
 export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
 export const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a, 0x2e9a5c, 0x1fb5b0, 0xe05d9a, 0x5b6b7a];
 
-export type ThemeKind = 'tile' | 'felt' | 'back' | 'frame';
+export type ThemeKind = 'tile' | 'felt' | 'back' | 'frame' | 'rack';
 
 export interface ThemeItem {
   id: string;
@@ -146,11 +149,26 @@ export const THEMES: ThemeItem[] = [
   { id: 'frame-nar', kind: 'frame', name: 'Nar', price: 1200 },
   { id: 'frame-gul', kind: 'frame', name: 'Gül', price: 1500 },
   { id: 'frame-tac', kind: 'frame', name: 'Taç', price: 0, requires: 'champion_3' },
+  // K11 ıstakalar (herkes görür; core RACK_IDS ile aynı kimlikler)
+  { id: 'rack-ceviz', kind: 'rack', name: 'Ceviz', price: 0 },
+  { id: 'rack-mese', kind: 'rack', name: 'Meşe', price: 800 },
+  { id: 'rack-kiraz', kind: 'rack', name: 'Kiraz', price: 1000 },
+  { id: 'rack-kahvehane', kind: 'rack', name: 'Kahvehane', price: 1200 },
+  { id: 'rack-abanoz', kind: 'rack', name: 'Abanoz', price: 1600 },
+  { id: 'rack-cini', kind: 'rack', name: 'Çini Kakma', price: 2000 },
+  { id: 'rack-sedef', kind: 'rack', name: 'Sedef Kakma', price: 2500 },
+  { id: 'rack-bakir', kind: 'rack', name: 'Dövme Bakır', price: 2800 },
+  { id: 'rack-altin', kind: 'rack', name: 'Altın Varak', price: 0, requires: 'champion_2' },
 ];
 
+/** Istaka adı (ör. "Abanoz"); bilinmeyen ya da yoksa Ceviz. */
+export function rackName(id: string | undefined): string {
+  return THEMES.find((t) => t.kind === 'rack' && t.id === id)?.name ?? 'Ceviz';
+}
+
 /** Profilde temanın tutulduğu alan. */
-export function themeSlot(kind: ThemeKind): 'tileTheme' | 'feltTheme' | 'backTheme' | 'frame' {
-  return kind === 'tile' ? 'tileTheme' : kind === 'felt' ? 'feltTheme' : kind === 'back' ? 'backTheme' : 'frame';
+export function themeSlot(kind: ThemeKind): 'tileTheme' | 'feltTheme' | 'backTheme' | 'frame' | 'rackTheme' {
+  return kind === 'tile' ? 'tileTheme' : kind === 'felt' ? 'feltTheme' : kind === 'back' ? 'backTheme' : kind === 'rack' ? 'rackTheme' : 'frame';
 }
 
 export interface Badge {
@@ -316,11 +334,12 @@ function defaults(): Profile {
       perContract: {},
     },
     badges: [],
-    ownedThemes: ['tile-klasik', 'felt-yesil', 'back-cini', 'frame-yok'],
+    ownedThemes: ['tile-klasik', 'felt-yesil', 'back-cini', 'frame-yok', 'rack-ceviz'],
     tileTheme: 'tile-klasik',
     feltTheme: 'felt-yesil',
     backTheme: 'back-cini',
     frame: 'frame-yok',
+    rackTheme: 'rack-ceviz',
     tasks: { day: '', daily: [], week: '', weekly: [] },
     daily: { last: '', streak: 0 },
     videos: { day: '', count: 0 },
@@ -686,7 +705,15 @@ export function claimTeaMoney(): number {
 /** Oyun içi profil kartı: masadaki diğer oyunculara görünen özet. */
 export function playerCard(): PlayerCard {
   const p = profile();
-  return { level: levelOf(p.xp), badges: p.badges.length, games: p.stats.gamesPlayed, wins: p.stats.gamesWon };
+  // K11: ıstaka ve çerçeve masadaki herkese gider (sunucu katalog dışını düşürür)
+  return {
+    level: levelOf(p.xp),
+    badges: p.badges.length,
+    games: p.stats.gamesPlayed,
+    wins: p.stats.gamesWon,
+    rack: (cleanRackId(p.rackTheme) ?? DEFAULT_RACK) as RackId,
+    frame: cleanFrameId(p.frame),
+  };
 }
 
 export const TESTER_KP = 100_000;

@@ -17,6 +17,7 @@ import {
   dealerOf,
   decideBotAction,
   newDeal,
+  botRack,
 } from '@kut/core';
 import { dealByHand } from './ui/tokens';
 import { writeSave } from './savegame';
@@ -111,11 +112,13 @@ export class LocalController implements GameController {
     const names = opts.mode === 'team' ? ['Sen', 'Bot 1', 'Ortak', 'Bot 3'] : ['Sen', 'Bot 1', 'Bot 2', 'Bot 3'];
     const me = profile();
     const grey = 0x4a4f57;
+    // K11: botlar katalogdan rastgele ıstaka (koltuğa sabit; öğreticide hep Ceviz)
+    const botCard = () => (opts.tutorial ? undefined : { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(Math.random()) });
     const profiles = [
       { avatar: me.avatar, color: me.color, card: playerCard() },
-      { avatar: '🤖', color: grey },
-      opts.mode === 'team' ? { avatar: '🤝', color: me.color } : { avatar: '🎲', color: grey },
-      { avatar: '👾', color: grey },
+      { avatar: '🤖', color: grey, card: botCard() },
+      opts.mode === 'team' ? { avatar: '🤝', color: me.color, card: botCard() } : { avatar: '🎲', color: grey, card: botCard() },
+      { avatar: '👾', color: grey, card: botCard() },
     ];
     this.dealsOn = !opts.tutorial && !opts.preview;
     this.fresh = !opts.restore;
