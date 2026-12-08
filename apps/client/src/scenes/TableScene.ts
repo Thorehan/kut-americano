@@ -117,6 +117,7 @@ import { setGlow, setRibbon } from '../ui/usta';
 import { fmt, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { attachTileGlow, tileGlowKey } from '../ui/glow';
+import { drawLock } from '../ui/lock';
 import { TEAMS, teamBadge } from '../ui/team';
 import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
@@ -587,6 +588,7 @@ export class TableScene extends Phaser.Scene {
     // önceki masadan kalan "İSTEK YOK" rozeti yok edilmiş olur; duyuru yeni masada yine çıkmalı (§71)
     this.claimTag = null;
     this.claimClosedRound = -1;
+    this.claimNoticeShown = false;
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
@@ -3786,16 +3788,19 @@ export class TableScene extends Phaser.Scene {
     });
 
     // --- atılan taşlar (her yığında en üstteki 2 taş)
+    // §73: son 5 taşta istenemeyen yuvalar (karşı ve sağdaki oyuncunun attığı; soldaki yan taşım alınır) sönük
+    const claimShut = this.claimsShut();
     s.players.forEach((p, seat) => {
       const pile = p.discards;
       const pos = this.discardPos(seat);
+      const dimSlot = claimShut && (seat === 1 || seat === 2);
       pile.slice(-2).forEach((t, k, arr) => {
         const top = k === arr.length - 1;
         const ang = ((t.id * 37) % 9) - 4;
         targets.set(t.id, {
           tile: t,
           kind: 'discard',
-          place: { x: pos.x + (top ? 0 : 4), y: pos.y + (top ? 0 : -4), scale: DISCARD_SCALE, depth: 300 + k, angle: ang, alpha: top ? 1 : 0.85 },
+          place: { x: pos.x + (top ? 0 : 4), y: pos.y + (top ? 0 : -4), scale: DISCARD_SCALE, depth: 300 + k, angle: ang, alpha: (top ? 1 : 0.85) * (dimSlot ? 0.55 : 1) },
         });
       });
     });
@@ -4216,6 +4221,15 @@ export class TableScene extends Phaser.Scene {
 
   private claimTag: Phaser.GameObjects.Container | null = null;
   private claimClosedRound = -1;
+  /** §73: "Son 5 taş" bilgi şeridi her oyunun yalnız ilk kapanışında (hap her elde). */
+  private claimNoticeShown = false;
+
+  /** Oyun sürerken ortada CLAIM_CLOSED_AT ya da daha az taş kaldı: yan taş isteği kapalı. */
+  private claimsShut(): boolean {
+    const s = this.s;
+    const playing = s.phase === 'draw' || s.phase === 'action' || s.phase === 'claim';
+    return playing && s.deck.length > 0 && !claimsOpen(s.deck.length);
+  }
 
   /** "İSTEK YOK" rozetinin dış sınırı (kabın getBounds'u yalnız yazıyı ölçer; hap daha geniş). */
   private claimTagRect(): Phaser.Geom.Rectangle {
@@ -4231,17 +4245,20 @@ export class TableScene extends Phaser.Scene {
    */
   private updateClaimClosed() {
     const s = this.s;
-    const playing = s.phase === 'draw' || s.phase === 'action' || s.phase === 'claim';
-    const closed = playing && s.deck.length > 0 && !claimsOpen(s.deck.length);
+    const closed = this.claimsShut();
     if (!this.claimTag) {
+      // §73: hapta küçük kilit + "İSTEK YOK" (812-s73-c-5); deste ve yuvalarda kilit yok
       const g = this.add.graphics();
       const t = txt(this, 0, 0, 'İSTEK YOK', 11, '#ffffff', 900).setOrigin(0.5);
-      const w = t.width + 16;
+      const lockW = 13;
+      const pw = t.width + 16 + lockW;
       g.fillStyle(0x06191b, 1);
-      g.fillRoundedRect(-w / 2 - 1.5, -11.5, w + 3, 23, 11.5);
+      g.fillRoundedRect(-pw / 2 - 1.5, -11.5, pw + 3, 23, 11.5);
       g.fillStyle(0xb5452f, 1);
-      g.fillRoundedRect(-w / 2, -10, w, 20, 10);
-      this.claimTag = this.add.container(DECK.x, DECK_COUNT_Y + 8.5, [g, t]).setDepth(12).setVisible(false).setData('w', w + 3);
+      g.fillRoundedRect(-pw / 2, -10, pw, 20, 10);
+      drawLock(g, -pw / 2 + 13, 0.5, 8.5);
+      t.setX(lockW / 2);
+      this.claimTag = this.add.container(DECK.x, DECK_COUNT_Y + 8.5, [g, t]).setDepth(12).setVisible(false).setData('w', pw + 3);
     }
     // §71: sayıyla aynı satırda, sağında (altına konsa kendi per alanına biner); ikisi birlikte ortalanır
     const cw = this.deckCount.width;
@@ -4257,8 +4274,12 @@ export class TableScene extends Phaser.Scene {
     if (closed && this.claimClosedRound !== s.roundIndex) {
       this.claimClosedRound = s.roundIndex;
       if (!this.tutorial) {
-        showNotice(this, 'info', `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, { place: 'table' });
-        this.tweens.add({ targets: this.claimTag, scale: { from: 1.15, to: 1 }, duration: 320, ease: 'Back.easeOut' }); // §71: büyürken yanındaki sayıya değmez
+        if (!this.claimNoticeShown) {
+          this.claimNoticeShown = true;
+          showNotice(this, 'info', `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, { place: 'table' });
+        }
+        // §71: büyürken yanındaki sayıya değmez; §73: animasyon azken yok
+        if (!motionReduced()) this.tweens.add({ targets: this.claimTag, scale: { from: 1.15, to: 1 }, duration: 320, ease: 'Back.easeOut' });
       }
     }
   }
