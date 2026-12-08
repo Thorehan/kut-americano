@@ -17,7 +17,7 @@ const P = await import('../src/profile');
 const G = await import('../src/progress');
 const S = await import('../src/pass');
 
-const view = (o: Partial<PassView> = {}): PassView => ({ m: '2027-02', active: true, theme: 'kis', name: 'Kış Masalı', pts: 0, tier: 0, claimed: [], items: [], ends: Date.UTC(2027, 1, 28, 21), bot: 0, botCap: 120, ...o });
+const view = (o: Partial<PassView> = {}): PassView => ({ m: '2027-01', active: true, theme: 'kis', name: 'Kış Masalı', pts: 0, tier: 0, claimed: [], items: [], ends: Date.UTC(2027, 0, 31, 21), bot: 0, botCap: 120, ...o });
 
 beforeEach(() => {
   P.resetProfile();
@@ -84,7 +84,7 @@ describe('§72 B eşyalar', () => {
   it('alınacak kademeler ve kalan gün', () => {
     const v = view({ tier: 7, claimed: [1, 2, 6] });
     expect(S.passClaimable(v)).toEqual([3, 4, 5, 7]);
-    expect(S.passDaysLeft(v, Date.UTC(2027, 1, 27, 22))).toBe(1);
-    expect(S.passDaysLeft(v, Date.UTC(2027, 1, 1, 0))).toBe(28);
+    expect(S.passDaysLeft(v, Date.UTC(2027, 0, 30, 22))).toBe(1);
+    expect(S.passDaysLeft(v, Date.UTC(2027, 0, 1, 0))).toBe(31);
   });
 });

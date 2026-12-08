@@ -146,9 +146,9 @@ export const PASS_THEMES: Record<string, PassTheme> = {
 
 /**
  * Hangi ay hangi tema (yılın ayı → tema; her yıl aynı ay yeniden kazanılabilir). Listede olmayan
- * ayda pass yoktur (menü kartı gizli). İlk ay Şubat (İstişare §72 B: Kış Masalı).
+ * ayda pass yoktur. İlk ay Ocak 2027 (İstişare §72 B kararı: Kış Masalı); Şubat boş, sonraki tema ayrı karar.
  */
-export const PASS_SCHEDULE: Record<number, string> = { 2: 'kis' };
+export const PASS_SCHEDULE: Record<number, string> = { 1: 'kis' };
 
 let previewTheme: string | null = null;
 /** Yalnız yerel geliştirme sunucusu (görüntü/deneme): her ay bu temayla açık. Worker çağırmaz. */

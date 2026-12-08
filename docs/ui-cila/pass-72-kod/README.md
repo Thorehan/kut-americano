@@ -25,7 +25,7 @@ bekleyen cila adayı); menüde alt çubuk simge ↔ yazı 2–3 px ve rozet say�
 
 ## Kurallar (kodda)
 
-- Ay İstanbul saatiyle (UTC+3); takvim `PASS_SCHEDULE = { 2: 'kis' }` (her şubat). Yerelde `KUT_PASS_PREVIEW` ile açılır.
+- Ay İstanbul saatiyle (UTC+3); takvim `PASS_SCHEDULE = { 1: 'kis' }` (her ocak; ilk Ocak 2027, şubat boş). Yerelde `KUT_PASS_PREVIEW` ile açılır.
 - Puan: el 2, oyun 10, birinci +10, okey +5, günlük görev 20 (günde ≤3), haftalık 60 (haftada ≤3). 30 kademe × 100.
 - H1: botla günde en çok 120 puan. H2: sunucu saatine göre jeton kovası (ilk 48, her 4 dakikada 24).
 - Görev kimlikleri sunucuda o günün/haftanın havuzuyla doğrulanır (istemci ile aynı karıştırma).
