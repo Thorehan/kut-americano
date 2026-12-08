@@ -9,12 +9,21 @@ import { motionReduced } from './tokens';
  * - koyu zemin, tür renginde kalın çerçeve, solda renkli daire içinde simge, beyaz ve büyük yazı;
  * - dört tür: uyarı (turuncu "!"), ceza (kırmızı "!", kaybedilen miktar önde büyük), bilgi (turkuaz "i"),
  *   başarı (yeşil "✓"). Tür çağrıdan gelir, metinden çıkarılmaz;
- * - yer: masada yönlendirme şeridinin hemen üstü, menü/lobi/profilde üst çubuğun altı (her ekranda aynı yer);
+ * - yer: menü/lobi/profilde üst çubuğun altı (masada §66 şeridi, aşağıda);
  *   lobideki küçük onaylar ("Link kopyalandı", "Kod: …") basılan düğmenin yanında, aynı görünümün küçüğüyle;
  * - davranış: kısa giriş (uyarı ve cezada hafif sallanma), metnin uzunluğuna göre 2,5–5 sn, dokununca kapanır;
  *   aynı anda tek uyarı (yenisi eskisinin yerini alır, ama eskisi en az MIN_MS görünür: hiçbiri kaybolmaz);
  *   aynı uyarı yinelenirse süre uzar. Azaltılmış animasyonda yalnız belirme/solma.
  * Ses ve titreşim çağıranda kalır (bugünkü gibi).
+ *
+ * §66 masa uyarıları (`place: 'table'`): kart yerine ince şerit, yönlendirme şeridinin yerinde
+ * (docs/ui-cila/uyarilar-66/PLAN.md, aday A):
+ * - dokunma alanı yok: altındaki pere/yuvaya dokunmak hamleyi yapar; kapatmak için dokunmak gerekmez;
+ * - 2,5–4 sn'de kendiliğinden söner (150 ms belirme, 180 ms sönme; kayma/büyüme yok);
+ * - yapılamayan hamle uyarısı sıra beklemez, eskisinin yerine hemen geçer; ceza/bilgi/başarı kendi
+ *   aralarında en az MIN_MS kuralını korur (kaybolmasınlar); başarılı hamle uyarıyı siler (hideNotice);
+ * - yeri ve yazı boyu sahneden gelir (setNoticeHost): ray açıkken durum yazısının boş yer arayıcısı;
+ *   şerit görünürken yönlendirme yazısı gizlenir, sönünce geri gelir.
  */
 export type NoticeKind = 'warn' | 'penalty' | 'info' | 'success';
 
@@ -39,7 +48,7 @@ const KIND: Record<NoticeKind, { color: number; icon: string }> = {
 };
 
 const BG = 0x06191b;
-/** Masada kartın alt kenarı: yönlendirme şeridinin (STATUS y=475, yükseklik 40) hemen üstü. */
+/** Masada kartın alt kenarı (§66 öncesi; masa uyarıları artık şerit, bkz. buildStrip). */
 export const NOTICE_TABLE_BOTTOM = 450;
 /** Menü, lobi, profil: kartın üst kenarı üst çubuğun hemen altında. */
 export const NOTICE_TOP = 80;
@@ -64,6 +73,34 @@ interface Slot {
 
 const slots = new WeakMap<Phaser.Scene, { main: Slot; at: Slot }>();
 
+/** Masa şeridinin yerini veren sahne (TableScene): yönlendirme şeridinin yeri ve onu gizleme/geri getirme. */
+export interface NoticeHost {
+  /**
+   * Şeridin merkezi, yazı boyu ve (gerekirse) en çok genişliği; `measure(fs, maxW)` o boyda ve o genişliğe
+   * sarılmış şeridin genişliğini/yüksekliğini verir. Dar yerde şerit 2–3 satıra sarılabilir.
+   */
+  spot(measure: (fs: number, maxW?: number) => { w: number; h: number }): { x: number; y: number; fs: number; maxW?: number };
+  /** Şerit göründü (true) / söndü (false): yönlendirme yazısı gizlenir / geri gelir. */
+  shown(on: boolean): void;
+}
+
+const hosts = new WeakMap<Phaser.Scene, NoticeHost>();
+
+/** Masa şeridinin yerini sahne verir (§66). Sahne kapanınca kayıt silinir. */
+export function setNoticeHost(scene: Phaser.Scene, host: NoticeHost): void {
+  hosts.set(scene, host);
+  scene.events.once('shutdown', () => hosts.delete(scene));
+}
+
+/** Masa şeridi: en çok 790 genişlik (x 245–1035: atma yuvaları dışarıda), yazı 22, tek satırda 40 yükseklik. */
+const STRIP_MAX_W = 790;
+const STRIP_FS = 22;
+const STRIP_H = 40;
+/** Masa şeridinin ekranda kalacağı süre: 2,5–4 sn. */
+export function stripMs(text: string): number {
+  return Phaser.Math.Clamp(2500 + text.length * 30, 2500, 4000);
+}
+
 function slotsOf(scene: Phaser.Scene) {
   let s = slots.get(scene);
   if (!s) {
@@ -86,6 +123,7 @@ export function showNotice(scene: Phaser.Scene, kind: NoticeKind, text: string, 
   const slot = slotsOf(scene)[opts.at ? 'at' : 'main'];
   const key = `${kind}|${opts.amount ?? ''}|${text}`;
   const now = scene.time.now;
+  if (opts.place === 'table' && !opts.at) return showStrip(scene, slot, { kind, text, opts }, key);
   // aynı uyarı yineleniyor: yenisini açma, süreyi uzat (uyarı/cezada yine hafifçe sallan)
   if (slot.c?.active && slot.key === key && !slot.queue.length) {
     slot.timer?.remove(false);
@@ -101,6 +139,34 @@ export function showNotice(scene: Phaser.Scene, kind: NoticeKind, text: string, 
     return;
   }
   open(scene, slot, { kind, text, opts }, key);
+}
+
+/** §66 masa şeridi: uyarı sıra beklemez; ceza/bilgi/başarı kendi aralarında en az MIN_MS görünür. */
+function showStrip(scene: Phaser.Scene, slot: Slot, item: Item, key: string) {
+  const { kind, text } = item;
+  if (slot.c?.active && slot.key === key) {
+    slot.timer?.remove(false);
+    slot.timer = scene.time.delayedCall(stripMs(text), () => close(scene, slot));
+    if (!motionReduced() && (kind === 'warn' || kind === 'penalty')) shake(scene, slot.c);
+    return;
+  }
+  const curKind = slot.c?.active ? slot.kind : null;
+  const young = curKind !== null && curKind !== 'warn' && scene.time.now - slot.shownAt < MIN_MS;
+  // önceki yapılamayan hamle uyarısı sırada bekliyorsa artık geçersiz: yenisi gelir
+  if (kind === 'warn') slot.queue = slot.queue.filter((q) => q.kind !== 'warn');
+  if (young || (kind !== 'warn' && slot.queue.length)) {
+    if (!slot.queue.some((q) => `${q.kind}|${q.opts.amount ?? ''}|${q.text}` === key)) slot.queue.push(item);
+    if (!slot.queueTimer) slot.queueTimer = scene.time.delayedCall(Math.max(slot.shownAt + MIN_MS - scene.time.now, 0), () => drain(scene, slot));
+    return;
+  }
+  open(scene, slot, item, key);
+}
+
+/** Ray açılıp kapanınca (durum yazısı yer değiştirince) masa şeridi de yeni yerine geçer. */
+export function relayoutNotice(scene: Phaser.Scene): void {
+  const c = slots.get(scene)?.main.c;
+  if (!c?.active || !c.getData('strip')) return;
+  placeStrip(scene, c);
 }
 
 /**
@@ -155,6 +221,7 @@ function close(scene: Phaser.Scene, slot: Slot) {
   scene.tweens.killTweensOf(c);
   c.each((o: Phaser.GameObjects.GameObject) => o.input && o.disableInteractive());
   scene.tweens.add({ targets: c, alpha: 0, duration: 180, onComplete: () => c.destroy() });
+  if (c.getData('strip')) hosts.get(scene)?.shown(false);
 }
 
 function shake(scene: Phaser.Scene, c: Phaser.GameObjects.Container) {
@@ -169,6 +236,22 @@ function open(scene: Phaser.Scene, slot: Slot, item: Item, key: string) {
     scene.tweens.killTweensOf(prev);
     scene.tweens.add({ targets: prev, alpha: 0, duration: 120, onComplete: () => prev.destroy() });
   }
+  if (item.opts.place === 'table' && !item.opts.at) {
+    // §66 masa şeridi: dokunma alanı yok, yalnız solma
+    const c = buildStrip(scene, item);
+    slot.c = c;
+    slot.key = key;
+    slot.kind = item.kind;
+    slot.shownAt = scene.time.now;
+    slot.timer = scene.time.delayedCall(stripMs(item.text), () => close(scene, slot));
+    hosts.get(scene)?.shown(true);
+    c.setAlpha(0);
+    scene.tweens.add({ targets: c, alpha: 1, duration: 150 });
+    if (!motionReduced() && (item.kind === 'warn' || item.kind === 'penalty')) scene.time.delayedCall(150, () => c.active && shake(scene, c));
+    return;
+  }
+  // masa şeridinin yerine kart geçiyorsa yönlendirme yazısı geri gelsin
+  if (prev?.getData('strip')) hosts.get(scene)?.shown(false);
   const c = build(scene, item);
   slot.c = c;
   slot.key = key;
@@ -194,6 +277,68 @@ function open(scene: Phaser.Scene, slot: Slot, item: Item, key: string) {
   c.setAlpha(0).setScale(0.94).setY(y0 + 12);
   scene.tweens.add({ targets: c, alpha: 1, scale: 1, y: y0, duration: 200, ease: 'Back.easeOut' });
   if (item.kind === 'warn' || item.kind === 'penalty') scene.time.delayedCall(200, () => c.active && shake(scene, c));
+}
+
+/**
+ * §66 masa şeridi: yuvarlak köşeli ince şerit, koyu zemin, tür renginde 2 px çerçeve, küçük simge; ceza
+ * miktarı önde ve tür renginde (kırmızı). Tek satırda 40, iki satırda sıkı satır aralığıyla ≈60 yükseklik.
+ * Dokunma alanı yok. Yeri ve yazı boyu sahneden (NoticeHost); yoksa yönlendirme şeridinin yeri.
+ */
+function buildStrip(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
+  const { kind, text, opts } = item;
+  const k = KIND[kind];
+  const g = scene.add.graphics();
+  const ic = txt(scene, 0, -1, k.icon, 18, '#ffffff', 900).setOrigin(0.5);
+  const amount = opts.amount ? txt(scene, 0, -1, opts.amount, 26, hex(k.color), 900).setOrigin(0, 0.5) : null;
+  const t = txt(scene, 0, 0, text, STRIP_FS, '#ffffff', 800, { wordWrap: { width: 600, useAdvancedWrap: true }, lineSpacing: -3 }).setOrigin(0, 0.5);
+  const parts: Phaser.GameObjects.GameObject[] = [g, ic, t];
+  if (amount) parts.push(amount);
+  const c = scene.add.container(GAME_W / 2, 475, parts).setDepth(opts.depth ?? 4100);
+  // yazı boyuna göre ölç ve çiz; ölçü (w, h) yer arayıcıya gider
+  const lay = (fs: number, maxW = STRIP_MAX_W) => {
+    const r = Math.round(fs * 0.6);
+    const pad = 12;
+    const gap = 9;
+    ic.setFontSize(Math.round(fs * 0.8));
+    amount?.setFontSize(fs + 4);
+    t.setFontSize(fs);
+    const left = pad + r * 2 + gap + (amount ? amount.width + gap : 0);
+    t.setWordWrapWidth(maxW - left - pad - 4, true);
+    const w = Math.min(maxW, left + t.width + pad + 4);
+    const h = t.height > fs * 1.6 ? Math.round(t.height + 6) : STRIP_H;
+    g.clear();
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, Math.min(h / 2, 20));
+    g.fillStyle(BG, 0.97);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, Math.min(h / 2, 20));
+    g.lineStyle(2, k.color, 1);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, Math.min(h / 2, 20));
+    const icx = -w / 2 + pad + r;
+    g.fillStyle(k.color, 1);
+    g.fillCircle(icx, 0, r);
+    ic.setPosition(icx, -1);
+    let x = icx + r + gap;
+    if (amount) {
+      amount.setPosition(x, -1);
+      x += amount.width + gap;
+    }
+    t.setPosition(x, 0);
+    c.setData('w', w).setData('h', h);
+    return { w, h };
+  };
+  c.setData('strip', lay);
+  placeStrip(scene, c);
+  return c;
+}
+
+function placeStrip(scene: Phaser.Scene, c: Phaser.GameObjects.Container) {
+  const lay = c.getData('strip') as (fs: number, maxW?: number) => { w: number; h: number };
+  const host = hosts.get(scene);
+  const spot: { x: number; y: number; fs: number; maxW?: number } = host ? host.spot(lay) : { x: GAME_W / 2, y: 475, fs: STRIP_FS };
+  const { w } = lay(spot.fs, spot.maxW);
+  const x = Phaser.Math.Clamp(spot.x, w / 2 + 8, GAME_W - w / 2 - 8);
+  scene.tweens.killTweensOf(c);
+  c.setPosition(x, spot.y).setData('x0', x).setAlpha(1);
 }
 
 function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {

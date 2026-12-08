@@ -85,7 +85,7 @@ import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
 import { SeatView, showBubble } from '../view/SeatView';
-import { hideNotice, showNotice } from '../ui/notice';
+import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { DealMode, DealView, TableSpill, WaitingStacks } from '../view/DealView';
@@ -324,6 +324,10 @@ const DEAL_TAG_AT = [
 const BUBBLE_MIN_MS = 700;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
+/** §66: iki satırlık uyarı şeridinin merkezi yönlendirme şeridinden bu kadar aşağıda (kendi per taşlarına değmesin). */
+const NOTICE_TWO_LINE_DY = 2;
+/** §66 yerinde uyarı: hamlenin hedefi (taş, per, koltuk) ≈0,6 sn kırmızı yanar. */
+type ErrTarget = { tiles?: number[]; meld?: number; seat?: number };
 
 /** Yuvarlak köşeli dikdörtgenin çevresi (üst ortadan saat yönünde), yüklenme halkası için nokta dizisi. */
 function roundRectPath(x: number, y: number, w: number, h: number, r: number): Phaser.Math.Vector2[] {
@@ -412,6 +416,8 @@ export class TableScene extends Phaser.Scene {
   private statusBox!: Phaser.GameObjects.Container;
   /** Yönlendirme şeridindeki kısa not ("Öneri 2/3") bu ana kadar kalır; uyarılar artık şeride yazılmaz (§38 U7). */
   private noteUntil = 0;
+  /** §66: masa uyarı şeridi görünüyor; yönlendirme yazısı o sürece gizli. */
+  private noticeOn = false;
   /** Kural kartındaki "Kural açık ✓ / kapalı" rozeti. */
   private ruleStateBg!: Phaser.GameObjects.Graphics;
   private ruleStateT!: Phaser.GameObjects.Text;
@@ -1537,6 +1543,16 @@ export class TableScene extends Phaser.Scene {
     // §38 U7: uyarı kartıyla aynı okunaklılık (25; telefonda ≈13 px)
     this.statusT = txt(this, 0, 0, '', 25, '#fff', 900).setOrigin(0.5);
     this.statusBox = this.add.container(STATUS.x, STATUS.y, [this.statusBg, this.statusT]).setDepth(175);
+    // §66: masa uyarıları yönlendirme şeridinin yerinde ince şerit olarak çıkar; görünürken yazı gizlenir
+    this.noticeOn = false;
+    setNoticeHost(this, {
+      spot: (measure) => this.noticeSpot(measure),
+      shown: (on) => {
+        this.noticeOn = on;
+        if (on) this.statusBox.setVisible(false);
+        else this.updateStatus();
+      },
+    });
   }
 
   private buildButtons() {
@@ -1805,7 +1821,7 @@ export class TableScene extends Phaser.Scene {
     this.sync();
   }
 
-  private humanAct(action: Action): boolean {
+  private humanAct(action: Action, target?: ErrTarget): boolean {
     sfx.unlock();
     // öğretici: senaryoyu kilitleyecek hamleyi açıklayarak engelle
     const blocked = this.tutorial?.guard(action);
@@ -1815,17 +1831,64 @@ export class TableScene extends Phaser.Scene {
       return false;
     }
     const err = this.ctrl.act(action);
-    if (err) this.showError(err);
+    if (err) this.showError(err, target);
     else hideNotice(this); // başarılı hamle eski uyarıyı kaldırır
     this.sync();
     return !err;
   }
 
-  /** Yapılamayan hamle: uyarı kartı (§38); yönlendirme şeridi kendi yazısında kalır (U7). */
-  private showError(msg: string) {
+  /**
+   * Yapılamayan hamle (§66): yönlendirme şeridinin yerinde ince uyarı şeridi (dokunuşu yutmaz, kendiliğinden
+   * söner). Hamlenin hedefi varsa (taş, per, koltuk) hedef de yerinde kırmızı yanar.
+   */
+  private showError(msg: string, target?: ErrTarget) {
     showNotice(this, 'warn', msg, { place: 'table' });
     sfx.error();
     haptic(HAPTIC.error);
+    if (target) this.flashTarget(target);
+  }
+
+  /**
+   * §66 yerinde uyarı: taşlar ve per kırmızı çerçeveyle ≈0,6 sn yanar (çerçeve taşı izler: ıstakaya dönen
+   * taşla birlikte gider); koltuk hedefinde o oyuncunun koltuğu bir kez nabız atar.
+   */
+  private flashTarget(t: ErrTarget) {
+    if (t.seat !== undefined && t.seat > 0) this.seats[t.seat]?.pulse();
+    const rects: (() => Phaser.Geom.Rectangle | null)[] = [];
+    for (const id of t.tiles ?? []) {
+      rects.push(() => {
+        const img = this.tiles.get(id);
+        return img?.active && img.visible ? img.getBounds() : null;
+      });
+    }
+    if (t.meld !== undefined) {
+      const id = t.meld;
+      rects.push(() => this.meldHits.find((h) => h.id === id)?.rect ?? null);
+    }
+    if (!rects.length) return;
+    // öğreticinin karartmasının (1500) üstünde, kutusunun (3200) ve uyarı şeridinin altında
+    const g = this.add.graphics().setDepth(3000);
+    const draw = () => {
+      if (!g.active) return;
+      g.clear();
+      g.lineStyle(4, 0xd8433a, 1);
+      for (const r of rects) {
+        const b = r();
+        if (b) g.strokeRoundedRect(b.x - 3, b.y - 3, b.width + 6, b.height + 6, 8);
+      }
+    };
+    draw();
+    this.events.on('update', draw);
+    this.tweens.add({
+      targets: g,
+      alpha: { from: 1, to: 0 },
+      delay: 380,
+      duration: 240,
+      onComplete: () => {
+        this.events.off('update', draw);
+        g.destroy();
+      },
+    });
   }
 
   /**
@@ -2199,11 +2262,37 @@ export class TableScene extends Phaser.Scene {
     g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
     g.lineStyle(2, tone === 'turn' ? 0xffe9a8 : UI.stroke, 1);
     g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    // ray açılıp kapanınca uyarı şeridi de durum yazısıyla aynı kurala göre yer değiştirir
+    if (this.noticeOn) relayoutNotice(this);
+  }
+
+  /**
+   * §66 uyarı şeridinin yeri: yönlendirme şeridinin yeri. Ray açıkken durum yazısıyla aynı kural: rayın son
+   * taşının sağına sığıyorsa orada; sığmıyorsa ince yazının boş yer arayıcısı (ray taşlarına, atma
+   * yuvalarına, "EK +N" etiketine, desteye değmez). İki satırlık şerit kendi per taşlarına değmesin diye
+   * merkezi NOTICE_TWO_LINE_DY kadar aşağıda. Ray üstünde tam genişlikte yer yoksa şerit daha dar sarılır
+   * (en çok 3 satır) ve boş bir aralığa oturur. Hiçbiri sığmazsa (ray dolu, uzun metin) PLAN'daki B yeri:
+   * masanın iç üst kenarı (üstteki oyuncunun per alanına kısa süre biner; kendi perine, raya değmez).
+   */
+  private noticeSpot(measure: (fs: number, maxW?: number) => { w: number; h: number }): { x: number; y: number; fs: number; maxW?: number } {
+    const m = measure(22);
+    const right = this.railTilesRight();
+    const maxX = RAIL.x + RAIL.w - 4;
+    const y = STATUS.y + (m.h > 40 ? NOTICE_TWO_LINE_DY : 0);
+    if (right < 0) return { x: STATUS.x, y, fs: 22 };
+    if (right + m.w <= maxX) return { x: Math.min(Math.max(STATUS.x, right + m.w / 2), maxX - m.w / 2), y, fs: 22 };
+    for (const maxW of [790, 640, 520, 440]) {
+      const h = Math.max(32, measure(22, maxW).h, measure(20, maxW).h);
+      if (h > 72) break; // 3 satırdan uzun şerit ray üstüne sığmaz
+      const spot = this.thinStatusSpot((fs) => measure(fs, maxW).w, h);
+      if (spot.fit) return { x: spot.x, y: spot.y, fs: spot.fs, maxW };
+    }
+    // üstteki oyuncunun balonlarının (koltuğun hemen altı) altında
+    return { x: STATUS.x, y: TABLE.y + 40 + measure(22).h / 2, fs: 22 };
   }
 
   /** İnce durum yazısının yeri: ray taşlarının üstünde, örtülmemesi gereken hiçbir şeye değmeyen ilk yer. */
-  private thinStatusSpot(): { x: number; y: number; fs: number; w: number } {
-    const H = 32;
+  private thinStatusSpot(width?: (fs: number) => number, H = 32): { x: number; y: number; fs: number; w: number; fit: boolean } {
     const railTop = RAIL.rowY - (TILE_H * RACK.scale) / 2;
     const x0 = RACK.x0;
     const x1 = DISCARD_POS[0].x - 36;
@@ -2223,10 +2312,12 @@ export class TableScene extends Phaser.Scene {
       avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
     }
     avoid.push(new Phaser.Geom.Rectangle(DECK.x - 62, DECK.y - 62, 124, 124));
-    const measure = (fs: number) => {
-      this.statusT.setFontSize(fs);
-      return Math.max(180, this.statusT.width + 32);
-    };
+    const measure =
+      width ??
+      ((fs: number) => {
+        this.statusT.setFontSize(fs);
+        return Math.max(180, this.statusT.width + 32);
+      });
     // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
     const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
     // ray üstünden yukarı doğru 8 birimlik adımlarla; masanın ortasına (desteye) kadar
@@ -2258,12 +2349,12 @@ export class TableScene extends Phaser.Scene {
           const d = Math.abs(x - STATUS.x);
           if (!best || d < best.d) best = { x, d };
         }
-        if (best) return { x: best.x, y: yc, fs, w };
+        if (best) return { x: best.x, y: yc, fs, w, fit: true };
       }
     }
     // hiç yer yoksa (olmaması gerekir): ray üstünde ortada, küçük yazıyla
     const { fs, w } = widths[1];
-    return { x: Phaser.Math.Clamp(STATUS.x, x0 + w / 2, x1 - w / 2), y: railTop - 2 - H / 2, fs, w };
+    return { x: Phaser.Math.Clamp(STATUS.x, x0 + w / 2, x1 - w / 2), y: railTop - 2 - H / 2, fs, w, fit: false };
   }
 
   private moveToSlot(id: number, target: number) {
@@ -2478,7 +2569,7 @@ export class TableScene extends Phaser.Scene {
       else this.selected.add(id);
       if (dbl) {
         if (this.rotated.has(id)) this.rotated.delete(id);
-        else if (this.rotated.size >= MAX_ROTATED) this.showError(`En fazla ${MAX_ROTATED} taşı yan çevirebilirsin.`);
+        else if (this.rotated.size >= MAX_ROTATED) this.showError(`En fazla ${MAX_ROTATED} taşı yan çevirebilirsin.`, { tiles: [id] });
         else this.rotated.add(id);
         sfx.tok();
       } else sfx.select();
@@ -2563,7 +2654,7 @@ export class TableScene extends Phaser.Scene {
     ) {
       // elde sadece iki okey: biri masaya sürüklenince ikisi birden ortaya vurulur
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
-      else this.showError('Sıranı bekle.');
+      else this.showError('Sıranı bekle.', { seat: this.s.current });
     } else if (
       // Atma yalnızca atma yuvasının kendisine bırakınca (bir perin üstündeyse per önceliklidir):
       // işlek taşı pere götürürken yanlışlıkla atılmasın.
@@ -2571,12 +2662,12 @@ export class TableScene extends Phaser.Scene {
       (this.onDiscardSlot(x, y) || (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80))
     ) {
       if (this.myAction) this.tryDiscard(id);
-      else this.showError('Taş atmak için sıranı bekle.');
+      else this.showError('Taş atmak için sıranı bekle.', { seat: this.s.current });
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
-      else if (hit) this.showError('İşlemek için sıranı bekle.'); // çoklu taşla aynı (onGroupDrop)
+      else if (hit) this.showError('İşlemek için sıranı bekle.', { seat: this.s.current }); // çoklu taşla aynı (onGroupDrop)
       // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
       else if (this.isStageDrop(x, y) && !this.dealBusy && this.ctrl.game.contract.mode !== 'eldenBitme') {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
@@ -2613,10 +2704,10 @@ export class TableScene extends Phaser.Scene {
       sfx.tok();
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
-      else this.showError('Sıranı bekle.');
+      else this.showError('Sıranı bekle.', { seat: this.s.current });
     } else if (hit) {
       if (this.myAction) this.addGroupToMeld(ids, hit.id);
-      else this.showError('İşlemek için sıranı bekle.');
+      else this.showError('İşlemek için sıranı bekle.', { seat: this.s.current });
     } else if (this.isStageDrop(x, y) && this.ctrl.game.contract.mode === 'eldenBitme') {
       this.showError("Elden Bitme'de yere taş dizilmez · elin hazır olunca Elden Bit'e bas.");
     } else if (this.isStageDrop(x, y)) {
@@ -2628,7 +2719,7 @@ export class TableScene extends Phaser.Scene {
         this.autoLay();
       } else this.showError('Dağıtma bitince dizebilirsin.');
     } else if (this.onDiscardSlot(x, y)) {
-      this.showError('Bir seferde tek taş atılır.');
+      this.showError('Bir seferde tek taş atılır.', { tiles: ids });
     }
     this.sync();
   }
@@ -2710,7 +2801,7 @@ export class TableScene extends Phaser.Scene {
     if (ids.length === 1 || !order.length) {
       // tek taşsa okey alma da olabilir
       if (ids.length === 1) return this.meldAction(ids[0], meldId);
-      this.showError('Bu taşlar bu pere işlenemez.');
+      this.showError('Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
       return;
     }
     if (this.tutorial && order.some((t) => t.joker)) {
@@ -2740,7 +2831,7 @@ export class TableScene extends Phaser.Scene {
       const err = this.tutorial?.guard(action) ?? this.ctrl.act(action);
       if (err) {
         // örn. §31: aynı uca bu sırada üçüncü taş — hata görünür kalsın, aşağıda silinmesin
-        this.showError(err);
+        this.showError(err, { tiles: [t.id], meld: meldId });
         failed = true;
         break;
       }
@@ -2748,7 +2839,7 @@ export class TableScene extends Phaser.Scene {
     }
     if (failed) {
       /* hata zaten gösterildi */
-    } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`);
+    } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`, { tiles: rest.map((t) => t.id) });
     else hideNotice(this);
     this.sync();
   }
@@ -3103,7 +3194,7 @@ export class TableScene extends Phaser.Scene {
       return;
     }
     this.islekConfirm = -1;
-    this.humanAct({ type: 'discard', tileId: id });
+    this.humanAct({ type: 'discard', tileId: id }, { tiles: [id] });
   }
 
   /**
@@ -3118,12 +3209,13 @@ export class TableScene extends Phaser.Scene {
     const m = this.s.melds.find((mm) => mm.id === meldId);
     const hit = this.meldHits.find((h) => h.id === meldId);
     const at: 'start' | 'end' | undefined = t?.joker && hit && x !== undefined ? (x < hit.rect.centerX ? 'start' : 'end') : undefined;
-    if (t && m && jokerSwapIndex(m, t) !== null) this.humanAct({ type: 'swapJoker', tileId, meldId });
+    const target: ErrTarget = { tiles: [tileId], meld: meldId };
+    if (t && m && jokerSwapIndex(m, t) !== null) this.humanAct({ type: 'swapJoker', tileId, meldId }, target);
     else if (t?.joker && !this.tutorial && this.myAction && this.ctrl.game.canAddToMelds(0)) {
-      if (this.okeyBothEnds(meldId)) this.showOkeyPlacer(meldId, t, (side) => this.humanAct({ type: 'addToMeld', tileId, meldId, at: side }));
-      else this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId, at }), at);
+      if (this.okeyBothEnds(meldId)) this.showOkeyPlacer(meldId, t, (side) => this.humanAct({ type: 'addToMeld', tileId, meldId, at: side }, target));
+      else this.confirmOkeyAdd(meldId, t, () => this.humanAct({ type: 'addToMeld', tileId, meldId, at }, target), at);
     }
-    else this.humanAct({ type: 'addToMeld', tileId, meldId, at });
+    else this.humanAct({ type: 'addToMeld', tileId, meldId, at }, target);
   }
 
   /**
@@ -3306,7 +3398,9 @@ export class TableScene extends Phaser.Scene {
     sfx.select();
     this.sync();
     if (note) {
-      // "Öneri 2/3" notu biraz kalsın (sync/saatlik güncelleme hemen ezmesin); öğreticide karartmanın üstünde
+      // "Öneri 2/3" notu biraz kalsın (sync/saatlik güncelleme hemen ezmesin); öğreticide karartmanın üstünde.
+      // §66: Öneri başarılı bir hamle; eski uyarı şeridi kalkar, not görünür
+      hideNotice(this);
       this.setStatus(note, 'turn');
       this.noteUntil = this.time.now + 2600;
       if (this.tutorial) this.statusBox.setDepth(1505);
@@ -3955,7 +4049,7 @@ export class TableScene extends Phaser.Scene {
 
   private updateStatus() {
     // dağıtmada yönlendirme şeridi gizli (ipucu hapı işini görür)
-    this.statusBox.setVisible(!this.dealBusy);
+    this.statusBox.setVisible(!this.dealBusy && !this.noticeOn);
     if (this.dealBusy) return;
     if (this.time.now < this.noteUntil) return;
     this.statusBox.setDepth(175);
