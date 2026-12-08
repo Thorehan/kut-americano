@@ -4974,3 +4974,16 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 5b05aae:main` yaptı (8ef29be..5b05aae, ileri sarma). Canlı: `5b05aae-mxer5vm0` (2026-12-08T13:46Z). Yalnız istemci.
 - Yayın öncesi temiz kopyada: typecheck, build tamam; core 317, server 14, client 9 geçti.
 - 🔧 Not: `npm test` bu makinede yük altında iki kez "Timeout calling onTaskUpdate" (vitest işçi zaman aşımı) ile çıkış kodu 1 verdi; bütün testler geçmişti. Sebep §69 benzetim testi (≈73 sn, tek teste 44 sn kesintisiz). GitHub'da geçti ama yayın akışını kırabilir → **iş:** §69 benzetimini hafiflet/parçala (aynı iddialar, daha az tur ya da ayrı `test:slow`; yayın akışında hızlı küme). Küçük iş, sıradaki kod dalına eklenebilir.
+
+### Durum §72 A kod: hazır (2026-12-08)
+
+- Görev chati: dal usta-72-kod, commit 16f4449 (5b05aae üstünde, ileri sarma). İki usta seti (10 parça, satılmaz), Setler sekmesi, 4 KP seti (%25), 3 yeni KP parçası, set rozeti + ışıltı, toplu kutlama. Testler: core 317, server 14, client 20. wrangler.jsonc ve AccountDO değişmedi; core kimlik listesi değiştiği için başkalarının yeni ıstaka/çerçeveyi görmesi Worker yayınıyla olur.
+- İstişare denetimi (812: setler-s1, kutlama-toplu, seti-al-gul, masa-lale, profil-isilti): yeni ekranlarda bindirme/kesilme görülmedi. Önceden var olan, bu işe ait olmayan yakınlıklar (görev chatinin ölçümü): rakip kutusunda mini ıstaka ↔ "14" 0 px, üst rakipte mini ıstaka ↔ "AÇMADI" −0,5 px, kural kartında açıklama ↔ "fazlalık" 0,5 px → **ayrı cila işi (§79 adayı)**.
+- Sınanmayan: gerçek telefon; çevrimiçi odada başka oyuncunun yeni kimliği görmesi.
+- Yayın onayı kullanıcıya soruldu (site + Worker).
+
+### Yayın §72 A usta setleri + Setler sekmesi + KP setleri (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 16f4449:main` yaptı (5b05aae..16f4449, ileri sarma). Site canlı: `16f4449-mxesfwu0` (14:22Z). Worker: yeni dağıtım 2026-12-08T14:22:07Z, %100 (sürüm 7e2e98b5…).
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 317, server 14, client 20 geçti (core koşusunda bilinen "onTaskUpdate" zaman aşımı uyarısı yine çıktı; testler geçti).
+- Canlıda sınanmayan: çevrimiçi odada başka oyuncunun yeni ıstaka/çerçeveyi görmesi; gerçek telefon.
