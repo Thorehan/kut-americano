@@ -75,21 +75,30 @@ function run(policy: Policy, seeds: number) {
   return { worst, median: all[Math.floor(all.length / 2)], p22: share(22), p31: share(31), p46: share(46), n: all.length };
 }
 
-describe('§69 ıstaka taşması: elin en çok taş sayısı (benzetim)', { timeout: 180_000 }, () => {
+/**
+ * Tohum sayısı: hızlı küme 3 tohum (her politikada 45 el, birkaç saniye); tam benzetim 30 tohum
+ * (`npm run test:slow -w @kut/core`). Uzun tek test vitest işçisini 40 sn'den uzun kilitleyip "Timeout calling
+ * onTaskUpdate" ile çıkış 1 veriyordu (bütün testler geçtiği hâlde; yayın akışı npm test koşuyor). İddialar aynı:
+ * 30 tohumun her birinde "sadece alır" en çok 49–57, "en kötü" 56–62 taşa çıktı (2026-12-08 ölçümü).
+ */
+const SLOW = (import.meta as unknown as { env?: { MODE?: string } }).env?.MODE === 'slow';
+const SEEDS = SLOW ? 30 : 3;
+
+describe('§69 ıstaka taşması: elin en çok taş sayısı (benzetim)', { timeout: SLOW ? 180_000 : 30_000 }, () => {
   it('normal oyunda (dört bot) el 45 yuvayı aşmaz; ray (22+) seyrek açılır', () => {
-    const r = run('normal', 30);
+    const r = run('normal', SEEDS);
     console.log('[§69] normal', JSON.stringify(r));
     expect(r.worst.max).toBeLessThanOrEqual(45);
   });
 
   it('"sadece alır" oyuncu: her yan taşı isteyerek 45 yuvayı aşabilir', () => {
-    const r = run('sadeceAlir', 30);
+    const r = run('sadeceAlir', SEEDS);
     console.log('[§69] sadeceAlir', JSON.stringify(r));
     expect(r.worst.max).toBeGreaterThan(30);
   });
 
   it('"en kötü" (istek + işlek): 45 aşılır; en büyük el ölçülür', () => {
-    const r = run('enKotu', 30);
+    const r = run('enKotu', SEEDS);
     console.log('[§69] enKotu', JSON.stringify(r));
     expect(r.worst.max).toBeGreaterThan(45);
   });
