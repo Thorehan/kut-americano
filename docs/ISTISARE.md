@@ -4734,3 +4734,10 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   2. **Istaka:** rakip kutusundaki görünüm okunur boyuta gelsin (kesit: ıstaka + üstünde birkaç taş; okunmayan küçük yazılar çizilmesin). Kendi ıstakan için de yakın kesit seçenek olarak değerlendirilsin.
   3. **Masa / Çerçeve:** bugünkü hâl yeterli; değişiklik yok (çerçevede avatar halkası zaten yakın).
   4. Bindirme ilkesi ve ≥4 px aralıklar; 812 ve 1280 çalışan koddan görüntü (5 tür × Bu/Bugünkü). Sonra yayın sorulur.
+
+### Yayın §70 mağazada önizleme (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Mağaza önizlemesini yayınlayayım mı?" Gösterilen: 812- k70y-taslar-bu, -taslar-bugunku, -istaka-bu, -arka-bu.
+- `90eeb66` main'e gönderildi (ileri sarma; temiz `npm ci` ile typecheck temiz, core 317, sunucu 14, istemci 6, build temiz). Yalnız istemci; istemciye vitest eklendi (lockfile değişti).
+- Canlıda denenmedi: gerçek telefon, yavaş cihazda açılış süresi, Android geri tuşu.
+- 📐 Not (karar yok): Mermer taş teması yakından da ince fark veriyor; tema tasarımını belirginleştirmek ayrı iş olabilir.
