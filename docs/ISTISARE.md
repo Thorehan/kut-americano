@@ -4610,3 +4610,20 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   - Eski istemci yeni sunucuda değişiklik görmez.
 - **Doğrulama:** canlı doğrulamayı istişare yapıyor. Bir hafta sonra (≈2026-12-15) liste kullanıcıya sunulur; nameLost ayrı karar.
 - **Görev chati yerelde:** `giris` ve `tester-kaldir` dalları yeni main'in üstüne taşındı. b40922b ("Şu anki adın") `tester-kaldir` dalında; §65 ile aynı yayında çıkar.
+
+### Kararlar ve yayın §65 (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Test oyuncusu kaldırma özelliğini yayınlayayım mı?"
+- Yayın: `69d2d7a` main'e gönderildi (istişare). Site `69d2d7a-mxe8d99x`, Worker dağıtımı 2026-12-08T05:00Z.
+- Kapsam: §65 kaldır / Kaldırılanlar / Geri ver + ad penceresi "Şu anki adın" düzeltmesi (9969537).
+- Canlıda denenmedi: yapımcıya özel görünüm (yalnız kullanıcı deneyebilir), gerçek test koduyla ret akışı.
+
+## 66 Oyun içi uyarılar oyunu engellemesin (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "uyarıları düzenleyelim, örnek olarak oyun içinde bir hata yaptığımızda çıkan popup bizim attığımız taşlarımızı görmeyi engelliyor, tamam bir kere tıklayınca kapanıyor ama oyunu bu kadar engelleyen bir sistem olmaması lazım, oyundaki hızı mekaniği kapatıyor"
+- 📐 İstişare önerisi (henüz onaylanmadı; önce tasarım, kod yok):
+  1. Oyun sırasındaki hata / bilgi uyarıları pencere değil, **engellemeyen ince şerit** olsun: dokunuşu yutmaz, kapatmak için tıklama istemez, kendiliğinden söner (~2,5 sn; yeni uyarı eskisinin yerine geçer, üst üste yığılmaz).
+  2. Şerit **atılan taşları, ıstakayı, ortadaki desteyi ve sıra göstergesini örtmez** (§52 "üst üste binme azaltılır"). Yer adayları tasarımda karşılaştırılsın (812 ve 1280).
+  3. Mümkün olan yerde uyarı **yerinde** verilsin: hatalı taş / hedef kısa titrer ya da kırmızı yanar, metin şeritte kısa kalır.
+  4. Gerçekten karar isteyen pencereler (onay, oyundan çıkış, el sonu) aynı kalır; hiçbir uyarı metni ya da özellik kaldırılmaz.
+- İş: önce dökümü çıkar (oyun içinde hangi uyarı nerede, hangi biçimde çıkıyor, neyi örtüyor — mevcut hâlin görüntüleriyle), sonra tasarım paketi `docs/ui-cila/uyarilar-66/`. Kullanıcı onayından sonra kod.
