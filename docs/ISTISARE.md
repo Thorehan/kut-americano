@@ -4718,3 +4718,9 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - `fdaf1e6` main'e gönderildi (ileri sarma; typecheck temiz, core 317, sunucu 14, build temiz). Yalnız istemci (+ core benzetim testi).
 - Canlıda denenmedi: telefonda parmakla dokunma (sıklaşmış taşlar), gerçek online oyunda 46+ el, gerçek izleme odası.
 - 📐 Cila notu (karar yok): el sonunda "+10 XP" animasyonu başlık satırının üstünden geçiyor (bindirme ilkesi).
+
+### Karar §70 mağazada önizleme (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Mağaza önizlemesi bu tasarımla kodlansın mı?" Gösterilen: 812- m70-a-0-kartlar-istaka, a-1-istaka-bu, a-3-taslar-bu, a-6-cerceve-bu.
+- Onaylanan kapsam: seçenek **A** — kartta ⓘ (oyun açıklamalarındaki `infoBadge`), önizleme penceresi: solda gerçek masa çizimi (içerik takılı, değişen yer altın çizgili), "Bugünkü | Bu", sağda ad / tür · kim görür / fiyat / "Rakipler" kutusu / kartla aynı düğme. Kart düğmesi, fiyat ve satın alma akışı değişmez.
+- İstişare şartları: önizleme içeriği **gerçekten takıp** çizsin (her tür için çalışan koddan görüntü: ıstaka, taş, masa, taş arkası, çerçeve; "Bugünkü" ve "Bu" ayrı ayrı); önizlemeden çıkınca oyuncunun kendi teması aynen geri gelsin (test); önizleme satın alma ya da kullanma yapmaz; bindirme ilkesi (ⓘ ↔ resim ≥4 px). Yayın ayrı onay.
