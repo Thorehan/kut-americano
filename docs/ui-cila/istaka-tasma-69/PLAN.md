@@ -1,4 +1,4 @@
-# §69 Istaka taşması ve üst ray ↔ soldaki atılan taş — inceleme + tasarım (KOD YOK)
+# §69 Istaka taşması ve üst ray ↔ soldaki atılan taş — inceleme + tasarım; B + C1 kodlandı (sonda "Kod sonucu")
 
 Dal: `istaka-tasma-69` (6663e37 üstü). Görüntüler bu klasörde, her biri `812-` ve `1280-` önekli.
 Bütün görüntüler gerçek oyun kodundan alındı (solo, tohum 42, 1. el "4'lü Seri"). Seçenek görüntüleri için
@@ -174,3 +174,82 @@ Tümü `apps/client/src/scenes/TableScene.ts` (+ küçük bir yardımcı `layout
 | i69-bb-46 / 52 / 58 / 62 | Seçenek B (üç sıra birlikte, önerilen) |
 | i69-c1-22-ray-kapali / i69-c1-22-ray-acik-surukle | C1 ray kapalı ↔ açık karşılaştırması (önerilen) |
 | i69-c3-22-kisa-ray-surukle | C3 kısa ray (taklit) |
+
+---
+
+## Kod sonucu (onaylandı: B + C1)
+
+Kullanıcı: "Uygun, kodlansın". Kapsam B + C1, ondan geniş değil. Kod: `apps/client/src/scenes/TableScene.ts`; core, sunucu ve protokol değişmedi.
+
+### C1
+- El 22'ye ulaşınca soldaki atma yuvası, dokunma alanı, sol per alanı ve hazırlık şeridi §52'deki yerine kalkar (ray görünmeden önce). 20'ye inince iner.
+- Tarayıcıda ölçüldü: 22 → kalktı (yuva y 388); 21 → yerinde kaldı; 20 → indi (416).
+- Sürüklerken hiçbir şey kaymaz: el sayısı sürüklerken değişmez.
+- 21 ve altı (hiç 22'ye çıkmamış el) aynen. Rayda taş varken davranış §52'deki gibi.
+
+### B
+- Ek yuvalar 45'ten başlar ve sütun sütun gider: yuva 45 + 3j + sıra.
+  - Yeni taş sırayla 1. sıranın, 2. sıranın ve rayın sonuna eklenir; üç sıra eşit uzar.
+  - Taşın sırası ve sütunu sonradan değişmez; ilk 45 yuva yerinden oynamaz.
+- Sütun sayısı = 15 + ⌈(taş − 45)/3⌉ (kullanılan en sağ ek sütun da sayılır). Adım = 840/(sütun − 1), 15 sütunda 60.
+- 45 ve altında yuva konumu, derinlik, dokunma/bırakma ve dizilim formülleri birebir bugünkü. Aynı tohumla alınan 14, 22, 31, 45 görüntülerinde taş yerleri aynı; farklar yalnız taş yüzlerinde, çünkü bu oturumda dağıtım sırası farklı.
+- Dokunma, bırakma, blok taşıma ve basılı tutup per kaldırma artık sıra/sütun üzerinden çalışıyor (ek sütunlar dahil).
+- Sıklaşmış elde seçilen taş komşularının üstüne çıkar ve tam görünür (`i69-kod-62-secili`).
+- Otomatik diz 45'i aşınca üç sırayı soldan sağa boşluksuz doldurur.
+
+### "EK +N" etiketi (istişare şartı)
+- Raydaki son taş etiketin altına uzanınca etiket taşların üstüne çıkar: alt kenarı, seçilip 18 birim kalkan ray taşının da üstünde. O sırada kendi per alanının sağ kenarı etikete değmez.
+- Bu durum 45 ve altında da raydaki son taş 14. sütuna ulaşınca oluyor (el 44–45). Bugün orada etiket son ray taşının köşesine biniyordu; düzeltme bu yüzden oraya da uygulandı.
+
+### Bindirme ölçümü (gerçek kod, 1280 birimi)
+
+| taş | sütun | adım | ayrı taş yeri | etiket | etiket ↔ taş | etiket ↔ kalkan ray taşı | durum yazısı ↔ taş | durum yazısı ↔ etiket |
+|---|---|---|---|---|---|---|---|---|
+| 14 | 15 | 60 | 14 | — | — | — | 0 | — |
+| 21 | 15 | 60 | 21 | — | — | — | 0 | — |
+| 22 (ray kapalı / sürüklerken) | 15 | 60 | 22 | — | — | — | 0 | — |
+| 31 | 15 | 60 | 31 | yerinde | 0 | 0 | 0 | yok |
+| 45 | 15 | 60 | 45 | kalktı | 0 | 0 | 0 | yok |
+| 46 | 16 | 56 | 46 | yerinde | 0 | 0 | 0 | yok |
+| 52 | 18 | 49,4 | 52 | kalktı | 0 | 0 | 0 | yok |
+| 58 | 20 | 44,2 | 58 | kalktı | 0 | 0 | 0 | yok |
+| 62 | 21 | 42 | 62 | kalktı | 0 | 0 | 0 | yok |
+
+- 46+ elde durum yazısı ince hâle geçip ray taşlarının üstünde duruyor (y 411–437, taşların üst kenarı 442). Etiket x 833'ten başlıyor, durum yazısı 810'da bitiyor.
+- §66 uyarı şeridi ("Son 5 taş…", 58 taş) etiketten ~12 birim solda bitiyor (görüntüden ölçüldü).
+
+### Tarayıcıda dokunma ve sürükleme (62 taş, sütun 21, adım 42)
+
+Tuvale gerçek fare olayları (mousedown / mousemove / mouseup) gönderildi; oyunun kendi giriş yolu kullanıldı.
+- 1. sıra 16. sütundaki sıklaşmış taşın görünen şeridine dokunuldu: o taş seçildi; yeniden dokununca bırakıldı. Komşusuna (17. sütun) dokununca yalnız komşu seçildi.
+- O taş 2. sıra 4. sütuna sürüklendi: oraya oturdu. Sıra dolu olduğu için oradaki taşla yer değiştirdi (bugünkü kural).
+- Ray 19. sütundaki taş 1. sıra 6. sütuna sürüklendi: oraya oturdu. Toplam 62 taş, 62 ayrı yuva.
+- Yan taş alındı (63 taş). 2. sıra 18. sütundaki sıklaşmış taş "AT" yuvasına sürüklendi: atıldı, el 62'ye indi.
+
+### İzleme, "Istakayı gör", online dizilim
+- 45'i aşan el geniş dizilim olarak gider: `{ cols: 21, slots: 42, step: 21 }`.
+  - Sunucunun `cleanRack`'i aynen kabul etti (cols ≤ 40, step ≤ 40). Eski sunucular da aynı sınırları kullanıyor.
+  - `rackRows` üç sıra × 21 sütun verdi: 62 taşın hepsi, tekrarsız.
+- İzleme (SpectateScene) ve "Istakayı gör" bu dizilimi zaten okuyor; geniş dizilimde taşları küçültüyor. "Istakayı gör" 62 taşla görüntülendi (`i69-kod-62-istakayi-gor`): hepsi görünüyor, binme yok.
+  - Bu görüntüde "+10 XP" yazısı başlık satırının üstünden geçiyor. Bu el sonu kazanç animasyonu, §69 ile ilgisi yok ve geçici; ayrıca bakılabilir.
+- 45 ve altında gönderilen dizilim bugünküyle aynı (`cols 15, slots 30, step 15`). Eski istemcinin dizilimini yeni izleyici, yeni istemcininkini eski izleyici aynen okur; `rackRows` değişmedi.
+
+### Görüntüler (812- ve 1280-)
+
+| dosya | ne |
+|---|---|
+| i69-kod-14, i69-kod-21 | değişmeyen eller |
+| i69-kod-22-ray-kapali | C1: ray kapalı, soldaki yuva kalkmış |
+| i69-kod-22-surukle | C1: sürüklerken boş ray açık, yuva rayın üstünde, çerçeve tam |
+| i69-kod-31, i69-kod-45 | rayda taş; 45'te etiket kalkmış |
+| i69-kod-46, i69-kod-52, i69-kod-58, i69-kod-62 | B: üç sıra birlikte |
+| i69-kod-62-secili | sıklaşmış elde seçili taş öne çıkar |
+| i69-kod-62-istakayi-gor | el sonu "Istakayı gör", 62 taş |
+
+### Denetim ve kapsam
+- typecheck (core, client, server, worker) temiz; `vite build` temiz; core vitest 317/317; sunucu 14/14.
+- İstemcinin birim testi yok; doğrulama tarayıcıda yapıldı.
+- Denenmedi:
+  - telefonda gerçek parmakla dokunma;
+  - gerçek online oyunda 46+ el (dizilim gönderme kodla ve sunucu temizleyicisiyle denendi);
+  - izleme ekranında gerçek oda (aynı `rackRows` yolu "Istakayı gör"de denendi).
