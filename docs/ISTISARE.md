@@ -4857,3 +4857,88 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
   4. Yazı kalır ama ikincil: "İSTEK YOK" hapı küçük kilit simgesine iner ya da yalnız ilk seferde görünür (seçenek). §66 "Son 5 taş" şeridi bir kez çıkmaya devam eder.
   5. Renk körlüğü: kırmızıya ek biçim (kilit, kuşak deseni). Azaltılmış animasyonda geçişler anında.
 - İş: 2–3 seçenek (yalnız 2+3 / 1+2+3 / başka fikir), elin başı, son beşli gelirken, 5·3·1 taş ve bir rakip taş atınca görüntüleri; 812 ve 1280; bindirme ilkesi (kendi per alanı, sayı, halka). Paket `docs/ui-cila/son5-73/`. Kullanıcı onayından sonra kod.
+
+### Karar §72 A: kod onayı (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Usta setleri, Setler sekmesi ve KP setleri bu tasarımla kodlansın mı?" Gösterilen: 1280-u72-tema-lale-parcalar, -tema-lale-masa, -tema-saray-masa, -kp-seti-al-gul.
+- Kapsam: iki usta seti (Lale Devri, Saray; PLAN §12 adları ve eşlemesi), kilitli kart + ilerleme çubuğu, açılma kutlaması, rozet bilgisinde "bu rozet şunu açar", "Setler" sekmesi (Y1), set önizlemesi, "Seti tak", KP setleri (Gül, Gece, Çini, Nar; %25, 50'ye yuvarlı, sahip olunan düşülür) + üç yeni parça + "Seti al" onayı, set tamamlama rozeti + ışıltı (ışıltı şimdilik yalnız oyuncunun kendisinde; rakiplere görünmesi pass sunucu işiyle).
+- İstişare kararı: Saray Hilali'nde kart düzeni değişmez, hilal küçülür (karta taşmaz).
+- Şartlar: mevcut 5 rozet ödülü ve tek tek fiyatlar değişmez; mevcut sahiplikler bozulmaz (profil göçü testli); zaten kazanılmış rozet kademeleri için parçalar ilk açılışta verilir (kutlama tek tek değil, toplu ve bir kez); kutlama oyun ortasında çıkmaz; botlar usta ıstakası kullanmaz; satın alma çift tıklamada iki kez düşmez; sunucu RACK_IDS / FRAME_IDS yeni kimlikleri tanır, eski istemci/sunucu uyumu raporda; §70 önizleme ve §69 ıstaka taşması yeni dokularla bozulmaz; bindirme ölçümü; 812/1280 çalışan koddan görüntü. Yayın ayrı onay (site + Worker birlikte).
+
+## 74 El sonu: bitirenin eli de görülsün ("Biten el") (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "el sonunda bitiren kişinin eli'de gösterilsin istekayı gör yerine biten el olduğu belirtilen bir şekilde gösterilebilsin"
+- İstişare okuması (kullanıcının sözü değil): el sonu tablosunda diğer oyuncularda "N taş · Istakayı gör" var; bitirenin elinde taş kalmadığı için onun satırında bakılacak bir şey yok. İstenen: bitirenin satırında "Istakayı gör" yerine **"Biten el"** — açınca o oyuncunun eli nasıl bitirdiği görülsün ve bunun bitiren el olduğu açıkça belli olsun.
+- 📐 İş, önce tasarım, kod yok:
+  1. Döküm: el sonu tablosu ve "Istakayı gör" bugün nasıl (gerçek koddan 812/1280); bitirenin satırı bugün ne gösteriyor; el sonunda elde hangi veri var (bitirenin yerdeki perleri, son attığı taş, bitiş türü: normal / okeyle / çift okey / elden bitme / çift eli), online'da sunucudan ne geliyor.
+  2. "Biten el" görünümü, 2–3 seçenek: bitirenin perleri (kendi dizdikleri; başkasına işledikleri ayrı işaretli olabilir) + **bitiren taş** vurgulu (ortaya vurulan son taş; okeyle bitişte okey, çift okeyde iki okey) + bitiş türü ve çarpan rozeti. Elden Bitme'de tek seferde dizilen elin tamamı. Düğme/satır görünümü bitirene özel (ör. altın "Biten el" + kupa/bayrak simgesi), diğer oyuncularda "Istakayı gör" aynen.
+  3. Kimse bitirmeden (deste bitince) biten elde bu düğme olmaz; izleme ekranı ve online/yerel aynı davranır.
+  4. Bindirme ilkesi; hiçbir mevcut bilgi kaldırılmaz. Paket `docs/ui-cila/biten-el-74/`. Kullanıcı onayından sonra kod.
+
+## 75 Yazılarda kesilme: "Ç"nin çengeli ve benzerleri (2026-12-08)
+
+- 🔧 Kullanıcı (ekran görüntüsüyle; kendi sözleri): "bazı metin alanları dar, örnek olarak Ç harfinin alt kısmında kesik var, başka butonlarda da görmüştüm". Görüntü: "Odadan Çık" düğmesi, "Ç"nin çengeli alttan kesik.
+- İstişare tahmini (doğrulanacak): yazı kutusunun yüksekliği yazı tipinin ölçülen satır yüksekliğine göre kesiliyor; taban çizgisinin altına inen parçalar (Ç, Ş, ç, ş, g, y, p, j) ve üste taşanlar (İ, Ö, Ü, Ğ noktaları/şapkaları) kutu dışında kalıyor. Kalın yazı + dış çizgi/gölge olan düğme etiketlerinde belirgin.
+- İş (hata düzeltmesi; tasarım onayı gerekmez, yayın ayrı onay):
+  1. Kök nedeni bul (ortak yazı yardımcıları `ui/text.ts` `txt` / `header` / `Button` etiketi; Phaser metin ölçümü, `padding`, `testString`/metrics, çizgi ve gölge payı).
+  2. **Tek yerden, bütün yazılar için** düzelt (tek tek düğme yamamak değil); konumlar kaymasın (düzeltme öncesi/sonrası hizalama ölçümü).
+  3. Otomatik tarama: bütün ekranlarda (menü, lobi, masa, el/oyun sonu, profil, görevler, rozetler, mağaza + önizleme, arkadaşlar, ayarlar, test araçları, öğretici) yazı nesnelerinin gerçek mürekkep sınırı ↔ kutu sınırı karşılaştırması; kesilen yazı sayısı önce/sonra. Türkçe sınama dizgisi: "ÇŞĞİÖÜ çşğıöü gjpqy".
+  4. Kanıt: "Odadan Çık" ve taramada çıkan en kötü 5 örneğin öncesi/sonrası yakın görüntüsü (812 ve 1280; farklı cihaz piksel oranı 1 / 2 / 3).
+- Bindirme ilkesiyle birlikte kalıcı denetim maddesi: **hiçbir yazı kendi kutusunda kesilmez.**
+
+## 76 Rakip incelemesi: playkut.com ("KÜT Okey") + haftalık sıralama (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "bir rakibimiz belirdi, oyunu ne zaman çıakrdığını neleri yanlış yaptığını analiz edelim, playkut.com araştır, app store'da gördüm rakibimizden daha ön plana çıkmalıyız, haftalık leaderboard bizde de olmalı"
+- **Ölçülen (2026-12-08; kaynak: playkut.com, App Store TR sayfası + açık lookup verisi, Google Play TR sayfası):**
+  - App Store: "KÜT Okey: Online Tile Rummy", sağlayıcı I SEE U TECHNOLOGIES L.L.C-FZ; ilk çıkış **2026-10-19**; sürüm 1.10.4 (2026-12-03); 17 oy, 4,7; **400 MB**; yaş **18+**; uygulama içi satın alma; TR/EN/DE.
+  - Google Play: "KÜT Okey: Canlı ve Sesli Oyun", geliştirici adı **Genesis Works** (App Store'dakinden farklı); **50+ indirme**, 7 yorum; PEGI 3.
+  - Özellikler: yalnız Küt (kontratlı; 34 kontrat), tekli/eşli, 1/5/10 el, altı çip odası (100 → 1.000.000 çip), çip paketi satışı, kumbara, sesli + kameralı masa, yazılı sohbet (girişle), ikram gönderme, Kahve Ekibi (2–4 kişi), izleme, **haftalık lig (Bronz→Usta, çıkma/düşme) + hafta sonu eleme turnuvası**, 30 başarım, mühürlü dağıtım, reklamsız, Küt Okulu.
+  - Site: 20+ rehber sayfası (kurallar, eller, yazboz, puan hesaplama, günün eli, masa hakemi), TR/EN/DE.
+- **İstişare yorumu (yorumdur, ölçüm değil):**
+  - Zayıf yanları: 7 haftada çok az oyuncu (Play 50+); 400 MB; 18+ ve çip odaları kumar havası veriyor; veri toplama geniş (izleme, konum, finansal bilgi paylaşımı); mağazada iki ayrı şirket adı; TR App Store'da başlık İngilizce; yorumda kural şikâyeti (ilk elde açma, 12-13-1) ve bağlantı/zorunlu güncelleme sorunu; 7 haftada 10 sürüm ve "ilk 3 oyunda sade lobi" → lobi kalabalık; web'de oynanmıyor.
+  - Güçlü yanları: arama için içerik sitesi, reklamsızlık, yorumlara hızlı yanıt, haftalık lig + turnuva, arkadaş araçları.
+  - Bizim farkımız: indirmeden tarayıcıda oynanır, küçük, kumar havası yok (KP satılmaz), kural doğruluğu ("Kural Okey"), sade ekran. Eksiğimiz: mağazada yokuz, haftalık yarış yok, içerik sitesi yok.
+- 📐 **Haftalık sıralama (öneri; eski karar §E1 "Haftanın Oyuncusu" temel alınır):**
+  - Puan yalnız **online oyunlardan**, **sunucuda** sayılır (istemci beyanı yok): 1. +10 · 2. +5 · 3. +2 · 4. +1, okeyle bitiş +2; eksi yok. Botla dolan masada puan gerçek oyuncu sayısıyla ölçeklenir (yalnız botlara karşı oyun sayılmaz).
+  - Pazartesi 00:00 (TR) sıfırlanır; ilk 50 + "senin sıran"; ilk 3'e hafta rozeti + çerçeve + KP; geçen haftanın ilk 3'ü görünür.
+  - Bindirme ve kesilme ilkeleri geçerli; uzun adlar kesilmeden sığar.
+  - Açık sorular (tasarımla birlikte kullanıcıya): giriş sistemi beklenmeli mi yoksa bugünkü hesap kimliğiyle mi başlasın; lig kademeleri (Bronz→Usta) sonraya mı; Workers Free sınırı yeter mi (ölçülecek).
+- İş: **tasarım paketi** `docs/ui-cila/siralama-76/` (menü girişi, tablo, senin sıran, hafta sonu ödül anı, boş hafta hâli; 812 ve 1280) + teknik plan (nerede sayılır, hile sınırı, Free plan yükü). Kod yok; onay sonrası.
+
+## 77 Masada yazışma + galeriden profil fotoğrafı (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "masadakilerle yazışma, galeriden profil fotoğrafı koyma özelliği gelecek"
+- İstişare notları (yorumdur; tasarımla birlikte kullanıcıya sorulacak):
+  - Serbest yazı ve fotoğraf "kullanıcı içeriği"dir: mağazalar şikâyet et + engelle + denetim ister; küfür süzgeci (ad süzgeci §64 temel alınabilir), sohbeti kapatma ayarı, yaş/KVKK metni gerekir.
+  - Fotoğraf: yayımlanmadan önce denetim (yapımcı onayı ya da otomatik), boyut küçültme, saklama yeri (Workers Free'de yer/istek sınırı ölçülecek), silme hakkı.
+  - Hazır sözler + emoji herkese; serbest yazı ve fotoğraf için kimlik (giriş sistemi) şart mı — seçenekli sunulacak.
+  - Masa ekranında bindirme yasağı: sohbet taşları, atılan taşları, süreyi örtmez (§66 uyarı şeridi dersi).
+- İş: tasarım paketi `docs/ui-cila/sohbet-foto-77/` + teknik/denetim planı. Kod yok; onay sonrası.
+
+## 78 İçerik sitesi: "gerçek Küt nasıl oynanır" (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "yanlış yaptıkları ve gerçek kütteki analizlerim şunlar gösterge ve okeyi belirleme var, sahte okey yok bu oyunda yapmışlar yanlış yapılmış, bizim oyundaki gibi olmalı, 12 13 1 yapılmamalı, burada yapılıyor. Buna benzer bir site yapalım, sitede nasıl olması gerektiği vesaire anlatılsın"
+- Kural farkı (kullanıcı tespiti): gerçek Küt'te **gösterge ve okey belirleme yok, sahte okey yok**; **12-13-1 serisi yapılmaz**. Rakip bunları yapıyor; bizim oyun doğru olanı uyguluyor. (Rakibin sitesi de "iki sahte okey" ve 12-13-1'e izin verdiğini kendisi yazıyor.)
+- İstişare şartları:
+  - Sitedeki her kural cümlesi `packages/core` kodundan ve ISTISARE kural bölümünden **doğrulanarak** yazılır; tahmin yok.
+  - Rakibin adı anılmaz, metni/tablosu/görseli kopyalanmaz; "yaygın yanlışlar" başlığıyla genel anlatılır (istişare önerisi; hukuki risk ve telif).
+  - Her sayfada "Hemen oyna — indirme yok" düğmesi; örnek taşlar oyunun kendi çizimiyle.
+  - Hızlı açılan düz sayfalar (oyun paketini yüklemeden), arama motoru için başlık/açıklama/site haritası; mobil öncelikli; bindirme ve kesilme ilkeleri.
+- Önerilen sayfalar: Küt nasıl oynanır · Eller (kontrat listesi) · Puan hesaplama · Küt'te okey ve yaygın yanlışlar (gösterge/sahte okey yok, 12-13-1 yok) · Eşli Küt · Terimler · Sık sorulanlar · Küt ile 101/düz okey farkı.
+- İş: tasarım paketi `docs/ui-cila/site-78/` (ana sayfa + bir kural sayfası + yaygın yanlışlar sayfası; 812 ve 1280) + sayfa listesi + her sayfanın metin taslağı + yayın planı (mevcut GitHub Pages altında mı, alan adı, oyunun adresi değişmez). Kod yok; onay sonrası.
+
+### Kararlar §73 son 5 taş (2026-12-08)
+
+- ✅ Görünüm: "B, düzeltmelerle (Recommended)" — son beşli elin başından kırmızı kuşaklı ve mühürlü. İstişare şartları (seçenek metninde kullanıcıya gösterildi): sıra bendeyken deste "çekilemez" gibi görünmesin (altın iç halka); kilitler telefonda büyütülsün.
+- ✅ Yazı: "Her oyunun ilk kapanışında (Recommended)" — "İSTEK YOK" hapı ve bilgi şeridi oyunda bir kez; sonraki ellerde yalnız mühür ve kilit.
+- İstişare denetimi (812 görüntüleri): bindirme ve kesilme görülmedi. Not: 812'de yuva kilitleri ~10 px, küçük; destenin üstündeki çapraz kuşak + kilit "deste kilitli" diye okunabiliyor.
+- Kod onayı henüz yok (ayrı soruldu).
+- ✅ Kod onayı §73 (2026-12-08): "Uygun, kodlansın" — B, iki düzeltmeyle (altın iç halka; kilitler büyütülür). Yalnız istemci. Yayın ayrı onay.
+- ✅ Değişiklik §73 (2026-12-08; kullanıcı, kendi sözleri): "kilit görünümü olmayacak, sade olanı tercih edeceğiz" — **B'nin kod onayı geri alındı.** Hiçbir yerde kilit simgesi/mühür olmaz.
+  - İstişare yorumu (yorumdur): önceki "sade" seçenek C yalnız kilitlerden oluşuyordu; kilit yasaklandığına göre yeni, kilitsiz sade görünüm gerekir. Tasarım turu: (S1) en sade — istenemeyen yuvadaki taş sönük, alınabilir taş altın, deste 5'ten itibaren sayının yanında 5 nokta kırmızı; başka işaret yok. (S2) S1 + köşedeki son beşlide baştan ince kırmızı kuşak (mühürsüz), ortaya girince o 5 katman kırmızı kenarlı. Deste "çekilemez" gibi görünmez. Yazı kararı aynen (her oyunun ilk kapanışında, kilitsiz).
+  - Kod yok; görüntü → kullanıcı seçimi → kod.
+- ✅ Seçim §73 (2026-12-08; kullanıcı, kendi sözleri): "812-s73-c5.jpg olan fotoğraftaki daha iyi" — **C görünümü, o görüntüdeki hâliyle** (deste değişmez; sayının yanında "İSTEK YOK" hapı; iki yuvanın yanında küçük işaret). S1/S2 turu iptal.
+  - İstişare yorumu (yorumdur): önceki "kilit görünümü olmayacak" sözü destenin üstündeki kuşak + büyük mühür içindi; C'deki küçük işaretler görüntüde olduğu gibi kalır. Yazı kararı aynen (her oyunun ilk kapanışında). Kod onayı ayrı soruldu.
+- ✅ Karar §73 (2026-12-08; kullanıcı, "C, görüntüdeki hâliyle kodlansın mı?" sorusuna, kendi sözleri): "ama her yere kilit koymaya gerek yok, sadece ortada belirtilse yeterli"
+  - Sonuç: **yalnız ortada işaret** — destenin sayısının yanındaki "İSTEK YOK" hapı (812-s73-c-5 görüntüsündeki gibi). Yuvaların yanında ve köşedeki son beşlide kilit **yok**. Deste değişmez.
+  - İstişare yorumları (yorumdur): (1) bu cevap C'nin bu değişiklikle kodlanmasına onay sayıldı; yayın ayrı onay. (2) Tek işaret ortadaki hap olduğundan hap **deste 5 ve altındayken her elde** görünür; "her oyunun ilk kapanışında" kararı yalnız üstteki bilgi şeridine uygulanır (aksi hâlde sonraki ellerde hiç işaret kalmaz). (3) İstenemeyen yuvadaki taşın sönük, alınabilir taşın altın görünmesi kilit değildir, kalır.
