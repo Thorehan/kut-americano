@@ -192,6 +192,19 @@ export class SeatView {
    * Online süre halkası: `start`tan itibaren `totalMs` içinde avatarın çevresinde saat yönünde dolar;
    * son 10 sn kırmızı. null: gizle. Gerçek saate göre çizilir (animasyon hızından bağımsız).
    */
+  /** §66 yerinde uyarı ("Sıranı bekle"): sırası olan oyuncunun koltuğu bir kez nabız atar, ışığı parlar. */
+  pulse() {
+    const r = this.root;
+    if (r.scale !== 1) return; // nabız sürüyor
+    this.scene.tweens.add({ targets: r, scale: 1.07, duration: 150, yoyo: true, ease: 'Sine.easeOut', onComplete: () => r.setScale(1) });
+    // kutu kökün ortasında (ışık halkasıyla aynı çerçeve, biraz dışında)
+    const { w, h } = this;
+    const g = this.scene.add.graphics({ x: r.x, y: r.y }).setDepth(r.depth + 1);
+    g.lineStyle(4, 0xd8433a, 1);
+    g.strokeRoundedRect(-w / 2 - 7, -h / 2 - 7, w + 14, h + 14, 20);
+    this.scene.tweens.add({ targets: g, alpha: { from: 1, to: 0 }, delay: 300, duration: 300, onComplete: () => g.destroy() });
+  }
+
   setTimer(start: number | null, totalMs = 45_000) {
     this.clockEvt?.remove();
     this.clockEvt = null;

@@ -4627,3 +4627,27 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   3. Mümkün olan yerde uyarı **yerinde** verilsin: hatalı taş / hedef kısa titrer ya da kırmızı yanar, metin şeritte kısa kalır.
   4. Gerçekten karar isteyen pencereler (onay, oyundan çıkış, el sonu) aynı kalır; hiçbir uyarı metni ya da özellik kaldırılmaz.
 - İş: önce dökümü çıkar (oyun içinde hangi uyarı nerede, hangi biçimde çıkıyor, neyi örtüyor — mevcut hâlin görüntüleriyle), sonra tasarım paketi `docs/ui-cila/uyarilar-66/`. Kullanıcı onayından sonra kod.
+
+### Karar §66 uyarılar (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Uyarılar bu tasarımla kodlansın mı?" Gösterilen: `docs/ui-cila/uyarilar-66/` 812- bugun-kisa, d-yerinde-kirmizi, a-serit-yerinde-uzun, a-serit-yerinde-ceza.
+- Onaylanan kapsam: yer adayı A (yönlendirme şeridinin yerinde ince şerit), dokunma alanı yok, 2,5–4 sn'de kendiliğinden söner, yeni uyarı eskisinin yerine geçer, başarılı hamle uyarıyı siler, yerinde kırmızı yanma, "+50" önde ve kırmızı. Metinler, ses, titreşim ve karar pencereleri aynı kalır. Yalnız istemci.
+- Kodda giderilecek: iki satırlı metin per taşlarına değmesin. Ölçülecek: ray açıkken, öğreticide, 812 ve 1280.
+- Yayın ayrı onay ister.
+
+## 67 Çift Eli'nde Öner: en çok puan düşüren diziliş (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "öner'i çift eli için biraz daha geliştirelim, öner tıkladığımda 10 11 12 sıralı koymak yerine iki adet 12 koymaya özen gösteriyor halbuki elimizdeki puan sıralı dizersek daha çok azalıyor, sıralı önerse daha iyi gibi"
+- 🔧 Neden (istişare kodu okudu): `findCiftEliMelds` (`packages/core/src/solver.ts`) açtıktan sonra **önce bütün çiftleri ayırıyor**, seri/kütü yalnız kalan taşlardan arıyor. Örn. elde aynı renk 10·11·12·12: öneri 12·12 çifti → elde 10+11 = 21 kalır; 10·11·12 serisi dizilse elde yalnız 12 kalır.
+- 📐 İş (kullanıcı isteği; yalnız Öner, kural değişmez):
+  1. Çift Eli'nde açtıktan sonraki Öner, çift / seri / küt bölünüşleri arasından **elde kalan ceza puanı en az** olanı seçsin. Eşitlikte: daha çok taş indiren; yine eşitse bugünkü (çift öncelikli) diziliş.
+  2. §59 Ç1 korunur: ilk basış okeyi elde tutar, ikinci basış okeyi kullanır; ikisi de aynı "en az puan" ölçüsüyle.
+  3. Seri sınırı (en fazla `MAX_SERI_LAY`), "elde atacak 1 taş kalsın" ve sunucu denetimi aynen.
+  4. Arama süresi sınırlı olsun (bütçe aşılırsa bugünkü dizilişe düş). Açılış (tam 5 çift) ve botlar bu işin kapsamında değil.
+  5. Testler: 10·11·12·12 örneği; çiftin daha iyi olduğu karşı örnek; okeyli iki seçenek; eşitlik.
+- ✔ Denetim (kullanıcı sordu: "elden bitmede çiftler sayılıyor mu"): **sayılmıyor, sorun yok.** `game.ts` doLay `eldenBitme` dalı yalnız `asSeri ?? asKut` kabul ediyor; çift (`asCift`) yalnız Çift Eli dalında.
+
+## 68 Oyun sonu: kendi takımımız net görünsün (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "oyun sonunda sen + ortak çok silik gözüküyor, hangi takımda olduğumuz daha net belli olsun"
+- 📐 İş: önce tasarım, kod yok. Oyun sonu (ve aynı satırı kullanıyorsa el sonu) ekranında "Sen + Ortak" takımının bugünkü hâli gerçek koddan görüntülensin (812, 1280; kazanınca ve kaybedince). 2–3 seçenek çizilsin: kendi takımının satırı/kartı belirgin (ör. dolu vurgu zemini, kalın çerçeve, "SENİN TAKIMIN" etiketi, yazı karşıtlığı), rakip takım sönük değil ama ikincil. Hiçbir bilgi kaldırılmaz, yeri değişmez. Paket: `docs/ui-cila/takim-68/`. Kullanıcı onayından sonra kod.

@@ -1,6 +1,6 @@
 # §66 Oyun içi uyarılar oyunu engellemesin — döküm + tasarım (KOD YOK)
 
-**Durum:** tasarım paketi; kullanıcı onayı bekleniyor. Kod yazılmadı.
+**Durum:** onaylandı ("Uygun, kodlansın", 2026-12-08) ve kodlandı (dal `uyarilar-66`); sonuç §6.
 
 **Kullanıcının sözü:** "oyun içinde bir hata yaptığımızda çıkan popup bizim attığımız taşlarımızı görmeyi engelliyor, tamam bir kere tıklayınca kapanıyor ama oyunu bu kadar engelleyen bir sistem olmaması lazım, oyundaki hızı mekaniği kapatıyor"
 
@@ -144,3 +144,47 @@ Tek bedeli: uyarı görünürken (≈2,5 sn) yönlendirme yazısı geri çekilir
 | `u66-b-masa-ustu-kisa` / `-uzun` | Aday B: masanın üst kenarı |
 | `u66-c-deste-alti-kisa` / `-uzun` | Aday C: destenin altı |
 | `u66-d-yerinde-kirmizi` | A + yerinde uyarı: işlenemeyen taş ve hedef per kırmızı çerçeve |
+
+## 6. Kod (onaydan sonra; dal `uyarilar-66`)
+
+**Ne değişti (yalnız istemci):**
+- `ui/notice.ts`: `place: 'table'` artık kart değil ince şerit (`buildStrip`).
+  - Dokunma alanı yok; 2,5–4 sn (`stripMs`); 150 ms belirme, 180 ms sönme. Uyarı ve cezada bugünkü hafif sallanma (azaltılmış animasyonda yok).
+  - Yapılamayan hamle uyarısı sıra beklemez, eskisinin yerine hemen geçer.
+  - Ceza, bilgi ve başarı kendi aralarında en az 1,1 sn görünür.
+  - "+50" önde ve kırmızı.
+  - Yeri sahneden gelir (`setNoticeHost`). Menü, lobi ve profil kartı (`place: 'top'`, `at`) değişmedi.
+- `TableScene`:
+  - Şerit yönlendirme şeridinin yerinde. Görünürken yönlendirme yazısı gizli, sönünce geri gelir.
+  - "Öneri N/M" notu eski uyarıyı kaldırır (başarılı hamle).
+  - `showError(msg, hedef)`: hedef taş/per ise ≈0,6 sn kırmızı çerçeve. Çerçeve taşı izler, ıstakaya dönen taşla birlikte gider. Koltuk hedefinde o koltuk bir kez nabız atar ve kırmızı çerçeve yanar.
+  - Hedefli uyarılar: işlenemez (taş + per), sıranı bekle (sırası olanın koltuğu), tek taş atılır (seçili taşlar), yan çevirme sınırı (taş), "N taş bu pere uymadı" (kalan taşlar), atılamayan taş (taş).
+- Ray açıkken şerit durum yazısıyla aynı kuralı izler:
+  1. Rayın son taşının sağına sığıyorsa orada.
+  2. Sığmıyorsa ince yazının boş yer arayıcısıyla ray üstünde, gerekirse 2–3 satıra daralarak.
+  3. Hiç yer yoksa (ray dolu ve uzun metin, ör. işlek uyarısı) masanın iç üst kenarında: §2 aday B, yalnız bu durumda. Kendi perine, raya, atma yuvasına binmez; üstteki oyuncunun per alanına ≤4 sn biner.
+- Tasarımdan küçük sapmalar:
+  - Dönen taşta "kısa titreme" yerine çerçeve taşla birlikte döner; ıstakaya dönüş animasyonuyla çakışmasın diye.
+  - 2 satırlık şerit 60 değil ≈49 yükseklikte (y 453–502). Kendi per taşlarının alt kenarı 446, ıstaka taşlarının üstü 504: değmiyor.
+
+**Denetim:**
+- tsc temiz, istemci build temiz. Core, sunucu ve Worker'a dokunulmadı.
+- Tarayıcıda gerçek tıklama: ıstakadan sarı 8 seçildi, şerit perin tam üstüne konuldu, pere şeridin üstünden tıklandı. Taş pere işlendi (4-5-6-OKEY-8), şerit kalktı, yönlendirme yazısı geri geldi.
+
+**Görüntüler (`kod/`, 812- ve 1280-):**
+
+| Dosya | Ne |
+|---|---|
+| `k66-a-kisa-islenemez` | "Kırmızı 12 bu pere işlenemez." + taş ve per kırmızı (gerçek hamle) |
+| `k66-a-kisa-acilis-sirasi` | Açtığın sırada işleme uyarısı + taş ve per kırmızı (gerçek hamle) |
+| `k66-a-uzun` | İşlek uyarısı 2 satır; perin altında, ıstakanın üstünde |
+| `k66-a-ceza` | "+50 İşlek taş geri geldi …" kırmızı miktar önde |
+| `k66-a-sira-bekle` | "Taş atmak için sıranı bekle." + sırası olan Bot 1'in koltuğu kırmızı |
+| `k66-ray-0-uyarisiz`, `-kisa`, `-orta`, `-uzun` | Ray açık (8 taş): kısa ve orta rayın sağında; uzun masanın üst kenarında |
+| `k66-ogretici-0`, `-uyari` | Öğretici: şerit karartmanın üstünde, öğretici kutusuna değmiyor |
+
+**Denenmeyenler:**
+- El sonu ve oyun sonu penceresi açıkken çıkan başarı şeridi (ör. "Görev tamamlandı"). Kod yolu aynı ve derinlik 4100, ama görüntüsü alınmadı.
+- Online oyun.
+- Gerçek telefon.
+- Azaltılmış animasyon.
