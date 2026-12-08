@@ -5,6 +5,7 @@ import { TILE_H, TILE_W, tileKey } from '../textures';
 import { txt } from '../ui/text';
 import { HAPTIC } from '../ui/tokens';
 import { haptic, sfx } from '../sfx';
+import { centerCount, waitingCount } from './deckMath';
 
 /**
  * Dağıtma, dökülme, karıştırma (İstişare §34, §44 D1–D12; docs/GORSEL.md "Dağıtma, dökülme, karıştırma" 7. bölüm).
@@ -15,6 +16,7 @@ import { haptic, sfx } from '../sfx';
  *   1. dokunuş sırayla herkese 5 (fazlalık hemen başlayana, yüzü bir an açık) + yine sırayla 5; 2. dokunuş sırayla 4.
  *   Artan 49 taş: ortada küçük yığın (deste), 8 beşli ıstakaların arkasında bekler.
  * - `WaitingStacks`: bekleyen beşliler; ortada ≤2 taş kalınca sıradakinin ortaya alttan girişi (D6, D7).
+ * - `DeckPile`: ortadaki deste gerçek yığın (§71): her taş bir katman; çekince incelir, beşli gelince kalınlaşır.
  */
 
 /** Masadaki yığınların taş arkası ölçeği (≈46×63 birim). */
@@ -46,13 +48,7 @@ export const WAITING_POS: { x: number; y: number }[][] = [
     { x: 104, y: 136 },
   ],
 ];
-/** Ortadaki küçük yığın (deste) bu sayının altına inince bekleyen beşli alttan girer. */
-const REFILL_AT = 2;
-
-/** Bekleyen beşli sayısı: deste `r` taşken (49 → 8, ortada 9; ortada ≤2 kalınca biri girer). */
-export function waitingCount(r: number): number {
-  return Phaser.Math.Clamp(Math.floor((r - (REFILL_AT + 1)) / 5), 0, 8);
-}
+export { waitingCount };
 
 /** Bekleme sırası: başlayanın iki yığını önce, sonra sıra yönünde (D6: ekleme başlayanınkilerden başlar). */
 function waitingOrder(starter: number): { x: number; y: number }[] {
@@ -201,31 +197,40 @@ export class WaitingStacks {
     this.stacks.forEach((c, i) => c.setVisible(i >= this.used));
   }
 
-  /** Deste azaldı: sıradaki bekleyen yığın ortaya kayar ve destenin altına girer (D7). */
-  update(deck: number, animate: boolean) {
-    if (!this.stacks.length) return;
+  /**
+   * Deste azaldı: sıradaki bekleyen yığın ortaya kayar ve destenin altına girer (D7). Kayma olduysa
+   * true; `arrive` beşli yığına varınca çağrılır (§71: yığın o an kalınlaşır, beşli söner).
+   */
+  update(deck: number, animate: boolean, arrive?: () => void): boolean {
+    if (!this.stacks.length) return false;
     const used = 8 - waitingCount(deck);
-    if (used === this.used) return;
+    if (used === this.used) return false;
     if (used < this.used || !animate) {
       this.used = used;
       this.stacks.forEach((c, i) => c.setVisible(i >= used).setPosition(this.order[i].x, this.order[i].y).setAlpha(1).setScale(1));
-      return;
+      return false;
     }
     for (let i = this.used; i < used; i++) {
       const c = this.stacks[i];
-      // destenin (derinlik 10–12) altından girer: üstteki taş üstte kalır
+      const last = i === used - 1;
+      // destenin (derinlik 10–11) altından girer; yolda ortadaki taş boyuna büyür
       c.setDepth(9);
       this.scene.tweens.add({
         targets: c,
         x: DECK.x,
-        y: DECK.y + 4,
-        scale: 0.5 / S,
+        // alt kenarı yığınınkiyle bir: yığın beşli kadar yükselip onu örter
+        y: PILE_BOTTOM - ((TILE_H * S) / 2 + 4 * TH) * (PILE_S / S),
+        scale: PILE_S / S,
         duration: 350,
         ease: 'Cubic.easeInOut',
-        onComplete: () => this.scene.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.setVisible(false).setAlpha(1).setScale(1) }),
+        onComplete: () => {
+          if (last) arrive?.();
+          this.scene.tweens.add({ targets: c, alpha: 0, duration: 120, onComplete: () => c.setVisible(false).setAlpha(1).setScale(1) });
+        },
       });
     }
     this.used = used;
+    return true;
   }
 
   setVisible(v: boolean) {
@@ -239,6 +244,155 @@ export class WaitingStacks {
     }
     this.stacks = [];
     this.used = 0;
+  }
+}
+
+// ------------------------------------------------------------------ ortadaki deste (§71)
+
+/** Ortadaki deste: taş arkası ölçeği (≈52×72 birim). */
+export const PILE_S = 0.5;
+/** Ortadaki yığında taş başına kalınlık (birim): 9 katmanda üst yüz altın halkanın içinde kalır. */
+const PILE_TH = 2.6;
+/** Yığının alt kenarı sabit; kalınlaşınca yukarı doğru büyür. */
+export const PILE_BOTTOM = DECK.y + 45;
+/** Beşlinin yığına katılması (katman katman yükselme). */
+const PILE_GROW_MS = 120;
+/** Fare üstündeyken üstteki taşın kalkışı. */
+const PILE_LIFT = 8;
+/**
+ * Kalkan taşın üst yüz merkezi bundan yukarı çıkmaz: köşesi altın halkanın (r 58, kalınlık 4) iç
+ * kenarına en az 4 birim uzak kalır. Uzun yığında (8–9 katman) kalkış bu yüzden kısalır.
+ */
+const PILE_MIN_Y = DECK.y - 14;
+
+/**
+ * n katmanlık ortadaki yığının alt katmanlarını çizer (üstteki taş arkası ayrı görüntü). Alt kenar
+ * `bottom`'da sabit; üst yüzün merkezini döndürür.
+ */
+export function drawPileLayers(g: Phaser.GameObjects.Graphics, x: number, bottom: number, n: number): number {
+  const w = TILE_W * PILE_S;
+  const h = TILE_H * PILE_S;
+  const ty = bottom - h / 2 - Math.max(0, n - 1) * PILE_TH;
+  // alttaki katmanların kenarları (üstteki taş arkası hepsini örter, alt kenarları görünür)
+  for (let k = n - 1; k >= 1; k--) {
+    const y = ty - h / 2 + k * PILE_TH;
+    g.fillStyle(0x000000, 0.16);
+    g.fillRoundedRect(x - w / 2 + 2, y + 2, w - 4, h - 5, 6);
+    g.fillStyle(0xf1e6c8, 1);
+    g.fillRoundedRect(x - w / 2 + 2, y, w - 4, h - 5, 6);
+    g.lineStyle(1, 0xa99668, 0.9);
+    g.strokeRoundedRect(x - w / 2 + 2, y, w - 4, h - 5, 6);
+  }
+  return ty;
+}
+
+/** Ortadaki deste: gerçek yığın. Her taş bir katman; 0'da ince boş yuva çizgisi. */
+export class DeckPile {
+  private g: Phaser.GameObjects.Graphics;
+  /** Üstteki taş (yığının üst yüzü). */
+  readonly top: Phaser.GameObjects.Image;
+  /** Çizili katman sayısı. */
+  private n = -1;
+  private shown = true;
+  /** Beşli ortaya kayarken yığın eski hâlinde bekler; varınca `want`'a yükselir. */
+  private holding = false;
+  private want = 0;
+  private lifted = false;
+  private grow: Phaser.Tweens.Tween | null = null;
+
+  constructor(private scene: Phaser.Scene) {
+    this.g = scene.add.graphics().setDepth(10);
+    this.top = scene.add.image(DECK.x, DECK.y, 'tile-back').setScale(PILE_S).setDepth(11);
+  }
+
+  /** n katmanlık yığının üst yüzünün merkezi (taş buradan kalkar). */
+  topY(n = this.n): number {
+    return PILE_BOTTOM - (TILE_H * PILE_S) / 2 - Math.max(0, n - 1) * PILE_TH;
+  }
+
+  /** Deste `deck` taşken; `visible` false ise (dağıtma) hiçbir şey görünmez. */
+  set(deck: number, visible: boolean) {
+    const n = centerCount(deck);
+    this.want = n;
+    if (visible !== this.shown) {
+      this.shown = visible;
+      this.g.setVisible(visible);
+      this.top.setVisible(visible && this.n > 0);
+    }
+    if (this.holding || this.grow) return;
+    this.draw(n);
+  }
+
+  /** Beşli kayıyor: varana dek yığın eski kalınlığında kalır. */
+  hold() {
+    this.holding = true;
+  }
+
+  /** Beşli vardı: yığın katman katman yükselir (azaltılmış animasyonda anında). */
+  arrive(reduced: boolean) {
+    this.holding = false;
+    if (!this.scene.sys.isActive() && !this.scene.sys.isPaused()) return;
+    const from = Math.max(0, this.n);
+    const to = this.want;
+    if (reduced || to <= from) return this.draw(to);
+    const o = { k: from };
+    this.grow = this.scene.tweens.add({
+      targets: o,
+      k: to,
+      duration: PILE_GROW_MS,
+      ease: 'Sine.easeOut',
+      onUpdate: () => this.draw(Math.round(o.k)),
+      onComplete: () => {
+        this.grow = null;
+        this.draw(this.want);
+      },
+    });
+  }
+
+  /** Fare üstü: üstteki taş kalkar ya da iner. */
+  setLift(on: boolean, ms = 120) {
+    this.lifted = on;
+    this.scene.tweens.killTweensOf(this.top);
+    this.scene.tweens.add({ targets: this.top, y: this.topY() - this.lift(), duration: ms });
+  }
+
+  /** Şu anki kalkış (halkaya değmeyecek kadar). */
+  private lift(): number {
+    return this.lifted ? Phaser.Math.Clamp(this.topY() - PILE_MIN_Y, 0, PILE_LIFT) : 0;
+  }
+
+  /** Yığının dış sınırı (bindirme ölçümü, kaçınma alanı). */
+  bounds(): Phaser.Geom.Rectangle {
+    const w = TILE_W * PILE_S;
+    const top = this.n > 0 ? this.topY() - (TILE_H * PILE_S) / 2 : PILE_BOTTOM - TILE_H * PILE_S;
+    return new Phaser.Geom.Rectangle(DECK.x - w / 2, top, w, PILE_BOTTOM - top);
+  }
+
+  private draw(n: number) {
+    if (n === this.n) return;
+    this.n = n;
+    const g = this.g;
+    const w = TILE_W * PILE_S;
+    const h = TILE_H * PILE_S;
+    g.clear();
+    if (n <= 0) {
+      // boş yuva: atma yuvalarıyla aynı ince çizgi
+      g.lineStyle(2, 0xffffff, 0.28);
+      g.strokeRoundedRect(DECK.x - w / 2, PILE_BOTTOM - h, w, h, 8);
+      this.top.setVisible(false);
+      return;
+    }
+    const ty = drawPileLayers(g, DECK.x, PILE_BOTTOM, n);
+    this.scene.tweens.killTweensOf(this.top);
+    this.top.setY(ty - this.lift()).setVisible(this.shown);
+  }
+
+  destroy() {
+    this.grow?.stop();
+    this.grow = null;
+    this.scene.tweens.killTweensOf(this.top);
+    this.g.destroy();
+    this.top.destroy();
   }
 }
 

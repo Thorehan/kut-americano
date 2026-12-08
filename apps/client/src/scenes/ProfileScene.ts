@@ -1082,8 +1082,8 @@ export class ProfileScene extends Phaser.Scene {
       rack: [8, 492, 932, 198],
       // çuhanın içi: kural kartı, koltuklar ve yığınlar çizginin dışında kalır
       felt: [168, 112, 944, 322],
-      // deste (üç kapalı taş; altındaki sayıya değmez)
-      back: [601, 223, 73, 92],
+      // deste (§71 gerçek yığın, 9 katmana dek; çizginin içi yığına ≥4, dışı altındaki sayıya ≥14)
+      back: [604, 215, 72, 108],
     };
     const NOTE: Record<ThemeKind, string> = {
       tile: 'Altın çizgi: senin taşların',

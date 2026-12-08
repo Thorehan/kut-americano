@@ -88,7 +88,7 @@ import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
-import { DealMode, DealView, TableSpill, WaitingStacks, makeStack } from '../view/DealView';
+import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
 import { SpotCtx, TutorialRunner } from '../tutorial';
@@ -368,6 +368,13 @@ const DEAL_TAG_AT = [
 const BUBBLE_MIN_MS = 700;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
+/**
+ * §71 deste sayısının üst kenarı: altın halkanın (r 58, kalınlık 4) altında. "İSTEK YOK" aynı satırda
+ * sağında durur (altına konsa kendi per alanının taşlarına biner; ray açıkken per alanı 350'den başlar).
+ */
+const DECK_COUNT_Y = DECK.y + 67;
+/** Sayı ile "İSTEK YOK" arası. */
+const DECK_TAG_GAP = 8;
 /** §66: iki satırlık uyarı şeridinin merkezi yönlendirme şeridinden bu kadar aşağıda (kendi per taşlarına değmesin). */
 const NOTICE_TWO_LINE_DY = 2;
 /** §66 yerinde uyarı: hamlenin hedefi (taş, per, koltuk) ≈0,6 sn kırmızı yanar. */
@@ -456,8 +463,8 @@ export class TableScene extends Phaser.Scene {
   private jokerMarks!: Phaser.GameObjects.Container;
   private rackGlow!: Phaser.GameObjects.Graphics;
   private deckGlow!: Phaser.GameObjects.Graphics;
-  private deckTop!: Phaser.GameObjects.Image;
-  private deckBacks: Phaser.GameObjects.Image[] = [];
+  /** Ortadaki deste: gerçek yığın (§71). */
+  private pile!: DeckPile;
   private deckCount!: Phaser.GameObjects.Text;
   private ruleChip!: Phaser.GameObjects.Text;
   private ruleName!: Phaser.GameObjects.Text;
@@ -574,7 +581,9 @@ export class TableScene extends Phaser.Scene {
     this.rotated = new Set();
     this.lastTap = { id: -1, at: 0 };
     this.istakaMenu = null;
-    this.deckBacks = [];
+    // önceki masadan kalan "İSTEK YOK" rozeti yok edilmiş olur; duyuru yeni masada yine çıkmalı (§71)
+    this.claimTag = null;
+    this.claimClosedRound = -1;
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
@@ -962,7 +971,10 @@ export class TableScene extends Phaser.Scene {
     const out: Phaser.GameObjects.GameObject[] = [this.add.image(ox - sx, oy - sy, 'table-bg').setOrigin(0).setScale(1 / R).setCrop(sx * R, sy * R, w * R, h * R)];
     const cy = oy + h / 2;
     const dx = ox + w / 2 - 54;
-    for (let i = 2; i >= 0; i--) out.push(this.add.image(dx - i * 2.5, cy - i * 2.5, 'tile-back').setScale(0.5));
+    // oyundaki gibi gerçek yığın (§71): 7 katman, alt kenarı oyundaki yerinde
+    const g = this.add.graphics();
+    const ty = drawPileLayers(g, dx, cy + (PILE_BOTTOM - DECK.y), 7);
+    out.push(g, this.add.image(dx, ty, 'tile-back').setScale(PILE_S));
     for (const k of [0, 1]) out.push(makeStack(this, ox + w / 2 + 36 + k * 50, cy - 8, 5, 1));
     return out;
   }
@@ -1653,20 +1665,17 @@ export class TableScene extends Phaser.Scene {
 
   private buildDeck() {
     this.deckGlow = this.add.graphics().setDepth(9);
-    for (let i = 2; i >= 0; i--) {
-      const img = this.add.image(DECK.x - i * 2.5, DECK.y - i * 2.5, 'tile-back').setScale(0.5).setDepth(10 + (2 - i));
-      this.deckBacks.push(img);
-    }
-    this.deckTop = this.deckBacks[this.deckBacks.length - 1];
-    this.deckCount = txt(this, DECK.x, DECK.y + 50, '', 15, '#fff', 900).setOrigin(0.5, 0).setDepth(12);
+    this.pile = new DeckPile(this);
+    // sayı altın halkanın altında (§71: halkaya değmez)
+    this.deckCount = txt(this, DECK.x, DECK_COUNT_Y, '', 15, '#fff', 900).setOrigin(0.5, 0).setDepth(12);
     const zone = this.add.zone(DECK.x, DECK.y, 90, 110).setInteractive({ useHandCursor: true }).setDepth(13).setData('dealTap', true);
     zone.on('pointerdown', () => {
       if (this.myDraw) this.humanAct({ type: 'drawDeck' });
       // son taş: desteye dokunmak da ortaya vurmaktır
       else if (this.lastTileFinish()) this.tryDiscard(this.me.hand[0].id);
     });
-    zone.on('pointerover', () => this.myDraw && this.tweens.add({ targets: this.deckTop, y: DECK.y - 8, duration: 120 }));
-    zone.on('pointerout', () => this.tweens.add({ targets: this.deckTop, y: DECK.y, duration: 120 }));
+    zone.on('pointerover', () => this.myDraw && this.pile.setLift(true));
+    zone.on('pointerout', () => this.pile.setLift(false));
     // Her atma yeri: dokununca o oyuncunun attığı taşlar (en az 2 taş varsa). Soldaki yığın sıran
     // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
     DISCARD_POS.forEach((p, seat) => {
@@ -1890,7 +1899,7 @@ export class TableScene extends Phaser.Scene {
           }
           break;
         case 'drawDeck':
-          if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat));
+          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat));
           sfx.draw();
           break;
         case 'takeDiscard':
@@ -1902,7 +1911,7 @@ export class TableScene extends Phaser.Scene {
           break;
         case 'claim':
           this.bubble(e.seat, e.pair ? 'ÇİFTİ BENDE! +1' : 'İSTEDİ! +1', UI.gold);
-          if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 140);
+          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), 140);
           sfx.pop();
           haptic(HAPTIC.medium);
           break;
@@ -1942,7 +1951,7 @@ export class TableScene extends Phaser.Scene {
           if (e.seat === 0) showNotice(this, 'penalty', 'İşlek taş geri geldi · ortadan 1 taş daha aldın', { place: 'table', amount: `+${ISLEK_PENALTY}` });
           else this.bubble(e.seat, `İŞLEK! Geri aldı +1 · +${ISLEK_PENALTY}`, UI.red, false);
           this.penaltyFx(e.seat, ISLEK_PENALTY);
-          if (e.seat !== 0) this.tiles.flyBack(DECK, this.anchor(e.seat), 120);
+          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), 120);
           else {
             this.selected.clear();
             this.staged = [];
@@ -2102,6 +2111,8 @@ export class TableScene extends Phaser.Scene {
   private myBubbleSpot(w: number, stay?: number): { x: number; y: number } {
     const block: Rect[] = [...this.statusAvoid, this.statusBox.getBounds()];
     for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    // §71: "İSTEK YOK" destenin altında, balonun yüksekliğinde
+    if (this.claimTag?.visible) block.push(this.claimTagRect());
     const y = MY_BUBBLE_Y;
     for (const x of [...(stay === undefined ? [] : [stay]), DECK.x, 520, 760, 400, 880, 290, 990]) {
       if (x - w / 2 < 168 || x + w / 2 > GAME_W - 168) continue; // masanın içinde kalsın
@@ -2194,6 +2205,11 @@ export class TableScene extends Phaser.Scene {
 
   private anchor(seat: number): Point {
     return SEAT_ANCHOR[seat];
+  }
+
+  /** Ortadan çekilen taşın kalktığı yer: yığının üst yüzü (§71). */
+  private deckFrom(): Point {
+    return { x: DECK.x, y: this.pile.topY() };
   }
 
   private dealBacks() {
@@ -2522,7 +2538,12 @@ export class TableScene extends Phaser.Scene {
       const r = this.stripRect();
       avoid.push(new Phaser.Geom.Rectangle(r.x, r.y, r.w, r.h));
     }
-    if (this.claimTag?.visible) avoid.push(this.claimTag.getBounds());
+    if (this.claimTag?.visible) avoid.push(this.claimTagRect());
+    // §71: deste sayısı halkanın altında (halka kutusunun dışında)
+    if (this.deckCount?.visible) {
+      const b = this.deckCount.getBounds();
+      avoid.push(new Phaser.Geom.Rectangle(b.x - 4, b.y, b.width + 8, b.height));
+    }
     // rayın "EK +N" etiketi
     if (this.railTag.visible && (this.railTag.list[1] as Phaser.GameObjects.Text).visible) {
       const b = (this.railTag.list[1] as Phaser.GameObjects.Text).getBounds();
@@ -4085,7 +4106,8 @@ export class TableScene extends Phaser.Scene {
         const idx = this.slots.indexOf(t.tile.id);
         return { x: DECK.x, y: DECK.y, scale: 0.5, flip: true, delay: 120 + Math.max(0, idx) * 22 };
       }
-      return { x: DECK.x, y: DECK.y, scale: 0.5, flip: true };
+      // çekilen taş yığının üst yüzünden kalkar (§71)
+      return { ...this.deckFrom(), scale: 0.5, flip: true };
     }
     if (this.actor > 0) {
       const a = this.anchor(this.actor);
@@ -4192,6 +4214,14 @@ export class TableScene extends Phaser.Scene {
   private claimTag: Phaser.GameObjects.Container | null = null;
   private claimClosedRound = -1;
 
+  /** "İSTEK YOK" rozetinin dış sınırı (kabın getBounds'u yalnız yazıyı ölçer; hap daha geniş). */
+  private claimTagRect(): Phaser.Geom.Rectangle {
+    const t = this.claimTag!;
+    const w = (t.getData('w') as number) * t.scaleX;
+    const h = 23 * t.scaleY;
+    return new Phaser.Geom.Rectangle(t.x - w / 2, t.y - h / 2, w, h);
+  }
+
   /**
    * Son 5 taş (§26 C1–C2): ortada CLAIM_CLOSED_AT ya da daha az taş kalınca yan taş isteği kapanır.
    * Destenin altında kalıcı küçük rozet; eşiğe inildiği an bir kez duyuru.
@@ -4208,14 +4238,24 @@ export class TableScene extends Phaser.Scene {
       g.fillRoundedRect(-w / 2 - 1.5, -11.5, w + 3, 23, 11.5);
       g.fillStyle(0xb5452f, 1);
       g.fillRoundedRect(-w / 2, -10, w, 20, 10);
-      this.claimTag = this.add.container(DECK.x, DECK.y + 84, [g, t]).setDepth(12).setVisible(false);
+      this.claimTag = this.add.container(DECK.x, DECK_COUNT_Y + 8.5, [g, t]).setDepth(12).setVisible(false).setData('w', w + 3);
     }
+    // §71: sayıyla aynı satırda, sağında (altına konsa kendi per alanına biner); ikisi birlikte ortalanır
+    const cw = this.deckCount.width;
+    const tw = this.claimTag.getData('w') as number;
+    const left = DECK.x - (cw + DECK_TAG_GAP + tw) / 2;
+    const countX = closed ? left + cw / 2 : DECK.x;
+    this.claimTag.setX(left + cw + DECK_TAG_GAP + tw / 2);
+    if (closed !== this.claimTag.visible && !motionReduced()) {
+      this.tweens.killTweensOf(this.deckCount);
+      this.tweens.add({ targets: this.deckCount, x: countX, duration: dur(160), ease: EASE.out });
+    } else if (!this.tweens.isTweening(this.deckCount)) this.deckCount.setX(countX);
     this.claimTag.setVisible(closed);
     if (closed && this.claimClosedRound !== s.roundIndex) {
       this.claimClosedRound = s.roundIndex;
       if (!this.tutorial) {
         showNotice(this, 'info', `Son ${CLAIM_CLOSED_AT} taş: yan taş isteği kapandı`, { place: 'table' });
-        this.tweens.add({ targets: this.claimTag, scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: this.claimTag, scale: { from: 1.15, to: 1 }, duration: 320, ease: 'Back.easeOut' }); // §71: büyürken yanındaki sayıya değmez
       }
     }
   }
@@ -4263,9 +4303,10 @@ export class TableScene extends Phaser.Scene {
     // deste
     this.deckCount.setText(`${s.deck.length}`).setVisible(!this.dealBusy);
     this.updateClaimClosed();
-    this.deckBacks.forEach((b, i) => b.setVisible(!this.dealBusy && s.deck.length > 2 - i));
-    // bekleyen yığınlar: ortada ≤2 taş kalınca sıradaki alttan girer (D6, D7)
-    if (!this.dealBusy) this.waiting.update(s.deck.length, !this.dealing);
+    // bekleyen yığınlar: ortada ≤2 taş kalınca sıradaki alttan girer (D6, D7); yığın beşli varınca kalınlaşır (§71)
+    const reduced = motionReduced();
+    if (!this.dealBusy && this.waiting.update(s.deck.length, !this.dealing && !reduced, () => this.pile.arrive(reduced))) this.pile.hold();
+    this.pile.set(s.deck.length, !this.dealBusy);
     this.deckGlow.clear();
     if (this.myDraw) {
       this.deckGlow.lineStyle(4, UI.gold, 1);
