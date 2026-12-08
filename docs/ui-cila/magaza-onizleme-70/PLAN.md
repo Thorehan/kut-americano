@@ -182,3 +182,102 @@ Görüntüler üzerinde tek tek bakıldı:
    - Mevcut core / server testleri çalıştırılacak.
 
 Kodlama yalnız istişare onayından sonra başlar.
+
+---
+
+## 5. Kod sonucu (Karar §70: A)
+
+Görüntüler çalışan koddan alındı, her biri `812-` ve `1280-` olarak:
+
+| Tür | Kartlar (ⓘ) | Bu | Bugünkü |
+|---|---|---|---|
+| Istaka | `k70-0-kartlar-istaka` | `k70-istaka-bu` | `k70-istaka-bugunku` |
+| Taşlar | `k70-0-kartlar-taslar` | `k70-taslar-bu` | `k70-taslar-bugunku` |
+| Masa | `k70-0-kartlar-masa` | `k70-masa-bu` | `k70-masa-bugunku` |
+| Taş Arkası | `k70-0-kartlar-arka` | `k70-arka-bu` | `k70-arka-bugunku` |
+| Çerçeve | `k70-0-kartlar-cerceve` | `k70-cerceve-bu` | `k70-cerceve-bugunku` |
+
+Düğme durumları:
+
+- `k70-durum-kullaniliyor`
+- `k70-durum-kullan`, dokunduktan sonra `k70-durum-kullan-sonra`
+- `k70-durum-kp-eksik`, dokunduktan sonra `k70-durum-kp-eksik-dokun`
+- `k70-durum-rozetle`
+- `k70-durum-ac-onay`
+
+### Nasıl çalışıyor
+
+**Kart**
+
+- Önizleme kutusunun sağ üstünde oyun açıklamalarındaki ⓘ var (`infoBadge`, aynı bileşen). Ürün kullanılıyorsa ✓'nin solunda durur.
+- Önizleme kutusuna dokunmak da pencereyi açar.
+- Kart düğmesi, fiyat ve satın alma akışı aynı. Düğmenin işi `themeAction` içine taşındı; pencere de aynı düğmeyi kullanıyor.
+- Tek görsel değişiklik: Masa kartındaki çuha resmi 7 px aşağı indi. ⓘ ve ✓ ile arasında ≥ 4 px kalsın diye.
+
+**Pencere**
+
+- `showHandsInfo` kalıbında: panel, altın başlık, kırmızı × (86 dokunma alanı), `popIn`/`popOut`.
+- Karartmaya ya da ×'e dokunmak ve Android geri tuşu pencereyi kapatır.
+
+**Örnek masa**
+
+- Gerçek `TableScene`, yeni "vitrin" kipinde mağazanın üstünde çalışır. Kamerası pencerenin 768×432'lik dikdörtgenine sığar.
+- Masa sabit bir el başında durur: 5. el, sıra sende, 15 taş.
+- Vitrin kipinde kapalı olanlar: dağıtma, kural gösterimi, botların oynaması, ses, dokunuş, oyun kaydı (`writeSave`), "oyunda" durumu, rozet şeridi bekletmesi.
+- Ürün gerçekten takılı çizilir; Mermer taşlar damarlı beyaz görünür.
+- "Bugünkü | Bu" düğmesi vitrini yeniden kurar.
+
+**Rakipler kutusu**
+
+- Istaka: vitrin sahnesinde ikinci bir kamera "Istakayı gör" penceresini (`showRackView`) pencerenin sağ kutusunda gösterir. Rakibin gördüğü pencerenin aynısıdır.
+- Çerçeve: ana karede oyuncu kartı (`showPlayerCard`) açılır.
+
+**Altın çizgi**
+
+- Çizgi masadaki yazıların ve panellerin üstünden geçmez. Kural kartı, koltuklar, durum şeridi ya da deste sayısı denk gelirse çizgi o hizada kesilir.
+- Masa çizgisi çuhanın içinde (168, 112, 944×322) duruyor: kural kartı, koltuklar ve yığınlar çizginin dışında kalıyor.
+- **Çerçevede altın çizgi yok.** Avatarın çerçeve halkası (dış yarıçap 51,5) ile "Sen" yazısı (x 508) arasında 4 px aralıklı bir çizgiye yer yok. Bu yüzden oyuncu kartının kendisi gösteriliyor ve not "Oyuncu kartında görünüm" diyor. Tasarım görüntüsünden (a-6) tek sapma bu.
+
+**Dokular** (`textures.ts`)
+
+- Önizleme, profile yazmadan yalnız bellekte tutulan bir seçimle çiziliyor (`themePreview.ts`).
+- `createTextures` artık yalnız değişen doku grubunu yeniden çiziyor: taş (taş değişince arka da), arka, çuha, ıstaka. Böylece açık mağazadaki nesnelerin dokuları silinmiyor; ıstaka önizlerken taş dokuları yerinde kalıyor.
+- Temaya bağlı olmayan dokular (jeton, kıvılcım, gölge, menü arka planı) yalnız bir kez çiziliyor.
+- Kapanınca önizlenen grup oyuncunun kendi görünümüyle yeniden çiziliyor.
+
+### Ölçüm (çalışan kodda)
+
+- **ⓘ ↔ resim:** Masa 7,4 px; Istaka tahtası 16,9; Taşlar ve Arka 28,4; Çerçeve ≥ 50. Kullanılan üründe ⓘ ↔ ✓ dairesi 4,75. Hepsi ≥ 4.
+- **Pencere içi** (yazı, düğme, başlık, jeton; beş türde "Bu" ve "Bugünkü"): temas 0. Pencere öğelerinden hiçbiri masa dikdörtgenine girmiyor.
+- **Altın çizgi ↔ masadaki yazılar:** temas 0. En yakın yazıya uzaklık: Istaka ve Taşlar 14 (durum şeridi), Masa 18 ("AT"), Arka 5 (deste sayısı "49").
+
+### Denemeler
+
+**Tarayıcıda, gerçek dokunuşla ve gerçek dokularla:**
+
+- Aç → Bugünkü → Bu → × için iki şey ölçüldü: profil alanları önce = sonra, doku özetleri önce = sonra (`rack`, `tile-red-7`, `tile-back`, `tile-joker`).
+  - Istaka önizlerken yalnız `rack` dokusu değişti, taş dokusu yerinde kaldı.
+  - Beş türde de doku ve profil önce = sonra.
+- **Önizleme localStorage'a hiç yazmıyor:** önce/sonra fark 0.
+- **Geri tuşu** pencereyi kapatıyor.
+- **Önizleme açıkken sahne değişirse** (menü) vitrin kapanıyor ve önizlenen görünüm bırakılıyor.
+- **Ardından açılan gerçek oyun** kendi dokularıyla açılıyor: doku özetleri aynı, kamera tam ekran.
+- **Düğme durumları:**
+  - Kullanılıyor: dokunmak bir şey yapmaz.
+  - Kullan: pencere kapanır, ürün takılır, mağaza yenilenir.
+  - KP eksik: pencere kapanır, uyarı çıkar; satın alma yok, KP ve sahiplik değişmez.
+  - Rozetle açılır.
+  - Aç: pencere kapanır, bugünkü onay sayfası açılır. Satın alma onaylanmadı.
+
+**Birim testi:** `apps/client/test/themePreview.test.ts`, 6 test.
+
+- Önizleme yalnız kendi alanını değiştirir; profil nesnesi değişmez.
+- Beş türün her birinde doku imzası önce = sonra.
+- Yalnız değişen doku grubu yeniden çizilir.
+- İstemciye `test` betiği eklendi (vitest, core ile aynı sürüm). Kök `npm test` istemci testlerini de çalıştırıyor.
+
+**Denenmedi:**
+
+- Gerçek telefonda parmakla dokunma.
+- Android geri tuşu (`onBack` doğrudan çağrılarak denendi).
+- Yavaş cihazda vitrinin açılış süresi.
