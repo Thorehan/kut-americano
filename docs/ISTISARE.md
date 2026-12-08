@@ -4987,3 +4987,18 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 16f4449:main` yaptı (5b05aae..16f4449, ileri sarma). Site canlı: `16f4449-mxesfwu0` (14:22Z). Worker: yeni dağıtım 2026-12-08T14:22:07Z, %100 (sürüm 7e2e98b5…).
 - Yayın öncesi temiz kopyada: typecheck, build tamam; core 317, server 14, client 20 geçti (core koşusunda bilinen "onTaskUpdate" zaman aşımı uyarısı yine çıktı; testler geçti).
 - Canlıda sınanmayan: çevrimiçi odada başka oyuncunun yeni ıstaka/çerçeveyi görmesi; gerçek telefon.
+
+### Durum §63 siyah taş D1: hazır (2026-12-08)
+
+- Görev chati: dal siyah-63 (8283b43 §69 testi hafifletme + 2742342 D1), origin/main üstünde ileri sarılır. Kök neden adayı güçlendi: `preFX.addGlow` taşı FxPipeline'a alıyor, `preFX.clear()` geri almıyor → bir kez seçilen/işlek parlayan taş el boyunca ayrı çerçeve tamponundan çiziliyor; fotoğraftaki "ilk taş normal, üçü siyah" düzeni aynı ölçümle üretildi (pipeline farkı; siyahlık masaüstünde görünmüyor). Düzeltme: parıltı tuval dokusu (`ui/glow.ts`), istemcide preFX/postFX yasağı testle bekçili (`noFx.test.ts`). Testler: core 317, server 14, client 21. Yalnız istemci.
+- İstişare denetimi: 812 yakın önce/sonra — parıltı görünümü çok yakın, bindirme yok. `812-sonra-okey`: "Sen bitirdi · Okey ×2 → cezalar ×2" alt yazısı arkadaki ipucu şeridinin ("Per diz · …") üstüne biniyor — büyük olasılıkla önceden var (D1 yalnız parıltıyı değiştirdi; ana dalda doğrulanmadı) → cila adayı §79'a eklendi.
+- Kesin kanıt yok: gerçek Android cihazda denenmedi; yayın sonrası testerın tabletinde görülecek.
+- Yayın onayı kullanıcıya soruldu.
+
+### Yayın §63 siyah taş D1 + §73 son 5 taş (2026-12-08)
+
+- ✅ Kullanıcı (soru: "Hangisi yayınlansın?"): "İkisi birlikte (Recommended)" — istişare `git push origin c2587d7:main` yaptı (16f4449..c2587d7, ileri sarma; içinde 8283b43 §69 testi hafifletme, 2742342 §63 D1, c2587d7 §73). Yalnız istemci.
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 317, server 14, client 21 geçti; "onTaskUpdate" zaman aşımı artık çıkmadı.
+- §73 kod denetimi (812: 5-an, ikinci-el-5): hap seçilen görüntüdeki gibi; ikinci elde şerit yok, hap var; istenemeyen yuvalar sönük. Sınanmayan: çevrimiçi el, animasyon-az görüntüsü, gerçek telefon.
+- §63: kesin sonuç testerın Samsung tabletinde görülecek (kullanıcı soracak).
+- Cila adayları (önceden var, bu işlere ait değil; §79 adayı): "Yan taşı almadı" / "KURALI AÇTI!" balonları üstteki perin taşlarının üstüne biniyor; okey kutlamasında alt yazı ipucu şeridine biniyor; rakip kutusunda mini ıstaka ↔ sayı.
