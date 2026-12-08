@@ -4776,3 +4776,10 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   4. Açılma anı: kutlama penceresi + "Kullan".
   5. Bindirme ilkesi; 812 ve 1280.
 - Etkinlikler (B) ve sunucu doğrulaması A'dan sonra ayrı tasarım; istişare ayrıca yazacak.
+
+### Karar §71 deste (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Deste A seçeneğiyle, sayı halkanın altına alınarak kodlansın mı?" Gösterilen: 1280-d71-karsilastirma, 1280-d71-a-ekleme.
+- Onaylanan kapsam: **A (gerçek yığın)** — ortadaki her taş bir katman; çekince incelir, köşeden beşli gelince kalınlaşır; 0'da boş yuva çizgisi. Kalan taş sayısı halkanın altına (öneri DECK.y+64), "İSTEK YOK" onun altına (DECK.y+98); hiçbiri halkaya, yığına ya da birbirine değmez. Deste yeri ve dokunma alanı aynı.
+- 🔧 Birlikte düzeltilecek hata (kullanıcıya anlatıldı, aynı onayın içinde): TableScene yeniden başlayınca `claimTag` ve `claimClosedRound` sıfırlanmıyor → ikinci oyunda, öğreticiden ve §70 önizlemesinden sonra "İSTEK YOK" ve "Son 5 taş" duyurusu çıkmıyor.
+- Teslim: çalışan koddan 812/1280 (49, 25, 10, 5, 1, 0; beşli girişi öncesi/sonrası), hareketin denemesi (çekme, beşli girişi, azaltılmış animasyon), hata düzeltmesinin kanıtı (ikinci oyun + önizleme sonrası). Yayın ayrı onay.
