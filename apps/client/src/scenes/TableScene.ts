@@ -90,6 +90,7 @@ import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { DealMode, DealView, TableSpill, WaitingStacks } from '../view/DealView';
 import type { TableData } from './MenuScene';
+import { withThemePreview } from '../themePreview';
 import { SpotCtx, TutorialRunner } from '../tutorial';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
@@ -632,8 +633,10 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ kurulum
 
   create() {
-    setWhere('game'); // §54 K8: arkadaşlara "oyunda"; gelen çağrı oyun bitince menüde gösterilir
+    // §70 vitrin (mağaza önizlemesi): mağazanın penceresinde çizilen örnek masa; oyuncu "oyunda" sayılmaz
+    if (!this.mode.vitrin) setWhere('game'); // §54 K8: arkadaşlara "oyunda"; gelen çağrı oyun bitince menüde gösterilir
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
+    if (this.mode.vitrin) this.vitrinCamera();
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
     this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
@@ -650,6 +653,7 @@ export class TableScene extends Phaser.Scene {
         tutorial: this.mode.tutorial,
         tutorialSection: this.mode.tutorialSection,
         preview: this.mode.preview,
+        vitrin: !!this.mode.vitrin,
         length: this.mode.length,
         restore: this.mode.resume,
       });
@@ -728,7 +732,7 @@ export class TableScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.ctrl.destroy());
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
     // el sonu penceresinin altında, ıstakanın üstünde
-    if (!this.mode.preview && !this.mode.tutorial && consumeJustUpdated()) {
+    if (!this.mode.preview && !this.mode.tutorial && !this.mode.vitrin && consumeJustUpdated()) {
       this.time.delayedCall(900, () => showNotice(this, 'success', 'Güncellendi', { place: 'table' }));
     }
 
@@ -756,8 +760,9 @@ export class TableScene extends Phaser.Scene {
     }
 
     // rozet / seviye şeritleri el sonu, oyun sonu ve tablo penceresinin başlığını örtmesin: pencere kapanınca sırayla
-    holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
+    if (!this.mode.vitrin) holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
     this.input.dragDistanceThreshold = 8;
+    if (this.mode.vitrin) this.input.enabled = false; // vitrin dokunuş almaz (dokunuşlar alttaki mağazaya gider)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
       this.lastInputAt = this.time.now;
@@ -878,6 +883,7 @@ export class TableScene extends Phaser.Scene {
     this.arrange('seri');
     this.lastInputAt = this.time.now;
     if (this.tutorial) for (const id of this.tutorial.initialRotations(this.s)) this.rotated.add(id);
+    if (this.mode.vitrin) return this.vitrinDress();
     // yerel oyun burada dağıtmayı başlatır (yeni oyun); online'da dağıtma sunucudan gelir
     this.ctrl.start();
     const dealt = this.beginDeal(true);
@@ -890,6 +896,94 @@ export class TableScene extends Phaser.Scene {
     this.sync();
     this.dealing = false;
     if (!dealt) this.ctrl.hold(this.bannerMs + 100);
+  }
+
+  /** §70 vitrin: kamera mağaza penceresindeki dikdörtgene sığar (masanın tamamı, küçültülmüş). */
+  private vitrinCamera() {
+    const v = this.mode.vitrin!;
+    const R = RENDER_SCALE;
+    this.cameras.main
+      .setViewport(Math.round(v.x * R), Math.round(v.y * R), Math.round(v.w * R), Math.round(v.h * R))
+      .setZoom((R * v.w) / GAME_W)
+      .centerOn(GAME_W / 2, GAME_H / 2)
+      .fadeIn(dur(160), 6, 25, 27);
+  }
+
+  /**
+   * §70 vitrin: dağıtma, kural gösterimi, botlar, ses ve kayıt yok; masa el başındaki hâliyle durur.
+   * Değişen yer altın çizgiyle çerçevelenir; çerçevede oyuncu kartı, ıstakada rakibin gördüğü
+   * "Istakayı gör" kesiti (ikinci kamera, mağaza penceresinin sağ kutusunda) gösterilir.
+   */
+  private vitrinDress() {
+    const v = this.mode.vitrin!;
+    this.resetWaiting();
+    this.sync();
+    this.dealing = false;
+    if (v.card) this.showPlayerCard(0);
+    if (v.hl) this.vitrinOutline(v.hl);
+    const r = v.rival;
+    const c = r ? this.showRackView(0) : undefined;
+    if (!r || !c) return;
+    this.tweens.killTweensOf(c);
+    c.setAlpha(1);
+    this.cameras.main.ignore(c);
+    // "Istakayı gör" penceresinin ıstaka kısmı (panel 980 genişlik, ortada; tahta y 271–461)
+    const crop = { x: 170, y: 255, w: 940, h: 215 };
+    const R = RENDER_SCALE;
+    const cam = this.cameras.add(Math.round(r.x * R), Math.round(r.y * R), Math.round(r.w * R), Math.round(r.h * R));
+    cam.setZoom(R * Math.min(r.w / crop.w, r.h / crop.h)).centerOn(crop.x + crop.w / 2, crop.y + crop.h / 2);
+    cam.ignore(this.children.list.filter((o) => o !== c));
+  }
+
+  /**
+   * §70 vitrin: değişen yerin altın çizgisi. Bindirme ilkesi: çizgi masadaki yazı ve düğmelerin (kural kartı,
+   * koltuklar, durum şeridi, deste sayısı…) üstünden geçmez; onların hizasında kesilir.
+   */
+  private vitrinOutline([x, y, w, h]: [number, number, number, number]) {
+    const LW = 4;
+    const R = 12;
+    const cam = this.cameras.main;
+    const obs = this.children.list
+      .filter((o): o is Phaser.GameObjects.Container | Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Container || o instanceof Phaser.GameObjects.Text)
+      .filter((o) => o.visible && o.alpha > 0 && !(o.cameraFilter & cam.id))
+      .map((o) => {
+        const b = o.getBounds();
+        // pay: panel/düğme/şerit (kapsayıcı; arka planı çizim olabilir) geniş, yalın yazı dar
+        const [px, py] = o instanceof Phaser.GameObjects.Text ? [8, 4] : [16, 8];
+        return { w: b.width, x0: b.x - px, x1: b.right + px, y0: b.y - py, y1: b.bottom + py };
+      })
+      .filter((b) => b.w > 0 && b.w < GAME_W - 40);
+    const g = this.add.graphics().setDepth(9000).lineStyle(LW, UI.gold, 1);
+    const free = (a0: number, a1: number, blocked: [number, number][]) => {
+      let segs: [number, number][] = [[a0, a1]];
+      for (const [b0, b1] of blocked) segs = segs.flatMap(([s0, s1]) => (b1 <= s0 || b0 >= s1 ? [[s0, s1]] : ([[s0, Math.min(s1, b0)], [Math.max(s0, b1), s1]] as [number, number][]).filter(([p, q]) => q - p > 30)));
+      return segs;
+    };
+    const hEdge = (yy: number) => {
+      const bl = obs.filter((o) => yy + LW / 2 > o.y0 && yy - LW / 2 < o.y1).map((o): [number, number] => [o.x0, o.x1]);
+      for (const [a, b] of free(x + R, x + w - R, bl)) g.lineBetween(a, yy, b, yy);
+    };
+    const vEdge = (xx: number) => {
+      const bl = obs.filter((o) => xx + LW / 2 > o.x0 && xx - LW / 2 < o.x1).map((o): [number, number] => [o.y0, o.y1]);
+      for (const [a, b] of free(y + R, y + h - R, bl)) g.lineBetween(xx, a, xx, b);
+    };
+    hEdge(y);
+    hEdge(y + h);
+    vEdge(x);
+    vEdge(x + w);
+    // köşe yayları: köşe boşsa
+    const corners: [number, number, number][] = [
+      [x + R, y + R, Math.PI],
+      [x + w - R, y + R, -Math.PI / 2],
+      [x + w - R, y + h - R, 0],
+      [x + R, y + h - R, Math.PI / 2],
+    ];
+    for (const [cx, cy, a] of corners) {
+      if (obs.some((o) => cx + R + LW > o.x0 && cx - R - LW < o.x1 && cy + R + LW > o.y0 && cy - R - LW < o.y1)) continue;
+      g.beginPath();
+      g.arc(cx, cy, R, a, a + Math.PI / 2);
+      g.strokePath();
+    }
   }
 
   /** Bekleyen yığınlar deste sayısına göre (öğretici ve önizlemede yok). */
@@ -4689,18 +4783,18 @@ export class TableScene extends Phaser.Scene {
    */
   /** Koltuğun ıstakası (K11): kendin için profildeki seçim, diğerleri için kartla gelen. */
   private rackOf(seat: number): string | undefined {
-    return seat === 0 ? profile().rackTheme : this.s.players[seat]?.card?.rack;
+    return seat === 0 ? withThemePreview(profile()).rackTheme : this.s.players[seat]?.card?.rack;
   }
 
   /** Koltuğun çerçevesi (K11, §37 B5): kendin için profildeki seçim, diğerleri için kartla gelen. */
   private frameOf(seat: number): string {
-    return seat === 0 ? profile().frame : (this.s.players[seat]?.card?.frame ?? 'frame-yok');
+    return seat === 0 ? withThemePreview(profile()).frame : (this.s.players[seat]?.card?.frame ?? 'frame-yok');
   }
 
-  private showRackView(seat: number) {
+  private showRackView(seat: number): Phaser.GameObjects.Container | undefined {
     const p = this.s.players[seat];
     if (!p?.hand.length) return;
-    sfx.select();
+    if (!this.mode.vitrin) sfx.select();
     // dizilim: kendi ıstakam aynen (eklenti dahil); online'da sunucudan gelen; yoksa per gruplarına göre
     const own = seat === 0 ? toRackLayout(this.slots) : (this.ctrl.racks?.[seat] ?? null);
     const rows = rackRows(p.hand, own);
@@ -4750,6 +4844,7 @@ export class TableScene extends Phaser.Scene {
     const z = this.add.zone(cx, GAME_H / 2, W, H).setInteractive();
     c.add(z);
     onTap(z, close);
+    return c;
   }
 
   /** Ucuz kutlama: tek patlamalık kıvılcım (en çok `n` parçacık), pencerelerin üstünde; kendini siler. */
@@ -5555,6 +5650,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
+    if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
     if (this.overlayKind === 'menu' || this.overlayKind === 'scores') this.closeOverlay();
     else if (this.overlayKind === 'none') this.showGameMenu();
     return true;
@@ -5625,7 +5721,7 @@ export class TableScene extends Phaser.Scene {
     const s = this.s;
     const p = s.players[seat];
     if (!p) return;
-    sfx.select();
+    if (!this.mode.vitrin) sfx.select();
     const W = 520;
     const H = 470; // K11: ıstaka satırı için 70 uzadı; diğer satırlar yerinde
     const cx = GAME_W / 2;

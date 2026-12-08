@@ -81,6 +81,8 @@ export interface ControllerOptions {
   tutorialSection?: number;
   /** Bitiş ekranı önizlemesi: hazır tek el. */
   preview?: PreviewSpec;
+  /** §70 mağaza önizlemesi: sabit el başı, kimse oynamaz, kaydedilmez. */
+  vitrin?: boolean;
   /** Bot hızı çarpanı (1 = normal). */
   speed?: number;
   /** Kısa (5 el) / tam (15 el). */
@@ -113,14 +115,17 @@ export class LocalController implements GameController {
     const me = profile();
     const grey = 0x4a4f57;
     // K11: botlar katalogdan rastgele ıstaka (koltuğa sabit; öğreticide hep Ceviz)
-    const botCard = () => (opts.tutorial ? undefined : { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(Math.random()) });
+    // §70 vitrin: botların ıstakası her açılışta aynı
+    let vr = 0;
+    const botCard = () => (opts.tutorial ? undefined : { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(opts.vitrin ? 0.1 + 0.3 * vr++ : Math.random()) });
     const profiles = [
       { avatar: me.avatar, color: me.color, card: playerCard() },
       { avatar: '🤖', color: grey, card: botCard() },
       opts.mode === 'team' ? { avatar: '🤝', color: me.color, card: botCard() } : { avatar: '🎲', color: grey, card: botCard() },
       { avatar: '👾', color: grey, card: botCard() },
     ];
-    this.dealsOn = !opts.tutorial && !opts.preview;
+    this.dealsOn = !opts.tutorial && !opts.preview && !opts.vitrin;
+    this.vitrin = !!opts.vitrin;
     this.fresh = !opts.restore;
     if (opts.restore) {
       this.game = Game.restore(opts.restore);
@@ -129,6 +134,9 @@ export class LocalController implements GameController {
       this.game = new Game({ mode: 'solo', names, seed: 7, startRound: 0, endRound: 0, profiles });
       setupTutorialGame(this.game, opts.tutorial === 'okey' || opts.tutorial === 'long' ? opts.tutorial : 'basic', opts.tutorialSection ?? 0);
       this.tutorial = true;
+    } else if (opts.vitrin) {
+      // el başı (5. el, sabit dağıtım): ıstakam dolu, masa boş, sıra bende
+      this.game = new Game({ mode: 'solo', names, seed: 7, startRound: 4, endRound: 4, profiles });
     } else if (opts.preview) {
       const r = opts.preview.ciftEli ? CIFT_ELI_ROUND : 0;
       this.game = new Game({ mode: 'solo', names, seed: 11, startRound: r, endRound: r, profiles });
@@ -223,8 +231,11 @@ export class LocalController implements GameController {
     for (const l of this.listeners) l(events);
   }
 
+  /** §70 vitrin: kimse oynamaz. */
+  private vitrin = false;
+
   private schedule() {
-    if (this.timer || this.destroyed) return;
+    if (this.timer || this.destroyed || this.vitrin) return;
     // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa kalan kendiliğinden dağıtılır
     const d = this.dealSt;
     if (d && !dealDone(d)) {

@@ -44,6 +44,20 @@ import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, se
 import type { PreviewSpec } from '../preview';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
+/** §70 vitrin: masanın mağaza penceresinde nerede, nasıl çizileceği (dünya birimi, 1280×720). */
+export interface Vitrin {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Değişen yerin altın çizgisi (masa koordinatı: x, y, w, h). */
+  hl?: [number, number, number, number];
+  /** Oyuncu kartı açık (çerçeve). */
+  card?: boolean;
+  /** Rakibin gördüğü "Istakayı gör" kesiti bu dikdörtgende (ıstaka). */
+  rival?: { x: number; y: number; w: number; h: number };
+}
+
 export interface TableData {
   mode: GameMode;
   /** Online oyunda sunucuya bağlı kontrolcü. */
@@ -54,6 +68,8 @@ export interface TableData {
   tutorialSection?: number;
   /** Bitiş ekranı önizlemesi (?onizleme). */
   preview?: PreviewSpec;
+  /** §70 mağaza önizlemesi: örnek masa, açık mağazanın penceresinde çizilir (dokunuş, bot, ses, kayıt yok). */
+  vitrin?: Vitrin;
   ruleOrder?: RuleOrder;
   /** Kısa (5 el) / tam (15 el). */
   length?: GameLength;

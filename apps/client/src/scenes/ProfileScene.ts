@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CONTRACTS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
-import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
+import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
   AVATARS,
   AVATAR_COLORS,
@@ -43,7 +43,9 @@ import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '.
 import { isOwnerAccount } from '../account';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
-import type { TableData } from './MenuScene';
+import type { TableData, Vitrin } from './MenuScene';
+import { infoBadge } from '../ui/handsInfo';
+import { setThemePreview } from '../themePreview';
 import { backdropIn, backdropOut } from '../ui/backdrop';
 import { rackPreview } from '../ui/rackArt';
 
@@ -115,6 +117,8 @@ export class ProfileScene extends Phaser.Scene {
   private tabBtns: Button[] = [];
   private taskDot!: Phaser.GameObjects.Container;
   private sheet: Phaser.GameObjects.Container | null = null;
+  /** §70 önizleme penceresi (açıkken örnek masa 'table' sahnesinde vitrin olarak çizilir). */
+  private pv: { c: Phaser.GameObjects.Container; close: (then?: () => void) => void } | null = null;
   private profileSub: 'genel' | 'kurallar' | 'gorunum' = 'genel';
   private badgePage = 0;
   private shopKind: ThemeKind = 'tile';
@@ -138,6 +142,14 @@ export class ProfileScene extends Phaser.Scene {
     this.shopKind = data?.shopKind ?? 'tile';
     this.body = null;
     this.sheet = null;
+    this.pv = null;
+    // §70: sahne önizleme açıkken kapanırsa vitrin masası da kapanır, önizlenen görünüm bırakılır
+    this.events.once('shutdown', () => {
+      if (!this.pv) return;
+      this.pv = null;
+      this.scene.stop('table');
+      setThemePreview(null);
+    });
     this.tabBtns = [];
     this.badgePage = 0;
     this.shopPage = data?.shopPage ?? 0;
@@ -161,7 +173,8 @@ export class ProfileScene extends Phaser.Scene {
 
   /** Android geri tuşu: satın alma sayfası açıksa kapanır, yoksa ana menüye döner. */
   onBack(): boolean {
-    if (this.sheet) {
+    if (this.pv) this.pv.close();
+    else if (this.sheet) {
       this.sheet.destroy();
       this.sheet = null;
     } else this.scene.start('menu');
@@ -951,7 +964,12 @@ export class ProfileScene extends Phaser.Scene {
     g.fillStyle(0x06191b, 0.85);
     g.fillRoundedRect(x + 12, y + 12, w - 24, 200, 16);
     c.add(g);
-    this.preview(c, t, x + w / 2, y + 112, 1.2);
+    // §70: masa önizlemesi 7 px aşağıda (sağ üstteki ⓘ ve ✓ ile arası ≥ 4 px)
+    this.preview(c, t, x + w / 2, y + (t.kind === 'felt' ? 119 : 112), 1.2);
+    // §70: önizleme kutusuna ya da ⓘ'ye dokunmak oyunda nasıl görüneceğini açar
+    const box = this.add.zone(x + 12, y + 12, w - 24, 200).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(box, () => this.showThemePreview(t));
+    c.add(box);
     if (t.kind === 'rack') {
       // K11: ıstaka masadaki herkese görünür
       const lbl = txt(this, x + 50, y + 34, 'Herkes görür', 14, UI.goldHex, 900).setOrigin(0, 0.5);
@@ -975,18 +993,31 @@ export class ProfileScene extends Phaser.Scene {
       c.add(tag);
       c.add(this.add.image(x + w - 28, y + 28, icon('check')).setScale(0.21).setTint(0x5a3300));
     }
+    // §70 ⓘ (oyun açıklamalarındaki rozet): kullanılan öğede ✓'nin solunda
+    c.add(infoBadge(this, using ? x + w - 66 : x + w - 30, y + 28, 14, () => this.showThemePreview(t)));
     c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
-    // rozetle açılan öğe: KP ile satılmaz
-    const badge = t.requires ? BADGES.find((b) => b.id === t.requires) : undefined;
-    const locked = !owned && !!t.requires && !p.badges.includes(t.requires);
     const priceText = owned ? 'Senin' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
     const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
     c.add(pt);
     if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 16, y + 246, 'coin').setScale(0.38));
 
+    const a = this.themeAction(t);
+    const btn = new Button(this, x + w / 2, y + h - 40, w - 28, 54, a.label, a.run, a.color, 19);
+    if (a.ic) btn.setIcon(icon(a.ic), a.ic === 'check' ? 22 : 20);
+    c.add(btn);
+  }
+
+  /** Kartın düğmesi: yazı, renk, simge ve iş (kart ve önizleme penceresi aynı düğmeyi taşır, §70). */
+  private themeAction(t: ThemeItem): { label: string; color: number; ic: IconName | null; run: () => void } {
+    const p = profile();
+    const owned = p.ownedThemes.includes(t.id);
+    const using = p[themeSlot(t.kind)] === t.id;
+    // rozetle açılan öğe: KP ile satılmaz
+    const badge = t.requires ? BADGES.find((b) => b.id === t.requires) : undefined;
+    const locked = !owned && !!t.requires && !p.badges.includes(t.requires);
     const poor = !owned && p.kp < t.price;
     const label = using ? 'Kullanılıyor' : owned ? 'Kullan' : locked ? 'Rozetle açılır' : poor ? `${fmt(t.price - p.kp)} ${KP} eksik` : 'Aç';
-    const btn = new Button(this, x + w / 2, y + h - 40, w - 28, 54, label, () => {
+    const run = () => {
       if (using) return;
       if (owned) {
         equipTheme(t.id);
@@ -1006,10 +1037,141 @@ export class ProfileScene extends Phaser.Scene {
         return;
       }
       this.confirmBuy(t);
-    }, using ? 0xf5c451 : owned ? UI.blue : poor || locked ? UI.slate : UI.green, 19);
-    if (using) btn.setIcon(icon('check'), 22);
-    else if (poor || locked) btn.setIcon(icon(locked ? 'trophy' : 'lock'), 20);
-    c.add(btn);
+    };
+    const color = using ? 0xf5c451 : owned ? UI.blue : poor || locked ? UI.slate : UI.green;
+    const ic: IconName | null = using ? 'check' : locked ? 'trophy' : poor ? 'lock' : null;
+    return { label, color, ic, run };
+  }
+
+  /**
+   * §70 önizleme penceresi (ⓘ): solda örnek masa öğe takılı çizilir (gerçek masa çizimi, 'table' sahnesi
+   * vitrin olarak bu pencerenin dikdörtgeninde), değişen yer altın çizgili; "Bugünkü | Bu" şu anki görünüme
+   * geçer. Sağda ad, tür · kim görür, fiyat, rakiplerin gördüğü, kartla aynı düğme. Profile yazmaz;
+   * kapanınca oyuncunun kendi görünümü (dokular) aynen geri gelir.
+   */
+  private showThemePreview(t: ThemeItem) {
+    if (this.pv || this.sheet) return;
+    sfx.select();
+    const p = profile();
+    const owned = p.ownedThemes.includes(t.id);
+    const kindName = SHOP_KINDS.find((k) => k.kind === t.kind)?.label ?? '';
+    const everyone = t.kind === 'rack' || t.kind === 'frame';
+    const c = this.add.container(0, 0).setDepth(2000);
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
+    c.add(dim);
+    const W = 1160;
+    const H = 632;
+    const X0 = GAME_W / 2 - W / 2;
+    const Y0 = 52;
+    c.add(this.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive()); // pencereye dokunuş kapatmaz
+    const g = this.add.graphics();
+    panel(g, X0, Y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, Y0, `ÖNİZLEME · ${t.name.toLocaleUpperCase('tr')}`));
+    // örnek masa: oyundaki ekranın küçültülmüşü (16:9)
+    const IW = 768;
+    const IH = (IW * GAME_H) / GAME_W;
+    const IX = X0 + 24;
+    const IY = Y0 + 62;
+    g.fillStyle(0x06191b, 1);
+    g.fillRoundedRect(IX - 4, IY - 4, IW + 8, IH + 8, 14);
+    // değişen yer (masa koordinatı)
+    // çerçevede çizgi yok: oyuncu kartının kendisi gösterilir (avatar halkası ile ad arasında çizgiye yer yok)
+    const HL: Partial<Record<ThemeKind, [number, number, number, number]>> = {
+      tile: [8, 492, 932, 198],
+      rack: [8, 492, 932, 198],
+      // çuhanın içi: kural kartı, koltuklar ve yığınlar çizginin dışında kalır
+      felt: [168, 112, 944, 322],
+      // deste (üç kapalı taş; altındaki sayıya değmez)
+      back: [601, 223, 73, 92],
+    };
+    const NOTE: Record<ThemeKind, string> = {
+      tile: 'Altın çizgi: senin taşların',
+      rack: 'Altın çizgi: senin ıstakan',
+      felt: 'Altın çizgi: masa',
+      back: 'Altın çizgi: deste',
+      frame: 'Oyuncu kartında görünüm',
+    };
+    // sağ sütun
+    const RX = IX + IW + 26;
+    const RW = X0 + W - 24 - RX;
+    c.add(fitText(txt(this, RX, IY + 4, '', 30, '#ffffff', 900).setOrigin(0, 0), t.name, RW, 30, 20));
+    c.add(txt(this, RX, IY + 46, `${kindName} · ${everyone ? 'herkes görür' : 'yalnız sen görürsün'}`, 17, UI.muted, 800).setOrigin(0, 0));
+    if (!owned && !t.requires && t.price > 0) {
+      c.add(this.add.image(RX + 14, IY + 92, 'coin').setScale(0.5));
+      c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
+    } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
+    const by = IY + 124;
+    const bh = 230;
+    g.fillStyle(0x06191b, 0.85);
+    g.fillRoundedRect(RX, by, RW, bh, 14);
+    const rival = t.kind === 'rack' ? { x: RX + 12, y: by + 44, w: RW - 24, h: bh - 56 } : undefined;
+    c.add(txt(this, RX + 14, by + 12, rival ? 'Rakipler böyle görür' : 'Rakipler', 16, UI.goldHex, 900).setOrigin(0, 0));
+    if (!rival) {
+      const say =
+        t.kind === 'frame'
+          ? 'Çerçeve herkese görünür: el sonu tablosunda adının yanında ve oyuncu kartında.'
+          : 'Bu görünümü yalnız sen görürsün. Rakipler kendi seçtiklerini görür.';
+      c.add(txt(this, RX + 14, by + 44, say, 17, UI.cream, 800, { lineSpacing: 6, wordWrap: { width: RW - 28 } }).setOrigin(0, 0));
+    }
+    // kartla aynı düğme (önce pencere kapanır, sonra kartın işi)
+    const a = this.themeAction(t);
+    const act = new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, a.label, () => {
+      if (a.label === 'Kullanılıyor') return;
+      close(a.run);
+    }, a.color, 20);
+    if (a.ic) act.setIcon(icon(a.ic), a.ic === 'check' ? 22 : 20);
+    c.add(act);
+    // bugünkü ↔ bu
+    const ty = IY + IH + 38;
+    const segW = 150;
+    const note = txt(this, IX, ty, '', 15, UI.muted, 800).setOrigin(0, 0.5);
+    c.add(note);
+    let cur = false;
+    const segs = [true, false].map((isCur, i) => {
+      const b = new Button(this, IX + IW / 2 + (i - 0.5) * (segW + 8), ty, segW, 46, isCur ? 'Bugünkü' : 'Bu', () => {
+        if (cur === isCur) return;
+        sfx.select();
+        cur = isCur;
+        paint();
+        draw();
+      }, UI.slate, 18);
+      c.add(b);
+      return b;
+    });
+    const paint = () => {
+      segs.forEach((b, i) => b.setSelected((i === 0) === cur, UI.slate));
+      note.setText(cur ? 'Şu an kullandığın' : NOTE[t.kind]);
+    };
+    // örnek masa: öğe takılı ('Bu') ya da bugünkü görünüm; vitrin sahnesi yeniden kurulur
+    const draw = () => {
+      setThemePreview(cur ? null : { [themeSlot(t.kind)]: t.id });
+      const v: Vitrin = { x: IX, y: IY, w: IW, h: IH, hl: cur ? undefined : HL[t.kind], card: t.kind === 'frame', rival };
+      const data: TableData = { mode: 'solo', vitrin: v };
+      if (this.scene.isActive('table')) this.scene.get('table').scene.restart(data);
+      else this.scene.launch('table', data);
+    };
+    let closed = false;
+    const close = (then?: () => void) => {
+      if (closed) return;
+      closed = true;
+      opening.remove(false);
+      this.scene.stop('table');
+      // oyuncunun kendi görünümü: önizlenen dokular geri çizilir (yalnız değişen grup), mağaza önizlemeleri yerinde
+      setThemePreview(null);
+      createTextures(this);
+      createThemePreviews(this);
+      this.pv = null;
+      popOut(this, c);
+      then?.();
+    };
+    onTap(dim, () => close());
+    c.add(new Button(this, X0 + W - 10, Y0 + 10, 46, 46, '', () => close(), UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
+    paint();
+    popIn(this, c);
+    // pencere yerine oturunca masa çizilir (vitrin büyüyüp küçülmez)
+    const opening = this.time.delayedCall(motionReduced() ? 0 : DUR.slow, draw);
+    this.pv = { c, close };
   }
 
   /** Satın alma onayı: alttan açılan sayfa (KP harcayan her işlem onaylı). */

@@ -12,7 +12,7 @@
     "dev": "npm run dev -w @kut/client",
     "build": "npm run build -w @kut/client",
     "preview": "npm run preview -w @kut/client",
-    "test": "npm run test -w @kut/core && npm run test -w @kut/server",
+    "test": "npm run test -w @kut/core && npm run test -w @kut/server && npm run test -w @kut/client",
     "typecheck": "tsc -p packages/core && tsc -p apps/client && tsc -p apps/server && tsc -p apps/worker",
     "server": "npm run dev -w @kut/server",
     "worker": "npm run dev -w @kut/worker"

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, Color, Tile } from '@kut/core';
 import { FONT, GAME_H, GAME_W, RACK, RENDER_SCALE, TABLE } from './layout';
 import { profile } from './profile';
+import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
@@ -316,8 +317,8 @@ function drawRosette(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
   ctx.restore();
 }
 
-/** Çizili dokuların hangi temayla çizildiği; tema değişince yeniden çizilir. */
-let drawnSig = '';
+/** Çizili dokuların hangi temayla çizildiği; değişen grup yeniden çizilir (§70: yalnız değişen). */
+let drawn: ThemeFields | null = null;
 
 /**
  * Çini yıldız kafesi: her ızgara noktasında 8 köşeli yıldız, aralarında baklava bağlantılar.
@@ -440,216 +441,231 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
 
 export function createTextures(scene: Phaser.Scene) {
   createIcons(scene);
-  const p = profile();
-  const sig = `${p.tileTheme}|${p.feltTheme}|${p.backTheme}|${p.rackTheme}`;
-  if (scene.textures.exists('tile-back') && sig === drawnSig) return;
-  drawnSig = sig;
-  style = TILE_STYLES[p.tileTheme] ?? TILE_STYLES['tile-klasik'];
-  // taş arkası önizlemeleri taş görünümünün gövdesini taşır: görünüm değişince yeniden çizilsin
-  for (const id of Object.keys(BACK_STYLES)) if (scene.textures.exists(`preview-${id}`)) scene.textures.remove(`preview-${id}`);
+  // §70: mağaza önizlemesi açıkken önizlenen görünümle çizilir (profil değişmez)
+  const p = withThemePreview(profile());
+  const parts = textureParts(scene.textures.exists('tile-back') ? drawn : null, p);
+  // temaya bağlı olmayan dokular (jeton, kıvılcım, gölge, menü arka planı) bir kez çizilir:
+  // önizleme açıp kapamak açık sahnelerdeki nesnelerin dokusunu silmesin
+  const base = !scene.textures.exists('coin');
+  if (!base && !parts.tile && !parts.back && !parts.felt && !parts.rack) return;
+  drawn = p;
   const felt = FELT_STYLES[p.feltTheme] ?? FELT_STYLES['felt-yesil'];
 
-  for (const color of COLORS) {
-    for (let v = 1; v <= 13; v++) {
-      canvas(scene, `tile-${color}-${v}`, TILE_W, TILE_H, (ctx) => {
+  if (parts.tile) {
+    style = TILE_STYLES[p.tileTheme] ?? TILE_STYLES['tile-klasik'];
+    // taş arkası önizlemeleri taş görünümünün gövdesini taşır: görünüm değişince yeniden çizilsin
+    for (const id of Object.keys(BACK_STYLES)) if (scene.textures.exists(`preview-${id}`)) scene.textures.remove(`preview-${id}`);
+
+    for (const color of COLORS) {
+      for (let v = 1; v <= 13; v++) {
+        canvas(scene, `tile-${color}-${v}`, TILE_W, TILE_H, (ctx) => {
+          tileBody(ctx);
+          ctx.fillStyle = style.colors[color];
+          ctx.font = `900 ${v >= 10 ? 62 : 72}px ${FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(v), TILE_W / 2, 60);
+          // okey taşı simgesi (küçük damla)
+          ctx.beginPath();
+          ctx.arc(TILE_W / 2, 108, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(TILE_W / 2 - 3, 105, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          ctx.fill();
+        });
+      }
+    }
+
+    // Logo: K-Ü-T harfleri basılı üç okey taşı (sayının yerinde harf, damlanın yerinde çini yıldızı)
+    const LOGO: [string, Color][] = [
+      ['K', 'red'],
+      ['Ü', 'blue'],
+      ['T', 'black'],
+    ];
+    for (const [ch, col] of LOGO) {
+      canvas(scene, `logo-${ch}`, TILE_W, TILE_H, (ctx) => {
         tileBody(ctx);
-        ctx.fillStyle = style.colors[color];
-        ctx.font = `900 ${v >= 10 ? 62 : 72}px ${FONT}`;
+        ctx.fillStyle = style.colors[col];
+        ctx.font = `900 ${ch === 'Ü' ? 70 : 76}px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(v), TILE_W / 2, 60);
-        // okey taşı simgesi (küçük damla)
+        ctx.fillText(ch, TILE_W / 2, ch === 'Ü' ? 66 : 62);
         ctx.beginPath();
-        ctx.arc(TILE_W / 2, 108, 9.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(TILE_W / 2 - 3, 105, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8 - Math.PI / 2;
+          const r = i % 2 === 0 ? 11 : 7;
+          const px = TILE_W / 2 + Math.cos(a) * r;
+          const py = 112 + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
         ctx.fill();
       });
     }
-  }
 
-  // Logo: K-Ü-T harfleri basılı üç okey taşı (sayının yerinde harf, damlanın yerinde çini yıldızı)
-  const LOGO: [string, Color][] = [
-    ['K', 'red'],
-    ['Ü', 'blue'],
-    ['T', 'black'],
-  ];
-  for (const [ch, col] of LOGO) {
-    canvas(scene, `logo-${ch}`, TILE_W, TILE_H, (ctx) => {
+    // Okey = sahte okey simgeli taş
+    canvas(scene, 'tile-joker', TILE_W, TILE_H, (ctx) => {
       tileBody(ctx);
-      ctx.fillStyle = style.colors[col];
-      ctx.font = `900 ${ch === 'Ü' ? 70 : 76}px ${FONT}`;
+      drawRosette(ctx, TILE_W / 2, 60, 42, style.okey, style.face[0]);
+      ctx.fillStyle = style.okey;
+      ctx.font = `900 19px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ch, TILE_W / 2, ch === 'Ü' ? 66 : 62);
+      ctx.fillText('OKEY', TILE_W / 2, 115);
+    });
+  }
+
+  if (parts.back) canvas(scene, 'tile-back', TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[p.backTheme] ?? BACK_STYLES['back-cini']));
+
+  if (base) {
+    // Küt Puanı jetonu
+    canvas(scene, 'coin', 64, 64, (ctx) => {
+      const g = ctx.createRadialGradient(24, 22, 4, 32, 32, 30);
+      g.addColorStop(0, '#fff3b0');
+      g.addColorStop(0.55, '#f5c451');
+      g.addColorStop(1, '#b8860b');
       ctx.beginPath();
-      for (let i = 0; i < 16; i++) {
-        const a = (i * Math.PI) / 8 - Math.PI / 2;
-        const r = i % 2 === 0 ? 11 : 7;
-        const px = TILE_W / 2 + Math.cos(a) * r;
-        const py = 112 + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
+      ctx.arc(32, 32, 29, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#8a6200';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(32, 32, 21, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(138,98,0,0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#7a5200';
+      ctx.font = `900 26px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('K', 32, 34);
+    });
+
+    // Kıvılcım (okeyle bitiş kutlaması)
+    canvas(scene, 'spark', 32, 32, (ctx) => {
+      const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,214,102,0.95)');
+      g.addColorStop(1, 'rgba(255,170,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 32, 32);
+    });
+
+    // Gölge (sürüklenen / uçan taşın altında)
+    canvas(scene, 'tile-shadow', TILE_W + 24, TILE_H + 24, (ctx) => {
+      ctx.filter = 'blur(8px)';
+      roundRect(ctx, 14, 16, TILE_W - 4, TILE_H - 8, 16);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fill();
     });
   }
 
-  // Okey = sahte okey simgeli taş
-  canvas(scene, 'tile-joker', TILE_W, TILE_H, (ctx) => {
-    tileBody(ctx);
-    drawRosette(ctx, TILE_W / 2, 60, 42, style.okey, style.face[0]);
-    ctx.fillStyle = style.okey;
-    ctx.font = `900 19px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('OKEY', TILE_W / 2, 115);
-  });
-
-  canvas(scene, 'tile-back', TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[p.backTheme] ?? BACK_STYLES['back-cini']));
-
-  // Küt Puanı jetonu
-  canvas(scene, 'coin', 64, 64, (ctx) => {
-    const g = ctx.createRadialGradient(24, 22, 4, 32, 32, 30);
-    g.addColorStop(0, '#fff3b0');
-    g.addColorStop(0.55, '#f5c451');
-    g.addColorStop(1, '#b8860b');
-    ctx.beginPath();
-    ctx.arc(32, 32, 29, 0, Math.PI * 2);
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#8a6200';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(32, 32, 21, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(138,98,0,0.6)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#7a5200';
-    ctx.font = `900 26px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('K', 32, 34);
-  });
-
-  // Kıvılcım (okeyle bitiş kutlaması)
-  canvas(scene, 'spark', 32, 32, (ctx) => {
-    const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.35, 'rgba(255,214,102,0.95)');
-    g.addColorStop(1, 'rgba(255,170,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 32, 32);
-  });
-
-  // Gölge (sürüklenen / uçan taşın altında)
-  canvas(scene, 'tile-shadow', TILE_W + 24, TILE_H + 24, (ctx) => {
-    ctx.filter = 'blur(8px)';
-    roundRect(ctx, 14, 16, TILE_W - 4, TILE_H - 8, 16);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fill();
-  });
-
   const S = RENDER_SCALE;
 
   // Arka plan + masa
-  canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
-    ctx.scale(S, S);
-    const bg = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 100, GAME_W / 2, GAME_H / 2, GAME_W * 0.75);
-    bg.addColorStop(0, '#123a2c');
-    bg.addColorStop(1, '#071d15');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, GAME_W, GAME_H);
+  if (parts.felt) {
+    canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
+      ctx.scale(S, S);
+      const bg = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 100, GAME_W / 2, GAME_H / 2, GAME_W * 0.75);
+      bg.addColorStop(0, '#123a2c');
+      bg.addColorStop(1, '#071d15');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
 
-    const { x, y, w, h, r } = TABLE;
-    // ahşap kenar
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = 30;
-    ctx.shadowOffsetY = 10;
-    roundRect(ctx, x - 12, y - 12, w + 24, h + 24, r + 12);
-    const wood = ctx.createLinearGradient(0, y - 12, 0, y + h + 12);
-    wood.addColorStop(0, '#7a4a22');
-    wood.addColorStop(0.5, '#5c3416');
-    wood.addColorStop(1, '#45260f');
-    ctx.fillStyle = wood;
-    ctx.fill();
-    ctx.restore();
-    // çuha
-    roundRect(ctx, x, y, w, h, r);
-    const feltG = ctx.createRadialGradient(GAME_W / 2, y + h / 2, 40, GAME_W / 2, y + h / 2, w * 0.62);
-    feltG.addColorStop(0, felt[0]);
-    feltG.addColorStop(0.65, felt[1]);
-    feltG.addColorStop(1, felt[2]);
-    ctx.fillStyle = feltG;
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.globalAlpha = 0.045;
-    for (let i = 0; i < 4000; i++) {
-      ctx.fillStyle = i % 2 ? '#000' : '#fff';
-      ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 1.5, 1.5);
-    }
-    ctx.globalAlpha = 1;
-    // iç gölge
-    ctx.lineWidth = 18;
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    roundRect(ctx, x + 4, y + 4, w - 8, h - 8, r - 4);
-    ctx.stroke();
-    ctx.restore();
-    // ince altın çizgi
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(245,196,81,0.28)';
-    roundRect(ctx, x + 10, y + 10, w - 20, h - 20, r - 8);
-    ctx.stroke();
-    // orta deste yuvası
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(GAME_W / 2, 286, 62, 0, Math.PI * 2);
-    ctx.stroke();
-  });
+      const { x, y, w, h, r } = TABLE;
+      // ahşap kenar
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 10;
+      roundRect(ctx, x - 12, y - 12, w + 24, h + 24, r + 12);
+      const wood = ctx.createLinearGradient(0, y - 12, 0, y + h + 12);
+      wood.addColorStop(0, '#7a4a22');
+      wood.addColorStop(0.5, '#5c3416');
+      wood.addColorStop(1, '#45260f');
+      ctx.fillStyle = wood;
+      ctx.fill();
+      ctx.restore();
+      // çuha
+      roundRect(ctx, x, y, w, h, r);
+      const feltG = ctx.createRadialGradient(GAME_W / 2, y + h / 2, 40, GAME_W / 2, y + h / 2, w * 0.62);
+      feltG.addColorStop(0, felt[0]);
+      feltG.addColorStop(0.65, felt[1]);
+      feltG.addColorStop(1, felt[2]);
+      ctx.fillStyle = feltG;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.globalAlpha = 0.045;
+      for (let i = 0; i < 4000; i++) {
+        ctx.fillStyle = i % 2 ? '#000' : '#fff';
+        ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 1.5, 1.5);
+      }
+      ctx.globalAlpha = 1;
+      // iç gölge
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      roundRect(ctx, x + 4, y + 4, w - 8, h - 8, r - 4);
+      ctx.stroke();
+      ctx.restore();
+      // ince altın çizgi
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(245,196,81,0.28)';
+      roundRect(ctx, x + 10, y + 10, w - 20, h - 20, r - 8);
+      ctx.stroke();
+      // orta deste yuvası
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(GAME_W / 2, 286, 62, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
 
   // Menü arka planı: gece turkuazı + logonun arkasında ışık. Çini deseni ayrı döşeme dokusunda
   // ('cini-tile', ui/hud.ts menuBackdrop): ana menüde çok yavaş kayar (§26 G2).
-  canvas(scene, 'cini-tile', CINI_CELL * S, CINI_CELL * 1.5 * S, (ctx) => {
-    ctx.scale(S, S);
-    // kenardan taşan şekiller de çizilsin diye bir hücre geriden başla (dikişsiz döşenir)
-    ctx.translate(-CINI_CELL, -CINI_CELL * 1.5);
-    drawCiniPattern(ctx, CINI_CELL * 3, CINI_CELL * 4.5, CINI_CELL, 'rgba(255,244,220,0.055)');
-  });
-  canvas(scene, 'menu-bg', GAME_W * S, GAME_H * S, (ctx) => {
-    ctx.scale(S, S);
-    const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
-    bg.addColorStop(0, '#1f6b70');
-    bg.addColorStop(0.5, '#0f3e43');
-    bg.addColorStop(1, '#061d20');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, GAME_W, GAME_H);
-    // logonun arkasında safran parıltı
-    const glow = ctx.createRadialGradient(GAME_W / 2, 175, 10, GAME_W / 2, 175, 330);
-    glow.addColorStop(0, 'rgba(255,200,69,0.22)');
-    glow.addColorStop(1, 'rgba(255,200,69,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, GAME_W, GAME_H);
-    // kenar karartma
-    const vig = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, GAME_H * 0.45, GAME_W / 2, GAME_H / 2, GAME_W * 0.72);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, GAME_W, GAME_H);
-  });
+  if (base) {
+    canvas(scene, 'cini-tile', CINI_CELL * S, CINI_CELL * 1.5 * S, (ctx) => {
+      ctx.scale(S, S);
+      // kenardan taşan şekiller de çizilsin diye bir hücre geriden başla (dikişsiz döşenir)
+      ctx.translate(-CINI_CELL, -CINI_CELL * 1.5);
+      drawCiniPattern(ctx, CINI_CELL * 3, CINI_CELL * 4.5, CINI_CELL, 'rgba(255,244,220,0.055)');
+    });
+    canvas(scene, 'menu-bg', GAME_W * S, GAME_H * S, (ctx) => {
+      ctx.scale(S, S);
+      const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
+      bg.addColorStop(0, '#1f6b70');
+      bg.addColorStop(0.5, '#0f3e43');
+      bg.addColorStop(1, '#061d20');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      // logonun arkasında safran parıltı
+      const glow = ctx.createRadialGradient(GAME_W / 2, 175, 10, GAME_W / 2, 175, 330);
+      glow.addColorStop(0, 'rgba(255,200,69,0.22)');
+      glow.addColorStop(1, 'rgba(255,200,69,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      // kenar karartma
+      const vig = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, GAME_H * 0.45, GAME_W / 2, GAME_H / 2, GAME_W * 0.72);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.45)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+    });
+  }
 
   // Ahşap ıstaka (K11: seçilen ıstaka görünümü)
   const B = RACK.board;
-  canvas(scene, 'rack', B.w * S, B.h * S, (ctx) => {
-    ctx.scale(S, S);
-    drawRackBoard(ctx, B.w, B.h, p.rackTheme, RACK.rowY.map((ry) => ry - B.y + 44), 20);
-  });
+  if (parts.rack) {
+    canvas(scene, 'rack', B.w * S, B.h * S, (ctx) => {
+      ctx.scale(S, S);
+      drawRackBoard(ctx, B.w, B.h, p.rackTheme, RACK.rowY.map((ry) => ry - B.y + 44), 20);
+    });
+  }
 }
 
 // ------------------------------------------------------------------ ıstaka görünümleri (K11)
