@@ -4741,3 +4741,13 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - `90eeb66` main'e gönderildi (ileri sarma; temiz `npm ci` ile typecheck temiz, core 317, sunucu 14, istemci 6, build temiz). Yalnız istemci; istemciye vitest eklendi (lockfile değişti).
 - Canlıda denenmedi: gerçek telefon, yavaş cihazda açılış süresi, Android geri tuşu.
 - 📐 Not (karar yok): Mermer taş teması yakından da ince fark veriyor; tema tasarımını belirginleştirmek ayrı iş olabilir.
+
+## 71 Ortadaki deste: azaldığı görünsün (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "ortadaki taşlara azalma görüntüsü verelim, ortaya eklenen taşların bir anlamı olsun"
+- İstişare okuması (kullanıcının sözü değil): ortadaki deste bugün hep aynı kalınlıkta üst üste birkaç kapalı taş olarak çiziliyor; yığındaki taşlar süs. İstenen: yığının görünen kalınlığı **kalan taş sayısını yansıtsın**, taş çekildikçe gözle görülür biçimde azalsın.
+- 📐 İş, önce tasarım, kod yok:
+  1. Döküm: deste bugün nasıl çiziliyor (kaç katman, sayı yazısı, "son 5 taş / istek yok" durumu, çekme animasyonu), gerçek koddan 812/1280.
+  2. 2–3 seçenek, birini öner. Örn. (a) katman sayısı kalan taşa göre kademeli (ör. 49→1 arası 6–8 kademe), (b) yığın yüksekliği sürekli azalır + gölge kısalır, (c) son taşlarda belirgin "azaldı" hâli (tek taş, boş yuva). Her kademede sayı yazısı kalır; mevcut "son 5 taş" uyarısı ve altın halka aynen.
+  3. Kademe değişimi çekme animasyonuyla uyumlu, sıçramasız olsun; deste yuvasının yeri ve dokunma alanı değişmez. Rakiplerin/bekleyen yığınların (köşelerdeki ikili kapalı taşlar) anlamı da dökümde açıklansın; onlar da süsse aynı ilkeye göre öneri getirilsin.
+  4. Bindirme ilkesi (sayı ↔ yığın ↔ "İSTEK YOK" etiketi). Paket `docs/ui-cila/deste-71/`. Kullanıcı onayından sonra kod.
