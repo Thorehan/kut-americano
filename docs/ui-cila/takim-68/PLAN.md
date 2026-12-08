@@ -1,6 +1,6 @@
 # §68 Oyun sonu: kendi takımın net görünsün — tasarım (KOD YOK)
 
-**Durum:** tasarım paketi. Kullanıcı onayı bekleniyor, kod yazılmadı.
+**Durum:** C onaylandı (şartlı) ve kodlandı — bkz. §5. Aşağıdaki 1–4 tasarım aşamasının kaydı.
 
 **Kullanıcının sözü:** "oyun sonunda sen + ortak çok silik gözüküyor, hangi takımda olduğumuz daha net belli olsun"
 
@@ -68,3 +68,56 @@ Görüntüler gerçek koddan alındı: takım modu, botlarla oynanmış bir el (
   - Adlar bandın içine 16 px yazılır; sıra rakamı biraz aşağı alınır.
 - **Tekli mod değişmez.** Orada adlar satırı yok; "SEN" etiketi aynı kalır.
 - **Uyumluluk:** yalnız istemci, yalnız görünüm.
+
+## 5. Kod sonucu (C, şartlı onay)
+
+**Kullanıcının şartı:** "C yapalım ama metinleri düzeltelim, mesela taş üstüne tazmışız 2'nin üstüne gelmiş, görüntü olarak bütün ui'da buna dikkat etmeliyiz, örnek olarak burada illa taşın üstünde yazacak diye bir kulal yok alan geniş"
+
+Tasarımdaki C'den farkı: ad bandı artık basamağın **içinde değil, altındaki boş alanda**. Sıra rakamı basamakta tek başına.
+
+Yalnız `TableScene.showFinal` değişti:
+- **Takım modu, kendi takımın:**
+  - Basamak kalın altın çerçeveli. Çerçeve yükselme animasyonunda basamakla birlikte büyür.
+  - Avatarın üstündeki etiket "SENİN TAKIMIN".
+  - Basamağın altında takım renginde dolu, altın kenarlı bant: "Sen + Ortak", beyaz, 16 px.
+- **Rakip takım:** aynı yerde açık bej bant, koyu kahve yazı. Çerçeve yok.
+- **Uzun adlar (online):** sığmazsa "+"dan iki satıra bölünür (15 px), o da sığmazsa küçülür. Bant genişliği en çok 216, iki bant arasında ≥44 boşluk.
+- **İsim ve avatar:** isim basamağın (çerçevenin) tepesinden ayrıldı; avatar ismin üstünde, aralarında boşluk var. Işınlar avatarı ortalar.
+- **Tekli mod:** bant yok. Aynı aralık kuralı uygulandı:
+  - isim basamağa değmiyor;
+  - alçak 3. basamakta rakam puana değmiyor;
+  - "4. …" satırı basamak gölgesinden ayrıldı.
+- Bant ve puan basamak yerine oturunca birlikte belirir. "Animasyon: az"da hepsi anında.
+
+### Bindirme ölçümü
+
+Ölçüm gerçek koddan, oyun birimiyle yapıldı (1280 genişlik = 1 birim; 812'de ×0,63). Bütün yazıların sınır kutuları birbiriyle karşılaştırıldı: **dört durumda ve uzun adlarda yazı-yazı bindirmesi 0.**
+
+Dikey aralıklar (yukarıdan aşağı, en dar olanlar):
+
+| | etiket→avatar | avatar→ad | ad→basamak/çerçeve | çerçeve→bant | rakam→puan |
+|---|---|---|---|---|---|
+| Takım, kaybedince / kazanınca (kendi) | 4 | 9 | 8 | 10 | 6 / 13,5 |
+| Takım, rakip | — | 9 | 9 | 17 | 13,5 / 6 |
+| Tekli (3 basamak) | 4 | 9 | 9 | — | 6 / 13,5 / 4,5 |
+
+Diğer ölçümler:
+- Tekli modda basamak gölgesi→"4." satırı: 9,5.
+- İki satırlı uzun ad bandının altı ile ödül şeridi arası >10.
+- Bugünkü kodda ayrıca: rakam ile puan yazısı 3. basamakta −3,5 (biniyordu); "Takım A" çerçeveye değiyordu (C taslağı).
+
+### Görüntüler (gerçek kod, 812- ve 1280-)
+
+Puanlar elle verildi; kürsü oyunun kendi koduyla çizildi.
+
+| Dosya | Ne |
+|---|---|
+| `t68-kod-kaybedince` | Takım, 2. oldun (ödül şeridi açık) |
+| `t68-kod-kazaninca` | Takım, 1. oldun (ışınlar) |
+| `t68-kod-uzun-adlar` | Takım, rakip adları uzun → iki satır |
+| `t68-kod-tekli-kaybedince` / `-kazaninca` | Tekli mod, 4 oyuncu |
+
+**Denetim:**
+- tsc (istemci) temiz, `vite build` temiz.
+- core'a dokunulmadı.
+- Denenmedi: gerçek online oyunda gerçek uzun adlar, telefon, ekran okuyucu.
