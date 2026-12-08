@@ -4942,3 +4942,35 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - ✅ Karar §73 (2026-12-08; kullanıcı, "C, görüntüdeki hâliyle kodlansın mı?" sorusuna, kendi sözleri): "ama her yere kilit koymaya gerek yok, sadece ortada belirtilse yeterli"
   - Sonuç: **yalnız ortada işaret** — destenin sayısının yanındaki "İSTEK YOK" hapı (812-s73-c-5 görüntüsündeki gibi). Yuvaların yanında ve köşedeki son beşlide kilit **yok**. Deste değişmez.
   - İstişare yorumları (yorumdur): (1) bu cevap C'nin bu değişiklikle kodlanmasına onay sayıldı; yayın ayrı onay. (2) Tek işaret ortadaki hap olduğundan hap **deste 5 ve altındayken her elde** görünür; "her oyunun ilk kapanışında" kararı yalnız üstteki bilgi şeridine uygulanır (aksi hâlde sonraki ellerde hiç işaret kalmaz). (3) İstenemeyen yuvadaki taşın sönük, alınabilir taşın altın görünmesi kilit değildir, kalır.
+
+### Kararlar §72 B Küt Pass: dağıtım, hile, hesap, kod (2026-12-08)
+
+- ✅ Dağıtım: "Uygun (Recommended)" — ücretsiz yol 6 taş · 12 taş arkası · 18 ıstaka · 24 masa · 30 çerçeve; pass yolunda üstün sürümler 3 · 9 · 15 · 21 · 30.
+- ✅ Hile önlemi: "Günlük sınır + hız sınırı (Recommended)" — H1 + H2; çevrimiçi şart (H3) ilk ayın verisine göre sonra.
+- ✅ Hesap: "Evet, hesap gerekir (Recommended)" — hesabı olmayan oyuncu "hesabını bağla" görür.
+- ✅ Kod: "Usta setlerinden sonra kodlansın (Recommended)" — ücretsiz yol; ücretli yol "yakında". Sunucu + site; yayın ayrı onay.
+- İstişare denetimi (812: pass, parca, pass-son, pass-ilk-odenmis): bindirme/kesilme görülmedi.
+- İstişare şartları: eski istemcide bilinmeyen çerçeve ve rakip kartı (cleanPublicCard) varsayılana düşmeli — koddan doğrulanacak; pass alanı profilin dışında (eski istemcinin PUT'u silmesin); wrangler migration gerekmediği kodla doğrulanacak; Cloudflare ayarına dokunulmaz.
+
+### §63 siyah taş: yeni bilgi + düzeltme işi (2026-12-08)
+
+- 🔧 Kullanıcı (fotoğrafla; kendi sözleri): "bir kişi tarafından hâla siyah taş sorunu mevcut" — testerın sözü: "Islek tas ya yan cevırmek ıcın bastıgımda Yada acmak ıcın dokumdugumda Tasa bastıgım da oluyo kısaca" — kullanıcı: "denildi sadece ondaki taşlar oluyor botlarınki olmuyor"
+- Fotoğraftan görülen (istişare gözlemi): Samsung tablet (Android, alt çubuk One UI), tarayıcıda thorehan.github.io; oyuncunun kendi açtığı iki perde ilk taş (1, 11) normal, yanındaki üçer taş **tam siyah düz dikdörtgen**; ıstakadaki ve rakiplerin taşları normal. Tarayıcı ve sürüm kesin değil.
+- İstişare değerlendirmesi: görev chatinin §63 raporundaki en güçlü adayla (taş parıltısı `preFX.addGlow`; bazı Android GPU'larda nesne düz renkli dikdörtgene dönüyor) **örtüşüyor**: tetik dokunma/işlek/seçim, yalnız oyuncunun parıltı alan taşları, botlarınki değil. Kesin kanıt değil; cihazda doğrulanacak.
+- İş (hata düzeltmesi, en öncelikli; yayın ayrı onay):
+  - **D1:** parıltıyı GPU efektinden çıkar — tuvalde bir kez çizilen parıltı dokusu taşın arkasına; taşlarda ve masadaki 3 rozette `preFX` hiç kullanılmaz. Görünüm bugünküne olabildiğince yakın (önce/sonra görüntü: seçili sarı, işlek yeşil, önerilen mavi; 812 ve 1280).
+  - Kodda başka `preFX`/`postFX` kullanımı var mı tara; varsa listele (aynı risk).
+  - Fotoğraftaki durum tam olarak hangi nesne (yere açılmış perdeki işlenebilir taş parıltısı mı?) — koddan eşle ve raporda yaz.
+  - Yeniden üretilemediği için: düzeltme yayınlanınca tester aynı cihazda dener; sonuç kullanıcıdan öğrenilir.
+
+### Durum §75 yazı kesilmesi: düzeltme hazır (2026-12-08)
+
+- Görev chati: dal yazi-75, commit 5b05aae (origin/main üstünde, ileri sarma). Kök neden: Phaser satır kutusunu sabit sınama dizgisine göre ölçüyor; Ç/Ş çengeli, İ/Ğ üstü ve düğme etiketinin gölgesi taşıp kesiliyordu. Düzeltme tek yerde (`ui/inkFit.ts`, bütün yazılar). Tarama 31 ekran: kesilen yazı 139 → 0; 906 yazıda konum kayması ±0,01 px.
+- İstişare denetimi: `inkFit.ts` okundu (yalnız taşan yazıya boşluk, çapa düzeltmesiyle yer sabit); 812 önce/sonra kanıt görüntüsü görüldü. Ölçülmeyen: yazı boyuna göre çizilen panellerin konumu; gerçek telefonda deneme yok.
+- Yayın onayı kullanıcıya soruldu.
+
+### Yayın §75 yazı kesilmesi (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 5b05aae:main` yaptı (8ef29be..5b05aae, ileri sarma). Canlı: `5b05aae-mxer5vm0` (2026-12-08T13:46Z). Yalnız istemci.
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 317, server 14, client 9 geçti.
+- 🔧 Not: `npm test` bu makinede yük altında iki kez "Timeout calling onTaskUpdate" (vitest işçi zaman aşımı) ile çıkış kodu 1 verdi; bütün testler geçmişti. Sebep §69 benzetim testi (≈73 sn, tek teste 44 sn kesintisiz). GitHub'da geçti ama yayın akışını kırabilir → **iş:** §69 benzetimini hafiflet/parçala (aynı iddialar, daha az tur ya da ayrı `test:slow`; yayın akışında hızlı küme). Küçük iş, sıradaki kod dalına eklenebilir.
