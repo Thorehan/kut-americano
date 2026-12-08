@@ -5002,3 +5002,21 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - §73 kod denetimi (812: 5-an, ikinci-el-5): hap seçilen görüntüdeki gibi; ikinci elde şerit yok, hap var; istenemeyen yuvalar sönük. Sınanmayan: çevrimiçi el, animasyon-az görüntüsü, gerçek telefon.
 - §63: kesin sonuç testerın Samsung tabletinde görülecek (kullanıcı soracak).
 - Cila adayları (önceden var, bu işlere ait değil; §79 adayı): "Yan taşı almadı" / "KURALI AÇTI!" balonları üstteki perin taşlarının üstüne biniyor; okey kutlamasında alt yazı ipucu şeridine biniyor; rakip kutusunda mini ıstaka ↔ sayı.
+
+### Durum + kararlar §72 B Küt Pass kodu (2026-12-08)
+
+- Görev chati: dal pass-72-kod (c959b54 sunucu, 0136c90, bdbbaeb istemci, 78263b5 belge), origin/main üstünde ileri sarılır; push/deploy yok. Testler core 336, istemci 27, sunucu 14. Yerel sunucuyla denendi (puan sayımı, Al, tekrar Al, hesapsız akış). Wrangler göçü gerekmiyor (yeni DO sınıfı yok).
+- İstişare denetimi (812: menu, pass-gercek, puan, masa-kis): bindirme/kesilme görülmedi.
+- ✅ Başlangıç: "Ocak 2027 (Recommended)" — Kış Masalı 1 Ocak 2027'de açılır (takvim `{ 1: 'kis' }`; Şubat ayrı tema ya da boş — sonra kararlaştırılır).
+- ✅ Çizimler: "Bir tasarım turu daha (Recommended)" — Kış Masalı 5 parça + üstün sürümler yakın görünümle; sonra yayın sorulur.
+- İstişare kararı (teknik, kullanıcıya sorulmadı): aynı gün birden çok cihazda bot puanı için sunucunun en büyüğü alması kalır.
+- **Yayından önce istişare şartı:** (1) masada bot eli bitince puan kancası tarayıcıda gerçek elle denenir; (2) worker yerelde `wrangler dev --local` ile çalıştırılıp pass uçları denenir (yalnız tip denetimi yetmez; `--remote` yok, Cloudflare ayarı yok); (3) Ocak dışındaki ayda menü kartının ne gösterdiği görüntüyle (Aralık'ta yayınlanırsa oyuncu ne görecek).
+
+### Yayın §72 B Küt Pass (ücretsiz yol) + karar: tanıtım kartı (2026-12-08)
+
+- Görev chati (yayın öncesi şartlar): takvim Ocak (e0f98b5); bot eli kancası gerçek elle denendi (0→2→14, sunucu aldı); worker `wrangler dev --local` ile kapalı ay 8/8, açık ay 17/17; kapalı ayda menüde kart yok, ekranda "Bu ay pass yok · Sıradaki pass: Ocak"; çizim turu (2634a75) — Kış Masalı 5 parça + üstün sürümler, Pass ekranında gerçek dokular.
+- İstişare denetimi: çizim görüntüleri (atlas, atlas-ustun, 812 masa, 812 pass-12) — bindirme/kesilme görülmedi; yerel deneme girişi (`/__yerel/…`, `test-local-72-entry.ts`) canlı worker girişinde (`apps/worker/src`) yok; `wrangler deploy --dry-run` temiz.
+- ✅ Kullanıcı: "Evet, yayınla (Recommended)" — istişare `git push origin 2634a75:main` yaptı (c2587d7..2634a75, ileri sarma). Site canlı `2634a75-mxez007b` (17:25Z); Worker yeni dağıtım 17:25:47Z %100 (e62bdb71…). Canlı denetim: `GET api.kuralokey.com/v1/pass` anahtarsız → 401 "Giriş gerekli." (uç canlıda).
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 336, server 14, client 27.
+- Pass 1 Ocak 2027 (İstanbul) açılır; o güne kadar kapalı. Canlıda sınanmayan: açık ay akışı (ancak 1 Ocak'ta), gerçek telefon.
+- ✅ Kullanıcı: tanıtım kartı — "Evet, eklensin (Recommended)" ("Ocak'ta başlıyor · Kış Masalı"). Önce tasarım, ayrı yayın.
