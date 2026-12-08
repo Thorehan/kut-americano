@@ -588,3 +588,58 @@ describe('§64 yapımcı işareti (R1)', () => {
     }
   });
 });
+
+describe('§61 Faz B davet ödülü', () => {
+  it('bağlantıyla gelen yeni hesap arkadaş olur; oda oyun sonunda sunucu sayacı artar (bir kez)', { timeout: 180_000 }, async () => {
+    const base = `http://localhost:${srv.port}`;
+    const make = async (name: string) => {
+      const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { token: string };
+      const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+      await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name }, baseRev: 0, card: { name, level: 2, badges: 0, games: 0, wins: 0 } }) });
+      return { token: c.token, auth };
+    };
+    type Ref = { by?: { name: string; games: number; done?: string }; waiting: number; month: number; left: number; eligible: boolean };
+    const list = async (u: { auth: Record<string, string> }) => (await (await fetch(`${base}/v1/friends`, { headers: u.auth })).json()) as { code: string; friends: { card: { name: string } }[]; referral: Ref };
+    const ali = await make('Ali');
+    const banu = await make('Banu');
+    const code = (await list(ali)).code;
+    const post = (u: { auth: Record<string, string> }, path: string, body: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: u.auth, body: JSON.stringify(body) });
+    expect((await post(banu, '/v1/referral/claim', { code: 'ZZZZZZZZ' })).status).toBe(404);
+    const r = await post(banu, '/v1/referral/claim', { code });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ state: 'joined', name: 'Ali', friends: true, need: 3 });
+    expect((await post(banu, '/v1/referral/claim', { code })).status).toBe(409);
+    expect((await fetch(`${base}/v1/referral/claim`, { method: 'POST', body: '{}' })).status).toBe(401);
+    expect((await list(banu)).friends.map((f) => f.card.name)).toEqual(['Ali']);
+    expect((await list(ali)).referral).toMatchObject({ waiting: 1, month: 0, eligible: false });
+    expect((await list(banu)).referral.by).toEqual({ name: 'Ali', games: 0 });
+
+    // iki insan + iki bot: hesap anahtarlarını odaya bildirir (lobideki gibi), oyunu sonuna kadar oynar
+    const { a, b } = await twoPlayerRoom();
+    a.send({ t: 'tester', token: ali.token });
+    b.send({ t: 'tester', token: banu.token });
+    for (const c of [a, b]) {
+      c.onMsg = (m) => {
+        if (m.t !== 'state') return;
+        const s = m.view;
+        const mine = (s.phase === 'claim' && s.claim!.queue[0] === 0) || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0);
+        if (mine) setTimeout(() => c.send({ t: 'act', action: decideBotAction(Game.fromState(s), 0) }), 1);
+      };
+    }
+    await new Promise((res) => setTimeout(res, 100));
+    a.send({ t: 'start' });
+    await a.wait('state', (m) => m.view.phase === 'gameOver', 170_000);
+    for (let i = 0; i < 50 && (await list(banu)).referral.by?.games !== 1; i++) await new Promise((res) => setTimeout(res, 20));
+    expect((await list(banu)).referral.by).toEqual({ name: 'Ali', games: 1 });
+    // hesap kimlikleri hiçbir oda mesajında yok
+    const ids = [ali.token, banu.token].map((t) => t.split('.')[0]);
+    const out = JSON.stringify([a.msgs, b.msgs]);
+    for (const id of ids) expect(out).not.toContain(id);
+    // bekleyen ödül yok (3 oyun olmadı); onay ucu boş listeyle de çalışır
+    const prof = (await (await fetch(`${base}/v1/profile`, { headers: banu.auth })).json()) as { grants?: unknown };
+    expect(prof.grants).toBeUndefined();
+    expect((await post(banu, '/v1/referral/ack', { ids: [] })).status).toBe(200);
+    a.close();
+    b.close();
+  });
+});

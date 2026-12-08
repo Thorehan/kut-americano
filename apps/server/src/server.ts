@@ -30,6 +30,10 @@ import {
   applyPeerOp,
   cleanPublicCard,
   friendsOpOf,
+  ipDigest,
+  onlineGameDone,
+  referralOpOf,
+  referralRequest,
   friendsRequest,
   memoryCodes,
   presenceInfo,
@@ -186,6 +190,16 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const friendsOp = friendsOpOf(req.method ?? 'GET', path);
         const nameOp = nameOpOf(req.method ?? 'GET', path);
         const tok = parseToken(req.headers.authorization ?? null);
+        // §61 Faz B: davet kaydı ve ödül onayı (ağ özeti: aynı ağdan ayda 2 ödüllü davet)
+        const refOp = referralOpOf(req.method ?? 'GET', path);
+        if (refOp) {
+          const out = !tok
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : await referralRequest(accounts.store(tok.id), tok.id, tok.secret, refOp, body, social, secretMatches, await ipDigest(req.socket.remoteAddress));
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         const isPut = path === '/v1/profile' && req.method === 'PUT';
         if (friendsOp || nameOp || isPut || (path === '/v1/account' && req.method === 'DELETE')) {
           const q = new URL(req.url ?? '/', 'http://x').searchParams;
@@ -248,13 +262,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
     const b = r.body as { tester?: boolean; name?: string };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
   }
 
   const wss = new WebSocketServer({
@@ -263,6 +277,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     verifyClient: (info: { origin: string; req: IncomingMessage }) =>
       !opts.allowedOrigins?.length || opts.allowedOrigins.includes(info.origin),
   });
+
+  /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
+  const wireRoom = (room: Room) => {
+    room.onGameOver = (ids) => {
+      for (const id of ids) void onlineGameDone(accounts.store(id), id, social).catch(() => {});
+    };
+    return room;
+  };
 
   const removeRoom = (room: Room) => {
     // Kimse bağlı değilse bir süre bekle (yeniden bağlanma için), sonra sil.
@@ -277,7 +299,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Maç bulma: tek sıra; maç kurulunca bellekte bir maç odası açılır
   const matchmaker = new Matchmaker(async (players, pref, table) => {
     const code = makeCode((c) => rooms.has(c));
-    const room = new Room(code, 'solo', 'classic', timing, removeRoom);
+    const room = wireRoom(new Room(code, 'solo', 'classic', timing, removeRoom));
     rooms.set(code, room);
     const o = prefGameOptions(pref);
     return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table) };
@@ -369,7 +391,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (client.room) client.room.leave(client);
         if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra dene.', fatal: true });
         const code = makeCode((c) => rooms.has(c));
-        const room = new Room(code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', timing, removeRoom);
+        const room = wireRoom(new Room(code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', timing, removeRoom));
         rooms.set(code, room);
         client.room = room;
         room.rules = cleanContractList(msg.rules);

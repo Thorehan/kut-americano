@@ -78,6 +78,11 @@ import {
   dropNameAudit,
   nameAuditRows,
   syncNameAudit,
+  ipDigest,
+  onlineGameDone,
+  referralOpOf,
+  referralRequest,
+  type ReferralOp,
 } from '@kut/core';
 
 /**
@@ -92,6 +97,7 @@ import {
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
+ *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
  */
@@ -137,7 +143,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const friendsOp = friendsOpOf(req.method, path);
   const nameOp = nameOpOf(req.method, path);
   const ownerOp = ownerOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp))) {
+  const refOp = referralOpOf(req.method, path);
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || refOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -173,6 +180,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1' } : body;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
+  }
+  // §61 Faz B: davet kaydı / ödül onayı. Ağ adresi saklanmaz: yalnız kısa özeti hesaba yazılır (ayda 2 sınırı)
+  if (refOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
   }
   // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerOp) {
@@ -212,13 +226,13 @@ async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> 
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
   const b = r.body as { tester?: boolean; name?: string };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
 }
 
 function newCode(): string {
@@ -355,6 +369,10 @@ export class RoomDO extends DurableObject<Env> {
       if (this.room !== r) return;
       const st = this.ctx.storage;
       void (snap ? st.put(ROOM_KEY, snap) : st.delete(ROOM_KEY)).catch((err) => console.error('oda kaydı yazılamadı', err));
+    };
+    // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
+    room.onGameOver = (ids) => {
+      for (const id of ids) void this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id).catch(() => {});
     };
     return room;
   }
@@ -568,6 +586,16 @@ export class AccountDO extends DurableObject<Env> {
 
   async friends(op: FriendsOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
     return friendsRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
+  }
+
+  /** §61 Faz B: davet kaydı / bekleyen ödül onayı. `ip`: isteğin ağ özeti (claim). */
+  async referral(op: ReferralOp, id: string, secret: string, body: unknown, ip?: string): Promise<ApiResult> {
+    return referralRequest(this.store(), id, secret, op, body, this.social(), secretMatches, ip);
+  }
+
+  /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). */
+  async gameDone(id: string): Promise<void> {
+    await onlineGameDone(this.store(), id, this.social());
   }
 
   /** Başka bir hesabın işlemi bu hesaba (istek, kabul, çıkarma…). */
