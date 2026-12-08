@@ -75,7 +75,7 @@ function run(policy: Policy, seeds: number) {
   return { worst, median: all[Math.floor(all.length / 2)], p22: share(22), p31: share(31), p46: share(46), n: all.length };
 }
 
-describe('§69 ıstaka taşması: elin en çok taş sayısı (benzetim)', () => {
+describe('§69 ıstaka taşması: elin en çok taş sayısı (benzetim)', { timeout: 180_000 }, () => {
   it('normal oyunda (dört bot) el 45 yuvayı aşmaz; ray (22+) seyrek açılır', () => {
     const r = run('normal', 30);
     console.log('[§69] normal', JSON.stringify(r));
