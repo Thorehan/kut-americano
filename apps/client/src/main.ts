@@ -16,7 +16,10 @@ import { initEconomy } from './net/economy';
 import { setPromptInputGuard } from './ui/htmlPrompt';
 import { bootDone, bootStep } from './boot';
 import { startUpdateChecks } from './update';
+import { installInkFit } from './ui/inkFit';
 
+// §75: yazılar kendi kutusunda kesilmesin (bütün Phaser yazıları; oyun kurulmadan önce)
+installInkFit();
 // yükleme ekranı (§36 C3): betik indi ve çalıştı
 bootStep(0.25);
 // sürüm denetimi (§36 A2): açılışta, sekme öne gelince, 5 dk'da bir; mobil uygulamada kapalı
