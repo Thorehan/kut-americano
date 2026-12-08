@@ -5073,9 +5073,14 @@ export class TableScene extends Phaser.Scene {
     const stepX = entries.length >= 3 ? [-220, 0, 220] : [-130, 130];
     const stepH = [150, 112, 82];
     const numColor = ['#d23b3b', '#2f6fd6', '#262626'];
+    const team = s.mode !== 'solo';
+    // isim basamağın (çerçevesinin) tepesinden, avatar isimden ayrı durur (§68: yazı/simge birbirine değmez)
+    const avR = (place: number) => (place === 0 ? 40 : 34);
+    const nameAt = (place: number, framed: boolean) => baseY - stepH[place] - (framed ? 30 : 24);
+    const avatarAt = (place: number, framed: boolean) => nameAt(place, framed) - 14 - avR(place) - 8;
     if (won) {
       // birincinin arkasında yavaş dönen safran ışık
-      const rays = this.add.graphics({ x: cx + stepX[steps.indexOf(0)], y: baseY - stepH[0] - 60 });
+      const rays = this.add.graphics({ x: cx + stepX[steps.indexOf(0)], y: avatarAt(0, team) });
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         rays.fillStyle(UI.gold, i % 2 ? 0.16 : 0.08);
@@ -5102,21 +5107,32 @@ export class TableScene extends Phaser.Scene {
       const x = cx + stepX[k];
       const h = stepH[place];
       const w = 176;
+      // §68: takım modunda kendi takımının basamağı kalın altın çerçeveli (uzaktan seçilir)
+      const framed = team && e.mine;
       const sg = this.add.graphics();
       c.add(sg);
       const drawStep = (cur: number) => {
         sg.clear();
-        if (cur >= 24) creamTile(sg, x - w / 2, baseY - cur, w, cur, 20, 10);
+        if (cur < 24) return;
+        if (framed) {
+          sg.fillStyle(0x06191b, 1);
+          sg.fillRoundedRect(x - w / 2 - 9, baseY - cur - 9, w + 18, cur + 10 + 18, 29);
+          sg.fillStyle(UI.gold, 1);
+          sg.fillRoundedRect(x - w / 2 - 7, baseY - cur - 7, w + 14, cur + 10 + 14, 27);
+        }
+        creamTile(sg, x - w / 2, baseY - cur, w, cur, 20, 10);
       };
       drawStep(h);
-      const num = txt(this, x, baseY - h / 2 - 6, String(place + 1), Math.round(h * 0.55), numColor[place], 900).setOrigin(0.5);
+      // rakam basamağın üst yüzü ile puan yazısının arasında, ikisine de değmez (alçak 3. basamakta biraz yukarıda)
+      const num = txt(this, x, baseY - h / 2 - (h < 100 ? 14 : 10), String(place + 1), Math.round(h * 0.55), numColor[place], 900).setOrigin(0.5);
       c.add(num);
       // oyuncu: avatar + isim + puan (kendi kabında; basamağın tepesiyle birlikte yükselir)
       const grp = this.add.container(0, 0);
       c.add(grp);
       const ag = this.add.graphics();
       grp.add(ag);
-      const ay = baseY - h - 58;
+      const nameY = nameAt(place, framed);
+      const ay = avatarAt(place, framed);
       ag.fillStyle(0x06191b, 1);
       ag.fillCircle(x, ay, place === 0 ? 40 : 34);
       ag.fillStyle(e.color, 1);
@@ -5125,16 +5141,44 @@ export class TableScene extends Phaser.Scene {
       ag.fillCircle(x, ay - 9, place === 0 ? 22 : 18);
       grp.add(avatarFace(this, x, ay, place === 0 ? 34 : 29, e.avatar));
       if (e.mine) {
+        const tagY = ay - avR(place) - 15; // avatarın 4 birim üstünde
+        const tag = txt(this, x, tagY, team ? 'SENİN TAKIMIN' : 'SEN', 14, '#5a3300', 900).setOrigin(0.5);
+        const tw = Math.max(56, Math.ceil(tag.width) + 22);
         ag.fillStyle(0x06191b, 1);
-        ag.fillRoundedRect(x - 30, ay - (place === 0 ? 62 : 56), 60, 22, 11);
+        ag.fillRoundedRect(x - tw / 2 - 2, tagY - 11, tw + 4, 22, 11);
         ag.fillStyle(UI.gold, 1);
-        ag.fillRoundedRect(x - 28, ay - (place === 0 ? 60 : 54), 56, 18, 9);
-        grp.add(txt(this, x, ay - (place === 0 ? 51 : 45), 'SEN', 14, '#5a3300', 900).setOrigin(0.5));
+        ag.fillRoundedRect(x - tw / 2, tagY - 9, tw, 18, 9);
+        grp.add(tag);
       }
-      grp.add(txt(this, x, ay + (place === 0 ? 50 : 44), e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
-      if (e.sub) grp.add(txt(this, x, ay + (place === 0 ? 70 : 64), e.sub, 13, UI.muted, 800).setOrigin(0.5));
+      grp.add(txt(this, x, nameY, e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       const score = txt(this, x, baseY - 16, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5);
       c.add(score);
+      // §68 C: oyuncu adları basamağın altındaki boş alanda kendi bandında (basamağa ve rakama binmez);
+      // kendi takımın takım renginde dolu bant + beyaz yazı, rakip açık bej bant + koyu kahve yazı
+      const fades: (Phaser.GameObjects.Text | Phaser.GameObjects.Graphics)[] = [score];
+      if (e.sub) {
+        const maxW = 216; // iki basamak arası 260: bantlar arasında ≥44 boşluk kalır
+        const bandTop = baseY + 31; // basamak çerçevesinin ≥10 altında
+        const bt = txt(this, x, 0, e.sub, 16, e.mine ? '#ffffff' : '#5a4630', 900).setOrigin(0.5).setAlign('center');
+        // uzun adlar (online) küçülmek yerine "+"dan iki satıra bölünür; o da sığmazsa küçülür
+        if (bt.width > maxW - 28 && e.sub.includes(' + ')) bt.setText(e.sub.replace(' + ', ' +\n')).setFontSize(15).setLineSpacing(-3);
+        if (bt.width > maxW - 28) bt.setScale((maxW - 28) / bt.width);
+        const bh = Math.max(34, Math.ceil(bt.displayHeight) + 10);
+        const bandY = bandTop + bh / 2;
+        bt.setY(bandY);
+        const bw = Math.min(maxW, Math.max(150, Math.ceil(bt.displayWidth) + 28));
+        const bg = this.add.graphics();
+        bg.fillStyle(0x06191b, 1);
+        bg.fillRoundedRect(x - bw / 2 - 2, bandTop - 2, bw + 4, bh + 4, 19);
+        bg.fillStyle(e.mine ? TEAMS[0].color : 0xe9dcc0, 1);
+        bg.fillRoundedRect(x - bw / 2, bandTop, bw, bh, 17);
+        if (e.mine) {
+          bg.lineStyle(2, UI.gold, 1);
+          bg.strokeRoundedRect(x - bw / 2, bandTop, bw, bh, 17);
+        }
+        c.add([bg, bt]);
+        fades.push(bg, bt);
+      }
       if (!rise) return;
       // başlangıç: basamak yok, sayı ve oyuncu tabanda gizli (konumlar göreli: pencere açılışı kaydırır)
       drawStep(0);
@@ -5142,7 +5186,7 @@ export class TableScene extends Phaser.Scene {
       num.y += h / 2;
       grp.setAlpha(0);
       grp.y += h;
-      score.setAlpha(0);
+      fades.forEach((o) => o.setAlpha(0));
       const delay = riseAt(place);
       const ease = 'Back.easeOut';
       this.overlayTimers.push(
@@ -5162,13 +5206,13 @@ export class TableScene extends Phaser.Scene {
         this.tweens.add({ targets: num, y: `-=${h / 2}`, alpha: 1, scale: 1, delay, duration: RISE, ease }),
         this.tweens.add({ targets: grp, y: `-=${h}`, delay, duration: RISE, ease }),
         this.tweens.add({ targets: grp, alpha: 1, delay, duration: DUR.base, ease: EASE.out }),
-        this.tweens.add({ targets: score, alpha: 1, delay: delay + RISE - 120, duration: DUR.base }),
+        this.tweens.add({ targets: fades, alpha: 1, delay: delay + RISE - 120, duration: DUR.base }),
       );
     });
     if (entries[3]) {
       const e = entries[3];
       c.add(
-        txt(this, cx, baseY + 26, `4.  ${e.name} · ${e.score} puan`, 18, e.mine ? UI.goldHex : UI.cream, 900)
+        txt(this, cx, baseY + 34, `4.  ${e.name} · ${e.score} puan`, 18, e.mine ? UI.goldHex : UI.cream, 900)
           .setOrigin(0.5)
           .setStroke('#06191b', 4),
       );
