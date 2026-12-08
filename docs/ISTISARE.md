@@ -4808,3 +4808,28 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   2. **Sıra önerisi:** (1) usta setleri + set görünümü + KP setleri → (2) pass'in **ücretsiz yolu** (sunucuda sayılan ilerleme, aylık set) → (3) ücretli yol, mobil uygulama ve giriş sistemiyle birlikte. Pass ekranı baştan iki yolu gösterecek biçimde tasarlanır; ücretli yol "yakında" kalır.
   3. Pass ilerlemesi ve ödülleri **sunucuda** tutulmalı (hile ve para); istemci sayaçları yetmez.
   4. Fiyat, pass puanı dengesi ve ilk ayın teması tasarım paketinde önerilecek; karar kullanıcıda.
+
+### Yayın §71 deste (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Yeni desteyi bu hâliyle yayınlayayım mı?" Sapma ("İSTEK YOK" sayının sağında) ve kalan dar durum (ray açık + iki sıra per + son 5 taş: 0,7 birim) kullanıcıya anlatıldı; per alanını küçültme önerilmedi, ayrı karar.
+- `8ef29be` main'e gönderildi = deste-71-kod (8ad9e83) + istişarenin tek satırlık test düzeltmesi: §69 benzetim testinin süre sınırı 180 sn (yük altında 30 sn'de zaman aşımına düşüyordu; `deploy.yml` `npm test` koşuyor). Temiz `npm ci` ile: typecheck temiz, core 317, sunucu 14, istemci 9, build temiz.
+- Canlıda denenmedi: telefon, gerçek tempoda hareket, izleme ekranı.
+- 📐 Not: §69 benzetim testi ~60 sn sürüyor; tohum sayısını azaltmak ya da ayrı "yavaş" gruba almak ileride düşünülebilir.
+
+### Karar §72 A: usta görsel yönü (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, devam" — soru: "Usta parçalarının görsel yönü (saray işçiliği) uygun mu?" Gösterilen: 1280-u72-koleksiyon, -masa-elmas, -kart-tile, -acilis-tile-sedef. Kullanıcıya bunun set kararından önceki taslak olduğu, set düzeninin ayrıca geleceği söylendi.
+- Onaylanan: görsel yön A (saray işçiliği; kademe yükseldikçe işçilik artar), kilitli kart + ilerleme çubuğu, açılma kutlaması. **Henüz kod onayı değil.**
+- İstişare şartları (bindirme): ilerleme çubuğunda yazı dolgu sınırının üstüne gelmesin (yazı çubuğun dışına/üstüne); Saray Halısı kenar süsü "AT" yuvasında kesilsin.
+- Sıradaki (tasarım, kod yok): on parçayı **iki temalı set** olarak düzenle (her sette beş tür; ad/tema bütünlüğü; gerekiyorsa parça adları ve çizimler temaya uydurulur, eşlenen rozet kademeleri "kademeli merdiven"e göre yeniden dağıtılabilir), set görünümü, KP setleri, set tamamlama ödülü seçenekleri. Sonra kullanıcıya gösterilip kod onayı alınır.
+
+### Kararlar §72 A: setler (2026-12-08)
+
+Gösterilen: 1280-u72-set-y1-s1, -set-y1-s2, -set-onizle-lale, -set-tamam-isilti.
+- ✅ Tema uyumu: "Evet, temaya uydurulsun (Recommended)" — iki usta setinin beşer parçası tek temaya göre yeniden çizilir ve adlandırılır (aynı motif ve renk ailesi). Yeniden gösterilecek; **usta setleri için kod onayı o zaman**.
+- ✅ Yerleşim: "Altıncı sekme "Setler" (Recommended)" (Y1).
+- ✅ Set ödülü: "Set rozeti + ışıltı (Recommended)" — usta setinde; KP setinde ödül yok.
+- ✅ KP setleri: "Uygun (Recommended)" — Gül, Gece, Çini, Nar; %25 indirim, 50'ye yuvarlı, sahip olunan düşülür; üç yeni parça (Gül Ağacı ıstaka, Yıldızlı Gece çerçeve, Nar taş). Tek tek fiyatlar değişmez.
+- İstişare kararları (küçük, kullanıcıya bırakılmayan): tek parça kalınca da indirim uygulanır; Çini setinde başlangıç taş arkası "sahip" sayılır (yeni parça çizilmez); kısmi "Seti tak" eksik türde bugünkü parçayı bırakır; ışıltının rakiplere görünmesi için sunucu alanı pass (B) sunucu notuyla birlikte yazılır; Kahvehane seti ikinci tura.
+- Bindirme: "SET TAMAMLANDI" penceresinde set şeridi avatar halkasının altına biniyor → ayrılsın (≥4).
+- Sıra: (1) usta setleri tema uyumu turu — tasarım; (2) üç yeni KP parçasının çizimi + "Seti al" onay penceresi — tasarım; ikisi birlikte gösterilir, sonra kod onayı; (3) B pass paketi.
