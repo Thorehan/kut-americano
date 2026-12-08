@@ -4711,3 +4711,10 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   4. Rakiplerin gördüğü hâl (başkası bu ıstakayı nasıl görür) ayrı bir kare olarak gösterilsin mi — seçenek olarak çizilsin.
   5. Bindirme ilkesi geçerli. 2–3 yerleşim seçeneği, 812 ve 1280; paket `docs/ui-cila/magaza-onizleme-70/`. Kullanıcı onayından sonra kod.
 - ✅ §70 ek — Kullanıcı (kendi sözleri): "oyun açıklamalarında olduğu gibi burada da info kullanabiliriz". İstişare okuması: önizleme, oyun açıklamalarındaki bilgi (ⓘ) düğmesiyle aynı kalıpta açılsın (aynı simge, aynı pencere davranışı); ayrı bir "Önizle" düğmesi şart değil. Tasarımda ⓘ kalıbı ana seçenek olsun.
+
+### Yayın §69 ıstaka taşması (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Istaka taşması düzeltmesini yayınlayayım mı?" Gösterilen: 812- i69-kod-22-surukle, -45, -58, -62-secili.
+- `fdaf1e6` main'e gönderildi (ileri sarma; typecheck temiz, core 317, sunucu 14, build temiz). Yalnız istemci (+ core benzetim testi).
+- Canlıda denenmedi: telefonda parmakla dokunma (sıklaşmış taşlar), gerçek online oyunda 46+ el, gerçek izleme odası.
+- 📐 Cila notu (karar yok): el sonunda "+10 XP" animasyonu başlık satırının üstünden geçiyor (bindirme ilkesi).
