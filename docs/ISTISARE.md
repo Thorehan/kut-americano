@@ -5027,3 +5027,15 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - İstişare denetimi (812): B net okunuyor; A telefonda leke gibi (görev chatiyle aynı görüş); kapalı ekranda bindirme/kesilme görülmedi. Şart: B'de hap ↔ kartın iç çizgisi ≈3 px, eşik 4 → kodda ≥4'e açılsın. Hesapsız satırı çizilmedi; kodda görüntüsü istenir.
 - Kullanıcıya soruldu.
 - ✅ Karar §72 B tanıtım kartı (2026-12-08): "B, kodlansın" (soru: "Tanıtım kartı B görünümüyle kodlansın mı?"). Dokununca Pass ekranının kapalı hâli (gösterilen görüntüdeki gibi). İstişare şartları: hap ↔ iç çizgi ≥4 px; hesapsız satırının görüntüsü. Yalnız istemci; yayın ayrı onay.
+
+### Durum §72 B tanıtım kartı: kod hazır (2026-12-08)
+
+- Görev chati: dal pass-tanitim-72, 20b43ce (origin/main üstünde ileri sarılır); yalnız istemci (pass.ts, ui/pass.ts, test). Şartlar: hap ↔ iç çizgi 5 px; hesapsız satırı çizildi; tarih testleri (31 Ara → 1 gün, 1 Oca → gerçek kart). Testler core 336, client 31.
+- İstişare denetimi (812 kod-tanitim-menu, kod-hesapsiz-ekran): bindirme/kesilme görülmedi. Sınanmayan: gerçek telefon; 1 Ocak'taki dönüşüm yalnız testte.
+- Yayın onayı kullanıcıya soruldu.
+
+### Yayın §72 B tanıtım kartı (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 20b43ce:main` yaptı (2634a75..20b43ce, ileri sarma). Yalnız istemci.
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 336, server 14, client 31.
+- Canlıda sınanmayan: gerçek telefon; 1 Ocak dönüşümü.
