@@ -4651,3 +4651,31 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 
 - ✅ Kullanıcı (kendi sözleri): "oyun sonunda sen + ortak çok silik gözüküyor, hangi takımda olduğumuz daha net belli olsun"
 - 📐 İş: önce tasarım, kod yok. Oyun sonu (ve aynı satırı kullanıyorsa el sonu) ekranında "Sen + Ortak" takımının bugünkü hâli gerçek koddan görüntülensin (812, 1280; kazanınca ve kaybedince). 2–3 seçenek çizilsin: kendi takımının satırı/kartı belirgin (ör. dolu vurgu zemini, kalın çerçeve, "SENİN TAKIMIN" etiketi, yazı karşıtlığı), rakip takım sönük değil ama ikincil. Hiçbir bilgi kaldırılmaz, yeri değişmez. Paket: `docs/ui-cila/takim-68/`. Kullanıcı onayından sonra kod.
+
+### Kararlar ve yayın §61 Faz B davet ödülü (2026-12-08)
+
+- ✅ Kullanıcı: botlu online oyunlar da sayılsın mı → "Sayılsın (Recommended)". Yayın → "Evet, yayınla (Recommended)".
+- Yayın: `330f3b2` main'e gönderildi (istişare). Site `330f3b2-mxe9smlh`, Worker dağıtımı 2026-12-08T05:39Z.
+- Canlıda denenmedi: gerçek oda oyunu → sayaç zinciri, gerçek IP özeti, 7 günlük hesap şartı, telefon.
+- 📐 Gözlem (karar yok): "DAVET ÖDÜLÜ" bandı günlük ödül penceresiyle aynı anda çıkınca pencere başlığına yakın duruyor (§52); sonraki cila turunda bakılsın.
+
+## 69 Istaka taşması: çok taş ve üst rayın atılan taşla çakışması (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "isteka fazlalığı kısmı gayet güzel oldu, fakat daha fazla taş alırsak aşırı taşmada neler yapılıyor, kontrol etmedim, birisi sadece taş alırsa sonuç ne olacak, bunun için çözüm önerisi nedir, ayrıca hâla açılan yukarı kısım rakibin attığı taşın altında kalıyor ve görsel olarak kötü gözüküyor, burası için bir düzeltme yapılmamış"
+- Bugünkü kod (istişare okudu, `TableScene.ts`): ıstaka 2 × 15 = 30 yuva; el 22 taşı bulunca üst ray (eklenti, §39 A) açılır, 15 yuva daha → toplam **45**. 45'i aşan taşlar "olmaz" varsayımıyla rayın **son yuvasında üst üste** duruyor, yani görünmez olur.
+- 📐 İş, önce inceleme ve tasarım, kod yok:
+  1. **Hesap:** kurallara göre bir oyuncunun eli en çok kaç taş olabilir (yan taş alma, işlek/okey cezası çekişleri, deste bitimi, `claimsOpen` sınırı)? 45 aşılabilir mi; aşılabiliyorsa hangi senaryoda. Kanıt: core testi ya da benzetim.
+  2. **45 üstü için çözüm önerisi** (hiçbir taş gizlenmez): öneri sırası — (a) rayda taşlar kademeli sıklaşır (yalnız rayda, okunur kalacak kadar bindirme) + "EK +N" etiketi doğru sayar; (b) yetmezse ray yatay kaydırılır. Seçenekler 31, 45, 46+, olası en büyük el için 812 ve 1280'de görüntülensin.
+  3. **Üst ray ↔ atılan taş çakışması:** ray açıkken solumdaki rakibin attığı taş (ve varsa kendi atma yuvam) rayın üstüne biniyor / altında kalıyor. Bugünkü hâl gerçek koddan görüntülensin (22+ taş, iki köşe). 2–3 çözüm çizilsin (ör. ray açılınca alt köşe atma yuvaları yukarı/içe kayar; ray iki yuva arasına sığacak genişlikte kalır; yuvalar rayın önünde net bir zeminle durur). §52 ve §48 geçerli; hiçbir özellik kaldırılmaz.
+  4. Paket: `docs/ui-cila/istaka-tasma-69/`. Kullanıcı onayından sonra kod.
+
+### §69 ek şart (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "tamam bu durumu çözelim ama görsel ve oynanış açısından kötü etkilemeyecek"
+- İstişare yorumu (kullanıcının sözü değil): çözüm normal elde (≤21 taş) hiçbir şeyi değiştirmemeli; taş boyutu, dokunma hedefleri, sürükle-bırak ve atma yuvasının yeri/alışkanlığı bozulmamalı; her seçenek için "neyi etkiler" açıkça yazılmalı. Sıra aynı: önce tasarım, onaydan sonra kod.
+
+### Yayın §66 uyarı şeridi (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Yeni uyarı şeridini yayınlayayım mı?" Sapma (ray açıkken uzun uyarı masanın üst kenarında) kullanıcıya görüntüyle gösterildi.
+- `uyarilar-66` (81a7535) main'in (330f3b2) üstüne değildi → istişare birleştirdi: `74ce6a3`. Birleşik ağaçta: typecheck temiz, core 303, sunucu 14, build temiz. Yayın: site `74ce6a3-mxeah41h`.
+- Canlıda denenmedi: online oyun, telefon, azaltılmış animasyon, el sonu penceresi açıkken şerit.
