@@ -1,4 +1,4 @@
-import { PASS, PASS_THEMES, freeReward, type PassReward, type PassView } from '@kut/core';
+import { PASS, PASS_THEMES, freeReward, nextPassMonth, passMonthEnd, passMonthKey, passMonthStart, passThemeOf, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { profile, saveProfile, thisWeek, today, type Gain, grant } from './profile';
 import { DAILY_TASKS, WEEKLY_TASKS, taskDef } from './progress';
 
@@ -118,6 +118,31 @@ export function passClaimable(v: PassView | null = view): number[] {
 export function passDaysLeft(v: PassView | null = view, now = Date.now()): number {
   if (!v) return 0;
   return Math.max(1, Math.ceil((v.ends - now) / 86_400_000));
+}
+
+/**
+ * Kapalı ay tanıtımı (§72 B kararı "B, kodlansın"): bu ay pass yok ve sıradaki pass bir sonraki takvim
+ * ayıysa (İstanbul saati) o ay, teması ve başlamasına kalan gün (bugün dahil değil, en az 1). Daha uzaksa
+ * null: "Ocak'ta başlıyor" aylarca menüde durmasın. Takvimden bakılır; hesap gerekmez.
+ */
+export function passTeaser(now = Date.now()): { month: string; theme: PassTheme; days: number } | null {
+  const cur = passMonthKey(now);
+  if (passThemeOf(cur)) return null;
+  const next = nextPassMonth(cur);
+  if (!next || next !== passMonthKey(passMonthEnd(cur))) return null;
+  const theme = passThemeOf(next);
+  if (!theme) return null;
+  return { month: next, theme, days: Math.max(1, Math.ceil((passMonthStart(next) - now) / 86_400_000)) };
+}
+
+/**
+ * Menü kartının türü: `pass` (açık ay, hesap var), `connect` (açık ay, hesap/görünüm yok), `teaser`
+ * (kapalı ay, sıradaki pass gelecek ay), yoksa null.
+ */
+export function passCardKind(v: PassView | null = view, hasAccount = true, now = Date.now()): 'pass' | 'connect' | 'teaser' | null {
+  if (!hasAccount || !v) return passThemeOf(passMonthKey(now)) ? 'connect' : passTeaser(now) ? 'teaser' : null;
+  if (v.active) return 'pass';
+  return passTeaser(now) ? 'teaser' : null;
 }
 
 export function passTheme(v: PassView | null = view) {

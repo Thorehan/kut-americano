@@ -85,12 +85,52 @@ bir sonraki takvim ayıysa bu tanıtımla değişir. Başlık düzeni açık ekr
   Değişen yalnızca logodaki üç taş; onların sallanma animasyonu ±2 px oynatıyor, düzenle ilgisi yok.
   Var olan hiçbir öğe yer değiştirmiyor.
 
-## Kod (onaydan sonra; tahmini küçük)
+## Kod (karar 2026-12-08: "B, kodlansın")
 
-- `ui/pass.ts` → `passMenuCard`: pass kapalıyken ve sonraki ay pass ayıysa tanıtım kartını çizer
-  (yukarıdaki kural). Kartın adı yine `pass-card`; dokununca `showPass` açılır.
-- `ui/pass.ts` → `build`: `!v.active` dalında, sıradaki ay bir sonraki takvim ayıysa kapalı ekranı çizer;
-  değilse bugünkü sade panel kalır.
-- Gün sayısı: `passMonthStart(next) - now`, yukarı yuvarlanır. Bu sayı açık ekrandaki "gün kaldı"
-  hesabıyla aynı biçimde istemci testine eklenir.
-- MenuScene değişmez: `buildPassCard` zaten `onPass` ile yeniden çiziyor.
+Kart B ve dokununca açılan kapalı Pass ekranı kodlandı. Yalnız istemci değişti; MenuScene değişmedi.
+
+- `src/pass.ts`:
+  - `passTeaser(now)`: bu ay pass yoksa ve sıradaki pass bir sonraki takvim ayıysa (İstanbul saati)
+    ayı, temayı ve kalan günü verir. Kalan gün `ceil((ayın 1'i 00:00 − şimdi) / gün)`, en az 1.
+  - `passCardKind(v, hesap, now)`: menü kartının türü: `pass` / `connect` / `teaser` / yok.
+- `src/ui/pass.ts`:
+  - `passMenuCard`: türe göre çizer. Tanıtım kartında hap `"<Ay>'ta/'da başlıyor"` (bulunma eki).
+  - Önceki ayın önbelleği kalmışsa (ör. 1 Ocak'ta Aralık görünümü), sunucudan bir kez tazelenir;
+    görünüm gelince kart gerçek Pass kartına döner.
+  - `build`: pass açık değilse ve tanıtım varsa `closedTeaser` çizilir; yoksa bugünkü sade panel kalır.
+    Hesap yokken ekranın altına bir satır eklenir: "Puanlar hesabında tutulur — internete bağlanınca açılır."
+- **Test** (`apps/client/test/pass.test.ts`, 4 yeni, saatler İstanbul):
+  - 8 Aralık 10:00 → 24 gün; 1 Aralık → 31; 30 Aralık 12:00 → 2; 31 Aralık 00:00 ve 23:59 → 1.
+  - 30 Kasım 23:59 → yok. 1 Ocak 00:00 → tanıtım yok, kart `pass`; hesapsızsa `connect`.
+  - Şubat–Kasım → yok; 20 Aralık 2027 → 2028-01, 12 gün.
+  - Hesaplı ve hesapsız → `teaser`. Önizleme sunucusunda (her ay açık) → yok.
+
+### Çalışan koddan görüntüler
+
+Yerel sunucu gerçek takvimle çalıştı (bugün 8 Aralık: `active:false, next:2027-01`, 24 gün).
+
+| Ne | 1280 | 812 |
+|---|---|---|
+| Menü: tanıtım kartı | [1280](1280-kod-tanitim-menu.jpg) | [812](812-kod-tanitim-menu.jpg) |
+| Karta dokununca: kapalı Pass ekranı | [1280](1280-kod-kapali-ekran.jpg) | [812](812-kod-kapali-ekran.jpg) |
+| Hesapsız menü | [1280](1280-kod-hesapsiz-menu.jpg) | [812](812-kod-hesapsiz-menu.jpg) |
+| Hesapsız kapalı ekran (alt satır) | [1280](1280-kod-hesapsiz-ekran.jpg) | [812](812-kod-hesapsiz-ekran.jpg) |
+
+Yakın görünüm: [kart (4×)](kod-tanitim-yakin.jpg) · [hesapsız satır (2×)](kod-hesapsiz-satir.jpg).
+
+### Ölçüm (çalışan kod)
+
+- **Bindirme:** `k72.gaps(4)` ile menüde, kapalı ekranda ve hesapsız ekranda 0 yeni bindirme. Menüdeki
+  8 kayıt öncekilerin aynısı.
+- **Kart içi boşluklar:**
+  - Hap ile iç altın çizgi arası **5 px**: koyu kenarın son pikseliyle altın çizginin ilk pikseli
+    arası, 4× görüntüde 21 piksel (istişare şartı ≥4).
+  - Taşlar ile hap arası 5 px.
+  - "Kış Masalı" ile taşlar arası ~9 px.
+- **Hesapsız satır:** çiplerle arası ~12 px, panelin alt kenarıyla arası ~10 px.
+- **Kesilme:** yok. Uzun yazılar `fitText` ile sınırlı: hap 134, gün oluğu 174, parça adı 340,
+  alt satırlar 470/600 px.
+- **Dokunuş:** gerçek işaretçi olayıyla kart → kapalı ekran açıldı. "Tamam" → ekran kapandı, kart yerinde kaldı.
+- **Denenmedi:**
+  - Açık ay kartının görüntüsü (hesap gerekiyor; davranışı testte `pass`).
+  - Gerçek telefon.

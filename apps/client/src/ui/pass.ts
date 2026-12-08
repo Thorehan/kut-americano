@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { EMOTES, FREE_SET_TIERS, PASS, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassView } from '@kut/core';
+import { EMOTES, FREE_SET_TIERS, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { accountId, syncState } from '../account';
-import { equipTheme, SETS, wearSet, type ThemeItem } from '../profile';
+import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { themeThumb } from './usta';
-import { claimPassTier, passClaimable, passDaysLeft, passRewardOf, passState, passTheme, refreshPass } from '../pass';
+import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { groove } from './hud';
@@ -22,6 +22,9 @@ import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 export const monthName = (m: string) => MONTHS[Number(m.split('-')[1]) - 1] ?? '';
+/** "Ocak'ta", "Nisan'da", "Eylül'de" (bulunma eki). */
+const MONTHS_AT = ["Ocak'ta", "Şubat'ta", "Mart'ta", "Nisan'da", "Mayıs'ta", "Haziran'da", "Temmuz'da", "Ağustos'ta", "Eylül'de", "Ekim'de", "Kasım'da", "Aralık'ta"];
+const monthAt = (m: string) => MONTHS_AT[Number(m.split('-')[1]) - 1] ?? '';
 
 // Kış Masalı renkleri
 const ICE = 0xcfe9ff;
@@ -36,7 +39,7 @@ const CELL_ART: Record<PassPiece, number> = { tile: 88, back: 88, felt: 100, rac
  */
 function drawPiece(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kind: PassPiece, x: number, y: number, size: number, ustun = false) {
   createThemePreviews(scene);
-  const theme = passTheme() ?? PASS_THEMES.kis;
+  const theme = passTheme() ?? passTeaser()?.theme ?? PASS_THEMES.kis;
   const id = theme.set[kind] + (ustun ? '-ustun' : '');
   // themeThumb ölçüleri (k = 1): taş/arka üçlüsü ~150, masa ~190, ıstaka 196, çerçeve ~120 px genişlik
   const k = size / (kind === 'tile' || kind === 'back' ? 150 : kind === 'frame' ? 120 : 196);
@@ -171,6 +174,76 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
   return root;
 }
 
+/**
+ * Pass ekranının kapalı hâli (§72 B tanıtım kartı kararı): sıradaki ayın seti, ücretsiz yoldaki beş parça
+ * ve kademeleri, puanın nereden geldiği. `noAcc`: hesap henüz yok; puanların hesapta tutulduğu söylenir.
+ */
+function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: { month: string; theme: PassTheme; days: number }, noAcc: boolean, close: () => void) {
+  const { theme } = t;
+  c.add(txt(scene, 102, 66, `${monthName(t.month).toLocaleUpperCase('tr')} · ${theme.name.toLocaleUpperCase('tr')}`, 16, UI.goldHex, 900).setOrigin(0, 0.5));
+  const tg = scene.add.graphics();
+  groove(tg, 420, 24, 236, 44, 20, 0.9);
+  c.add(tg);
+  c.add(scene.add.image(450, 46, icon('calendar')).setScale(0.26));
+  c.add(fitText(txt(scene, 472, 46, '', 17, UI.cream, 900).setOrigin(0, 0.5), `${t.days} gün sonra başlıyor`, 174, 17, 13));
+
+  // sol: set kolajı ve ay tepkileri
+  const g = scene.add.graphics();
+  panel(g, 40, 104, 520, 512, 26, 0x10305a, 0.96, UI.gold, 0.9);
+  panel(g, 590, 104, 650, 512, 26, UI.panel, 0.96, UI.stroke, 1);
+  g.fillStyle(SNOW, 0.45);
+  for (const [x, y, r] of [[78, 140, 5], [520, 150, 4], [86, 470, 4], [524, 456, 5], [150, 210, 3], [470, 220, 3]]) star8(g, x, y, r, 0.35);
+  c.add(g);
+  c.add(header(scene, 300, 104, `${theme.name.toLocaleUpperCase('tr')} SETİ`));
+  drawSet(scene, c, 300, 316, 1.75);
+  c.add(txt(scene, 300, 472, `5 parça + ${theme.emotes.length} ay tepkisi`, 19, '#ffffff', 900).setOrigin(0.5));
+  c.add(fitText(txt(scene, 300, 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
+  const emoteTiers = Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((k) => freeReward(theme, k).kind === 'emote');
+  theme.emotes.slice(0, 2).forEach((id, i) => {
+    const x = 300 + (i ? 88 : -88);
+    const eg = scene.add.graphics();
+    groove(eg, x - 80, 534, 160, 44, 22, 0.85);
+    c.add(eg);
+    c.add(txt(scene, x - 50, 556, emoteChar(id), 22, '#ffffff', 800).setOrigin(0.5));
+    c.add(fitText(txt(scene, x - 30, 556, '', 15, UI.goldHex, 900).setOrigin(0, 0.5), `Kademe ${emoteTiers[i] ?? ''}`, 100, 15, 12));
+  });
+
+  // sağ: ücretsiz yoldaki parçalar, sonra nasıl puan toplanır
+  c.add(header(scene, 915, 104, 'ÜCRETSİZ YOL'));
+  const ART: Record<PassPiece, number> = { tile: 66, back: 66, felt: 70, rack: 74, frame: 40 };
+  const rows = Object.entries(FREE_SET_TIERS)
+    .map(([k, kind]) => [Number(k), kind] as const)
+    .sort((a, b) => a[0] - b[0]);
+  rows.forEach(([tier, kind], i) => {
+    const y = 162 + i * 62;
+    const rg = scene.add.graphics();
+    rg.fillStyle(0x000000, 0.18).fillRoundedRect(614, y - 27, 602, 54, 14);
+    c.add(rg);
+    drawPiece(scene, c, kind, 668, y - (kind === 'frame' ? 4 : 0), ART[kind]);
+    const name = THEMES.find((x) => x.id === theme.set[kind])?.name ?? PASS_PIECE_NAME[kind];
+    c.add(fitText(txt(scene, 724, y - 10, '', 19, '#ffffff', 900).setOrigin(0, 0.5), name, 340, 19, 14));
+    c.add(txt(scene, 724, y + 13, PASS_PIECE_NAME[kind], 14, UI.muted, 800).setOrigin(0, 0.5));
+    const kg = scene.add.graphics();
+    kg.fillStyle(0x06191b, 0.9).fillRoundedRect(1086, y - 16, 116, 32, 16);
+    kg.lineStyle(2, UI.gold, 0.8).strokeRoundedRect(1086, y - 16, 116, 32, 16);
+    c.add(kg);
+    c.add(txt(scene, 1144, y, `Kademe ${tier}`, 15, UI.goldHex, 900).setOrigin(0.5));
+  });
+  c.add(fitText(txt(scene, 915, 476, '', 15, UI.cream, 800).setOrigin(0.5), `Aradaki kademelerde KP ödülleri · toplam ${PASS.tiers} kademe`, 600, 15, 12));
+  c.add(txt(scene, 915, 516, 'PUAN NASIL TOPLANIR', 15, UI.goldHex, 900).setOrigin(0.5));
+  const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Çevrimiçi oyun', 170]];
+  let x = 915 - (chips.reduce((a, [, w]) => a + w, 0) + 2 * 12) / 2;
+  for (const [label, w] of chips) {
+    const hg = scene.add.graphics();
+    groove(hg, x, 538, w, 40, 20, 0.85);
+    c.add(hg);
+    c.add(fitText(txt(scene, x + w / 2, 558, '', 15, '#ffffff', 900).setOrigin(0.5), label, w - 20, 15, 12));
+    x += w + 12;
+  }
+  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur — internete bağlanınca açılır.', 600, 14, 12));
+  c.add(new Button(scene, GAME_W / 2, 664, 260, 56, 'Tamam', close, UI.green, 20));
+}
+
 function build(
   scene: Phaser.Scene,
   c: Phaser.GameObjects.Container,
@@ -183,6 +256,12 @@ function build(
   const theme = passTheme(v);
   c.add(new Button(scene, 50, 46, 60, 56, '', close, UI.slate).setIcon(icon('back'), 28));
   c.add(txt(scene, 100, 30, 'KÜT PASS', 32, '#ffffff', 900).setOrigin(0, 0.5));
+  // kapalı ay, sıradaki pass gelecek ay: tanıtım (set, parçalar, nasıl puan toplanır)
+  const tease = !v?.active ? passTeaser() : null;
+  if (tease) {
+    closedTeaser(scene, c, tease, !accountId() || !v, close);
+    return;
+  }
   // hesap yok (ilk açılış çevrimdışı): pass sunucuda tutulduğu için önce hesap
   if (!accountId() || !v || !theme || !v.active) {
     const msg = !accountId() || !v ? 'Pass ilerlemen hesabında tutulur.' : 'Bu ay pass yok.';
@@ -529,15 +608,26 @@ export function showPassPieceWon(scene: Phaser.Scene, tier: number, v: PassView)
 }
 
 /**
- * Menü girişi (M1): sağ üstteki boşlukta pass kartı. Bu ay pass yoksa çizilmez. Hesap ya da sunucu
+ * Menü girişi (M1): sağ üstteki boşlukta pass kartı. Bu ay pass yoksa ve sıradaki pass gelecek aysa aynı yerde
+ * tanıtım kartı (`passTeaser`); daha uzaksa çizilmez. Hesap ya da sunucu
  * görünümü henüz yoksa (çevrimdışı ilk açılış) ay takviminden bakılır ve kart "Hesabını bağla" der.
  */
+let staleTried = '';
 export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: () => void): Phaser.GameObjects.Container | null {
   const v = passState();
-  const noAcc = !accountId() || !v;
-  const theme = noAcc ? passThemeOf(passMonthKey(Date.now())) : v.active ? passTheme(v) : null;
+  const now = Date.now();
+  const kind = passCardKind(v, !!accountId(), now);
+  // önceki ayın önbelleği (ör. 1 Ocak'ta Aralık görünümü): bir kez tazelenir, gelince kart yeniden çizilir
+  if (v && !v.active && v.m !== passMonthKey(now) && staleTried !== v.m) {
+    staleTried = v.m;
+    void refreshPass();
+  }
+  if (!kind) return null;
+  const noAcc = kind === 'connect' || !v;
+  const tease = kind === 'teaser' ? passTeaser(now) : null;
+  const theme = tease ? tease.theme : kind === 'connect' ? passThemeOf(passMonthKey(now)) : passTheme(v);
   if (!theme) return null;
-  const claim = noAcc ? 0 : passClaimable(v).length;
+  const claim = noAcc || tease ? 0 : passClaimable(v).length;
   const w = 196;
   const h = 148;
   const c = scene.add.container(x, y);
@@ -553,11 +643,23 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   star8(g, 66, -44, 8, 0.5);
   c.add(g);
   c.add(txt(scene, 0, -44, 'KÜT PASS', 19, UI.goldHex, 900).setOrigin(0.5));
-  if (noAcc) {
+  if (tease) {
+    // kapalı ay: tanıtım (taş + arka üçlüsü, "Ocak'ta başlıyor")
+    c.add(fitText(txt(scene, 0, -22, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 11));
+    drawPiece(scene, c, 'tile', -40, 13, 74);
+    drawPiece(scene, c, 'back', 40, 13, 74);
+    const pw = 150;
+    const py = 52; // hap 40…64; iç altın çizgi 69'da: arada 5 px
+    const pg = scene.add.graphics();
+    pg.fillStyle(0x06191b, 1).fillRoundedRect(-pw / 2 - 2, py - 12, pw + 4, 24, 12);
+    pg.fillStyle(UI.gold, 1).fillRoundedRect(-pw / 2, py - 10, pw, 20, 10);
+    c.add(pg);
+    c.add(fitText(txt(scene, 0, py, '', 13, '#3a2600', 900).setOrigin(0.5), `${monthAt(tease.month)} başlıyor`, pw - 16, 13, 11));
+  } else if (noAcc) {
     c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 11));
     c.add(txt(scene, 0, 22, 'Hesabını bağla', 16, UI.goldHex, 900).setOrigin(0.5));
     c.add(txt(scene, 0, 46, 'puanlar hesapta tutulur', 12, UI.muted, 800).setOrigin(0.5));
-  } else {
+  } else if (v) {
     c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), `${theme.name} · ${passDaysLeft(v)} gün`, w - 24, 14, 11));
     const bar = scene.add.graphics();
     groove(bar, -w / 2 + 18, 4, w - 36, 16, 8, 0.95);

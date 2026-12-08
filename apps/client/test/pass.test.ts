@@ -88,3 +88,40 @@ describe('§72 B eşyalar', () => {
     expect(S.passDaysLeft(v, Date.UTC(2027, 0, 1, 0))).toBe(31);
   });
 });
+
+describe('§72 B kapalı ay tanıtımı (İstanbul saati, UTC+3)', () => {
+  const tr = (y: number, mo: number, d: number, h = 0, mi = 0) => Date.UTC(y, mo - 1, d, h - 3, mi);
+  const kapali = view({ m: '2026-12', active: false, next: '2027-01', ends: tr(2027, 1, 1) });
+
+  it('Aralık boyunca: sıradaki pass Ocak, gün sayısı 1 Ocak 00:00\'a göre', () => {
+    expect(S.passTeaser(tr(2026, 12, 8, 10))).toMatchObject({ month: '2027-01', days: 24 });
+    expect(S.passTeaser(tr(2026, 12, 8, 10))?.theme).toBe(PASS_THEMES.kis);
+    expect(S.passTeaser(tr(2026, 12, 1, 0))?.days).toBe(31);
+    expect(S.passTeaser(tr(2026, 12, 30, 12))?.days).toBe(2);
+    expect(S.passTeaser(tr(2026, 12, 31, 0))?.days).toBe(1);
+    expect(S.passTeaser(tr(2026, 12, 31, 23, 59))?.days).toBe(1);
+  });
+
+  it('ay sınırı İstanbul saatiyle: 30 Kasım 23:59 yok, 1 Ocak 00:00 gerçek Pass kartı', () => {
+    expect(S.passTeaser(tr(2026, 11, 30, 23, 59))).toBeNull();
+    expect(S.passTeaser(tr(2027, 1, 1, 0))).toBeNull();
+    expect(S.passCardKind(kapali, true, tr(2026, 12, 31, 23, 59))).toBe('teaser');
+    expect(S.passCardKind(view(), true, tr(2027, 1, 1, 0))).toBe('pass');
+    expect(S.passCardKind(null, false, tr(2027, 1, 1, 0))).toBe('connect');
+  });
+
+  it('pass uzaktaysa kart yok (Şubat–Kasım); bir sonraki Aralık yine tanıtım', () => {
+    for (const mo of [2, 3, 6, 9, 11]) expect(S.passTeaser(tr(2027, mo, 15)), String(mo)).toBeNull();
+    expect(S.passCardKind(view({ m: '2027-06', active: false, next: '2028-01' }), true, tr(2027, 6, 15))).toBeNull();
+    expect(S.passTeaser(tr(2027, 12, 20))).toMatchObject({ month: '2028-01', days: 12 });
+  });
+
+  it('hesaplı ve hesapsız tanıtım; önizleme sunucusunda (her ay açık) tanıtım yok', () => {
+    expect(S.passCardKind(kapali, true, tr(2026, 12, 8))).toBe('teaser');
+    expect(S.passCardKind(null, false, tr(2026, 12, 8))).toBe('teaser');
+    expect(S.passCardKind(kapali, false, tr(2026, 12, 8))).toBe('teaser');
+    setPassPreview('kis');
+    expect(S.passTeaser(tr(2026, 12, 8))).toBeNull();
+    setPassPreview(null);
+  });
+});
