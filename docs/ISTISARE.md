@@ -4679,3 +4679,11 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - ✅ Kullanıcı: "Evet, yayınla" — soru: "Yeni uyarı şeridini yayınlayayım mı?" Sapma (ray açıkken uzun uyarı masanın üst kenarında) kullanıcıya görüntüyle gösterildi.
 - `uyarilar-66` (81a7535) main'in (330f3b2) üstüne değildi → istişare birleştirdi: `74ce6a3`. Birleşik ağaçta: typecheck temiz, core 303, sunucu 14, build temiz. Yayın: site `74ce6a3-mxeah41h`.
 - Canlıda denenmedi: online oyun, telefon, azaltılmış animasyon, el sonu penceresi açıkken şerit.
+
+### Yayın §67 + Karar §68 (2026-12-08)
+
+- ✅ §67 — Kullanıcı: "Evet, yayınla (Recommended)". `0c302e5` main'e gönderildi (ileri sarma; aynı ağaç istişarede denendi: typecheck temiz, core 314, sunucu 14, build temiz). Site `0c302e5-mxeavmpg`. Tarayıcıda gerçek Çift Eli elinde denenmedi.
+- ✅ §68 — Kullanıcı (kendi sözleri): "C yapalım ama metinleri düzeltelim, mesela taş üstüne tazmışız 2'nin üstüne gelmiş, görüntü olarak bütün ui'da buna dikkat etmeliyiz, örnek olarak burada illa taşın üstünde yazacak diye bir kulal yok alan geniş"
+  - Seçenek **C** kodlansın. Şart: "Sen + Ortak" / rakip adı bandı basamağın (sıra rakamının) üstüne binmesin; hiçbir yazı başka bir yazıya ya da rakama değmesin. Bant basamağın içinde olmak zorunda değil; alan geniş, basamağın dışında (ör. üstünde ya da altında) kendi yerinde dursun. "Takım A" yazısı da çerçeveye/banda değmesin.
+  - **Kalıcı ilke (§52'nin pekiştirmesi, bütün arayüz için):** yazı, rakam ve simgeler birbirinin üstüne binmez; yer varsa öğe kendi boş alanına konur. Her UI işinde teslimden önce bindirme denetimi yapılır ve görüntüyle kanıtlanır.
+  - Kod bitince gerçek koddan 812/1280 görüntü (kazanınca, kaybedince, teklide); yayın ayrı onay.
