@@ -1,4 +1,4 @@
-import { COLORS, MAX_VALUE, Tile, compareByColor, tilePenalty } from './tiles';
+import { COLORS, JOKER_PENALTY, MAX_VALUE, Tile, compareByColor, tilePenalty } from './tiles';
 import { MAX_SERI_LAY } from './melds';
 import { Requirement } from './contracts';
 
@@ -381,12 +381,107 @@ export function findFullPartition(hand: readonly Tile[], leftoverBudget = 1): Pa
   return rec(hand.slice().sort(compareByColor), leftoverBudget);
 }
 
+/** Çift Eli Öner aramasının düğüm bütçesi (§67); aşılırsa eski (çift öncelikli) dizilişe düşülür. */
+export const CIFT_ELI_SEARCH_LIMIT = 20000;
+
 /**
- * Çift Eli'nde açtıktan sonra dizilebilecekler (Öner): gerçek taşlardan çiftler, kalanlardan küt/seri.
- * `useJokers` kapalıyken okey elde tutulur (okeyle bitiş ×2 için; G9 kararı). Açıkken (§59 Ç1, Öner'in
- * ikinci seçeneği) okey önce küt/seriye girer; artarsa en yüksek cezalı tek taşla çift olur.
+ * Çift Eli'nde açtıktan sonra dizilebilecekler (Öner, §67): çift / seri / küt bölünüşlerinden elde
+ * kalan ceza puanı (`tilePenalty`, okey 25) en az olanı. Eşitlikte daha çok taş indiren; yine eşitse
+ * bugünkü çift öncelikli diziliş (`legacyCiftEliMelds`). Elde atacak en az 1 taş kalır (bitiş ortaya
+ * vurarak olur). `useJokers` kapalıyken okey elde tutulur (okeyle bitiş ×2 için; G9 kararı); açıkken
+ * (§59 Ç1, Öner'in ikinci seçeneği) okey çifte, seriye ya da küte girebilir, aynı ölçüyle.
+ * Arama `limit` düğümü aşarsa bugünkü dizilişe düşer.
  */
-export function findCiftEliMelds(hand: readonly Tile[], useJokers = false): Tile[][] {
+export function findCiftEliMelds(hand: readonly Tile[], useJokers = false, limit = CIFT_ELI_SEARCH_LIMIT): Tile[][] {
+  const legacy = legacyCiftEliMelds(hand, useJokers);
+  const best = bestCiftEliPlan(hand, useJokers, limit);
+  if (!best) return legacy;
+  const laid = legacy.reduce((n, m) => n + m.length, 0);
+  const used = new Set(legacy.flat());
+  const points = hand.reduce((n, t) => n + (used.has(t) ? 0 : tilePenalty(t)), 0);
+  if (hand.length - laid >= 1 && points === best.points && laid === best.laid) return legacy;
+  return best.melds;
+}
+
+interface CiftEliPlan {
+  melds: Tile[][];
+  /** Elde kalan ceza puanı. */
+  points: number;
+  /** İnen taş sayısı. */
+  laid: number;
+  pairs: number;
+}
+
+/**
+ * Çift Eli bölünüş araması (§67): her adımda ilk gerçek taş için çift (eşi ya da okeyle), onu
+ * içeren her küt/seri (seri en fazla `MAX_SERI_LAY`) ve "elde kalsın" dalları denenir; artan
+ * okeyler kendi aralarında çift olabilir. Elde kalan puan en iyi planı aşınca dal kesilir.
+ * Bütçe aşılırsa null.
+ */
+function bestCiftEliPlan(hand: readonly Tile[], useJokers: boolean, limit: number): CiftEliPlan | null {
+  const sorted = hand.slice().sort(compareByColor);
+  const kept = useJokers ? [] : sorted.filter((t) => t.joker);
+  const start = useJokers ? sorted : sorted.filter((t) => !t.joker);
+  let best: CiftEliPlan | null = null;
+  let nodes = 0;
+  let aborted = false;
+  const melds: Tile[][] = [];
+  const finish = (points: number, left: number, laid: number, pairs: number, extra: Tile[][]) => {
+    if (left < 1) return; // atacak taş kalmalı
+    if (best && (points > best.points || (points === best.points && (laid < best.laid || (laid === best.laid && pairs <= best.pairs))))) return;
+    best = { melds: [...melds.map((m) => m.slice()), ...extra], points, laid, pairs };
+  };
+  const rec = (pool: Tile[], points: number, left: number, laid: number, pairs: number) => {
+    if (aborted) return;
+    if (++nodes > limit) {
+      aborted = true;
+      return;
+    }
+    if (best && points > best.points) return;
+    const first = pool.find((t) => !t.joker);
+    if (!first) {
+      // yalnız okeyler kaldı: kendi aralarında çift olabilir ya da elde kalır
+      for (let jp = Math.floor(pool.length / 2); jp >= 0; jp--) {
+        const rest = pool.length - 2 * jp;
+        const extra = Array.from({ length: jp }, (_, i) => [pool[2 * i], pool[2 * i + 1]]);
+        finish(points + rest * JOKER_PENALTY, left + rest, laid + 2 * jp, pairs + jp, extra);
+      }
+      return;
+    }
+    const rest = pool.filter((t) => t !== first);
+    const tryMeld = (m: Tile[], isPair: boolean) => {
+      melds.push(m);
+      rec(without(pool, m), points, left, laid + m.length, pairs + (isPair ? 1 : 0));
+      melds.pop();
+    };
+    const twin = rest.find((x) => !x.joker && x.color === first.color && x.value === first.value);
+    if (twin) tryMeld([first, twin], true);
+    if (aborted) return;
+    const joker = rest.find((x) => x.joker);
+    if (joker) tryMeld([first, joker], true);
+    for (const cand of candidatesContaining(first, pool)) {
+      if (aborted) return;
+      tryMeld(cand, false);
+    }
+    if (aborted) return;
+    rec(rest, points + tilePenalty(first), left + 1, laid, pairs);
+  };
+  rec(
+    start,
+    kept.reduce((n, t) => n + tilePenalty(t), 0),
+    kept.length,
+    0,
+    0,
+  );
+  return aborted ? null : best ?? { melds: [], points: 0, laid: 0, pairs: 0 };
+}
+
+/**
+ * Bugünkü (§67 öncesi) diziliş: gerçek taşlardan çiftler, kalanlardan küt/seri. `useJokers` açıkken
+ * okey önce küt/seriye girer; artarsa en yüksek cezalı tek taşla çift olur. §67'de eşitlik bozucu
+ * ve arama bütçesi aşılınca yedek.
+ */
+function legacyCiftEliMelds(hand: readonly Tile[], useJokers = false): Tile[][] {
   const real = hand.filter((t) => !t.joker);
   const jokers = hand.filter((t) => t.joker);
   const out = [...findPairs(real).melds];

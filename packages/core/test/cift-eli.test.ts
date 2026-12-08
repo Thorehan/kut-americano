@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, FULL_ORDER, Game, Tile, decideBotAction, findCiftEliMelds } from '../src';
+import { CONTRACTS, FULL_ORDER, Game, MAX_SERI_LAY, Tile, decideBotAction, findCiftEliMelds, tilePenalty } from '../src';
 import { tiles } from './helpers';
 
 const CIFT = FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli');
@@ -177,8 +177,8 @@ describe('Çift Eli: Öner okeyli seçenek (§59 Ç1)', () => {
     expect(p.hand.map((t) => `${t.color}${t.value}`)).toEqual(['blue2']);
   });
 
-  it('okey önce küt/seriye girer (farklı renk 4 · 4 · okey)', () => {
-    const hand = tiles('r4 y4 J b11');
+  it('okey küte girer, elde en az puan bu kalıyorsa (farklı renk 9 · 9 · okey)', () => {
+    const hand = tiles('r9 y9 J b2');
     expect(findCiftEliMelds(hand)).toEqual([]);
     const use = findCiftEliMelds(hand, true);
     expect(use).toHaveLength(1);
@@ -186,8 +186,106 @@ describe('Çift Eli: Öner okeyli seçenek (§59 Ç1)', () => {
     expect(use[0].some((t) => t.joker)).toBe(true);
   });
 
+  it('§67: küt yerine okeyle çift daha az puan bırakıyorsa çift (r4 · y4 · okey · b11)', () => {
+    // küt r4 y4 J → elde b11 (10) · çift b11 J → elde r4 + y4 (8)
+    const hand = tiles('r4 y4 J b11');
+    expect(findCiftEliMelds(hand)).toEqual([]);
+    expect(sig(findCiftEliMelds(hand, true))).toEqual(['b11 J']);
+  });
+
   it('okey yoksa iki seçenek aynıdır', () => {
     const hand = tiles('r4 r4 y7 y8 y9 b1');
     expect(sig(findCiftEliMelds(hand, true))).toEqual(sig(findCiftEliMelds(hand)));
+  });
+});
+
+describe('Çift Eli: Öner elde en az puan bırakan dizilişi seçer (§67)', () => {
+  const name = (t: Tile) => (t.joker ? 'J' : `${{ red: 'r', yellow: 'y', blue: 'b', black: 'k' }[t.color!]}${t.value}`);
+  const sig = (ms: Tile[][]) => ms.map((m) => m.map(name).sort().join(' ')).sort();
+  const left = (hand: Tile[], ms: Tile[][]) => {
+    const used = new Set(ms.flat());
+    return hand.filter((t) => !used.has(t));
+  };
+  const leftNames = (hand: Tile[], ms: Tile[][]) => left(hand, ms).map(name).sort();
+  const points = (hand: Tile[], ms: Tile[][]) => left(hand, ms).reduce((n, t) => n + tilePenalty(t), 0);
+
+  it('aynı renk 10 · 11 · 12 · 12: çift yerine seri (elde yalnız 12 kalır)', () => {
+    const hand = tiles('r10 r11 r12 r12');
+    const ms = findCiftEliMelds(hand);
+    expect(sig(ms)).toEqual(['r10 r11 r12']);
+    expect(leftNames(hand, ms)).toEqual(['r12']);
+    expect(points(hand, ms)).toBe(10);
+  });
+
+  it('karşı örnek: çift + küt seriden iyiyse çift kalır', () => {
+    // seri r10 r11 r12 → elde r12 y11 b11 (30) · çift r12 r12 + küt r11 y11 b11 → elde r10 (10)
+    const hand = tiles('r12 r12 r11 r10 y11 b11');
+    const ms = findCiftEliMelds(hand);
+    expect(sig(ms)).toEqual(['b11 r11 y11', 'r12 r12']);
+    expect(leftNames(hand, ms)).toEqual(['r10']);
+  });
+
+  it('okeyli el: 1. basış okeyi tutar, 2. basış okeyi kullanır; ikisi de en az puanla', () => {
+    const hand = tiles('r3 r4 r5 r5 J b13');
+    // 1. basış: seri r3 r4 r5 (elde r5 b13 J) · eskisi çift r5 r5 idi (elde r3 r4 b13 J)
+    const keep = findCiftEliMelds(hand);
+    expect(sig(keep)).toEqual(['r3 r4 r5']);
+    expect(keep.flat().some((t) => t.joker)).toBe(false);
+    expect(leftNames(hand, keep)).toEqual(['J', 'b13', 'r5']);
+    // 2. basış: seri + okey en yüksek cezalı b13 ile çift → elde yalnız r5 (eskisi elde b13 bırakıyordu)
+    const use = findCiftEliMelds(hand, true);
+    expect(sig(use)).toEqual(['J b13', 'r3 r4 r5']);
+    expect(leftNames(hand, use)).toEqual(['r5']);
+    expect(points(hand, use)).toBe(5);
+  });
+
+  it('okeyli el 2: eşit puanlı dizilişlerden bugünkü (çift öncelikli) olan', () => {
+    // seri r10 r11 r12 + çift r12 J ile çift r12 r12 + seri r10 r11 J eşit: ikisinde de elde k5
+    const hand = tiles('r10 r11 r12 r12 J k5');
+    expect(sig(findCiftEliMelds(hand))).toEqual(['r10 r11 r12']);
+    const use = findCiftEliMelds(hand, true);
+    expect(sig(use)).toEqual(['J r10 r11', 'r12 r12']);
+    expect(leftNames(hand, use)).toEqual(['k5']);
+  });
+
+  it('eşit puanda daha çok taş indiren seçilir', () => {
+    // seri r1 r2 r3 → elde r3 k13 (13) · çift r3 r3 → elde r1 r2 k13 (13): seri 3 taş indirir
+    const hand = tiles('r1 r2 r3 r3 k13');
+    expect(sig(findCiftEliMelds(hand))).toEqual(['r1 r2 r3']);
+  });
+
+  it('puan ve taş sayısı eşitse bugünkü gibi çiftler', () => {
+    // üç çift ya da iki seri: ikisinde de 6 taş iner, elde k1 kalır
+    const hand = tiles('r5 r5 r6 r6 r7 r7 k1');
+    expect(sig(findCiftEliMelds(hand))).toEqual(['r5 r5', 'r6 r6', 'r7 r7']);
+  });
+
+  it('elde atacak 1 taş kalır: el tümüyle dizilebiliyorsa en az puanlı taş elde kalır', () => {
+    // çift + seri eli bitirirdi (ortaya vuracak taş kalmaz): seri iner, elde r4 r4 (8)
+    const hand = tiles('r4 r4 y7 y8 y9');
+    const ms = findCiftEliMelds(hand);
+    expect(sig(ms)).toEqual(['y7 y8 y9']);
+    expect(points(hand, ms)).toBe(8);
+  });
+
+  it('seri en fazla MAX_SERI_LAY taş', () => {
+    const hand = tiles('r1 r2 r3 r4 r5 r6 r7 k13');
+    for (const m of findCiftEliMelds(hand)) expect(m.length).toBeLessThanOrEqual(MAX_SERI_LAY);
+    expect(points(hand, findCiftEliMelds(hand))).toBe(10);
+  });
+
+  it('arama bütçesi aşılırsa bugünkü (çift öncelikli) dizilişe düşer', () => {
+    const hand = tiles('r10 r11 r12 r12');
+    expect(sig(findCiftEliMelds(hand, false, 1))).toEqual(['r12 r12']);
+  });
+
+  it('dizilişleri çekirdek kabul eder (açmış oyuncu)', () => {
+    const g = setup();
+    const p = g.state.players[0];
+    p.opened = true;
+    p.openedThisTurn = false;
+    p.hand = tiles('r3 r4 r5 r5 J b13');
+    ok(g.act(0, { type: 'lay', melds: findCiftEliMelds(p.hand, true).map((m) => m.map((t) => t.id)) }));
+    expect(p.hand.map(name)).toEqual(['r5']);
   });
 });
