@@ -23,3 +23,4 @@ export * from './cosmetics';
 export * from './testers';
 export * from './nameaudit';
 export * from './referral';
+export * from './pass';

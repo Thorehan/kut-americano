@@ -21,6 +21,7 @@
  */
 import { type AccountRecord, type AccountStore, type ApiResult, sha256Hex } from './account';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
+import { applyPassGame, passOf, type PassGame } from './pass';
 
 const DAY = 86_400_000;
 
@@ -236,12 +237,14 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now()): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame): Promise<void> {
   const rec0 = await store.load();
   if (!rec0) return;
   let r = referralOf(rec0);
   r = { ...r, online: Math.min(r.online + 1, 1e6) };
-  await store.save({ ...rec0, referral: r });
+  // §72 B: çevrimiçi oyunun pass puanı aynı yazmayla (sunucu sayar; istemci çağıramaz)
+  const pass = game ? applyPassGame(passOf(rec0.pass, now), game) : rec0.pass;
+  await store.save({ ...rec0, referral: r, ...(pass ? { pass } : {}) });
   if (!r.by || r.done || r.online < REFERRAL.games) return;
   const by = r.by;
   let res: 'paid' | 'wait' | 'cap' | 'gone' | 'expired';

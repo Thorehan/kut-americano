@@ -19,6 +19,8 @@ export const RACK_IDS = [
   'rack-usta-lale',
   'rack-usta-saray',
   'rack-gul',
+  // §72 B Küt Pass: Kış Masalı (pass'te kazanılır, satılmaz)
+  'rack-kis',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -37,12 +39,14 @@ export const FRAME_IDS = [
   'frame-usta-lale',
   'frame-usta-saray',
   'frame-gece',
+  // §72 B Küt Pass: Kış Masalı
+  'frame-kis',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
-/** Rozetle açılan ıstakalar (Altın Varak ve usta ıstakaları): botlara verilmez. */
+/** Rozetle ya da pass'le açılan ıstakalar (Altın Varak, usta ve ay ıstakaları): botlara verilmez. */
 export function isEarnedRack(id: string): boolean {
-  return id === 'rack-altin' || id.startsWith('rack-usta-');
+  return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis';
 }
 
 /** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar hariç). */

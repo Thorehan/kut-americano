@@ -12,11 +12,14 @@
  *   PUT    /v1/profile  { profile, baseRev } → 200 { rev } · 409 { profile, rev } (sunucudaki daha yeni)
  *   DELETE /v1/account  → 200 { ok: true }  (tüm veri kalıcı olarak silinir)
  *   POST   /v1/redeem   { code } → 200 { reward, already? } · 404 geçersiz · 429 çok deneme
+ *   GET    /v1/pass     → 200 { pass }  (§72 B; profil yanıtında da var)
+ *   POST   /v1/pass/claim { lane: 'free', tier } → 200 { reward, pass, already? } · 403 ulaşılmadı / pass yolu
  */
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
 import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
+import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 
 export interface AccountRecord {
   secretHash: string;
@@ -48,6 +51,10 @@ export interface AccountRecord {
   nameAudit?: { name: string; at: number };
   /** §61 Faz B: davet ödülü (online oyun sayacı, davet eden / bekleyen davetler, bekleyen ödüller). */
   referral?: ReferralData;
+  /** §72 B Küt Pass: bu ayın ilerlemesi (profilin dışında: eski istemcinin profil yazımı silemez). */
+  pass?: PassData;
+  /** §72 B: pass'ten kazanılmış eşyalar (kalıcı; istemci açılışta sahipliğe ekler). */
+  passItems?: string[];
 }
 
 export interface NameReg {
@@ -120,10 +127,17 @@ export async function createAccount(store: AccountStore, id: string, secret: str
   return { status: 201, body: { id, token: `${id}.${secret}`, rev: 0 } };
 }
 
+export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'pass' | 'passClaim';
+
+/** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
+export function passViewOf(rec: AccountRecord, now: number) {
+  return passView(passOf(rec.pass, now), rec.passItems ?? [], now);
+}
+
 /** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
 export async function accountRequest(
   store: AccountStore,
-  op: 'get' | 'put' | 'delete' | 'redeem' | 'tester',
+  op: AccountOp,
   secret: string,
   body: unknown,
   now = Date.now(),
@@ -140,8 +154,16 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...(rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...(rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), pass: passViewOf(rec, now) },
     };
+  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
+  if (op === 'passClaim') {
+    const b = (body ?? {}) as { lane?: unknown; tier?: unknown };
+    const r = claimPass(passOf(rec.pass, now), rec.passItems ?? [], b.lane, b.tier);
+    if (!r.ok) return err(r.status, r.error);
+    if (!r.already) await store.save({ ...rec, pass: r.pass, passItems: r.items });
+    return { status: 200, body: { reward: r.reward, pass: passView(r.pass, r.items, now), ...(r.already ? { already: true } : {}) } };
+  }
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
     await store.wipe();
@@ -165,7 +187,7 @@ export async function accountRequest(
     await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
     return { status: 200, body: { reward: entry.reward } };
   }
-  const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown } | null;
+  const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown; passEvents?: PassEvents } | null;
   if (!b || typeof b.profile !== 'object' || b.profile === null || Array.isArray(b.profile)) return err(400, 'Geçersiz profil.');
   if (JSON.stringify(b.profile).length > MAX_PROFILE_BYTES) return err(413, 'Profil çok büyük.');
   const baseRev = typeof b.baseRev === 'number' ? b.baseRev : -1;
@@ -173,10 +195,12 @@ export async function accountRequest(
   if (baseRev < rec.rev) return { status: 409, body: { profile: rec.profile, rev: rec.rev } };
   // §54 K8: istemci herkese açık özeti de gönderir (eski istemci göndermez; eski kart kalır)
   const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
-  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}) };
+  // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
+  const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
+  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...(b.passEvents ? { pass: passViewOf(next, now) } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */
@@ -204,16 +228,25 @@ export async function routeAccountApi(
   auth: string | null,
   body: unknown,
   storeFor: (id: string) => AccountStore,
+  now = Date.now(),
 ): Promise<ApiResult | null> {
   if (path === '/v1/account' && method === 'POST') {
     const { id, secret } = newAccountCredentials();
-    return createAccount(storeFor(id), id, secret);
+    return createAccount(storeFor(id), id, secret, now);
   }
   const isProfile = path === '/v1/profile' && (method === 'GET' || method === 'PUT');
   const isDelete = path === '/v1/account' && method === 'DELETE';
   const isRedeem = path === '/v1/redeem' && method === 'POST';
-  if (!isProfile && !isDelete && !isRedeem) return null;
+  const pass = passOpOf(method, path);
+  if (!isProfile && !isDelete && !isRedeem && !pass) return null;
   const tok = parseToken(auth);
   if (!tok) return err(401, 'Giriş gerekli.');
-  return accountRequest(storeFor(tok.id), isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put', tok.secret, body);
+  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now);
+}
+
+/** §72 B: pass uçları → işlem (Worker ve yerel sunucu aynı eşlemeyi kullanır). */
+export function passOpOf(method: string, path: string): 'pass' | 'passClaim' | null {
+  if (path === '/v1/pass' && method === 'GET') return 'pass';
+  if (path === '/v1/pass/claim' && method === 'POST') return 'passClaim';
+  return null;
 }

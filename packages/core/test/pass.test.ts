@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PASS,
+  applyPassEvents,
+  applyPassGame,
+  claimPass,
+  clientDayNum,
+  dailyTaskIds,
+  emptyPass,
+  freeReward,
+  gameOverResults,
+  memoryAccounts,
+  nextPassMonth,
+  onlineGameDone,
+  passMonthEnd,
+  passMonthKey,
+  passOf,
+  passThemeOf,
+  routeAccountApi,
+  tierOf,
+  trDayNum,
+  trWeekNum,
+  weeklyTaskIds,
+  PASS_THEMES,
+  type PassData,
+  type PassView,
+} from '../src';
+
+/** 10 Şubat 2027 çarşamba, İstanbul 12:00 (pass ayı: Kış Masalı). */
+const FEB = Date.UTC(2027, 1, 10, 9);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const KIS = PASS_THEMES.kis;
+
+const ev = (o: Record<string, unknown>) => ({ day: '2027-2-10', ...o });
+
+describe('Küt Pass: takvim (İstanbul saati)', () => {
+  it('ay anahtarı UTC+3 ile döner; ayın sonu ertesi ayın 1i 00:00', () => {
+    expect(passMonthKey(Date.UTC(2027, 0, 31, 20, 59))).toBe('2027-01');
+    expect(passMonthKey(Date.UTC(2027, 0, 31, 21, 0))).toBe('2027-02');
+    expect(passMonthEnd('2027-02')).toBe(Date.UTC(2027, 1, 28, 21));
+    expect(passMonthKey(passMonthEnd('2027-02'))).toBe('2027-03');
+  });
+
+  it('yalnız takvimdeki aylarda pass var; sıradaki ay bulunur', () => {
+    expect(passThemeOf('2027-02')?.name).toBe('Kış Masalı');
+    expect(passThemeOf('2026-12')).toBeNull();
+    expect(nextPassMonth('2026-12')).toBe('2027-02');
+    expect(nextPassMonth('2027-02')).toBe('2028-02');
+  });
+
+  it('istemci gün anahtarı ayrıştırılır; bozuk anahtar reddedilir', () => {
+    expect(clientDayNum('2027-2-10')).toBe(trDayNum(FEB));
+    expect(clientDayNum('2027-02-10')).toBe(trDayNum(FEB));
+    for (const bad of ['2027-2-30', '2027-13-1', 'x', 5, null, '2027-2-10 ']) expect(clientDayNum(bad)).toBeNull();
+    // pazartesi
+    expect(trWeekNum(FEB)).toBe(clientDayNum('2027-2-8'));
+  });
+});
+
+describe('Küt Pass: ödül tablosu (Kararlar §72 B)', () => {
+  it('ücretsiz yolda parçalar 6 · 12 · 18 · 24 · 30, sırayla 1–5', () => {
+    const items = [6, 12, 18, 24, 30].map((t) => freeReward(KIS, t));
+    expect(items.map((r) => (r.kind === 'item' ? [r.slot, r.piece] : null))).toEqual([
+      ['tile', 1],
+      ['back', 2],
+      ['rack', 3],
+      ['felt', 4],
+      ['frame', 5],
+    ]);
+    expect(freeReward(KIS, 5)).toMatchObject({ kind: 'emote', emote: 'kardan' });
+    expect(freeReward(KIS, 15)).toMatchObject({ kind: 'emote', emote: 'kartanesi' });
+    expect(freeReward(KIS, 10)).toEqual({ kind: 'kp', kp: 300 });
+    expect(freeReward(KIS, 25)).toEqual({ kind: 'kp', kp: 400 });
+    expect(freeReward(KIS, 3)).toEqual({ kind: 'kp', kp: 60 });
+    expect(freeReward(KIS, 21)).toEqual({ kind: 'kp', kp: 100 });
+    let kp = 0;
+    for (let t = 1; t <= 30; t++) {
+      const r = freeReward(KIS, t);
+      if (r.kind === 'kp') kp += r.kp;
+    }
+    expect(kp).toBe(2600); // PLAN §10.1: ≈2.600 KP
+  });
+});
+
+describe('Küt Pass: puan olayları', () => {
+  it('çevrimiçi oyun: el ×2 + bitir 10 + birinci 10 + okey ×5', () => {
+    const p = applyPassGame(emptyPass(FEB), { hands: 5, place: 1, okeys: 1 });
+    expect(p.pts).toBe(10 + 10 + 10 + 5);
+    expect(p.online).toBe(35);
+    expect(applyPassGame(emptyPass(FEB), { hands: 15, place: 3, okeys: 0 }).pts).toBe(40);
+    // bozuk sayılar kırpılır
+    expect(applyPassGame(emptyPass(FEB), { hands: 999, place: 2, okeys: 999 }).pts).toBe(20 * 2 + 10 + 20 * 5);
+    // pass olmayan ayda yazılmaz
+    expect(applyPassGame(emptyPass(Date.UTC(2026, 11, 8)), { hands: 5, place: 1, okeys: 0 }).pts).toBe(0);
+  });
+
+  it('bot puanı günün toplamıdır: tekrar gönderilince ikinci kez sayılmaz (idempotent)', () => {
+    let p = emptyPass(FEB);
+    p = applyPassEvents(p, ev({ bot: 30 }), FEB);
+    expect(p.pts).toBe(30);
+    p = applyPassEvents(p, ev({ bot: 30 }), FEB + 10 * MIN);
+    expect(p.pts).toBe(30);
+    p = applyPassEvents(p, ev({ bot: 50 }), FEB + 20 * MIN);
+    expect(p.pts).toBe(50);
+    // geri giden toplam bir şey silmez
+    p = applyPassEvents(p, ev({ bot: 10 }), FEB + 30 * MIN);
+    expect(p.pts).toBe(50);
+  });
+
+  it('H1: sunucu gününde bot puanı en çok 120; istemci günü oynatılarak aşılamaz', () => {
+    let p = emptyPass(FEB);
+    let t = FEB;
+    for (const day of ['2027-2-9', '2027-2-10', '2027-2-11']) {
+      for (let i = 0; i < 10; i++) {
+        t += 10 * MIN; // 5 saat: hep aynı sunucu günü
+        p = applyPassEvents(p, { day, bot: 999 }, t);
+      }
+    }
+    expect(p.pts).toBe(PASS.botDayCap);
+    // ertesi sunucu günü yeniden 120
+    let q = applyPassEvents(p, { day: '2027-2-11', bot: 120 }, Date.UTC(2027, 1, 11, 12));
+    q = applyPassEvents(q, { day: '2027-2-12', bot: 120 }, Date.UTC(2027, 1, 11, 23));
+    expect(q.pts).toBeLessThanOrEqual(2 * PASS.botDayCap);
+    expect(q.pts).toBeGreaterThan(PASS.botDayCap);
+  });
+
+  it('H2: hız sınırı — tek seferde en çok kova kadar, sonra 4 dakikada 24', () => {
+    let p = emptyPass(FEB);
+    p = applyPassEvents(p, ev({ bot: 120 }), FEB);
+    expect(p.pts).toBe(PASS.botBurst);
+    p = applyPassEvents(p, ev({ bot: 120 }), FEB + 1000);
+    expect(p.pts).toBe(PASS.botBurst);
+    p = applyPassEvents(p, ev({ bot: 120 }), FEB + 1000 + 4 * MIN);
+    expect(p.pts).toBe(PASS.botBurst + 24);
+    // yeterince beklenince günün toplamı tamamlanır (dürüst oyuncu kaybetmez)
+    p = applyPassEvents(p, ev({ bot: 120 }), FEB + 2 * HOUR);
+    expect(p.pts).toBe(120);
+  });
+
+  it('cihaz saati sunucudan 1 günden fazla saparsa bot ve günlük görev sayılmaz', () => {
+    const p = applyPassEvents(emptyPass(FEB), { day: '2027-2-14', bot: 40, tasks: dailyTaskIds('2027-2-14') }, FEB);
+    expect(p.pts).toBe(0);
+  });
+
+  it('günlük görev: yalnız o günün havuzundan, bir kez, günde en çok 3', () => {
+    const pool = dailyTaskIds('2027-2-10');
+    expect(pool).toHaveLength(3);
+    const other = ['d-rounds3', 'd-win1', 'd-open2', 'd-meld4', 'd-add4', 'd-game1', 'd-video1'].find((x) => !pool.includes(x))!;
+    let p = applyPassEvents(emptyPass(FEB), ev({ tasks: [pool[0], other, 'uydurma'] }), FEB);
+    expect(p.pts).toBe(PASS.daily);
+    p = applyPassEvents(p, ev({ tasks: pool }), FEB + MIN);
+    expect(p.pts).toBe(3 * PASS.daily);
+    p = applyPassEvents(p, ev({ tasks: pool }), FEB + 2 * MIN);
+    expect(p.pts).toBe(3 * PASS.daily);
+    // komşu günün görevleri aynı sunucu gününde sınırı aşamaz
+    p = applyPassEvents(p, { day: '2027-2-11', tasks: dailyTaskIds('2027-2-11') }, FEB + 3 * MIN);
+    expect(p.pts).toBe(3 * PASS.daily);
+  });
+
+  it('haftalık görev: haftanın havuzundan, pazartesi anahtarıyla, haftada en çok 3', () => {
+    const pool = weeklyTaskIds('2027-2-8');
+    let p = applyPassEvents(emptyPass(FEB), { week: '2027-2-8', weeks: pool }, FEB);
+    expect(p.pts).toBe(3 * PASS.weekly);
+    p = applyPassEvents(p, { week: '2027-2-8', weeks: pool }, FEB + HOUR);
+    expect(p.pts).toBe(3 * PASS.weekly);
+    // pazartesi olmayan anahtar ya da eski hafta sayılmaz
+    expect(applyPassEvents(emptyPass(FEB), { week: '2027-2-9', weeks: weeklyTaskIds('2027-2-9') }, FEB).pts).toBe(0);
+    expect(applyPassEvents(emptyPass(FEB), { week: '2027-1-25', weeks: weeklyTaskIds('2027-1-25') }, FEB).pts).toBe(0);
+  });
+
+  it('pass olmayan ayda olaylar puan yazmaz', () => {
+    const dec = Date.UTC(2026, 11, 8, 9);
+    expect(applyPassEvents(emptyPass(dec), { day: '2026-12-8', bot: 50 }, dec).pts).toBe(0);
+  });
+});
+
+describe('Küt Pass: ay dönümü ve ödül alma', () => {
+  it('ay değişince puan ve alınanlar sıfırlanır; günün sayılmış görevleri ve sınırları kalır', () => {
+    const jan31 = Date.UTC(2027, 0, 31, 20);
+    const p: PassData = { ...emptyPass(jan31), pts: 900, claimed: [1, 2], sBot: 100, sday: trDayNum(jan31), done: ['d:1:x'] };
+    const f = passOf(p, FEB);
+    expect(f).toMatchObject({ m: '2027-02', pts: 0, claimed: [], sBot: 100, done: ['d:1:x'] });
+    expect(passOf(undefined, FEB)).toMatchObject({ m: '2027-02', pts: 0 });
+  });
+
+  it('claim: ulaşılmayan kademe 403; ulaşılan kademe bir kez; parça eşyalara yazılır', () => {
+    const p = { ...emptyPass(FEB), pts: 650 };
+    expect(tierOf(p.pts)).toBe(6);
+    const no = claimPass(p, [], 'free', 7);
+    expect(no).toMatchObject({ ok: false, status: 403 });
+    const a = claimPass(p, [], 'free', 6);
+    expect(a).toMatchObject({ ok: true, reward: { kind: 'item', item: 'tile-kis', piece: 1 } });
+    if (!a.ok) return;
+    expect(a.items).toEqual(['tile-kis']);
+    const again = claimPass(a.pass, a.items, 'free', 6);
+    expect(again).toMatchObject({ ok: true, already: true });
+    expect(claimPass(p, [], 'paid', 3)).toMatchObject({ ok: false, status: 403 });
+    for (const t of [0, 31, 2.5, '6', null]) expect(claimPass(p, [], 'free', t)).toMatchObject({ ok: false, status: 400 });
+    expect(claimPass(emptyPass(Date.UTC(2026, 11, 8)), [], 'free', 1)).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe('Küt Pass: hesap uçları', () => {
+  async function setup() {
+    const acc = memoryAccounts();
+    const call = (m: string, p: string, auth: string | null, body: unknown = null, now = FEB) => routeAccountApi(m, p, auth, body, (id) => acc.store(id), now);
+    const c = (await call('POST', '/v1/account', null))!;
+    const { id, token } = c.body as { id: string; token: string };
+    return { acc, call, id, auth: `Bearer ${token}` };
+  }
+
+  it('profil yanıtında pass görünümü; pass alanı profilin dışında, eski istemcinin PUTu silmez', async () => {
+    const { acc, call, id, auth } = await setup();
+    const rec = acc.map.get(id)!;
+    acc.map.set(id, { ...rec, pass: { ...emptyPass(FEB), pts: 420 }, passItems: ['tile-kis'] });
+    // eski istemci: passEvents yok, profil bütün hâlde yazılır
+    const old = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Eski istemci' }, baseRev: 0 }))!;
+    expect(old.status).toBe(200);
+    expect((old.body as { pass?: unknown }).pass).toBeUndefined();
+    expect(acc.map.get(id)!.pass!.pts).toBe(420);
+    expect(acc.map.get(id)!.passItems).toEqual(['tile-kis']);
+    const g = (await call('GET', '/v1/profile', auth))!;
+    expect((g.body as { pass: PassView }).pass).toMatchObject({ active: true, theme: 'kis', name: 'Kış Masalı', pts: 420, tier: 4, items: ['tile-kis'] });
+    const gp = (await call('GET', '/v1/pass', auth))!;
+    expect((gp.body as { pass: PassView }).pass.tier).toBe(4);
+    expect((await call('GET', '/v1/pass', null))!.status).toBe(401);
+    // pass olmayan ay: görünüm kapalı, sıradaki ay; eşyalar yine gelir
+    const dec = (await call('GET', '/v1/pass', auth, null, Date.UTC(2026, 11, 8)))!;
+    expect((dec.body as { pass: PassView }).pass).toMatchObject({ active: false, next: '2027-02', items: ['tile-kis'], tier: 0 });
+  });
+
+  it('PUT olayları yazar ve görünümü döner; 409 çakışmada yazılmaz, yeniden denemede bir kez sayılır', async () => {
+    const { acc, call, id, auth } = await setup();
+    const p1 = (await call('PUT', '/v1/profile', auth, { profile: { a: 1 }, baseRev: 0, passEvents: ev({ bot: 30 }) }))!;
+    expect(p1.status).toBe(200);
+    expect((p1.body as { pass: PassView }).pass.pts).toBe(30);
+    const stale = (await call('PUT', '/v1/profile', auth, { profile: { a: 2 }, baseRev: 0, passEvents: ev({ bot: 40 }) }, FEB + MIN))!;
+    expect(stale.status).toBe(409);
+    expect(acc.map.get(id)!.pass!.pts).toBe(30);
+    const retry = (await call('PUT', '/v1/profile', auth, { profile: { a: 2 }, baseRev: 1, passEvents: ev({ bot: 40 }) }, FEB + 5 * MIN))!;
+    expect((retry.body as { pass: PassView }).pass.pts).toBe(40);
+    const twice = (await call('PUT', '/v1/profile', auth, { profile: { a: 2 }, baseRev: 2, passEvents: ev({ bot: 40 }) }, FEB + 9 * MIN))!;
+    expect((twice.body as { pass: PassView }).pass.pts).toBe(40);
+  });
+
+  it('claim ucu: 403 ulaşılmadı, 200 parça, ikinci istek already; pass yolu 403', async () => {
+    const { acc, call, id, auth } = await setup();
+    const rec = acc.map.get(id)!;
+    acc.map.set(id, { ...rec, pass: { ...emptyPass(FEB), pts: 700 } });
+    expect((await call('POST', '/v1/pass/claim', auth, { lane: 'free', tier: 8 }))!.status).toBe(403);
+    expect((await call('POST', '/v1/pass/claim', auth, { lane: 'paid', tier: 3 }))!.status).toBe(403);
+    const r6 = (await call('POST', '/v1/pass/claim', auth, { lane: 'free', tier: 6 }))!;
+    expect(r6).toMatchObject({ status: 200, body: { reward: { item: 'tile-kis' }, pass: { claimed: [6], items: ['tile-kis'] } } });
+    const again = (await call('POST', '/v1/pass/claim', auth, { lane: 'free', tier: 6 }))!;
+    expect(again).toMatchObject({ status: 200, body: { already: true } });
+    const kp = (await call('POST', '/v1/pass/claim', auth, { lane: 'free', tier: 1 }))!;
+    expect(kp).toMatchObject({ status: 200, body: { reward: { kind: 'kp', kp: 60 } } });
+    expect(acc.map.get(id)!.passItems).toEqual(['tile-kis']);
+    expect(acc.map.get(id)!.pass!.claimed).toEqual([1, 6]);
+    // ay dönünce kademeler yeniden alınabilir, eşyalar kalır
+    const mar = (await call('GET', '/v1/pass', auth, null, Date.UTC(2027, 2, 2)))!;
+    expect((mar.body as { pass: PassView }).pass).toMatchObject({ active: false, claimed: [], items: ['tile-kis'] });
+  });
+});
+
+describe('Küt Pass: çevrimiçi oyun sonu (oda → hesap)', () => {
+  it('oyun özeti: sıra en düşük puandan, okeyle bitişler, aynı hesap bir kez, hesapsız koltuk yok', () => {
+    const hist = [
+      { winner: 0, finishType: 'okey' },
+      { winner: 1, finishType: 'normal' },
+      { winner: 0, finishType: 'ciftOkey' },
+      { winner: null, finishType: null },
+    ] as never;
+    const r = gameOverResults(hist, [50, 20, 20, 90], ['a', 'b', null, 'a']);
+    expect(r).toEqual([
+      { id: 'a', hands: 4, place: 3, okeys: 2 },
+      { id: 'b', hands: 4, place: 1, okeys: 0 },
+    ]);
+  });
+
+  it('oyun sonu davet sayacı ve pass puanı aynı yazmada', async () => {
+    const acc = memoryAccounts();
+    const c = (await routeAccountApi('POST', '/v1/account', null, null, (id) => acc.store(id)))!;
+    const { id } = c.body as { id: string };
+    let saves = 0;
+    const st = acc.store(id);
+    const counted = { load: st.load, wipe: st.wipe, save: async (r: Parameters<typeof st.save>[0]) => (saves++, st.save(r)) };
+    const env = { peer: async () => ({ r: 'wait' as const }) };
+    await onlineGameDone(counted, id, env, FEB, { hands: 5, place: 1, okeys: 0 });
+    expect(saves).toBe(1);
+    const rec = acc.map.get(id)!;
+    expect(rec.referral?.online).toBe(1);
+    expect(rec.pass?.pts).toBe(30);
+    // eski çağrı (oyun özeti yok): yalnız sayaç
+    await onlineGameDone(counted, id, env, FEB);
+    expect(acc.map.get(id)!.pass?.pts).toBe(30);
+  });
+});

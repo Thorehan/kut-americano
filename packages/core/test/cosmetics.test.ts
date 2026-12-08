@@ -28,7 +28,8 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   });
 
   it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
-    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 3);
+    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 4);
+    expect(BOT_RACKS).not.toContain('rack-kis');
     expect(BOT_RACKS).not.toContain('rack-altin');
     expect(BOT_RACKS).not.toContain('rack-usta-lale');
     expect(BOT_RACKS).not.toContain('rack-usta-saray');

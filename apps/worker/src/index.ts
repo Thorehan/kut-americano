@@ -81,6 +81,9 @@ import {
   ipDigest,
   onlineGameDone,
   referralOpOf,
+  passOpOf,
+  type PassGame,
+  type AccountOp,
   referralRequest,
   type ReferralOp,
 } from '@kut/core';
@@ -144,7 +147,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const nameOp = nameOpOf(req.method, path);
   const ownerOp = ownerOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || refOp))) {
+  const passOp = passOpOf(req.method, path);
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || refOp || passOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -201,11 +205,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
   const isRedeem = path === '/v1/redeem' && req.method === 'POST';
-  if (!isProfile && !isDelete && !isRedeem) return json({ status: 404, body: { error: 'Bulunamadı.' } });
+  if (!isProfile && !isDelete && !isRedeem && !passOp) return json({ status: 404, body: { error: 'Bulunamadı.' } });
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
-  const r = (await stub.request(isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put', tok.secret, body, tok.id)) as ApiResult;
+  const r = (await stub.request(passOp ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
   if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
   return json(r);
@@ -371,8 +375,9 @@ export class RoomDO extends DurableObject<Env> {
       void (snap ? st.put(ROOM_KEY, snap) : st.delete(ROOM_KEY)).catch((err) => console.error('oda kaydı yazılamadı', err));
     };
     // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
-    room.onGameOver = (ids) => {
-      for (const id of ids) void this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id).catch(() => {});
+    // §72 B: aynı çağrıyla oyun özeti (pass puanı; aynı yazma)
+    room.onGameOver = (results) => {
+      for (const r of results) void this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(r.id)).gameDone(r.id, { hands: r.hands, place: r.place, okeys: r.okeys }).catch(() => {});
     };
     return room;
   }
@@ -465,7 +470,7 @@ export class AccountDO extends DurableObject<Env> {
    * `id`: jetondaki kimlik (bu nesne o kimlikle adlandırıldı); silmede arkadaşlara haber, profil
    * yazımında ad eşitlemesi (§61) için. Eski çağrılarda yok.
    */
-  async request(op: 'get' | 'put' | 'delete' | 'redeem' | 'tester', secret: string, body: unknown, id?: string): Promise<ApiResult> {
+  async request(op: AccountOp, secret: string, body: unknown, id?: string): Promise<ApiResult> {
     const r = await accountRequest(
       this.store(),
       op,
@@ -593,9 +598,9 @@ export class AccountDO extends DurableObject<Env> {
     return referralRequest(this.store(), id, secret, op, body, this.social(), secretMatches, ip);
   }
 
-  /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). */
-  async gameDone(id: string): Promise<void> {
-    await onlineGameDone(this.store(), id, this.social());
+  /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
+  async gameDone(id: string, game?: PassGame): Promise<void> {
+    await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 
   /** Başka bir hesabın işlemi bu hesaba (istek, kabul, çıkarma…). */

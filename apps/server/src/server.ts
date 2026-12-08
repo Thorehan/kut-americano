@@ -280,8 +280,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
-    room.onGameOver = (ids) => {
-      for (const id of ids) void onlineGameDone(accounts.store(id), id, social).catch(() => {});
+    room.onGameOver = (results) => {
+      for (const r of results) void onlineGameDone(accounts.store(r.id), r.id, social, Date.now(), { hands: r.hands, place: r.place, okeys: r.okeys }).catch(() => {});
     };
     return room;
   };

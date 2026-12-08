@@ -6,6 +6,8 @@ export interface Emote {
   id: string;
   text: string;
   kind: 'emoji' | 'say';
+  /** §72 B: pass'te kazanılan ay tepkisi (yalnız sahibi seçebilir; eski istemci bilinmeyen kimliği göstermez). */
+  pass?: boolean;
 }
 
 export const EMOTES: readonly Emote[] = [
@@ -15,6 +17,9 @@ export const EMOTES: readonly Emote[] = [
   { id: 'sad', text: '😢', kind: 'emoji' },
   { id: 'huff', text: '😤', kind: 'emoji' },
   { id: 'tea', text: '🍵', kind: 'emoji' },
+  // §72 B Küt Pass, Kış Masalı (ücretsiz yol 5 ve 15)
+  { id: 'kardan', text: '⛄', kind: 'emoji', pass: true },
+  { id: 'kartanesi', text: '❄️', kind: 'emoji', pass: true },
   { id: 'hi', text: 'Selam! 👋', kind: 'say' },
   { id: 'luck', text: 'Bol şans 🍀', kind: 'say' },
   { id: 'congrats', text: 'Tebrikler! 👏', kind: 'say' },

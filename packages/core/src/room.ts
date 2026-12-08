@@ -5,7 +5,7 @@
 import { decideBotAction } from './bot';
 import { GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, SEATS, cleanCard, cleanContractList } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList } from './game';
 import { DEFAULT_NAME_RE, isBadName, isReservedName, nameKey } from './nametext';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
@@ -205,9 +205,10 @@ export class Room {
   private counted = false;
   /**
    * §61 Faz B: online oyun bitti — koltuğu insan olan, hesabı sunucuda doğrulanmış oyuncuların kimlikleri
-   * (davet ödülü sayacı). Worker'da AccountDO'ya, yerel sunucuda bellekteki hesaba gider.
+   * (davet ödülü sayacı) ve §72 B pass puanı için oyun özeti. Worker'da AccountDO'ya, yerel sunucuda
+   * bellekteki hesaba gider.
    */
-  onGameOver: ((accountIds: string[]) => void) | null = null;
+  onGameOver: ((results: GameOverResult[]) => void) | null = null;
   /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
   private countdown: ReturnType<typeof setTimeout> | null = null;
@@ -827,10 +828,14 @@ export class Room {
     if (this.counted || !g || g.state.phase !== 'gameOver') return;
     this.counted = true;
     this.requestPersist();
-    const ids = [...new Set(this.seats.flatMap((s) => (s?.human && s.acct ? [s.acct] : [])))];
-    if (ids.length) {
+    const results = gameOverResults(
+      g.state.history,
+      g.state.players.map((p) => p.score),
+      this.seats.map((s) => (s?.human && s.acct ? s.acct : null)),
+    );
+    if (results.length) {
       try {
-        this.onGameOver?.(ids);
+        this.onGameOver?.(results);
       } catch {
         /* sayaç oyunu etkilemez */
       }
@@ -1478,3 +1483,28 @@ export function makeCode(exists: (c: string) => boolean): string {
 }
 
 export { toView };
+
+/** §61 Faz B + §72 B: oyun sonunda hesaba giden özet (davet sayacı + pass puanı). */
+export interface GameOverResult {
+  id: string;
+  hands: number;
+  /** 1 = birinci (en düşük puan; eşitlikte ikisi de birinci). */
+  place: number;
+  /** Okeyle (ya da çift okeyle) bitirdiği el sayısı. */
+  okeys: number;
+}
+
+/**
+ * Koltuktaki doğrulanmış hesaplar için oyun özeti; aynı hesap iki koltukta oturduysa bir kez.
+ * `accounts[i]`: i. koltuğun hesabı (insan ve doğrulanmış değilse null).
+ */
+export function gameOverResults(history: readonly RoundResult[], scores: readonly number[], accounts: readonly (string | null)[]): GameOverResult[] {
+  const out: GameOverResult[] = [];
+  accounts.forEach((id, seat) => {
+    if (!id || out.some((r) => r.id === id) || seat >= scores.length) return;
+    const place = 1 + scores.filter((x) => x < scores[seat]).length;
+    const okeys = history.filter((r) => r.winner === seat && (r.finishType === 'okey' || r.finishType === 'ciftOkey')).length;
+    out.push({ id, hands: history.length, place, okeys });
+  });
+  return out;
+}

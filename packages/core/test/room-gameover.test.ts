@@ -27,7 +27,7 @@ function setup() {
   room.markAccount(b, { id: idb });
   // Cem'in hesabı doğrulanmadı (eski istemci ya da hesapsız): sayılmaz
   const calls: string[][] = [];
-  room.onGameOver = (ids) => calls.push(ids);
+  room.onGameOver = (rs) => calls.push(rs.map((r) => r.id));
   return { room, a, b, c, ida, idb, calls };
 }
 
@@ -58,12 +58,12 @@ describe('oda oyun sonu sayacı (§61 Faz B)', () => {
     expect(snap.seats.map((s) => s?.acct)).toEqual([ida, idb, undefined, undefined]);
     const back = Room.restore(snap, T)!;
     const again: string[][] = [];
-    back.onGameOver = (ids) => again.push(ids);
+    back.onGameOver = (rs) => again.push(rs.map((r) => r.id));
     endGame(back);
     expect(again).toEqual([[ida, idb]]);
     // sayıldıktan sonraki kayıt da "sayıldı" der (yeniden başlatmada ikinci kez sayılmaz)
     const after = Room.restore(JSON.parse(JSON.stringify(back.snapshot())), T)!;
-    after.onGameOver = (ids) => again.push(ids);
+    after.onGameOver = (rs) => again.push(rs.map((r) => r.id));
     endGame(after);
     expect(again.length).toBe(1);
     const out = JSON.stringify([a.msgs, b.msgs, c.msgs, room.summary()]);
