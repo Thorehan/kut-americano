@@ -4751,3 +4751,28 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   2. 2–3 seçenek, birini öner. Örn. (a) katman sayısı kalan taşa göre kademeli (ör. 49→1 arası 6–8 kademe), (b) yığın yüksekliği sürekli azalır + gölge kısalır, (c) son taşlarda belirgin "azaldı" hâli (tek taş, boş yuva). Her kademede sayı yazısı kalır; mevcut "son 5 taş" uyarısı ve altın halka aynen.
   3. Kademe değişimi çekme animasyonuyla uyumlu, sıçramasız olsun; deste yuvasının yeri ve dokunma alanı değişmez. Rakiplerin/bekleyen yığınların (köşelerdeki ikili kapalı taşlar) anlamı da dökümde açıklansın; onlar da süsse aynı ilkeye göre öneri getirilsin.
   4. Bindirme ilkesi (sayı ↔ yığın ↔ "İSTEK YOK" etiketi). Paket `docs/ui-cila/deste-71/`. Kullanıcı onayından sonra kod.
+
+## 72 Özel içerikler: rozetle açılan koleksiyon + etkinlikler (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "özel istekalar, taşlar vesaire getirelim, aylık veya haftalık eventler olsun, bu sayede oyun içi görsel içerik artacak, rozetle açılan içerikleri biraz daha arttıralım ama kolay ulaşılabilir olmasın, gerçekten oynayanlara verelim, satın alınamaz sadece rozet ile açılır ve bunlar görsel olarak da güzel görünmelidir, oyuncuda ulaşma hissi oluşturmalıdır"
+- Bugün (istişare kodu okudu, `apps/client/src/profile.ts`): 48 görünüm (12 taş, 9 masa, 9 taş arkası, 9 çerçeve, 9 ıstaka). Rozetle açılan yalnız 5: Yakut taş (`champion_1` = 1 oyun kazan), Altın Çuha (`okeyMaster_1`), Sultan arka (`closer_2`), Altın Varak ıstaka (`champion_2`), Taç çerçeve (`champion_3`). Çoğu ilk günlerde açılıyor — "ulaşma hissi" zayıf. Seviyeli rozetler 5 kademeye kadar (bronz → gümüş → altın → zümrüt → elmas).
+- 📐 İstişare önerisi (onay bekliyor; önce tasarım):
+  - **A. Usta koleksiyonu (rozetle açılır, satılmaz).** Yüksek kademelere bağlı yeni görünümler; her türden en az biri. Taslak eşleme: Müdavim elmas (500 oyun) → ıstaka; Şampiyon elmas (150 galibiyet) → taş; Okeyci zümrüt (60 okeyle bitiş) → taş arkası; Online Galibi zümrüt (60 online galibiyet) → çerçeve; Okey Avcısı elmas (100 okey alma) → masa; Tek Hamle altın / Çiftçi altın / Çifte Kavrulmuş altın → birer özel parça. Mevcut 5 kolay ödül yerinde kalır (hiçbir şey geri alınmaz).
+  - **Görsel dil:** usta parçaları satılanlardan ayırt edilir — işçilikli desen (kakma, telkâri, çini), ince altın/sedef ayrıntı ve yalnız bunlara özel hafif ışıltı (azaltılmış animasyonda kapalı). Mağazada kilitliyken tam görünür (ⓘ önizleme çalışır), altında ilerleme çubuğu "87 / 150" ve "Satılmaz · rozetle açılır". Açılınca kutlama penceresi + "Kullan".
+  - **B. Etkinlikler.** Aylık ana etkinlik (tema: ay/mevsim/bayram; 1 özel parça ya da 2–3 parçalı küçük set) + mevcut haftalık görevler etkinlik puanı da verir. İlerleme yalnız oynayarak (biten oyun, online galibiyet, okeyle bitiş); KP ile satın alınmaz. Etkinlik takvimi ve süre sunucu saatinden.
+  - **Hile riski (bilinen açık):** rozet sayaçları ve KP bugün istemcide tutuluyor; prestij ödülü olacaklar için sayaçların sunucuda doğrulanması gerekir (davet ödülündeki "sunucuda sayılan online oyun" altyapısı temel alınabilir). Online sayılan başarılar önce sunucuya taşınır; botlarla oynanan sayaçlar için ayrı karar.
+  - **Sıra önerisi:** 1) A'nın tasarımı (parça çizimleri + mağaza kilit/ilerleme görünümü + kutlama) → 2) A kodu → 3) B'nin tasarımı (etkinlik ekranı, takvim, ilk etkinlik teması) → 4) sunucu doğrulaması → 5) B kodu.
+
+### Kararlar §72 (2026-12-08)
+
+- ✅ Sıra: "Önce rozet içerikleri (Recommended)".
+- ✅ Zorluk: "Kademeli merdiven (Recommended)" — birkaç parça orta (altın kademe), çoğu zor (zümrüt), birkaçı çok zor (elmas).
+- ✅ Etkinlik sıklığı: "Aylık ana etkinlik (Recommended)" — mevcut haftalık görevler etkinlik puanı da verir.
+- ✅ Kaçırılan etkinlik parçaları: "Ertesi yıl aynı etkinlikte (Recommended)" — satılmaz, yine oynayarak.
+- İş (önce tasarım, kod yok) — **A. Usta koleksiyonu** paketi `docs/ui-cila/usta-72/`:
+  1. Parça listesi ve eşleme önerisi (8–10 parça; her türden en az bir; orta/zor/çok zor dağılımı; hangi rozet kademesi, tahmini ulaşma süresi). Mevcut 5 kolay ödül yerinde kalır.
+  2. Parçaların çizimi **gerçek doku koduyla** (masada ve §70 önizlemesinde nasıl görünüyor): satılanlardan belirgin biçimde daha işçilikli; özel ışıltı seçenek olarak (açık/kapalı karşılaştırma, azaltılmış animasyonda kapalı).
+  3. Mağaza kartında kilitli hâl: tam görünür resim, ilerleme çubuğu "87 / 150", "Satılmaz · rozetle açılır"; ⓘ önizleme. Rozetler ekranında "bu rozet şunu açar" bağlantısı.
+  4. Açılma anı: kutlama penceresi + "Kullan".
+  5. Bindirme ilkesi; 812 ve 1280.
+- Etkinlikler (B) ve sunucu doğrulaması A'dan sonra ayrı tasarım; istişare ayrıca yazacak.
