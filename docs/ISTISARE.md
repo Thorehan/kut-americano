@@ -4724,3 +4724,13 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Mağaza önizlemesi bu tasarımla kodlansın mı?" Gösterilen: 812- m70-a-0-kartlar-istaka, a-1-istaka-bu, a-3-taslar-bu, a-6-cerceve-bu.
 - Onaylanan kapsam: seçenek **A** — kartta ⓘ (oyun açıklamalarındaki `infoBadge`), önizleme penceresi: solda gerçek masa çizimi (içerik takılı, değişen yer altın çizgili), "Bugünkü | Bu", sağda ad / tür · kim görür / fiyat / "Rakipler" kutusu / kartla aynı düğme. Kart düğmesi, fiyat ve satın alma akışı değişmez.
 - İstişare şartları: önizleme içeriği **gerçekten takıp** çizsin (her tür için çalışan koddan görüntü: ıstaka, taş, masa, taş arkası, çerçeve; "Bugünkü" ve "Bu" ayrı ayrı); önizlemeden çıkınca oyuncunun kendi teması aynen geri gelsin (test); önizleme satın alma ya da kullanma yapmaz; bindirme ilkesi (ⓘ ↔ resim ≥4 px). Yayın ayrı onay.
+
+### §70 yayın öncesi: yakın görünüm (2026-12-08)
+
+- ✅ Kullanıcı: "Önce yakın görünüm" — soru: "Önizleme şimdi mi yayınlansın, yoksa önce yakın görünüm mü eklensin?"
+- İstişare gözlemi (çalışan kod görüntülerinden): masa pencereye sığmak için küçüldüğünden taş ve taş arkası farkı zor seçiliyor; ıstakada "Rakipler böyle görür" resmi çok ufak, yazıları okunmuyor.
+- İş (magaza-onizleme-70 dalında, yayın yok):
+  1. **Taşlar / Taş Arkası:** sağdaki kutuda (bugün iki satır yazı, gerisi boş) **gerçek boyutta** yakın görünüm: birkaç taş (dört renk + okey; taş arkasında kapalı taş + deste). "Yalnız sen görürsün" bilgisi kalır, kutunun altına ya da üstüne alınır. "Bugünkü | Bu" yakın görünümü de değiştirir.
+  2. **Istaka:** rakip kutusundaki görünüm okunur boyuta gelsin (kesit: ıstaka + üstünde birkaç taş; okunmayan küçük yazılar çizilmesin). Kendi ıstakan için de yakın kesit seçenek olarak değerlendirilsin.
+  3. **Masa / Çerçeve:** bugünkü hâl yeterli; değişiklik yok (çerçevede avatar halkası zaten yakın).
+  4. Bindirme ilkesi ve ≥4 px aralıklar; 812 ve 1280 çalışan koddan görüntü (5 tür × Bu/Bugünkü). Sonra yayın sorulur.
