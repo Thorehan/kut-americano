@@ -4783,3 +4783,28 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
 - Onaylanan kapsam: **A (gerçek yığın)** — ortadaki her taş bir katman; çekince incelir, köşeden beşli gelince kalınlaşır; 0'da boş yuva çizgisi. Kalan taş sayısı halkanın altına (öneri DECK.y+64), "İSTEK YOK" onun altına (DECK.y+98); hiçbiri halkaya, yığına ya da birbirine değmez. Deste yeri ve dokunma alanı aynı.
 - 🔧 Birlikte düzeltilecek hata (kullanıcıya anlatıldı, aynı onayın içinde): TableScene yeniden başlayınca `claimTag` ve `claimClosedRound` sıfırlanmıyor → ikinci oyunda, öğreticiden ve §70 önizlemesinden sonra "İSTEK YOK" ve "Son 5 taş" duyurusu çıkmıyor.
 - Teslim: çalışan koddan 812/1280 (49, 25, 10, 5, 1, 0; beşli girişi öncesi/sonrası), hareketin denemesi (çekme, beşli girişi, azaltılmış animasyon), hata düzeltmesinin kanıtı (ikinci oyun + önizleme sonrası). Yayın ayrı onay.
+
+### §72 ek: setler (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "bunlarla birlikte setler de gelsin, setler bütün kostüm seçeneklerine 1'er ekleer"
+- İstişare okuması (kullanıcının sözü değil): **set** = aynı temada, beş türün her birinden birer parça (taş + masa + taş arkası + çerçeve + ıstaka). Yeni içerikler tek tek değil set olarak tasarlansın; böylece her set beş türe birer seçenek ekler ve birlikte takınca bütünlüklü görünür.
+- 📐 Tasarım paketine (usta-72) eklenecekler:
+  1. Usta koleksiyonu ve etkinlik ödülleri set mantığıyla: set adı/teması, beş parçası, birlikte takılı masa görüntüsü. Parçalar ayrı ayrı açılır (usta setinde her parça ayrı rozet kademesiyle; kolaydan zora) — seti tamamlamak asıl "ulaşma" hedefi olur.
+  2. Mağazada set görünümü: beş parça yan yana, "3 / 5" ilerleme, "Seti tak" (sahip olunan parçaları tek dokunuşla takar), ⓘ ile set önizlemesi (masa beş parçayla). Mevcut tür sekmeleri ve kartlar yerinde kalır.
+  3. Sete özel tamamlama ödülü seçenek olarak (ör. set rozeti / küçük ışıltı); karar kullanıcıda.
+  4. Açık sorular kullanıcıya sorulacak: usta içerikleri kaç set (1 mi 2 mi), KP ile satılan setler de olsun mu.
+
+### Kararlar §72: setler, KP setleri, aylık pass (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "usta içerikleri sana kalmış bir veya iki set olabilir aylık pass getirelim aylık passte her ay son kademeye ulaşana bir set hediye edilsin, aylık pass'i satın alanlara ise onlara özel pass ödülleri verelim, son ödül ödeyenler için daha ihtişamlı olsun, kp ile satılan setler de olacak ve daha uygun fiyatlı olsun, tek tek almak daha fazla tutsun"
+- İstişare kararı (kullanıcı bıraktı): usta içerikleri **iki set** (10 parça) — 1. set orta→zor kademeler (altın/zümrüt), 2. set zor→çok zor (zümrüt/elmas). "Kademeli merdiven" kararıyla uyumlu; her zaman yakın bir hedef olur.
+- ✅ **KP setleri:** KP ile satılan setler olacak; set fiyatı parçaların tek tek toplamından ucuz. 📐 Öneri: set indirimi ≈ %25; oyuncu bazı parçalara zaten sahipse kalanların indirimli toplamını öder (aynı parçaya iki kez ödemez).
+- ✅ **Aylık pass** (önceki "aylık ana etkinlik" kararının biçimi oldu):
+  - Her ay kademeli bir yol; ilerleme oynayarak (pass puanı: biten oyun, galibiyet, görevler). **Ücretsiz yolda** son kademeye ulaşan o ayın **setini** kazanır.
+  - **Pass'i satın alanlara** her kademede özel ödüller; **son ödül** ücretsiz setten daha ihtişamlı (📐 öneri: aynı temanın "üstün" sürümü — özel ışıltı/işçilik, artı o aya özel çerçeve ya da unvan).
+  - Kaçırılan ay: önceki karar geçerli — satılmaz, ertesi yıl aynı ay yeniden kazanılabilir.
+- ⚠ İstişare notları (kullanıcıya söylenecek, karar değil):
+  1. **Ücretli pass gerçek para demek.** Web sürümünde ödeme altyapısı yok; mobil uygulamada mağaza içi satın alma (Google Play / App Store), satın almanın hesaba bağlanması için giriş sistemi (§57, Faz 1 kodlu, yayında değil), hukuk (mesafeli satış / ön bilgilendirme, KDV, iade; hukukçu belgesine eklenecek) ve sunucuda satın alma doğrulaması gerekir. Mağazadaki "Gerçek parayla satılmaz" metni KP içindir; pass gelince gözden geçirilir.
+  2. **Sıra önerisi:** (1) usta setleri + set görünümü + KP setleri → (2) pass'in **ücretsiz yolu** (sunucuda sayılan ilerleme, aylık set) → (3) ücretli yol, mobil uygulama ve giriş sistemiyle birlikte. Pass ekranı baştan iki yolu gösterecek biçimde tasarlanır; ücretli yol "yakında" kalır.
+  3. Pass ilerlemesi ve ödülleri **sunucuda** tutulmalı (hile ve para); istemci sayaçları yetmez.
+  4. Fiyat, pass puanı dengesi ve ilk ayın teması tasarım paketinde önerilecek; karar kullanıcıda.
