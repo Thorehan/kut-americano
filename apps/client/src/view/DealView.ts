@@ -78,7 +78,7 @@ function stackParts(scene: Phaser.Scene, n: number): Phaser.GameObjects.GameObje
   return [g, scene.add.image(0, 0, 'tile-back').setScale(S)];
 }
 
-function makeStack(scene: Phaser.Scene, x: number, y: number, n: number, depth: number): Phaser.GameObjects.Container {
+export function makeStack(scene: Phaser.Scene, x: number, y: number, n: number, depth: number): Phaser.GameObjects.Container {
   return scene.add.container(x, y, stackParts(scene, n)).setDepth(depth).setData('n', n);
 }
 

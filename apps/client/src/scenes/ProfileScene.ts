@@ -1046,7 +1046,7 @@ export class ProfileScene extends Phaser.Scene {
   /**
    * §70 önizleme penceresi (ⓘ): solda örnek masa öğe takılı çizilir (gerçek masa çizimi, 'table' sahnesi
    * vitrin olarak bu pencerenin dikdörtgeninde), değişen yer altın çizgili; "Bugünkü | Bu" şu anki görünüme
-   * geçer. Sağda ad, tür · kim görür, fiyat, rakiplerin gördüğü, kartla aynı düğme. Profile yazmaz;
+   * geçer. Sağda ad, tür · kim görür, fiyat, yakın görünüm (taş boyunda) ya da kim gördüğü, kartla aynı düğme. Profile yazmaz;
    * kapanınca oyuncunun kendi görünümü (dokular) aynen geri gelir.
    */
   private showThemePreview(t: ThemeItem) {
@@ -1102,18 +1102,21 @@ export class ProfileScene extends Phaser.Scene {
       c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
     } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
     const by = IY + 124;
-    const bh = 230;
+    // yakın görünüm: taşlar, ıstaka, taş arkası gerçek boyutta (oyundaki taş boyu; masa resmi küçük kalır)
+    const nearKind = t.kind === 'tile' || t.kind === 'rack' ? 'rack' : t.kind === 'back' ? 'back' : undefined;
+    const near = nearKind ? { x: RX + 12, y: by + 44, w: RW - 24, h: 190, kind: nearKind } as const : undefined;
+    const bh = near ? 246 : 230;
     g.fillStyle(0x06191b, 0.85);
     g.fillRoundedRect(RX, by, RW, bh, 14);
-    const rival = t.kind === 'rack' ? { x: RX + 12, y: by + 44, w: RW - 24, h: bh - 56 } : undefined;
-    c.add(txt(this, RX + 14, by + 12, rival ? 'Rakipler böyle görür' : 'Rakipler', 16, UI.goldHex, 900).setOrigin(0, 0));
-    if (!rival) {
-      const say =
-        t.kind === 'frame'
-          ? 'Çerçeve herkese görünür: el sonu tablosunda adının yanında ve oyuncu kartında.'
+    c.add(txt(this, RX + 14, by + 12, t.kind === 'rack' ? 'Rakipler böyle görür' : near ? 'Yakından' : 'Rakipler', 16, UI.goldHex, 900).setOrigin(0, 0));
+    const say =
+      t.kind === 'frame'
+        ? 'Çerçeve herkese görünür: el sonu tablosunda adının yanında ve oyuncu kartında.'
+        : t.kind === 'rack'
+          ? 'Kendi ıstakan da böyle görünür.'
           : 'Bu görünümü yalnız sen görürsün. Rakipler kendi seçtiklerini görür.';
-      c.add(txt(this, RX + 14, by + 44, say, 17, UI.cream, 800, { lineSpacing: 6, wordWrap: { width: RW - 28 } }).setOrigin(0, 0));
-    }
+    // yakın görünüm varsa bilgi kutunun altında, yoksa kutunun içinde
+    c.add(txt(this, near ? RX : RX + 14, near ? by + bh + 14 : by + 44, say, 17, UI.cream, 800, { lineSpacing: 6, wordWrap: { width: near ? RW : RW - 28 } }).setOrigin(0, 0));
     // kartla aynı düğme (önce pencere kapanır, sonra kartın işi)
     const a = this.themeAction(t);
     const act = new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, a.label, () => {
@@ -1146,7 +1149,7 @@ export class ProfileScene extends Phaser.Scene {
     // örnek masa: öğe takılı ('Bu') ya da bugünkü görünüm; vitrin sahnesi yeniden kurulur
     const draw = () => {
       setThemePreview(cur ? null : { [themeSlot(t.kind)]: t.id });
-      const v: Vitrin = { x: IX, y: IY, w: IW, h: IH, hl: cur ? undefined : HL[t.kind], card: t.kind === 'frame', rival };
+      const v: Vitrin = { x: IX, y: IY, w: IW, h: IH, hl: cur ? undefined : HL[t.kind], card: t.kind === 'frame', near };
       const data: TableData = { mode: 'solo', vitrin: v };
       if (this.scene.isActive('table')) this.scene.get('table').scene.restart(data);
       else this.scene.launch('table', data);

@@ -88,7 +88,7 @@ import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
-import { DealMode, DealView, TableSpill, WaitingStacks } from '../view/DealView';
+import { DealMode, DealView, TableSpill, WaitingStacks, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
 import { SpotCtx, TutorialRunner } from '../tutorial';
@@ -911,8 +911,8 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * §70 vitrin: dağıtma, kural gösterimi, botlar, ses ve kayıt yok; masa el başındaki hâliyle durur.
-   * Değişen yer altın çizgiyle çerçevelenir; çerçevede oyuncu kartı, ıstakada rakibin gördüğü
-   * "Istakayı gör" kesiti (ikinci kamera, mağaza penceresinin sağ kutusunda) gösterilir.
+   * Değişen yer altın çizgiyle çerçevelenir; çerçevede oyuncu kartı gösterilir. Taşlar, ıstaka ve taş
+   * arkasında mağaza penceresinin sağ kutusunda gerçek boyutta yakın görünüm (ikinci kamera) vardır.
    */
   private vitrinDress() {
     const v = this.mode.vitrin!;
@@ -921,18 +921,50 @@ export class TableScene extends Phaser.Scene {
     this.dealing = false;
     if (v.card) this.showPlayerCard(0);
     if (v.hl) this.vitrinOutline(v.hl);
-    const r = v.rival;
-    const c = r ? this.showRackView(0) : undefined;
-    if (!r || !c) return;
-    this.tweens.killTweensOf(c);
-    c.setAlpha(1);
-    this.cameras.main.ignore(c);
-    // "Istakayı gör" penceresinin ıstaka kısmı (panel 980 genişlik, ortada; tahta y 271–461)
-    const crop = { x: 170, y: 255, w: 940, h: 215 };
+    const n = v.near;
+    if (!n) return;
+    // ekran dışında (ana kamera görmez) kurulur; ikinci kamera 1:1 (oyundaki boy) gösterir
+    const ox = 0;
+    const oy = GAME_H + 400;
+    const objs = n.kind === 'back' ? this.nearBack(ox, oy, n.w, n.h) : this.nearRack(ox, oy, n.w, n.h);
+    this.cameras.main.ignore(objs);
     const R = RENDER_SCALE;
-    const cam = this.cameras.add(Math.round(r.x * R), Math.round(r.y * R), Math.round(r.w * R), Math.round(r.h * R));
-    cam.setZoom(R * Math.min(r.w / crop.w, r.h / crop.h)).centerOn(crop.x + crop.w / 2, crop.y + crop.h / 2);
-    cam.ignore(this.children.list.filter((o) => o !== c));
+    const cam = this.cameras.add(Math.round(n.x * R), Math.round(n.y * R), Math.round(n.w * R), Math.round(n.h * R));
+    cam.setZoom(R).centerOn(ox + n.w / 2, oy + n.h / 2).fadeIn(dur(160), 6, 25, 27);
+    const own = new Set<Phaser.GameObjects.GameObject>(objs);
+    cam.ignore(this.children.list.filter((o) => !own.has(o)));
+  }
+
+  /**
+   * §70 yakın görünüm: ıstaka (oyuncunun ya da önizlenen) üstünde birkaç taş, "Istakayı gör" ölçüsünde
+   * (taş RACK.scale, yuva 60, raflar 92/178): üstte dört renk, altta okeyli seri. Yazı yok.
+   */
+  private nearRack(ox: number, oy: number, w: number, h: number): Phaser.GameObjects.GameObject[] {
+    const out: Phaser.GameObjects.GameObject[] = [rackImage(this, this.rackOf(0), ox, oy, w, h, [92, 178], 14)];
+    const rows: [Tile['color'] | null, number][][] = [
+      [['red', 5], ['blue', 5], ['black', 5], ['yellow', 5]],
+      [['red', 9], [null, 0], ['red', 11]],
+    ];
+    rows.forEach((row, r) =>
+      row.forEach(([color, value], i) => {
+        const t: Tile = { id: -1, color: color ?? 'red', value: value || 1, joker: color === null };
+        out.push(this.add.image(ox + w / 2 + (i - (row.length - 1) / 2) * 60, oy + 50 + r * 88, tileKey(t)).setScale(RACK.scale));
+      }),
+    );
+    return out;
+  }
+
+  /** §70 yakın görünüm (taş arkası): masanın çuhası üstünde deste (oyundaki gibi) ve bekleyen iki yığın. */
+  private nearBack(ox: number, oy: number, w: number, h: number): Phaser.GameObjects.GameObject[] {
+    const R = RENDER_SCALE;
+    const sx = DECK.x - w / 2;
+    const sy = DECK.y - h / 2;
+    const out: Phaser.GameObjects.GameObject[] = [this.add.image(ox - sx, oy - sy, 'table-bg').setOrigin(0).setScale(1 / R).setCrop(sx * R, sy * R, w * R, h * R)];
+    const cy = oy + h / 2;
+    const dx = ox + w / 2 - 54;
+    for (let i = 2; i >= 0; i--) out.push(this.add.image(dx - i * 2.5, cy - i * 2.5, 'tile-back').setScale(0.5));
+    for (const k of [0, 1]) out.push(makeStack(this, ox + w / 2 + 36 + k * 50, cy - 8, 5, 1));
+    return out;
   }
 
   /**

@@ -54,8 +54,11 @@ export interface Vitrin {
   hl?: [number, number, number, number];
   /** Oyuncu kartı açık (çerçeve). */
   card?: boolean;
-  /** Rakibin gördüğü "Istakayı gör" kesiti bu dikdörtgende (ıstaka). */
-  rival?: { x: number; y: number; w: number; h: number };
+  /**
+   * Yakın görünüm bu dikdörtgende, gerçek boyutta (oyundaki taş boyu): 'rack' = ıstaka üstünde birkaç taş
+   * (taşlar, ıstaka), 'back' = deste ve bekleyen kapalı taşlar (taş arkası).
+   */
+  near?: { x: number; y: number; w: number; h: number; kind: 'rack' | 'back' };
 }
 
 export interface TableData {
