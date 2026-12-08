@@ -5020,3 +5020,10 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - Yayın öncesi temiz kopyada: typecheck, build tamam; core 336, server 14, client 27.
 - Pass 1 Ocak 2027 (İstanbul) açılır; o güne kadar kapalı. Canlıda sınanmayan: açık ay akışı (ancak 1 Ocak'ta), gerçek telefon.
 - ✅ Kullanıcı: tanıtım kartı — "Evet, eklensin (Recommended)" ("Ocak'ta başlıyor · Kış Masalı"). Önce tasarım, ayrı yayın.
+
+### Durum §72 B tanıtım kartı: tasarım (2026-12-08)
+
+- Görev chati: dal pass-tanitim-72 (469e0c2), `docs/ui-cila/pass-tanitim-72/`. Kart Pass kartının yerinde ve boyunda; B (önerilen): Kar Taşı + Kar Tanesi üçlüleri; A: küçük set kolajı. Dokununca Pass ekranının kapalı hâli (set, beş parça ve kademeleri, puan nasıl toplanır). Görünme: pass kapalı ve sıradaki pass bir sonraki ay ise (bugünkü takvimde yalnız Aralık).
+- İstişare denetimi (812): B net okunuyor; A telefonda leke gibi (görev chatiyle aynı görüş); kapalı ekranda bindirme/kesilme görülmedi. Şart: B'de hap ↔ kartın iç çizgisi ≈3 px, eşik 4 → kodda ≥4'e açılsın. Hesapsız satırı çizilmedi; kodda görüntüsü istenir.
+- Kullanıcıya soruldu.
+- ✅ Karar §72 B tanıtım kartı (2026-12-08): "B, kodlansın" (soru: "Tanıtım kartı B görünümüyle kodlansın mı?"). Dokununca Pass ekranının kapalı hâli (gösterilen görüntüdeki gibi). İstişare şartları: hap ↔ iç çizgi ≥4 px; hesapsız satırının görüntüsü. Yalnız istemci; yayın ayrı onay.
