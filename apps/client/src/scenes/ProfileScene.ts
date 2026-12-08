@@ -8,12 +8,16 @@ import {
   BADGES,
   BadgeCard,
   TIER_NAMES,
+  TIERED_BADGES,
   badgeCards,
   badgeProgress,
   tierState,
   DAILY_REWARDS,
   KP,
   THEMES,
+  SETS,
+  SET_DISCOUNT,
+  ThemeSet,
   ThemeItem,
   ThemeKind,
   VIDEO_DAILY_LIMIT,
@@ -25,7 +29,12 @@ import {
   levelOf,
   profile,
   saveProfile,
+  buySet,
+  ownsTheme,
+  setPrice as setPriceOf,
   themeSlot,
+  wearSet,
+  wornUstaSet,
   videosLeft,
   xpForLevel,
 } from '../profile';
@@ -48,6 +57,7 @@ import { infoBadge } from '../ui/handsInfo';
 import { setThemePreview } from '../themePreview';
 import { backdropIn, backdropOut } from '../ui/backdrop';
 import { rackPreview } from '../ui/rackArt';
+import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -62,6 +72,48 @@ const TABS: { label: string; ic: IconName }[] = [
 
 /** Madalyon renkleri: normal rozet safran; kademeliler bronz · gümüş · altın (altın daha parlak). */
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+
+/** §72 A usta parçasının rozeti: kademeli rozet, kademe ve ilerleme. */
+function ustaOf(t: ThemeItem) {
+  if (!t.usta || !t.requires) return null;
+  const [bid, lv] = t.requires.split('_');
+  const def = TIERED_BADGES.find((d) => d.id === bid);
+  if (!def) return null;
+  const tier = Number(lv);
+  const goal = def.counts[tier - 1];
+  const { value } = tierState(def);
+  return { def, tier, tierName: TIER_NAMES[tier - 1], goal, cur: Math.min(value, goal), desc: def.desc(goal) };
+}
+
+/** §72 A bir kademeli rozetin açtığı usta parçaları. */
+function ustaFor(defId: string): ThemeItem[] {
+  return THEMES.filter((t) => t.usta && t.requires?.startsWith(defId + '_'));
+}
+
+/** §72 A set parçası: katalog öğesi + sende mi. */
+interface SetPiece {
+  id: string;
+  kind: ThemeKind;
+  name: string;
+  price: number;
+  item: ThemeItem;
+  has: boolean;
+}
+
+function setPieces(st: ThemeSet): SetPiece[] {
+  const p = profile();
+  return st.items.map((id) => {
+    const t = THEMES.find((x) => x.id === id)!;
+    return { id, kind: t.kind, name: t.name, price: t.price, item: t, has: ownsTheme(id, p) };
+  });
+}
+
+/** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
+function setPrice(st: ThemeSet) {
+  const pr = setPriceOf(st);
+  return { full: pr.full, set: pr.set, left: pr.left.length };
+}
+
 
 const MEDAL: Record<number, { face: number; edge: number; shine: number }> = {
   0: { face: 0xffc845, edge: 0xbd6d06, shine: 0.3 },
@@ -243,6 +295,10 @@ export class ProfileScene extends Phaser.Scene {
     creamTile(card, 40, 98, 400, 592, 28, 10);
     c.add(card);
     const cx = 240;
+    // §72 A set ışıltısı: beşi takılı usta seti (yalnız kendi cihazında)
+    const glowSet = wornUstaSet();
+    // dış kenar 96 + 14 + 3 = 113: kartın üst kenarına (y 98) taşmaz
+    if (glowSet) c.add(setGlow(this, glowSet, cx, 212, 96, 14));
     const av = this.add.graphics();
     c.add(av);
     c.add(avatar(this, av, cx, 212, 70, p.color, p.avatar, p.frame));
@@ -301,6 +357,12 @@ export class ProfileScene extends Phaser.Scene {
     xb.fillRoundedRect(76, 413 + dy, Math.max(8, (328 * have) / need), 5, 3);
     c.add(xb);
     c.add(txt(this, cx, 446 + dy, `Sonraki seviyede +${fmt(100 * (lvl + 1))} ${KP}`, 16, SOFT, 800).setOrigin(0.5, 0));
+    // §72 A set şeridi: seviye bloğu ile not kutusu arasındaki boşlukta, ortalı (ad satırı hap/kalemle dolu)
+    if (glowSet) {
+      const rb = setRibbon(this, glowSet, 0, 493 + dy / 2, 14);
+      rb.setX(cx - (rb.getData('w') as number) / 2);
+      c.add(rb);
+    }
 
     const note = this.add.graphics();
     note.fillStyle(0x123c41, 0.08);
@@ -629,10 +691,16 @@ export class ProfileScene extends Phaser.Scene {
         const levels = card.def.counts.length;
         const mid = (levels + 1) / 2;
         const lv = Array.from({ length: levels }, (_, i) => i + 1);
+        const ustaTiers = new Set(ustaFor(card.def.id).map((u) => Number(u.requires!.split('_')[1])));
         lv.forEach((t) => {
           const px = mx + (t - mid) * 30;
           rg.fillStyle(0x06191b, 1);
           rg.fillRoundedRect(px - 14, y + 110, 28, 20, 10);
+          // §72: bu seviye bir usta parçası açar (açık altın kenar)
+          if (ustaTiers.has(t)) {
+            rg.lineStyle(2, 0xfff1b0, 1);
+            rg.strokeRoundedRect(px - 15.5, y + 108.5, 31, 23, 11.5);
+          }
           rg.fillStyle(view.tier >= t ? MEDAL[t].edge : 0x24474b, 1);
           rg.fillRoundedRect(px - 13, y + 111, 26, 18, 9);
         });
@@ -672,8 +740,10 @@ export class ProfileScene extends Phaser.Scene {
       } else {
         chip.fillStyle(0x184a50, 1);
         chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
-        c.add(this.add.image(mx - 48, cy, 'coin').setScale(0.34));
-        c.add(txt(this, mx + 10, cy, `+${fmt(view.reward)} ${KP}`, 15, UI.goldHex, 900).setOrigin(0.5));
+        if (view.reward > 0) {
+          c.add(this.add.image(mx - 48, cy, 'coin').setScale(0.34));
+          c.add(txt(this, mx + 10, cy, `+${fmt(view.reward)} ${KP}`, 15, UI.goldHex, 900).setOrigin(0.5));
+        } else c.add(txt(this, mx, cy, '0 / 5', 14, '#ffffff', 900).setOrigin(0.5)); // §72 A set rozeti: KP yok, ilerleme
       }
       // dokununca ayrıntı penceresi
       const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
@@ -784,14 +854,16 @@ export class ProfileScene extends Phaser.Scene {
   /** Rozet ayrıntısı: ilerleme, kalan, kademeler ve ödülleri (kademeli rozet nasıl gelişir). */
   private showBadgeInfo(card: BadgeCard) {
     sfx.select();
+    const p0 = profile();
     const view = this.badgeView(card);
     const c = this.add.container(0, 0).setDepth(2500);
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
     onTap(dim, () => popOut(this, c));
     c.add(dim);
     const tierCard = card.kind === 'tier';
+    const ustas = card.kind === 'tier' ? ustaFor(card.def.id) : [];
     const W = 620;
-    const H = tierCard ? 330 + card.def.counts.length * 46 : 340;
+    const H = (tierCard ? 330 + card.def.counts.length * 46 : 340) + (ustas.length ? 118 : 0);
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2;
     const g = this.add.graphics();
@@ -831,7 +903,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(pb);
       c.add(txt(this, GAME_W / 2, py + 15, `${fmt(cur)} / ${fmt(goal)}`, 16, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       const left = goal - cur;
-      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : 'Tamamlandı — ödül hemen verilir', 15, UI.cream, 800).setOrigin(0.5, 0));
+      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı — ödül hemen verilir' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
       py += 82;
     }
     if (card.kind === 'tier') {
@@ -853,6 +925,26 @@ export class ProfileScene extends Phaser.Scene {
         c.add(txt(this, x0 + 84, ry, `${ROMAN[i]} · ${TIER_NAMES[i]} · ${d.desc(n)}`, 15, done ? '#ffffff' : UI.cream, 900).setOrigin(0, 0.5));
         c.add(txt(this, x0 + W - 48, ry, done ? 'Kazanıldı ✓' : `+${fmt(d.rewards[i])} ${KP}`, 14, done ? UI.greenHex : UI.goldHex, 900).setOrigin(1, 0.5));
       });
+      if (ustas.length) {
+        // §72: bu rozet şunu açar (usta parçaları; satılmaz)
+        const sy = py + 36 + d.counts.length * 46 - 8;
+        c.add(txt(this, x0 + 40, sy, 'Bu rozet şunu açar · satılmaz', 14, UI.goldHex, 900));
+        const colW = (W - 64) / ustas.length;
+        ustas.forEach((u, k) => {
+          const ui = ustaOf(u)!;
+          const bx = x0 + 32 + k * colW;
+          const ub = this.add.graphics();
+          ub.fillStyle(0x06191b, 0.85);
+          ub.fillRoundedRect(bx + 2, sy + 26, colW - 4, 80, 14);
+          ub.lineStyle(2, MEDAL[ui.tier].face, 0.9);
+          ub.strokeRoundedRect(bx + 2, sy + 26, colW - 4, 80, 14);
+          c.add(ub);
+          this.preview(c, u, bx + 58, sy + 66, 0.42);
+          const got = p0.ownedThemes.includes(u.id) || p0.badges.includes(u.requires!);
+          c.add(fitText(txt(this, bx + 110, sy + 50, '', 17, '#ffffff', 900).setOrigin(0, 0.5), u.name, colW - 124, 17, 13));
+          c.add(txt(this, bx + 110, sy + 78, `${ROMAN[ui.tier - 1]} · ${ui.tierName}${got ? ' · açıldı' : ''}`, 14, got ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
+        });
+      }
     }
     popIn(this, c);
   }
@@ -881,23 +973,26 @@ export class ProfileScene extends Phaser.Scene {
     vb.setIcon(icon('video'), 28).setEnabled(left > 0);
     c.add(vb);
 
+    // §72 A (Y1): "Setler" 6. alt sekme
+    const tabs: { key: string; label: string }[] = SHOP_KINDS.map((k) => ({ key: k.kind as string, label: k.label }));
+    tabs.push({ key: 'set', label: 'Setler' });
     this.subTabs(
       c,
       GAME_W / 2,
       232,
-      SHOP_KINDS.map((k) => ({ key: k.kind, label: k.label })),
-      this.shopKind,
+      tabs,
+      this.shopKind as string,
       (k) => {
-        this.shopKind = k;
+        this.shopKind = k as ThemeKind;
         this.shopPage = 0;
         this.redraw();
       },
       150,
     );
     if (rackTabIsNew()) {
-      // 5. sekmenin (Istaka) sağ üst köşesi: 5 × 150 genişlik, aradaki 6 boşlukla
+      // 5. sekmenin (Istaka) sağ üst köşesi: 150 genişlik, aradaki 6 boşlukla
       const bw = 150;
-      const w = SHOP_KINDS.length * (bw + 6) + 14;
+      const w = tabs.length * (bw + 6) + 14;
       const tx = GAME_W / 2 - w / 2 + 7 + bw / 2 + (SHOP_KINDS.length - 1) * (bw + 6) + 3 + bw / 2 - 22;
       const tag = this.add.graphics();
       tag.fillStyle(0x06191b, 1);
@@ -907,11 +1002,13 @@ export class ProfileScene extends Phaser.Scene {
       c.add(tag);
       c.add(txt(this, tx, 232 - 25, 'YENİ', 13, '#ffffff', 900).setOrigin(0.5));
     }
+    const isSet = (this.shopKind as string) === 'set';
     const all = THEMES.filter((t) => t.kind === this.shopKind);
-    const per = 4;
-    const pages = Math.ceil(all.length / per);
+    const per = isSet ? 2 : 4;
+    const pages = Math.ceil((isSet ? SETS.length : all.length) / per);
     this.shopPage = Phaser.Math.Clamp(this.shopPage, 0, pages - 1);
-    all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(c, t, 40 + i * 306, 280));
+    if (isSet) SETS.slice(this.shopPage * per, this.shopPage * per + per).forEach((st, i) => this.setRow(c, st, 40, 280 + i * 192));
+    else all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(c, t, 40 + i * 306, 280));
     if (pages > 1) {
       const y = 684;
       const go = (d: number) => {
@@ -937,20 +1034,7 @@ export class ProfileScene extends Phaser.Scene {
 
   /** Temanın önizlemesi (kart penceresi ve onay sayfası). */
   private preview(c: Phaser.GameObjects.Container, t: ThemeItem, px: number, py: number, k = 1) {
-    const p = profile();
-    if (t.kind === 'tile' || t.kind === 'back') {
-      [-50, 0, 50].forEach((dx, i) =>
-        c.add(this.add.image(px + dx * k, py + Math.abs(i - 1) * 3, `preview-${t.id}`).setScale(0.5 * k).setAngle((i - 1) * 6)),
-      );
-    } else if (t.kind === 'felt') {
-      c.add(this.add.image(px, py, `preview-${t.id}`).setScale(0.95 * k));
-    } else if (t.kind === 'rack') {
-      c.add(rackPreview(this, t.id, px, py + 6 * k, 196 * k));
-    } else {
-      const g = this.add.graphics();
-      c.add(g);
-      c.add(avatar(this, g, px, py + 4, 46 * k, p.color, p.avatar, t.id));
-    }
+    themeThumb(this, c, t, px, py, k);
   }
 
   private themeCard(c: Phaser.GameObjects.Container, t: ThemeItem, x: number, y: number) {
@@ -959,13 +1043,21 @@ export class ProfileScene extends Phaser.Scene {
     const h = 370;
     const owned = p.ownedThemes.includes(t.id);
     const using = p[themeSlot(t.kind)] === t.id;
+    // §72 A usta parçası: kademe renginde çift kenar, ışıltı, kilitliyken ilerleme çubuğu
+    const usta = ustaOf(t);
+    const ustaLocked = !!usta && !owned && !p.badges.includes(t.requires!);
     const g = this.add.graphics();
-    panel(g, x, y, w, h, 20, UI.panel, 0.92, using ? UI.gold : UI.stroke, 1);
+    panel(g, x, y, w, h, 20, UI.panel, 0.92, using ? UI.gold : usta ? MEDAL[usta.tier].edge : UI.stroke, 1);
+    if (usta) {
+      g.lineStyle(2, MEDAL[usta.tier].face, 0.9);
+      g.strokeRoundedRect(x + 5, y + 5, w - 10, h - 10, 16);
+    }
     g.fillStyle(0x06191b, 0.85);
     g.fillRoundedRect(x + 12, y + 12, w - 24, 200, 16);
     c.add(g);
     // §70: masa önizlemesi 7 px aşağıda (sağ üstteki ⓘ ve ✓ ile arası ≥ 4 px)
     this.preview(c, t, x + w / 2, y + (t.kind === 'felt' ? 119 : 112), 1.2);
+    if (usta) ustaSheen(this, c, x + 12, y + 12, w - 24, 200);
     // §70: önizleme kutusuna ya da ⓘ'ye dokunmak oyunda nasıl görüneceğini açar
     const box = this.add.zone(x + 12, y + 12, w - 24, 200).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(box, () => this.showThemePreview(t));
@@ -995,11 +1087,46 @@ export class ProfileScene extends Phaser.Scene {
     }
     // §70 ⓘ (oyun açıklamalarındaki rozet): kullanılan öğede ✓'nin solunda
     c.add(infoBadge(this, using ? x + w - 66 : x + w - 30, y + 28, 14, () => this.showThemePreview(t)));
-    c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
+    if (usta) {
+      const chipT = txt(this, 0, 0, usta.tierName.toLocaleUpperCase('tr'), 13, '#2a1a00', 900).setOrigin(0.5);
+      const cw = chipT.width + 22;
+      const chip = this.add.graphics();
+      chip.fillStyle(0x06191b, 1);
+      chip.fillRoundedRect(x + w - 18 - cw - 1.5, y + 240 - 13.5, cw + 3, 27, 13.5);
+      chip.fillStyle(MEDAL[usta.tier].face, 1);
+      chip.fillRoundedRect(x + w - 18 - cw, y + 240 - 12, cw, 24, 12);
+      chipT.setPosition(x + w - 18 - cw / 2, y + 240);
+      c.add([chip, chipT]);
+      c.add(fitText(txt(this, x + 18, y + 240, '', 22, '#ffffff', 900).setOrigin(0, 0.5), t.name, w - 36 - cw - 10, 22, 16));
+      c.add(txt(this, x + 18, y + 270, ustaLocked ? 'Satılmaz · rozetle açılır' : 'Usta parçası · satılmaz', 14, UI.muted, 900).setOrigin(0, 0.5));
+      if (ustaLocked) {
+        // ilerleme: rozet adı + şu an / hedef; dokununca rozetin ayrıntısı
+        // §72 A şartı: yazı çubuğun üstünde, dolgunun içinde değil
+        const bx = x + 14;
+        const bw = w - 28;
+        const byy = y + h - 36;
+        c.add(txt(this, bx + 4, y + h - 58, usta.def.name, 16, '#ffffff', 900).setOrigin(0, 0.5));
+        c.add(txt(this, bx + bw - 4, y + h - 58, `${fmt(usta.cur)} / ${fmt(usta.goal)}`, 16, UI.goldHex, 900).setOrigin(1, 0.5));
+        const bar = this.add.graphics();
+        groove(bar, bx, byy, bw, 20, 10, 0.95);
+        if (usta.cur > 0) {
+          bar.fillStyle(MEDAL[usta.tier].face, 0.95);
+          bar.fillRoundedRect(bx + 3, byy + 3, Math.max(14, (bw - 6) * (usta.cur / usta.goal)), 14, 7);
+        }
+        c.add(bar);
+        const hit = this.add.zone(bx, y + h - 72, bw, 58).setOrigin(0).setInteractive({ useHandCursor: true });
+        onTap(hit, () => this.showBadgeInfo({ kind: 'tier', def: usta.def }));
+        c.add(hit);
+        return;
+      }
+    }
+    if (!usta) c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
     const priceText = owned ? 'Senin' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
-    const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
-    c.add(pt);
-    if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 16, y + 246, 'coin').setScale(0.38));
+    if (!usta) {
+      const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
+      c.add(pt);
+      if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 17, y + 246, 'coin').setScale(0.38));
+    }
 
     const a = this.themeAction(t);
     const btn = new Button(this, x + w / 2, y + h - 40, w - 28, 54, a.label, a.run, a.color, 19);
@@ -1097,7 +1224,21 @@ export class ProfileScene extends Phaser.Scene {
     const RW = X0 + W - 24 - RX;
     c.add(fitText(txt(this, RX, IY + 4, '', 30, '#ffffff', 900).setOrigin(0, 0), t.name, RW, 30, 20));
     c.add(txt(this, RX, IY + 46, `${kindName} · ${everyone ? 'herkes görür' : 'yalnız sen görürsün'}`, 17, UI.muted, 800).setOrigin(0, 0));
-    if (!owned && !t.requires && t.price > 0) {
+    const usta = ustaOf(t);
+    const ustaLocked = !!usta && !owned && !p.badges.includes(t.requires!);
+    if (usta) {
+      // §72 A: kademe rengi + satılmaz
+      const chipT = txt(this, 0, 0, usta.tierName.toLocaleUpperCase('tr'), 14, '#2a1a00', 900).setOrigin(0.5);
+      const cw = chipT.width + 24;
+      const chip = this.add.graphics();
+      chip.fillStyle(0x06191b, 1);
+      chip.fillRoundedRect(RX - 1.5, IY + 92 - 14.5, cw + 3, 29, 14.5);
+      chip.fillStyle(MEDAL[usta.tier].face, 1);
+      chip.fillRoundedRect(RX, IY + 92 - 13, cw, 26, 13);
+      chipT.setPosition(RX + cw / 2, IY + 92);
+      c.add([chip, chipT]);
+      c.add(txt(this, RX + cw + 12, IY + 92, owned ? 'Usta parçası · senin' : 'Satılmaz · rozetle açılır', 16, UI.muted, 900).setOrigin(0, 0.5));
+    } else if (!owned && !t.requires && t.price > 0) {
       c.add(this.add.image(RX + 14, IY + 92, 'coin').setScale(0.5));
       c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
     } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
@@ -1119,12 +1260,30 @@ export class ProfileScene extends Phaser.Scene {
     c.add(txt(this, near ? RX : RX + 14, near ? by + bh + 14 : by + 44, say, 17, UI.cream, 800, { lineSpacing: 6, wordWrap: { width: near ? RW : RW - 28 } }).setOrigin(0, 0));
     // kartla aynı düğme (önce pencere kapanır, sonra kartın işi)
     const a = this.themeAction(t);
-    const act = new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, a.label, () => {
-      if (a.label === 'Kullanılıyor') return;
-      close(a.run);
-    }, a.color, 20);
-    if (a.ic) act.setIcon(icon(a.ic), a.ic === 'check' ? 22 : 20);
-    c.add(act);
+    if (ustaLocked && usta) {
+      // §72 A: düğme yerine rozet ilerlemesi; dokununca rozetin ayrıntısı
+      // §72 A şartı: yazı çubuğun üstünde
+      const byy = Y0 + H - 48;
+      c.add(txt(this, RX + 2, byy - 22, usta.def.name, 19, '#ffffff', 900).setOrigin(0, 0.5));
+      c.add(txt(this, RX + RW - 2, byy - 22, `${fmt(usta.cur)} / ${fmt(usta.goal)}`, 19, UI.goldHex, 900).setOrigin(1, 0.5));
+      const bar = this.add.graphics();
+      groove(bar, RX, byy, RW, 24, 12, 0.95);
+      if (usta.cur > 0) {
+        bar.fillStyle(MEDAL[usta.tier].face, 0.95);
+        bar.fillRoundedRect(RX + 3, byy + 3, Math.max(18, (RW - 6) * (usta.cur / usta.goal)), 18, 9);
+      }
+      c.add(bar);
+      const hit = this.add.zone(RX, byy - 40, RW, 64).setOrigin(0).setInteractive({ useHandCursor: true });
+      onTap(hit, () => close(() => this.showBadgeInfo({ kind: 'tier', def: usta.def })));
+      c.add(hit);
+    } else {
+      const act = new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, a.label, () => {
+        if (a.label === 'Kullanılıyor') return;
+        close(a.run);
+      }, a.color, 20);
+      if (a.ic) act.setIcon(icon(a.ic), a.ic === 'check' ? 22 : 20);
+      c.add(act);
+    }
     // bugünkü ↔ bu
     const ty = IY + IH + 38;
     const segW = 150;
@@ -1175,6 +1334,319 @@ export class ProfileScene extends Phaser.Scene {
     // pencere yerine oturunca masa çizilir (vitrin büyüyüp küçülmez)
     const opening = this.time.delayedCall(motionReduced() ? 0 : DUR.slow, draw);
     this.pv = { c, close };
+  }
+
+  /** Set rengi: usta setinde en zor kademenin rengi, KP setinde altın çizgi. */
+  private setColors(st: ThemeSet) {
+    if (st.type === 'usta') {
+      const m = MEDAL[setTiers(st)[1]];
+      return { edge: m.edge, face: m.face };
+    }
+    return { edge: UI.stroke, face: UI.gold };
+  }
+
+  /** §72 A set satırı: beş parça yan yana, ilerleme, "Seti tak", önizleme; KP setinde fiyat. */
+  private setRow(c: Phaser.GameObjects.Container, st: ThemeSet, x: number, y: number) {
+    const W = 1200;
+    const H = 178;
+    const pcs = setPieces(st);
+    const n = pcs.filter((q) => q.has).length;
+    const col = this.setColors(st);
+    const g = this.add.graphics();
+    panel(g, x, y, W, H, 20, UI.panel, 0.94, col.edge, 1);
+    g.lineStyle(2, col.face, 0.85);
+    g.strokeRoundedRect(x + 5, y + 5, W - 10, H - 10, 16);
+    c.add(g);
+    // sol sütun: ad, tür, ilerleme, ödül ya da fiyat
+    c.add(fitText(txt(this, x + 22, y + 32, '', 24, '#ffffff', 900).setOrigin(0, 0.5), `${st.name} Seti`, 190, 24, 18));
+    let sub = 'KP seti · %25 indirim';
+    if (st.type === 'usta') {
+      const [a, b] = setTiers(st);
+      sub = `Usta seti · ${TIER_NAMES[a - 1]} → ${TIER_NAMES[b - 1]}`;
+    }
+    c.add(txt(this, x + 22, y + 60, sub, 14, UI.muted, 900).setOrigin(0, 0.5));
+    const done = n === pcs.length;
+    c.add(txt(this, x + 22, y + 98, `${n} / ${pcs.length}`, 30, done ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
+    const pb = this.add.graphics();
+    groove(pb, x + 22, y + 120, 184, 16, 8, 0.95);
+    if (n > 0) {
+      pb.fillStyle(done ? 0x5fe08a : col.face, 1);
+      pb.fillRoundedRect(x + 24, y + 122, Math.max(12, 180 * (n / pcs.length)), 12, 6);
+    }
+    c.add(pb);
+    if (st.type === 'usta') {
+      if (done) {
+        const md = this.add.graphics();
+        md.fillStyle(col.edge, 1);
+        star8(md, x + 186, y + 98, 17, 0.7);
+        md.fillStyle(col.face, 1);
+        star8(md, x + 186, y + 96, 17, 0.7);
+        c.add(md);
+      }
+      c.add(txt(this, x + 22, y + 155, done ? 'Set rozeti kazanıldı ✓' : 'Tamamla: set rozeti', 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
+    } else {
+      const pr = setPrice(st);
+      if (pr.left > 0) {
+        c.add(this.add.image(x + 32, y + 155, 'coin').setScale(0.36));
+        const sp = txt(this, x + 50, y + 155, fmt(pr.set), 19, UI.goldHex, 900).setOrigin(0, 0.5);
+        const old = txt(this, sp.x + sp.width + 10, y + 156, fmt(pr.full), 14, UI.muted, 900).setOrigin(0, 0.5);
+        const strike = this.add.graphics();
+        strike.lineStyle(2, 0xb5452f, 1);
+        strike.lineBetween(old.x - 2, old.y, old.x + old.width + 2, old.y);
+        c.add([sp, old, strike]);
+      } else c.add(txt(this, x + 22, y + 155, 'Hepsi senin ✓', 14, UI.greenHex, 900).setOrigin(0, 0.5));
+    }
+    // beş parça
+    pcs.forEach((q, i) => {
+      const bx = x + 222 + i * 160;
+      const by = y + 12;
+      const bw = 150;
+      const bh = 154;
+      const bg = this.add.graphics();
+      bg.fillStyle(0x06191b, 0.85);
+      bg.fillRoundedRect(bx, by, bw, bh, 14);
+      const u = q.item ? ustaOf(q.item) : null;
+      bg.lineStyle(2, q.has ? 0x5fe08a : u ? MEDAL[u.tier].face : UI.stroke, q.has ? 0.9 : 0.7).strokeRoundedRect(bx, by, bw, bh, 14);
+      c.add(bg);
+      // çerçevede hilal/taç süsü yukarı taşar: çerçeve biraz küçük ve aşağıda
+      this.preview(c, q.item, bx + bw / 2, by + (q.kind === 'frame' ? 58 : q.kind === 'felt' ? 52 : 50), q.kind === 'rack' ? 0.62 : q.kind === 'frame' ? 0.6 : 0.56);
+      if (u && !q.has) {
+        // kilitli usta parçası: önizleme hafif karartılır, köşede kilit
+        const sh = this.add.graphics();
+        sh.fillStyle(0x06191b, 0.42);
+        sh.fillRoundedRect(bx + 2, by + 2, bw - 4, 96, 12);
+        sh.fillStyle(0x0b2a2d, 1);
+        sh.fillCircle(bx + bw - 20, by + 20, 14);
+        sh.lineStyle(2, MEDAL[u.tier].face, 0.9).strokeCircle(bx + bw - 20, by + 20, 14);
+        c.add([sh, this.add.image(bx + bw - 20, by + 20, icon('lock')).setScale(0.16)]);
+      }
+      c.add(fitText(txt(this, bx + bw / 2, by + 112, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 14, 15, 11));
+      let stt = '';
+      let sc = UI.cream;
+      if (q.has) {
+        stt = '✓ Senin';
+        sc = UI.greenHex;
+      } else if (u) stt = `${u.def.name} ${fmt(u.cur)}/${fmt(u.goal)}`;
+      else {
+        stt = `${fmt(q.price)} KP`;
+        sc = UI.goldHex;
+      }
+      c.add(fitText(txt(this, bx + bw / 2, by + 136, '', 13, sc, 900).setOrigin(0.5), stt, bw - 12, 13, 10));
+      if (q.item) {
+        const hit = this.add.zone(bx, by, bw, bh).setOrigin(0).setInteractive({ useHandCursor: true });
+        onTap(hit, () => this.showThemePreview(q.item!));
+        c.add(hit);
+      }
+    });
+    // sağ sütun: düğmeler
+    const rx = x + W - 92;
+    const btns: { label: string; color: number; ic: IconName | null; run: () => void; on: boolean }[] = [];
+    if (st.type === 'kp' && setPrice(st).left > 0) btns.push({ label: 'Seti al', color: UI.amber, ic: null, run: () => this.showSetBuy(st), on: true });
+    btns.push({ label: 'Seti tak', color: UI.green, ic: 'check', run: () => this.wearSet(st), on: n > 0 });
+    btns.push({ label: 'Önizle', color: UI.slate, ic: null, run: () => this.showSetPreview(st), on: true });
+    const step = btns.length === 3 ? 52 : 64;
+    const y0b = y + H / 2 - ((btns.length - 1) * step) / 2;
+    btns.forEach((b, i) => {
+      const bt = new Button(this, rx, y0b + i * step, 156, 46, b.label, b.run, b.color, 17);
+      if (b.ic) bt.setIcon(icon(b.ic), 18);
+      bt.setEnabled(b.on);
+      c.add(bt);
+    });
+  }
+
+  /** "Seti tak": sahip olunan parçaların hepsi tek dokunuşla takılır (eksik türde bugünkü parça kalır). */
+  private wearSet(st: ThemeSet) {
+    const n = wearSet(st.id);
+    createTextures(this);
+    this.sheet?.destroy();
+    this.sheet = null;
+    this.redraw();
+    showNotice(this, 'success', `${st.name} Seti takıldı · ${n} parça`);
+  }
+
+  /** §72 set önizlemesi (ⓘ): örnek masa beş parçayla; sağda parça listesi. */
+  private showSetPreview(st: ThemeSet) {
+    if (this.pv) return;
+    sfx.select();
+    this.sheet?.destroy();
+    this.sheet = null;
+    const pcs = setPieces(st);
+    const n = pcs.filter((q) => q.has).length;
+    const col = this.setColors(st);
+    const c = this.add.container(0, 0).setDepth(2000);
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
+    c.add(dim);
+    const W = 1160;
+    const H = 632;
+    const X0 = GAME_W / 2 - W / 2;
+    const Y0 = 52;
+    c.add(this.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive());
+    const g = this.add.graphics();
+    panel(g, X0, Y0, W, H, 26, UI.panel, 0.99, col.edge, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, Y0, `ÖNİZLEME · ${st.name.toLocaleUpperCase('tr')} SETİ`));
+    const IW = 768;
+    const IH = (IW * GAME_H) / GAME_W;
+    const IX = X0 + 24;
+    const IY = Y0 + 62;
+    g.fillStyle(0x06191b, 1);
+    g.fillRoundedRect(IX - 4, IY - 4, IW + 8, IH + 8, 14);
+    const RX = IX + IW + 26;
+    const RW = X0 + W - 24 - RX;
+    c.add(fitText(txt(this, RX, IY + 4, '', 30, '#ffffff', 900).setOrigin(0, 0), `${st.name} Seti`, RW, 30, 20));
+    c.add(txt(this, RX, IY + 46, st.type === 'usta' ? 'Usta seti · satılmaz' : 'KP seti · %25 indirim', 17, UI.muted, 800).setOrigin(0, 0));
+    c.add(txt(this, RX, IY + 84, `${n} / ${pcs.length} parça senin`, 20, n === pcs.length ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
+    pcs.forEach((q, i) => {
+      const ry = IY + 120 + i * 54;
+      const rg = this.add.graphics();
+      rg.fillStyle(q.has ? 0x173f2e : 0x0d2c30, 0.95);
+      rg.fillRoundedRect(RX, ry, RW, 48, 12);
+      c.add(rg);
+      const kn = SHOP_KINDS.find((k) => k.kind === q.kind)?.label ?? '';
+      c.add(txt(this, RX + 12, ry + 12, kn, 12, UI.muted, 900).setOrigin(0, 0.5));
+      c.add(fitText(txt(this, RX + 12, ry + 34, '', 16, '#ffffff', 900).setOrigin(0, 0.5), q.name, RW - 150, 16, 12));
+      const u = q.item ? ustaOf(q.item) : null;
+      const s2 = q.has ? 'Senin ✓' : u ? `${u.tierName} · ${fmt(u.cur)}/${fmt(u.goal)}` : `${fmt(q.price)} KP`;
+      c.add(txt(this, RX + RW - 12, ry + 24, s2, 14, q.has ? UI.greenHex : u ? UI.cream : UI.goldHex, 900).setOrigin(1, 0.5));
+    });
+    const say = 'Çerçeve oyuncu kartında, ıstaka herkese görünür.';
+    c.add(txt(this, RX, IY + 400, say, 15, UI.cream, 800, { wordWrap: { width: RW } }).setOrigin(0, 0));
+    const act =
+      st.type === 'kp' && setPrice(st).left > 0
+        ? new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, `Seti al · ${fmt(setPrice(st).set)}`, () => close(() => this.showSetBuy(st)), UI.amber, 20)
+        : new Button(this, RX + RW / 2, Y0 + H - 52, RW, 58, 'Seti tak', () => close(() => this.wearSet(st)), UI.green, 20).setIcon(icon('check'), 22);
+    if (st.type !== 'kp') act.setEnabled(n > 0);
+    c.add(act);
+    // bugünkü ↔ bu (beş parça birlikte)
+    const ty = IY + IH + 38;
+    const segW = 150;
+    const note = txt(this, IX, ty, '', 15, UI.muted, 800).setOrigin(0, 0.5);
+    c.add(note);
+    let cur = false;
+    const segs = [true, false].map((isCur, i) => {
+      const b = new Button(this, IX + IW / 2 + (i - 0.5) * (segW + 8), ty, segW, 46, isCur ? 'Bugünkü' : 'Set', () => {
+        if (cur === isCur) return;
+        cur = isCur;
+        paint();
+        draw();
+      }, UI.slate, 18);
+      c.add(b);
+      return b;
+    });
+    const paint = () => {
+      segs.forEach((b, i) => b.setSelected((i === 0) === cur, UI.slate));
+      note.setText(cur ? 'Şu an kullandığın' : 'Beş parça birlikte');
+    };
+    const fields: Record<string, string> = {};
+    for (const q of pcs) if (q.item) fields[themeSlot(q.kind)] = q.id;
+    const draw = () => {
+      // set satırlarındaki parça görselleri canlı dokuları kullanır: önizleme dokuları çizilirken arka sayfa gizli
+      this.body?.setVisible(false);
+      setThemePreview(cur ? null : fields);
+      const v: Vitrin = { x: IX, y: IY, w: IW, h: IH, card: false };
+      const data: TableData = { mode: 'solo', vitrin: v };
+      if (this.scene.isActive('table')) this.scene.get('table').scene.restart(data);
+      else this.scene.launch('table', data);
+    };
+    let closed = false;
+    const close = (then?: () => void) => {
+      if (closed) return;
+      closed = true;
+      opening.remove(false);
+      this.scene.stop('table');
+      setThemePreview(null);
+      createTextures(this);
+      createThemePreviews(this);
+      this.pv = null;
+      popOut(this, c);
+      if (then) then();
+      else this.redraw();
+    };
+    onTap(dim, () => close());
+    c.add(new Button(this, X0 + W - 10, Y0 + 10, 46, 46, '', () => close(), UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
+    paint();
+    popIn(this, c);
+    const opening = this.time.delayedCall(motionReduced() ? 0 : DUR.slow, draw);
+    this.pv = { c, close };
+  }
+
+  /** §72 KP seti "Seti al" onayı: kalan parçalar, indirim, ödenecek, bakiye. */
+  showSetBuy(st: ThemeSet) {
+    const pcs = setPieces(st);
+    const pr = setPrice(st);
+    const p = profile();
+    const enough = p.kp >= pr.set;
+    const c = this.add.container(0, 0).setDepth(2600);
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
+    c.add(dim);
+    const W = 780;
+    const H = 470;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2 + 14;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.gold, 1);
+    c.add(g);
+    c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
+    c.add(header(this, GAME_W / 2, y0, `${st.name.toLocaleUpperCase('tr')} SETİ`));
+    const close = () => popOut(this, c);
+    onTap(dim, close);
+    // beş parça
+    const bw = 136;
+    const gap = 10;
+    const sx = GAME_W / 2 - (5 * bw + 4 * gap) / 2;
+    pcs.forEach((q, i) => {
+      const bx = sx + i * (bw + gap);
+      const by = y0 + 44;
+      const bg = this.add.graphics();
+      bg.fillStyle(0x06191b, 0.9).fillRoundedRect(bx, by, bw, 150, 14);
+      bg.lineStyle(2, q.has ? 0x5fe08a : UI.gold, q.has ? 0.9 : 0.8).strokeRoundedRect(bx, by, bw, 150, 14);
+      c.add(bg);
+      if (q.item) this.preview(c, q.item, bx + bw / 2, by + (q.kind === 'frame' ? 56 : 50), q.kind === 'rack' ? 0.56 : q.kind === 'frame' ? 0.56 : 0.5);
+      c.add(fitText(txt(this, bx + bw / 2, by + 108, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 12, 15, 11));
+      c.add(txt(this, bx + bw / 2, by + 132, q.has ? '✓ Senin' : `${fmt(q.price)} KP`, 13, q.has ? UI.greenHex : UI.goldHex, 900).setOrigin(0.5));
+      if (q.has) {
+        const sh = this.add.graphics();
+        sh.fillStyle(0x06191b, 0.45).fillRoundedRect(bx + 2, by + 2, bw - 4, 92, 12);
+        c.add(sh);
+      }
+    });
+    // hesap
+    const lx = x0 + 120;
+    const rx = x0 + W - 120;
+    const row = (y: number, a: string, b: string, col: string, size = 18) => {
+      c.add(txt(this, lx, y, a, size, UI.cream, 800).setOrigin(0, 0.5));
+      c.add(txt(this, rx, y, b, size, col, 900).setOrigin(1, 0.5));
+    };
+    const off = pr.full - pr.set;
+    row(y0 + 230, `Kalan ${pr.left} parça, tek tek`, `${fmt(pr.full)} KP`, UI.cream);
+    row(y0 + 264, `Set indirimi (%${Math.round(SET_DISCOUNT * 100)})`, `−${fmt(off)} KP`, UI.greenHex);
+    const ln = this.add.graphics();
+    ln.lineStyle(2, UI.stroke, 0.5).lineBetween(lx, y0 + 290, rx, y0 + 290);
+    c.add(ln);
+    c.add(txt(this, lx, y0 + 322, 'Ödenecek', 22, '#ffffff', 900).setOrigin(0, 0.5));
+    const pay = txt(this, rx, y0 + 322, fmt(pr.set), 30, UI.goldHex, 900).setOrigin(1, 0.5);
+    c.add([pay, this.add.image(pay.x - pay.width - 22, y0 + 322, 'coin').setScale(0.46)]);
+    const after = p.kp - pr.set;
+    c.add(txt(this, rx, y0 + 358, enough ? `Sonra kalan: ${fmt(after)} KP` : `KP yetmiyor: ${fmt(-after)} eksik`, 15, enough ? UI.muted : UI.redHex, 900).setOrigin(1, 0.5));
+    c.add(txt(this, lx, y0 + 358, 'Sahip olduğun parçaya yeniden ödemezsin.', 15, UI.muted, 800).setOrigin(0, 0.5));
+    // çift dokunuş iki kez ödetmez: buySet ikinci çağrıda kalan parça bulamaz ('owned'); düğme de ilk dokunuşta kapanır
+    const buy = new Button(this, GAME_W / 2 - 130, y0 + H - 60, 250, 60, `Al · ${fmt(pr.set)}`, () => {
+      buy.setEnabled(false);
+      const r = buySet(st.id);
+      if (r !== 'ok') {
+        if (r === 'poor') showNotice(this, 'warn', 'KP yetmiyor');
+        close();
+        return;
+      }
+      close();
+      this.redraw();
+      showNotice(this, 'success', `${st.name} Seti senin · 5 parça`);
+    }, UI.green, 21);
+    buy.setEnabled(enough);
+    c.add(buy);
+    c.add(new Button(this, GAME_W / 2 + 140, y0 + H - 60, 200, 60, 'Vazgeç', close, UI.slate, 20));
+    popIn(this, c);
+    return c;
   }
 
   /** Satın alma onayı: alttan açılan sayfa (KP harcayan her işlem onaylı). */

@@ -92,6 +92,8 @@ export interface Profile {
   showEmotes?: boolean;
   /** §61 Faz B: uygulanmış sunucu ödülleri (davet ödülü; aynı ödül iki kez verilmesin, cihazlar arası). */
   grantsDone?: string[];
+  /** §72 A: kutlaması gösterilmiş usta parçaları ve setleri (bir kez, cihazlar arası). */
+  ustaShown?: string[];
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
@@ -109,6 +111,8 @@ export interface ThemeItem {
   price: number;
   /** Yalnız bu rozeti kazanınca açılır (KP ile satılmaz). */
   requires?: string;
+  /** §72 usta parçası: kademeli rozetin 3 (Altın) · 4 (Zümrüt) · 5 (Elmas) kademesiyle açılır; satılmaz. */
+  usta?: 3 | 4 | 5;
 }
 
 export const THEMES: ThemeItem[] = [
@@ -161,6 +165,44 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-sedef', kind: 'rack', name: 'Sedef Kakma', price: 2500 },
   { id: 'rack-bakir', kind: 'rack', name: 'Dövme Bakır', price: 2800 },
   { id: 'rack-altin', kind: 'rack', name: 'Altın Varak', price: 0, requires: 'champion_2' },
+  // §72 A usta setleri: kademeli rozetle açılır, satılmaz (kimlikler kalıcı; ıstaka ve çerçeve core'da da var)
+  { id: 'tile-usta-lale', kind: 'tile', name: 'Lale Taşı', price: 0, requires: 'okeyMaster_3', usta: 3 },
+  { id: 'back-usta-lale', kind: 'back', name: 'Çifte Lale', price: 0, requires: 'ciftEliT_3', usta: 3 },
+  { id: 'frame-usta-lale', kind: 'frame', name: 'Lale Halkası', price: 0, requires: 'eldenT_3', usta: 3 },
+  { id: 'felt-usta-lale', kind: 'felt', name: 'Lale Bahçesi', price: 0, requires: 'champion_4', usta: 4 },
+  { id: 'rack-usta-lale', kind: 'rack', name: 'Lale Kakma', price: 0, requires: 'tasks_4', usta: 4 },
+  { id: 'back-usta-saray', kind: 'back', name: 'Saray Mührü', price: 0, requires: 'okeyMaster_4', usta: 4 },
+  { id: 'frame-usta-saray', kind: 'frame', name: 'Saray Hilali', price: 0, requires: 'onlineChamp_4', usta: 4 },
+  { id: 'tile-usta-saray', kind: 'tile', name: 'Usta Sedef', price: 0, requires: 'champion_5', usta: 5 },
+  { id: 'felt-usta-saray', kind: 'felt', name: 'Saray Halısı', price: 0, requires: 'thief_5', usta: 5 },
+  { id: 'rack-usta-saray', kind: 'rack', name: 'Padişah Sedefi', price: 0, requires: 'veteran_5', usta: 5 },
+  // §72 A KP setlerini tamamlayan üç yeni parça
+  { id: 'rack-gul', kind: 'rack', name: 'Gül Ağacı', price: 1400 },
+  { id: 'frame-gece', kind: 'frame', name: 'Yıldızlı Gece', price: 1200 },
+  { id: 'tile-nar', kind: 'tile', name: 'Nar', price: 1400 },
+];
+
+/** §72 A set: aynı temada beş türden birer parça (taş, masa, taş arkası, çerçeve, ıstaka). */
+export interface ThemeSet {
+  id: string;
+  name: string;
+  /** usta: rozetle açılır, satılmaz · kp: kalan parçalar set indirimiyle KP'ye satılır */
+  type: 'usta' | 'kp';
+  items: string[];
+  /** Usta setini tamamlayınca kazanılan set rozeti (BADGES kimliği). */
+  badge?: string;
+}
+
+/** §72 A set indirimi: kalan (sahip olunmayan) parçaların tek tek toplamından; 50'ye yuvarlanır. */
+export const SET_DISCOUNT = 0.25;
+
+export const SETS: ThemeSet[] = [
+  { id: 'set-lale', name: 'Lale Devri', type: 'usta', badge: 'setLale', items: ['tile-usta-lale', 'felt-usta-lale', 'back-usta-lale', 'frame-usta-lale', 'rack-usta-lale'] },
+  { id: 'set-saray', name: 'Saray', type: 'usta', badge: 'setSaray', items: ['tile-usta-saray', 'felt-usta-saray', 'back-usta-saray', 'frame-usta-saray', 'rack-usta-saray'] },
+  { id: 'set-gul', name: 'Gül', type: 'kp', items: ['tile-gul', 'felt-gul', 'back-gul', 'frame-gul', 'rack-gul'] },
+  { id: 'set-gece', name: 'Gece', type: 'kp', items: ['tile-gece', 'felt-gece', 'back-gece', 'frame-gece', 'rack-abanoz'] },
+  { id: 'set-cini', name: 'Çini', type: 'kp', items: ['tile-cini', 'felt-turkuaz', 'back-cini', 'frame-cini', 'rack-cini'] },
+  { id: 'set-nar', name: 'Nar', type: 'kp', items: ['tile-nar', 'felt-bordo', 'back-nar', 'frame-nar', 'rack-kiraz'] },
 ];
 
 /** Istaka adı (ör. "Abanoz"); bilinmeyen ya da yoksa Ceviz. */
@@ -269,6 +311,9 @@ export const BADGES: Badge[] = [
   { id: 'hatTrick', name: 'Üçleme', desc: 'Bir oyunda 3 el bitir', icon: 'target', reward: 600 },
   { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: 'sparkle', reward: 600 },
   { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: 'crown', reward: 2000 },
+  // §72 A set rozetleri: usta setinin beş parçası açılınca (KP ödülü yok; ödül setin kendisi)
+  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş parçasını aç', icon: 'stars', reward: 0 },
+  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş parçasını aç', icon: 'crown', reward: 0 },
   // seviyeli rozetler (bronz → gümüş → altın → zümrüt → elmas)
   ...tierBadges(),
 ];
@@ -385,6 +430,7 @@ export function profile(): Profile {
     if (raw) {
       cache = hydrate(JSON.parse(raw) as Partial<Profile>);
       migrateBadges(cache);
+      syncUsta(cache);
     }
   } catch {
     /* bozuk kayıt: varsayılan */
@@ -407,6 +453,7 @@ export function adoptProfile(data: unknown) {
   for (const k of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[k];
   Object.assign(p, next);
   migrateBadges(p);
+  syncUsta(p);
   try {
     localStorage.setItem(KEY, JSON.stringify(p));
     localStorage.setItem('kut-name', p.name);
@@ -496,6 +543,7 @@ export function award(id: string): Badge | null {
   if (!b) return null;
   p.badges.push(id);
   p.kp += b.reward;
+  syncUsta(p);
   saveProfile();
   return b;
 }
@@ -649,6 +697,109 @@ export function equipTheme(id: string) {
   saveProfile();
 }
 
+// ------------------------------------------------------------------ §72 A usta parçaları ve setler
+
+/** Parça sende mi: alınmış, başlangıçta verilen ya da (rozet ödülünde) rozeti kazanılmış. */
+export function ownsTheme(id: string, p: Profile = profile()): boolean {
+  if (p.ownedThemes.includes(id)) return true;
+  const t = THEMES.find((x) => x.id === id);
+  return !!t && !!t.requires && p.badges.includes(t.requires);
+}
+
+/**
+ * Kazanılmış kademelerin usta parçalarını sahipliğe ekler, beşi açılan usta setinin rozetini verir.
+ * Rozet kazanılınca (award) ve profil açılınca çağrılır: güncellemeden önce kazanılmış kademeler de
+ * ilk açılışta parçalarını alır. KP ve var olan sahiplikler değişmez. Yeni eklenen var mı döner.
+ */
+export function syncUsta(p: Profile): boolean {
+  let changed = false;
+  for (const t of THEMES) {
+    if (!t.usta || !t.requires || !p.badges.includes(t.requires) || p.ownedThemes.includes(t.id)) continue;
+    p.ownedThemes.push(t.id);
+    changed = true;
+  }
+  for (const st of SETS) {
+    if (st.type !== 'usta' || !st.badge || p.badges.includes(st.badge)) continue;
+    if (st.items.every((id) => p.ownedThemes.includes(id))) {
+      p.badges.push(st.badge);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** Kutlaması bekleyen usta parçaları ve tamamlanan usta setleri (menüde bir kez, toplu gösterilir). */
+export function ustaPending(p: Profile = profile()): { items: ThemeItem[]; sets: ThemeSet[] } {
+  const shown = new Set(p.ustaShown ?? []);
+  return {
+    items: THEMES.filter((t) => t.usta && p.ownedThemes.includes(t.id) && !shown.has(t.id)),
+    sets: SETS.filter((st) => st.type === 'usta' && st.badge && p.badges.includes(st.badge) && !shown.has(st.id)),
+  };
+}
+
+/** Kutlama gösterildi: bir daha gösterilmez. */
+export function markUstaShown(ids: string[]) {
+  const p = profile();
+  p.ustaShown = [...new Set([...(p.ustaShown ?? []), ...ids])];
+  saveProfile();
+}
+
+/** Parçanın ait olduğu set (yoksa undefined). */
+export function setOf(id: string): ThemeSet | undefined {
+  return SETS.find((st) => st.items.includes(id));
+}
+
+/** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
+export function setPrice(st: ThemeSet, p: Profile = profile()): { full: number; set: number; left: ThemeItem[] } {
+  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p));
+  const full = left.reduce((a, t) => a + t.price, 0);
+  return { full, set: Math.round((full * (1 - SET_DISCOUNT)) / 50) * 50, left };
+}
+
+/**
+ * KP setini al: kalan parçalar tek seferde, indirimli fiyatla. Usta seti satılmaz. KP yetmezse hiçbir şey
+ * değişmez. İkinci dokunuş (ya da çift dokunuş) kalan parça kalmadığı için 'owned' döner, iki kez ödenmez.
+ */
+export function buySet(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
+  const p = profile();
+  const st = SETS.find((x) => x.id === id);
+  if (!st || st.type !== 'kp') return 'locked';
+  const pr = setPrice(st, p);
+  if (!pr.left.length) return 'owned';
+  if (p.kp < pr.set) return 'poor';
+  p.kp -= pr.set;
+  for (const t of pr.left) p.ownedThemes.push(t.id);
+  p.stats.themesBought += pr.left.length;
+  saveProfile();
+  return 'ok';
+}
+
+/** "Seti tak": sahip olunan parçaların hepsi takılır; eksik türde bugünkü parça kalır. Takılan sayı döner. */
+export function wearSet(id: string): number {
+  const p = profile();
+  const st = SETS.find((x) => x.id === id);
+  if (!st) return 0;
+  let n = 0;
+  for (const tid of st.items) {
+    const t = THEMES.find((x) => x.id === tid);
+    if (!t || !ownsTheme(tid, p)) continue;
+    p[themeSlot(t.kind)] = tid;
+    n++;
+  }
+  saveProfile();
+  return n;
+}
+
+/** Beş parçası takılı ve rozeti kazanılmış usta seti (set ışıltısı; şimdilik yalnız kendi cihazında). */
+export function wornUstaSet(p: Profile = profile()): ThemeSet | undefined {
+  return SETS.find(
+    (st) => st.type === 'usta' && !!st.badge && p.badges.includes(st.badge) && st.items.every((id) => {
+      const t = THEMES.find((x) => x.id === id);
+      return !!t && p[themeSlot(t.kind)] === id;
+    }),
+  );
+}
+
 // ------------------------------------------------------------------ rozet ilerlemesi
 
 /** Tek (kademesiz) rozetlerin ilerlemesi: şu an / hedef (ölçülemeyenler null). */
@@ -665,6 +816,8 @@ export function badgeProgress(id: string): { cur: number; goal: number } | null 
     level5: [lvl, 5],
     level10: [lvl, 10],
     collector: [s.themesBought, 1],
+    // §72 A set rozetleri: açılan usta parçası sayısı
+    ...Object.fromEntries(SETS.filter((st) => st.badge).map((st) => [st.badge!, [st.items.filter((id) => p.ownedThemes.includes(id)).length, st.items.length]])),
   };
   const v = map[id];
   return v ? { cur: Math.min(v[0], v[1]), goal: v[1] } : null;

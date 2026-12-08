@@ -19,7 +19,7 @@ interface TileStyle {
    * cini: köşelerde küçük çini yıldızları · frame: ince çift çerçeve · dots: alt bantta nokta dizisi
    * · tulip: altta küçük lale · cup: köşelerde kahve fincanı motifi
    */
-  pattern?: { kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup'; color: string };
+  pattern?: { kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar'; color: string };
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -126,6 +126,37 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: { red: '#ffd6c2', yellow: '#ffd75e', blue: '#a9d4ff', black: '#fff6ea' },
     okey: '#8dffb6',
   },
+  // §72 A usta setleri ve KP setlerinin yeni parçaları
+  // Lale Devri seti: fildişi yüz, zümrüt gövde, altın çift çerçeve, köşelerde yakut lale
+  'tile-usta-lale': {
+    body: '#0d5a3b',
+    face: ['#fffbf0', '#f8efd8', '#efe0bb'],
+    stroke: 'rgba(13,90,59,0.9)',
+    shine: 0.55,
+    colors: { red: '#c0262e', yellow: '#c98200', blue: '#1a4a94', black: '#1d1d1f' },
+    okey: '#0f6e3a',
+    pattern: { kind: 'telkari', color: '#b8892a' },
+  },
+  // Saray seti: sedef yüz, gece laciverti gövde, altın kakma
+  'tile-usta-saray': {
+    body: '#18224d',
+    face: ['#fbfaff', '#eceff8', '#dce4ef'],
+    stroke: 'rgba(196,150,60,0.95)',
+    shine: 0.65,
+    colors: BASE_COLORS,
+    okey: '#18924f',
+    pattern: { kind: 'sedef', color: '#c39a3e' },
+  },
+  // §72 KP Nar seti: nar kırmızısı gövde, pembe-krem yüz, altta küçük nar
+  'tile-nar': {
+    body: '#8a1c24',
+    face: ['#fff6f1', '#fde4dc', '#f6cdc2'],
+    stroke: 'rgba(160,40,50,0.6)',
+    shine: 0.55,
+    colors: BASE_COLORS,
+    okey: '#18924f',
+    pattern: { kind: 'nar', color: '#b8303a' },
+  },
 };
 
 /** Masa çuhası renkleri: [orta, ara, kenar]. */
@@ -139,7 +170,164 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-gul': ['#c0587a', '#984160', '#6a2b43'],
   'felt-gece': ['#34404f', '#232c38', '#151b23'],
   'felt-altin': ['#c9a227', '#9c7a14', '#6b520a'],
+  'felt-usta-lale': ['#1f7a54', '#145a3d', '#0a3525'],
+  'felt-usta-saray': ['#2a3f86', '#1b2b62', '#0e173c'],
 };
+
+/** §72 usta çuhaları: renge ek işleme. */
+export const FELT_DECO: Record<string, 'kadife' | 'hali'> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali' };
+
+function star8Path(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, inner = 0.62) {
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8 - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r * inner;
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+/** §72 usta çuhası işlemesi (çuhanın içinde, kırpılmış bağlamda çizilir). k: ölçek. */
+/** Atılan taş yuvaları (masa koordinatı): kenar süsü bunların içinde kesilir (yuva ve "AT" yazısı temiz kalır). */
+const FELT_HOLES: [number, number, number, number][] = [
+  [1040, 376, 68, 98],
+  [1040, 92, 68, 82],
+  [172, 92, 68, 82],
+  [172, 376, 68, 82],
+];
+function inHole(px: number, py: number, k: number) {
+  if (k !== 1) return false;
+  return FELT_HOLES.some(([hx, hy, hw, hh]) => px > hx - 8 && px < hx + hw + 8 && py > hy - 8 && py < hy + hh + 8);
+}
+
+/** Küçük lale (yakut çanak, altın kenar, zümrüt sap). */
+function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, gold = 'rgba(240,204,110,0.95)') {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.fillStyle = '#7fd19a';
+  ctx.beginPath();
+  ctx.ellipse(-3.4, 6, 3, 1.3, -0.5, 0, Math.PI * 2);
+  ctx.ellipse(3.4, 6, 3, 1.3, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(-0.6, 3, 1.2, 6);
+  ctx.fillStyle = '#d0303c';
+  ctx.beginPath();
+  ctx.moveTo(0, 4.5);
+  ctx.bezierCurveTo(-6, 3, -6, -3, -4, -6.5);
+  ctx.lineTo(-1.8, -2.5);
+  ctx.lineTo(0, -7);
+  ctx.lineTo(1.8, -2.5);
+  ctx.lineTo(4, -6.5);
+  ctx.bezierCurveTo(6, -3, 6, 3, 0, 4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: 'kadife' | 'hali', k = 1) {
+  if (deco === 'kadife') {
+    // kadife parıltısı: çapraz yumuşak ışık
+    const sh = ctx.createLinearGradient(x, y, x + w, y + h);
+    sh.addColorStop(0, 'rgba(255,255,255,0.07)');
+    sh.addColorStop(0.45, 'rgba(255,255,255,0)');
+    sh.addColorStop(0.55, 'rgba(255,255,255,0.05)');
+    sh.addColorStop(1, 'rgba(0,0,0,0.08)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(x, y, w, h);
+    // altın sırma nakış: çift ince çizgi + aralarda yıldız
+    const i1 = 18 * k;
+    const i2 = 28 * k;
+    ctx.strokeStyle = 'rgba(232,192,96,0.55)';
+    ctx.lineWidth = Math.max(0.8, 1.6 * k);
+    ctx.setLineDash([6 * k, 4 * k]);
+    roundRect(ctx, x + i1, y + i1, w - 2 * i1, h - 2 * i1, Math.max(4, r - i1));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    roundRect(ctx, x + i2, y + i2, w - 2 * i2, h - 2 * i2, Math.max(4, r - i2));
+    ctx.stroke();
+    // Lale Devri: sırma şeridin üstünde aralıklı laleler (yuvaların yanında kesilir)
+    const m = (i1 + i2) / 2;
+    const step = 64 * k;
+    const tl = (px: number, py: number) => {
+      if (!inHole(px, py, k)) tulipPath(ctx, px, py, 1.05 * k);
+    };
+    for (let xx = x + m + step; xx < x + w - m - step / 2; xx += step) {
+      tl(xx, y + m);
+      tl(xx, y + h - m);
+    }
+    for (let yy = y + m + step; yy < y + h - m - step / 2; yy += step) {
+      tl(x + m, yy);
+      tl(x + w - m, yy);
+    }
+    // köşelerde hilal-yıldız
+    return;
+  }
+  // halı: kenar şeridi (baklava dizisi) + ortada soluk madalyon
+  const b0 = 6 * k;
+  const bw = 22 * k;
+  ctx.fillStyle = 'rgba(6,10,30,0.32)';
+  roundRect(ctx, x + b0, y + b0, w - 2 * b0, h - 2 * b0, Math.max(4, r - b0));
+  ctx.fill();
+  ctx.fillStyle = (() => {
+    const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 10, x + w / 2, y + h / 2, w * 0.6);
+    g.addColorStop(0, '#2a3f86');
+    g.addColorStop(1, '#101a40');
+    return g;
+  })();
+  roundRect(ctx, x + b0 + bw, y + b0 + bw, w - 2 * (b0 + bw), h - 2 * (b0 + bw), Math.max(4, r - b0 - bw));
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(232,192,96,0.55)';
+  ctx.lineWidth = Math.max(0.8, 1.5 * k);
+  roundRect(ctx, x + b0, y + b0, w - 2 * b0, h - 2 * b0, Math.max(4, r - b0));
+  ctx.stroke();
+  roundRect(ctx, x + b0 + bw, y + b0 + bw, w - 2 * (b0 + bw), h - 2 * (b0 + bw), Math.max(4, r - b0 - bw));
+  ctx.stroke();
+  const mid = b0 + bw / 2;
+  const cell = 30 * k;
+  const loz = (cx: number, cy: number) => {
+    if (inHole(cx, cy, k)) return;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - bw * 0.36);
+    ctx.lineTo(cx + cell * 0.32, cy);
+    ctx.lineTo(cx, cy + bw * 0.36);
+    ctx.lineTo(cx - cell * 0.32, cy);
+    ctx.closePath();
+    const pg = ctx.createLinearGradient(cx - cell * 0.3, cy - bw * 0.36, cx + cell * 0.3, cy + bw * 0.36);
+    pg.addColorStop(0, 'rgba(253,251,255,0.85)');
+    pg.addColorStop(0.5, 'rgba(220,205,240,0.8)');
+    pg.addColorStop(1, 'rgba(196,236,230,0.8)');
+    ctx.fillStyle = pg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,204,110,0.6)';
+    ctx.stroke();
+  };
+  for (let xx = x + mid + cell; xx < x + w - mid - cell / 2; xx += cell) {
+    loz(xx, y + mid);
+    loz(xx, y + h - mid);
+  }
+  for (let yy = y + mid + cell; yy < y + h - mid - cell / 2; yy += cell) {
+    loz(x + mid, yy);
+    loz(x + w - mid, yy);
+  }
+  // madalyon (çok soluk; ortadaki taşların okunuşunu bozmaz)
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  ctx.fillStyle = 'rgba(6,10,30,0.18)';
+  star8Path(ctx, cx, cy, 150 * k, 0.72);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(232,192,96,0.22)';
+  ctx.lineWidth = Math.max(0.8, 2 * k);
+  ctx.stroke();
+  star8Path(ctx, cx, cy, 96 * k, 0.72);
+  ctx.stroke();
+}
 
 let style: TileStyle = TILE_STYLES['tile-klasik'];
 
@@ -216,8 +404,101 @@ function tileBody(ctx: CanvasRenderingContext2D) {
   ctx.fill();
 }
 
+/** §72 usta taş yüzü: altın çift iç çerçeve, köşelerde telkâri kıvrım ya da sedef kakma. */
+function drawUstaTile(ctx: CanvasRenderingContext2D, kind: 'telkari' | 'sedef', color: string) {
+  const w = TILE_W;
+  const h = TILE_H;
+  if (kind === 'sedef') {
+    ctx.save();
+    roundRect(ctx, 4, 3, w - 8, h - 14, 14);
+    ctx.clip();
+    const spots: [number, number, number, string][] = [
+      [12, 18, 50, 'rgba(255,170,210,0.6)'],
+      [w - 10, 44, 54, 'rgba(130,224,216,0.62)'],
+      [16, h - 30, 52, 'rgba(186,168,255,0.6)'],
+      [w - 14, h - 22, 44, 'rgba(255,220,160,0.55)'],
+    ];
+    // yanardöner çapraz şerit
+    const band = ctx.createLinearGradient(0, 0, w, h);
+    band.addColorStop(0.25, 'rgba(255,190,225,0)');
+    band.addColorStop(0.42, 'rgba(255,190,225,0.28)');
+    band.addColorStop(0.52, 'rgba(160,235,228,0.3)');
+    band.addColorStop(0.62, 'rgba(200,185,255,0.28)');
+    band.addColorStop(0.78, 'rgba(200,185,255,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, 0, w, h);
+    for (const [x, y, r, c] of spots) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, c);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = kind === 'sedef' ? 3 : 2;
+  roundRect(ctx, 9, 8, w - 18, h - 24, 10);
+  ctx.stroke();
+  if (kind === 'sedef') {
+    // üst ve altta ortada küçük altın baklava
+    ctx.fillStyle = color;
+    for (const yy of [8, h - 16]) {
+      ctx.beginPath();
+      ctx.moveTo(w / 2, yy - 4.5);
+      ctx.lineTo(w / 2 + 6, yy);
+      ctx.lineTo(w / 2, yy + 4.5);
+      ctx.lineTo(w / 2 - 6, yy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.65;
+  roundRect(ctx, 12.5, 11.5, w - 25, h - 31, 7.5);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  const corners: [number, number, number, number][] = [
+    [9, 8, 1, 1],
+    [w - 9, 8, -1, 1],
+    [9, h - 16, 1, -1],
+    [w - 9, h - 16, -1, -1],
+  ];
+  for (const [cx, cy, sx, sy] of corners) {
+    if (kind === 'telkari') {
+      // Lale Devri: köşede altın kıvrım + yakut lale
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * 3, cy + sy * 18);
+      ctx.quadraticCurveTo(cx + sx * 3, cy + sy * 3, cx + sx * 18, cy + sy * 3);
+      ctx.stroke();
+      tulipPath(ctx, cx + sx * 11, cy + sy * 11, 1.05, color);
+    } else {
+      const x = cx + sx * 9;
+      const y = cy + sy * 9;
+      const pg = ctx.createLinearGradient(x - 6, y - 7, x + 6, y + 7);
+      pg.addColorStop(0, '#fdfbff');
+      pg.addColorStop(0.5, '#dccdf0');
+      pg.addColorStop(1, '#c4ece6');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 9.5);
+      ctx.lineTo(x + 7, y);
+      ctx.lineTo(x, y + 9.5);
+      ctx.lineTo(x - 7, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+}
+
 /** Taş yüzünde hafif desen (sayının ve renk noktasının çevresini boş bırakır). */
-function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup', color: string) {
+function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar', color: string) {
+  if (kind === 'telkari' || kind === 'sedef') return drawUstaTile(ctx, kind, color);
   const w = TILE_W;
   const h = TILE_H;
   ctx.save();
@@ -271,6 +552,27 @@ function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' |
       ctx.ellipse(x + 5, y + 1, 3.5, 6.5, 0.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillRect(x - 0.8, y + 6, 1.6, 8);
+    }
+  } else if (kind === 'nar') {
+    // altta, renk noktasının iki yanında küçük nar (taçlı)
+    for (const x of [24, w - 24]) {
+      const y = h - 28;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y - 5);
+      ctx.lineTo(x - 2.5, y - 10);
+      ctx.lineTo(x, y - 7);
+      ctx.lineTo(x + 2.5, y - 10);
+      ctx.lineTo(x + 4, y - 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,235,230,0.8)';
+      ctx.beginPath();
+      ctx.arc(x - 2.2, y - 1.5, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
     }
   } else if (kind === 'cup') {
     // köşelerde küçük kahve fincanı (tabak + fincan + buhar)
@@ -367,6 +669,8 @@ interface BackStyle {
   edge: string;
   motif: string;
   star?: boolean;
+  /** §72 usta deseni. */
+  deco?: 'lale' | 'usta';
 }
 
 export const BACK_STYLES: Record<string, BackStyle> = {
@@ -379,7 +683,100 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-gul': { top: '#f08aa6', bottom: '#b4486a', edge: '#6e2340', motif: 'rgba(255,255,255,0.42)' },
   'back-gece': { top: '#2c3a4c', bottom: '#121a25', edge: '#070b10', motif: 'rgba(255,200,69,0.55)', star: true },
   'back-sultan': { top: '#a3192c', bottom: '#5c0a17', edge: '#33040b', motif: 'rgba(255,205,90,0.6)', star: true },
+  'back-usta-lale': { top: '#1d7a50', bottom: '#0b4a31', edge: '#05291b', motif: 'rgba(240,200,110,0.9)', deco: 'lale' },
+  'back-usta-saray': { top: '#26377a', bottom: '#0c1434', edge: '#050a1c', motif: 'rgba(222,178,86,0.95)', deco: 'usta' },
 };
+
+/** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
+function drawUstaBack(ctx: CanvasRenderingContext2D, b: BackStyle) {
+  const w = TILE_W;
+  const h = TILE_H;
+  const cx = w / 2;
+  const cy = h / 2 - 6;
+  ctx.fillStyle = b.motif;
+  const dot = (x: number, y: number) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (let x = 24; x <= w - 24; x += 5.5) {
+    dot(x, 21.5);
+    dot(x, h - 30.5);
+  }
+  for (let y = 28; y <= h - 36; y += 5.5) {
+    dot(23.5, y);
+    dot(w - 23.5, y);
+  }
+  if (b.deco === 'lale') {
+    const tulip = (y0: number, s: number) => {
+      ctx.save();
+      ctx.translate(cx, y0);
+      ctx.scale(1, s);
+      ctx.strokeStyle = '#8fd39a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(0, 15);
+      ctx.stroke();
+      ctx.fillStyle = '#8fd39a';
+      ctx.beginPath();
+      ctx.ellipse(-6, 12, 5, 2.2, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(6, 12, 5, 2.2, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8483c';
+      ctx.beginPath();
+      ctx.moveTo(0, 9);
+      ctx.bezierCurveTo(-12, 6, -12, -6, -8, -13);
+      ctx.lineTo(-3.5, -5);
+      ctx.lineTo(0, -14);
+      ctx.lineTo(3.5, -5);
+      ctx.lineTo(8, -13);
+      ctx.bezierCurveTo(12, -6, 12, 6, 0, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = b.motif;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+    };
+    tulip(cy - 16, 1);
+    tulip(cy + 16, -1);
+    ctx.fillStyle = b.motif;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 4);
+    ctx.lineTo(cx + 4, cy);
+    ctx.lineTo(cx, cy + 4);
+    ctx.lineTo(cx - 4, cy);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
+  // sedef sekiz köşeli yıldız, altın kenar, ortada küçük okey gülü
+  const pg = ctx.createLinearGradient(cx - 26, cy - 26, cx + 26, cy + 26);
+  pg.addColorStop(0, '#fdfbff');
+  pg.addColorStop(0.35, '#e9dcf5');
+  pg.addColorStop(0.7, '#d2f0ec');
+  pg.addColorStop(1, '#fbe9d2');
+  star8Path(ctx, cx, cy, 27, 0.66);
+  ctx.fillStyle = pg;
+  ctx.fill();
+  ctx.strokeStyle = b.motif;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  star8Path(ctx, cx, cy, 15, 0.66);
+  ctx.strokeStyle = 'rgba(160,120,50,0.8)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  // ortada altın hilal (Saray mührü)
+  ctx.fillStyle = '#e2b24a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e9dcf5';
+  ctx.beginPath();
+  ctx.arc(cx + 2.4, cy - 1, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 /**
  * Taş arkası iki kozmetikten birlikte çizilir (§37 A): gövde (kalınlık şeridi, dış çerçeve, kenar
@@ -418,6 +815,7 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.lineWidth = 2.5;
   roundRect(ctx, 17, 16, w - 34, h - 40, 7);
   ctx.stroke();
+  if (b.deco) return drawUstaBack(ctx, b);
   if (b.star) {
     // 8 köşeli çini yıldızı
     const cx = TILE_W / 2;
@@ -611,6 +1009,8 @@ export function createTextures(scene: Phaser.Scene) {
       ctx.strokeStyle = 'rgba(0,0,0,0.18)';
       roundRect(ctx, x + 4, y + 4, w - 8, h - 8, r - 4);
       ctx.stroke();
+      const fd = FELT_DECO[p.feltTheme];
+      if (fd) drawFeltDeco(ctx, x, y, w, h, r, fd, 1);
       ctx.restore();
       // ince altın çizgi
       ctx.lineWidth = 1.5;
@@ -678,7 +1078,7 @@ interface RackStyle {
   shelfTop: string;
   shelfBot: string;
   rim: string;
-  deco?: 'worn' | 'gold' | 'cini' | 'sedef' | 'hammer' | 'leaf';
+  deco?: 'worn' | 'gold' | 'cini' | 'sedef' | 'hammer' | 'leaf' | 'telkari' | 'padisah' | 'rose';
 }
 
 export const RACK_STYLES: Record<string, RackStyle> = {
@@ -690,6 +1090,9 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-cini': { top: '#a56b38', bottom: '#6a3c1b', grain: '#2b1505', grainA: 0.13, shelfTop: '#3e220c', shelfBot: '#2a1607', rim: 'rgba(255,220,170,0.3)', deco: 'cini' },
   'rack-sedef': { top: '#6e4222', bottom: '#3e2311', grain: '#1a0b03', grainA: 0.18, shelfTop: '#2a1607', shelfBot: '#1a0c03', rim: 'rgba(240,230,255,0.35)', deco: 'sedef' },
   'rack-bakir': { top: '#d47e4e', bottom: '#8e4424', grain: '#5a2410', grainA: 0.08, shelfTop: '#5a2a14', shelfBot: '#3e1c0c', rim: 'rgba(255,205,170,0.45)', deco: 'hammer' },
+  'rack-usta-lale': { top: '#8f5e34', bottom: '#4f2d14', grain: '#22100a', grainA: 0.14, shelfTop: '#0b3a27', shelfBot: '#05241a', rim: 'rgba(236,196,98,0.9)', deco: 'telkari' },
+  'rack-gul': { top: '#b4707c', bottom: '#74384a', grain: '#3e1220', grainA: 0.14, shelfTop: '#4a1a28', shelfBot: '#30101a', rim: 'rgba(255,214,226,0.45)', deco: 'rose' },
+  'rack-usta-saray': { top: '#222b50', bottom: '#0b0f22', grain: '#000000', grainA: 0.25, shelfTop: '#0a0708', shelfBot: '#030203', rim: 'rgba(236,196,98,0.95)', deco: 'padisah' },
   'rack-altin': { top: '#eccb63', bottom: '#b58a24', grain: '#8a6414', grainA: 0.12, shelfTop: '#8a6414', shelfBot: '#634610', rim: 'rgba(255,250,225,0.65)', deco: 'leaf' },
 };
 
@@ -821,6 +1224,68 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
       ctx.arc(x, y, rr, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (st.deco === 'telkari' || st.deco === 'padisah') {
+    // §72 usta: üst ve alt kenarda işleme şeridi (telkâri gümüş halkalar / sedef-altın geçme)
+    const lineC = 'rgba(232,192,96,0.95)';
+    for (const y0 of [0, h - band]) {
+      ctx.fillStyle = st.deco === 'telkari' ? 'rgba(6,50,32,0.75)' : 'rgba(0,0,0,0.4)';
+      ctx.fillRect(0, y0, w, band);
+      ctx.strokeStyle = lineC;
+      ctx.lineWidth = Math.max(0.6, 1.1 * k);
+      ctx.beginPath();
+      ctx.moveTo(0, y0 + 0.5);
+      ctx.lineTo(w, y0 + 0.5);
+      ctx.moveTo(0, y0 + band - 0.5);
+      ctx.lineTo(w, y0 + band - 0.5);
+      ctx.stroke();
+      const cell = band * 1.15;
+      for (let x = cell / 2; x < w; x += cell) {
+        if (st.deco === 'telkari') {
+          // Lale Devri: zümrüt şerit üstünde yakut lale + altın nokta
+          tulipPath(ctx, x, y0 + band / 2, band * 0.062, lineC);
+          ctx.beginPath();
+          ctx.arc(x + cell / 2, y0 + band / 2, Math.max(0.5, band * 0.08), 0, Math.PI * 2);
+          ctx.fillStyle = lineC;
+          ctx.fill();
+        } else {
+          const pearl = ctx.createLinearGradient(x - cell / 3, y0, x + cell / 3, y0 + band);
+          pearl.addColorStop(0, '#fdfbff');
+          pearl.addColorStop(0.5, '#e2d6f2');
+          pearl.addColorStop(1, '#cdeee9');
+          ctx.fillStyle = pearl;
+          ctx.beginPath();
+          ctx.moveTo(x, y0 + band * 0.16);
+          ctx.lineTo(x + cell * 0.3, y0 + band / 2);
+          ctx.lineTo(x, y0 + band * 0.84);
+          ctx.lineTo(x - cell * 0.3, y0 + band / 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = lineC;
+          ctx.beginPath();
+          ctx.arc(x + cell / 2, y0 + band / 2, Math.max(0.5, band * 0.1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  } else if (st.deco === 'rose') {
+    // §72 Gül Ağacı: üst kenarda gül dalı (yaprak + pembe gül), aralıklı
+    const step = 38 * k;
+    for (const yy of [Math.max(4, 9 * k), h - Math.max(4, 9 * k)])
+    for (let x = step / 2; x < w; x += step) {
+      ctx.fillStyle = 'rgba(120,180,120,0.75)';
+      ctx.beginPath();
+      ctx.ellipse(x - 9 * k, yy + 1 * k, 5 * k, 2.2 * k, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(x + 9 * k, yy + 1 * k, 5 * k, 2.2 * k, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8789a';
+      ctx.beginPath();
+      ctx.arc(x, yy, 5.6 * k, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffc2d4';
+      ctx.beginPath();
+      ctx.arc(x - 1 * k, yy - 1 * k, 2.6 * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (st.deco === 'leaf') {
     // altın varak pulları
     const n = Math.round((w * h) / (520 * k * k + 1));
@@ -846,7 +1311,7 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.fillStyle = sg;
     roundRect(ctx, Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), sh, Math.min(4, sh / 2));
     ctx.fill();
-    if (st.deco === 'gold') {
+    if (st.deco === 'gold' || st.deco === 'padisah') {
       ctx.fillStyle = 'rgba(222,186,96,0.8)';
       ctx.fillRect(Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), Math.max(1, sh * 0.18));
     }
@@ -912,6 +1377,14 @@ export function createThemePreviews(scene: Phaser.Scene) {
       g.addColorStop(1, f[2]);
       ctx.fillStyle = g;
       ctx.fill();
+      const fd = FELT_DECO[id];
+      if (fd) {
+        ctx.save();
+        roundRect(ctx, 8, 8, 184, 104, 12);
+        ctx.clip();
+        drawFeltDeco(ctx, 8, 8, 184, 104, 12, fd, 0.3);
+        ctx.restore();
+      }
     });
   }
 }

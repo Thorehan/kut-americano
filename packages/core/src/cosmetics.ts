@@ -15,6 +15,10 @@ export const RACK_IDS = [
   'rack-sedef',
   'rack-bakir',
   'rack-altin',
+  // §72 A: iki usta ıstakası (rozetle açılır) + Gül setinin ıstakası
+  'rack-usta-lale',
+  'rack-usta-saray',
+  'rack-gul',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -29,11 +33,20 @@ export const FRAME_IDS = [
   'frame-nar',
   'frame-gul',
   'frame-tac',
+  // §72 A: iki usta çerçevesi + Gece setinin çerçevesi
+  'frame-usta-lale',
+  'frame-usta-saray',
+  'frame-gece',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
-/** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozet ödülü Altın Varak hariç). */
-export const BOT_RACKS: readonly RackId[] = RACK_IDS.filter((id) => id !== 'rack-altin');
+/** Rozetle açılan ıstakalar (Altın Varak ve usta ıstakaları): botlara verilmez. */
+export function isEarnedRack(id: string): boolean {
+  return id === 'rack-altin' || id.startsWith('rack-usta-');
+}
+
+/** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar hariç). */
+export const BOT_RACKS: readonly RackId[] = RACK_IDS.filter((id) => !isEarnedRack(id));
 
 export function cleanRackId(v: unknown): RackId | undefined {
   return typeof v === 'string' && (RACK_IDS as readonly string[]).includes(v) ? (v as RackId) : undefined;

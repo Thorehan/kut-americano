@@ -20,13 +20,19 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   it('kart yalnız katalogdaki ıstaka/çerçeveyi taşır; bilinmeyen düşer, eski kart aynen', () => {
     expect(cleanCard({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-sedef', frame: 'frame-nar' })).toEqual({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-sedef', frame: 'frame-nar' });
     expect(cleanCard({ level: 5, badges: 2, games: 9, wins: 3, rack: 'rack-elmas', frame: '<b>' })).toEqual({ level: 5, badges: 2, games: 9, wins: 3 });
+    // §72 A yeni kimlikler katalogda: kart taşır (yeni sunucu); eski sunucu bunları düşürür (Ceviz/Sade)
+    expect(cleanCard({ level: 1, badges: 0, games: 0, wins: 0, rack: 'rack-usta-saray', frame: 'frame-usta-lale' })).toMatchObject({ rack: 'rack-usta-saray', frame: 'frame-usta-lale' });
+    expect(cleanCard({ level: 1, badges: 0, games: 0, wins: 0, rack: 'rack-gul', frame: 'frame-gece' })).toMatchObject({ rack: 'rack-gul', frame: 'frame-gece' });
     // eski istemcinin kartı: alanlar hiç yazılmaz
     expect(Object.keys(cleanCard({ level: 1, badges: 0, games: 0, wins: 0 })!)).toEqual(['level', 'badges', 'games', 'wins']);
   });
 
-  it('bot ıstakası katalogdan; Altın Varak (rozet ödülü) botlarda yok', () => {
-    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 1);
+  it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
+    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 3);
     expect(BOT_RACKS).not.toContain('rack-altin');
+    expect(BOT_RACKS).not.toContain('rack-usta-lale');
+    expect(BOT_RACKS).not.toContain('rack-usta-saray');
+    expect(BOT_RACKS).toContain('rack-gul'); // KP ile satılan yeni ıstaka botlarda olabilir
     expect(botRack(0)).toBe('rack-ceviz');
     expect(botRack(0.9999)).toBe(BOT_RACKS[BOT_RACKS.length - 1]);
     expect(botRack(1)).toBe(BOT_RACKS[BOT_RACKS.length - 1]);

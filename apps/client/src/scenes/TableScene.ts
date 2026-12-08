@@ -111,7 +111,9 @@ import {
   recordFirstHandLeave,
   recordLeave,
   saveProfile,
+  wornUstaSet,
 } from '../profile';
+import { setGlow, setRibbon } from '../ui/usta';
 import { fmt, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
 import { TEAMS, teamBadge } from '../ui/team';
@@ -5802,6 +5804,10 @@ export class TableScene extends Phaser.Scene {
     const top = cy - H / 2;
     const c = this.openOverlay('player', W, H, true, cy);
     this.closeOnOutside(c, W, H, cy);
+    // §72 A set ışıltısı: beşi takılı usta seti (yalnız kendi kartımda; şimdilik sunucuya gitmez)
+    const glowSet = seat === 0 && this.frameOf(0) === profile().frame ? wornUstaSet() : undefined;
+    // avatar köşeden 70 px içeride: ışığın dış kenarı 54 + 12 + 3 = 69, kartın içinde kalır
+    if (glowSet) c.add(setGlow(this, glowSet, cx - W / 2 + 70, top + 70, 54, 12));
     const g = this.add.graphics();
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
@@ -5813,6 +5819,11 @@ export class TableScene extends Phaser.Scene {
       c.add(ownerSeal(this, cx - W / 2 + 70 - 31, top + 70 - 31, 12, true));
       const px = nameT.x + nameT.width + 12;
       if (px + ownerPillWidth(this, 22, 12) <= cx + W / 2 - 24) c.add(ownerPill(this, px, top + 57, 22, 12));
+    } else if (glowSet) {
+      // set şeridi adın yanında (yer varsa; yoksa yalnız ışıltı)
+      const rb = setRibbon(this, glowSet, nameT.x + nameT.width + 12, top + 57);
+      if (nameT.x + nameT.width + 12 + (rb.getData('w') as number) <= cx + W / 2 - 24) c.add(rb);
+      else rb.destroy();
     }
     const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';

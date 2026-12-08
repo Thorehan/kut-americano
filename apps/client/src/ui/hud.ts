@@ -211,6 +211,85 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     g.fillCircle(x, y, r + w * 1.1);
     g.fillStyle(0xffb3cf, 1);
     g.fillCircle(x, y, r + w * 0.6);
+  } else if (frame === 'frame-usta-lale') {
+    // §72 A Lale Halkası: altın halka, zümrüt iç bant, köşegenlerde dört yakut lale
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.4);
+    g.fillStyle(0x9a5a00, 1);
+    g.fillCircle(x, y, r + w * 2);
+    g.fillStyle(0xffc93d, 1);
+    g.fillCircle(x, y, r + w * 1.5);
+    g.fillStyle(0x0d5a3b, 1);
+    g.fillCircle(x, y, r + w * 0.75);
+    const tulip = [[0, 0.95], [-0.7, 0.35], [-0.78, -0.65], [-0.34, -0.22], [0, -0.9], [0.34, -0.22], [0.78, -0.65], [0.7, 0.35]];
+    for (const a of [-Math.PI / 4, Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4]) {
+      const bx = x + Math.cos(a) * (r + w * 1.6);
+      const by = y + Math.sin(a) * (r + w * 1.6);
+      const s = w * 1.5;
+      const rot = a + Math.PI / 2;
+      const pts = (k: number) => tulip.map(([px, py]) => new Phaser.Math.Vector2(bx + (px * Math.cos(rot) - py * Math.sin(rot)) * s * k, by + (px * Math.sin(rot) + py * Math.cos(rot)) * s * k));
+      g.fillStyle(0x06191b, 1);
+      g.fillPoints(pts(1.35), true);
+      g.fillStyle(0xd0303c, 1);
+      g.fillPoints(pts(1), true);
+    }
+  } else if (frame === 'frame-usta-saray') {
+    // §72 A Saray Hilali: sedef halka, altın iç halka, tepede hilal ve yıldız (karar: hilal küçük, kart düzeni aynı)
+    const hy = y - r - w * 2.0;
+    const R = r * 0.26;
+    const crescent: Phaser.Math.Vector2[] = [];
+    const ix = x + R * 0.38;
+    const iy = hy - R * 0.12;
+    const IR = R * 0.82;
+    for (let i = 0; i <= 40; i++) {
+      const a = Math.PI * 0.5 + (i / 40) * Math.PI * 2;
+      const px = x + Math.cos(a) * R;
+      const py = hy + Math.sin(a) * R;
+      if (Math.hypot(px - ix, py - iy) > IR) crescent.push(new Phaser.Math.Vector2(px, py));
+    }
+    for (let i = 40; i >= 0; i--) {
+      const a = Math.PI * 0.5 + (i / 40) * Math.PI * 2;
+      const px = ix + Math.cos(a) * IR;
+      const py = iy + Math.sin(a) * IR;
+      if (Math.hypot(px - x, py - hy) < R) crescent.push(new Phaser.Math.Vector2(px, py));
+    }
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, hy, R + w * 0.5);
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.6);
+    g.fillStyle(0xb7a9d6, 1);
+    g.fillCircle(x, y, r + w * 2.2);
+    g.fillStyle(0xf3eefc, 1);
+    g.fillCircle(x, y, r + w * 1.8);
+    g.fillStyle(0x9fd8d0, 1);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      g.fillCircle(x + Math.cos(a) * (r + w * 1.8), y + Math.sin(a) * (r + w * 1.8), w * 0.32);
+    }
+    g.fillStyle(UI.gold, 1);
+    g.fillCircle(x, y, r + w * 1.05);
+    g.fillStyle(0x18224d, 1);
+    g.fillCircle(x, y, r + w * 0.5);
+    g.fillStyle(UI.gold, 1);
+    g.fillPoints(crescent, true);
+    g.fillPoints(starPts(x + R * 0.42, hy - R * 0.05, R * 0.34, 0.45), true);
+  } else if (frame === 'frame-gece') {
+    // §72 A Yıldızlı Gece (KP Gece seti): gece laciverti halka, altın yıldızlar, tepede ince hilal
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.3);
+    g.fillStyle(0x2c3a4c, 1);
+    g.fillCircle(x, y, r + w * 1.9);
+    g.fillStyle(0x151b23, 1);
+    g.fillCircle(x, y, r + w * 0.8);
+    g.fillStyle(UI.gold, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2 + Math.PI / 8;
+      g.fillPoints(starPts(x + Math.cos(a) * (r + w * 1.35), y + Math.sin(a) * (r + w * 1.35), w * (i % 2 ? 0.55 : 0.8), 0.45), true);
+    }
+    g.fillStyle(0xfff1b0, 1);
+    g.fillCircle(x, y - r - w * 1.35, w * 0.75);
+    g.fillStyle(0x2c3a4c, 1);
+    g.fillCircle(x + w * 0.35, y - r - w * 1.5, w * 0.62);
   } else if (frame === 'frame-tac') {
     // altın halka + üstte taç
     const cy = y - r - w * 1.2;

@@ -27,6 +27,7 @@ import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
+import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
@@ -258,6 +259,9 @@ export class MenuScene extends Phaser.Scene {
         showNotice(this, 'info', `Yeni test oyuncusu: ${names} · toplam ${r.testers.length}`, { y: OWNER_NEWS_Y });
       });
     });
+    // §72 A: açılan usta parçaları ve tamamlanan usta setleri — toplu kutlama, bir kez; yalnız menüde
+    // (oyun ortasında asla). Açılıştaki diğer pencereler açıksa onlar kapanınca gelir.
+    if (hasUstaCelebration()) this.whenFree(1100, () => hasUstaCelebration() && showUstaCelebration(this));
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');
