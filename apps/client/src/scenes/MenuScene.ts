@@ -43,6 +43,8 @@ import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
+import { onPass } from '../pass';
+import { passMenuCard, showPass } from '../ui/pass';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
 /** §70 vitrin: masanın mağaza penceresinde nerede, nasıl çizileceği (dünya birimi, 1280×720). */
@@ -173,6 +175,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildHero();
     const play = this.grab(() => this.buildPlayArea());
     this.buildSideCards();
+    this.buildPassCard();
     const dock = this.grab(() => this.buildDock());
     this.enter(top, 0, -16);
     this.enter(play, 600, 16);
@@ -1553,6 +1556,21 @@ export class MenuScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------ yan kartlar (okey taşı biçiminde)
+
+  /** §72 B Küt Pass girişi (M1): sağ üst kart; bu ay pass yoksa ya da görünüm henüz yoksa çizilmez. */
+  private buildPassCard() {
+    let card: Phaser.GameObjects.Container | null = null;
+    const draw = () => {
+      card?.destroy();
+      card = passMenuCard(this, 1134, 188, () => {
+        sfx.select();
+        showPass(this, draw);
+      });
+    };
+    draw();
+    const off = onPass(() => this.sys.isActive() && draw());
+    this.events.once('shutdown', off);
+  }
 
   private buildSideCards() {
     const online = connection.available;

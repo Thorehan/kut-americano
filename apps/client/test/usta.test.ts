@@ -59,12 +59,13 @@ describe('§72 A katalog', () => {
   });
 
   it('setler: beş farklı tür; usta setinde hepsi usta, KP setinde hiçbiri usta değil', () => {
-    expect(P.SETS).toHaveLength(6);
+    expect(P.SETS).toHaveLength(7); // + §72 B Kış Masalı (pass seti)
     for (const st of P.SETS) {
       const items = st.items.map((id) => P.THEMES.find((t) => t.id === id)!);
       expect(items.every(Boolean), st.id).toBe(true);
       expect(new Set(items.map((t) => t.kind)).size, st.id).toBe(5);
       if (st.type === 'usta') expect(items.every((t) => t.usta), st.id).toBe(true);
+      else if (st.type === 'pass') expect(items.every((t) => t.pass && !t.usta), st.id).toBe(true);
       else expect(items.some((t) => t.usta || t.requires), st.id).toBe(false);
     }
   });

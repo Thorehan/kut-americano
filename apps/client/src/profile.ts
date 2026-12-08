@@ -113,6 +113,8 @@ export interface ThemeItem {
   requires?: string;
   /** §72 usta parçası: kademeli rozetin 3 (Altın) · 4 (Zümrüt) · 5 (Elmas) kademesiyle açılır; satılmaz. */
   usta?: 3 | 4 | 5;
+  /** §72 B: Küt Pass'te kazanılır (ay teması kimliği); satılmaz. */
+  pass?: string;
 }
 
 export const THEMES: ThemeItem[] = [
@@ -180,6 +182,12 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-gul', kind: 'rack', name: 'Gül Ağacı', price: 1400 },
   { id: 'frame-gece', kind: 'frame', name: 'Yıldızlı Gece', price: 1200 },
   { id: 'tile-nar', kind: 'tile', name: 'Nar', price: 1400 },
+  // §72 B Küt Pass · Kış Masalı (ücretsiz yol 6 · 12 · 18 · 24 · 30; satılmaz; çizimler taslak)
+  { id: 'tile-kis', kind: 'tile', name: 'Kar Taşı', price: 0, pass: 'kis' },
+  { id: 'back-kis', kind: 'back', name: 'Kar Tanesi', price: 0, pass: 'kis' },
+  { id: 'rack-kis', kind: 'rack', name: 'Kızak', price: 0, pass: 'kis' },
+  { id: 'felt-kis', kind: 'felt', name: 'Kış Gecesi', price: 0, pass: 'kis' },
+  { id: 'frame-kis', kind: 'frame', name: 'Kış Halkası', price: 0, pass: 'kis' },
 ];
 
 /** §72 A set: aynı temada beş türden birer parça (taş, masa, taş arkası, çerçeve, ıstaka). */
@@ -187,7 +195,7 @@ export interface ThemeSet {
   id: string;
   name: string;
   /** usta: rozetle açılır, satılmaz · kp: kalan parçalar set indirimiyle KP'ye satılır */
-  type: 'usta' | 'kp';
+  type: 'usta' | 'kp' | 'pass';
   items: string[];
   /** Usta setini tamamlayınca kazanılan set rozeti (BADGES kimliği). */
   badge?: string;
@@ -203,6 +211,8 @@ export const SETS: ThemeSet[] = [
   { id: 'set-gece', name: 'Gece', type: 'kp', items: ['tile-gece', 'felt-gece', 'back-gece', 'frame-gece', 'rack-abanoz'] },
   { id: 'set-cini', name: 'Çini', type: 'kp', items: ['tile-cini', 'felt-turkuaz', 'back-cini', 'frame-cini', 'rack-cini'] },
   { id: 'set-nar', name: 'Nar', type: 'kp', items: ['tile-nar', 'felt-bordo', 'back-nar', 'frame-nar', 'rack-kiraz'] },
+  // §72 B: Küt Pass ay seti (parça parça kazanılır, satılmaz)
+  { id: 'set-kis', name: 'Kış Masalı', type: 'pass', items: ['tile-kis', 'felt-kis', 'back-kis', 'frame-kis', 'rack-kis'] },
 ];
 
 /** Istaka adı (ör. "Abanoz"); bilinmeyen ya da yoksa Ceviz. */
@@ -682,6 +692,7 @@ export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   if (!t) return 'poor';
   if (p.ownedThemes.includes(id)) return 'owned';
   if (t.requires && !p.badges.includes(t.requires)) return 'locked';
+  if (t.pass) return 'locked'; // §72 B: yalnız pass'te kazanılır
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);
   p.stats.themesBought++;
@@ -790,10 +801,13 @@ export function wearSet(id: string): number {
   return n;
 }
 
-/** Beş parçası takılı ve rozeti kazanılmış usta seti (set ışıltısı; şimdilik yalnız kendi cihazında). */
+/**
+ * Beş parçası takılı ve rozeti kazanılmış usta seti ya da §72 B beşi de kazanılmış pass seti (set ışıltısı;
+ * şimdilik yalnız kendi cihazında).
+ */
 export function wornUstaSet(p: Profile = profile()): ThemeSet | undefined {
   return SETS.find(
-    (st) => st.type === 'usta' && !!st.badge && p.badges.includes(st.badge) && st.items.every((id) => {
+    (st) => ((st.type === 'usta' && !!st.badge && p.badges.includes(st.badge)) || (st.type === 'pass' && st.items.every((id) => p.ownedThemes.includes(id)))) && st.items.every((id) => {
       const t = THEMES.find((x) => x.id === id);
       return !!t && p[themeSlot(t.kind)] === id;
     }),

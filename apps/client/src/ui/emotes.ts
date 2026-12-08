@@ -37,7 +37,9 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   outside.on('pointerdown', () => (down = true));
   outside.on('pointerup', () => down && close());
   c.add(outside);
-  const emojis = EMOTES.filter((e) => e.kind === 'emoji');
+  // §72 B: pass'te kazanılan ay tepkileri yalnız sahibinde (eşya "emote-<id>")
+  const owned = profile().ownedThemes;
+  const emojis = EMOTES.filter((e) => e.kind === 'emoji' && (!e.pass || owned.includes(`emote-${e.id}`)));
   const says = EMOTES.filter((e) => e.kind === 'say');
   const h = TRAY.pad + 26 + EMOJI + 12 + 2 * EMOJI + GAP + TRAY.pad;
   const g = scene.add.graphics();
@@ -55,11 +57,13 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
     onPick(id);
     close();
   };
-  const ex0 = TRAY.x + (TRAY.w - (6 * EMOJI + 5 * GAP)) / 2 + EMOJI / 2;
+  // 6'dan fazla emoji (pass tepkileri) tepsiye sığsın diye hücre küçülür; tepsi yeri ve boyu aynı
+  const cell = Math.min(EMOJI, Math.floor((TRAY.w - 2 * TRAY.pad - (emojis.length - 1) * GAP) / emojis.length));
+  const ex0 = TRAY.x + (TRAY.w - (emojis.length * cell + (emojis.length - 1) * GAP)) / 2 + cell / 2;
   const ey = TRAY.y + TRAY.pad + 26 + EMOJI / 2;
   emojis.forEach((e, i) => {
-    const b = new Button(scene, ex0 + i * (EMOJI + GAP), ey, EMOJI - 6, EMOJI - 6, e.text, () => pick(e.id), UI.slate, 36);
-    b.setHitSize(EMOJI, EMOJI);
+    const b = new Button(scene, ex0 + i * (cell + GAP), ey, cell - 6, EMOJI - 6, e.text, () => pick(e.id), UI.slate, cell < EMOJI ? 30 : 36);
+    b.setHitSize(cell + GAP, EMOJI);
     btns.push(b);
   });
   const sx0 = TRAY.x + (TRAY.w - (3 * SAY_W + 2 * GAP)) / 2 + SAY_W / 2;

@@ -279,8 +279,13 @@ export function showSetComplete(scene: Phaser.Scene, st: ThemeSet, onClose?: () 
  * Set ışıltısı (§72 A R2): beşi takılı usta setinde avatarın çevresinde yumuşak ışık. Avatar çiziminden
  * önce eklenir (arkada kalır). Şimdilik yalnız kendi cihazında, kendi kartında görünür (sunucuya gitmez).
  */
+/** Setin ışık rengi: usta setinde en zor kademenin rengi, §72 B pass setinde buz mavisi. */
+export function setMedal(st: ThemeSet): { face: number; edge: number } {
+  return st.type === 'pass' ? { face: 0xcfe9ff, edge: 0x1d3f7a } : USTA_MEDAL[setTiers(st)[1]];
+}
+
 export function setGlow(scene: Phaser.Scene, st: ThemeSet, x: number, y: number, r: number, spread = 20) {
-  const med = USTA_MEDAL[setTiers(st)[1]];
+  const med = setMedal(st);
   const g = scene.add.graphics();
   // krem kartta da keçede de seçilsin: içten dışa sönen halkalar + çok hafif dolgu.
   // Dış kenar r + spread + 3: dar pencerede (masa oyuncu kartı) spread küçültülür, ışık kartın dışına taşmaz.
@@ -295,7 +300,7 @@ export function setGlow(scene: Phaser.Scene, st: ThemeSet, x: number, y: number,
 
 /** Set şeridi: "LALE DEVRİ SETİ" kademe renginde hap (sol kenarı x, dikey ortası y). Genişliği getData('w'). */
 export function setRibbon(scene: Phaser.Scene, st: ThemeSet, x: number, y: number, size = 13) {
-  const med = USTA_MEDAL[setTiers(st)[1]];
+  const med = setMedal(st);
   const c = scene.add.container(0, 0);
   const t = txt(scene, 0, 0, `${st.name.toLocaleUpperCase('tr')} SETİ`, size, '#2a1a00', 900).setOrigin(0.5);
   const h = size + 11;

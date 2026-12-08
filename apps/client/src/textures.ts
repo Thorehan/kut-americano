@@ -19,7 +19,7 @@ interface TileStyle {
    * cini: köşelerde küçük çini yıldızları · frame: ince çift çerçeve · dots: alt bantta nokta dizisi
    * · tulip: altta küçük lale · cup: köşelerde kahve fincanı motifi
    */
-  pattern?: { kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar'; color: string };
+  pattern?: { kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar' | 'kar'; color: string };
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -157,6 +157,16 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     okey: '#18924f',
     pattern: { kind: 'nar', color: '#b8303a' },
   },
+  // §72 B Küt Pass · Kış Masalı (taslak): buz beyazı yüz, gece laciverti gövde, altta küçük kar taneleri
+  'tile-kis': {
+    body: '#1d3f7a',
+    face: ['#ffffff', '#eef6ff', '#d8e9fb'],
+    stroke: 'rgba(29,63,122,0.8)',
+    shine: 0.7,
+    colors: BASE_COLORS,
+    okey: '#18924f',
+    pattern: { kind: 'kar', color: 'rgba(70,130,205,0.7)' },
+  },
 };
 
 /** Masa çuhası renkleri: [orta, ara, kenar]. */
@@ -172,10 +182,37 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-altin': ['#c9a227', '#9c7a14', '#6b520a'],
   'felt-usta-lale': ['#1f7a54', '#145a3d', '#0a3525'],
   'felt-usta-saray': ['#2a3f86', '#1b2b62', '#0e173c'],
+  // §72 B Kış Masalı (taslak): gece mavisi, üstünde seyrek kar
+  'felt-kis': ['#3d6aa6', '#284f86', '#163160'],
 };
 
 /** §72 usta çuhaları: renge ek işleme. */
-export const FELT_DECO: Record<string, 'kadife' | 'hali'> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali' };
+export const FELT_DECO: Record<string, 'kadife' | 'hali' | 'kar'> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar' };
+
+/** §72 B Kış Masalı: altı kollu kar tanesi (çizgi). */
+export function snowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, lw = 1.2) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 - Math.PI / 2;
+    const ex = cx + Math.cos(a) * r;
+    const ey = cy + Math.sin(a) * r;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    // kolun üstünde iki küçük dal
+    const mx = cx + Math.cos(a) * r * 0.58;
+    const my = cy + Math.sin(a) * r * 0.58;
+    for (const d of [-0.62, 0.62]) {
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx + Math.cos(a + d) * r * 0.32, my + Math.sin(a + d) * r * 0.32);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 function star8Path(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, inner = 0.62) {
   ctx.beginPath();
@@ -231,7 +268,36 @@ function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
   ctx.restore();
 }
 
-export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: 'kadife' | 'hali', k = 1) {
+export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: 'kadife' | 'hali' | 'kar', k = 1) {
+  if (deco === 'kar') {
+    // §72 B Kış Masalı: yukarıdan soluk ay ışığı, seyrek kar noktaları, kenarda ince buz çizgisi ve kar taneleri
+    const moon = ctx.createRadialGradient(x + w * 0.5, y - h * 0.1, 10, x + w * 0.5, y, w * 0.7);
+    moon.addColorStop(0, 'rgba(220,236,255,0.16)');
+    moon.addColorStop(1, 'rgba(220,236,255,0)');
+    ctx.fillStyle = moon;
+    ctx.fillRect(x, y, w, h);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const n = Math.round((w * h) / (5200 * k * k));
+    for (let i = 0; i < n; i++) {
+      const px = x + rnd() * w;
+      const py = y + rnd() * h;
+      if (inHole(px, py, k)) continue;
+      ctx.fillStyle = `rgba(255,255,255,${0.12 + rnd() * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(px, py, (1 + rnd() * 1.8) * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const i1 = 16 * k;
+    ctx.strokeStyle = 'rgba(207,233,255,0.45)';
+    ctx.lineWidth = Math.max(0.8, 1.4 * k);
+    roundRect(ctx, x + i1, y + i1, w - 2 * i1, h - 2 * i1, Math.max(4, r - i1));
+    ctx.stroke();
+    const step = 120 * k;
+    for (let xx = x + i1 + step / 2; xx < x + w - i1; xx += step)
+      for (const yy of [y + i1, y + h - i1]) if (!inHole(xx, yy, k)) snowflake(ctx, xx, yy, 7 * k, 'rgba(230,243,255,0.75)', Math.max(0.7, 1.3 * k));
+    return;
+  }
   if (deco === 'kadife') {
     // kadife parıltısı: çapraz yumuşak ışık
     const sh = ctx.createLinearGradient(x, y, x + w, y + h);
@@ -497,7 +563,7 @@ function drawUstaTile(ctx: CanvasRenderingContext2D, kind: 'telkari' | 'sedef', 
 }
 
 /** Taş yüzünde hafif desen (sayının ve renk noktasının çevresini boş bırakır). */
-function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar', color: string) {
+function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'sedef' | 'nar' | 'kar', color: string) {
   if (kind === 'telkari' || kind === 'sedef') return drawUstaTile(ctx, kind, color);
   const w = TILE_W;
   const h = TILE_H;
@@ -553,6 +619,9 @@ function drawTilePattern(ctx: CanvasRenderingContext2D, kind: 'cini' | 'frame' |
       ctx.fill();
       ctx.fillRect(x - 0.8, y + 6, 1.6, 8);
     }
+  } else if (kind === 'kar') {
+    // altta, renk noktasının iki yanında küçük kar taneleri
+    for (const x of [24, w - 24]) snowflake(ctx, x, h - 28, 7, color, 1.6);
   } else if (kind === 'nar') {
     // altta, renk noktasının iki yanında küçük nar (taçlı)
     for (const x of [24, w - 24]) {
@@ -670,7 +739,7 @@ interface BackStyle {
   motif: string;
   star?: boolean;
   /** §72 usta deseni. */
-  deco?: 'lale' | 'usta';
+  deco?: 'lale' | 'usta' | 'kar';
 }
 
 export const BACK_STYLES: Record<string, BackStyle> = {
@@ -685,6 +754,8 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-sultan': { top: '#a3192c', bottom: '#5c0a17', edge: '#33040b', motif: 'rgba(255,205,90,0.6)', star: true },
   'back-usta-lale': { top: '#1d7a50', bottom: '#0b4a31', edge: '#05291b', motif: 'rgba(240,200,110,0.9)', deco: 'lale' },
   'back-usta-saray': { top: '#26377a', bottom: '#0c1434', edge: '#050a1c', motif: 'rgba(222,178,86,0.95)', deco: 'usta' },
+  // §72 B Kış Masalı (taslak): gece mavisi pano, ortada büyük kar tanesi, seyrek kar
+  'back-kis': { top: '#3f74c0', bottom: '#132c5c', edge: '#081a3a', motif: 'rgba(214,236,255,0.85)', deco: 'kar' },
 };
 
 /** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
@@ -815,6 +886,18 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.lineWidth = 2.5;
   roundRect(ctx, 17, 16, w - 34, h - 40, 7);
   ctx.stroke();
+  if (b.deco === 'kar') {
+    const cx = TILE_W / 2;
+    const cy = TILE_H / 2 - 6;
+    for (const [px, py, rr] of [[28, 30, 1.6], [70, 26, 1.2], [26, 96, 1.3], [74, 100, 1.7], [50, 112, 1.1], [52, 22, 1]] as const) {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath();
+      ctx.arc(px, py, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    snowflake(ctx, cx, cy, 22, b.motif, 2.6);
+    return;
+  }
   if (b.deco) return drawUstaBack(ctx, b);
   if (b.star) {
     // 8 köşeli çini yıldızı
@@ -1078,7 +1161,7 @@ interface RackStyle {
   shelfTop: string;
   shelfBot: string;
   rim: string;
-  deco?: 'worn' | 'gold' | 'cini' | 'sedef' | 'hammer' | 'leaf' | 'telkari' | 'padisah' | 'rose';
+  deco?: 'worn' | 'gold' | 'cini' | 'sedef' | 'hammer' | 'leaf' | 'telkari' | 'padisah' | 'rose' | 'kar';
 }
 
 export const RACK_STYLES: Record<string, RackStyle> = {
@@ -1093,6 +1176,8 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-usta-lale': { top: '#8f5e34', bottom: '#4f2d14', grain: '#22100a', grainA: 0.14, shelfTop: '#0b3a27', shelfBot: '#05241a', rim: 'rgba(236,196,98,0.9)', deco: 'telkari' },
   'rack-gul': { top: '#b4707c', bottom: '#74384a', grain: '#3e1220', grainA: 0.14, shelfTop: '#4a1a28', shelfBot: '#30101a', rim: 'rgba(255,214,226,0.45)', deco: 'rose' },
   'rack-usta-saray': { top: '#222b50', bottom: '#0b0f22', grain: '#000000', grainA: 0.25, shelfTop: '#0a0708', shelfBot: '#030203', rim: 'rgba(236,196,98,0.95)', deco: 'padisah' },
+  // §72 B Kış Masalı (taslak): buzlu mavi kızak tahtası, üst kenarda kar, rafta buz
+  'rack-kis': { top: '#8fb4dc', bottom: '#4f79ab', grain: '#22406a', grainA: 0.12, shelfTop: '#1d3f7a', shelfBot: '#122a57', rim: 'rgba(235,246,255,0.7)', deco: 'kar' },
   'rack-altin': { top: '#eccb63', bottom: '#b58a24', grain: '#8a6414', grainA: 0.12, shelfTop: '#8a6414', shelfBot: '#634610', rim: 'rgba(255,250,225,0.65)', deco: 'leaf' },
 };
 
@@ -1267,6 +1352,18 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
         }
       }
     }
+  } else if (st.deco === 'kar') {
+    // üst kenarda kar örtüsü (dalgalı beyaz) ve aralıklı kar taneleri
+    ctx.fillStyle = 'rgba(250,253,255,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    const bh = Math.max(3, 8 * k);
+    for (let x = w; x >= 0; x -= 18 * k) ctx.quadraticCurveTo(x - 9 * k, bh * (1.3 + 0.5 * Math.sin(x * 0.07)), x - 18 * k, bh);
+    ctx.closePath();
+    ctx.fill();
+    const step = 46 * k;
+    for (let x = step / 2; x < w; x += step) snowflake(ctx, x, h - Math.max(5, 11 * k), 5.5 * k, 'rgba(240,248,255,0.8)', Math.max(0.6, 1.1 * k));
   } else if (st.deco === 'rose') {
     // §72 Gül Ağacı: üst kenarda gül dalı (yaprak + pembe gül), aralıklı
     const step = 38 * k;

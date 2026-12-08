@@ -1,6 +1,7 @@
 import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
+import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
 /**
  * Hesap ve bulut yedeği (İstişare §15 Faz 3).
@@ -333,6 +334,7 @@ async function sync(): Promise<void> {
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
         applyGrants(r.body.grants);
+        applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
     }
     if (!acc) {
@@ -357,7 +359,9 @@ async function push(keepalive = false): Promise<void> {
   const sent = JSON.parse(JSON.stringify(profile())) as unknown;
   // §54 K8: herkese açık özet (arkadaş listesinde görünür); eski sunucu yok sayar
   // §61 nameApi: ad /v1/name ile değişir; profil yolu adı değiştirmez, sunucu kayıtlı adı döner
-  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev, card: publicCard(), nameApi: 1 }, keepalive);
+  // §72 B: pass olayları aynı yazmayla (günün toplamı + tamamlanan görevler; tekrar güvenli)
+  const passEv = passEvents();
+  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev, card: publicCard(), nameApi: 1, ...(passEv ? { passEvents: passEv } : {}) }, keepalive);
   if (!r) {
     state = 'offline';
     schedulePush(30_000); // sonra tekrar dene
@@ -370,9 +374,11 @@ async function push(keepalive = false): Promise<void> {
     store();
     applyNameReply(r.body);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
+    applyPassView(r.body.pass);
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
     if (r.body.profile) adoptProfile(r.body.profile);
+    mergePassItems(); // buluttaki profil pass eşyası olmadan yazılmış olabilir (eski istemci)
     acc.rev = Number(r.body.rev ?? acc.rev);
     acc.dirty = false;
     state = 'synced';
@@ -448,6 +454,8 @@ export function publicCard() {
   const p = profile();
   return { name: p.name, avatar: p.avatar, color: p.color, ...playerCard() };
 }
+
+bindPassApi((m, p, b) => accountApi(m, p, b));
 
 /** Kimliği doğrulanmış API çağrısı (hesap yoksa önce açılır). Ulaşılamazsa null. */
 export async function accountApi(method: string, path: string, body?: unknown): Promise<Reply | null> {

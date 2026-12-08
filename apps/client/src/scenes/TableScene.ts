@@ -42,7 +42,7 @@ import {
   uniqueMeldSplit,
   dealerOf,
 } from '@kut/core';
-import { EMOTES, EmoteLimiter, emoteText } from '@kut/core';
+import { EMOTES, EmoteLimiter, PASS, emoteText } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { setWhere } from '../net/friends';
@@ -92,6 +92,7 @@ import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingS
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
 import { SpotCtx, TutorialRunner } from '../tutorial';
+import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
   Badge,
@@ -5307,6 +5308,8 @@ export class TableScene extends Phaser.Scene {
       } else {
         g = grant(0, 10);
       }
+      // §72 B: bot oyununda el pass puanı (çevrimiçinde sunucu sayar)
+      if (!this.ctrl.online) passBotPoints(PASS.hand + (okey ? PASS.okey : 0));
       this.time.delayedCall(okey ? 3600 : 400, () => showGain(this, g, GAME_W / 2, 200));
     } else if (e.type === 'open' && e.seat === 0) {
       contractStat(contract.name).opened++;
@@ -5347,6 +5350,7 @@ export class TableScene extends Phaser.Scene {
         badges.push(award('online'));
       }
       grant(PLACE_KP[place], PLACE_XP[place]);
+      if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
       this.finalGain = { kp: PLACE_KP[place], xp: PLACE_XP[place], doubled: false };
     }
     badges.push(...checkBadges());

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS } from '@kut/core';
+import { CONTRACTS, FREE_SET_TIERS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
@@ -106,6 +106,13 @@ function setPieces(st: ThemeSet): SetPiece[] {
     const t = THEMES.find((x) => x.id === id)!;
     return { id, kind: t.kind, name: t.name, price: t.price, item: t, has: ownsTheme(id, p) };
   });
+}
+
+/** §72 B: alınmamış pass parçasının durumu ("Pass · kademe 30"); pass parçası değilse null. */
+function passPieceText(q: SetPiece): string | null {
+  if (!q.item.pass) return null;
+  const tier = Object.entries(FREE_SET_TIERS).find(([, slot]) => slot === q.kind)?.[0];
+  return tier ? `Pass · kademe ${tier}` : 'Küt Pass';
 }
 
 /** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
@@ -1121,7 +1128,7 @@ export class ProfileScene extends Phaser.Scene {
       }
     }
     if (!usta) c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
-    const priceText = owned ? 'Senin' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
+    const priceText = owned ? 'Senin' : t.pass ? 'Küt Pass' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
     if (!usta) {
       const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
       c.add(pt);
@@ -1142,14 +1149,21 @@ export class ProfileScene extends Phaser.Scene {
     // rozetle açılan öğe: KP ile satılmaz
     const badge = t.requires ? BADGES.find((b) => b.id === t.requires) : undefined;
     const locked = !owned && !!t.requires && !p.badges.includes(t.requires);
+    // §72 B: pass parçası KP ile satılmaz; yalnız Küt Pass'te kazanılır
+    const passLocked = !owned && !!t.pass;
     const poor = !owned && p.kp < t.price;
-    const label = using ? 'Kullanılıyor' : owned ? 'Kullan' : locked ? 'Rozetle açılır' : poor ? `${fmt(t.price - p.kp)} ${KP} eksik` : 'Aç';
+    const label = using ? 'Kullanılıyor' : owned ? 'Kullan' : passLocked ? "Pass'te kazanılır" : locked ? 'Rozetle açılır' : poor ? `${fmt(t.price - p.kp)} ${KP} eksik` : 'Aç';
     const run = () => {
       if (using) return;
       if (owned) {
         equipTheme(t.id);
         sfx.select();
         this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} kullanılıyor` } satisfies ProfileData);
+        return;
+      }
+      if (passLocked) {
+        sfx.error();
+        showNotice(this, 'info', `${t.name}: Küt Pass'in ücretsiz yolunda kazanılır · satılmaz`);
         return;
       }
       if (locked) {
@@ -1165,8 +1179,8 @@ export class ProfileScene extends Phaser.Scene {
       }
       this.confirmBuy(t);
     };
-    const color = using ? 0xf5c451 : owned ? UI.blue : poor || locked ? UI.slate : UI.green;
-    const ic: IconName | null = using ? 'check' : locked ? 'trophy' : poor ? 'lock' : null;
+    const color = using ? 0xf5c451 : owned ? UI.blue : poor || locked || passLocked ? UI.slate : UI.green;
+    const ic: IconName | null = using ? 'check' : passLocked ? 'star' : locked ? 'trophy' : poor ? 'lock' : null;
     return { label, color, ic, run };
   }
 
@@ -1241,7 +1255,7 @@ export class ProfileScene extends Phaser.Scene {
     } else if (!owned && !t.requires && t.price > 0) {
       c.add(this.add.image(RX + 14, IY + 92, 'coin').setScale(0.5));
       c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
-    } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
+    } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.pass ? "Küt Pass · satılmaz" : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
     const by = IY + 124;
     // yakın görünüm: taşlar, ıstaka, taş arkası gerçek boyutta (oyundaki taş boyu; masa resmi küçük kalır)
     const nearKind = t.kind === 'tile' || t.kind === 'rack' ? 'rack' : t.kind === 'back' ? 'back' : undefined;
@@ -1342,6 +1356,7 @@ export class ProfileScene extends Phaser.Scene {
       const m = MEDAL[setTiers(st)[1]];
       return { edge: m.edge, face: m.face };
     }
+    if (st.type === 'pass') return { edge: 0x1d3f7a, face: 0xcfe9ff };
     return { edge: UI.stroke, face: UI.gold };
   }
 
@@ -1359,7 +1374,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add(g);
     // sol sütun: ad, tür, ilerleme, ödül ya da fiyat
     c.add(fitText(txt(this, x + 22, y + 32, '', 24, '#ffffff', 900).setOrigin(0, 0.5), `${st.name} Seti`, 190, 24, 18));
-    let sub = 'KP seti · %25 indirim';
+    let sub = st.type === 'pass' ? 'Küt Pass · satılmaz' : 'KP seti · %25 indirim';
     if (st.type === 'usta') {
       const [a, b] = setTiers(st);
       sub = `Usta seti · ${TIER_NAMES[a - 1]} → ${TIER_NAMES[b - 1]}`;
@@ -1384,6 +1399,8 @@ export class ProfileScene extends Phaser.Scene {
         c.add(md);
       }
       c.add(txt(this, x + 22, y + 155, done ? 'Set rozeti kazanıldı ✓' : 'Tamamla: set rozeti', 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
+    } else if (st.type === 'pass') {
+      c.add(txt(this, x + 22, y + 155, done ? 'Hepsi senin ✓' : "Pass'te parça parça", 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
     } else {
       const pr = setPrice(st);
       if (pr.left > 0) {
@@ -1427,6 +1444,7 @@ export class ProfileScene extends Phaser.Scene {
         stt = '✓ Senin';
         sc = UI.greenHex;
       } else if (u) stt = `${u.def.name} ${fmt(u.cur)}/${fmt(u.goal)}`;
+      else if (passPieceText(q)) stt = passPieceText(q)!;
       else {
         stt = `${fmt(q.price)} KP`;
         sc = UI.goldHex;
@@ -1494,7 +1512,7 @@ export class ProfileScene extends Phaser.Scene {
     const RX = IX + IW + 26;
     const RW = X0 + W - 24 - RX;
     c.add(fitText(txt(this, RX, IY + 4, '', 30, '#ffffff', 900).setOrigin(0, 0), `${st.name} Seti`, RW, 30, 20));
-    c.add(txt(this, RX, IY + 46, st.type === 'usta' ? 'Usta seti · satılmaz' : 'KP seti · %25 indirim', 17, UI.muted, 800).setOrigin(0, 0));
+    c.add(txt(this, RX, IY + 46, st.type === 'usta' ? 'Usta seti · satılmaz' : st.type === 'pass' ? 'Küt Pass seti · satılmaz' : 'KP seti · %25 indirim', 17, UI.muted, 800).setOrigin(0, 0));
     c.add(txt(this, RX, IY + 84, `${n} / ${pcs.length} parça senin`, 20, n === pcs.length ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
     pcs.forEach((q, i) => {
       const ry = IY + 120 + i * 54;
@@ -1506,8 +1524,9 @@ export class ProfileScene extends Phaser.Scene {
       c.add(txt(this, RX + 12, ry + 12, kn, 12, UI.muted, 900).setOrigin(0, 0.5));
       c.add(fitText(txt(this, RX + 12, ry + 34, '', 16, '#ffffff', 900).setOrigin(0, 0.5), q.name, RW - 150, 16, 12));
       const u = q.item ? ustaOf(q.item) : null;
-      const s2 = q.has ? 'Senin ✓' : u ? `${u.tierName} · ${fmt(u.cur)}/${fmt(u.goal)}` : `${fmt(q.price)} KP`;
-      c.add(txt(this, RX + RW - 12, ry + 24, s2, 14, q.has ? UI.greenHex : u ? UI.cream : UI.goldHex, 900).setOrigin(1, 0.5));
+      const pt = passPieceText(q);
+      const s2 = q.has ? 'Senin ✓' : u ? `${u.tierName} · ${fmt(u.cur)}/${fmt(u.goal)}` : pt ? pt : `${fmt(q.price)} KP`;
+      c.add(txt(this, RX + RW - 12, ry + 24, s2, 14, q.has ? UI.greenHex : u || pt ? UI.cream : UI.goldHex, 900).setOrigin(1, 0.5));
     });
     const say = 'Çerçeve oyuncu kartında, ıstaka herkese görünür.';
     c.add(txt(this, RX, IY + 400, say, 15, UI.cream, 800, { wordWrap: { width: RW } }).setOrigin(0, 0));

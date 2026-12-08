@@ -1,4 +1,4 @@
-import { CONTRACTS } from '@kut/core';
+import { CONTRACTS, pickIndexes } from '@kut/core';
 import { Badge, Gain, TIERED_BADGES, TaskProgress, award, grant, levelOf, profile, saveProfile, thisWeek, today } from './profile';
 
 /**
@@ -54,17 +54,12 @@ export const WEEKLY_TASKS: TaskDef[] = [
 const ALL = [...DAILY_TASKS, ...WEEKLY_TASKS];
 export const taskDef = (id: string) => ALL.find((t) => t.id === id);
 
-/** Tarihten türetilen sıra: o gün/hafta herkes için aynı 3 görev. */
+/**
+ * Tarihten türetilen sıra: o gün/hafta herkes için aynı 3 görev. §72 B: seçim core'da (sunucu pass
+ * puanı için görevin o günün havuzunda olduğunu aynı kodla denetler).
+ */
 function pick(pool: TaskDef[], key: string, n = 3): TaskProgress[] {
-  let h = 2166136261;
-  for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  const arr = [...pool];
-  for (let i = arr.length - 1; i > 0; i--) {
-    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-    const j = h % (i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr.slice(0, n).map((t) => ({ id: t.id, progress: 0, claimed: false }));
+  return pickIndexes(pool.length, key, n).map((i) => ({ id: pool[i].id, progress: 0, claimed: false }));
 }
 
 /** Gün / hafta değiştiyse görevleri yeniler. */

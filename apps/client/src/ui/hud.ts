@@ -290,6 +290,32 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     g.fillCircle(x, y - r - w * 1.35, w * 0.75);
     g.fillStyle(0x2c3a4c, 1);
     g.fillCircle(x + w * 0.35, y - r - w * 1.5, w * 0.62);
+  } else if (frame === 'frame-kis') {
+    // §72 B Kış Masalı (taslak): buz mavisi halka, lacivert iç çizgi, çevrede altı kar tanesi, tepede büyüğü
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, y, r + w * 2.3);
+    g.fillStyle(0xcfe9ff, 1);
+    g.fillCircle(x, y, r + w * 1.9);
+    g.fillStyle(0x1d3f7a, 1);
+    g.fillCircle(x, y, r + w * 0.8);
+    const flake = (fx: number, fy: number, fr: number, lw: number) => {
+      g.lineStyle(lw, 0x1d3f7a, 1);
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        g.lineBetween(fx - Math.cos(a) * fr, fy - Math.sin(a) * fr, fx + Math.cos(a) * fr, fy + Math.sin(a) * fr);
+      }
+    };
+    for (let i = 1; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      flake(x + Math.cos(a) * (r + w * 1.35), y + Math.sin(a) * (r + w * 1.35), w * 0.42, Math.max(1, w * 0.2));
+    }
+    // tepede büyük kar tanesi (halkanın üstüne taşar)
+    const ty = y - r - w * 1.35;
+    g.fillStyle(0x06191b, 1);
+    g.fillCircle(x, ty, w * 1.25);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(x, ty, w * 1.0);
+    flake(x, ty, w * 0.78, Math.max(1.2, w * 0.24));
   } else if (frame === 'frame-tac') {
     // altın halka + üstte taç
     const cy = y - r - w * 1.2;
