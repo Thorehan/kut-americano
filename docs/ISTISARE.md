@@ -4687,3 +4687,27 @@ Kullanıcının sözü: "Küt testerları yapımcı tafaından manuel olarak ell
   - Seçenek **C** kodlansın. Şart: "Sen + Ortak" / rakip adı bandı basamağın (sıra rakamının) üstüne binmesin; hiçbir yazı başka bir yazıya ya da rakama değmesin. Bant basamağın içinde olmak zorunda değil; alan geniş, basamağın dışında (ör. üstünde ya da altında) kendi yerinde dursun. "Takım A" yazısı da çerçeveye/banda değmesin.
   - **Kalıcı ilke (§52'nin pekiştirmesi, bütün arayüz için):** yazı, rakam ve simgeler birbirinin üstüne binmez; yer varsa öğe kendi boş alanına konur. Her UI işinde teslimden önce bindirme denetimi yapılır ve görüntüyle kanıtlanır.
   - Kod bitince gerçek koddan 812/1280 görüntü (kazanınca, kaybedince, teklide); yayın ayrı onay.
+
+### Karar §69 ıstaka taşması (2026-12-08)
+
+- ✅ Kullanıcı: "Uygun, kodlansın" — soru: "Istaka taşması bu iki öneriyle kodlansın mı?" Gösterilen: 812- i69-c0-22-bugun-surukle, i69-c1-22-ray-acik-surukle, i69-3-58, i69-bb-58.
+- Onaylanan kapsam: **B** (45'i aşan taşlar üç sıranın sonuna eşit eklenir, sıralar birlikte sıklaşır; ilk 45 yuva oynamaz) + **C1** (el 22'de soldaki atılan taş/yuva ve bağlı alanlar önceden kalkar; 22'de kalkar, 20'de iner). 21 taş ve altında, 45 taş ve altında (B için) hiçbir şey değişmez.
+- İstişare şartı (bindirme ilkesi): "EK +N" etiketi hiçbir taşa değmesin; yönlendirme/uyarı şeridi (§66) ray ve taşlarla çakışmasın — 46, 52, 58, 62 taşta gerçek koddan görüntüyle kanıt.
+- Yayın ayrı onay.
+
+### Yayın §68 oyun sonu takım görünümü (2026-12-08)
+
+- ✅ Kullanıcı: "Evet, yayınla" — soru: "Oyun sonu takım görünümünü yayınlayayım mı?" Gösterilen: 812- t68-kod-kaybedince, -kazaninca, -uzun-adlar, -tekli-kaybedince.
+- `422da0a` main'e gönderildi (ileri sarma; typecheck temiz, core 314, sunucu 14, build temiz). Yalnız istemci.
+- Canlıda denenmedi: gerçek online oyunda gerçek adlar, telefon.
+
+## 70 Mağazada önizleme: oyun içinde nasıl görünecek (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "isteka'lara ve oyun içeri içeriklere mağazada önizleme gelsin, önizleme oyun sırasında nasıl görüneceğine dair görünüm görünebilsin, oyuncu buna göre alacak"
+- 📐 İstişare önerisi (henüz onaylanmadı; önce tasarım, kod yok):
+  1. Mağazada her oyun içi içerikte (ıstakalar ve masada görünen diğer kozmetikler — döküm çıkarılsın: bugün mağazada neler var, hangileri masada görünüyor) **"Önizle"** düğmesi. Satın alma düğmesi ve fiyat yerinde kalır; hiçbir şey kaldırılmaz.
+  2. Önizleme **gerçek masa çizim koduyla** yapılır (ayrı resim değil): küçültülmüş masa sahnesi, o içerik takılı hâlde, üstünde örnek taşlar. Böylece oyundakiyle birebir aynı görünür ve yeni içerik eklenince kendiliğinden çalışır.
+  3. Önizlemede: içerik adı, fiyat, "Satın al" / sahipse "Kullan"; "bugünkü ↔ bu" karşılaştırması (dokununca değişir) seçenek olarak çizilsin. Kapatınca mağazada kaldığı yere döner (§48 karartma yerinde).
+  4. Rakiplerin gördüğü hâl (başkası bu ıstakayı nasıl görür) ayrı bir kare olarak gösterilsin mi — seçenek olarak çizilsin.
+  5. Bindirme ilkesi geçerli. 2–3 yerleşim seçeneği, 812 ve 1280; paket `docs/ui-cila/magaza-onizleme-70/`. Kullanıcı onayından sonra kod.
+- ✅ §70 ek — Kullanıcı (kendi sözleri): "oyun açıklamalarında olduğu gibi burada da info kullanabiliriz". İstişare okuması: önizleme, oyun açıklamalarındaki bilgi (ⓘ) düğmesiyle aynı kalıpta açılsın (aynı simge, aynı pencere davranışı); ayrı bir "Önizle" düğmesi şart değil. Tasarımda ⓘ kalıbı ana seçenek olsun.
