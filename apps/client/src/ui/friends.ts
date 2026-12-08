@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { InviteRoom, PublicCard } from '@kut/core';
+import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
 import { header, panel, popIn, popOut, txt } from './text';
@@ -8,7 +8,7 @@ import { avatar } from './hud';
 import { ownerPill, ownerSeal } from './ownerMark';
 import { noticeMs, showNotice } from './notice';
 import { promptText, shareLink } from './htmlPrompt';
-import { profile } from '../profile';
+import { KP, profile } from '../profile';
 import {
   FriendRow,
   Invite,
@@ -426,11 +426,28 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     // davet bağlantısı (§61 A-5): hesaba özgü, yenilenebilir; ad ve kimlik içermez
     const code = v?.code ?? '';
     const link = `${location.origin}${location.pathname}?davet=${code}`;
-    add(txt(scene, cx, Y0 + 330, 'DAVET BAĞLANTIN', 15, UI.goldHex, 900).setOrigin(0.5, 0));
-    add(txt(scene, cx, Y0 + 358, 'Bağlantını açan arkadaşın sana tek dokunuşla istek gönderir', 18, UI.cream, 800).setOrigin(0.5, 0));
+    // §61 Faz B (n-1): yeni sunucu davet bölümünü gönderir; eski sunucuda bugünkü yazılar
+    const ref = (v as (typeof v & { referral?: ReferralView }) | null)?.referral;
+    add(txt(scene, cx, Y0 + 330, ref ? 'DAVET ET · İKİNİZ DE KP KAZANIN' : 'DAVET BAĞLANTIN', 15, UI.goldHex, 900).setOrigin(0.5, 0));
+    add(
+      txt(
+        scene,
+        cx,
+        Y0 + 358,
+        ref
+          ? `Bağlantınla gelen yeni oyuncu ${ref.need} online oyun bitirince: sen +${ref.kp.inviter} ${KP}, o +${ref.kp.invitee} ${KP}`
+          : 'Bağlantını açan arkadaşın sana tek dokunuşla istek gönderir',
+        18,
+        UI.cream,
+        800,
+      ).setOrigin(0.5, 0),
+    );
     add(hit(new Button(scene, cx - 280, Y0 + 428, 260, 58, 'Davet Et', async () => {
       if (!code) return;
-      const r = await shareLink('Küt: Kural Okey', `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`, link);
+      const msg = ref
+        ? `Küt'e gel, ${ref.need} online oyun bitirince ikimiz de ${KP} kazanalım! Oyun adım: ${profile().name}`
+        : `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`;
+      const r = await shareLink('Küt: Kural Okey', msg, link);
       note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı — Bağlantıyı Kopyala\'yı dene');
     }, UI.blue, 19).setIcon(icon('globe'), 22), 260));
     add(hit(new Button(scene, cx, Y0 + 428, 260, 58, 'Bağlantıyı Kopyala', async () => {
@@ -440,7 +457,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     }, UI.slate, 17).setIcon(icon('clipboard'), 22), 260));
     add(hit(new Button(scene, cx + 280, Y0 + 428, 260, 58, 'Yenile', () =>
       confirm('BAĞLANTIYI YENİLE', 'Yeni bağlantı alınca eskisiyle istek gönderilemez. Arkadaşların listende kalır.', 'Yenile', () => void run(renewCode(), 'Yeni bağlantın hazır')), UI.slate, 18).setIcon(icon('dice'), 22), 260));
-    add(txt(scene, cx, Y0 + 470, 'Bağlantı yalnız sana özgü · "Adla istek al" kapalıyken de çalışır', 15, UI.muted, 800).setOrigin(0.5, 0));
+    add(txt(scene, cx, Y0 + 470, ref ? referralLine(ref) : 'Bağlantı yalnız sana özgü · "Adla istek al" kapalıyken de çalışır', 15, UI.muted, 800).setOrigin(0.5, 0));
 
     // gizlilik (§K8 karar 5: çevrimiçi durumu varsayılan açık, buradan gizlenir; §61 A-4 adla istek)
     const hidden = !!v?.hidden;
@@ -523,4 +540,16 @@ export function inviteCard(scene: Phaser.Scene, inv: Invite, y0: number, onJoin:
   c.add(new Button(scene, x0 + w - 150, y0 + hh / 2, 150, 60, 'Katıl', () => onJoin(inv.room.code), UI.green, 20).setIcon(icon('play'), 22).setHitSize(150, 86));
   c.add(new Button(scene, x0 + w - 36, y0 + hh / 2, 48, 48, '', onDismiss, UI.slate).setIcon(icon('close'), 20).setHitSize(70, 86));
   return c;
+}
+
+/**
+ * §61 Faz B davet bölümünün alt satırı: davetle geldiysen ilerlemen; değilse aylık sayaç (n-1). Davet eden
+ * henüz uygun değilse (hesap 7 günlük değil ya da 3 online oyun yok) ödülün ne zaman açılacağı.
+ */
+export function referralLine(r: ReferralView): string {
+  if (r.by && !r.by.done) return `${r.by.name || 'Davet eden'} seni davet etti · ${r.by.games}/${r.need} online oyun · bitince sen +${r.kp.invitee} ${KP}`;
+  const wait = r.waiting ? ` · ${r.waiting} davet ${r.need} oyun bekliyor` : '';
+  if (!r.eligible) return `Ödüller sen ${r.need} online oyun bitirince açılır (hesap en az 7 günlük)${wait}`;
+  if (r.left === 0 && r.total >= 50) return `${r.total} ödüllü davet tamamlandı · tavan doldu`;
+  return `Bu ay ${r.month} davet tamamlandı · ${r.left} hak kaldı${wait}`;
 }

@@ -1,6 +1,6 @@
 import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS } from './net/connection';
-import { adoptProfile, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
+import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 
 /**
  * Hesap ve bulut yedeği (İstişare §15 Faz 3).
@@ -141,6 +141,73 @@ function applyNameReply(body: Record<string, unknown>) {
   }
 }
 
+// ---------------------------------------------------------------- §61 Faz B: sunucu ödülleri (davet)
+
+/** Uygulanmış, ekranda gösterilmeyi bekleyen ödül (menü gösterir). */
+export interface ShownGrant {
+  kp: number;
+  text: string;
+  gain: Gain;
+}
+let grantQueue: ShownGrant[] = [];
+const grantListeners = new Set<() => void>();
+
+/** Yeni uygulanan ödüller (menü kartı); alınan kuyruktan düşer. */
+export function takeGrants(): ShownGrant[] {
+  const q = grantQueue;
+  grantQueue = [];
+  return q;
+}
+
+export function onGrants(fn: () => void): () => void {
+  grantListeners.add(fn);
+  return () => grantListeners.delete(fn);
+}
+
+/**
+ * Sunucunun yazdığı bekleyen ödüller (GET /v1/profile `grants`): her biri bir kez uygulanır (kimliği profilde
+ * saklanır; profil cihazlar arasında eşitlendiği için başka cihazda da tekrar verilmez), sonra onaylanır.
+ */
+function applyGrants(raw: unknown) {
+  if (!Array.isArray(raw) || !raw.length) return;
+  const p = profile();
+  const done = new Set(p.grantsDone ?? []);
+  const ids: string[] = [];
+  let fresh = false;
+  for (const g of raw as { id?: unknown; kp?: unknown; text?: unknown }[]) {
+    if (!g || typeof g.id !== 'string' || typeof g.kp !== 'number' || !Number.isFinite(g.kp)) continue;
+    ids.push(g.id);
+    if (done.has(g.id)) continue;
+    done.add(g.id);
+    const kp = Math.max(0, Math.min(1000, Math.floor(g.kp)));
+    p.grantsDone = [...done].slice(-50);
+    grantQueue.push({ kp, text: typeof g.text === 'string' ? g.text.slice(0, 120) : 'Ödül', gain: grant(kp) });
+    fresh = true;
+  }
+  if (fresh) for (const l of [...grantListeners]) l();
+  if (ids.length) void api('POST', '/v1/referral/ack', { ids });
+}
+
+/** Menüye dönüldü (ör. online oyundan sonra): bekleyen ödül var mı bak. */
+export function checkGrants() {
+  if (acc && !busy) void sync();
+}
+
+/**
+ * §61 Faz B: davet bağlantısıyla açılan YENİ hesap davet edene bağlanır (arkadaş + ödül kaydı).
+ * 'old' / 'already' / 'self' / eski sunucu → null (bugünkü "istek gönder" akışı sürer).
+ */
+export async function claimReferral(code: string): Promise<{ name: string; need: number; you: number; them: number } | null> {
+  if (!acc) await sync();
+  if (!acc) return null;
+  // davet edenin listesinde adın görünsün: kart (ad) önce sunucuya yazılır
+  if (acc.dirty) await push();
+  const r = await api('POST', '/v1/referral/claim', { code });
+  if (!r || r.status !== 200 || r.body.state !== 'joined') return null;
+  const kp = (r.body.kp ?? {}) as { you?: number; them?: number };
+  return { name: String(r.body.name ?? ''), need: Number(r.body.need ?? 3), you: Number(kp.you ?? 100), them: Number(kp.them ?? 200) };
+}
+
 /** HTTP adresleri: oyun sunucusuyla aynı yer (wss → https, ws → http). */
 const API_URLS = SERVER_URLS.map((u) => u.replace(/^ws/, 'http').replace(/\/$/, ''));
 
@@ -265,6 +332,7 @@ async function sync(): Promise<void> {
         applyNameReply(r.body);
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
+        applyGrants(r.body.grants);
       }
     }
     if (!acc) {

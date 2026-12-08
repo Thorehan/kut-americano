@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onTesterState, ownerNewTesters, redeemCode, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onTesterState, ownerNewTesters, redeemCode, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -26,7 +26,8 @@ import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
-import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
+import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
+import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -39,7 +40,7 @@ import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
-import { dismissInvite, friendsBadge, liveInvites, onFriends, setWhere } from '../net/friends';
+import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
@@ -1655,8 +1656,27 @@ export class MenuScene extends Phaser.Scene {
     const q = params.get('davet') ?? params.get('arkadas');
     if (q && !this.registry.get('friendLinkUsed')) {
       this.registry.set('friendLinkUsed', true);
-      this.time.delayedCall(700, () => this.openFriendsWin('add', q.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)));
+      const code = q.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      // §61 Faz B: yeni hesapsa davet edene bağlanır (arkadaş + ödül kaydı) ve alt şerit çıkar; değilse
+      // (eski hesap, zaten davetle gelmiş, eski sunucu) bugünkü akış: Ekle sekmesi "istek gönder"
+      void claimReferral(code).then((r) => {
+        if (!this.scene.isActive()) return;
+        if (!r) return void this.time.delayedCall(300, () => this.openFriendsWin('add', code));
+        showReferralStrip(this, r);
+        void refreshFriends();
+      });
     }
+    // §61 Faz B: sunucunun yazdığı ödül (davet tamamlandı) uygulandıysa kartı; menüye her dönüşte bakılır
+    const grantsNow = () => {
+      for (const g of takeGrants()) {
+        banner(this, `DAVET ÖDÜLÜ · +${fmt(g.kp)} ${KP}`, g.text, 'gift');
+        showGain(this, g.gain);
+      }
+    };
+    const offGrants = onGrants(() => this.time.delayedCall(400, grantsNow));
+    this.events.once('shutdown', offGrants);
+    this.time.delayedCall(1200, grantsNow);
+    checkGrants();
     // §61 YENİ AD SEÇ: ad daha eski bir hesaba geçtiyse (sunucu söyler) menüde bir kez, seçilene kadar
     const lost = () => {
       if (!nameLostFlag() || this.nameLostC?.active) return;

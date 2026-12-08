@@ -90,6 +90,8 @@ export interface Profile {
   dealByHand?: boolean;
   /** Masada hazır ifadeler (Ayarlar, §54 K9). Seçilmediyse açık; kapalıysa düğme gizli, gelenler görünmez. */
   showEmotes?: boolean;
+  /** §61 Faz B: uygulanmış sunucu ödülleri (davet ödülü; aynı ödül iki kez verilmesin, cihazlar arası). */
+  grantsDone?: string[];
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
