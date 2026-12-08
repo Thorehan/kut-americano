@@ -116,6 +116,7 @@ import {
 import { setGlow, setRibbon } from '../ui/usta';
 import { fmt, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { IconName, icon } from '../ui/icons';
+import { attachTileGlow, tileGlowKey } from '../ui/glow';
 import { TEAMS, teamBadge } from '../ui/team';
 import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
@@ -5091,8 +5092,9 @@ export class TableScene extends Phaser.Scene {
     if (!double) {
       // --- tek okey: dönerek büyür
       const img = this.add.image(cx, cy, 'tile-joker').setScale(0).setAngle(-540);
-      img.preFX?.addGlow(royal ? 0xd6a8ff : gold, 8, 0, false, 0.12, 18);
       c.add(img);
+      // §63 D1: parıltı preFX değil, arkada tuval dokusu
+      attachTileGlow(this, img, tileGlowKey(this, royal ? 0xd6a8ff : gold, 18, 1.3, 3));
       this.tweens.add({ targets: img, scale: 1.3, angle: 0, duration: 750, delay: 120, ease: 'Back.easeOut' });
       this.tweens.add({ targets: img, y: cy - 10, duration: 900, delay: 900, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
       this.time.delayedCall(520, () => {
@@ -5107,8 +5109,8 @@ export class TableScene extends Phaser.Scene {
       // --- çift okey: iki okey iki yandan hızla gelip ortada çarpışır, geri sekip yan yana durur
       for (const side of [-1, 1]) {
         const img = this.add.image(cx + side * 760, cy, 'tile-joker').setScale(1.15).setAngle(side * 30);
-        img.preFX?.addGlow(royal ? 0xd6a8ff : gold, 10, 0, false, 0.12, 20);
         c.add(img);
+        attachTileGlow(this, img, tileGlowKey(this, royal ? 0xd6a8ff : gold, 20, 1.35, 3));
         this.tweens.add({ targets: img, x: cx + side * 34, angle: side * 8, duration: 460, delay: 60, ease: 'Cubic.easeIn' });
         this.tweens.add({ targets: img, x: cx + side * 92, angle: side * 7, scale: 1.35, duration: 520, delay: 540, ease: 'Back.easeOut' });
         this.tweens.add({ targets: img, y: cy - 12, duration: 800, delay: 1200, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
@@ -5217,7 +5219,7 @@ export class TableScene extends Phaser.Scene {
         if (!stamp.active) return;
         stamp.setText(`×${mult}`).setColor('#f6dcff').setStroke('#3b0f5c', 12);
         this.tweens.add({ targets: stamp, scale: { from: 2.2, to: 1.15 }, angle: { from: 8, to: -12 }, duration: 420, ease: 'Back.easeOut' });
-        stamp.preFX?.addGlow(0xd6a8ff, 6, 0, false, 0.1, 14);
+        stamp.setShadow(0, 0, '#d6a8ff', 14, true, true); // §63 D1: preFX yerine tuvalde gölge-parıltı
         burst.explode(double ? 140 : 90, cx + 330, cy - 80);
         this.cameras.main.flash(240, 220, 180, 255);
         this.cameras.main.shake(260, double ? 0.01 : 0.007);

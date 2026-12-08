@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Tile } from '@kut/core';
 import { TILE_H, TILE_W, tileKey } from '../textures';
+import { attachTileGlow, tileGlowKey } from '../ui/glow';
 import { decorative } from '../ui/tokens';
 
 /**
@@ -55,6 +56,12 @@ export interface Point {
 }
 
 const FLY_DEPTH = 2000;
+/** Parıltı: renk, ekranda yayılma (px), kat sayısı (eski preFX.addGlow renkleri ve uzaklıkları). */
+const GLOW: Record<'sel' | 'hint' | 'focus', [number, number, number]> = {
+  sel: [0xffd35c, 14, 3],
+  focus: [0x6bff8f, 16, 3],
+  hint: [0x6fe7ff, 10, 2],
+};
 /** Yere inen perin taşları arasındaki gecikme (ms; §26 G3). Toplam en çok MELD_STAGGER_MAX. */
 const MELD_STAGGER = 40;
 const MELD_STAGGER_MAX = 400;
@@ -197,9 +204,9 @@ export class TileLayer {
       }
 
       // seçili taş altın, işlek taş mavi parlar
-      if (t.selected) this.setGlow(img, 'sel');
-      else if (t.focus) this.setGlow(img, 'focus');
-      else if (t.hint) this.setGlow(img, 'hint');
+      if (t.selected) this.setGlow(img, 'sel', p.scale);
+      else if (t.focus) this.setGlow(img, 'focus', p.scale);
+      else if (t.hint) this.setGlow(img, 'hint', p.scale);
       else this.disableGlow(img);
     }
   }
@@ -292,19 +299,22 @@ export class TileLayer {
     img.once('destroy', () => shadow.destroy());
   }
 
-  private setGlow(img: Phaser.GameObjects.Image, kind: 'sel' | 'hint' | 'focus') {
+  /**
+   * Seçili taş altın, öğretici odağı yeşil, işlek taş mavi parlar. §63 D1: parıltı GPU efekti (preFX) değil,
+   * taşın arkasında tuvalde çizilmiş doku (ui/glow.ts); taş hiçbir zaman FX boru hattına girmez.
+   */
+  private setGlow(img: Phaser.GameObjects.Image, kind: 'sel' | 'hint' | 'focus', scale: number) {
     if (img.getData('glow') === kind) return;
-    img.preFX?.clear();
-    if (kind === 'sel') img.preFX?.addGlow(0xffd35c, 5, 0, false, 0.12, 14);
-    else if (kind === 'focus') img.preFX?.addGlow(0x6bff8f, 7, 0, false, 0.12, 16);
-    else img.preFX?.addGlow(0x6fe7ff, 3, 0, false, 0.12, 10);
-    img.setData('glow', kind);
+    this.disableGlow(img);
+    const [color, dist, strength] = GLOW[kind];
+    const g = attachTileGlow(this.scene, img, tileGlowKey(this.scene, color, dist, scale, strength));
+    img.setData('glow', kind).setData('glowObj', g);
   }
 
   private disableGlow(img: Phaser.GameObjects.Image) {
     if (!img.getData('glow')) return;
-    img.preFX?.clear();
-    img.setData('glow', null);
+    (img.getData('glowObj') as { off: () => void } | null)?.off();
+    img.setData('glow', null).setData('glowObj', null);
   }
 
   /** Kapalı bir taşın bir yerden bir yere uçuşu (rakibin çektiği taş gibi). */
