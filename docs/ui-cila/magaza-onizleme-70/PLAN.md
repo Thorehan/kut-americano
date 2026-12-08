@@ -281,3 +281,32 @@ Düğme durumları:
 - Gerçek telefonda parmakla dokunma.
 - Android geri tuşu (`onBack` doğrudan çağrılarak denendi).
 - Yavaş cihazda vitrinin açılış süresi.
+
+## 6. Yakın görünüm (yayın öncesi; kullanıcı: "Önce yakın görünüm")
+
+**Neden:** masa resmi küçük (oyunun %60'ı); Mermer ile bugünkü taş farkı seçilmiyordu. Istakadaki "Rakipler böyle görür" kesiti çok ufaktı, yazıları okunmuyordu.
+
+**Ne yapıldı:** sağ kutuda gerçek boyutta (oyundaki taş boyu, 1:1) yakın görünüm. Kesit vitrin sahnesinde ekran dışında kurulur, ikinci kamera kutunun içindeki 294×190 alana gösterir. "Bugünkü | Bu" sahneyi yeniden kurduğu için yakın görünüm de değişir.
+
+| Tür | Kutu başlığı | Yakın görünüm | Kutunun altı |
+| --- | --- | --- | --- |
+| Taşlar | Yakından | Istaka üstünde 4 renk (5'ler) + okeyli seri (9, okey, 11) | Bu görünümü yalnız sen görürsün. Rakipler kendi seçtiklerini görür. |
+| Istaka | Rakipler böyle görür | Aynı kesit, önizlenen ıstakada ("Istakayı gör" ölçüsü: taş 0.56, yuva 60) | Kendi ıstakan da böyle görünür. |
+| Taş Arkası | Yakından | Masanın çuhası üstünde deste + bekleyen iki yığın | Bu görünümü yalnız sen görürsün. Rakipler kendi seçtiklerini görür. |
+| Masa, Çerçeve | değişmedi | yok | (kutunun içinde, önceki gibi) |
+
+- Okunmayan küçük yazılar çizilmez: eski "Istakayı gör" kesiti (taş sayısı, ıstaka adı satırları) kalktı. Kesitte yazı yok; okey taşının kendi "OKEY" yazısı taş dokusunun parçası.
+- "Kendi ıstakan için yakın kesit": aynı kesit kendi ıstakanın görünüşüdür; kutunun altında söylenir.
+
+**Ölçüm (1280 mantıksal, 5 tür × Bu/Bugünkü):**
+
+- Yakın görünüm ↔ kutu başlığı 14, ↔ alttaki bilgi 26, ↔ düğmeler ve diğer yazılar bindirme 0.
+- Alttaki bilgi ↔ "Aç" düğmesi 59. Pencere içi bindirme 0 (her tür).
+- Altın çizgi ↔ masa yazıları: bindirme 0; en yakın 5 (deste sayısı), 14, 18.
+- Profil, doku imzası (ıstaka, taş, taş arkası, okey) ve localStorage önce = sonra. Kapanınca vitrin sahnesi durur.
+
+**Görüntüler (812 ve 1280, çalışan koddan):** `k70y-0-kartlar-<tür>`, `k70y-<tür>-bu`, `k70y-<tür>-bugunku`; tür: taslar (Mermer), istaka (Çini Kakma), arka (Altın Yıldız), masa (Lacivert), cerceve (Altın Yıldız).
+
+**Testler:** typecheck 0, core 317, server 14, client 6, build 0.
+
+**Denenmedi:** gerçek telefonda görünüş; yavaş cihazda açılış.
