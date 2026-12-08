@@ -27,6 +27,7 @@
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { nameKey } from './nametext';
+import { applyRefDone, applyRefJoin, refDoneReply, referralView } from './referral';
 
 /** Herkese açık oyuncu özeti (profil yazılırken istemcinin gönderdiği; sunucu temizler). */
 export interface PublicCard {
@@ -200,7 +201,11 @@ export type PeerOp =
   /** Arkadaşın kartı değişti (ad / görünüm); prev: eski ad (ad değiştiyse). */
   | { k: 'card'; from: string; card: PublicCard | null; prev?: string | null }
   /** Ad dizini: bu hesabın adı daha eski bir hesaba geçti (§61 A-2). */
-  | { k: 'nameLost'; key: string };
+  | { k: 'nameLost'; key: string }
+  /** §61 Faz B: davet bağlantısıyla yeni hesap geldi (davet edenin kaydına; arkadaşlık + bekleyen davet). */
+  | { k: 'refJoin'; from: string; ref: string; card: PublicCard | null }
+  /** §61 Faz B: davetle gelen koşulu tamamladı (davet edene; ödül + tavanlar orada). ip: gelenin ağ özeti. */
+  | { k: 'refDone'; from: string; card: PublicCard | null; ip?: string };
 
 export interface PeerReply {
   /**
@@ -208,8 +213,9 @@ export interface PeerReply {
    * 'friends' zaten arkadaşsınız · 'quiet' sessizce düştü (engel, yakın ret, dolu ya da hesap yok).
    * 'noname' adla istek kapalı (§61; engel yine 'quiet').
    * accept: 'ok' · 'gone' (istek geri çekilmiş). Diğerleri: 'ok'.
+   * refDone (§61 Faz B): 'ok' ödendi · 'wait' sonra yeniden sor · 'quiet' toplam tavan · 'gone' hesap yok.
    */
-  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone' | 'noname';
+  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone' | 'noname' | 'wait';
   /** mutual / friends: iki tarafın kullanacağı ref. */
   ref?: string;
   /** Karşı tarafın kartı (gönderdiklerin listesinde ad görünsün). */
@@ -220,6 +226,8 @@ const without = <T extends { id: string }>(a: T[], id: string) => a.filter((x) =
 
 /** Karşı tarafın kaydına işlemi uygular. Hesap yoksa (silinmiş) 'quiet'. */
 export async function applyPeerOp(store: AccountStore, op: PeerOp, now = Date.now()): Promise<PeerReply> {
+  if (op.k === 'refJoin') return applyRefJoin(store, op, now);
+  if (op.k === 'refDone') return refDoneReply(await applyRefDone(store, op, now));
   const rec = await store.load();
   if (!rec) return { r: 'quiet' };
   const s = pruneSocial(socialOf(rec), now);
@@ -405,7 +413,8 @@ export async function friendsRequest(
         for (const f of tryNow) await tell(env, s, f.id, f.op);
         await commit();
       }
-      return ok(socialView(s, now, env.owners));
+      // §61 Faz B: davet bölümü (aylık sayaç, bekleyen davetler; davetle geldiysen davet eden ve ilerleme)
+      return ok({ ...socialView(s, now, env.owners), referral: referralView((await store.load()) ?? rec0, now) });
     }
     case 'request': {
       // §61: oyun adıyla (anahtar: Türkçe harf / büyük-küçük / boşluk farkı yok) ya da davet koduyla

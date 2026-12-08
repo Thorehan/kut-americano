@@ -13,6 +13,7 @@ import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } 
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, dealerOf, newDeal } from './deal';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
+import { isAccountId } from './account';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -33,6 +34,8 @@ interface Seat {
   tester?: boolean;
   /** Hesabı sunucuda oyunun yapımcısı olarak doğrulandı (§64; OWNER_IDS). */
   owner?: boolean;
+  /** Sunucunun doğruladığı hesap kimliği (§61 Faz B: oyun sonu online oyun sayacı). İstemciye gitmez. */
+  acct?: string;
   /**
    * Dağıtma tercihi (§34): true = taşları kendisi dağıtır, false = otomatik. undefined: istemci dağıtmayı
    * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
@@ -96,6 +99,8 @@ export interface SeatSnapshot {
   tester?: boolean;
   /** Oyunun yapımcısı (hesap doğrulandı, §64). */
   owner?: boolean;
+  /** Doğrulanmış hesap kimliği (§61 Faz B). */
+  acct?: string;
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -142,6 +147,8 @@ export interface RoomSnapshot {
   table: string;
   charged: number[];
   paidOut: boolean;
+  /** Bu oyunun sonu hesaplara sayıldı (§61 Faz B; eski kayıtlarda yok). */
+  counted?: boolean;
   ready: number[];
   racks: (RackLayout | null)[];
   game: GameState | null;
@@ -194,6 +201,13 @@ export class Room {
   private table = '';
   private charged: number[] = [];
   private paidOut = false;
+  /** Bu oyunun sonu hesaplara bildirildi (§61 Faz B; bir oyunda bir kez). */
+  private counted = false;
+  /**
+   * §61 Faz B: online oyun bitti — koltuğu insan olan, hesabı sunucuda doğrulanmış oyuncuların kimlikleri
+   * (davet ödülü sayacı). Worker'da AccountDO'ya, yerel sunucuda bellekteki hesaba gider.
+   */
+  onGameOver: ((accountIds: string[]) => void) | null = null;
   /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
   private countdown: ReturnType<typeof setTimeout> | null = null;
@@ -584,10 +598,15 @@ export class Room {
    * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
    * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
    */
-  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null }) {
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
     if (!s) return;
+    // §61 Faz B: hesap kimliği yalnız sayaç için (yayına / istemciye gitmez; değişince kayda yazılır)
+    if (facts.id && isAccountId(facts.id) && s.acct !== facts.id) {
+      s.acct = facts.id;
+      this.requestPersist();
+    }
     let changed = false;
     if (facts.tester && !s.tester) changed = s.tester = true;
     if (facts.owner && !s.owner) changed = s.owner = true;
@@ -729,6 +748,7 @@ export class Room {
     const length = this.order && !this.fixedOrder ? 'full' : this.length;
     this.dropSwaps();
     this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles });
+    this.counted = false;
     this.checkpointKey = '';
     this.pinned = null;
     this.turnClock = null;
@@ -785,6 +805,7 @@ export class Room {
    * alanındır (botlar pot kazanmaz; eşitlikte bölünür). Diğerlerine "kaybettin" bildirilir.
    */
   private payOut() {
+    this.countGame();
     const g = this.game;
     if (this.paidOut || !g || g.state.phase !== 'gameOver' || this.fee <= 0 || !this.charged.length) return;
     this.paidOut = true;
@@ -797,6 +818,22 @@ export class Room {
       const c = this.seats[i]?.client;
       if (winners.includes(i)) c?.send({ t: 'economy', kind: 'pot', amount: share, table: this.table });
       else c?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
+    }
+  }
+
+  /** §61 Faz B: oyun bittiğinde (bir kez) koltuğu insan olan doğrulanmış hesaplar bildirilir. */
+  private countGame() {
+    const g = this.game;
+    if (this.counted || !g || g.state.phase !== 'gameOver') return;
+    this.counted = true;
+    this.requestPersist();
+    const ids = [...new Set(this.seats.flatMap((s) => (s?.human && s.acct ? [s.acct] : [])))];
+    if (ids.length) {
+      try {
+        this.onGameOver?.(ids);
+      } catch {
+        /* sayaç oyunu etkilemez */
+      }
     }
   }
 
@@ -1208,7 +1245,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -1223,6 +1260,7 @@ export class Room {
       table: this.table,
       charged: [...this.charged],
       paidOut: this.paidOut,
+      counted: this.counted || undefined,
       ready: [...this.ready].sort((a, b) => a - b),
       racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots], ...(r.step ? { step: [...r.step] } : {}) } : null)),
       game: this.game ? (JSON.parse(JSON.stringify(this.game.state)) as GameState) : null,
@@ -1266,6 +1304,7 @@ export class Room {
     room.table = snap.table;
     room.charged = snap.charged;
     room.paidOut = snap.paidOut;
+    room.counted = snap.counted === true;
     room.ready = new Set(snap.ready);
     room.racks = snap.racks;
     room.lastActive = snap.lastActive;
@@ -1341,7 +1380,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -1396,6 +1435,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     table: typeof raw.table === 'string' ? raw.table : '',
     charged: (intList(raw.charged) ?? []).filter(seatIdx),
     paidOut: raw.paidOut === true,
+    counted: raw.counted === true || undefined,
     ready: (intList(raw.ready) ?? []).filter(seatIdx),
     racks,
     game,

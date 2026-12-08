@@ -16,6 +16,7 @@
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
 import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
+import { grantsView, type ReferralData } from './referral';
 
 export interface AccountRecord {
   secretHash: string;
@@ -45,6 +46,8 @@ export interface AccountRecord {
   ownerSeenAt?: number;
   /** §64 kuru sayım: kayıtlı ad bugünkü süzgece takıldı (yalnız sayım; ad değişmez). */
   nameAudit?: { name: string; at: number };
+  /** §61 Faz B: davet ödülü (online oyun sayacı, davet eden / bekleyen davetler, bekleyen ödüller). */
+  referral?: ReferralData;
 }
 
 export interface NameReg {
@@ -137,7 +140,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...(rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}) },
     };
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
