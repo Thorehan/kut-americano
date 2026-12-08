@@ -4833,3 +4833,27 @@ Gösterilen: 1280-u72-set-y1-s1, -set-y1-s2, -set-onizle-lale, -set-tamam-isilti
 - İstişare kararları (küçük, kullanıcıya bırakılmayan): tek parça kalınca da indirim uygulanır; Çini setinde başlangıç taş arkası "sahip" sayılır (yeni parça çizilmez); kısmi "Seti tak" eksik türde bugünkü parçayı bırakır; ışıltının rakiplere görünmesi için sunucu alanı pass (B) sunucu notuyla birlikte yazılır; Kahvehane seti ikinci tura.
 - Bindirme: "SET TAMAMLANDI" penceresinde set şeridi avatar halkasının altına biniyor → ayrılsın (≥4).
 - Sıra: (1) usta setleri tema uyumu turu — tasarım; (2) üç yeni KP parçasının çizimi + "Seti al" onay penceresi — tasarım; ikisi birlikte gösterilir, sonra kod onayı; (3) B pass paketi.
+
+### Kararlar §72 B: Küt Pass (2026-12-08)
+
+Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
+- ✅ Tempo: "Önerildiği gibi (Recommended)" — 30 kademe × 100 puan; günde 2 kısa oyun + günlük görevlerle ≈24 gün; günde tek kısa oyun bitiremez.
+- ✅ Ayın seti: "Parça parça, 30'da tamamlanır (Recommended)" — beş parça ücretsiz yol boyunca dağıtılır (öneri 6 · 12 · 18 · 24 · 30), set son kademede tamamlanır.
+- ✅ Ad: "Küt Pass (Recommended)".
+- ✅ İlk tema: "Kış Masalı (Recommended)".
+- İstişare kararları (küçük): menü girişi M1 (sağ üst kart; görüntüde gösterildi); puan değerleri ve bot oyunlarından günde en çok 120 puan taslaktaki gibi; KP ile puan/kademe satışı yok; üstün (pass) set de önceki karar gereği ertesi yıl aynı ay yeniden kazanılabilir; "yetişme haftası" (son hafta çift puan) ilk sürümde yok, veriye göre sonra.
+- Pass yolunun ücretsiz parçalarla çakışmaması: pass'in üstün parçaları 6/12/18/24'te idi; ücretsiz parçalar da aynı kademelere gelirse iki yol aynı kademede parça verir — yerleşim tasarımda yeniden dağıtılsın.
+- **Açık (ücretli yol gelmeden karar gerekir, şimdi değil):** pass fiyatı (öneri ≈99,99 TL/ay), unvan (oyuncu kartında yeni özellik), ay sözleri/tepkilerinin sayısı, hukuk notları. Ücretli yol web'de "yakında".
+- Hile sınırı (bilgi): doğrulanamayan kaynaklarla (bot oyunları + görevler) günde ≈206 puan → hiç gerçek oynamadan set ≈15 günde alınabilir. Azaltma seçenekleri teknik planda değerlendirilsin (ör. son parçalar için çevrimiçi puan şartı); karar kullanıcıya sorulacak.
+- Sıra: (1) usta setleri tema turu + KP yeni parçalar (tasarım) → kullanıcı onayı → A kodu; (2) pass tasarımının güncellenmesi (parça parça set) + sunucu teknik planı → kullanıcı onayı → ücretsiz yol kodu (sunucu + site birlikte); (3) ücretli yol mobil uygulama ve giriş sistemiyle.
+
+## 73 Son 5 taş: "istek yok"un nedeni yazısız anlaşılsın (2026-12-08)
+
+- ✅ Kullanıcı (kendi sözleri): "son 5 taşta istek yok  anlaşılmayabilir, 5 taş olduğundan dolayı olduğunu hissettirmek gerekli, yazıyla değil ui ux olarak ne yapılabilir"
+- 📐 İstişare önerisi (onay bekliyor; önce tasarım, kod yok). Fikir: nedeni (son beş taş) ve sonucu (istek kapalı) **aynı görsel işaretle** bağlamak; oyuncu bunu elin başından görsün, son anda sürpriz olmasın.
+  1. **Son beşli baştan işaretli.** Köşelerde bekleyen sekiz beşliden sonuncusu elin başından beri farklı: kırmızı kuşak / mühür. Oyuncu "bu yığın özel" diye görür; beşliler tükendikçe ona yaklaşıldığı belli olur.
+  2. **Ortaya gelince deste "mühürlü" olur.** Son beşli ortaya kayınca (§71 gerçek yığın) deste halkası altından kırmızıya döner, yığının beş katmanı kırmızı kenarlı çizilir; sayının yanında beş nokta (●●●●●) her çekişte bir söner. Beşli girişi animasyonu kuşağın desteye sarılmasıyla biter.
+  3. **Sonuç yerinde gösterilir.** İstenebilecek taşlarda (atılan taşlar / yuvalar) küçük kilit ve hafif solma; "İste" penceresi artık açılmayacağı için atılan taşın parlaması da olmaz. Desteden yuvalara kısa bir kırmızı çizgi/pırıltı geçişi (bir kez, mühürlenme anında) nedeni sonuca bağlar.
+  4. Yazı kalır ama ikincil: "İSTEK YOK" hapı küçük kilit simgesine iner ya da yalnız ilk seferde görünür (seçenek). §66 "Son 5 taş" şeridi bir kez çıkmaya devam eder.
+  5. Renk körlüğü: kırmızıya ek biçim (kilit, kuşak deseni). Azaltılmış animasyonda geçişler anında.
+- İş: 2–3 seçenek (yalnız 2+3 / 1+2+3 / başka fikir), elin başı, son beşli gelirken, 5·3·1 taş ve bir rakip taş atınca görüntüleri; 812 ve 1280; bindirme ilkesi (kendi per alanı, sayı, halka). Paket `docs/ui-cila/son5-73/`. Kullanıcı onayından sonra kod.
