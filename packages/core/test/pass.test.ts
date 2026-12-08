@@ -217,7 +217,8 @@ describe('Küt Pass: hesap uçları', () => {
     // eski istemci: passEvents yok, profil bütün hâlde yazılır
     const old = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Eski istemci' }, baseRev: 0 }))!;
     expect(old.status).toBe(200);
-    expect((old.body as { pass?: unknown }).pass).toBeUndefined();
+    // yanıtta görünüm var (yeni hesap ilk yazımda pass'i görür); puan değişmedi
+    expect((old.body as { pass: PassView }).pass.pts).toBe(420);
     expect(acc.map.get(id)!.pass!.pts).toBe(420);
     expect(acc.map.get(id)!.passItems).toEqual(['tile-kis']);
     const g = (await call('GET', '/v1/profile', auth))!;
