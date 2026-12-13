@@ -5,6 +5,11 @@
   "name": "kut-americano",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2025-09-01",
+  // K19 (2026-12-13 olayı): bu dosya yalnız kut-americano Worker'ına dağıtılır. Workers Builds bağlı Worker'ın adını
+  // WRANGLER_CI_OVERRIDE_NAME ile verir; başka bir Worker (ör. kök dizini boş bırakılmış kut-site) bu dosyayı dağıtmaya
+  // kalkarsa bu komut yükleme başlamadan durdurur. Yerelde ve kut-americano akışında etkisiz. Dosya yolu kullanmaz:
+  // wrangler dev apps/worker içinden de çalışır.
+  "build": { "command": "node -e \"const n=(process.env.WRANGLER_CI_OVERRIDE_NAME||'').trim();if(['','kut-americano'].indexOf(n)<0){console.error('K19 DAGITIM DURDURULDU: kokteki wrangler.jsonc yalniz kut-americano icin, bu derleme '+n+' icin. kut-site ise panelde Root directory = apps/site olmali. Hicbir sey yuklenmedi.');process.exit(1)}\"" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomDO" },
