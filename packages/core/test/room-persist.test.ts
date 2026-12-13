@@ -193,8 +193,9 @@ describe('kalıcı oda: geri yüklenen oda sürer', () => {
     }
     expect(g.current).toBe(0);
     expect(g.phase).toBe('action');
-    // işlek taş atılırsa kural gereği geri verilir (ceza); bu test düz atışı sınar, işlek olmayan taş seçilir
-    const tile = [...g.players[0].hand].reverse().find((t) => !back.game!.isIslek(t))!.id;
+    // işlek taş atılırsa kural gereği geri verilir (ceza); bu test düz atışı sınar, işlek olmayan taş seçilir.
+    // Atılabilir taşlardan seçilir: dağıtım rastgele, okey (N19) ya da yandan alınanın eşi (N15) reddedilirdi (~%2 kararsızlık).
+    const tile = [...back.game!.legalDiscards(0)].reverse().find((t) => !back.game!.isIslek(t))!.id;
     back.handle(a2, { t: 'act', action: { type: 'discard', tileId: tile } });
     expect(a2.last('error')).toBeUndefined();
     expect(g.players[0].discards.at(-1)?.id).toBe(tile);
@@ -415,7 +416,7 @@ describe('kalıcı oda: ne zaman yazılır (yazma kotası)', () => {
         room.handle(c, { t: 'act', action: decideBotAction(g, seat) });
         if (c.msgs.slice(n).some((m) => m.t === 'error')) {
           // bot önerisi geçmedi: sunucudaki yedek hamle gibi
-          const fb = s.phase === 'draw' ? { type: 'drawDeck' as const } : s.phase === 'claim' ? { type: 'claim' as const, want: false } : { type: 'discard' as const, tileId: s.players[seat].hand[0].id };
+          const fb = s.phase === 'draw' ? { type: 'drawDeck' as const } : s.phase === 'claim' ? { type: 'claim' as const, want: false } : { type: 'discard' as const, tileId: (g.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id };
           room.handle(c, { t: 'act', action: fb });
         }
       } else await vi.advanceTimersToNextTimerAsync();

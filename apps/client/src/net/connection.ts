@@ -1,5 +1,4 @@
 import { ClientMsg, ServerMsg } from '@kut/core';
-import { dealByHand } from '../ui/tokens';
 
 /**
  * Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda.
@@ -194,8 +193,8 @@ export class Connection {
       if (m.t === 'joined') {
         this.setSession({ code: m.code, token: m.token });
         this.target = { kind: 'code', code: m.code }; // yeniden bağlanırsa aynı odaya
-        // dağıtma tercihi (§34): yeni sunucu bunu bilen istemciler için dağıtmayı oynatır; eski sunucu yok sayar
-        this.send({ t: 'dealPref', byHand: dealByHand() });
+        // dağıtma (§34): yeni sunucu bunu bilen istemciler için dağıtmayı oynatır; K23: her zaman kendiliğinden
+        this.send({ t: 'dealPref', byHand: false });
       }
       if (m.t === 'left') this.setSession(null);
       if (m.t === 'error' && m.fatal) this.setSession(null);

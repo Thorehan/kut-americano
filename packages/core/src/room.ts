@@ -10,7 +10,7 @@ import { DEFAULT_NAME_RE, isBadName, isReservedName, nameKey } from './nametext'
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
-import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, dealerOf, newDeal } from './deal';
+import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
@@ -560,11 +560,12 @@ export class Room {
         this.leave(client);
         return;
       case 'dealPref': {
+        // K23 (N31): dokunarak dağıtma kalktı; bildirim yalnız "bu istemci dağıtmayı oynatır" demektir.
+        // Eski istemci byHand: true gönderse de dağıtma kendiliğinden olur.
         const s = this.seats[seat];
-        if (s) s.deal = msg.byHand === true;
-        // dağıtan "kendim dağıtmayayım" dedi: kalan hemen otomatik
+        if (s) s.deal = false;
         const d = this.deal;
-        if (d && !dealDone(d) && d.dealer === seat && !s?.deal) this.finishDeal(true);
+        if (d && !dealDone(d) && d.dealer === seat) this.finishDeal(true);
         return;
       }
       case 'emote':
@@ -875,8 +876,8 @@ export class Room {
       this.holdUntil = now + this.timing.roundHoldMs * sc;
       return;
     }
-    const dealer = this.seats[dealerOf(s.starter)];
-    this.deal = newDeal(s.starter, !!(dealer?.human && dealer.client && dealer.deal), now, sc);
+    // K23 (N31): dağıtma her elde kendiliğinden (dokunarak dağıtma kalktı)
+    this.deal = newDeal(s.starter, false, now, sc);
     if (dealDone(this.deal)) this.holdUntil = now + dealTail(this.deal, now) + this.timing.roundHoldMs * sc;
   }
 

@@ -14,12 +14,10 @@ import {
   dealDone,
   dealTail,
   dealTap,
-  dealerOf,
   decideBotAction,
   newDeal,
   botRack,
 } from '@kut/core';
-import { dealByHand } from './ui/tokens';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
 import { TutorialStage, setupTutorialGame, tutorialBotAction } from './tutorial';
@@ -171,11 +169,11 @@ export class LocalController implements GameController {
     return { round: this.dealRound, dealer: d.dealer, starter: d.starter, step: d.step, auto: d.auto, endsAt: d.until };
   }
 
-  /** Yeni el başladı: dağıtan bensem ve ayarım açıksa dokunarak, değilse hemen otomatik (§34 C7, C8). */
+  /** Yeni el başladı: dağıtma kendiliğinden oynar (K23 / N31: dokunarak dağıtma kalktı). */
   private beginDeal() {
     const s = this.game.state;
     const now = Date.now();
-    this.dealSt = newDeal(s.starter, dealerOf(s.starter) === this.human && dealByHand(), now);
+    this.dealSt = newDeal(s.starter, false, now);
     this.dealRound = s.roundIndex;
     if (dealDone(this.dealSt)) this.holdUntil = now + dealTail(this.dealSt, now) + LOCAL_DEAL_HOLD;
   }
