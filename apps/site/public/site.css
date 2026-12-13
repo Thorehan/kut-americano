@@ -299,6 +299,8 @@ p { margin: 0 0 0.9em; }
   background: var(--gold); padding: 0.45em 1em; border-radius: 999px; box-shadow: 0 4px 0 #b88a12, 0 8px 18px rgba(0, 0, 0, 0.35); }
 .masa .rozet.g { transition-delay: 0.25s; }
 /* Dar masada rozet yazısı 14 px'in altına inmediği için okey ile ıstaka arasına sığmıyor: rozet ıstakanın üstüne, solda; ×2 damgası sağda */
+/* Dar masada "Yerdeki perin" etiketi 13 px'in altına inmediği için üstteki rakip adına yaklaşıyordu (320'de biniyordu): sola alınır */
+@container (max-width: 380px) { .masa .etiket { left: 2.5cqw !important; } }
 @container (max-width: 420px) {
   .masa .rozet { left: 37% !important; top: 77% !important; }
   .masa .damga { left: 70cqw !important; top: 76.5% !important; }
@@ -526,3 +528,12 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 }
 @keyframes imza-dalga { 45% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .foot .imza .kut-buyuk span { animation: none !important; } }
+
+/* Dar ekranda Geri yerine adım yazısının altında küçük "‹ Önceki adım" (karar: kullanıcı). Görünen yazı küçük,
+   dokunma alanı görünmez payla 44 px; 600 px ve üstünde gizli (orada Geri düğmesi var). 1. adımda yok. */
+.yazi .onceki { order: 2; align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; margin: 0 0 -10px -12px;
+  font-size: 15px; font-weight: 800; color: var(--cream); text-decoration: underline; text-decoration-color: rgba(255, 244, 220, 0.45);
+  text-underline-offset: 3px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.yazi .onceki:hover { text-decoration-color: currentColor; }
+.yazi .onceki:active { color: var(--gold); }
+@media (min-width: 600px) { .yazi .onceki { display: none; } }

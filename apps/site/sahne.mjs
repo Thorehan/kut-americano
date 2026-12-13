@@ -103,7 +103,7 @@ export function renderSahne(id, { baslik } = {}) {
       return `<div class="dugmeler b${k}">${geri}${ileri}</div>`;
     })
     .join('');
-  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu"${st.surukle.sec ? ' aria-live="polite"' : ''}>${st.surukle.ipucu}</p>` : ''}</div>`).join('\n      ');
+  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu"${st.surukle.sec ? ' aria-live="polite"' : ''}>${st.surukle.ipucu}</p>` : ''}${i > 0 ? `<label class="onceki" for="${r(i)}">‹ Önceki adım</label>` : ''}</div>`).join('\n      ');
   const surukle = s.steps.some((st) => st.surukle) ? JSON.stringify(s.steps.map((st) => st.surukle ?? null)).replace(/"/g, '&quot;') : '';
   const html = `<section class="sahne s-${id}" aria-label="${s.aria}"${surukle ? ` data-surukle="${surukle}"` : ''}>
     ${baslik ? `<h2 class="sahne-baslik">${baslik}</h2>` : ''}
