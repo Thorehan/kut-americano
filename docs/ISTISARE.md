@@ -5039,3 +5039,59 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 - ✅ Kullanıcı: "Evet, yayınla" — istişare `git push origin 20b43ce:main` yaptı (2634a75..20b43ce, ileri sarma). Yalnız istemci.
 - Yayın öncesi temiz kopyada: typecheck, build tamam; core 336, server 14, client 31.
 - Canlıda sınanmayan: gerçek telefon; 1 Ocak dönüşümü.
+
+### Durum + kararlar §78 içerik sitesi (2026-12-09)
+
+- Görev chati: dal site-78 (ec81f56), `docs/ui-cila/site-78/` — README, metin.md (9 sayfa, her kural cümlesinin kod/IST kaynağı), maket (düz HTML+CSS, betiksiz; 3 sayfa), görüntüler 1280/812/390. Ölçüm 9 durumda kesilme/taşma/bindirme 0.
+- İstişare denetimi (1280-ana, 390-yanlislar): bindirme/kesilme görülmedi; rakip adı yok.
+- ✅ Adres: "kuralokey.com (Recommended)" — ayrı statik Worker (kut-site, `apps/site/`). Panel adımlarını (Workers Builds bağlantısı, Custom Domain, eski DNS kayıtları) **kullanıcı** yapar; görev chati Cloudflare ayarına dokunmaz. Oyunun adresi değişmez.
+- ✅ Kurallar: "Evet, oyundaki gibi (Recommended)" — 106 taş / 2 okey; elde kalan okey 25; deste biterse berabere; herkes kendi kuralını açar; okeyi almak için açmış olmak; 5 çift. Bu cevapla IST'deki S1, S3, S9, S10 ve IST:52 "varsayım"ları **kesinleşti** (kodda uygulanan hâl). Elden Bitme puanı (S4) sitede koddaki gibi yazılır.
+- ✅ Fark sayfası: "Yalnız Küt'te ne var, ne yok (Recommended)".
+- ✅ Ad: "Evet, kullanılsın (Recommended)" — "Küt (Amerikano)".
+- 🔧 Bulgu (ayrı küçük iş): oyun içi kural metni (MenuScene ~2056) "İşlek taş … mavi parlar" diyor; gerçek oyunda işlek gösterilmiyor (yalnız öğreticide). Metin düzeltilecek.
+- IST'de eskimiş satırlar (düzeltme notu): S5 "7 çift" → kod 5 çift; S8 istek süresi 8 sn → kod 9 sn; §26 C1 "ortada en az 2 taş" → kod "5 ve altında istek kapanır".
+- Kod onayı kullanıcıya soruldu.
+
+### Durum §76 sıralama ve §77 yazışma+fotoğraf: tasarım geldi, karar istişareye kaldı (2026-12-13)
+
+- Görev chati: §76 dal siralama-76 (d60e480), §77 dal sohbet-foto-77 (f9aceee); ikisi de yalnız tasarım + plan.
+- İstişare denetimi §76 (812: menu-kart, tablo, odul-1): bindirme görülmedi; düzeltilecekler: (1) kürsüde iki satırlı ad ↔ "142 puan" çok sıkışık; (2) ödül penceresinde 1.'ye "+600 KP" yazıyor, plan 1000/600/300 diyor — tutarsız; (3) ödül penceresi başlığının sağında gri üçgen artığı.
+- §77 görüntüleri istişare tarafından henüz denetlenmedi.
+- Kullanıcının 2026-12-13 notları (§80: N2, N25, N26) bu iki konuyu yeniden açıyor → kararlar §80 istişaresinde verilecek; kod yok.
+
+## 80 Kullanıcı notları (2026-12-13) — İSTİŞARE BEKLİYOR, henüz iş açılmadı
+
+- ✅ Kullanıcı (kendi sözleri): "haftalık reset geldi, yarıda kalmıştık ilk önce değişiklikleri tamamen bitir daha sonra istişare başlatacağız aldığım notlar bu şekilde: Aklıma gelenleri ve testk ettiklerimi her paragrafta ayrı ayrı belirttim"
+- Notlar aynen (numaralar istişarenin; metin kullanıcının):
+  - **N1** "Küt pass içindeki içerikler info butonu ile görülebilir olmalı, ne alınacağı belli değil."
+  - **N2** "Profil resimleri hayvan olmayacak, birkaç tip insansı emojiler olsun, ana odak insanların fotoğraf koyması, ama buradaki fotoğraf takibi nasıl yapılacak, örnek olarak ıygunsuz fotoğraflar, cinsel veya vahşet içerikleri engellenmeli, bunun için otomatik günlük olarak tarama yapıp fotoğrafları silmek ve koyan kişiyi uyarıp birkaç gün fotoğraf koymama cezası mı verelim, nasıl yapılmalı?"
+  - **N3** "Bazı botlara “xxmete” gibi nickler koyulacak ve bot olduğu belli olmayacak, oyuncu eğer çok botla karşılaşırsa hoşuna gitmeyebilir, bu tarz nickli botlara arkadaşlık isteği vesaire atılabilir ama doğal olarak kabul etmez, 15-20 çeşit bot yapalım ama henüz aktif etmeyelim oyun çıkış tarihinde koyarız veya öneri verirsin bu mantıklı mı değil mi istişare ederiz,"
+  - **N4** "Taş yandan geldiğinde ve oyunculardan biri almadığında o taşı başka biri aldığında, animasyon olarak yandaki taş yandan almayan oyuncuya gidiyor gibi gözüküyor animasyon yanlış,"
+  - **N5** "işlenen taş yere koy ile birlikte işlensin, bazı oyuncular taşı geri almak istiyor, animasyon olarak ilk önce işlekleri işlesin daha sonra perleri dizsin (burasını istişare edebiliriz, çünkü bu durumdan bazı oyuncular memnun bazıları değil, aslında yanlışıkla işlemenin geri dönüşü yok, bu düşünülebilir)"
+  - **N6** "Puan tablosu verileri güncel değil, oyun sırasında işlek atan oyuncunun cezası sağ üstteki puan tablosunda cezaları yazılmıyor"
+  - **N7** "Oyun sırasında rakiplere tıklayarak görebildiğimiz profil kartları güncellenecek, isteka, set, taşlar vesaire daha net gösterilecek, şu an isteka çok küçük gözüküyor bir anlamı yok gibi"
+  - **N8** "Yeni gelen içerikler mini balon ile belirtilmeli, örnek olarak mağazaya yeni bir içerik geldiyse butonun sağ üstünde bir balon açılsın, oyuncu görene kadar da o bildirim kalsın, bunu genel olarak yemi olan her şey için yapalım, örnek olarak achievement kazanma ve görme, görev yapma haftalık görevlerin resetlenmesi vesaire, bütün bu içerikleri keşfet neler olabilir neler olmalı, hepsine gelecek."
+  - **N9** "Günlük görev düzenlesin, ödüllü video izleme görevi iyi bir görev değil oyuncuyu bunu yapmaya yöneltmek veya başka bir görev vermek gerek, bu görev yerine ne gelebilir, videoyu zorla izletme kullanmamalıyız insiyarif olmalı, ödüllere içeriklere video daha çok koyalım, daha çok ödül sağlayalım, örnek olarak sadece art arda video izleyerek açılabilecek bir isteka olabilir vesaire,"
+  - **N10** "İsteka parçaları mekaniği gelsin, oyundaki isteka çeşitliliği artınca sıradan olmayan(artık kostümler derecelenecek sıradan, seyrek, nadir… kaç çeşit olsun?) isteka parçaları oyun sonlarında keşfedilebilecek, 7 parçayı birleştiren istekaya veya o parçanın hedefine(isteka, taş arkası, masa, taşları herhangi bir eşyanın parçası olabilir) ulaşıp onu açabilecek, 7 günlük görev sonunda böyle bir hedef verilebilir, sadece kp vermek güzel gözükmüyor. Oyuncuyu oyunda tutmak ve daha sonradan girmeyi isteyeceği şeyleri bu şekilde tetiklememiz gerekiyor."
+  - **N11** "Testerlar için isim sınırını kaldır, istediği uzunlukta yapabilsinler"
+  - **N12** "Kozmetik olarak fazlalık eklentisini de kozmetikle bağdaştıralım, kozmetiğe göre stillensin"
+  - **N13** "Seçtiğim taşları istekada belirli bir yere yerleştirmek istiyorum ama alanda taşlar olduğu için bıraktığımda taşlar rastgele yerlere yayılıyor, boş olan yere taşımam gerekiyor, dağılan taşlar"
+  - **N14** "İOS 17 pro max telefonda tarayıcıdan açıp ana ekrana kaydet yaparak oyuna girdim, üst panelde eksik var ekran tam oturmuş değil, bütün cihazlarda uyumlu olmalı bu nasıl sağlanacwk"
+  - **N15** "Yandan aldığım taş bende mevcutsa ve ortaya taş açarak koyduysam da taş atılamamalı çünkü yandan aldım, yandan 13 aldım 11 12 13 dizdim, bendeki 13 ü de atabildim, bu olmamalı"
+  - **N16** "Bot kuralı Kırmızı ve sarı 7 ve iki okey ile açtı, elimde siyah ve mavi 7 var ve okeyleri alamıyorum pere işlenmez hatası var bu okeyler neden alınamıyor"
+  - **N17** "Solumdaki kişi bana taş attığında taşı istemediğimde yani ortadaki taşa bastığımda Taş istenilme sorulduğunda alan kişi ortadan taşla alırken ben ortadan taşı çekmeden mi alıyor yoksa ben çektikten sonra mı, o sekans çok hızlı gösteriliyor, tam olarak anlayamıyorum, ilk önce ortadan taşla alacak kişi almalı daha sonra bana ortadan çekeceğim taş verilmeli"
+  - **N18** "Online el sonunda sonunda maç kendiliğinden başlıyor, bu süre gösterilmiyor, geri sayım olsun"
+  - **N19** "Atılacak taş olarak test için okeyi yana attım, Okey yana atılamaz, hata vermeli, elindeki okeyi atmaya çalışıyorsun gibi bir uyarı olsun,"
+  - **N20** "El açılmadıysa her zaman okeysiz varyasyonları öner otomatik olarak hızlıca Öner yapıp açtım boş yere okeyli per açmış oldum ilk küt elinde 8 8 8 vardı fakat öneriyi bırakıp tekrar Öner yaptığımda okeyli 10 10 okey versiyonu önerdi"
+  - **N21** "Sol üstteki kural yazan alan optimize edilsin uzun metinli ellerde kural kapalı açık ve takım bildirisi metni üst üste biniyor, kural ve takım metnini başka yollarla gösterebilir miyiz veya metin olarak yerleşim düzeni gerekli"
+  - **N22** "2 3 ve okey perine 4 5 I aynı anda işleyemedim hem okeyini almak hem de 5 I işlemek tek seferde olabilir neden izin vermiyor, işlemeleri tek tek yapmam gerekti"
+  - **N23** "Ana menüde mailbox iconu koyulacak sağ üst kısınlar boş gibi duruyor oralar uygun olabilir, mailbox yama notları güncellemeler, ödüller, hediye kodlarından çıkan ödülleri vesaire genel olarak kapsayacak, mailbox işe yaramayan bir yapıda değil aktif kullanılabilen yama notlarından vesaire sonra kullanıcılara bekletildiği için özür gibi mini kp ödülleri vesaire içerebilir, örnek olarak oyuncu daveti ödülleri orada birikebilir, bunun gibi fikirleri kapsayacak bir yapıda olacak, ilk mesaj olarak küt oyunununa hoşgeldin gibi bir mesajla açıklama yapıp oyun hakkında öneriler, oyun kuralları veya siteyi ziyaret etmek için internet sitesinin linkini vesaire koyabiliriz."
+  - **N24** "Çift elinde botlar hâlâ taş almaya istekli değil örnek olarak mavi 1 attım kimse istemedi daha sonra ortadan bana mavi 1 geldi, ortada gelme ihtimali de var ortadan başka bir taşın çift olma ihtimali de var. Çift elinde istek olmadığı zaman atılan taşların saydam görünmesi hoş gözükmüyor taşlar üst üste ve saydam gözüküyor, burası biraz daha düzenlensin minik görsel sorunlar mevcut. Botlarda bir hata daha, çifti artığım taşı neden almadı, mavi 12 attım ortadan taş çekti mavi 12 tekrar attı, ortadan mı geldi yoksa çift almak mı istemedi bilmiyorım"
+  - **N25** "Haftalık en iyi oyuncular tablosu olsun, son 5 karşılaşma geçmişi profilde veya haftalık tabloda gözükebilsin, bu sıralamayı neye göre yapalım oyunda ranked yok ranked lig puanı vesaire yok önerilerde bulun, ranked da gelsin mi"
+  - **N26** "Profil resimleri, emojiler, ödüller klavye emojileri gibi görünmemelidir, bunlar için görsel tasarım yapılmalı, aksi takdirde emojiler oyunda güzel gözükmüyor"
+  - **N27** "İstakayi seri dizmesini istedim ilk önce küt dizdi 13 mavi 13sarı 13kırmızı ve 11 12 sarıyı yan yana bıraktı, küt dizmesini istemedim ama küte öncelik verdi, 11 12 13 e önem vermeliydi, oto dizilimde gelişim gerekli"
+- İstişarenin ön ayrımı (yorumdur; istişarede kesinleşir):
+  - Hata / kural hatası adayı (koddan doğrulanacak): N4, N6, N14, N15, N16, N19, N20, N22, N24 (bot), N27, N13.
+  - Küçük iyileştirme: N1, N11, N12, N17, N18, N21.
+  - Tasarım + karar gerektiren büyük konular: N2, N3, N5, N7, N8, N9, N10, N23, N25, N26.
+- "Yarıda kalan değişiklikler" için istişare yorumu (yorumdur): kullanıcı §78 sitesinin dört kararını verdi ("kuralokey.com", "Evet, oyundaki gibi", "Yalnız Küt'te ne var, ne yok", "Evet, kullanılsın"); "ilk önce değişiklikleri tamamen bitir" sözü sitenin kodlanmasını da kapsar sayıldı. Yayın ayrı onay ve kullanıcının Cloudflare panel adımları ister. §76/§77 kararları ve §80 notları istişareye kaldı.
