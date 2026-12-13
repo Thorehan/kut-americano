@@ -50,8 +50,8 @@ function playRound(seed: number, startRound: number, policy: Policy): { max: num
 function pickDiscard(g: Game, policy: Policy): number {
   const s = g.state;
   const hand: Tile[] = s.players[0].hand;
-  // yasal atışlar (yandan alınan taş ve eşi, okey hariç: Game.discardBlock)
-  const ok = g.legalDiscards(0);
+  // yasal atışlar (yandan alınan taş ve eşi hariç: Game.discardBlock), okey atılmaz
+  const ok = g.legalDiscards(0).filter((t) => !t.joker);
   if (policy === 'enKotu') {
     const islek = ok.find((t) => g.isIslek(t));
     if (islek) return islek.id;

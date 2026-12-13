@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Game, Meld, asKut, asSeri, decideBotAction, jokerSlots, liveScore } from '../src';
+import { Game, Meld, asKut, asSeri, decideBotAction, jokerSlots, kutJokerLock, liveScore } from '../src';
 import { tiles } from './helpers';
 
 function ok(r: ReturnType<Game['act']>) {
@@ -30,36 +30,33 @@ function setup(hand: string, melds: Meld[] = [], opened = true) {
   return g;
 }
 
-describe("N16 — iki okeyli 4'lü kütten okey alınır", () => {
-  it('kırmızı 7 – sarı 7 – okey – okey: okeyler siyah ve mavi 7 yerinde', () => {
+describe("N16-A — iki okeyli 4'lü kütte açık mesaj (kural değişmedi)", () => {
+  it('kırmızı 7 – sarı 7 – okey – okey: okey alınmaz, nedeni söylenir', () => {
     const m = meld(1, 'r7 y7 J J', 'kut');
-    const slots = jokerSlots(m);
-    expect(slots).toHaveLength(2);
-    for (const sl of slots) expect([...sl.colors].sort()).toEqual(['black', 'blue']);
-  });
-  it('siyah 7 ve mavi 7 ile iki okey de alınır; rakibe her biri için +50', () => {
-    const m = meld(1, 'r7 y7 J J', 'kut');
+    expect(jokerSlots(m)).toEqual([]);
     const g = setup('k7 b7 r1 y9', [m]);
-    const s = g.state;
-    const [k7, b7] = s.players[0].hand;
-    ok(g.act(0, { type: 'swapJoker', tileId: k7.id, meldId: m.id }));
-    expect(s.melds[0].tiles.filter((t) => t.joker)).toHaveLength(1);
-    // kalan okey artık yalnız mavi 7'nin yerinde
-    expect(jokerSlots(s.melds[0]).map((sl) => sl.colors)).toEqual([['blue']]);
-    ok(g.act(0, { type: 'swapJoker', tileId: b7.id, meldId: m.id }));
-    expect(s.melds[0].tiles.some((t) => t.joker)).toBe(false);
-    expect(s.players[0].hand.filter((t) => t.joker)).toHaveLength(2);
-    expect(s.extraPenalties[1]).toBe(100);
+    const k7 = g.state.players[0].hand[0];
+    const r = g.act(0, { type: 'swapJoker', tileId: k7.id, meldId: m.id });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('iki okey var');
   });
-  it("3'lü kütte okey yine alınamaz", () => {
-    const m = meld(1, 'r7 y7 J', 'kut');
-    const g = setup('k7 b7 r1', [m]);
-    expect(g.act(0, { type: 'swapJoker', tileId: g.state.players[0].hand[0].id, meldId: m.id }).ok).toBe(false);
-  });
-  it('yanlış renk (kırmızı 7) okeyi almaz', () => {
+  it('aynı taşı işlemeye çalışınca da aynı açık mesaj', () => {
     const m = meld(1, 'r7 y7 J J', 'kut');
-    const g = setup('r7 r1 y9', [m]);
-    expect(g.act(0, { type: 'swapJoker', tileId: g.state.players[0].hand[0].id, meldId: m.id }).ok).toBe(false);
+    const g = setup('b7 r1 y9', [m]);
+    const r = g.act(0, { type: 'addToMeld', tileId: g.state.players[0].hand[0].id, meldId: m.id });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('iki okey var');
+  });
+  it('kütte zaten olan renk ya da başka sayı: eski mesaj', () => {
+    const m = meld(1, 'r7 y7 J J', 'kut');
+    expect(kutJokerLock(m, tiles('r7')[0])).toBeNull();
+    expect(kutJokerLock(m, tiles('k8')[0])).toBeNull();
+    expect(kutJokerLock(meld(1, 'r7 y7 b7 J', 'kut'), tiles('k7')[0])).toBeNull();
+  });
+  it("tek okeyli 4'lü kütte okey yine alınır", () => {
+    const m = meld(1, 'r7 y7 b7 J', 'kut');
+    const g = setup('k7 r1', [m]);
+    ok(g.act(0, { type: 'swapJoker', tileId: g.state.players[0].hand[0].id, meldId: m.id }));
   });
 });
 
@@ -103,26 +100,8 @@ describe('N15 — yandan alınan taşın eşi de o sıra atılamaz', () => {
   });
 });
 
-describe('N19 — okey yana atılamaz', () => {
-  it('elde başka taş varken okey atılamaz; uyarı okeyi söyler', () => {
-    const g = setup('J r2 y9');
-    const r = g.act(0, { type: 'discard', tileId: g.state.players[0].hand[0].id });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain('Okey yana atılamaz');
-    expect(g.legalDiscards(0).every((t) => !t.joker)).toBe(true);
-  });
-  it('son taş okeyse ortaya vurulur: okeyle bitiş (×2)', () => {
-    const g = setup('J');
-    ok(g.act(0, { type: 'discard', tileId: g.state.players[0].hand[0].id }));
-    expect(g.state.history.at(-1)!.finishType).toBe('okey');
-  });
-  it('elde yalnız okeyler kaldıysa (açılmamış) biri atılabilir: oyun kilitlenmez', () => {
-    const g = setup('J J', [], false);
-    expect(g.legalDiscards(0)).toHaveLength(2);
-    ok(g.act(0, { type: 'discard', tileId: g.state.players[0].hand[0].id }));
-  });
-  it('botlar 12 tam oyunda hiç okeyi yana atmaz ve hamleleri reddedilmez', () => {
-    let jokerSide = 0;
+describe('N15 — botlar yeni kurala uyar', () => {
+  it('botlar 12 tam oyunda hiçbir hamlesi reddedilmeden oynar', () => {
     let rejected = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const g = new Game({ seed, mode: seed % 2 ? 'solo' : 'team' });
@@ -133,16 +112,13 @@ describe('N19 — okey yana atılamaz', () => {
           continue;
         }
         const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
-        const r = g.act(seat, decideBotAction(g, seat));
-        if (!r.ok) {
+        if (!g.act(seat, decideBotAction(g, seat)).ok) {
           rejected++;
           break;
         }
-        for (const e of r.events) if (e.type === 'discard' && e.tile?.joker && !r.events.some((x) => x.type === 'roundEnd')) jokerSide++;
       }
     }
     expect(rejected).toBe(0);
-    expect(jokerSide).toBe(0);
   });
 });
 

@@ -199,7 +199,7 @@ export function tutorialBotAction(game: Game, seat: number, _lastGot: Map<number
   if (s.phase === 'draw') return s.pendingDiscard ? { type: 'takeDiscard' } : { type: 'drawDeck' };
   const hand = s.players[seat].hand;
   const legal = new Set(game.legalDiscards(seat).map((t) => t.id));
-  const tile = hand.find((t) => legal.has(t.id)) ?? hand[0];
+  const tile = hand.find((t) => legal.has(t.id) && !t.joker) ?? hand.find((t) => legal.has(t.id)) ?? hand[0];
   return { type: 'discard', tileId: tile.id };
 }
 
