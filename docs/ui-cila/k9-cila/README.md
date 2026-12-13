@@ -38,3 +38,14 @@ Protokol, kurallar, sunucu: değişmedi.
 - `k9-once-sonra.jpg`: beş sorun, önce/sonra yakın plan.
 - `1280-{once,sonra}-{kartlar,balon,kutlama}.jpg`, `812-…`: tam kareler.
 - `olcum-k9.js`: ölçüm ve çekim betiği (tarayıcıda, masa açıkken).
+
+## Yayın sonrası notlar (0557891 sonrası, dal `k9-notlar`)
+
+### 1. Yan kart "Takım B · 1234 puan" ↔ alt turuncu kenar
+Ölçüm (1280, tuval pikseli, mürekkep ↔ kenarın iç yüzü): **önce** "p" alt çizgisi kenara **0,7 px** (taban çizgisi 3,3 px), rozete 6,8 px → < 4 px, düzeltildi.
+Rozetin altı ile kenarın iç yüzü arası 19,5 px idi; mürekkep ~11,3 px → iki boşluk birden 4 px olamıyordu. Dikey kart **152 → 154**, yalnız **alta** uzar (merkez 1 px aşağı: üst kenar, avatar, ad, taş sayısı, mini ıstaka, rozet yerinde); puan `h/2 − 5,5`.
+**Sonra:** 14 px ("Takım B · 0 puan") rozete 4,5 / kenara 4,0 px; 13 px ("Takım B · 1234 puan", sığmak için küçülür) 5,2 / 4,0 px. Yatay ortalama dx −0,7 / 0. Kartın altındaki ilk öğe (yan atılan taşlar) y 397; kart gölgesi 355'te biter.
+Görüntü: `k9-yayin-sonrasi-puan.jpg`.
+
+### 2. Kural kartı katlama düğmesi "sonra" karesinde soluk
+Hata değil, an farkı: düğme tanıtım sırasında gizlenir (alpha 0) ve kart yerine inince 160 ms'de belirir. `1280-sonra-kartlar.jpg` bu belirme ortasında alınmış (düğme ortalaması rgb 181,174,139; tam hâli 240,194,72 — `1280-sonra-balon.jpg`). Kare kare izleme (33 ms adım): 0 → 0,18 → 0,39 → 0,57 → 0,78 → 0,97 → 1; tanıtım sonrası kalıcı değer 1. Kod değişmedi.

@@ -45,9 +45,11 @@ export class SeatView {
   ) {
     this.w = vertical ? 140 : 290;
     // K9: dikey kart 146 → 152 (mini ıstaka, AÇMADI rozeti ve puan arası en az 4 px)
-    this.h = vertical ? 152 : 62;
+    // K9 sonrası: 152 → 154, yalnız alta uzar (merkez 1 px aşağı; üst kenar ve üstten konumlanan her şey yerinde):
+    // "p" alt çizgisi turuncu/turkuaz alt kenara 0,7 px'e iniyordu; şimdi rozete ve kenara ≥ 4 px
+    this.h = vertical ? 154 : 62;
     const { w, h } = this;
-    this.root = scene.add.container(x, y).setDepth(50);
+    this.root = scene.add.container(x, vertical ? y + 1 : y).setDepth(50);
     this.ring = scene.add.graphics();
     this.ring.lineStyle(4, UI.gold, 1);
     this.ring.strokeRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 18);
@@ -80,7 +82,7 @@ export class SeatView {
       for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(-22 + i * 5, -h / 2 + 89, 'tile-back').setScale(0.18));
       this.badgeBg = scene.add.graphics();
       this.badgeT = txt(scene, 0, -h / 2 + 119, '', 13, '#fff', 900).setOrigin(0.5);
-      this.scoreT = txt(scene, 0, h / 2 - 2, '', 14, UI.goldHex, 900).setOrigin(0.5, 1);
+      this.scoreT = txt(scene, 0, h / 2 - 5.5, '', 14, UI.goldHex, 900).setOrigin(0.5, 1);
     } else {
       this.nameT = txt(scene, -w / 2 + 60, -h / 2 + 6, '', 18, '#fff', 900);
       this.scoreT = txt(scene, -w / 2 + 60, -h / 2 + 33, '', 14, UI.goldHex, 900);
