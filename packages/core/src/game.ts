@@ -1,5 +1,5 @@
 import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
-import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, kutJokerLock, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
+import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
@@ -440,7 +440,8 @@ export class Game {
   /**
    * Bu taş şimdi yana atılamıyorsa nedeni, atılabiliyorsa null. Son taş ortaya vurulur, ona engel yok.
    * - Yandan alınan taş ve aynı renk-sayıdaki eşi bu sıra atılamaz (N15).
-   * Elde atılabilecek başka taş kalmadıysa (ör. elde yalnız alınan taş ve eşi) engel kalkar: oyun kilitlenmez.
+   * - Okey yana atılamaz (N19); okeyle bitiş son taşla olur.
+   * Elde atılabilecek başka taş kalmadıysa (ör. elde yalnız okeyler) engel kalkar: oyun kilitlenmez.
    */
   discardBlock(seat: number, tile: Tile): string | null {
     const hand = this.state.players[seat].hand;
@@ -450,7 +451,7 @@ export class Game {
     return hand.some((t) => !this.discardRule(seat, t)) ? why : null;
   }
 
-  /** Yana atılabilecek taşlar (bot, sunucunun süre dolunca attığı taş ve istemcinin yedek hamlesi bunu kullanır). */
+  /** Yana atılabilecek taşlar (bot ve sunucunun süre dolunca attığı taş bunu kullanır). */
   legalDiscards(seat: number): Tile[] {
     return this.state.players[seat].hand.filter((t) => !this.discardBlock(seat, t));
   }
@@ -463,6 +464,7 @@ export class Game {
       if (same) return 'Yandan aldığın taşı bu tur geri atamazsın; başka bir taş at.';
       if (twin) return 'Yandan aldığın taşın eşini bu tur atamazsın; başka bir taş at.';
     }
+    if (tile.joker) return 'Okey yana atılamaz: elindeki okeyi atmaya çalışıyorsun.';
     return null;
   }
 
@@ -807,7 +809,7 @@ export class Game {
     const idx = s.melds.findIndex((m) => m.id === meldId);
     if (idx < 0) throw new RuleError('Per bulunamadı.');
     const swapped = withJokerSwapped(s.melds[idx], tile);
-    if (!swapped) throw new RuleError(kutJokerLock(s.melds[idx], tile) ?? `${tileName(tile)} bu perdeki okeyin yerine geçmez.`);
+    if (!swapped) throw new RuleError(`${tileName(tile)} bu perdeki okeyin yerine geçmez.`);
     // başkasının işlediği okey: alınınca perin sahibine ceza yazılmaz
     const foreign = !!s.melds[idx].foreignJokers?.includes(swapped.joker.id);
     s.melds[idx] = { ...swapped.meld, foreignJokers: s.melds[idx].foreignJokers?.filter((id) => id !== swapped.joker.id) };
@@ -841,7 +843,7 @@ export class Game {
     const meld = s.melds[idx];
     if (this.freshFullSeri(meld)) throw new RuleError(`Bu seriyi bu sırada dizdin: ${MAX_SERI_LAY} taştan uzatamazsın, sonraki sıranda işleyebilirsin.`);
     const prefer = at === 'start' || at === 'end' ? at : undefined;
-    if (!addPosition(meld, tile, prefer)) throw new RuleError(kutJokerLock(meld, tile) ?? `${tileName(tile)} bu pere işlenemez.`);
+    if (!addPosition(meld, tile, prefer)) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
     // §31: aynı sırada aynı uca en fazla LAYOFF_END_LIMIT taş (uç seçilmediyse okey boş uca kayar)
     const pos = this.addSpot(meld, tile, prefer);
     if (!pos) throw new RuleError(LAYOFF_LIMIT_ERROR);
@@ -886,7 +888,7 @@ export class Game {
     const tile = p.hand.find((t) => t.id === tileId);
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     if (p.hand.length === 1 && !p.opened) throw new RuleError('Kuralı açmadan bitilemez.');
-    // Yandan alınan taş ve eşi bu tur yana atılamaz (son taş ortaya vurulduğu için hariç).
+    // Yandan alınan taş (ve eşi) ile okey yana atılamaz (son taş ortaya vurulduğu için hariç).
     const blocked = this.discardBlock(seat, tile);
     if (blocked) throw new RuleError(blocked);
     s.sideTaken = null;

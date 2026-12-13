@@ -203,13 +203,13 @@ export function jokerSlots(meld: MeldShape): JokerSlot[] {
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value + i, colors: [meld.color!] }] : []));
   }
   if (meld.kind === 'kut') {
-    // Kütteki okeyin rengi ancak 4'lü kütte ve tek eksik renk varsa bellidir.
+    // Kütte okey ancak 4'lü kütte alınır: 4'lü kütte okeyler tam olarak eksik renklerin yerindedir.
+    // Tek okeyde tek eksik renk; iki okeyde (ör. kırmızı 7 – sarı 7 – okey – okey) okeyler siyah ve mavi 7'dir:
+    // siyah 7 ya da mavi 7 ile biri alınır, kalan okey öbür rengin yerinde kalır (N16).
     // 3'lü kütte (ör. kırmızı 7 – sarı 7 – okey) okey hangi rengin yerine geçti belli değil → alınamaz.
-    // İki okeyli 4'lü kütte de (kırmızı 7 – sarı 7 – okey – okey) hangi okeyin hangi rengin yerinde olduğu
-    // belli değil → alınamaz (IST:47; değişikliği kullanıcı kararı bekliyor, §80 N16-B). Açık mesaj: kutJokerLock.
     const present = new Set(meld.tiles.filter((t) => !t.joker).map((t) => t.color));
     const missing = COLORS.filter((c) => !present.has(c));
-    if (meld.tiles.length < 4 || missing.length !== 1) return [];
+    if (meld.tiles.length < 4 || !missing.length) return [];
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value, colors: missing }] : []));
   }
   if (meld.kind === 'cift') {
@@ -219,17 +219,6 @@ export function jokerSlots(meld: MeldShape): JokerSlot[] {
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value, colors: [meld.color!] }] : []));
   }
   return [];
-}
-
-/**
- * İki okeyli 4'lü kütün eksik rengindeki taş: ne okeyle yer değiştirir ne işlenir. Oyuncuya nedenini
- * söyleyen mesaj; bu durum değilse null (§80 N16-A).
- */
-export function kutJokerLock(meld: MeldShape, tile: Tile): string | null {
-  if (meld.kind !== 'kut' || tile.joker || tile.value !== meld.value || meld.tiles.length < 4) return null;
-  const jokers = meld.tiles.filter((t) => t.joker).length;
-  if (jokers < 2 || meld.tiles.some((t) => !t.joker && t.color === tile.color)) return null;
-  return "Bu kütte iki okey var: hangisinin hangi rengin yerinde olduğu belli olmadığından okey alınamaz; 4'lü küte taş da işlenmez.";
 }
 
 /** Bu taş perdeki bir okeyin yerine konabilir mi? (işlek taş) Okeyin sırasını döndürür. */

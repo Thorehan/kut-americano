@@ -14,7 +14,6 @@ import {
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
   withJokerSwapped,
-  kutJokerLock,
   jokerSlots,
   tileName,
   withTile,
@@ -3108,10 +3107,7 @@ export class TableScene extends Phaser.Scene {
     if (ids.length === 1 || !order.length) {
       // tek taşsa okey alma da olabilir
       if (ids.length === 1) return this.meldAction(ids[0], meldId);
-      // iki okeyli 4'lü küt: nedenini açıkça söyle (§80 N16-A)
-      const m = this.s.melds.find((x) => x.id === meldId);
-      const lock = m ? ids.map((id) => this.tileById(id)).map((t) => (t ? kutJokerLock(m, t) : null)).find((x) => !!x) : null;
-      this.showError(lock ?? 'Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
+      this.showError('Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
       return;
     }
     if (this.tutorial && order.some((t) => t.joker)) {
