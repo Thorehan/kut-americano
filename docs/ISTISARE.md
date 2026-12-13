@@ -49,7 +49,7 @@ Her el sıradaki kural geçerlidir. UI'da sabit bir **Kural Paneli** o elin kura
 - **Elde kalan okey:** el bittiğinde cezası yazılan bir oyuncunun elinde okey kalmışsa, taş değerine (25) ek olarak okey başına **+50 ceza** yazılır ve herkese duyurulur. Bitiren (takım modunda bitiren takım) bu cezayı almaz.
 - **İpucu yok:** gerçek oyunda işlek taşlar gösterilmez, işlenebilir perler parlamaz ve işlek atmadan önce uyarı gelmez — atan doğrudan cezayı yer. Bu ipuçları sadece **öğreticide** açıktır.
 - **Bitiş taşı:** elde tek taş kalınca o taş **yana atılmaz, ortaya (destenin üstüne) vurulur ve el biter** — işlek olsa bile ceza yazılmaz.
-- *Varsayımlar (onay bekliyor):* okey almak için kuralın açılmış olması gerekir ve kuralın açıldığı sırada okey alınmaz (işleme ile aynı). Kendi ya da takım arkadaşının perindeki okeyi almak serbesttir, ceza yazılmaz. +50 cezalar el sonunda puana çarpansız eklenir.
+- *Kesinleşti (§78 kararı):* okey almak için kuralın açılmış olması gerekir ve kuralın açıldığı sırada okey alınmaz (işleme ile aynı). Kendi ya da takım arkadaşının perindeki okeyi almak serbesttir, ceza yazılmaz. +50 cezalar el sonunda puana çarpansız eklenir.
 
 ### Rastgele mod
 
@@ -174,16 +174,16 @@ kut-americano/
 
 Cevaplanmayanlar için parantez içindeki **varsayım** ile başlanır.
 
-- **S1 — Taş seti:** Standart okey takımı mı (4 renk × 13 × 2 + **2 sahte okey** = 106 taş), yoksa 4 joker mi (108 taş)? *(Varsayım: 106 taş, 2 okey. 4×14+1 = 57 taş dağıtılır, ortada 49 kalır.)*
+- **S1 — Taş seti:** Standart okey takımı mı (4 renk × 13 × 2 + **2 sahte okey** = 106 taş), yoksa 4 joker mi (108 taş)? *(Kesinleşti (§78 kararı): 106 taş, 2 okey. 4×14+1 = 57 taş dağıtılır, ortada 49 kalır.)*
 - **S2 — "Okey ile bitiş" ve "çift okey ile bitiş" tam olarak ne?** Son atılan taşın okey olması mı, bitiş elinde okey kullanılması mı? Çift okey = iki okeyle mi bitmek? **Cevap:** son taş tek okeyse ortaya vurulur → *okey ile bitiş* (×2). Elde sadece iki okey kaldıysa (ör. iki okey + bir işlek: işlek işlenir, kalan iki okey) ikisi birden ortaya vurulur → *çift okey ile bitiş* (×4). Çift Eli'nde bunlar ×4 ve ×8 olur. Oyunda "Çift Okey!" butonu; önizleme: `?onizleme`.
-- **S3 — Elde kalan okeyin ceza değeri?** *(Varsayım: 25 puan.)*
+- **S3 — Elde kalan okeyin ceza değeri?** *(Kesinleşti (§78 kararı): 25 puan.)*
 - **S4 — 10. el "Elden bitme":** Önceden hiç açmadan, tüm 14 taşı tek hamlede perleyip bitmek mi? Bu elde ara açma yok mu? *(Varsayım: evet, tek hamlede bitiş; puanlama normal bitiş gibi.)*
-- **S5 — 15. el "Çift eli":** Kaç çift gerekli — 7 çift mi? Çift = aynı renk + aynı sayı mı? Okey çiftin yerine geçer mi? *(Varsayım: 7 çift, aynı renk-aynı sayı, okey bir taşın yerine geçer.)*
+- **S5 — 15. el "Çift eli":** Kaç çift gerekli — 7 çift mi? Çift = aynı renk + aynı sayı mı? Okey çiftin yerine geçer mi? *(Varsayım: 5 çift (2026-12-13 koddan düzeltildi); kod `CIFT_OPEN_PAIRS` = 5, tam 5 çiftle açılır; aynı renk-aynı sayı, okey bir taşın yerine geçer.)*
 - ~~**S6 — Kontrat açıldıktan sonra dizme**~~ — **Cevaplandı:** açılış sırasında sadece kural iner; fazlalıklar sonraki sırada.
 - ~~**S7 — İşlemede okey değiştirme**~~ — **Cevaplandı:** evet; okeyi alınan rakibe +50, işlek taşı atana +50 (bkz. §2).
-- **S8 — İstek zamanlaması ve öncelik:** Birden fazla kişi aynı anda isterse kim alır? İstek penceresi ne zaman kapanır? *(Varsayım — Faz 1'de böyle kodlandı: sırası gelen oyuncu yan taşı almayıp desteye dokunduğunda önce diğer oyunculara sıra yönüne göre tek tek sorulur (en yakın önce, 8 sn süre); ilk "İSTE" diyen yan taş + ortadaki üst taşı alır, ardından sırası gelen oyuncu ortadan çeker ve devam eder.)*
-- **S9 — Deste biterse:** Ortada taş kalmazsa el nasıl biter? *(Varsayım: el berabere biter, herkes elindeki cezayı yazar, kimse eksi almaz.)*
-- **S10 — Takım modunda kural açma:** Takım arkadaşının açtığı kural diğerinin kilidini de açar mı? *(Varsayım: hayır, herkes kendi kuralını açar; takım biri bitince biter.)*
+- **S8 — İstek zamanlaması ve öncelik:** Birden fazla kişi aynı anda isterse kim alır? İstek penceresi ne zaman kapanır? *(Varsayım — Faz 1'de böyle kodlandı: sırası gelen oyuncu yan taşı almayıp desteye dokunduğunda önce diğer oyunculara sıra yönüne göre tek tek sorulur (en yakın önce; süre online 9 sn — `room.ts` `claimMs` —, çevrimdışı 8 sn — `TableScene` `CLAIM_SECONDS` (2026-12-13 koddan düzeltildi)); ilk "İSTE" diyen yan taş + ortadaki üst taşı alır, ardından sırası gelen oyuncu ortadan çeker ve devam eder.)*
+- **S9 — Deste biterse:** Ortada taş kalmazsa el nasıl biter? *(Kesinleşti (§78 kararı): el berabere biter, herkes elindeki cezayı yazar, kimse eksi almaz.)*
+- **S10 — Takım modunda kural açma:** Takım arkadaşının açtığı kural diğerinin kilidini de açar mı? *(Kesinleşti (§78 kararı): hayır, herkes kendi kuralını açar; takım biri bitince biter.)*
 - **S11 — "Elden bitmek −50":** Bunu "eli bitirmek" (normal bitiş) olarak yorumladık. Doğru mu?
 
 ## 10. İsim ve gelir modeli (karar verildi — 2026-11-18)
@@ -581,7 +581,7 @@ Online ekonomi, maç bulma, haftanın oyuncusu, herkese açık rozetler ve hediy
 ### C. Kural: son 5 taşta istek kapanır
 | # | Konu | Karar / tasarım |
 |---|---|---|
-| C1 ✅ | **Kural** | Ortada **5 ya da daha az taş** kalınca yan taş isteği kalkar: sırası gelen yandan alır ya da ortadan çeker, başka kimseye sorulmaz. Normal elde de Çift Eli'nde de geçerlidir; Çift Eli'ndeki **"çifti bende" de kapanır**. (Bugünkü sınır "ortada en az 2 taş", `game.ts` `doDrawDeck`.) |
+| C1 ✅ | **Kural** | Ortada **5 ya da daha az taş** kalınca yan taş isteği kalkar: sırası gelen yandan alır ya da ortadan çeker, başka kimseye sorulmaz. Normal elde de Çift Eli'nde de geçerlidir; Çift Eli'ndeki **"çifti bende" de kapanır**. (Kodda: ortada 5 ve altında istek kapanır — `game.ts` `CLAIM_CLOSED_AT` = 5, `claimsOpen` (2026-12-13 koddan düzeltildi).) |
 | C2 📐 | **Gösterim** | Eşiğe inildiği an bir kez duyuru ("Son 5 taş: istek kapandı") ve destenin üstünde küçük kalıcı rozet. |
 | C3 ✅ | **Kapsam** | Kural çekirdekte (`packages/core`), botlar ve online sunucu aynı kodu kullanır; worker dağıtımı gerekir. Testler: 6 taşta istek sorulur, 5 taşta sorulmaz; Çift Eli'nde 5 taşta "çifti bende" sorulmaz. |
 
@@ -5095,3 +5095,80 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
   - Küçük iyileştirme: N1, N11, N12, N17, N18, N21.
   - Tasarım + karar gerektiren büyük konular: N2, N3, N5, N7, N8, N9, N10, N23, N25, N26.
 - "Yarıda kalan değişiklikler" için istişare yorumu (yorumdur): kullanıcı §78 sitesinin dört kararını verdi ("kuralokey.com", "Evet, oyundaki gibi", "Yalnız Küt'te ne var, ne yok", "Evet, kullanılsın"); "ilk önce değişiklikleri tamamen bitir" sözü sitenin kodlanmasını da kapsar sayıldı. Yayın ayrı onay ve kullanıcının Cloudflare panel adımları ister. §76/§77 kararları ve §80 notları istişareye kaldı.
+
+## 81 İş kuyruğu — sistem hep çalışır (2026-12-13)
+
+- ✅ Kullanıcı (kendi sözleri): "sürerken istişareye başlayalım, kaydet ve sırasıyla yapılacaklar oluşturup sistemi hep çalışır vaziyete sokalım"
+- **Kalıcı çalışma kuralı:** görev chati bir işi bitirince raporunu verir ve **beklemeden** bu kuyruktaki sıradaki işi alır. Kuyruğun sırasını ve içeriğini yalnız istişare değiştirir (kullanıcı kararıyla). Hata düzeltmesi: kod dalda yazılır. Görünümü değiştiren iş: önce tasarım paketi. **Hiçbir şey kullanıcı onayı olmadan yayınlanmaz; push'u istişare yapar.** Görev chati kullanıcıya soru sormaz, Cloudflare ayarına dokunmaz.
+- İşaretler: ⏳ sırada · 🔨 yapılıyor · 👁 kullanıcıya gösterilecek / onay bekliyor · ✅ yayında · 💬 karar bekliyor (kuyruğa girmedi).
+
+### Kuyruk (sırayla)
+
+| # | İş | Tür | Durum |
+|---|---|---|---|
+| K1 | §78 içerik sitesi kodu (apps/site, yayın yok) | kod | 🔨 |
+| K2 | Oyun içi kural metni "işlek mavi parlar" düzeltmesi + ISTISARE eskimiş satırlar | kod/belge | ⏳ |
+| K3 | §74 "biten el" tasarımı | tasarım | ⏳ |
+| K4 | **Kural hataları** (tek dal): N15 yandan alınan taşın eşi atılamaz · N16 iki okeyli 4'lü kütten okey alınamıyor · N22 bir pere aynı anda birden çok taş işleme (okey alma + işleme tek seferde) · N19 okey yana atılamaz + uyarı · N6 işlek cezası puan tablosuna anında yazılsın. Önce koddan doğrula; kural ISTISARE ile çelişiyorsa yazmadan istişareye dön. Her biri için test. | kod | ⏳ |
+| K5 | **Masa görsel hataları**: N4 yan taş animasyonu alan oyuncuya gitsin · N17 istek sırası: önce yan taşı alan oyuncu (taşı + ortadan ceza taşını) alır, sonra sıradaki oyuncu ortadan çeker; okunur hızda · N13 seçili taşlar dolu yere bırakılınca dağılmasın (tasarım önerisiyle) · N24 görsel kısmı: Çift Eli'nde istenemeyen atılmış taşların saydam/üst üste görünümü | kod (N13 ve N24 görseli: önce görüntü) | ⏳ |
+| K6 | N14 iOS "ana ekrana ekle": üst panel/güvenli alan; bütün cihaz oranlarında tam oturma (çentik, dinamik ada, alt çubuk); ölçüm tablosu | kod | ⏳ |
+| K7 | **Öner / dizme / bot**: N20 el açılmadıysa Öner önce okeysiz çözümü önersin · N27 "seri diz" seri önceliği versin (11-12-13 varken 13'lü kütü tercih etmesin) · N24 bot kısmı: Çift Eli'nde botlar eşini tamamlayan yan taşı istesin | kod + benzetim testi | ⏳ |
+| K8 | **Küçük iyileştirmeler**: N18 online el sonunda geri sayım · N1 Küt Pass ödüllerinde bilgi (i) ile içerik önizleme · N12 "fazlalık" eklentisi takılı kozmetiğe göre stillensin · N11 testerlar için ad uzunluğu sınırı kalksın (hiçbir ekranda kesilme/bindirme olmadan) · N21 sol üst kural alanı: uzun kural + kural açık/kapalı + takım yazısı binmesin | önce kısa tasarım, sonra kod | ⏳ |
+| K9 | Cila: önceden var olan bindirmeler (balonlar ↔ per taşları, okey kutlaması alt yazısı ↔ ipucu şeridi, mini ıstaka ↔ sayı, kural kartı ↔ "fazlalık") | tasarım + kod | ⏳ |
+| K10 | N8 "yeni" balonu sistemi: mağaza, rozet, görev, haftalık sıfırlama, pass, set, posta… için tek ortak bildirim rozeti; görülene kadar kalır; nerelere geleceğinin dökümü | tasarım | ⏳ |
+| K11 | N23 posta kutusu (ana menü): yama notları, ödüller, hediye kodu ödülleri, davet ödülleri, hoş geldin mesajı + site bağlantısı; teknik plan (genel mesajlar / hesaba özel ödüller) | tasarım + plan | ⏳ |
+| K12 | N7 rakip profil kartı: ıstaka, set, taşlar büyük ve net | tasarım | ⏳ |
+| K13 | N26 kendi çizim simge takımı: profil resimleri, tepkiler, ödül simgeleri klavye emojisi olmasın; N2'nin "insansı profil resimleri" ile birlikte | tasarım (büyük) | ⏳ |
+
+### Karar bekleyenler (istişarede konuşulacak; kuyruğa karardan sonra girer)
+
+- 💬 N5 işleme ↔ "yere koy" davranışı (geri alma).
+- 💬 N3 insan adlı botlar.
+- 💬 N25 sıralamanın ölçütü, son 5 karşılaşma, ranked (+ §76 açık soruları).
+- 💬 N10 nadirlik dereceleri + parça mekaniği.
+- 💬 N9 günlük görev / video ödülleri.
+- 💬 N2 fotoğraf denetimi (+ §77 açık soruları).
+
+### İstişare §80 — kararlar, 1. tur (2026-12-13)
+
+- ✅ N5 işleme ↔ "yere koy" (kullanıcı, kendi sözleri): "şimdilik böyle kalsın, daha fazla feedback sonrasında bu durumu ele alırız" — **değişiklik yok**; geri bildirim birikince yeniden açılır.
+- ✅ N3 botlar: "Tam gizli" — bot olduğu hiçbir yerde yazmaz; arkadaşlık isteği yanıtsız kalır. Kullanıcının notundaki şart geçerli: "15-20 çeşit bot yapalım ama henüz aktif etmeyelim oyun çıkış tarihinde koyarız".
+  - İstişare notları (yorumdur): (1) gizli botlar haftalık sıralamaya ve ödüllere girmez (sayım zaten yalnız doğrulanmış gerçek hesaplardan). (2) **Depo herkese açık**: bot ad listesi ve "bot" bayrağı açık kodda ya da bu dosyada durursa gizlilik kalmaz → ad listesi depoya yazılmaz; çıkışta sunucu tarafında gizli tutulacak bir yerden okunur (yöntem çıkıştan önce ayrıca kararlaştırılır). Şimdilik yalnız **oyun tarzı çeşitliliği** (15–20 kişilik: hız, risk, istek eğilimi) kodlanır, kapalı bayrakla. (3) Rakip "sıralamaya yalnız gerçek oyuncular girer" diye duyuruyor; biz de aynı sözü verebilmeliyiz.
+- ✅ N25 sıralama: "Haftalık puan + son 5 maç; ranked sonra (Recommended)" — 1. +10 · 2. +5 · 3. +2 · 4. +1, okeyle bitiş +2; pazartesi sıfırlanır; profilde son 5 karşılaşma; ranked yeterli online oyuncu olunca ayrı karar.
+- ✅ N10 nadirlik: "Dört derece (Recommended)" — Sıradan · Seyrek · Nadir · Efsane; Usta ve Pass parçaları ayrı etiket (satılmaz); parçalar yalnız oynayarak düşer, parayla alınmaz. Parça mekaniği (7 parça → eşya; 7 günlük görev serisi sonunda garantili parça) tasarım + plan olarak kuyruğa girer.
+
+Kuyruğa eklenenler: **K14** §76 sıralama kodu (+ son 5 karşılaşma; kalan açık sorular 2. turda) · **K15** N10 nadirlik dereceleri + parça mekaniği (tasarım + plan) · **K16** N3 bot kişilikleri (15–20 oyun tarzı, kapalı bayrak; ad listesi depoya yazılmaz).
+
+### İstişare §80 — kararlar, 2. tur (2026-12-13)
+
+- ✅ N2 fotoğraf denetimi (kullanıcı, kendi sözleri): "B seçeneği olabilir, bununla birlikte report seçeneği de gelsin, bunlara özenle bakacağız, report sekmesinde oyuncunun hangi seçenekte reportlandığı, hile, uygunsuz ad vesaire seçenekler olacak, reportların gerçekliği tespit edilecek, öyle herkes reportlandığında ban yerse yanlış banlar da olabilir, Fotoğraf konusunda ise böyle yapalım ama uygunsuz fotoğrafın olabildiğince kısa sürede silinmesi gerekli"
+  - Sonuç: fotoğraf **hemen yayınlanır**, otomatik tarama uygunsuzu siler ve ceza verir (B: "Önce yayınla, günlük tara"); **şikâyet (report) sistemi** gelir: nedenli (hile, uygunsuz ad, uygunsuz fotoğraf, küfür… ), yapımcıya düşen inceleme listesi; **şikâyet tek başına ceza vermez**, gerçekliği incelenir.
+  - İstişare önerileri (yorumdur; tasarımda gösterilecek): "olabildiğince kısa sürede" için tarama günde bir yerine **yüklemeden hemen sonra** (+ günlük ikinci geçiş); şikâyet eden oyuncu o fotoğrafı anında görmez olur; birkaç ayrı oyuncudan şikâyet gelen fotoğraf inceleme bitene kadar herkese gizlenir (bu ceza değildir, geri alınır); ceza kademesi 3 gün → 30 gün → kalıcı fotoğraf yasağı (yalnız doğrulanmış ihlalde). Yasa dışı içerik ve yaş sınırı için hukukçu görüşü gerekir.
+- ✅ N9 video: "Oyun görevi + isteğe bağlı video (Recommended)" — video görevi kalkar, yerine oyun görevi; video hep isteğe bağlı (ödülü ikiye katla, günlük ödülü yenile); toplam izlemeyle açılan özel ıstaka (ör. 30 video).
+- ✅ §76 kimlik: "Bugünkü hesapla başlasın (Recommended)".
+- ✅ §76 sayım: "Yalnız eşleştirme; kısa oyun yarı puan (Recommended)" — arkadaş odaları sayılmaz.
+- İstişare kararları (teknik; kullanıcıya sorulmadı): günlük tavan 30 oyun; lig kademeleri sonra (N25 ile aynı); KP ödülleri 1000/600/300 (ödül penceresindeki "+600" hatası düzeltilir); kürsü ad ↔ puan aralığı açılır; üç hafta çerçevesi K13 simge/çizim işiyle birlikte.
+
+Kuyruk güncellemesi: **K14 §76 sıralama kodu** artık kararları tam (sunucu + site; yeni DO sınıfı için göç gerekir → yayın öncesi ayrıca denetlenir) · **K17** N9 görevler + video ödülleri (tasarım + plan) · **K18** N2 + §77 şikâyet (report) sistemi + fotoğraf akışı güncellemesi + yapımcı inceleme listesi (tasarım + plan). §77'nin kalan soruları (serbest yazı kime açık, yaş sınırı, aydınlatma metni) 3. turda.
+
+### Durum K1 site kodu + K2 işlek metni: hazır (2026-12-13)
+
+- K1 (görev chati): dal site-78-kod, a03f61e; `apps/site/` (9 sayfa + 404 + sitemap + robots; bağımlılıksız `build.mjs`; ayrı `apps/site/wrangler.jsonc` "kut-site"). Kökte yalnız `package.json`'a "site" betiği; deploy.yml ve kök wrangler.jsonc değişmedi. Ölçüm 30 durumda kesilme/taşma/bindirme 0; bağlantı denetimi temiz. Gözlem: kuralokey.com bugün 404 veriyor (istişare de curl ile doğruladı) — DNS GitHub Pages'e bakıyor, kökte yayın yok.
+- İstişare denetimi (812 ne-var-ne-yok, 390 kut-elleri): bindirme/kesilme görülmedi.
+- K2 (görev chati): dal islek-metin, e79cc17; MenuScene kural metni + TableScene uyarısı (iki satır, yalnız metin). İstişare önce/sonra satır görüntüsünü gördü.
+- Yayın için kullanıcının Cloudflare panel adımları `apps/site/README.md`'de. Yayın/ana dala alma onayı kullanıcıya soruldu.
+
+### Yayın K1 site kodu (ana dala) + K2 işlek metni (2026-12-13)
+
+- ✅ Kullanıcı: site kodu "Evet, ana dala al (Recommended)"; işlek metni "Evet, yayınla (Recommended)".
+- İki dal ayrı uçlardaydı (a03f61e, e79cc17) → istişare birleştirme commit'i 1bfab8c yaptı ve `git push origin 1bfab8c:main` (20b43ce..1bfab8c, ileri sarma). Oyun canlı: `1bfab8c-mxlpe4l9` (10:31Z); sunucu ayakta.
+- Yayın öncesi temiz kopyada: typecheck, build tamam; core 336, server 14, client 31; `npm run site` 9 sayfa + 404 üretti.
+- **Site henüz yayında değil**: kuralokey.com 404 veriyor; kullanıcının Cloudflare panel adımları bekleniyor (`apps/site/README.md`).
+
+### Durum K1 site yayını: kut-site açıldı ama yanlış kodu sunuyor (2026-12-13)
+
+- Kullanıcı: "kut-site açtım, sırada yapılacaklar neler,"
+- İstişare denetimi (dışarıdan, yalnız okuma): `kut-site` Worker'ı 10:39Z ve 10:40Z'de dağıtılmış; geçici adresi (`kut-site.…workers.dev`) her yolda `kut-server ok (cloudflare)` döndürüyor → **site dosyaları değil, oyun sunucusunun kodu** dağıtılmış. Olası sebep: derleme ayarında "Root directory" `apps/site` değil (boş/kök) kaldı; kökteki `wrangler.jsonc` kullanıldı. kuralokey.com hâlâ GitHub 404'ü veriyor (DNS ve alan adı adımları henüz yapılmadı — iyi ki yapılmadı).
+- Yapılacak (kullanıcı, panelde): kut-site → Settings → Build → Root directory = `apps/site`, deploy komutu `npx wrangler deploy`; yeniden dağıt. İstişare geçici adreste ana sayfanın ve `/kut-elleri`'nin açıldığını, bilinmeyen adresin 404 verdiğini doğrular; **ancak ondan sonra** DNS ve Custom domain adımları.
+- Not: yanlış dağıtım oyun sunucusunun ikinci bir kopyasını (kendi boş Durable Object'leriyle) oluşturdu; oyuna bağlı değil, oyuncuları etkilemez. Doğru dağıtımdan sonra kalan boş nesnelerin temizliği gerekip gerekmediğine görev chati bakacak (panel işlemi kullanıcıya kalır).
+- Kullanıcı: "root directory apps/site yaptım, kontrol et" — istişare denetimi (2026-12-13): kut-site hâlâ `kut-server ok (cloudflare)` sunuyor; son dağıtım 10:40Z, ayar değişikliğinden sonra **yeni dağıtım yok**. Ayar tek başına yeniden dağıtmaz; yeniden dağıtım gerekli (panelde "Retry deployment" ya da ana dala yeni bir commit).
