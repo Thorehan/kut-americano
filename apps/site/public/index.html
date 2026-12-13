@@ -15,6 +15,50 @@
 <meta name="theme-color" content="#0f4a44">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<style>
+.s-okey-bitis .a1:checked ~ .masa .k0{--x:32;--y:76%}
+.s-okey-bitis .a1:checked ~ .masa .k1{--x:41.6;--y:76%}
+.s-okey-bitis .a1:checked ~ .masa .k2{--x:51.2;--y:76%}
+.s-okey-bitis .a1:checked ~ .masa .k3{--x:38.6;--y:44%;opacity:0}
+.s-okey-bitis .a1:checked ~ .masa .g9{opacity:1;--on:1}
+.s-okey-bitis .a1:checked ~ .masa .g10{opacity:1;--on:1}
+.s-okey-bitis .a1:checked ~ .kontrol .y1,.s-okey-bitis .a1:checked ~ .kontrol .b1{display:flex}
+.s-okey-bitis .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-okey-bitis .a1:focus-visible ~ .kontrol .d1{outline:3px solid #fff;outline-offset:2px}
+.s-okey-bitis .a2:checked ~ .masa .k0{--x:32;--y:76%}
+.s-okey-bitis .a2:checked ~ .masa .k1{--x:41.6;--y:76%}
+.s-okey-bitis .a2:checked ~ .masa .k2{--x:51.2;--y:76%}
+.s-okey-bitis .a2:checked ~ .masa .k3{--x:60.8;--y:76%}
+.s-okey-bitis .a2:checked ~ .kontrol .y2,.s-okey-bitis .a2:checked ~ .kontrol .b2{display:flex}
+.s-okey-bitis .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-okey-bitis .a2:focus-visible ~ .kontrol .d2{outline:3px solid #fff;outline-offset:2px}
+.s-okey-bitis .a3:checked ~ .masa .k0{--x:55.5;--y:20%}
+.s-okey-bitis .a3:checked ~ .masa .k1{--x:65.1;--y:20%}
+.s-okey-bitis .a3:checked ~ .masa .k2{--x:45.5;--y:76%}
+.s-okey-bitis .a3:checked ~ .masa .k3{--x:74.7;--y:20%}
+.s-okey-bitis .a3:checked ~ .masa .g11{opacity:1;--on:1}
+.s-okey-bitis .a3:checked ~ .kontrol .y3,.s-okey-bitis .a3:checked ~ .kontrol .b3{display:flex}
+.s-okey-bitis .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-okey-bitis .a3:focus-visible ~ .kontrol .d3{outline:3px solid #fff;outline-offset:2px}
+.s-okey-bitis .a4:checked ~ .masa .k0{--x:55.5;--y:20%}
+.s-okey-bitis .a4:checked ~ .masa .k1{--x:65.1;--y:20%}
+.s-okey-bitis .a4:checked ~ .masa .k2{--x:56;--y:40%;transform:scale(1.12) rotate(-6deg)}
+.s-okey-bitis .a4:checked ~ .masa .k3{--x:74.7;--y:20%}
+.s-okey-bitis .a4:checked ~ .masa .g12{opacity:1;--on:1}
+.s-okey-bitis .a4:checked ~ .masa .g14{opacity:1;--on:1}
+.s-okey-bitis .a4:checked ~ .kontrol .y4,.s-okey-bitis .a4:checked ~ .kontrol .b4{display:flex}
+.s-okey-bitis .a4:checked ~ .kontrol .d4{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-okey-bitis .a4:focus-visible ~ .kontrol .d4{outline:3px solid #fff;outline-offset:2px}
+.s-okey-bitis .a5:checked ~ .masa .k0{--x:55.5;--y:20%}
+.s-okey-bitis .a5:checked ~ .masa .k1{--x:65.1;--y:20%}
+.s-okey-bitis .a5:checked ~ .masa .k2{--x:56;--y:40%;transform:scale(1.12) rotate(-6deg)}
+.s-okey-bitis .a5:checked ~ .masa .k3{--x:74.7;--y:20%}
+.s-okey-bitis .a5:checked ~ .masa .g12{opacity:1;--on:1}
+.s-okey-bitis .a5:checked ~ .masa .g14{opacity:1;--on:1}
+.s-okey-bitis .a5:checked ~ .kontrol .y5,.s-okey-bitis .a5:checked ~ .kontrol .b5{display:flex}
+.s-okey-bitis .a5:checked ~ .kontrol .d5{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-okey-bitis .a5:focus-visible ~ .kontrol .d5{outline:3px solid #fff;outline-offset:2px}
+</style>
 </head>
 <body>
 <header class="top">
@@ -45,28 +89,56 @@
 </header>
 
 <main class="wrap">
-  <section class="hero">
-    <div>
-      <div class="eyebrow">Küt (Amerikano) okey</div>
-      <h1>Küt nasıl oynanır?<br>Gerçek kurallar, sade anlatım.</h1>
-      <p class="lead">Tam oyun 15 el, kısa oyun 5 el sürer; her elin bir kuralı vardır. O elin kuralını yere açmadan taş dizemez, işleyemez, bitemezsin.</p>
+  <section class="hero-a">
+    <div class="hero-metin">
+      <h1>Küt nasıl oynanır? Bir eli sen bitir.</h1>
+      <p class="lead">Küt (Amerikano) okeyde her elin bir kuralı vardır: kuralı açan per dizer, işler ve sonunda son taşını ortaya vurur. Bir eli adım adım oynat.</p>
+    </div>
+    <section class="sahne s-okey-bitis" aria-label="Okeyle bitiş: elle oynatılan örnek el">
+    
+    <input type="radio" name="okey-bitis" id="okey-bitis-1" class="adim-r a1" checked aria-label="1. adım: Senin sıran">
+    <input type="radio" name="okey-bitis" id="okey-bitis-2" class="adim-r a2" aria-label="2. adım: Sarı 7 geldi">
+    <input type="radio" name="okey-bitis" id="okey-bitis-3" class="adim-r a3" aria-label="3. adım: Seri yerde">
+    <input type="radio" name="okey-bitis" id="okey-bitis-4" class="adim-r a4" aria-label="4. adım: Okeyle bitiş">
+    <input type="radio" name="okey-bitis" id="okey-bitis-5" class="adim-r a5" aria-label="5. adım: Puanlar">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:47%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:47%;right:2cqw">Zeynep</span>
+      <span class="etiket" style="left:12cqw;top:12.5%">Yerdeki perin</span>
+      <img class="tas sabit" src="/taslar/red-9.png" alt="kırmızı 9" style="left:12cqw;top:20%">
+      <img class="tas sabit" src="/taslar/yellow-9.png" alt="sarı 9" style="left:21.6cqw;top:20%">
+      <img class="tas sabit" src="/taslar/blue-9.png" alt="mavi 9" style="left:31.2cqw;top:20%">
+      <img class="tas sabit" src="/taslar/black-9.png" alt="siyah 9" style="left:40.8cqw;top:20%">
+      <span class="deste" style="left:38cqw;top:44%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="halka g g9" style="left:38cqw;top:44%" aria-hidden="true"></span>
+      <span class="ipucu g g10" style="left:42.5cqw;top:62%">Ortadan çek</span>
+      <span class="hedef g g11" style="left:53cqw;top:37%" aria-hidden="true"></span>
+      <span class="hedef isik g g12" style="left:53cqw;top:37%" aria-hidden="true"></span>
+      <span class="istaka" aria-hidden="true"></span>
+      <span class="rozet g g14" style="left:50%;top:61%">Okeyle bitiş · ×2</span>
+      <img class="tas oyn k0" src="/taslar/yellow-5.png" alt="sarı 5"><img class="tas oyn k1" src="/taslar/yellow-6.png" alt="sarı 6"><img class="tas oyn k2" src="/taslar/joker.png" alt="okey"><img class="tas oyn k3" src="/taslar/yellow-7.png" alt="sarı 7">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="okey-bitis-1" title="Senin sıran">1</label><label class="nokta d2" for="okey-bitis-2" title="Sarı 7 geldi">2</label><label class="nokta d3" for="okey-bitis-3" title="Seri yerde">3</label><label class="nokta d4" for="okey-bitis-4" title="Okeyle bitiş">4</label><label class="nokta d5" for="okey-bitis-5" title="Puanlar">5</label></div><div class="dugmeler b1"><label class="dug ileri" for="okey-bitis-2">Ortadan çek</label></div><div class="dugmeler b2"><label class="dug geri" for="okey-bitis-1">Geri</label><label class="dug ileri" for="okey-bitis-3">Seriyi diz</label></div><div class="dugmeler b3"><label class="dug geri" for="okey-bitis-2">Geri</label><label class="dug ileri" for="okey-bitis-4">Okeyi ortaya vur</label></div><div class="dugmeler b4"><label class="dug geri" for="okey-bitis-3">Geri</label><label class="dug ileri" for="okey-bitis-5">Puanları gör</label></div><div class="dugmeler b5"><label class="dug geri" for="okey-bitis-4">Geri</label><label class="dug ileri" for="okey-bitis-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Senin sıran</b><p>Kuralı önceki sıranda açtın: 4'lü küt yerde. Elinde sarı 5, sarı 6 ve okey var. Ortadan bir taş çek.</p></div>
+      <div class="yazi y2"><b>Sarı 7 geldi</b><p>Sarı 5, 6 ve 7 artık bir seri. Kuralı açmış olduğun için yere dizebilirsin.</p></div>
+      <div class="yazi y3"><b>Seri yerde</b><p>Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.</p></div>
+      <div class="yazi y4"><b>Okeyle bitiş</b><p>Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri elinde kalanı iki katı yazar.</p></div>
+      <div class="yazi y5"><b>Puanlar</b><table class="puan">
+          <tr><th scope="row">Sen</th><td>okeyle bitiş</td><td class="s">−100</td></tr>
+          <tr><th scope="row">Ayşe</th><td>7 + 10 + 10 = 27, iki katı</td><td class="s">54</td></tr>
+          <tr><th scope="row">Mehmet</th><td>elde okey: 25 × 2, +50 okey cezası</td><td class="s">100</td></tr>
+          <tr><th scope="row">Zeynep</th><td>3 + 4 = 7, iki katı</td><td class="s">14</td></tr>
+        </table></div>
+    </div>
+  </section>
+    <div class="hero-alt">
       <div class="actions">
         <a class="play big" href="https://thorehan.github.io/kut-americano/">Hemen oyna <small>· indirme yok</small></a>
         <a class="btn-ghost" href="/kut-nasil-oynanir">Kuralları oku</a>
       </div>
       <p class="note">Tarayıcıda açılır; botlarla tek başına ya da arkadaşlarınla online.</p>
-    </div>
-    <div class="felt" aria-label="Örnek perler">
-      <div class="row">
-        <div>
-          <div class="tiles lg"><img src="/taslar/red-7.png" alt="kırmızı 7"><img src="/taslar/yellow-7.png" alt="sarı 7"><img src="/taslar/blue-7.png" alt="mavi 7"><img src="/taslar/black-7.png" alt="siyah 7"></div>
-          <div class="lbl">KÜT · aynı sayı, farklı renk</div>
-        </div>
-        <div>
-          <div class="tiles lg"><img src="/taslar/yellow-4.png" alt="sarı 4"><img src="/taslar/yellow-5.png" alt="sarı 5"><img src="/taslar/yellow-6.png" alt="sarı 6"></div>
-          <div class="lbl">SERİ · aynı renk, sıralı</div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -100,6 +172,7 @@
 
   <section class="band" aria-labelledby="eller">
     <h2 id="eller">15 el, 15 kural</h2>
+    <p>Tam oyun 15 el, kısa oyun 5 el sürer. O elin kuralını yere açmadan taş dizemez, işleyemez, bitemezsin.</p>
     <ol class="hands">
       <li>3'lü küt</li><li>3'lü seri</li><li>3'lü küt + 3'lü seri</li>
       <li>4'lü küt</li><li>4'lü seri</li><li>4'lü küt + 3'lü seri</li>

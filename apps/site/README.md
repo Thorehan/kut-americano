@@ -22,6 +22,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 |---|---|
 | `src/*.html` | Sayfa parçaları. İlk satır `<!--{"title":…,"description":…}-->`, sonrası sayfanın `<main>` bölümü. |
 | `build.mjs` | Parçalara ortak üst çubuğu, alt bilgiyi, "Kuralları oyunda dene" kutusunu, sonraki sayfa bağlantılarını ve telefondaki alt çubuğu ekler. `public/` altına yazar; `sitemap.xml` ve `robots.txt`'yi de üretir. Bağımlılık yok. |
+| `sahne.mjs` | Elle oynatılan sahneler (§78 ek). Parçaya `<!--sahne:KİMLİK-->` yazılınca `build.mjs` yerine sahneyi koyar; adımların taş konumlarını sayfanın `<head>` bölümüne `<style>` olarak ekler. Betik yok: adımlar gizli radyo düğmeleriyle değişir (dokunma, fare, klavyede ok tuşları). Ortak görünüm `site.css`'te (`.sahne`, `.masa`, `.kontrol`). Hareketi azalt ayarında geçişler kapanır. |
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
@@ -88,6 +89,15 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | Yandan alınan taş ve aynı renk-sayıdaki eşi o sırada atılmaz; başka atılacak taş yoksa engel kalkar (N15, 95fc8b5) | `game.ts:446-466,628,891-893` |
 | İşlek taş cezası +50 | `game.ts:13,904` |
 
+**Sahneler** (`sahne.mjs`; 95fc8b5 ve f3f8701'de `game.ts` aynı):
+
+| Sahne · cümle | Kaynak |
+|---|---|
+| Okeyle bitiş · kuralı açan per dizebilir; açmadan bitilemez | `game.ts:781-797,890` |
+| Okeyle bitiş · son taş yana atılmaz, ortaya vurulur (işlek olsa da) | `game.ts:890-900` |
+| Okeyle bitiş · son vurulan taş okeyse okeyle bitiş, ×2; biten −100 | `game.ts:9,31,899,948` |
+| Okeyle bitiş · diğerleri elindekini iki katı yazar; elde kalan okey 25 sayılır, ayrıca +50 ceza, ceza katlanmaz (25 × 2 + 50 = 100) | `tiles.ts:13,39-41`; `game.ts:15,948,957-966` |
+
 Örnek hesap (Puan sayfası) koddaki formülle hesaplandı: (7 + 10 + 10) × 2 = 54; 25 × 2 + 50 = 100.
 
 ## Ölçüm (2026-12-13, yerel `wrangler dev --local`)
@@ -110,6 +120,12 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - 30 durumda kesilme, taşma, bindirme ve 13 px altı yazı 0.
   - 47 iç adres: kırık bağlantı ve kırık çapa 0. FAQ JSON geçerli.
   - Görüntüler: `docs/ui-cila/site-kural/` (değişen 8 sayfa × 1280 / 812 / 390; tam sayfa).
+- **İlk ekran ve okeyle bitiş sahnesi (dal site-ilk-ekran, 2026-12-13):**
+  - 30 durum (9 sayfa + 404 × 1280 / 812 / 390) ve sahnenin 5 adımı × 3 genişlik = 15 durum: kesilme, taşma, bindirme, 13 px altı yazı 0.
+  - 47 iç adres: kırık bağlantı ve çapa 0; her `label for` bir düğmeye bağlı.
+  - İlk ekran (görünen alan): 1280×800'de masa 101–588, adım düğmesi 614–654 px; 390×844'te masa 398–666, adım düğmesi 692–732 px, alt çubuk 775'ten başlıyor ("Hemen oyna" alt çubukta).
+  - Klavye: ok tuşları adımı değiştiriyor, odaktaki adımın numarası çerçeveli.
+  - Görüntüler: `docs/ui-cila/site-ilk-ekran-kod/` (ilk ekran, tam sayfa, 5 adım × 3 genişlik, geçiş anı, hareketi azalt).
 
 ## Yayın ve kurulum
 

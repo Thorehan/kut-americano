@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderSahne } from './sahne.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SITE = 'https://kuralokey.com';
@@ -95,7 +96,14 @@ function readPart(src) {
 }
 
 export function render(page) {
-  const { meta, body } = readPart(page.src);
+  const { meta, body: raw } = readPart(page.src);
+  // <!--sahne:KİMLİK--> yerine elle oynatılan sahne (sahne.mjs); adım konumları <head> içine
+  const sahneCss = [];
+  const body = raw.replace(/<!--sahne:([\w-]+)-->/g, (_, id) => {
+    const s = renderSahne(id);
+    sahneCss.push(s.css);
+    return s.html;
+  });
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)
   const main = page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body;
   return `<!doctype html>
@@ -114,7 +122,7 @@ export function render(page) {
 <meta property="og:url" content="${SITE}${href(page.slug)}">
 <meta name="theme-color" content="#0f4a44">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/site.css">${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}
 </head>
 <body>
 ${header(page.slug)}
