@@ -143,7 +143,9 @@ describe('N19 — okey yana atılamaz', () => {
     }
     expect(rejected).toBe(0);
     expect(jokerSide).toBe(0);
-  });
+    // Tohumlu ve adım bütçeli (saate bağlı değil): sonuç her koşuda aynı, tek risk süre. Tek başına 9–16 sn;
+    // paralel koşuda yüklü makinede 30 sn genel sınırı aştı (38 sn). Kendi sınırı 120 sn.
+  }, 120_000);
 });
 
 describe('N6 — el içinde yazılan cezalar anında görünür', () => {
