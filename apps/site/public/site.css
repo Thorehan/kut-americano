@@ -95,7 +95,19 @@ img { max-width: 100%; }
   padding: 11px 18px; border-radius: 14px;
   background: linear-gradient(#3fcf7c, #1f9a55);
   box-shadow: 0 4px 0 #13703c, 0 6px 14px rgba(0, 0, 0, 0.35);
+  position: relative; overflow: hidden; isolation: isolate;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
 }
+/* "Hemen oyna" tek düğme dili: üstüne gelince hafif yükselir ve üstünden parıltı geçer, basınca iner */
+.play::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; translate: -110% 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.42) 50%, transparent 70%); }
+@media (hover: hover) {
+  .play:hover { transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 6px 0 #13703c, 0 10px 20px rgba(0, 0, 0, 0.38); }
+  .play:hover::after { translate: 110% 0; transition: translate 0.65s ease; }
+}
+.play:active { transform: translateY(3px); filter: none; box-shadow: 0 1px 0 #13703c, 0 3px 8px rgba(0, 0, 0, 0.3); transition-duration: 0.06s; }
+.play:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .play { transition: none; } .play::after { display: none; } }
 .play small { font-weight: 800; font-size: 0.78em; opacity: 0.9; }
 .play.big { font-size: 20px; padding: 16px 26px; border-radius: 18px; }
 .btn-ghost { display: inline-flex; align-items: center; font: 900 16px Nunito, sans-serif; color: var(--cream); text-decoration: none;
@@ -239,9 +251,9 @@ p { margin: 0 0 0.9em; }
   .doc { grid-template-columns: 240px 1fr; align-items: start; }
   .toc { display: block; position: sticky; top: 84px; background: var(--panel); border: 2px solid rgba(76, 192, 178, 0.45); border-radius: 16px; padding: 14px; }
   .toc b { display: block; color: var(--gold); font-size: 13px; letter-spacing: 0.16em; margin-bottom: 8px; }
-  .toc a { display: block; color: var(--cream); text-decoration: none; font-weight: 800; font-size: 15px; padding: 5px 8px; border-radius: 8px; }
-  .toc a:hover { background: rgba(76, 192, 178, 0.16); }
-  .toc .play { margin-top: 12px; width: 100%; font-size: 15px; }
+  .toc a:not(.play) { display: block; color: var(--cream); text-decoration: none; font-weight: 800; font-size: 15px; padding: 5px 8px; border-radius: 8px; }
+  .toc a:not(.play):hover { background: rgba(76, 192, 178, 0.16); }
+  .toc .play { display: flex; margin-top: 12px; width: 100%; font-size: 15px; }
 }
 
 /* "Ne var, ne yok" listeleri */
