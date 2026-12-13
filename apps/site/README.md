@@ -131,6 +131,7 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Klavye: ok tuşları adımı değiştiriyor, odaktaki adımın numarası çerçeveli.
   - Görüntüler: `docs/ui-cila/site-ilk-ekran-kod/` (ilk ekran, tam sayfa, 5 adım × 3 genişlik, geçiş anı, hareketi azalt).
 - **Başlık cilası (aynı dal):** ana sayfa başlığının iki cümlesi ayrı satırda kalır (`<br>`, satır kırılmaz; yazı boyu sütuna göre küçülür). 1280–320 arası 12 genişlikte iki satır, başlık sütundan taşmıyor; 90 durumda ölçüm 0. İlk ekran görüntüleri yenilendi.
+- **Dar ekran (N32 öncesi karar):** 380 px altında üst çubuktaki "KURAL OKEY" yazısı gizlenir, logo taşları kalır (bağlantının adı `aria-label`'da). 320 / 360 / 379 / 380 / 390 × 10 durum: yatay taşma ve öbür ölçümler 0. Görüntüler: `docs/ui-cila/site-dar-ekran/`.
 - **15 el şeridi ve dizilen ıstaka (aynı dal):**
   - 30 sayfa durumu + şeridin 15 eli × 3 genişlik + sahnenin 5 adımı × 3 genişlik = 90 durum: kesilme, taşma, bindirme, 13 px altı yazı 0 (ıstaka dizildikten sonra ölçüldü).
   - 64 iç adres: kırık bağlantı ve çapa 0; `label for` hepsi bağlı; sayfada yinelenen `id` yok.
