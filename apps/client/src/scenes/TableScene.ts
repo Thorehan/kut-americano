@@ -58,6 +58,7 @@ import {
   DECK,
   DISCARD_POS,
   DISCARD_SCALE,
+  DISCARD_SHUT_TINT,
   GAME_H,
   GAME_W,
   MELD_ZONES,
@@ -80,6 +81,7 @@ import {
   UI,
   Zone,
 } from '../layout';
+import { insertBlock } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
@@ -2994,82 +2996,21 @@ export class TableScene extends Phaser.Scene {
     return x >= TABLE.x && x <= TABLE.x + TABLE.w && y >= TABLE.y && y <= TABLE.y + TABLE.h + 20;
   }
 
-  /** Taşları ıstakada start'tan itibaren yan yana koyar; yer açmak için diğerlerini kaydırır. */
+  /**
+   * Seçili taş bloğunu ıstakada bırakılan yere koyar (N13, kullanıcı kararı A "araya girsin"): blok bölünmez,
+   * öndeki taş bırakılan sütuna gelir; o sıradaki taşlar en az kayarak yer açar; sırada yer yoksa uçtaki taş öbür
+   * sıraya geçer (rackBlock.insertBlock). §69 geniş elde (15'ten çok sütun) aynı kural geniş sıralarla.
+   */
   private placeBlock(ids: number[], slot: number, lead: number) {
     const cols = this.cols();
-    if (cols > RACK.cols) {
-      this.placeBlockWide(ids, slot, lead, cols);
-      return;
-    }
-    const start = slot - lead;
     const set = new Set(ids);
     this.slots = this.slots.map((x) => (x !== null && set.has(x) ? null : x));
-    const last = (this.stepOpen ? RACK_SLOTS : STEP_START) - 1;
-    const row = Math.floor(Phaser.Math.Clamp(start, 0, last) / RACK.cols);
-    const rowStart = row * RACK.cols;
-    const rowEnd = rowStart + RACK.cols - 1;
-    let s = Phaser.Math.Clamp(start, rowStart, Math.max(rowStart, rowEnd - ids.length + 1));
-    for (const id of ids) {
-      const target = Math.min(s++, last);
-      if (this.slots[target] === null) {
-        this.slots[target] = id;
-        continue;
-      }
-      // sağa doğru ilk boşluğa kadar kaydır (aynı satırda), yoksa herhangi bir boşluğa koy
-      const tr = Math.floor(target / RACK.cols);
-      const end = tr * RACK.cols + RACK.cols - 1;
-      let e = -1;
-      for (let i = target + 1; i <= end; i++)
-        if (this.slots[i] === null) {
-          e = i;
-          break;
-        }
-      if (e >= 0) {
-        for (let i = e; i > target; i--) this.slots[i] = this.slots[i - 1];
-        this.slots[target] = id;
-      } else {
-        // önce ıstaka sıraları, eklenti açıksa eklenti (kapalı eklentiye taş girmez)
-        let free = this.slots.findIndex((x, i) => x === null && i <= last);
-        if (free < 0) free = this.slots.indexOf(null);
-        if (free >= 0) this.slots[free] = id;
-        else this.slots.push(id);
-      }
-    }
-  }
-
-  /**
-   * §69 B: 45'i aşan elde (sütunlar 15'ten çok) blok taşıma: bırakılan sıranın sütunlarında, öndeki taş
-   * bırakılan sütuna gelecek şekilde yan yana; dolu yuvada sağa kaydırır, yer yoksa ilk boş yuvaya.
-   */
-  private placeBlockWide(ids: number[], slot: number, lead: number, cols: number) {
-    const set = new Set(ids);
-    this.slots = this.slots.map((x) => (x !== null && set.has(x) ? null : x));
-    const { row, col } = slotRC(slot);
-    const list = this.rowSlotList(row === RACK.rows && !this.stepOpen ? RACK.rows - 1 : row, cols);
-    let s = Phaser.Math.Clamp(col - lead, 0, Math.max(0, cols - ids.length));
-    for (const id of ids) {
-      const p = Math.min(s++, cols - 1);
-      const target = list[p];
-      if (this.slots[target] === null) {
-        this.slots[target] = id;
-        continue;
-      }
-      let e = -1;
-      for (let q = p + 1; q < cols; q++)
-        if (this.slots[list[q]] === null) {
-          e = q;
-          break;
-        }
-      if (e >= 0) {
-        for (let q = e; q > p; q--) this.slots[list[q]] = this.slots[list[q - 1]];
-        this.slots[target] = id;
-      } else {
-        const free = this.slots.indexOf(null);
-        if (free >= 0) this.slots[free] = id;
-        else this.slots.push(id);
-      }
-    }
-    this.normSlots();
+    const usable = this.stepOpen ? RACK.rows + 1 : RACK.rows;
+    const rows = Array.from({ length: usable }, (_, r) => this.rowSlotList(r, Math.max(cols, RACK.cols)));
+    const rc = slotRC(slot);
+    const row = Math.min(rc.row, usable - 1);
+    insertBlock(this.slots, rows, row, rc.col, lead, ids);
+    if (cols > RACK.cols) this.normSlots();
   }
 
   /**
@@ -3827,7 +3768,8 @@ export class TableScene extends Phaser.Scene {
     });
 
     // --- atılan taşlar (her yığında en üstteki 2 taş)
-    // §73: son 5 taşta istenemeyen yuvalar (karşı ve sağdaki oyuncunun attığı; soldaki yan taşım alınır) sönük
+    // §73: son 5 taşta istenemeyen yuvalar (karşı ve sağdaki oyuncunun attığı; soldaki yan taşım alınır) sönük.
+    // N24 (kullanıcı: "Koyulaşsın, kilit olmasın"): saydamlık yok, taşlar koyulaşır; alttaki taş üsttekinin içinden görünmez.
     const claimShut = this.claimsShut();
     s.players.forEach((p, seat) => {
       const pile = p.discards;
@@ -3839,7 +3781,7 @@ export class TableScene extends Phaser.Scene {
         targets.set(t.id, {
           tile: t,
           kind: 'discard',
-          place: { x: pos.x + (top ? 0 : 4), y: pos.y + (top ? 0 : -4), scale: DISCARD_SCALE, depth: 300 + k, angle: ang, alpha: (top ? 1 : 0.85) * (dimSlot ? 0.55 : 1) },
+          place: { x: pos.x + (top ? 0 : 4), y: pos.y + (top ? 0 : -4), scale: DISCARD_SCALE, depth: 300 + k, angle: ang, alpha: top ? 1 : 0.85, ...(dimSlot ? { tint: DISCARD_SHUT_TINT } : {}) },
         });
       });
     });

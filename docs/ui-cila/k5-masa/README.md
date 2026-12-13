@@ -37,3 +37,8 @@ Kod (dal `masa-gorsel-k5`, yayın yok): **N4** ve **N17**. Tasarım (kod onaydan
 
 1. N13: A mı B mi?
 2. N24: A / B / C?
+
+## Kararlar ve kod (dal `masa-n13-n24-k5`)
+
+- **N13**, kullanıcı: "A: araya girsin". `apps/client/src/rackBlock.ts` (`insertBlock`, saf işlev) hem 15 sütunluk ıstakada hem §69 geniş elde: blok bölünmez, öndeki taş bırakılan sütuna gelir, yerinden çıkan taşlar önce sağdaki sonra soldaki en yakın boşluğa kayar; sırada yer yoksa uçtaki taş öbür sıranın aynı ucuna. Test: `apps/client/test/rackBlock.test.ts` (6 durum + 500 rastgele). Görüntü: `n13-kod-once-sonra.jpg`.
+- **N24**, kullanıcı: "Koyulaşsın, kilit olmasın". §73'e göre kilit rozeti yok. İstenemeyen yuvadaki taşlar saydam değil, koyulaşır (`DISCARD_SHUT_TINT`); üstteki taş opak, alttakinin sayısı içinden görünmez; soldaki (alınabilir) yuva aynen. Görüntü: `n24-kod-yakin.jpg`, `n24-kod-masa.jpg`.
