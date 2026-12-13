@@ -322,9 +322,48 @@ p { margin: 0 0 0.9em; }
 .puan td { color: var(--muted); }
 .puan td.s { text-align: right; font-weight: 900; color: var(--gold); font-size: 17px; white-space: nowrap; padding-left: 10px; }
 @media (min-width: 600px) { .dug.geri { display: inline-flex; } }
+
+/* okeyle bitiş kutlaması (adım CSS'i animasyonu açar; oyundaki kutlamanın sade yankısı) */
+.masa .isinlar { position: absolute; z-index: 0; width: 70cqw; aspect-ratio: 1; margin: -35cqw 0 0 -35cqw; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(rgba(255, 213, 107, 0.34) 0 9deg, transparent 9deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%); mask: radial-gradient(circle, #000 18%, transparent 68%); }
+.masa .parilti { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 60.5% 47%, rgba(255, 241, 194, 0.95), rgba(255, 200, 69, 0.35) 30%, transparent 62%); }
+.masa .kivilcim { position: absolute; z-index: 5; width: 0; height: 0; pointer-events: none; }
+.masa .kivilcim i { position: absolute; left: -0.8cqw; top: -0.8cqw; width: 1.6cqw; height: 1.6cqw; border-radius: 50%; opacity: 0;
+  background: #fff1c2; box-shadow: 0 0 1.4cqw #ffc845; }
+.masa .damga { position: absolute; z-index: 6; font-size: max(22px, 8cqw); font-weight: 900; line-height: 1; color: var(--gold); rotate: -12deg;
+  -webkit-text-stroke: 0.5cqw #5a3a00; paint-order: stroke fill; text-shadow: 0 0.6cqw 1.2cqw rgba(0, 0, 0, 0.5); }
+@keyframes sars { 20% { translate: -0.6cqw 0.3cqw; } 40% { translate: 0.6cqw -0.3cqw; } 60% { translate: -0.4cqw 0; } 80% { translate: 0.3cqw 0.2cqw; } }
+@keyframes vur { 0% { scale: 1; } 38% { scale: 1.45; } 70% { scale: 0.9; } 100% { scale: 1; } }
+@keyframes isin { 0% { opacity: 0; scale: 0.2; rotate: 0deg; } 14% { opacity: 1; scale: 1; } 100% { opacity: 0.45; scale: 1.05; rotate: 55deg; } }
+@keyframes parla { 0% { opacity: 0; } 18% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes kivil { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(24cqw) scale(0.3); } }
+@keyframes damga { 0% { opacity: 0; scale: 3; } 100% { opacity: 1; scale: 1; } }
+
+/* sürükleyerek oynatma (sahne.js; .js-hazir yalnız betik çalışınca ve hareketi azalt kapalıyken) */
+.el-ipucu, .masa .yer-hedef { display: none; }
+.surukle .js-hazir .el-ipucu, .surukle .sahne[data-surukle] .el-ipucu { display: block; margin-top: 6px; font-size: 15px; font-weight: 800; color: var(--gold); }
+.js-hazir .masa .yer-hedef { display: block; position: absolute; z-index: 1; border-radius: 1.6cqw; border: 0.4cqw dashed rgba(255, 200, 69, 0.7); }
+.masa .oyn { transition-property: left, top, transform, opacity, translate; }
+.js-hazir .masa .tutulabilir { cursor: grab; touch-action: none; -webkit-user-drag: none; user-select: none; }
+.js-hazir .masa .tas.tutulabilir { animation: kipir 1.8s ease-in-out infinite; }
+@keyframes kipir { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-0.8cqw); } 90% { transform: none; } }
+.masa .tutuluyor { cursor: grabbing; z-index: 7 !important; opacity: 1 !important; animation: none !important; transition: opacity 0.15s, scale 0.15s !important;
+  scale: 1.08; filter: drop-shadow(0 1.6cqw 1.4cqw rgba(0, 0, 0, 0.45)); }
+.masa .yerlesiyor { transition: none !important; }
+.masa .oyn:not(.tutuluyor):not(.yerlesiyor) { transition-duration: 0.55s, 0.55s, 0.45s, 0.3s, 0.32s; }
+.masa .bekliyor { box-shadow: 0 0 0 0.5cqw rgba(255, 200, 69, 0.55); }
+.masa .hedef.bekliyor, .masa .yer-hedef.bekliyor { box-shadow: none; border-color: var(--gold); }
+.masa .bekliyor.ustunde { box-shadow: 0 0 0 0.8cqw var(--gold), 0 0 4cqw rgba(255, 200, 69, 0.7); border-color: var(--gold); }
+.masa .hedef.bekliyor.ustunde, .masa .yer-hedef.bekliyor.ustunde { background: radial-gradient(circle, rgba(255, 200, 69, 0.4), transparent 75%); }
+.masa .hedef.bekliyor.ustunde { scale: 1.12; transition: scale 0.15s; }
+
 @media (prefers-reduced-motion: reduce) {
   .masa .oyn, .masa .g { transition: none !important; }
   .masa .halka.g { animation: none; }
+  .sahne .masa, .sahne .masa * { animation: none !important; }
+  .masa .parilti, .masa .kivilcim i { display: none; }
 }
 
 /* ana sayfa ilk ekranı: başlık ve sahne yan yana (geniş), alt alta (telefon) */
