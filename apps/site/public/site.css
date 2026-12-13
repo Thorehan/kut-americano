@@ -298,6 +298,11 @@ p { margin: 0 0 0.9em; }
   font-size: max(14px, 2.8cqw); font-weight: 900; line-height: 1.2; color: #3a2a00; white-space: nowrap;
   background: var(--gold); padding: 0.45em 1em; border-radius: 999px; box-shadow: 0 4px 0 #b88a12, 0 8px 18px rgba(0, 0, 0, 0.35); }
 .masa .rozet.g { transition-delay: 0.25s; }
+/* Dar masada rozet yazısı 14 px'in altına inmediği için okey ile ıstaka arasına sığmıyor: rozet ıstakanın üstüne, solda; ×2 damgası sağda */
+@container (max-width: 420px) {
+  .masa .rozet { left: 37% !important; top: 77% !important; }
+  .masa .damga { left: 70cqw !important; top: 76.5% !important; }
+}
 .masa .istaka { position: absolute; left: 6cqw; right: 6cqw; top: 73%; height: 22%; z-index: 1; border-radius: 1.6cqw;
   background: linear-gradient(var(--ahsap-1), var(--ahsap-2) 70%, var(--ahsap-3));
   box-shadow: inset 0 0.5cqw 0 rgba(255, 255, 255, 0.18), 0 1cqw 2cqw rgba(0, 0, 0, 0.35); }
