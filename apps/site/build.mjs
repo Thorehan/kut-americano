@@ -127,7 +127,7 @@ export function render(page) {
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}${sahneJs ? `\n<script>if(window.PointerEvent&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('surukle')</script>\n<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>` : ''}
 </head>
-<body>
+<body ontouchstart="">
 ${header(page.slug)}
 
 ${main}
