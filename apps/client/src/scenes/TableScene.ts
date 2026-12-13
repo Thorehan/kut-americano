@@ -30,6 +30,7 @@ import {
   findContractMelds,
   findContractOptions,
   findMeldPlans,
+  arrangeMelds,
   findFullPartition,
   keepOneTile,
   findGreedyMelds,
@@ -305,8 +306,8 @@ export function rackRows(hand: readonly Tile[], r: RackLayout | null): (number |
 }
 
 export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
-  // önce en iyi bölünüşün perleri (okeysiz; §26 D5), kalanlar seçilen düzene göre
-  const best = findMeldPlans(tiles, 0, 1, 8000)?.[0]?.melds ?? [];
+  // önce perler (okeysiz; §26 D5): seçilen tür öncelikli, en iyi bölünüş kadar taş kapsıyorsa (N27); kalanlar seçilen düzene göre
+  const best = arrangeMelds(tiles, by);
   const ordered = best
     .filter((m) => (by === 'seri' ? !!asSeri(m) : !!asKut(m)))
     .concat(best.filter((m) => (by === 'seri' ? !asSeri(m) : !asKut(m))))
@@ -3646,7 +3647,12 @@ export class TableScene extends Phaser.Scene {
   private suggestOptions(): Tile[][][] {
     const c = this.ctrl.game.contract;
     const me = this.me;
-    if (c.mode === 'normal' && !me.opened) return findContractOptions(me.hand, c.reqs).slice(0, 3);
+    if (c.mode === 'normal' && !me.opened) {
+      // N20: el açılmadıysa okeysiz açılış varken okeyli seçenek hiç önerilmez (tekrar basınca da)
+      const all = findContractOptions(me.hand, c.reqs);
+      const clean = all.filter((o) => !o.some((m) => m.some((t) => t.joker)));
+      return (clean.length ? clean : all).slice(0, 3);
+    }
     if (c.mode === 'normal' && !this.openedNow()) {
       const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
       if (!plans) {

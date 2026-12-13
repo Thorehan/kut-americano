@@ -1,5 +1,5 @@
 import { COLORS, JOKER_PENALTY, MAX_VALUE, Tile, compareByColor, tilePenalty } from './tiles';
-import { MAX_SERI_LAY } from './melds';
+import { MAX_SERI_LAY, asKut, asSeri } from './melds';
 import { Requirement } from './contracts';
 
 /** Eldeki taşlardan per arayan yardımcılar (botlar ve ipuçları için). */
@@ -230,8 +230,12 @@ function betterPlan(a: MeldPlan, b: MeldPlan): boolean {
  * En iyi bölünüşler (İstişare §26 D2): elin tüm küt/seri bölünüşlerini dal-sınır ile arar ve
  * `keep` tanesini iyiden kötüye döndürür (aynı perlerden oluşan bölünüşler tek sayılır).
  * Arama `limit` düğümü aşarsa null (çağıran açgözlü yönteme düşer).
+ * `only` verilirse yalnız o tür perler aranır (ıstaka dizme önceliği, N27).
  */
-export function findMeldPlans(hand: readonly Tile[], maxJokers = 0, keep = 1, limit = 25000): MeldPlan[] | null {
+export function findMeldPlans(hand: readonly Tile[], maxJokers = 0, keep = 1, limit = 25000, only?: 'seri' | 'kut'): MeldPlan[] | null {
+  const candidatesContaining = only
+    ? (t: Tile, pool: readonly Tile[]) => candidatesOf(t, pool).filter((c) => (only === 'seri' ? !!asSeri(c) : !!asKut(c)))
+    : candidatesOf;
   const sorted = hand.slice().sort(compareByColor);
   // hiçbir pere giremeyen taşlar baştan elde kalır (arama küçülür)
   const jokerPool = sorted.filter((t) => t.joker).slice(0, Math.max(0, maxJokers));
@@ -301,13 +305,28 @@ export function findMeldPlans(hand: readonly Tile[], maxJokers = 0, keep = 1, li
   return plans.length ? plans : [{ melds: [], leftovers: sorted, points: 0, jokers: 0, halves: halfMeldScore(sorted) }];
 }
 
+/**
+ * Istaka dizme (Seri diz / Küt diz) için perler (N27). Önce seçilen türün en iyi perleri, kalan taşlardan
+ * en iyi bölünüş; bu, en iyi bölünüş (§26 D5) kadar taşı pere koyuyorsa o seçilir. Ör. seri dizerken
+ * mavi-sarı-kırmızı 13 ile sarı 11-12 varsa sarı 11-12-13 serisi (13'lü küt yerine). Okey kullanılmaz.
+ */
+export function arrangeMelds(tiles: readonly Tile[], by: 'seri' | 'kut', limit = 8000): Tile[][] {
+  const best = findMeldPlans(tiles, 0, 1, limit)?.[0]?.melds ?? [];
+  const first = findMeldPlans(tiles, 0, 1, limit, by)?.[0]?.melds ?? [];
+  const used = new Set(first.flat().map((t) => t.id));
+  const second = findMeldPlans(tiles.filter((t) => !used.has(t.id)), 0, 1, limit)?.[0]?.melds ?? [];
+  const pref = [...first, ...second];
+  const count = (m: Tile[][]) => m.reduce((n, g) => n + g.length, 0);
+  return count(pref) >= count(best) ? pref : best;
+}
+
 export interface Partition {
   melds: Tile[][];
   leftovers: Tile[];
 }
 
 /** `t` taşını içeren tüm küt/seri adayları. */
-function candidatesContaining(t: Tile, pool: readonly Tile[]): Tile[][] {
+function candidatesOf(t: Tile, pool: readonly Tile[]): Tile[][] {
   const jokers = pool.filter((x) => x.joker);
   const out: { tiles: Tile[]; used: number }[] = [];
 
@@ -359,7 +378,7 @@ export function findFullPartition(hand: readonly Tile[], leftoverBudget = 1): Pa
     if (pool.length === 0) return { melds: [], leftovers: [] };
     const first = pool.find((t) => !t.joker);
     if (!first) return pool.length <= budget ? { melds: [], leftovers: pool.slice() } : null;
-    for (const cand of candidatesContaining(first, pool)) {
+    for (const cand of candidatesOf(first, pool)) {
       const r = rec(without(pool, cand), budget);
       if (r) {
         r.melds.unshift(cand);
@@ -459,7 +478,7 @@ function bestCiftEliPlan(hand: readonly Tile[], useJokers: boolean, limit: numbe
     if (aborted) return;
     const joker = rest.find((x) => x.joker);
     if (joker) tryMeld([first, joker], true);
-    for (const cand of candidatesContaining(first, pool)) {
+    for (const cand of candidatesOf(first, pool)) {
       if (aborted) return;
       tryMeld(cand, false);
     }
