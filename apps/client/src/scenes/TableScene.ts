@@ -1512,9 +1512,8 @@ export class TableScene extends Phaser.Scene {
     card.setVisible(true).setPosition(cx, cy).setScale(S).setDepth(3500).setAlpha(1);
     this.ruleCloseBtn?.setAlpha(0);
     // masa kararır; kartın dışında herhangi bir yere dokunmak da beklemeyi keser
-    const scrim = this.add.graphics().setDepth(3499);
-    scrim.fillStyle(0x000000, 0.5);
-    scrim.fillRect(0, 0, GAME_W, GAME_H);
+    // dikdörtgen: tuvalin dışındaki zemin de aynı oranda kararsın (K24, pageBackdrop.ts)
+    const scrim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.5).setOrigin(0).setDepth(3499);
     const hit = this.add.zone(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H).setDepth(3499).setInteractive();
     hit.on('pointerup', () => this.skipRuleIntro());
     const note = g.contract.mode === 'normal' ? 'Açarken sadece kural iner · fazlalıklar sonraki sırada' : '';
