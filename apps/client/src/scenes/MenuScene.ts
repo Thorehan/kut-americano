@@ -2053,7 +2053,7 @@ export class MenuScene extends Phaser.Scene {
         "•  Aynı sırada bir serinin aynı ucuna en fazla 2 taş işlenir (3-4-5'e 6-7 olur; 8 sonraki sırada).",
         '•  Okeyi al: yerdeki okeyin yerini tutan taşı koy, okey senin olur, perin sahibine +50. Okeyi başkası işlediyse (yeşil ✓) ceza yazılmaz.',
         '•  Okeyi seriye işlerken perin sol yarısına bırakırsan başa, sağ yarısına bırakırsan sona işlenir.',
-        '•  İşlek taş (pere işlenebilen ya da okeyin yerini tutan) mavi parlar. Atarsan geri gelir, ortadan 1 taş daha çekersin, +50 ceza yersin ve sıra geçer.',
+        '•  İşlek taş: pere işlenebilen ya da okeyin yerini tutan taş. Oyunda işaretlenmez (yalnız öğreticide parlar). Atarsan geri gelir, ortadan 1 taş daha çekersin, +50 ceza, sıra geçer.',
         '•  Son taşın kalınca onu ortaya vur ve bit ("Bitir!"); son taş işlek olsa da ceza yok.',
       ].join('\n'),
       [

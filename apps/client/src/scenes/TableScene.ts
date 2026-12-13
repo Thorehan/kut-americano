@@ -3672,7 +3672,7 @@ export class TableScene extends Phaser.Scene {
           : c.mode === 'ciftEli' && openedNow
             ? 'Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner.'
           : c.mode === 'normal' && me.opened
-            ? 'Dizilecek yeni per yok — tek taş seçip parlayan pere işleyebilirsin.'
+            ? 'Dizilecek yeni per yok — tek taş seçip yerdeki bir pere işleyebilirsin.'
             : 'Şu an açılabilecek bir dizilim yok.',
       );
       return;
