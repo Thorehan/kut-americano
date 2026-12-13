@@ -11,8 +11,10 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 - fark sayfası "Yalnız Küt'te ne var, ne yok";
 - "Küt (Amerikano)" adı kullanılır.
 
-**Yayın yok.** Cloudflare'de hiçbir ayar değişmedi, `wrangler deploy` yapılmadı. Yayın için kullanıcının panel
-adımları en altta.
+**Yayında (2026-12-13'ten beri):** `https://kuralokey.com` (www dahil; http → https).
+- `main` dalına her gönderimde Cloudflare Workers Builds `kut-site` Worker'ını kendiliğinden yeniden dağıtır (Root directory `apps/site`).
+- Elle `wrangler deploy` yapılmaz, hiçbir klasörden. Gönderimi (push) istişare yapar, kullanıcı onayıyla.
+- Kurulum, uyarılar ve geri alma: en alttaki "Yayın ve kurulum" bölümü.
 
 ## Yapı
 
@@ -64,7 +66,18 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla yeniden bakıld�
 | +50 cezalar katlanmaz (işlek, okey alınması, elde kalan okey) | `game.ts:11-15,909,916-918` |
 | Elde kalan okey cezasını biten (eşlide bitiren takım) almaz | `game.ts:906-908` |
 | Deste biterse berabere; çarpan 1, herkes elindekini yazar | `game.ts:881-884,900` |
-| Eşli: bitiren takım yalnız bitiş puanı; karşı takım iki elin toplamı × kat; puan iki ortağa aynen | `game.ts:919-926` |
+| Eşli: bitiren takım bitiş puanı + kendi +50 cezaları; karşı takım iki elin toplamı × kat + +50 cezaları; ortakların cezaları toplanır, katlanmaz; puan iki ortağa aynen | `game.ts:919-926` |
+| Tekli: biten de el içindeki +50 cezalarını yazar (−50 + 50 = 0) | `game.ts:918` |
+| Kütte okey yalnız tek okeyli 4'lü kütte alınır; 3'lü kütte ve iki okeyli 4'lü kütte alınmaz (N16-B kararıyla değişebilir) | `melds.ts:205-211` |
+| Perine başkasının işlediği okey alınırsa perin sahibine ceza yazılmaz | `game.ts:765,770`; işaretleme `game.ts:810` |
+| Küt ve seride en az bir gerçek taş; Çift Eli'nde iki okey de çift | `melds.ts:46,65,84-89` |
+| Aynı uca bir sırada en çok 2 taş; okey de taş sayılır | `game.ts:16-20` |
+| Kazanan: oyunun sonunda en düşük toplam; eşitlikte ikisi de birinci | `room.ts:1491`; uzunluk `contracts.ts:49,100-102` |
+| Online eşleştirmede varsayılan kısa oyun | `match.ts:47-49` |
+| Özel eller 4 el: Çift Eli, Elden Bitme, Çift Eli, Elden Bitme | `contracts.ts:78-80`, `game.ts:323-327` |
+| Rastgele sıra: hızlı oyunda yalnız kısa oyunda; arkadaş odasında tam oyunda da; özel ve seçili eller hep sırayla | `apps/client/src/scenes/MenuScene.ts:1089,1426-1428`; `room.ts:516`; `game.ts:323-332` |
+| Rastgele: aynı el art arda gelmez, bir oyunda en çok 2 kez | `contracts.ts:116,122-127` |
+| Arkadaş odası: seçili eller tam oyun sırasıyla; gelişmiş seçimde serbest sıra, tekrar olur, en çok 15 el | `game.ts:958-960`; `contracts.ts:84-97`; `room.ts:518-520` |
 | 15 elin sırası (13 normal el, sonra Çift Eli, en son Elden Bitme) | `contracts.ts:25-40,66-70` |
 | Kısa oyun 5 el | `contracts.ts:49,57-63` |
 | Yalnız Elden Bitme / yalnız Çift Eli türleri (4 el) | `match.ts:54-55` |
@@ -93,38 +106,40 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla yeniden bakıld�
   Sonuç: hepsinde **0**. Sabit üst çubuk ve alt çubuk, kaydırınca içeriğin üstünden geçtiği için akışla karşılaştırılmadı.
 - **Aracın sağlaması:** sayfaya bilerek konan bir bindirme, bir kesilme ve 11 px yazı yakalandı.
 - **Görüntüler:** `docs/ui-cila/site-78/kod/` (1280, 812, 390; tam sayfa).
+- **Kural metni düzeltmesi (dal site-kural-duzeltme, 2026-12-13):** aynı denetim yeniden yapıldı.
+  - 30 durumda kesilme, taşma, bindirme ve 13 px altı yazı 0.
+  - 47 iç adres: kırık bağlantı ve kırık çapa 0. FAQ JSON geçerli.
+  - Görüntüler: `docs/ui-cila/site-kural/` (değişen 8 sayfa × 1280 / 812 / 390; tam sayfa).
 
-## Yayın: kullanıcının yapacakları (Cloudflare paneli)
+## Yayın ve kurulum
 
-Önce bu dal main'e alınmalı. Panel adımları yalnız bir kez yapılır; sonra her main gönderiminde site kendiliğinden yenilenir.
+**Bugünkü düzen (2026-12-13'ten beri):**
+- `kut-site` Worker'ı Cloudflare Workers Builds ile bu depoya bağlı. Ayarları: Root directory `apps/site`, Build command boş, Deploy command `npx wrangler deploy`, Production branch `main`.
+- `kuralokey.com` ve `www.kuralokey.com` `kut-site`'a bağlı. `api.kuralokey.com` oyun sunucusunun (`kut-americano`) adresi; siteyle ilgisi yok.
+- Yayın: `main`'e gönderim (push) → `kut-site` kendiliğinden yeniden dağıtılır. Görev sohbeti push yapmaz; push'u istişare yapar, kullanıcı onayıyla. Elle `wrangler deploy` yapılmaz.
 
-**Bugünkü durum (2026-12-13'te ölçüldü):**
-- `https://kuralokey.com/` GitHub'ın "Site not found" 404 sayfasını gösteriyor. Alan adının DNS kayıtları GitHub Pages'e bakıyor ama Pages'te alan adı tanımlı değil.
-- Oyun `https://thorehan.github.io/kut-americano/` adresinde doğrudan açılıyor.
-- Yani köke site konunca oyun etkilenmez.
+> **⚠ Uyarı: Root directory `apps/site` olmalı.** Boş kalırsa ya da yanlışsa derleme kökteki `wrangler.jsonc`'yi
+> kullanır. O dosya oyun sunucusunundur ve `api.kuralokey.com` alan adını (`custom_domain`) içerir. Bu durumda:
+> - `kut-site` oyun sunucusunun kodunu dağıtır (geçici adresi her yolda `kut-server ok (cloudflare)` döndürür);
+> - **`api.kuralokey.com` alan adı `kut-americano`'dan `kut-site`'a geçer** ve oyun asıl adresinden kopar (çevrimiçi oyun, hesap, pass).
+>
+> 2026-12-13'te tam olarak bu oldu (yaklaşık 10:39Z–11:10Z). Sonradan yapılan doğru dağıtım alan adını kendiliğinden geri vermedi.
+> - Panelde ayarı değiştirmek tek başına yeniden dağıtmaz. Yeni bir dağıtım gerekir: "Retry deployment" ya da `main`'e yeni bir gönderim.
+> - Kurulumdan ya da ayar değişikliğinden sonra önce geçici adres (`kut-site.….workers.dev`) denetlenir: ana sayfa site sayfasını, bilinmeyen adres 404'ü vermeli.
+> - Aynı anda `https://api.kuralokey.com/` `kut-server ok` vermeli.
 
-1. **Siteyi oluştur.**
-   - Cloudflare paneli → **Workers & Pages** → **Create** → **Import a repository**.
-   - GitHub'dan `Thorehan/kut-americano` deposunu seç.
-   - **Project name:** `kut-site`
-   - **Root directory:** `apps/site`
-   - **Build command:** boş bırak.
-   - **Deploy command:** `npx wrangler deploy`
-   - **Production branch:** `main`
-   - **Deploy**'a bas ve ilk yayının bitmesini bekle.
-   - Var olan oyun sunucusu Worker'ına (`kut-americano`, `api.kuralokey.com`) dokunma.
-2. **Eski DNS kayıtlarını sil.**
-   - Cloudflare → **kuralokey.com** → **DNS** → **Records**.
-   - Şunları sil: `@` adındaki dört **A** kaydı (185.199.108.153 / .109.153 / .110.153 / .111.153), varsa dört **AAAA** kaydı (2606:50c0:…) ve `www` → `thorehan.github.io` **CNAME** kaydı.
-   - **`api` kaydına dokunma** (oyun sunucusu).
-3. **Alan adını siteye bağla.**
-   - **Workers & Pages** → `kut-site` → **Settings** → **Domains & Routes** → **Add** → **Custom domain** → `kuralokey.com` → **Add domain**.
-   - İstersen aynı yerden `www.kuralokey.com` de eklenir.
-4. **GitHub tarafı.** GitHub → depo → **Settings** → **Pages** → **Custom domain** kutusunun boş olduğunu doğrula. Boş değilse temizle; yoksa github.io adresi kuralokey.com'a yönlenir ve oyun açılmaz.
-5. **Dene.**
-   - `https://kuralokey.com/` açılmalı (birkaç dakika sürebilir).
-   - "Hemen oyna" oyunu açmalı.
-   - `https://kuralokey.com/kut-elleri` açılmalı.
-6. **İsteğe bağlı:** Google Search Console → mülk ekle (`kuralokey.com`) → **Site haritaları** → `sitemap.xml` gönder.
+**Geri alma:**
+- **Siteyi yayından kaldırmak:** `kut-site` → **Settings** → **Domains & Routes** → `kuralokey.com` (ve `www`) kaldırılır. Oyun bu adımdan etkilenmez.
+- **Siteyi önceki sürüme döndürmek:** `kut-site` → **Deployments** → önceki dağıtımda **Rollback**. Ya da hatalı commit `main`'de geri alınıp gönderilir.
+- **`api.kuralokey.com` siteye geçtiyse** (yukarıdaki uyarı): `kut-site` → **Domains & Routes**'tan `api.kuralokey.com` kaldırılır, `kut-americano` → **Domains & Routes** → **Custom domain** → `api.kuralokey.com` eklenir.
+  - Ya da oyun sunucusu bugünkü `main`'den kök dizinden yeniden dağıtılır; kök `wrangler.jsonc` alan adını geri bağlar.
+  - Bu bir panel ya da dağıtım işidir: kullanıcı ya da kullanıcı onayıyla istişare yapar, görev sohbeti yapmaz.
+  - Sonra `https://api.kuralokey.com/v1/pass` anahtarsız istekte 401 vermeli.
 
-**Geri alma:** `kut-site` → **Domains & Routes**'tan `kuralokey.com` kaldırılır. Oyun bu adımlardan hiç etkilenmez.
+**İlk kurulum (bir kez yapıldı, 2026-12-13; yeniden kurulum gerekirse):**
+1. Workers & Pages → Create → Import a repository → `Thorehan/kut-americano`; yukarıdaki ayarlar. **Root directory `apps/site`** (uyarıya bak). Var olan `kut-americano` Worker'ına dokunulmaz.
+2. Kök alan adının eski GitHub Pages DNS kayıtları (`@` A/AAAA, `www` CNAME) silinir. **`api` kaydına dokunulmaz.**
+3. `kut-site` → Domains & Routes → Custom domain: `kuralokey.com` (ve `www.kuralokey.com`).
+4. GitHub → Settings → Pages → Custom domain boş kalmalı; yoksa github.io adresi kuralokey.com'a yönlenir ve oyun açılmaz.
+5. Deneme: `https://kuralokey.com/`, `/kut-elleri`, bilinmeyen adres (404), "Hemen oyna" oyunu açmalı; `api.kuralokey.com` yukarıdaki gibi.
+6. İsteğe bağlı: Google Search Console → `sitemap.xml`.
