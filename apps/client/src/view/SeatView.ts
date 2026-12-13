@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
-import { fitName, panel, pressable, txt } from '../ui/text';
+import { fitName, fitText, panel, pressable, txt } from '../ui/text';
 import { ownerSeal } from '../ui/ownerMark';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
@@ -44,7 +44,8 @@ export class SeatView {
     private vertical: boolean,
   ) {
     this.w = vertical ? 140 : 290;
-    this.h = vertical ? 146 : 62;
+    // K9: dikey kart 146 → 152 (mini ıstaka, AÇMADI rozeti ve puan arası en az 4 px)
+    this.h = vertical ? 152 : 62;
     const { w, h } = this;
     this.root = scene.add.container(x, y).setDepth(50);
     this.ring = scene.add.graphics();
@@ -72,19 +73,20 @@ export class SeatView {
     this.root.setData('avPos', { x: ax, y: ay });
 
     // K8 N11: ad alanı (dikey: kart içi; yatay: avatardan taş sırtlarına kadar)
-    this.nameMaxW = vertical ? w - 16 : w - 174;
+    this.nameMaxW = vertical ? w - 16 : w - 180;
     if (vertical) {
       this.nameT = txt(scene, 0, -h / 2 + 54, '', 18, '#fff', 900).setOrigin(0.5, 0);
-      this.countT = txt(scene, 8, -h / 2 + 86, '', 17, UI.cream, 900).setOrigin(0, 0.5);
-      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(-22 + i * 5, -h / 2 + 86, 'tile-back').setScale(0.18));
+      this.countT = txt(scene, 8, -h / 2 + 89, '', 17, UI.cream, 900).setOrigin(0, 0.5);
+      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(-22 + i * 5, -h / 2 + 89, 'tile-back').setScale(0.18));
       this.badgeBg = scene.add.graphics();
-      this.badgeT = txt(scene, 0, -h / 2 + 112, '', 13, '#fff', 900).setOrigin(0.5);
-      this.scoreT = txt(scene, 0, h / 2 - 5, '', 14, UI.goldHex, 900).setOrigin(0.5, 1);
+      this.badgeT = txt(scene, 0, -h / 2 + 119, '', 13, '#fff', 900).setOrigin(0.5);
+      this.scoreT = txt(scene, 0, h / 2 - 2, '', 14, UI.goldHex, 900).setOrigin(0.5, 1);
     } else {
       this.nameT = txt(scene, -w / 2 + 60, -h / 2 + 6, '', 18, '#fff', 900);
       this.scoreT = txt(scene, -w / 2 + 60, -h / 2 + 33, '', 14, UI.goldHex, 900);
-      this.countT = txt(scene, w / 2 - 76, -8, '', 17, UI.cream, 900).setOrigin(0, 0.5);
-      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(w / 2 - 100 + i * 5, -8, 'tile-back').setScale(0.18));
+      // K9: taş sırtları biraz küçük ve yukarıda, mini ıstaka altlarında; AÇMADI rozetine ve puan yazısına 4 px+
+      this.countT = txt(scene, w / 2 - 72, -16, '', 17, UI.cream, 900).setOrigin(0, 0.5);
+      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(w / 2 - 100 + i * 5, -16, 'tile-back').setScale(0.15));
       this.badgeBg = scene.add.graphics();
       this.badgeT = txt(scene, w / 2 - 52, 17, '', 14, '#fff', 900).setOrigin(0.5);
     }
@@ -112,7 +114,7 @@ export class SeatView {
     this.strip?.destroy();
     const { w, h } = this;
     // dikey kartta 60×12 (taş sayısının soluna kadar), yatay kartta 40×12 (ad ve puan yazısına girmez)
-    const box = this.vertical ? { x: -52, y: -h / 2 + 88, w: 60, h: 12 } : { x: w / 2 - 116, y: -1, w: 40, h: 12 };
+    const box = this.vertical ? { x: -52, y: -h / 2 + 91, w: 56, h: 12 } : { x: w / 2 - 116, y: -12, w: 40, h: 12 };
     this.strip = rackImage(this.scene, rack, box.x, box.y, box.w, box.h, [], 4);
     this.root.addAt(this.strip, this.root.getIndex(this.backs[0]));
   }
@@ -158,11 +160,13 @@ export class SeatView {
     }
     this.ownerMark?.setVisible(!!p.owner);
     this.countT.setText(`${p.hand.length}`);
-    this.scoreT.setText(`${team ? `Takım ${team} · ` : ''}${score} puan`);
     this.thinkT.setText(thinking);
 
     const opened = p.opened;
     this.badgeT.setText(opened ? 'AÇTI ✓' : 'AÇMADI');
+    // K9: uzun puan (Takım B · 1234 puan) kartta / rozetin solunda kalır: 14 → 13 px, sığmazsa …
+    const scoreMax = this.vertical ? this.w - 12 : this.badgeT.x - (this.badgeT.width + 16) / 2 - 1.5 - 4 - this.scoreT.x;
+    fitText(this.scoreT, `${team ? `Takım ${team} · ` : ''}${score} puan`, scoreMax, 14, 13);
     const bw = this.badgeT.width + 16;
     const bx = this.badgeT.x - bw / 2;
     const by = this.badgeT.y - 10;
@@ -233,14 +237,15 @@ export class SeatView {
   }
 
   /** Kısa süreli konuşma balonu (ör. "İSTEDİ!"). */
-  bubble(text: string, color: number = UI.gold, dark = true, size = 17): Phaser.GameObjects.Container {
+  /** pick (K9): bugünkü yer verilir; masa oraya per taşı varsa boş bir yer seçer. */
+  bubble(text: string, color: number = UI.gold, dark = true, size = 17, pick?: (w: number, def: { x: number; y: number }) => { x: number; y: number }): Phaser.GameObjects.Container {
     const s = this.scene;
     const { x, y } = this.anchor;
     const bx = this.vertical ? x : x;
     // büyük yazılı balon (emoji) kartın üstüne binmesin: yüksekliği kadar dışarı
     const extra = (size - 17) / 2;
     const by = this.vertical ? y - this.h / 2 - 22 - extra : y + this.h / 2 + 22 + extra;
-    return showBubble(s, bx, by, text, color, dark, undefined, size);
+    return showBubble(s, bx, by, text, color, dark, pick && ((w) => pick(w, { x: bx, y: by })), size);
   }
 }
 

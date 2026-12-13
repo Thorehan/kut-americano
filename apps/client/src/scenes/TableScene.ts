@@ -1330,7 +1330,7 @@ export class TableScene extends Phaser.Scene {
     this.ruleDesc = txt(this, 82, 38, '', 14, dark ? '#b9c6cf' : '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
     // fazlalık taşı açıklamanın hemen sağında; kartın sağ ucu ▴ düğmesine ayrılır (§30, hiçbir şeyi örtmez)
     // §60: "fazlalık" 13 px'e çıktı; 3 px sağa kaydı ki açıklama satırına değmesin (▴ düğmesine hâlâ ≥3 px var)
-    const ex = 82 + RULE_DESC_W + 24;
+    const ex = 82 + RULE_DESC_W + 30; // fazlalık yeri aynı (x 408)
     // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h); taş biraz yukarı
     this.ruleExtra = this.add.image(ex, h / 2 - 6, 'tile-back').setScale(0.32);
     const extraT = txt(this, ex, h - 10, 'fazlalık', 13, dark ? '#9fb0bb' : '#7a8c88', 900).setOrigin(0.5, 1);
@@ -2147,11 +2147,33 @@ export class TableScene extends Phaser.Scene {
         this.tweens.killTweensOf(prev);
         this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
       }
-      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size) : this.seats[seat].bubble(text, color, dark, size);
+      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size) : this.seats[seat].bubble(text, color, dark, size, (w, def) => this.seatBubbleSpot(seat, w, size + 15, def));
       slot.shownAt = this.time.now;
     };
     if (at > 0) this.time.delayedCall(at, show);
     else show();
+  }
+
+  /**
+   * K9: rakip balonu bugünkü yerinde (kartın masa tarafı) bir per taşına ya da atılan taş yığınına binecekse,
+   * üst rakipte aynı satırda sağa-sola, yandakilerde biraz yukarı kayar; hiçbir yer boş değilse konuşanın kendi kartının
+   * üstünde çıkar (birkaç saniye adı/puanı örter, perlerin taşlarını örtmez).
+   */
+  private seatBubbleSpot(seat: number, w: number, h: number, def: { x: number; y: number }): { x: number; y: number } {
+    const block: Rect[] = this.meldHits.map((m) => m.rect);
+    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    // balon sönerken 14 px yükselir; gölge 3 px; 4 px boşluk → 8 px pay
+    const free = (x: number, y: number) => {
+      const r = new Phaser.Geom.Rectangle(x - w / 2 - 8, y - h / 2 - 14 - 8, w + 16, h + 14 + 16);
+      return !block.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(r, b));
+    };
+    if (free(def.x, def.y)) return def;
+    const tries = seat === 2 ? [520, 760, 400, 880, 290, 990].map((x) => ({ x, y: def.y })) : [16, 32].map((d) => ({ x: def.x, y: def.y - d }));
+    for (const p of tries) {
+      if (seat === 2 && (p.x - w / 2 < 168 || p.x + w / 2 > GAME_W - 168)) continue;
+      if (free(p.x, p.y)) return p;
+    }
+    return this.seats[seat]?.anchor ?? def;
   }
 
   /**
@@ -5086,6 +5108,10 @@ export class TableScene extends Phaser.Scene {
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, royal ? 0x12051f : 0x000000, 1).setOrigin(0).setAlpha(0);
     c.add(dim);
     this.tweens.add({ targets: dim, alpha: double ? 0.84 : 0.74, duration: 260 });
+    // K9: el bitti, ipucu şeridi (STATUS, y 475) bayatladı ve karartmanın arkasından alt yazının (y 494) altında seçiliyordu;
+    // kutlama süresince söner, sonra geri gelir
+    this.tweens.add({ targets: this.statusBox, alpha: 0, duration: 200 });
+    this.time.delayedCall(total, () => this.statusBox?.active && this.statusBox.setAlpha(1));
 
     // ışın huzmeleri: çift okeyde iki katman ters yönde döner
     const rayLayer = (n: number, colA: number, colB: number, alphaA: number, width: number) => {
