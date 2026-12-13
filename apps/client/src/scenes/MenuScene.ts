@@ -776,6 +776,7 @@ export class MenuScene extends Phaser.Scene {
           placeholder: name,
           maxLength: 16,
           okLabel: 'Hesabı Sil',
+          danger: true,
         });
         if (typed === null) return;
         if (typed.trim() !== name) {
