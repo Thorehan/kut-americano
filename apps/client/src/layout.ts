@@ -84,6 +84,8 @@ export const DISCARD_POS = [
   { x: 206, y: 416 },
 ];
 export const DISCARD_SCALE = 0.44;
+/** N24: son 5 taşta istenemeyen atma yuvalarındaki taşların koyulaşması (çarpımsal; saydamlık yok). */
+export const DISCARD_SHUT_TINT = 0x7d878a;
 
 export interface Zone {
   x0: number;

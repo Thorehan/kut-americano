@@ -19,6 +19,8 @@ export interface Place {
   depth: number;
   alpha?: number;
   angle?: number;
+  /** Koyulaştırma (çarpımsal renk; saydamlık değil). Yoksa taş kendi renginde. */
+  tint?: number;
 }
 
 export interface Target {
@@ -187,6 +189,9 @@ export class TileLayer {
           img.setAlpha(t.dim ? 0.55 : p.alpha ?? 1);
         }
       }
+
+      if (p.tint !== undefined) img.setTint(p.tint);
+      else if (img.isTinted) img.clearTint();
 
       // etkileşim türü
       const prevKind = this.kinds.get(id);
