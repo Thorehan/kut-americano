@@ -67,3 +67,15 @@ Kullanıcı kararları: N21 "A: kısa rozet + takım yuvarlağı", N12 "Kart + f
 - **N1:** her hücrede sol üstte (i), hücreye dokunmak da açar; kart: çizim, ad, tür + set parçası, ne işe yaradığı, kademe ve yol; görünümlerde "Masada Önizle" mağazanın §70 önizlemesini açar, kapanınca Küt Pass ekranına döner. Unvan / Ay sözü / Avatar türünü anlatır (içerik tanımlanınca kart onu gösterir). Tarayıcıda görüntü alınmadı (bu ay pass ekranı tanıtım hâlinde; açık pass görünümü kurulmadı).
 
 ![N12 bütün görünümler](kod-n12-tum-gorunumler.jpg)
+
+## Yayın öncesi: tarayıcı görüntüleri ve ortalama ölçümü
+
+Çalışan istemciden (1280×720 tuval; her görüntünün `-1280` ve `-812` hâli var).
+
+- **N1:** `tarayici-n1-kar-tasi-*` (ücretsiz yol, Masada Önizle ile), `tarayici-n1-ustun-tas-*` (ücretli yol), `tarayici-n1-tepki-*` (ay tepkisi). Açık pass görünümü yalnız bu tarayıcıda, yerel deneme değerleriyle kuruldu (Ocak 2027, kademe 6); çekimden sonra silindi.
+- **N18:** `tarayici-n18-tekli-sayim-*` ("Sonraki El · 12"), `tarayici-n18-tekli-son5-*` ve `tarayici-n18-esli-son5-*` (son 5 sn amber). El yerel masada bot kararlarıyla bitirildi; denetleyici "online + 12 sn" yapıldı. Gerçek sunucuyla online akış yine sunucu testinde (`k8-sonraki-el.test.ts`).
+- **Ortalama** (mürekkep kutusunun ortası ↔ taşıyıcının ortası; eşik ≤ 1 px; parantezde Türkçe harf işaretleri çıkarılmış hâl):
+  - Bilgi kartı başlık şeridi: KAR TAŞI dx −0.5 / dy 2.3 (0.3: fark Ş'nin çengeli), ÜSTÜN TAŞ 0 / 0 (0.3), KARDAN ADAM −0.5 / 0.3, 60 KP −0.2 / 0.3.
+  - Düğmeler: Tamam −0.5 / 0.5; Masada Önizle 0 / −1.7 (−0.2: fark Ö'nün noktaları).
+  - Sonraki El: yazı + oynat simgesi birlikte dx 0, simge dy −0.5, yazı dy 0.7–0.8. El sonu başlığı "EL 1 · 3'LÜ KÜT" 0.5 / −1.9 (0.2: Ü).
+  - **Düzeltildi (bu dalda):** kural kartı rozeti "Kapalı" +2 px aşağıdaydı → yazı y 22 → 21: Kapalı 1.0 (0.8), Açık ✓ 0.5, Açtın ✓ 0.5, Tek seferde bit −0.5, Tam 4 çiftle aç 0.8. Takım yuvarlağındaki harf (`teamBadge`, koltuk kartı, kural kartı, el sonu, oyun sonu) +2 px aşağıdaydı → y +1 → −1: A/B 10–13 px'te −0.2 … 0. Görüntü: `ortalama-kural-karti.jpg`.

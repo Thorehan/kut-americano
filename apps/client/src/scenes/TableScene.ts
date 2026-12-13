@@ -1336,7 +1336,8 @@ export class TableScene extends Phaser.Scene {
     const extraT = txt(this, ex, h - 10, 'fazlalık', 13, dark ? '#9fb0bb' : '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
-    this.ruleStateT = txt(this, 0, 22, '', 14, '#ffffff', 900).setOrigin(0, 0.5);
+    // y 21: rozet (11..33) içinde mürekkep ortası ≤ 1 px (Kapalı / Açık ✓ / Tek seferde bit / Tam 4 çiftle aç ölçüldü)
+    this.ruleStateT = txt(this, 0, 21, '', 14, '#ffffff', 900).setOrigin(0, 0.5);
     c.add([g, this.ruleChip, this.ruleName, this.ruleDesc, this.ruleExtra, extraT, this.ruleStateBg, this.ruleStateT]);
     // tutamak: yukarı kaydır → kart yukarı çekilir, küçük şerit kalır. Oyunda tutamak sağ alttaki ▴
     // düğmesine alındı (§30 B2; ince gri çizgi açıklama satırının üstüne biniyordu); öğreticide aynen.
