@@ -364,6 +364,8 @@ const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
+/** İstekten sonra sıradakinin ortadan çekişi bu kadar gecikir: önce isteyenin alışı okunur (N17). */
+const DRAW_AFTER_CLAIM_MS = 650;
 /** Dağıtmada DAĞITAN / BAŞLAR etiketlerinin yeri (görünüm koltuğu): ben ıstakanın sol üstü, diğerleri kart üstü. */
 const DEAL_TAG_AT = [
   { x: 150, y: 470 },
@@ -513,6 +515,10 @@ export class TableScene extends Phaser.Scene {
   /** §43: el açıldıktan sonra taş sürüklerken kendi per alanının sonundaki "+ yeni per" yuvası. */
   private newMeldSlot: Rect | null = null;
   private actor = -1;
+  /** Son yan taşı alan (yan taş alma ya da istek): o taş masadan bu oyuncuya uçar (N4). */
+  private sideTo: { id: number; seat: number } | null = null;
+  /** İstekten hemen sonra sıradakinin ortadan çekişi bu ana kadar bekler: önce isteyen alır (N17). */
+  private drawAfterClaimUntil = 0;
   private dealing = false;
   /** El başı dağıtması (§34, §44); sürerken oyun kapalı, kendi taşlarım yığınlar geldikçe açılır. */
   private deal: DealView | null = null;
@@ -1877,6 +1883,7 @@ export class TableScene extends Phaser.Scene {
 
   private onEvents(events: GameEvent[]) {
     this.abortStaleDrag();
+    let afterClaim = false;
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
       this.actor = e.seat;
@@ -1907,10 +1914,16 @@ export class TableScene extends Phaser.Scene {
           }
           break;
         case 'drawDeck':
-          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat));
-          sfx.draw();
+          // istekten sonra: önce isteyen yan taşı ve ceza taşını alır, sıradakinin çekişi sonra görünür (N17)
+          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), afterClaim ? DRAW_AFTER_CLAIM_MS : 0);
+          if (afterClaim) {
+            this.drawAfterClaimUntil = Date.now() + DRAW_AFTER_CLAIM_MS;
+            this.ctrl.hold(DRAW_AFTER_CLAIM_MS + 250); // çevrimdışı bot, çekiş görünmeden taş atmasın
+            this.time.delayedCall(DRAW_AFTER_CLAIM_MS, () => sfx.draw());
+          } else sfx.draw();
           break;
         case 'takeDiscard':
+          if (e.tile) this.sideTo = { id: e.tile.id, seat: e.seat };
           sfx.draw();
           if (e.seat !== 0) this.bubble(e.seat, 'Yan taşı aldı', UI.panelHi, false);
           break;
@@ -1918,6 +1931,8 @@ export class TableScene extends Phaser.Scene {
           if (e.seat !== 0) this.bubble(e.seat, 'Yan taşı almadı', UI.panelHi, false);
           break;
         case 'claim':
+          if (e.tile) this.sideTo = { id: e.tile.id, seat: e.seat };
+          afterClaim = true;
           this.bubble(e.seat, e.pair ? 'ÇİFTİ BENDE! +1' : 'İSTEDİ! +1', UI.gold);
           if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), 140);
           sfx.pop();
@@ -4132,8 +4147,9 @@ export class TableScene extends Phaser.Scene {
         const idx = this.slots.indexOf(t.tile.id);
         return { x: DECK.x, y: DECK.y, scale: 0.5, flip: true, delay: 120 + Math.max(0, idx) * 22 };
       }
-      // çekilen taş yığının üst yüzünden kalkar (§71)
-      return { ...this.deckFrom(), scale: 0.5, flip: true };
+      // çekilen taş yığının üst yüzünden kalkar (§71); istekten hemen sonra isteyenin alışını bekler (N17)
+      const wait = Math.max(0, this.drawAfterClaimUntil - Date.now());
+      return { ...this.deckFrom(), scale: 0.5, flip: true, ...(wait > 0 ? { delay: wait } : {}) };
     }
     if (this.actor > 0) {
       const a = this.anchor(this.actor);
@@ -4145,7 +4161,9 @@ export class TableScene extends Phaser.Scene {
   private departFor(id: number): Point | null {
     const holder = this.s.players.findIndex((p) => p.hand.some((t) => t.id === id));
     if (holder > 0) return this.anchor(holder);
-    // Online'da rakip eli gizli: alınan yan taş, alan oyuncuya uçsun.
+    // Online'da rakip eli gizli: alınan yan taş, alanın (isteyen ya da sıradaki) koltuğuna uçsun. Son olay
+    // (actor) istekten sonra sıradakinin çekişi olabilir, ona bakılmaz (N4).
+    if (this.sideTo?.id === id) return this.sideTo.seat > 0 ? this.anchor(this.sideTo.seat) : null;
     if (this.lastFresh?.id === id && this.actor > 0) return this.anchor(this.actor);
     return null;
   }
