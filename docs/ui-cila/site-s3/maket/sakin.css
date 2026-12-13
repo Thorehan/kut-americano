@@ -1,0 +1,24 @@
+/* S3 seçenek A — sakin: renk ve çizgi değişir, hareket yok denecek kadar az (yalnız taşlar) */
+.btn-ghost, .chips a, .nav a, .toc a:not(.play), .foot a, .elc, .nokta, .dug.geri, .page-card, .next a { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+.btn-ghost:hover { background: rgba(76, 192, 178, 0.14); border-color: #7fe0d3; }
+.btn-ghost:active { background: rgba(76, 192, 178, 0.26); }
+.chips a:hover { border-color: var(--gold); background: rgba(255, 200, 69, 0.12); }
+.chips a:active { background: rgba(255, 200, 69, 0.24); }
+.nav a:active, .toc a:not(.play):active { background: rgba(76, 192, 178, 0.28); }
+.foot a:hover { color: var(--gold); }
+.page-card:hover { border-color: var(--gold); background: #154349; }
+.page-card:active { background: #1a4f55; }
+.next a:hover { background: #f7ecd3; box-shadow: inset 0 0 0 2px #c99a1c; }
+.elc:hover { border-color: #c99a1c; }
+.nokta:hover { border-color: var(--gold); }
+.dug.ileri:hover { filter: brightness(1.05); }
+.dug.ileri:active { translate: 0 2px; box-shadow: 0 2px 0 #b88a12; }
+/* logo taşları: açılışta bir kez sırayla yerine iner; üstüne gelince hafif kalkar */
+.logo-tiles span { animation: s3-in .5s cubic-bezier(.3, .8, .3, 1) both; }
+.logo-tiles span:nth-child(2) { animation-delay: .08s; } .logo-tiles span:nth-child(3) { animation-delay: .16s; }
+@keyframes s3-in { from { translate: 0 -10px; opacity: 0; } }
+.logo:hover .logo-tiles span { translate: 0 -2px; transition: translate .15s; }
+/* örnek taşlar: üstüne gelince taş 3 px kalkar */
+.card .tiles img, .ex-row .tiles img { transition: translate .18s ease; }
+.card .tiles img:hover, .ex-row .tiles img:hover { translate: 0 -3px; }
+@media (prefers-reduced-motion: reduce) { .logo-tiles span { animation: none; } .card .tiles img, .ex-row .tiles img, .logo-tiles span { transition: none; translate: none !important; } }

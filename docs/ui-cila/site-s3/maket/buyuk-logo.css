@@ -1,0 +1,17 @@
+/* S3 maket — büyük KÜT logosu, iki yer önerisi (sitede değil) */
+.kut-buyuk { display: flex; gap: 8px; }
+.kut-buyuk span { width: var(--bw, 56px); aspect-ratio: 26 / 34; border-radius: 12px; display: grid; place-items: center;
+  font: 900 calc(var(--bw, 56px) * 0.74)/1 Nunito, sans-serif; background: linear-gradient(#fffaf0, #f3e6c8);
+  box-shadow: 0 6px 0 #c9b48a, 0 10px 18px rgba(0, 0, 0, 0.4); rotate: var(--r, 0deg);
+  padding-top: 0.06em; box-sizing: border-box; /* ortalama: harfler 1,2–1,5 px yukarıda duruyordu */ }
+.kut-buyuk span:nth-child(1) { color: var(--red); --r: -4deg; }
+.kut-buyuk span:nth-child(2) { color: #1f63c4; --r: 1deg; translate: 0 -4px; }
+.kut-buyuk span:nth-child(3) { color: #1d1d1f; --r: 5deg; }
+/* Yer 1: sayfa sonu "Kuralları oyunda dene" kutusunda, solda büyük taşlar */
+.cta-box.bl { grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
+.cta-box.bl .kut-buyuk { grid-row: 1 / span 3; --bw: 58px; }
+@media (max-width: 520px) { .cta-box.bl { grid-template-columns: 1fr; } .cta-box.bl .kut-buyuk { grid-row: auto; --bw: 46px; } }
+/* Yer 2: alt bilginin başında imza gibi, ortada büyük taşlar + "Kural Okey" */
+.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .imza .kut-buyuk { --bw: 64px; }
+.foot .imza b { color: var(--gold); font-weight: 900; font-size: 15px; letter-spacing: 0.32em; padding-left: 0.32em; }
