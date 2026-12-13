@@ -15,6 +15,53 @@
 <meta name="theme-color" content="#0f4a44">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<style>
+.el-serit .e1:checked ~ .el-alan .k1{display:block}
+.el-serit .e1:checked ~ .serit .c1{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e1:focus-visible ~ .serit .c1{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e2:checked ~ .el-alan .k2{display:block}
+.el-serit .e2:checked ~ .serit .c2{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e2:focus-visible ~ .serit .c2{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e3:checked ~ .el-alan .k3{display:block}
+.el-serit .e3:checked ~ .serit .c3{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e3:focus-visible ~ .serit .c3{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e4:checked ~ .el-alan .k4{display:block}
+.el-serit .e4:checked ~ .serit .c4{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e4:focus-visible ~ .serit .c4{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e5:checked ~ .el-alan .k5{display:block}
+.el-serit .e5:checked ~ .serit .c5{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e5:focus-visible ~ .serit .c5{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e6:checked ~ .el-alan .k6{display:block}
+.el-serit .e6:checked ~ .serit .c6{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e6:focus-visible ~ .serit .c6{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e7:checked ~ .el-alan .k7{display:block}
+.el-serit .e7:checked ~ .serit .c7{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e7:focus-visible ~ .serit .c7{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e8:checked ~ .el-alan .k8{display:block}
+.el-serit .e8:checked ~ .serit .c8{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e8:focus-visible ~ .serit .c8{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e9:checked ~ .el-alan .k9{display:block}
+.el-serit .e9:checked ~ .serit .c9{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e9:focus-visible ~ .serit .c9{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e10:checked ~ .el-alan .k10{display:block}
+.el-serit .e10:checked ~ .serit .c10{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e10:focus-visible ~ .serit .c10{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e11:checked ~ .el-alan .k11{display:block}
+.el-serit .e11:checked ~ .serit .c11{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e11:focus-visible ~ .serit .c11{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e12:checked ~ .el-alan .k12{display:block}
+.el-serit .e12:checked ~ .serit .c12{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e12:focus-visible ~ .serit .c12{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e13:checked ~ .el-alan .k13{display:block}
+.el-serit .e13:checked ~ .serit .c13{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e13:focus-visible ~ .serit .c13{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e14:checked ~ .el-alan .k14{display:block}
+.el-serit .e14:checked ~ .serit .c14{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e14:focus-visible ~ .serit .c14{outline:3px solid #0f3438;outline-offset:2px}
+.el-serit .e15:checked ~ .el-alan .k15{display:block}
+.el-serit .e15:checked ~ .serit .c15{background:var(--gold);border-color:#c99a1c;color:#3a2600}
+.el-serit .e15:focus-visible ~ .serit .c15{outline:3px solid #0f3438;outline-offset:2px}
+</style>
 </head>
 <body>
 <header class="top">
@@ -60,6 +107,89 @@
     <p class="lead">Her elde bir kural geçerlidir. Kuralı yere tam istenen boyda açmadan per dizemez, işleyemez, bitemezsin. Eller bu sırayla oynanır; kolaydan zora gider, en sonda iki özel el gelir.</p>
 
     <h2 id="liste">15 el ve açmak için gerekenler</h2>
+    <p>Bir el seç; o elde açılışın neye benzediğini gör.</p>
+    <section class="el-serit" aria-label="15 el: bir el seç, açılış örneğini gör">
+    <input type="radio" name="el" id="el-1" class="adim-r e1" checked aria-label="1. el: 3'lü Küt">
+    <input type="radio" name="el" id="el-2" class="adim-r e2" aria-label="2. el: 3'lü Seri">
+    <input type="radio" name="el" id="el-3" class="adim-r e3" aria-label="3. el: 3'lü Küt + 3'lü Seri">
+    <input type="radio" name="el" id="el-4" class="adim-r e4" aria-label="4. el: 4'lü Küt">
+    <input type="radio" name="el" id="el-5" class="adim-r e5" aria-label="5. el: 4'lü Seri">
+    <input type="radio" name="el" id="el-6" class="adim-r e6" aria-label="6. el: 4'lü Küt + 3'lü Seri">
+    <input type="radio" name="el" id="el-7" class="adim-r e7" aria-label="7. el: 4'lü Seri + 3'lü Küt">
+    <input type="radio" name="el" id="el-8" class="adim-r e8" aria-label="8. el: 4'lü Küt + 4'lü Seri">
+    <input type="radio" name="el" id="el-9" class="adim-r e9" aria-label="9. el: İki 4'lü Küt">
+    <input type="radio" name="el" id="el-10" class="adim-r e10" aria-label="10. el: İki 4'lü Seri">
+    <input type="radio" name="el" id="el-11" class="adim-r e11" aria-label="11. el: 5'li Seri">
+    <input type="radio" name="el" id="el-12" class="adim-r e12" aria-label="12. el: 5'li Seri + 3'lü Küt">
+    <input type="radio" name="el" id="el-13" class="adim-r e13" aria-label="13. el: 5'li Seri + 4'lü Küt">
+    <input type="radio" name="el" id="el-14" class="adim-r e14" aria-label="14. el: Çift Eli">
+    <input type="radio" name="el" id="el-15" class="adim-r e15" aria-label="15. el: Elden Bitme">
+    <div class="serit"><label for="el-1" class="elc c1"><span>1</span>3'lü Küt</label><label for="el-2" class="elc c2"><span>2</span>3'lü Seri</label><label for="el-3" class="elc c3"><span>3</span>3'lü Küt + 3'lü Seri</label><label for="el-4" class="elc c4"><span>4</span>4'lü Küt</label><label for="el-5" class="elc c5"><span>5</span>4'lü Seri</label><label for="el-6" class="elc c6"><span>6</span>4'lü Küt + 3'lü Seri</label><label for="el-7" class="elc c7"><span>7</span>4'lü Seri + 3'lü Küt</label><label for="el-8" class="elc c8"><span>8</span>4'lü Küt + 4'lü Seri</label><label for="el-9" class="elc c9"><span>9</span>İki 4'lü Küt</label><label for="el-10" class="elc c10"><span>10</span>İki 4'lü Seri</label><label for="el-11" class="elc c11"><span>11</span>5'li Seri</label><label for="el-12" class="elc c12"><span>12</span>5'li Seri + 3'lü Küt</label><label for="el-13" class="elc c13"><span>13</span>5'li Seri + 4'lü Küt</label><label for="el-14" class="elc c14 ozel"><span>14</span>Çift Eli</label><label for="el-15" class="elc c15 ozel"><span>15</span>Elden Bitme</label></div>
+    <div class="el-alan">
+      <div class="el-kart k1">
+        <div class="el-ust"><span class="el-no">1. el</span><b>3'lü Küt</b><span class="el-ac">Açmak için 3 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-8.png" alt="kırmızı 8"><img class="tas" src="/taslar/blue-8.png" alt="mavi 8"><img class="tas" src="/taslar/black-8.png" alt="siyah 8"></span></div>
+      </div>
+      <div class="el-kart k2">
+        <div class="el-ust"><span class="el-no">2. el</span><b>3'lü Seri</b><span class="el-ac">Açmak için 3 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/blue-4.png" alt="mavi 4"><img class="tas" src="/taslar/blue-5.png" alt="mavi 5"><img class="tas" src="/taslar/blue-6.png" alt="mavi 6"></span></div>
+      </div>
+      <div class="el-kart k3">
+        <div class="el-ust"><span class="el-no">3. el</span><b>3'lü Küt + 3'lü Seri</b><span class="el-ac">Açmak için 6 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas" src="/taslar/blue-9.png" alt="mavi 9"><img class="tas" src="/taslar/black-9.png" alt="siyah 9"></span><span class="grup"><img class="tas" src="/taslar/red-3.png" alt="kırmızı 3"><img class="tas" src="/taslar/red-4.png" alt="kırmızı 4"><img class="tas" src="/taslar/red-5.png" alt="kırmızı 5"></span></div>
+      </div>
+      <div class="el-kart k4">
+        <div class="el-ust"><span class="el-no">4. el</span><b>4'lü Küt</b><span class="el-ac">Açmak için 4 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-9.png" alt="kırmızı 9"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas" src="/taslar/blue-9.png" alt="mavi 9"><img class="tas" src="/taslar/black-9.png" alt="siyah 9"></span></div>
+      </div>
+      <div class="el-kart k5">
+        <div class="el-ust"><span class="el-no">5. el</span><b>4'lü Seri</b><span class="el-ac">Açmak için 4 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/yellow-8.png" alt="sarı 8"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas" src="/taslar/yellow-10.png" alt="sarı 10"><img class="tas" src="/taslar/yellow-11.png" alt="sarı 11"></span></div>
+      </div>
+      <div class="el-kart k6">
+        <div class="el-ust"><span class="el-no">6. el</span><b>4'lü Küt + 3'lü Seri</b><span class="el-ac">Açmak için 7 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-7.png" alt="kırmızı 7"><img class="tas" src="/taslar/yellow-7.png" alt="sarı 7"><img class="tas" src="/taslar/blue-7.png" alt="mavi 7"><img class="tas" src="/taslar/black-7.png" alt="siyah 7"></span><span class="grup"><img class="tas" src="/taslar/blue-2.png" alt="mavi 2"><img class="tas" src="/taslar/blue-3.png" alt="mavi 3"><img class="tas" src="/taslar/blue-4.png" alt="mavi 4"></span></div>
+      </div>
+      <div class="el-kart k7">
+        <div class="el-ust"><span class="el-no">7. el</span><b>4'lü Seri + 3'lü Küt</b><span class="el-ac">Açmak için 7 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/black-5.png" alt="siyah 5"><img class="tas" src="/taslar/black-6.png" alt="siyah 6"><img class="tas" src="/taslar/black-7.png" alt="siyah 7"><img class="tas" src="/taslar/black-8.png" alt="siyah 8"></span><span class="grup"><img class="tas" src="/taslar/red-12.png" alt="kırmızı 12"><img class="tas" src="/taslar/yellow-12.png" alt="sarı 12"><img class="tas" src="/taslar/blue-12.png" alt="mavi 12"></span></div>
+      </div>
+      <div class="el-kart k8">
+        <div class="el-ust"><span class="el-no">8. el</span><b>4'lü Küt + 4'lü Seri</b><span class="el-ac">Açmak için 8 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-11.png" alt="kırmızı 11"><img class="tas" src="/taslar/yellow-11.png" alt="sarı 11"><img class="tas" src="/taslar/blue-11.png" alt="mavi 11"><img class="tas" src="/taslar/black-11.png" alt="siyah 11"></span><span class="grup"><img class="tas" src="/taslar/yellow-3.png" alt="sarı 3"><img class="tas" src="/taslar/yellow-4.png" alt="sarı 4"><img class="tas" src="/taslar/yellow-5.png" alt="sarı 5"><img class="tas" src="/taslar/yellow-6.png" alt="sarı 6"></span></div>
+      </div>
+      <div class="el-kart k9">
+        <div class="el-ust"><span class="el-no">9. el</span><b>İki 4'lü Küt</b><span class="el-ac">Açmak için 8 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-6.png" alt="kırmızı 6"><img class="tas" src="/taslar/yellow-6.png" alt="sarı 6"><img class="tas" src="/taslar/blue-6.png" alt="mavi 6"><img class="tas" src="/taslar/black-6.png" alt="siyah 6"></span><span class="grup"><img class="tas" src="/taslar/red-10.png" alt="kırmızı 10"><img class="tas" src="/taslar/yellow-10.png" alt="sarı 10"><img class="tas" src="/taslar/blue-10.png" alt="mavi 10"><img class="tas" src="/taslar/black-10.png" alt="siyah 10"></span></div>
+      </div>
+      <div class="el-kart k10">
+        <div class="el-ust"><span class="el-no">10. el</span><b>İki 4'lü Seri</b><span class="el-ac">Açmak için 8 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-1.png" alt="kırmızı 1"><img class="tas" src="/taslar/red-2.png" alt="kırmızı 2"><img class="tas" src="/taslar/red-3.png" alt="kırmızı 3"><img class="tas" src="/taslar/red-4.png" alt="kırmızı 4"></span><span class="grup"><img class="tas" src="/taslar/blue-10.png" alt="mavi 10"><img class="tas" src="/taslar/blue-11.png" alt="mavi 11"><img class="tas" src="/taslar/blue-12.png" alt="mavi 12"><img class="tas" src="/taslar/blue-13.png" alt="mavi 13"></span></div>
+      </div>
+      <div class="el-kart k11">
+        <div class="el-ust"><span class="el-no">11. el</span><b>5'li Seri</b><span class="el-ac">Açmak için 5 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-3.png" alt="kırmızı 3"><img class="tas" src="/taslar/red-4.png" alt="kırmızı 4"><img class="tas" src="/taslar/red-5.png" alt="kırmızı 5"><img class="tas" src="/taslar/red-6.png" alt="kırmızı 6"><img class="tas" src="/taslar/red-7.png" alt="kırmızı 7"></span></div>
+      </div>
+      <div class="el-kart k12">
+        <div class="el-ust"><span class="el-no">12. el</span><b>5'li Seri + 3'lü Küt</b><span class="el-ac">Açmak için 8 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas" src="/taslar/yellow-10.png" alt="sarı 10"><img class="tas" src="/taslar/yellow-11.png" alt="sarı 11"><img class="tas" src="/taslar/yellow-12.png" alt="sarı 12"><img class="tas" src="/taslar/yellow-13.png" alt="sarı 13"></span><span class="grup"><img class="tas" src="/taslar/red-2.png" alt="kırmızı 2"><img class="tas" src="/taslar/blue-2.png" alt="mavi 2"><img class="tas" src="/taslar/black-2.png" alt="siyah 2"></span></div>
+      </div>
+      <div class="el-kart k13">
+        <div class="el-ust"><span class="el-no">13. el</span><b>5'li Seri + 4'lü Küt</b><span class="el-ac">Açmak için 9 taş</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/blue-5.png" alt="mavi 5"><img class="tas" src="/taslar/blue-6.png" alt="mavi 6"><img class="tas" src="/taslar/blue-7.png" alt="mavi 7"><img class="tas" src="/taslar/blue-8.png" alt="mavi 8"><img class="tas" src="/taslar/blue-9.png" alt="mavi 9"></span><span class="grup"><img class="tas" src="/taslar/red-13.png" alt="kırmızı 13"><img class="tas" src="/taslar/yellow-13.png" alt="sarı 13"><img class="tas" src="/taslar/blue-13.png" alt="mavi 13"><img class="tas" src="/taslar/black-13.png" alt="siyah 13"></span></div>
+      </div>
+      <div class="el-kart k14">
+        <div class="el-ust"><span class="el-no">14. el</span><b>Çift Eli</b><span class="el-ac">Açmak için 5 çift</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/red-4.png" alt="kırmızı 4"><img class="tas" src="/taslar/red-4.png" alt="kırmızı 4"></span><span class="grup"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas" src="/taslar/yellow-9.png" alt="sarı 9"></span><span class="grup"><img class="tas" src="/taslar/blue-12.png" alt="mavi 12"><img class="tas" src="/taslar/blue-12.png" alt="mavi 12"></span><span class="grup"><img class="tas" src="/taslar/black-1.png" alt="siyah 1"><img class="tas" src="/taslar/black-1.png" alt="siyah 1"></span><span class="grup"><img class="tas" src="/taslar/yellow-6.png" alt="sarı 6"><img class="tas" src="/taslar/joker.png" alt="okey"></span></div>
+        <p class="el-not">Okey bir taşın yerine geçer: sarı 6 ile okey de bir çifttir.</p>
+      </div>
+      <div class="el-kart k15">
+        <div class="el-ust"><span class="el-no">15. el</span><b>Elden Bitme</b><span class="el-ac">Açmak için hiç açmadan, tek sırada</span></div>
+        <div class="el-taslar"><span class="grup"><img class="tas" src="/taslar/yellow-1.png" alt="sarı 1"><img class="tas" src="/taslar/yellow-2.png" alt="sarı 2"><img class="tas" src="/taslar/yellow-3.png" alt="sarı 3"></span><span class="grup"><img class="tas" src="/taslar/red-9.png" alt="kırmızı 9"><img class="tas" src="/taslar/blue-9.png" alt="mavi 9"><img class="tas" src="/taslar/black-9.png" alt="siyah 9"></span><span class="grup"><img class="tas" src="/taslar/black-10.png" alt="siyah 10"><img class="tas" src="/taslar/black-11.png" alt="siyah 11"><img class="tas" src="/taslar/black-12.png" alt="siyah 12"><img class="tas" src="/taslar/black-13.png" alt="siyah 13"></span></div>
+        <p class="el-not">Tek sırada elinin biri hariç hepsini dizer, kalan taşı ortaya vurursun. Örnekte dizilişin bir kısmı var.</p>
+      </div>
+    </div>
+  </section>
     <table class="table">
       <tr><th>El</th><th>Kural</th><th>Açmak için</th></tr>
       <tr><td>1</td><td>3'lü Küt</td><td>3 taş</td></tr>

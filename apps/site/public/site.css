@@ -315,7 +315,9 @@ p { margin: 0 0 0.9em; }
 
 /* ana sayfa ilk ekranı: başlık ve sahne yan yana (geniş), alt alta (telefon) */
 .hero-a { display: grid; gap: 16px; padding: 18px 0 12px; }
-.hero-a h1 { font-size: clamp(28px, 4.2vw, 50px); line-height: 1.1; margin-bottom: 10px; max-width: 16ch; }
+/* başlığın iki cümlesi ayrı satırda; yazı boyu sütuna göre küçülür ("Küt nasıl oynanır?" ≈ 8,7 em) */
+.hero-a .hero-metin { container-type: inline-size; }
+.hero-a h1 { font-size: min(clamp(28px, 3.6vw, 46px), 11cqw); line-height: 1.1; margin-bottom: 10px; white-space: nowrap; }
 .hero-a .lead { max-width: 46ch; margin-bottom: 0; }
 .hero-a .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
 .hero-a .note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
@@ -327,3 +329,55 @@ p { margin: 0 0 0.9em; }
   .hero-a .sahne { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (min-width: 1000px) { .hero-a { column-gap: 44px; padding-top: 40px; } }
+
+/* 15 el şeridi (Eller sayfası): bir el seçilir, açılış örneği çuhada görünür */
+.el-serit { position: relative; display: grid; gap: 14px; margin: 6px 0 22px; }
+.serit { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 10px; }
+.elc { flex: 0 0 auto; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; white-space: nowrap;
+  font-weight: 800; font-size: 15px; line-height: 1.25; color: #0f3438; padding: 7px 14px 7px 7px; border-radius: 999px;
+  border: 2px solid #d9c9a3; background: #f1e6cc; transition: background 0.2s, border-color 0.2s; }
+.elc span { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 13px; background: rgba(15, 52, 56, 0.12); }
+.elc.ozel { border-style: dashed; border-color: #b9a274; }
+.el-kart { display: none; border-radius: 20px; padding: 16px 18px 18px; color: #e8fff4;
+  background: radial-gradient(circle at 50% 35%, #2f8a6a, #1d5e49 75%);
+  border: 3px solid #6b4a2a; box-shadow: inset 0 0 0 3px #8a6238, 0 10px 22px rgba(0, 0, 0, 0.3); }
+.el-ust { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 14px; }
+.el-ust b { font-size: 22px; font-weight: 900; line-height: 1.2; color: #fff; }
+.el-no { font-size: 15px; font-weight: 900; color: var(--gold); }
+.el-ac { font-size: 15px; font-weight: 800; color: rgba(232, 255, 244, 0.88); flex-basis: 100%; }
+.el-taslar { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.grup { display: flex; gap: 4px; }
+.el-kart .tas { width: clamp(30px, 8.4vw, 48px); height: auto; display: block; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.3)); }
+.paper .el-kart p.el-not { margin: 14px 0 0; font-size: 15px; font-weight: 700; color: rgba(232, 255, 244, 0.9); }
+@media (min-width: 760px) {
+  .serit { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; padding: 0; }
+  .elc { white-space: normal; padding-right: 10px; }
+}
+
+/* dizilen ıstaka (Nasıl oynanır sayfası): sayfa açılınca 14 taş küt ve serilere dizilir */
+.istaka-kutu { position: relative; margin: 6px 0 18px; padding: 16px 16px 14px; border-radius: 20px;
+  background: radial-gradient(circle at 50% 35%, #2f8a6a, #1d5e49 75%); border: 3px solid #6b4a2a; box-shadow: inset 0 0 0 3px #8a6238, 0 10px 22px rgba(0, 0, 0, 0.3); }
+.raf { container-type: inline-size; position: relative; aspect-ratio: 100 / 44; }
+.kat { position: absolute; left: 0; right: 0; height: 4.6cqw; border-radius: 1.4cqw;
+  background: linear-gradient(#a0703f, #6b4a2a 70%, #4e3219);
+  box-shadow: inset 0 0.5cqw 0 rgba(255, 255, 255, 0.18), 0 1.2cqw 2cqw rgba(0, 0, 0, 0.4); }
+.kat.k0 { top: 16.4cqw; }
+.kat.k1 { top: 37.4cqw; }
+.raf .tas { position: absolute; width: 11cqw; height: auto; display: block;
+  left: calc(var(--tx) * 1cqw); top: calc(1.6cqw + var(--tk) * 21cqw);
+  filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.35));
+  animation: diz 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) calc(500ms + var(--d)) both; }
+.yeniden-r { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.yeniden-r:checked ~ .raf .tas { animation-name: diz2; }
+@keyframes diz {
+  from { left: calc(var(--fx) * 1cqw); top: calc(1.6cqw + var(--fk) * 21cqw); }
+  to { left: calc(var(--tx) * 1cqw); top: calc(1.6cqw + var(--tk) * 21cqw); }
+}
+@keyframes diz2 {
+  from { left: calc(var(--fx) * 1cqw); top: calc(1.6cqw + var(--fk) * 21cqw); }
+  to { left: calc(var(--tx) * 1cqw); top: calc(1.6cqw + var(--tk) * 21cqw); }
+}
+.raf-not { margin: 12px 0 0; color: rgba(232, 255, 244, 0.9); font-size: 15px; font-weight: 700; line-height: 1.5; }
+.yeniden { color: var(--gold); font-weight: 900; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; margin-left: 4px; }
+.yeniden-r:focus-visible ~ .raf-not .yeniden { outline: 3px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .raf .tas { animation: none !important; } }
