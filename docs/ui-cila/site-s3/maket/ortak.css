@@ -1,0 +1,11 @@
+/* S3 maket — iki seçeneğin ortak düzeltmeleri (sitede değil; görüntü için sayfaya eklenir) */
+/* odak: her bağlantı ve düğmede aynı, görünür çerçeve; kâğıt (krem) zeminde koyu */
+a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 10px; }
+.paper a:not(.play):focus-visible, .next a:focus-visible { outline-color: #0f3438; }
+.adim-r:focus-visible ~ .kontrol .nokta { outline-offset: 2px; }
+/* metin içi bağlantı: ince alt çizgi, üstüne gelince kalınlaşır */
+.paper p a, .paper li a, .callout a, .breadcrumb a, .band p a { text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color .15s, color .15s; }
+.paper p a:hover, .paper li a:hover, .callout a:hover, .breadcrumb a:hover, .band p a:hover { text-decoration-color: currentColor; }
+/* ortalama: ✕ ve şerit numaraları 1 px aşağı (ölçüm dy −1,1 / −1,2) */
+.no-item .x, .wrong .w-head .x { padding-top: 2px; box-sizing: border-box; }
+.elc span { padding-top: 2px; box-sizing: border-box; }

@@ -57,7 +57,9 @@ export const SAHNELER = {
       { b: 'Senin sıran', p: "Kuralı önceki sıranda açtın: 4'lü küt yerde. Elinde sarı 5, sarı 6 ve okey var. Ortadan bir taş çek.", ileri: 'Ortadan çek',
         surukle: { kaynak: '.deste', tasi: '.k3', hedef: '.istaka', ipucu: 'Desteye bas, taşı ıstakana sürükle.' } },
       { b: 'Sarı 7 geldi', p: 'Sarı 5, 6 ve 7 artık bir seri. Kuralı açmış olduğun için yere dizebilirsin.', ileri: 'Seriyi diz',
-        surukle: { kaynak: '.k0,.k1,.k3', tasi: '.k0,.k1,.k3', hedef: '.yer-hedef', ipucu: 'Seriyi basılı tut, yere sürükle.' } },
+        surukle: { kaynak: '.k0,.k1,.k3', tasi: '.k0,.k1,.k3', hedef: '.yer-hedef', ipucu: "Sarı 5, 6 ve 7'ye dokunup seç, sonra yere koy.",
+          // N36: per seçme. Taşlar tek tek seçilir; yanlış taş sallanır; üçü seçilince yere sürüklenir ya da yere dokunulur
+          sec: { yanlis: '.k2', uyari: "Okeyi sona sakla: sarı 5, 6 ve 7'yi seç.", sayac: '{n} taş seçtin, {k} taş daha.', hazir: 'Seri hazır: yere sürükle ya da yere dokun.' } } },
       { b: 'Seri yerde', p: 'Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.', ileri: 'Okeyi ortaya vur',
         surukle: { kaynak: '.k2', tasi: '.k2', hedef: '.hedef', ipucu: 'Okeyi basılı tut, ortaya sürükleyip bırak.', titre: true } },
       { b: 'Okeyle bitiş', p: 'Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri elinde kalanı iki katı yazar.', ileri: 'Puanları gör' },
@@ -99,7 +101,7 @@ export function renderSahne(id, { baslik } = {}) {
       return `<div class="dugmeler b${k}">${geri}${ileri}</div>`;
     })
     .join('');
-  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu">${st.surukle.ipucu}</p>` : ''}</div>`).join('\n      ');
+  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu"${st.surukle.sec ? ' aria-live="polite"' : ''}>${st.surukle.ipucu}</p>` : ''}</div>`).join('\n      ');
   const surukle = s.steps.some((st) => st.surukle) ? JSON.stringify(s.steps.map((st) => st.surukle ?? null)).replace(/"/g, '&quot;') : '';
   const html = `<section class="sahne s-${id}" aria-label="${s.aria}"${surukle ? ` data-surukle="${surukle}"` : ''}>
     ${baslik ? `<h2 class="sahne-baslik">${baslik}</h2>` : ''}
@@ -131,6 +133,8 @@ export function renderSahne(id, { baslik } = {}) {
     css.push(`${on} .kontrol .d${k}{background:var(--gold);color:#3a2a00;border-color:var(--gold)}`);
     css.push(`${S} .a${k}:focus-visible ~ .kontrol .d${k}{outline:3px solid #fff;outline-offset:2px}`);
   }
+  const ikincil = s.steps.map((st, i) => (st.surukle ? `${S}.js-hazir .b${i + 1} .dug.ileri` : '')).filter(Boolean);
+  if (ikincil.length) css.push(`${ikincil.join(',')}{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}`);
   if (s.kutla) {
     const on = `${S} .a${s.kutla}:checked ~`;
     css.push(

@@ -1,0 +1,33 @@
+/* S3 seçenek B — canlı: düğmeler ve kartlar taş gibi davranır (kalkar, basınca iner), taşlar dalgalanır */
+.btn-ghost, .chips a, .page-card, .next a, .elc, .nokta, .dug { transition: transform .16s ease, box-shadow .16s ease, background-color .16s, border-color .16s; }
+@media (hover: hover) {
+  .btn-ghost:hover { transform: translateY(-2px); background: rgba(76, 192, 178, 0.14); border-color: #7fe0d3; box-shadow: 0 4px 0 rgba(76, 192, 178, 0.45); }
+  .chips a:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 3px 0 rgba(255, 200, 69, 0.55); }
+  .nav a:hover { box-shadow: inset 0 -3px 0 rgba(255, 200, 69, 0.6); }
+  .page-card:hover { transform: translateY(-3px); border-color: var(--gold); box-shadow: 0 6px 0 rgba(201, 154, 28, 0.55), 0 12px 22px rgba(0, 0, 0, 0.3); }
+  .next a:hover { transform: translateY(-2px); box-shadow: 0 4px 0 #c9b48a, 0 8px 16px rgba(0, 0, 0, 0.25); }
+  .elc:hover { transform: translateY(-2px); border-color: #c99a1c; box-shadow: 0 3px 0 #d9c9a3; }
+  .nokta:hover { transform: translateY(-2px); border-color: var(--gold); }
+  .dug.ileri:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #b88a12; }
+  .foot a:hover { color: var(--gold); }
+}
+.btn-ghost:active, .chips a:active, .page-card:active, .next a:active, .elc:active, .nokta:active, .dug:active { transform: translateY(2px); box-shadow: none; transition-duration: .06s; }
+/* logo taşları: açılışta sırayla düşüp zıplar; üstüne gelince K-Ü-T dalgası */
+.logo-tiles span { animation: s3-dus .6s cubic-bezier(.3, 1.5, .5, 1) both; }
+.logo-tiles span:nth-child(2) { animation-delay: .1s; } .logo-tiles span:nth-child(3) { animation-delay: .2s; }
+@keyframes s3-dus { from { translate: 0 -18px; rotate: -12deg; opacity: 0; } }
+.logo:hover .logo-tiles span { animation: s3-dalga .5s ease both; }
+.logo:hover .logo-tiles span:nth-child(2) { animation-delay: .07s; } .logo:hover .logo-tiles span:nth-child(3) { animation-delay: .14s; }
+@keyframes s3-dalga { 40% { translate: 0 -5px; rotate: -4deg; } 100% { translate: 0 0; rotate: 0deg; } }
+/* örnek taşlar: kartın üstüne gelince taşlar sırayla kalkıp eğilir (dalga); okey ayrıca parlar ve döner */
+.card .tiles img, .ex-row .tiles img { transition: translate .2s ease, rotate .2s ease, filter .2s; }
+.card:hover .tiles img, .ex-row:hover .tiles img { animation: s3-tas .55s ease both; }
+.card:hover .tiles img:nth-child(2), .ex-row:hover .tiles img:nth-child(2) { animation-delay: .07s; }
+.card:hover .tiles img:nth-child(3), .ex-row:hover .tiles img:nth-child(3) { animation-delay: .14s; }
+.card:hover .tiles img:nth-child(4), .ex-row:hover .tiles img:nth-child(4) { animation-delay: .21s; }
+.card:hover .tiles img:nth-child(5), .ex-row:hover .tiles img:nth-child(5) { animation-delay: .28s; }
+@keyframes s3-tas { 45% { translate: 0 -7px; rotate: -5deg; } 100% { translate: 0 0; rotate: 0deg; } }
+.card:hover .tiles img[alt^="okey"] { animation: s3-okey .8s ease both; }
+.card:hover .tiles img[alt^="okey"]:nth-child(2) { animation-delay: .12s; }
+@keyframes s3-okey { 40% { translate: 0 -8px; rotate: 10deg; filter: drop-shadow(0 0 10px rgba(255, 200, 69, .95)); } 100% { translate: 0 0; rotate: 0deg; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .3)); } }
+@media (prefers-reduced-motion: reduce) { .logo-tiles span, .card .tiles img, .ex-row .tiles img { animation: none !important; } * { transition-duration: 0s !important; } }
