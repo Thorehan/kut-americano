@@ -120,3 +120,80 @@ export function renderSahne(id, { baslik } = {}) {
   }
   return { html, css: css.join('\n') };
 }
+
+// ---------------------------------------------------------------- 15 el şeridi (Eller sayfası)
+// Örnek taşlar her elin açılış kuralına uyar (contracts.ts:25-40); sıra tam oyun sırası (FULL_ORDER).
+const ELLER = [
+  ["3'lü Küt", '3 taş', 'K8 M8 S8'],
+  ["3'lü Seri", '3 taş', 'M4 M5 M6'],
+  ["3'lü Küt + 3'lü Seri", '6 taş', 'Y9 M9 S9|K3 K4 K5'],
+  ["4'lü Küt", '4 taş', 'K9 Y9 M9 S9'],
+  ["4'lü Seri", '4 taş', 'Y8 Y9 Y10 Y11'],
+  ["4'lü Küt + 3'lü Seri", '7 taş', 'K7 Y7 M7 S7|M2 M3 M4'],
+  ["4'lü Seri + 3'lü Küt", '7 taş', 'S5 S6 S7 S8|K12 Y12 M12'],
+  ["4'lü Küt + 4'lü Seri", '8 taş', 'K11 Y11 M11 S11|Y3 Y4 Y5 Y6'],
+  ["İki 4'lü Küt", '8 taş', 'K6 Y6 M6 S6|K10 Y10 M10 S10'],
+  ["İki 4'lü Seri", '8 taş', 'K1 K2 K3 K4|M10 M11 M12 M13'],
+  ["5'li Seri", '5 taş', 'K3 K4 K5 K6 K7'],
+  ["5'li Seri + 3'lü Küt", '8 taş', 'Y9 Y10 Y11 Y12 Y13|K2 M2 S2'],
+  ["5'li Seri + 4'lü Küt", '9 taş', 'M5 M6 M7 M8 M9|K13 Y13 M13 S13'],
+  ['Çift Eli', '5 çift', 'K4 K4|Y9 Y9|M12 M12|S1 S1|Y6 O', 'Okey bir taşın yerine geçer: sarı 6 ile okey de bir çifttir.'],
+  ['Elden Bitme', 'hiç açmadan, tek sırada', 'Y1 Y2 Y3|K9 M9 S9|S10 S11 S12 S13', 'Tek sırada elinin biri hariç hepsini dizer, kalan taşı ortaya vurursun. Örnekte dizilişin bir kısmı var.'],
+];
+
+export function renderSerit() {
+  const id = 'el';
+  const radios = ELLER.map((e, i) => `<input type="radio" name="${id}" id="${id}-${i + 1}" class="adim-r e${i + 1}"${i === 0 ? ' checked' : ''} aria-label="${i + 1}. el: ${e[0]}">`).join('\n    ');
+  const grup = (ts) => `<span class="grup">${ts.split(' ').map((t) => tileImg(t)).join('')}</span>`;
+  const kartlar = ELLER.map(
+    ([ad, ac, ts, not], i) => `<div class="el-kart k${i + 1}">
+        <div class="el-ust"><span class="el-no">${i + 1}. el</span><b>${ad}</b><span class="el-ac">Açmak için ${ac}</span></div>
+        <div class="el-taslar">${ts.split('|').map(grup).join('')}</div>${not ? `\n        <p class="el-not">${not}</p>` : ''}
+      </div>`,
+  ).join('\n      ');
+  const serit = ELLER.map(([ad], i) => `<label for="${id}-${i + 1}" class="elc c${i + 1}${i > 12 ? ' ozel' : ''}"><span>${i + 1}</span>${ad}</label>`).join('');
+  const html = `<section class="el-serit" aria-label="15 el: bir el seç, açılış örneğini gör">
+    ${radios}
+    <div class="serit">${serit}</div>
+    <div class="el-alan">
+      ${kartlar}
+    </div>
+  </section>`;
+  const S = '.el-serit';
+  const css = ELLER.map((_, i) => {
+    const k = i + 1;
+    return `${S} .e${k}:checked ~ .el-alan .k${k}{display:block}\n${S} .e${k}:checked ~ .serit .c${k}{background:var(--gold);border-color:#c99a1c;color:#3a2600}\n${S} .e${k}:focus-visible ~ .serit .c${k}{outline:3px solid #0f3438;outline-offset:2px}`;
+  }).join('\n');
+  return { html, css };
+}
+
+// ---------------------------------------------------------------- dizilen ıstaka (Nasıl oynanır sayfası)
+// 14 taş önce karışık durur, sayfa açılınca iki katlı ıstakada küt ve serilere dizilir. "Yeniden diz" tekrar oynatır.
+const IST = [
+  // [taş, başlangıç kat, başlangıç yuva, son kat, son x (cqw)]
+  ['K7', 1, 3, 0, 6], ['Y7', 0, 5, 0, 17.5], ['M7', 1, 0, 0, 29], ['S7', 0, 1, 0, 40.5],
+  ['Y4', 1, 6, 0, 57], ['Y5', 0, 3, 0, 68.5], ['Y6', 1, 4, 0, 80],
+  ['M10', 0, 2, 1, 6], ['M11', 0, 0, 1, 17.5], ['M12', 1, 2, 1, 29], ['M13', 0, 6, 1, 40.5],
+  ['O', 1, 1, 1, 57], ['K2', 0, 4, 1, 71], ['S9', 1, 5, 1, 83.5],
+];
+
+export function renderIstaka() {
+  const tiles = IST.map(([t, fk, fy, tk, tx], i) => tileImg(t, 'tas', `--fx:${3 + fy * 13.6};--fk:${fk};--tx:${tx};--tk:${tk};--d:${i * 70}ms`)).join('');
+  const html = `<figure class="istaka-kutu">
+    <input type="checkbox" id="yeniden-diz" class="yeniden-r" aria-label="Istakayı yeniden diz">
+    <div class="raf" role="img" aria-label="Istakada 14 taş: üst katta 4'lü küt ve 3'lü seri, alt katta 4'lü seri, okey ve iki tek taş">
+      <div class="kat k0"></div><div class="kat k1"></div>
+      ${tiles}
+    </div>
+    <figcaption class="raf-not">Elindeki taşları ıstakanda küt ve seri olarak dizersin. Bu 14 taşlık elde üst katta 4'lü küt ve 3'lü seri, alt katta 4'lü seri, okey ve iki tek taş var. <label for="yeniden-diz" class="yeniden">Yeniden diz</label></figcaption>
+  </figure>`;
+  return { html, css: '' };
+}
+
+/** Parçadaki <!--tür:kimlik--> işaretini çözer. */
+export function renderParca(tur, id) {
+  if (tur === 'sahne') return renderSahne(id);
+  if (tur === 'serit' && id === 'eller') return renderSerit();
+  if (tur === 'istaka' && id === 'dizilir') return renderIstaka();
+  throw new Error(`bilinmeyen parça: ${tur}:${id}`);
+}

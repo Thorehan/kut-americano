@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderSahne } from './sahne.mjs';
+import { renderParca } from './sahne.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SITE = 'https://kuralokey.com';
@@ -97,11 +97,11 @@ function readPart(src) {
 
 export function render(page) {
   const { meta, body: raw } = readPart(page.src);
-  // <!--sahne:KİMLİK--> yerine elle oynatılan sahne (sahne.mjs); adım konumları <head> içine
+  // <!--sahne:KİMLİK-->, <!--serit:eller-->, <!--istaka:dizilir--> yerine oynatılan parça (sahne.mjs); durum CSS'i <head> içine
   const sahneCss = [];
-  const body = raw.replace(/<!--sahne:([\w-]+)-->/g, (_, id) => {
-    const s = renderSahne(id);
-    sahneCss.push(s.css);
+  const body = raw.replace(/<!--(sahne|serit|istaka):([\w-]+)-->/g, (_, tur, id) => {
+    const s = renderParca(tur, id);
+    if (s.css) sahneCss.push(s.css);
     return s.html;
   });
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)

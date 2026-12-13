@@ -22,7 +22,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 |---|---|
 | `src/*.html` | Sayfa parçaları. İlk satır `<!--{"title":…,"description":…}-->`, sonrası sayfanın `<main>` bölümü. |
 | `build.mjs` | Parçalara ortak üst çubuğu, alt bilgiyi, "Kuralları oyunda dene" kutusunu, sonraki sayfa bağlantılarını ve telefondaki alt çubuğu ekler. `public/` altına yazar; `sitemap.xml` ve `robots.txt`'yi de üretir. Bağımlılık yok. |
-| `sahne.mjs` | Elle oynatılan sahneler (§78 ek). Parçaya `<!--sahne:KİMLİK-->` yazılınca `build.mjs` yerine sahneyi koyar; adımların taş konumlarını sayfanın `<head>` bölümüne `<style>` olarak ekler. Betik yok: adımlar gizli radyo düğmeleriyle değişir (dokunma, fare, klavyede ok tuşları). Ortak görünüm `site.css`'te (`.sahne`, `.masa`, `.kontrol`). Hareketi azalt ayarında geçişler kapanır. |
+| `sahne.mjs` | Elle oynatılan parçalar (§78 ek): sahneler (`<!--sahne:KİMLİK-->`), 15 el şeridi (`<!--serit:eller-->`, Eller sayfası), dizilen ıstaka (`<!--istaka:dizilir-->`, Nasıl oynanır sayfası). Parçaya işaret yazılınca `build.mjs` yerine sahneyi koyar; adımların taş konumlarını sayfanın `<head>` bölümüne `<style>` olarak ekler. Betik yok: adımlar gizli radyo düğmeleriyle değişir (dokunma, fare, klavyede ok tuşları). Ortak görünüm `site.css`'te (`.sahne`, `.masa`, `.kontrol`). Hareketi azalt ayarında geçişler kapanır. |
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
@@ -96,6 +96,10 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | Okeyle bitiş · kuralı açan per dizebilir; açmadan bitilemez | `game.ts:781-797,890` |
 | Okeyle bitiş · son taş yana atılmaz, ortaya vurulur (işlek olsa da) | `game.ts:890-900` |
 | Okeyle bitiş · son vurulan taş okeyse okeyle bitiş, ×2; biten −100 | `game.ts:9,31,899,948` |
+| 15 el şeridi · el adları, sırası ve açmak için gerekenler; her örnek o elin açılış kuralına uyar | `contracts.ts:25-40,66-70`; açılış `game.ts:734-741` |
+| 15 el şeridi · Çift Eli 5 çiftle açılır; okey bir taşın yerine geçer (taş + okey çifttir) | `game.ts:100,759-767`; `melds.ts:83-90` |
+| 15 el şeridi · Elden Bitme: tek sırada biri hariç hepsi dizilir, kalan taş ortaya vurulur | `game.ts:723-728,751-752` |
+| Dizilen ıstaka · 14 taşlık el (başlayan 15 alır) | `game.ts:8,549` |
 | Okeyle bitiş · diğerleri elindekini iki katı yazar; elde kalan okey 25 sayılır, ayrıca +50 ceza, ceza katlanmaz (25 × 2 + 50 = 100) | `tiles.ts:13,39-41`; `game.ts:15,948,957-966` |
 
 Örnek hesap (Puan sayfası) koddaki formülle hesaplandı: (7 + 10 + 10) × 2 = 54; 25 × 2 + 50 = 100.
@@ -126,6 +130,11 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - İlk ekran (görünen alan): 1280×800'de masa 101–588, adım düğmesi 614–654 px; 390×844'te masa 398–666, adım düğmesi 692–732 px, alt çubuk 775'ten başlıyor ("Hemen oyna" alt çubukta).
   - Klavye: ok tuşları adımı değiştiriyor, odaktaki adımın numarası çerçeveli.
   - Görüntüler: `docs/ui-cila/site-ilk-ekran-kod/` (ilk ekran, tam sayfa, 5 adım × 3 genişlik, geçiş anı, hareketi azalt).
+- **15 el şeridi ve dizilen ıstaka (aynı dal):**
+  - 30 sayfa durumu + şeridin 15 eli × 3 genişlik + sahnenin 5 adımı × 3 genişlik = 90 durum: kesilme, taşma, bindirme, 13 px altı yazı 0 (ıstaka dizildikten sonra ölçüldü).
+  - 64 iç adres: kırık bağlantı ve çapa 0; `label for` hepsi bağlı; sayfada yinelenen `id` yok.
+  - Klavye: şeritte ok tuşları eli değiştiriyor; "Yeniden diz" ıstakayı baştan dizdiriyor; hareketi azaltta taşlar doğrudan yerinde.
+  - Görüntüler: `docs/ui-cila/site-serit-istaka/`.
 
 ## Yayın ve kurulum
 
