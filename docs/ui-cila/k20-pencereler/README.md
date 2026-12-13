@@ -33,7 +33,30 @@ Her iki boyutta, 8 pencere: kesilme 0 (ilk koşuda "ARKADAŞININ OYUN ADI" kesil
 
 ## Dokunulmayan
 
-- `index.html` açılış ekranı ("Yeniden dene") — tasarım paketinde isteğe bağlıydı, karar yok.
+- `index.html` açılış ekranı ("Yeniden dene") — istişare kararıyla dudak eklendi, aşağıda "Kod ekleri".
 - Phaser pencereleri zaten oyunun dilinde.
 
 Görseller: `kod-1280.jpg`, `kod-812.jpg`, `kod-serit-ortalama.jpg`. Ölçüm betiği: `olcum-k20.js` (tarayıcıda, menü açıkken: `k20b.open(ad)` → `k20b.measure()`).
+
+## Kod ekleri (istişare K20 kararı)
+
+### Klavye açık — 8 pencere × 812×190 (iPhone yatay, klavye açıkken görünen alan)
+Giriş kutusuna odaklanınca ve pencere kaydırılınca:
+
+| Pencere | şerit üstü (kaydırma başı) | odakta giriş (y) | kaydırma payı | sonda düğmeler (y) | kesilme / bindirme | en dar boşluk |
+|---|---|---|---|---|---|---|
+| ad | 6 | 87–139 ✓ | 102 | 81–133 ✓ | 0 / 0 | 6 |
+| ad (alınmış + öneriler) | 6 | 87–139 ✓ | 146 | 25–133 ✓ | 0 / 0 | 6 |
+| hediye kodu | 6 | 110–162 ✓ | 76 | 102–154 ✓ | 0 / 0 | 10 |
+| son onay | 6 | 110–162 ✓ | 76 | 102–154 ✓ | 0 / 0 | 10 |
+| oda kodu | 6 | 64–116 ✓ | 30 | 102–154 ✓ | 0 / 0 | 14 |
+| arkadaş adı | 6 | 64–116 ✓ | 30 | 102–154 ✓ | 0 / 0 | 14 |
+| test araçları | 6 | 91–143 ✓ | 57 | 102–154 ✓ | 0 / 0 | 10 |
+| test oda kodu | 6 | 91–143 ✓ | 57 | 102–154 ✓ | 0 / 0 | 10 |
+
+Şerit hiçbirinde kesilmiyor (üst 6 px), giriş odakta tam görünüyor, düğmeler kaydırılınca tam görünüyor. Ortalama düzeni klavyeden etkilenmez (aynı ölçüler). Görüntü: `kod-klavye-acik.jpg`.
+Sınanmadı: gerçek iOS klavyesi (görsel görüntü alanı küçülür, düzen alanı küçülmez; tarayıcı odaktaki girişi kendi kaydırır) — bu ölçüm düzen alanı 190 px olan en kötü durum.
+
+### Boot "Yeniden dene" düğmesi — oyunun yeşil düğmesi
+`apps/client/index.html` `.boot-fail button`: yüz #5fe08a→#21a957, üst ışık bandı, sağ üst köşe yıldızı, 5 px dudak #11743a, koyu dış hat, yazı gölgesi (htmlPrompt `buttonCss` ile aynı); basınca 3 px iner. Yükseklik max(48 px, 7vh), yan pay max(34 px, 5vh) — yıldız yazıya değmez.
+Ölçüm (800×360): yazı 17 px, kutu 177×48, ortalama dx 0,3 / dy −0,5, yazı ↔ yıldız 6,3 px, kesilme yok. Görüntü: `boot-yeniden-dene.jpg` (önce / sonra).
