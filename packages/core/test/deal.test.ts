@@ -168,7 +168,8 @@ describe('odada dağıtma', () => {
     room.handle(dealer, { t: 'dealPref', byHand: true });
     room.start();
     expect(dealer.deal).toMatchObject({ step: 0 });
-    const tile = room.game!.state.players[0].hand[0].id;
+    // dağıtım rastgele: ilk taş okey olabilir (N19 reddeder); atılabilir taş seçilir
+    const tile = room.game!.legalDiscards(0)[0].id;
     room.handle(old, { t: 'act', action: { type: 'discard', tileId: tile } });
     expect(room.game!.state.players[0].discards.length).toBe(1);
     expect(dealer.states.some((m) => m.t === 'state' && m.deal?.step === 2 && m.deal.auto)).toBe(true);

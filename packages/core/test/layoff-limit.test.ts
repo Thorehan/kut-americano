@@ -71,7 +71,7 @@ function passAround(g: Game, to = 0) {
     }
     const seat = s.current;
     const hand = s.players[seat].hand;
-    const t = hand.find((x) => !x.joker && x.id !== s.sideTaken?.tileId) ?? hand[0];
+    const t = g.legalDiscards(seat)[0] ?? hand[0];
     ok(g.act(seat, { type: 'discard', tileId: t.id }));
   }
   throw new Error('sıra dönmedi');
