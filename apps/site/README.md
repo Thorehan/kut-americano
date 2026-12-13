@@ -130,6 +130,7 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - İlk ekran (görünen alan): 1280×800'de masa 101–588, adım düğmesi 614–654 px; 390×844'te masa 398–666, adım düğmesi 692–732 px, alt çubuk 775'ten başlıyor ("Hemen oyna" alt çubukta).
   - Klavye: ok tuşları adımı değiştiriyor, odaktaki adımın numarası çerçeveli.
   - Görüntüler: `docs/ui-cila/site-ilk-ekran-kod/` (ilk ekran, tam sayfa, 5 adım × 3 genişlik, geçiş anı, hareketi azalt).
+- **Başlık cilası (aynı dal):** ana sayfa başlığının iki cümlesi ayrı satırda kalır (`<br>`, satır kırılmaz; yazı boyu sütuna göre küçülür). 1280–320 arası 12 genişlikte iki satır, başlık sütundan taşmıyor; 90 durumda ölçüm 0. İlk ekran görüntüleri yenilendi.
 - **15 el şeridi ve dizilen ıstaka (aynı dal):**
   - 30 sayfa durumu + şeridin 15 eli × 3 genişlik + sahnenin 5 adımı × 3 genişlik = 90 durum: kesilme, taşma, bindirme, 13 px altı yazı 0 (ıstaka dizildikten sonra ölçüldü).
   - 64 iç adres: kırık bağlantı ve çapa 0; `label for` hepsi bağlı; sayfada yinelenen `id` yok.

@@ -315,7 +315,9 @@ p { margin: 0 0 0.9em; }
 
 /* ana sayfa ilk ekranı: başlık ve sahne yan yana (geniş), alt alta (telefon) */
 .hero-a { display: grid; gap: 16px; padding: 18px 0 12px; }
-.hero-a h1 { font-size: clamp(28px, 4.2vw, 50px); line-height: 1.1; margin-bottom: 10px; max-width: 16ch; }
+/* başlığın iki cümlesi ayrı satırda; yazı boyu sütuna göre küçülür ("Küt nasıl oynanır?" ≈ 8,7 em) */
+.hero-a .hero-metin { container-type: inline-size; }
+.hero-a h1 { font-size: min(clamp(28px, 3.6vw, 46px), 11cqw); line-height: 1.1; margin-bottom: 10px; white-space: nowrap; }
 .hero-a .lead { max-width: 46ch; margin-bottom: 0; }
 .hero-a .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
 .hero-a .note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
