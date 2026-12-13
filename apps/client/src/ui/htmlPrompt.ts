@@ -78,7 +78,12 @@ let measureCtx: CanvasRenderingContext2D | null = null;
  * Türkçe harf işaretleri (Ç, Ş, İ…) gövdeyi kaydırmasın diye dikeyde işaretsiz hâliyle hesaplanır.
  * Yatayda harflerin yan boşlukları eşit olmadığı için (T, A, İ…) mürekkep kutusu kaydırılır; kesilen (…) yazıya dokunulmaz.
  */
-function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = face.clientHeight) {
+/**
+ * Ortalama ilkesi (istişare, K20 denetimi): yan yana duran kardeş yazılar (düğmeler, çipler) ortak taban çizgisini
+ * paylaşır → dikeyde büyük harf yüksekliğine (cap) göre ortalanır; kuyruk (p, y, g) ve Türkçe işaretler sayılmaz.
+ * Tek başına duran yazıda (başlık şeridi) mürekkep ortası (ink) geçerli.
+ */
+function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = face.clientHeight, mode: 'cap' | 'ink' = 'cap') {
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx || !el.isConnected) return;
   el.style.top = '0px';
@@ -93,7 +98,8 @@ function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = 
   el.append(mark);
   const base = mark.getBoundingClientRect().top;
   mark.remove();
-  const inkMid = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
+  const capH = measureCtx.measureText('H').actualBoundingBoxAscent;
+  const inkMid = mode === 'cap' ? base - capH / 2 : base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
   const fr = face.getBoundingClientRect();
   const scale = fr.height / (face.offsetHeight || fr.height || 1); // pencere ölçekliyse (zoom) DOM pikseline çevir
   const want = fr.top + (face.clientTop + faceTop + faceH / 2) * scale;
@@ -265,7 +271,7 @@ export function promptText(opts: {
     for (let fs = 18; okL.scrollWidth > okL.clientWidth + 1 && fs > 15; fs--) ok.style.fontSize = `${fs - 1}px`;
     // yazılar yüzlerinde ortalanır: başlık şeridinde yalnız 38 px'lik yüz (dudak hariç), düğmelerde tüm yüz
     const center = () => {
-      for (const c of centered) c.face === h ? centerInk(c.el, h, 0, 38) : centerInk(c.el, c.face);
+      for (const c of centered) c.face === h ? centerInk(c.el, h, 0, 38, 'ink') : centerInk(c.el, c.face);
     };
     center();
     void document.fonts?.ready.then(() => !finished && center());

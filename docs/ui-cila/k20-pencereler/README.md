@@ -60,3 +60,16 @@ Sınanmadı: gerçek iOS klavyesi (görsel görüntü alanı küçülür, düzen
 ### Boot "Yeniden dene" düğmesi — oyunun yeşil düğmesi
 `apps/client/index.html` `.boot-fail button`: yüz #5fe08a→#21a957, üst ışık bandı, sağ üst köşe yıldızı, 5 px dudak #11743a, koyu dış hat, yazı gölgesi (htmlPrompt `buttonCss` ile aynı); basınca 3 px iner. Yükseklik max(48 px, 7vh), yan pay max(34 px, 5vh) — yıldız yazıya değmez.
 Ölçüm (800×360): yazı 17 px, kutu 177×48, ortalama dx 0,3 / dy −0,5, yazı ↔ yıldız 6,3 px, kesilme yok. Görüntü: `boot-yeniden-dene.jpg` (önce / sonra).
+
+### Ortak taban çizgisi (istişare ortalama ilkesi eki, dal `k20-taban`)
+Düğme ve çip yazıları artık büyük harf yüksekliğine (cap) göre ortalanır: aynı satırdaki kardeşler aynı taban çizgisinde durur; "p/y/g" kuyruğu ve Türkçe işaretler hesaba girmez. Başlık şeridi (tek başına) mürekkep ortasıyla kalır.
+Ölçüm (1280, 8 pencere; taban y px — İptal / yanındaki):
+| Pencere | önce | sonra |
+|---|---|---|
+| ad | 427,5 / 428 | 429,5 / 429,5 |
+| hediye kodu | 435,5 / 437 | 437,5 / 437,5 |
+| son onay | 435,5 / 437,5 | 437,5 / 437,5 |
+| oda / arkadaş | 412,5 / 414 | 414,5 / 414,5 |
+| test araçları / test oda | 426 / 427,5 | 428 / 428 |
+| öneri çipleri (3) | 390 / 390 / 390 | 390,5 / 390,5 / 390,5 |
+Sonra her düğmede cap ortası ↔ yüz ortası 0 px; eski mürekkep ölçüsüyle "İptal" +2, "2 video izle · Kaydet" +1,5 (kuyruklar aşağıda kalır — ilke gereği).
