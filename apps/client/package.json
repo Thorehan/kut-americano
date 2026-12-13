@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ekran-denetimi": "node tools/ekran-denetimi/index.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

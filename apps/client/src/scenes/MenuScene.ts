@@ -1752,7 +1752,9 @@ export class MenuScene extends Phaser.Scene {
 
   /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. */
   private showInvite() {
-    const inv = liveInvites().at(-1);
+    // K25a uyum: .at() iOS 15.4 öncesinde yok (15.0–15.3 Safari'de davet şeridi açılırken çökerdi)
+    const invites = liveInvites();
+    const inv = invites[invites.length - 1];
     if (this.inviteC?.active && this.inviteC.getData('ref') === inv?.ref) return;
     this.inviteC?.destroy();
     this.inviteC = null;
