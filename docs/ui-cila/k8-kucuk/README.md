@@ -55,3 +55,15 @@ Soru yok; tek seçenek. İstenirse yalnız kenar/gövde (yüz krem kalır) daha 
 3. N18: A mı B mi?
 4. N11: tester sınırı 32 uygun mu?
 5. N1: kart düzeni uygun mu; ücretli içerikler sonra.
+
+## Kararlar ve kod (dal `kucuk-iyilestirme-k8-kod`)
+
+Kullanıcı kararları: N21 "A: kısa rozet + takım yuvarlağı", N12 "Kart + fazlalık taşı birlikte", N11 "32 karakter" (yalnız testerlar), N18 + N1 "Sayım A + bilgi kartı uygun".
+
+- **N21:** rozet "Kapalı" / "Açık ✓"; takımlı oyunda sağında A yuvarlağı (`teamBadge`). Ölçüm (15 kural adı × kapalı/açık + Çift Eli, Elden Bitme rozetleri): ad→rozet ≥ 8 px, rozet→yuvarlak ≥ 4 px, yuvarlak→fazlalık ≥ 12 px; hiçbir adda küçülme gerekmedi (gerekirse ad 22 → 17 px küçülür).
+- **N12:** kart takılı taş görünümünün gövde, yüz tonları ve parlaklığını alır; koyu yüzde (Gece, Zümrüt, Yakut) yazılar açık renk. Fazlalık taşı oyundaki taş dokusuyla çizildiği için aynı görünümle gelir (maketteki klasik taş, maketin dokuları yeniden çizmemesindendi). 17 görünümün hepsi: `kod-n12-tum-gorunumler.jpg`. (Bazı karelerdeki altın kenar el başı vurgusu; ▴ düğmesinin olmadığı kareler kartın elle yerine konduğu çekimler.)
+- **N11:** `NAME_MAX_TESTER = 32` (sunucu: ad denetimi + kayıt `isTesterRecord`; oda doğrulanmış adı 32'ye, istemcinin gönderdiğini 16'ya keser). Ortak `fitName`: 18 → en az 13 px → "…". Koltuk, el sonu satırı, takım satırı, kürsü, 4. sıra, puan tablosu başlığı, maç bulundu, izleme, arkadaş kartı. Ölçüm: 32 × "W" koltukta 13 px + "…", 113/124 px; Türkçe uzun ad 108/116 px; kısa ad 18 px kalır.
+- **N18:** protokol: `state` mesajına isteğe bağlı `nextLeft` (ms; eski istemci yok sayar; worker kodu değişmedi, mesajı olduğu gibi iletir). İstemci: "Sonraki El · 18", son 5 sn amber. **Bulunan hata (düzeltildi):** el sonunda biri bağlanıp kopunca 25 sn baştan başlıyordu; yeni el anı artık el başına bir kez kurulur. Test `k8-sonraki-el.test.ts` (60 tekrar temiz). Tarayıcıda online akış denenmedi (yerel sunucu açılmadı); sunucu testiyle doğrulandı.
+- **N1:** her hücrede sol üstte (i), hücreye dokunmak da açar; kart: çizim, ad, tür + set parçası, ne işe yaradığı, kademe ve yol; görünümlerde "Masada Önizle" mağazanın §70 önizlemesini açar, kapanınca Küt Pass ekranına döner. Unvan / Ay sözü / Avatar türünü anlatır (içerik tanımlanınca kart onu gösterir). Tarayıcıda görüntü alınmadı (bu ay pass ekranı tanıtım hâlinde; açık pass görünümü kurulmadı).
+
+![N12 bütün görünümler](kod-n12-tum-gorunumler.jpg)
