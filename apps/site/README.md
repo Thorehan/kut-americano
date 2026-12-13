@@ -85,7 +85,7 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | Çifti bende sorusu; ortada 5 ve altında kapanır | `game.ts:106-110,694` |
 | Seri en fazla 5 taşla dizilir | `melds.ts:33` |
 | Seri başa sarmaz | `melds.ts:58-61` |
-| Yandan alınan taş ve aynı renk-sayıdaki eşi o sırada atılmaz (N15, 95fc8b5) | `game.ts:459-466,628,891-893` |
+| Yandan alınan taş ve aynı renk-sayıdaki eşi o sırada atılmaz; başka atılacak taş yoksa engel kalkar (N15, 95fc8b5) | `game.ts:446-466,628,891-893` |
 | İşlek taş cezası +50 | `game.ts:13,904` |
 
 Örnek hesap (Puan sayfası) koddaki formülle hesaplandı: (7 + 10 + 10) × 2 = 54; 25 × 2 + 50 = 100.
