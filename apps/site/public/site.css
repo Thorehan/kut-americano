@@ -507,3 +507,22 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
   .btn-ghost:hover, .chips a:hover, .page-card:hover, .next a:hover, .elc:hover, .nokta:hover, .dug:hover,
   .btn-ghost:active, .chips a:active, .page-card:active, .next a:active, .elc:active, .nokta:active, .dug:active { transform: none !important; }
 }
+
+/* ── Büyük KÜT logosu: alt bilginin başında imza (S3 kararı, yer 2) ── */
+.kut-buyuk { display: flex; gap: 8px; }
+.kut-buyuk span { width: 64px; aspect-ratio: 26 / 34; border-radius: 12px; display: grid; place-items: center; box-sizing: border-box;
+  padding-top: 0.06em; /* ortalama: harfler 1,2–1,5 px yukarıda duruyordu */
+  font: 900 47px/1 Nunito, 'Segoe UI', sans-serif; background: linear-gradient(#fffaf0, #f3e6c8);
+  box-shadow: 0 6px 0 #c9b48a, 0 10px 18px rgba(0, 0, 0, 0.4); rotate: var(--r, 0deg); }
+.kut-buyuk span:nth-child(1) { color: var(--red); --r: -4deg; }
+.kut-buyuk span:nth-child(2) { color: #1f63c4; --r: 1deg; translate: 0 -4px; }
+.kut-buyuk span:nth-child(3) { color: #1d1d1f; --r: 5deg; }
+.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .imza b { color: var(--gold); font-weight: 900; font-size: 15px; letter-spacing: 0.32em; padding-left: 0.32em; }
+@media (hover: hover) {
+  .foot .imza:hover .kut-buyuk span { animation: imza-dalga 0.5s ease both; }
+  .foot .imza:hover .kut-buyuk span:nth-child(2) { animation-delay: 0.07s; }
+  .foot .imza:hover .kut-buyuk span:nth-child(3) { animation-delay: 0.14s; }
+}
+@keyframes imza-dalga { 45% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .foot .imza .kut-buyuk span { animation: none !important; } }

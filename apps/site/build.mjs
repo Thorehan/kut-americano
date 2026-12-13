@@ -67,6 +67,7 @@ function header(cur) {
 function footer(cur) {
   return `<footer class="foot">
   <div class="wrap">
+    <div class="imza" aria-hidden="true"><div class="kut-buyuk"><span>K</span><span>Ü</span><span>T</span></div><b>KURAL OKEY</b></div>
     <nav>${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}</nav>
     <div>Küt: Kural Okey · tarayıcıda indirmeden oynanır.</div>
   </div>
