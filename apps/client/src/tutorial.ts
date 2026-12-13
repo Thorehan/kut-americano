@@ -286,6 +286,8 @@ class Spotlight {
     if (spots.length) this.last = spots;
     const shown = spots.length ? spots : this.last;
     this.paint(this.level > 0 ? shown : []);
+    // K24: tuvalin dışındaki zemin de ışık tutulan alanın karartmasıyla kararsın
+    this.img.setData('pageDim', 0.6 * this.level);
     this.rings.clear();
     this.labels.forEach((l) => l.setVisible(false));
     if (this.level <= 0 || !spots.length) return;

@@ -991,6 +991,40 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   }
 }
 
+/**
+ * Menü zemini (oyun koordinatlarında): renk geçişi + logonun arkasında safran parıltı + kenar karartma.
+ * K24: aynı çizim tuvalin dışına da uzatılır (pageBackdrop.ts); verilen dikdörtgen 0..GAME_W dışına taşabilir.
+ */
+export function paintMenuBg(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
+  bg.addColorStop(0, '#1f6b70');
+  bg.addColorStop(0.5, '#0f3e43');
+  bg.addColorStop(1, '#061d20');
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+  // logonun arkasında safran parıltı
+  const glow = ctx.createRadialGradient(GAME_W / 2, 175, 10, GAME_W / 2, 175, 330);
+  glow.addColorStop(0, 'rgba(255,200,69,0.22)');
+  glow.addColorStop(1, 'rgba(255,200,69,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x, y, w, h);
+  // kenar karartma
+  const vig = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, GAME_H * 0.45, GAME_W / 2, GAME_H / 2, GAME_W * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(x, y, w, h);
+}
+
+/** Masanın çevre zemini (çuha ve ahşap kenarın dışı); K24: tuvalin dışına da uzatılır. */
+export function paintTableOuter(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const bg = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 100, GAME_W / 2, GAME_H / 2, GAME_W * 0.75);
+  bg.addColorStop(0, '#123a2c');
+  bg.addColorStop(1, '#071d15');
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+}
+
 export function createTextures(scene: Phaser.Scene) {
   createIcons(scene);
   // §70: mağaza önizlemesi açıkken önizlenen görünümle çizilir (profil değişmez)
@@ -1122,11 +1156,7 @@ export function createTextures(scene: Phaser.Scene) {
   if (parts.felt) {
     canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
       ctx.scale(S, S);
-      const bg = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 100, GAME_W / 2, GAME_H / 2, GAME_W * 0.75);
-      bg.addColorStop(0, '#123a2c');
-      bg.addColorStop(1, '#071d15');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      paintTableOuter(ctx, 0, 0, GAME_W, GAME_H);
 
       const { x, y, w, h, r } = TABLE;
       // ahşap kenar
@@ -1191,24 +1221,7 @@ export function createTextures(scene: Phaser.Scene) {
     });
     canvas(scene, 'menu-bg', GAME_W * S, GAME_H * S, (ctx) => {
       ctx.scale(S, S);
-      const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
-      bg.addColorStop(0, '#1f6b70');
-      bg.addColorStop(0.5, '#0f3e43');
-      bg.addColorStop(1, '#061d20');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, GAME_W, GAME_H);
-      // logonun arkasında safran parıltı
-      const glow = ctx.createRadialGradient(GAME_W / 2, 175, 10, GAME_W / 2, 175, 330);
-      glow.addColorStop(0, 'rgba(255,200,69,0.22)');
-      glow.addColorStop(1, 'rgba(255,200,69,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, GAME_W, GAME_H);
-      // kenar karartma
-      const vig = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, GAME_H * 0.45, GAME_W / 2, GAME_H / 2, GAME_W * 0.72);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(0,0,0,0.45)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, GAME_W, GAME_H);
+      paintMenuBg(ctx, 0, 0, GAME_W, GAME_H);
     });
   }
 

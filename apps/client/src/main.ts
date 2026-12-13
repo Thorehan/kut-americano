@@ -9,6 +9,7 @@ import { ProfileScene } from './scenes/ProfileScene';
 import { TableScene } from './scenes/TableScene';
 import { SpectateScene } from './scenes/SpectateScene';
 import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
+import { installPageBackdrop } from './pageBackdrop';
 import { setupNative } from './native';
 import { initAccount } from './account';
 import { initFriends } from './net/friends';
@@ -53,6 +54,8 @@ void loadFonts().then(() => {
       : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene, SpectateScene],
   });
   gameRef = game;
+  // K24: tuvalin dışı da sahnenin zeminiyle dolar (iPhone yanları/altı, iPad üstü/altı)
+  installPageBackdrop(game);
   bootStep(0.7); // dokular ve ilk sahne hazırlanıyor
   // ilk sahne kuruldu (menü dokuları çizildi) → ilk kare ekrana gelince yükleme ekranı solar
   game.events.once(Phaser.Core.Events.READY, () => {
