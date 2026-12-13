@@ -376,6 +376,8 @@ export class OnlineController implements GameController {
   /** Sunucunun bildirdiği kalan sıra süresi (ör. geri yüklenen odaya dönünce); hangi sıraya ait olduğuyla. */
   clock: { round: number; phase: string; seat: number; endsAt: number } | null = null;
   deal: DealNow | null = null;
+  /** K8 N18: sunucunun yeni eli kendiliğinden başlatacağı an (el sonunda); bilinmiyorsa null. */
+  nextAt: { round: number; at: number } | null = null;
   dealKnown = false;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
@@ -383,17 +385,19 @@ export class OnlineController implements GameController {
 
   constructor(
     private conn: Connection,
-    initial: { view: GameState; online: boolean[]; turnLeft?: number; deal?: DealInfo },
+    initial: { view: GameState; online: boolean[]; turnLeft?: number; nextLeft?: number; deal?: DealInfo },
   ) {
     this.game = Game.fromState(initial.view);
     this.presence = initial.online;
     this.setClock(initial.view, initial.turnLeft);
+    if (typeof initial.nextLeft === 'number' && initial.view.phase === 'roundOver') this.nextAt = { round: initial.view.roundIndex, at: Date.now() + initial.nextLeft };
     this.setDeal(initial.view, initial.deal);
     this.unsub = conn.on((m: ServerMsg) => {
       if (m.t === 'state') {
         this.game.state = m.view;
         this.presence = m.online;
         this.setClock(m.view, m.turnLeft);
+        this.nextAt = typeof m.nextLeft === 'number' && m.view.phase === 'roundOver' ? { round: m.view.roundIndex, at: Date.now() + m.nextLeft } : null;
         this.setDeal(m.view, m.deal);
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);

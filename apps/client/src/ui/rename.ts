@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { checkNameText, nameKey, tidyName } from '@kut/core';
+import { NAME_MAX, NAME_MAX_TESTER, checkNameText, nameKey, tidyName } from '@kut/core';
 import { nameChangeCost, profile, saveProfile } from '../profile';
 import { clearNameLost, isOwnerAccount } from '../account';
 import { checkName, claimName } from '../net/names';
@@ -23,7 +23,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   const v = await promptText({
     title: o.free ? 'YENİ ADIN' : 'Oyuncu adın',
     value: p.name,
-    maxLength: 16,
+    maxLength: p.tester ? NAME_MAX_TESTER : NAME_MAX,
     okLabel: cost ? `${cost} video izle · Kaydet` : 'Kaydet',
     note: o.free
       ? 'Yeni adını ücretsiz seç (video yok).'
@@ -36,7 +36,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
     check: async (s) => {
       // kendi bugünkü adın (sunucunun verdiği "Oyuncu 892" dahil): süzgeçten önce, nötr yazı (§65 gözlem)
       if (!o.free && tidyName(s) === p.name) return { ok: false, text: 'Şu anki adın', muted: true };
-      const t = checkNameText(s, { owner: isOwnerAccount() });
+      const t = checkNameText(s, { owner: isOwnerAccount(), tester: !!p.tester });
       if (!t.ok) return { ok: false, text: t.message };
       if (nameKey(t.name) === nameKey(p.name) && !o.free) {
         return t.name === p.name ? { ok: false, text: 'Şu anki adın', muted: true } : { ok: true, text: 'Yazılışı değişir ✓' };
@@ -51,7 +51,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
       return { ok: false, text: r.reason === 'taken' ? (r.suggestions.length ? 'alınmış ✗ (ya da çok benzeri) · şunlar boş:' : 'alınmış ✗ · bu ad ya da çok benzeri başkasında') : r.message, suggestions: r.suggestions };
     },
   });
-  const t = v ? checkNameText(v, { owner: isOwnerAccount() }) : null;
+  const t = v ? checkNameText(v, { owner: isOwnerAccount(), tester: !!p.tester }) : null;
   const name = t?.ok ? t.name : null;
   if (!name || name === p.name) return false;
   for (let i = 0; i < cost; i++) {

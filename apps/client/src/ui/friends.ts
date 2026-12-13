@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
+import { NAME_MAX_TESTER } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
-import { header, panel, popIn, popOut, txt } from './text';
+import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
 import { ownerPill, ownerSeal } from './ownerMark';
@@ -127,7 +128,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     add(rg);
   };
   const nameLine = (y: number, card: PublicCard | null, prev?: string, owner = false) => {
-    const n = add(txt(scene, RX + 100, y + 14, card?.name ?? 'Oyuncu', 22, '#fff', 900));
+    const n = add(fitName(txt(scene, RX + 100, y + 14, '', 22, '#fff', 900), card?.name ?? 'Oyuncu', RW - 100 - 230, 22));
     if (!card) return;
     let lx = n.x + n.width + 12;
     if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 11)).getData('width') as number) + 10;
@@ -406,7 +407,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       add(ig);
       add(txt(scene, fx + 20, fy + 32, nameIn || 'Arkadaşının oyun adı', 24, nameIn ? '#ffffff' : '#6f938c', 800).setOrigin(0, 0.5));
       const ask = async () => {
-        const t = await promptText({ title: 'ARKADAŞININ OYUN ADI', value: nameIn, placeholder: 'ör. Kerem 07', maxLength: 16, okLabel: 'İstek Gönder' });
+        const t = await promptText({ title: 'ARKADAŞININ OYUN ADI', value: nameIn, placeholder: 'ör. Kerem 07', maxLength: NAME_MAX_TESTER, okLabel: 'İstek Gönder' });
         if (t === null || !c.active) return;
         nameIn = t.trim().slice(0, 16);
         result = null;

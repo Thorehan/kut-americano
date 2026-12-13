@@ -5,6 +5,8 @@
 
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
+/** K8 N11: test oyuncularının ad sınırı (kullanıcı kararı: 32 karakter). */
+export const NAME_MAX_TESTER = 32;
 
 /** Sunucunun verdiği varsayılan ad ("Oyuncu 48213"); oyuncu bu kalıbı kendisi seçemez. */
 export const DEFAULT_NAME_RE = /^oyuncu\d*$/;
@@ -188,6 +190,8 @@ export function isBadName(s: string): boolean {
 export interface NameCheckOpts {
   /** İsteyen hesap oyunun yapımcısı (sunucu OWNER_IDS'ten bilir): yapımcı adlarını alabilir. */
   owner?: boolean;
+  /** Test oyuncusu (sunucu hesap kaydından bilir): ad sınırı NAME_MAX_TESTER. */
+  tester?: boolean;
 }
 
 export function isReservedName(s: string, opts: NameCheckOpts = {}): boolean {
@@ -213,7 +217,8 @@ export const NAME_PROBLEM_TEXT: Record<NameProblem, string> = {
 export function checkNameText(raw: string, opts: NameCheckOpts = {}): { ok: true; name: string } | { ok: false; problem: NameProblem; message: string } {
   const name = tidyName(raw);
   const bad = (problem: NameProblem) => ({ ok: false as const, problem, message: NAME_PROBLEM_TEXT[problem] });
-  if ([...name].length < NAME_MIN || [...name].length > NAME_MAX) return bad('length');
+  const max = opts.tester ? NAME_MAX_TESTER : NAME_MAX;
+  if ([...name].length < NAME_MIN || [...name].length > max) return opts.tester ? { ok: false as const, problem: 'length' as const, message: `Ad ${NAME_MIN}–${max} karakter olmalı` } : bad('length');
   if (!ALLOWED_RE.test(name)) return bad('chars');
   if ((name.match(LETTER_RE) ?? []).length < 2) return bad('letters');
   if (isReservedName(name, opts)) return bad('reserved');

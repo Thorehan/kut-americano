@@ -73,12 +73,16 @@ const EMOTE_NAME: Record<string, string> = { kardan: 'Kardan adam', kartanesi: '
 type CellState = 'claimed' | 'claim' | 'reached' | 'future';
 
 /** Ödül hücresi. `paid`: pass yolu (kilitli, "yakında"). */
-function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassReward, tier: number, x: number, y: number, w: number, h: number, st: CellState, paid: boolean, canClaim: boolean, onClaim: () => void) {
+function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassReward, tier: number, x: number, y: number, w: number, h: number, st: CellState, paid: boolean, canClaim: boolean, onClaim: () => void, onInfo: () => void) {
   const g = scene.add.graphics();
   const edge = paid ? UI.gold : UI.stroke;
   g.fillStyle(paid ? 0x2a2410 : 0x0d2c30, 0.95).fillRoundedRect(x, y, w, h, 14);
   g.lineStyle(st === 'claim' ? 3 : 2, st === 'claim' ? 0x7ee2a0 : edge, st === 'future' ? 0.45 : 0.9).strokeRoundedRect(x, y, w, h, 14);
   c.add(g);
+  // K8 N1: hücrenin tamamına dokunmak bilgi kartını açar ("Al" düğmesi üstte kendi işini yapar)
+  const hit = scene.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
+  onTap(hit, onInfo);
+  c.add(hit);
   const cx = x + w / 2;
   const ay = y + 58;
   const art = scene.add.graphics();
@@ -122,6 +126,12 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     sh.lineStyle(2, UI.gold, 0.9).strokeCircle(x + w - 18, y + 18, 13);
     c.add([sh, scene.add.image(x + w - 18, y + 18, icon('lock')).setScale(0.15)]);
   }
+  // K8 N1: sol üstte (i) (sağ üst tik/kilit için dolu)
+  const ib = scene.add.graphics();
+  ib.fillStyle(0x06191b, 0.55).fillCircle(x + 18, y + 20, 12);
+  ib.fillStyle(0x0c2c21, 1).fillCircle(x + 18, y + 18, 12);
+  ib.lineStyle(2, UI.gold, 1).strokeCircle(x + 18, y + 18, 12);
+  c.add([ib, scene.add.text(x + 18, y + 19, 'i', { fontFamily: 'Georgia, serif', fontSize: '16px', fontStyle: 'bold', color: '#ffe9a8' }).setOrigin(0.5)]);
   if (st === 'claim' && !paid) {
     c.add(fitText(txt(scene, cx, y + 112, '', 14, '#ffffff', 900).setOrigin(0.5), r.kind === 'item' ? `${title} · ${r.piece}/5` : title, w - 12, 14, 10));
     const b = new Button(scene, cx, y + h - 22, w - 24, 34, 'Al', onClaim, canClaim ? UI.green : UI.slate, 16);
@@ -131,6 +141,113 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     c.add(fitText(txt(scene, cx, y + 116, '', 14, st === 'claimed' ? UI.muted : '#ffffff', 900).setOrigin(0.5), title, w - 12, 14, 10));
     if (sub) c.add(txt(scene, cx, y + 140, sub, 12, UI.muted, 800).setOrigin(0.5));
   }
+}
+
+const SLOT_KIND: Record<PassPiece, string> = { tile: 'Taş görünümü', back: 'Taş arkası', rack: 'Istaka', felt: 'Masa', frame: 'Çerçeve' };
+const SLOT_USE: Record<PassPiece, string> = {
+  tile: 'Istakandaki ve yerdeki bütün taşların yüzü bu görünümle çizilir.',
+  back: 'Destedeki ve kapalı taşların sırtı bu görünümle çizilir.',
+  rack: 'Istakan bu görünümle çizilir; rakiplerin de böyle görür.',
+  felt: 'Masanın çuhası bu görünümle çizilir.',
+  frame: 'Oyuncu kartında avatarının çevresinde görünür; herkes görür.',
+};
+/** Pass yolundaki adı konmuş ödüllerin türü (içerikleri henüz tanımlı değil; tanımlanınca kart onu gösterir). */
+const PAID_USE: [RegExp, string][] = [
+  [/^unvan/i, 'Unvan: profilinde adının altında görünen yazı.'],
+  [/söz/i, 'Ay sözü: masada gönderebileceğin bu aya özel kısa söz.'],
+  [/avatar/i, 'Avatar: profilinde ve masada görünen resim.'],
+  [/tepki/i, 'Ay tepkisi: masada gönderebileceğin bu aya özel tepki.'],
+  [/KP/, 'KP: mağazada görünüm almak için kullanılan oyun parası.'],
+];
+
+/**
+ * K8 N1: ödül bilgi kartı — büyük çizim, ad, tür ve set parçası, ne işe yaradığı, kademe ve yol;
+ * görünümlerde "Masada Önizle" (mağazadaki §70 önizlemesi; kapanınca pass ekranına dönülür).
+ */
+function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: boolean, claimed: boolean, closePass: () => void) {
+  sfx.select();
+  const theme = passTheme() ?? passTeaser()?.theme ?? PASS_THEMES.kis;
+  const c = scene.add.container(0, 0).setDepth(2700);
+  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.55).setOrigin(0).setInteractive();
+  c.add(dim);
+  const W = 640;
+  const H = 432;
+  const X0 = GAME_W / 2 - W / 2;
+  const Y0 = 144;
+  c.add(scene.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive()); // pencereye dokunuş kapatmaz
+  const g = scene.add.graphics();
+  panel(g, X0, Y0, W, H, 24, UI.panel, 0.99, UI.stroke, 1);
+  g.fillStyle(0x0a2427, 1).fillRoundedRect(X0 + 24, Y0 + 44, W - 48, 170, 16);
+  c.add(g);
+  const cx = GAME_W / 2;
+  const ay = Y0 + 129;
+  let name = '';
+  let kind = '';
+  let use = '';
+  let previewId: string | null = null;
+  let slot: PassPiece | null = null;
+  if (r.kind === 'kp') {
+    c.add(scene.add.image(cx, ay, 'coin').setScale(1.2));
+    name = `${fmt(r.kp)} KP`;
+    kind = 'Oyun parası';
+    use = 'KP: mağazada görünüm almak için kullanılan oyun parası.';
+  } else if (r.kind === 'emote') {
+    c.add(txt(scene, cx, ay, emoteChar(r.emote), 84, '#fff', 900).setOrigin(0.5));
+    name = EMOTE_NAME[r.emote] ?? 'Ay tepkisi';
+    kind = 'Ay tepkisi';
+    use = 'Masada tepki olarak gönderebilirsin.';
+  } else if (r.kind === 'item') {
+    drawPiece(scene, c, r.slot, cx, ay, r.slot === 'frame' ? 120 : 220);
+    const id = theme.set[r.slot];
+    name = THEMES.find((t) => t.id === id)?.name ?? PASS_PIECE_NAME[r.slot];
+    kind = `${SLOT_KIND[r.slot]} · ${theme.name} seti ${r.piece}/5`;
+    use = SLOT_USE[r.slot];
+    if (THEMES.some((t) => t.id === id)) {
+      previewId = id;
+      slot = r.slot;
+    }
+  } else {
+    if (r.slot) {
+      drawPiece(scene, c, r.slot, cx, ay, r.slot === 'frame' ? 120 : 220, true);
+      kind = `${SLOT_KIND[r.slot]} · Üstün ${theme.name} seti ${r.piece}/5`;
+      use = 'Setin daha süslü sürümü; pass yolunda açılır.';
+    } else {
+      if (r.label.startsWith('150')) c.add(scene.add.image(cx, ay, 'coin').setScale(1.2));
+      else c.add(txt(scene, cx, ay, '?', 64, UI.goldHex, 900).setOrigin(0.5));
+      kind = 'Pass yolu ödülü';
+      use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? 'İçeriği ay başında açıklanır.';
+    }
+    name = r.label;
+  }
+  c.add(header(scene, cx, Y0, name.toLocaleUpperCase('tr')));
+  c.add(fitText(txt(scene, cx, Y0 + 240, '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
+  c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
+  const line = paid ? `Kademe ${tier} · Pass yolu · yakında` : `Kademe ${tier} · Ücretsiz yol · ${claimed ? 'alındı, senin' : 'kalıcı olarak senin'}`;
+  const lg = scene.add.graphics();
+  groove(lg, cx - 210, Y0 + 300, 420, 34, 17, 0.9);
+  c.add([lg, fitText(txt(scene, cx, Y0 + 317, '', 16, UI.goldHex, 900).setOrigin(0.5), line, 400, 16, 12)]);
+  let done = false;
+  const close = () => {
+    if (done) return;
+    done = true;
+    c.destroy();
+  };
+  onTap(dim, close);
+  const by = Y0 + H - 50;
+  if (previewId && slot) {
+    const id = previewId;
+    const sk = slot;
+    c.add(
+      new Button(scene, cx - 120, by, 210, 56, 'Masada Önizle', () => {
+        close();
+        closePass();
+        // PROFILE_TAB.magaza = 3 (ProfileScene'i buraya almamak için sayı; döngüsel içe aktarma olmasın)
+        scene.scene.start('profile', { tab: 3, shopKind: sk, preview: id, back: 'pass' });
+      }, UI.slate, 19),
+    );
+    c.add(new Button(scene, cx + 120, by, 210, 56, 'Tamam', close, UI.green, 21));
+  } else c.add(new Button(scene, cx, by, 240, 56, 'Tamam', close, UI.green, 21));
+  popIn(scene, c);
 }
 
 /** Görünen sayfanın ilk kademesi: alınacak ilk ödül ya da bulunulan kademe (1, 7, 13, 19, 25). */
@@ -374,8 +491,10 @@ function build(
     const cx = x + CW / 2;
     const reached = n <= tier;
     const fst: CellState = v.claimed.includes(n) ? 'claimed' : reached ? 'claim' : 'future';
-    cell(scene, c, passRewardOf(n, v)!, n, x, 112, CW, 170, fst, false, !offline, () => void claim(n));
-    cell(scene, c, paidReward(n), n, x, 384, CW, 170, reached ? 'reached' : 'future', true, false, () => {});
+    const fr = passRewardOf(n, v)!;
+    const pr = paidReward(n);
+    cell(scene, c, fr, n, x, 112, CW, 170, fst, false, !offline, () => void claim(n), () => rewardInfo(scene, fr, n, false, fst === 'claimed', close));
+    cell(scene, c, pr, n, x, 384, CW, 170, reached ? 'reached' : 'future', true, false, () => {}, () => rewardInfo(scene, pr, n, true, false, close));
     const ng = scene.add.graphics();
     if (n === tier) ng.fillStyle(UI.gold, 0.3).fillCircle(cx, NY, 30);
     ng.fillStyle(0x06191b, 1).fillCircle(cx, NY, 23);

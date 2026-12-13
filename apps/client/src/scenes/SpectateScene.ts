@@ -8,7 +8,7 @@ import { SERVER_URLS } from '../net/connection';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { icon } from '../ui/icons';
-import { panel, txt } from '../ui/text';
+import { fitName, panel, txt } from '../ui/text';
 import { testerPass } from '../ui/tester';
 import { rackImage } from '../ui/rackArt';
 import { handsList, handsSummary } from '../ui/roomRules';
@@ -195,7 +195,9 @@ export class SpectateScene extends Phaser.Scene {
       const claim = s.phase === 'claim' && s.claim?.queue[0] === seat;
       panel(g, x, y, W, H, 18, UI.panel, 0.95, turn || claim ? UI.gold : UI.stroke, turn || claim ? 1 : 0.5);
       const state = [p.isBot ? 'Bot' : online[seat] ? 'Bağlı' : 'Bağlantı yok', p.opened ? 'Açtı ✓' : 'Açmadı', `${p.score} puan`].join(' · ');
-      this.body.add(txt(this, x + 16, y + 10, `${p.name}${turn ? '  · SIRA' : claim ? '  · İSTEK' : ''}`, 19, turn || claim ? UI.goldHex : '#fff', 900));
+      const suf = turn ? '  · SIRA' : claim ? '  · İSTEK' : '';
+      const nt = fitName(txt(this, x + 16, y + 10, '', 19, turn || claim ? UI.goldHex : '#fff', 900), p.name, W - 32 - (suf ? 96 : 0), 19);
+      this.body.add(nt.setText(nt.text + suf));
       this.body.add(txt(this, x + 16, y + 36, state, 14, UI.muted, 800));
       // ıstaka (oyuncunun dizdiği gibi; eklentide taş varsa üçüncü sıra, §39 A4)
       const rows = rackRows(p.hand, racks[seat]);

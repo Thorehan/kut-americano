@@ -83,9 +83,9 @@ import {
 } from '../layout';
 import { insertBlock } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
-import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
+import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitName, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
@@ -492,6 +492,8 @@ export class TableScene extends Phaser.Scene {
   /** Kural kartındaki "Kural açık ✓ / kapalı" rozeti. */
   private ruleStateBg!: Phaser.GameObjects.Graphics;
   private ruleStateT!: Phaser.GameObjects.Text;
+  /** K8 N21: takımlı oyunda rozetin sağındaki takım yuvarlağı (koltuk panellerindeki rozetle aynı). */
+  private ruleTeamTag: Phaser.GameObjects.Container | null = null;
   private buttons!: Record<'group' | 'lay' | 'cancel' | 'discard' | 'hint' | 'sort' | 'scores' | 'menu', Button>;
   /** Oyuncunun elle (sürükleyerek) yaptığı son ıstaka düzeni: "Kendi dizilimim". Otomatik dizme bunu bozmaz. */
   private manualSlots: (number | null)[] | null = null;
@@ -1298,12 +1300,24 @@ export class TableScene extends Phaser.Scene {
     g.fillRoundedRect(2, 8, w, h, 18);
     g.fillStyle(0x06191b, 1);
     g.fillRoundedRect(-2, -2, w + 4, h + 4, 20);
-    g.fillStyle(0xcdb98e, 1);
+    // K8 N12: kart takılı taş görünümünün malzemesini alır (gövde, yüz tonları, parlaklık); klasikte bugünkü krem
+    const ts = currentTileStyle();
+    const col = (h: string) => Phaser.Display.Color.HexStringToColor(h).color;
+    const klasik = ts === TILE_STYLES['tile-klasik'];
+    g.fillStyle(klasik ? 0xcdb98e : col(ts.body), 1);
     g.fillRoundedRect(0, 0, w, h, 18);
-    g.fillStyle(0xfff8ea, 1);
+    g.fillStyle(klasik ? 0xfff8ea : col(ts.face[1]), 1);
     g.fillRoundedRect(0, 0, w, h - 7, 18);
-    g.fillStyle(0xffffff, 0.75);
+    if (!klasik) {
+      g.fillStyle(col(ts.face[0]), 1);
+      g.fillRoundedRect(4, 3, w - 8, (h - 7) / 2, 16);
+      g.fillStyle(col(ts.face[1]), 1);
+      g.fillRect(4, (h - 7) / 2 - 8, w - 8, 12);
+    }
+    g.fillStyle(0xffffff, klasik ? 0.75 : 0.75 * ts.shine);
     g.fillRoundedRect(8, 5, w - 16, 10, 5);
+    const c1 = Phaser.Display.Color.HexStringToColor(ts.face[1]);
+    const dark = (0.299 * c1.red + 0.587 * c1.green + 0.114 * c1.blue) / 255 < 0.5;
     // el numarası: safran yıldız
     g.fillStyle(0x06191b, 1);
     star8(g, 40, h / 2 - 3, 32, 0.74);
@@ -1312,14 +1326,14 @@ export class TableScene extends Phaser.Scene {
     g.fillStyle(UI.gold, 1);
     star8(g, 40, h / 2 - 4, 29, 0.74);
     this.ruleChip = txt(this, 40, h / 2 - 5, '', 17, '#5a3300', 900, { align: 'center', lineSpacing: -4 }).setOrigin(0.5);
-    this.ruleName = txt(this, 82, 9, '', 22, '#123c41', 900);
-    this.ruleDesc = txt(this, 82, 38, '', 14, '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
+    this.ruleName = txt(this, 82, 9, '', 22, dark ? '#f3f6f8' : '#123c41', 900);
+    this.ruleDesc = txt(this, 82, 38, '', 14, dark ? '#b9c6cf' : '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
     // fazlalık taşı açıklamanın hemen sağında; kartın sağ ucu ▴ düğmesine ayrılır (§30, hiçbir şeyi örtmez)
     // §60: "fazlalık" 13 px'e çıktı; 3 px sağa kaydı ki açıklama satırına değmesin (▴ düğmesine hâlâ ≥3 px var)
     const ex = 82 + RULE_DESC_W + 24;
     // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h); taş biraz yukarı
     this.ruleExtra = this.add.image(ex, h / 2 - 6, 'tile-back').setScale(0.32);
-    const extraT = txt(this, ex, h - 10, 'fazlalık', 13, '#7a8c88', 900).setOrigin(0.5, 1);
+    const extraT = txt(this, ex, h - 10, 'fazlalık', 13, dark ? '#9fb0bb' : '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
     this.ruleStateT = txt(this, 0, 22, '', 14, '#ffffff', 900).setOrigin(0, 0.5);
@@ -1665,14 +1679,24 @@ export class TableScene extends Phaser.Scene {
   private updateRuleState() {
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const lock = c.mode === 'normal' ? (me.opened ? 'Kural açık ✓' : 'Kural kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `Tam ${CIFT_OPEN_PAIRS} çiftle aç`;
-    const team = this.s.mode === 'team' ? ' · Takım A' : '';
-    this.ruleStateT.setText(lock + team);
-    const x = 82 + this.ruleName.width + 10;
+    // K8 N21 A: kısa rozet (Kapalı / Açık ✓) + takımlı oyunda A/B yuvarlağı; ad uzunsa önce ad küçülür, hiçbir şey binmez
+    const lock = c.mode === 'normal' ? (me.opened ? 'Açık ✓' : 'Kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `Tam ${CIFT_OPEN_PAIRS} çiftle aç`;
+    const team = this.s.mode === 'team';
+    this.ruleStateT.setText(lock);
     const w = this.ruleStateT.width + 16;
-    const maxX = 82 + RULE_DESC_W - w;
-    const px = Math.min(x, maxX);
+    const tagW = team ? 4 + 26 : 0;
+    // sağ sınır: fazlalık taşının sol kenarından 12 px önce
+    const limit = this.ruleExtra.x - this.ruleExtra.displayWidth / 2 - 12;
+    this.ruleName.setFontSize(22);
+    for (let fs = 22; fs > 16 && 82 + this.ruleName.width + 8 + w + tagW > limit; fs--) this.ruleName.setFontSize(fs - 1);
+    const px = Math.min(82 + this.ruleName.width + 8, limit - w - tagW);
     this.ruleStateT.setX(px + 8);
+    this.ruleTeamTag?.destroy();
+    this.ruleTeamTag = null;
+    if (team) {
+      this.ruleTeamTag = teamBadge(this, px + w + 4 + 13, 22, 0, 11).setVisible(!this.spinning);
+      this.ruleCard.add(this.ruleTeamTag);
+    }
     this.ruleStateBg.clear();
     this.ruleStateBg.fillStyle(me.opened ? 0x1e8a4c : 0x7a8c88, 1);
     this.ruleStateBg.fillRoundedRect(px, 22 - 11, w, 22, 11);
@@ -4738,7 +4762,7 @@ export class TableScene extends Phaser.Scene {
         if (animate) this.overlayTimers.push(this.time.delayedCall(T0 + COUNT, () => this.sparkBurst(ax + 18, y + 17, 12, 0.5)));
       }
       const nx = ax + 32;
-      C.add(txt(this, nx, y - 9, p.name, 19, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5));
+      C.add(fitName(txt(this, nx, y - 9, '', 19, isWinner ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0.5), p.name, (p.hand.length ? X.rack : nx + 300) - nx - 12, 19));
       const subline = isWinner ? 'BİTİRDİ' : p.hand.length ? `${p.hand.length} taş kaldı` : '';
       C.add(txt(this, nx, y + 13, subline, 13, isWinner ? UI.goldHex : UI.muted, 900).setOrigin(0, 0.5));
       // elde kalan taşlar: ıstaka simgesi (taşlar sırtı dönük); dokununca o oyuncunun ıstakası
@@ -4782,7 +4806,7 @@ export class TableScene extends Phaser.Scene {
         rankMark(x0 + 22, by0 + 17, rank, prevRank);
         C.add(teamBadge(this, x0 + 56, by0 + 17, t, 11));
         const names = s.players.filter((p) => teamOf(p.seat) === t).map((p) => p.name).join(' + ');
-        C.add(txt(this, x0 + 76, by0 + 17, `${tm.name}${t === 0 ? ' (sen)' : ''} · ${names}`, 16, tm.hex, 900).setOrigin(0, 0.5));
+        C.add(fitName(txt(this, x0 + 76, by0 + 17, '', 16, tm.hex, 900).setOrigin(0, 0.5), `${tm.name}${t === 0 ? ' (sen)' : ''} · ${names}`, 560, 16));
         const d = r.deltas[t];
         const md = txt(this, X.mate, by0 + 17, signed(d), 19, d < 0 ? UI.greenHex : d > 0 ? UI.redHex : '#ffffff', 900).setOrigin(0.5);
         C.add(md);
@@ -4814,6 +4838,23 @@ export class TableScene extends Phaser.Scene {
       else this.humanAct({ type: 'nextRound' });
     }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30);
     c.add(nextBtn);
+    // K8 N18 A: online el sonunda yeni el sunucuda kendiliğinden başlar; düğmede kalan saniye, son 5 sn amber
+    const nextAt = (this.ctrl as { nextAt?: { round: number; at: number } | null }).nextAt;
+    if (!last && this.ctrl.online && nextAt && nextAt.round === s.roundIndex) {
+      let amber = false;
+      const tick = () => {
+        if (!nextBtn.active) return;
+        const sec = Math.max(0, Math.ceil((nextAt.at - Date.now()) / 1000));
+        nextBtn.setLabel(`Sonraki El · ${sec}`);
+        if (sec <= 5 && !amber) {
+          amber = true;
+          nextBtn.setColor(0xf59e0b);
+        }
+      };
+      tick();
+      const ev = this.time.addEvent({ delay: 250, loop: true, callback: tick });
+      nextBtn.once('destroy', () => ev.remove());
+    }
     // Güncelleme bildirimi (§36 B1/B3): el bitince, puan notunun yerine altın satır + Güncelle.
     // "Sonraki El" ertelemektir; bildirim sonraki el sonunda yeniden çıkar. Oyun sonunda (Sonuçlar)
     // çıkmaz: kürsü ve ödül ikiye katlama atlanmasın, "masana dönersin" de doğru olmazdı — oyuncu
@@ -5471,7 +5512,7 @@ export class TableScene extends Phaser.Scene {
         ag.fillRoundedRect(x - tw / 2, tagY - 9, tw, 18, 9);
         grp.add(tag);
       }
-      grp.add(txt(this, x, nameY, e.name, 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
+      grp.add(fitName(txt(this, x, nameY, '', 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4), e.name, 190, 19));
       const score = txt(this, x, baseY - 16, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5);
       c.add(score);
       // §68 C: oyuncu adları basamağın altındaki boş alanda kendi bandında (basamağa ve rakama binmez);
@@ -5533,7 +5574,7 @@ export class TableScene extends Phaser.Scene {
     if (entries[3]) {
       const e = entries[3];
       c.add(
-        txt(this, cx, baseY + 34, `4.  ${e.name} · ${e.score} puan`, 18, e.mine ? UI.goldHex : UI.cream, 900)
+        txt(this, cx, baseY + 34, `4.  ${((t) => { const n = t.text; t.destroy(); return n; })(fitName(txt(this, 0, 0, '', 18, '#fff', 900), e.name, 300))} · ${e.score} puan`, 18, e.mine ? UI.goldHex : UI.cream, 900)
           .setOrigin(0.5)
           .setStroke('#06191b', 4),
       );
@@ -5618,7 +5659,7 @@ export class TableScene extends Phaser.Scene {
     const hy = top + 52;
     c.add(txt(this, x0 + 14, hy, 'El', 15, UI.muted, 900).setOrigin(0, 0.5));
     heads.forEach((h, i) => {
-      if (!team) return void c.add(txt(this, colX(i), hy, h, 15, i === 0 ? UI.goldHex : UI.muted, 900).setOrigin(0.5));
+      if (!team) return void c.add(fitName(txt(this, colX(i), hy, '', 15, i === 0 ? UI.goldHex : UI.muted, 900).setOrigin(0.5), h, colW - 8, 15));
       const ht = txt(this, colX(i) + 12, hy, h, 16, TEAMS[i].hex, 900).setOrigin(0.5);
       c.add([ht, teamBadge(this, colX(i) + 12 - ht.width / 2 - 18, hy, i, 10)]);
     });

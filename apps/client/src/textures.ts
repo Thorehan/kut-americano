@@ -439,6 +439,11 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
 
 let style: TileStyle = TILE_STYLES['tile-klasik'];
 
+/** K8 N12: şu an çizili taş görünümü (kural kartı aynı malzemeyle çizilir). */
+export function currentTileStyle(): TileStyle {
+  return style;
+}
+
 /** Taş dokuları büyük çizilir, ekranda küçültülerek gösterilir (keskinlik için). */
 export const TILE_W = 104;
 export const TILE_H = 144;

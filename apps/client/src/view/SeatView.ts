@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
 import { UI } from '../layout';
-import { panel, pressable, txt } from '../ui/text';
+import { fitName, panel, pressable, txt } from '../ui/text';
 import { ownerSeal } from '../ui/ownerMark';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
@@ -17,6 +17,7 @@ export class SeatView {
   private ring: Phaser.GameObjects.Graphics;
   private ringTween: Phaser.Tweens.Tween;
   private nameT: Phaser.GameObjects.Text;
+  private nameMaxW: number;
   private countT: Phaser.GameObjects.Text;
   private badgeBg: Phaser.GameObjects.Graphics;
   private badgeT: Phaser.GameObjects.Text;
@@ -70,6 +71,8 @@ export class SeatView {
     this.root.setData('av', av);
     this.root.setData('avPos', { x: ax, y: ay });
 
+    // K8 N11: ad alanı (dikey: kart içi; yatay: avatardan taş sırtlarına kadar)
+    this.nameMaxW = vertical ? w - 16 : w - 174;
     if (vertical) {
       this.nameT = txt(scene, 0, -h / 2 + 54, '', 18, '#fff', 900).setOrigin(0.5, 0);
       this.countT = txt(scene, 8, -h / 2 + 86, '', 17, UI.cream, 900).setOrigin(0, 0.5);
@@ -145,7 +148,7 @@ export class SeatView {
     face.setVisible(!!bot);
     if (bot) face.setTexture(icon(bot));
     if (p.color !== undefined) this.paintAvatar(p.color);
-    this.nameT.setText(p.name);
+    fitName(this.nameT, p.name, this.nameMaxW);
     // §64: yapımcı mührü avatarın sol üstünde (yalnız sunucunun yazdığı işaretle)
     if (p.owner && !this.ownerMark) {
       const { x, y } = this.root.getData('avPos') as { x: number; y: number };
