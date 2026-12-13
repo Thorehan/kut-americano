@@ -198,8 +198,8 @@ export function tutorialBotAction(game: Game, seat: number, _lastGot: Map<number
   if (s.phase === 'claim') return { type: 'claim', want: false };
   if (s.phase === 'draw') return s.pendingDiscard ? { type: 'takeDiscard' } : { type: 'drawDeck' };
   const hand = s.players[seat].hand;
-  const blocked = s.sideTaken?.seat === seat ? s.sideTaken.tileId : -1;
-  const tile = hand.find((t) => !t.joker && t.id !== blocked) ?? hand[0];
+  const legal = new Set(game.legalDiscards(seat).map((t) => t.id));
+  const tile = hand.find((t) => legal.has(t.id)) ?? hand[0];
   return { type: 'discard', tileId: tile.id };
 }
 

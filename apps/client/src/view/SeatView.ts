@@ -129,10 +129,11 @@ export class SeatView {
     return { x: this.root.x, y: this.root.y };
   }
 
-  update(p: PlayerState, active: boolean, mode: GameMode, thinking: string) {
+  /** score: gösterilecek puan (el içinde yazılan cezalar dahil, N6); verilmezse p.score. */
+  update(p: PlayerState, active: boolean, mode: GameMode, thinking: string, score = p.score) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
     const rack = p.card?.rack ?? 'rack-ceviz';
-    const sig = [p.name, p.hand.length, p.opened, p.score, active, team, thinking, rack, !!p.owner].join('|');
+    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner].join('|');
     if (sig === this.last) return;
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
@@ -154,7 +155,7 @@ export class SeatView {
     }
     this.ownerMark?.setVisible(!!p.owner);
     this.countT.setText(`${p.hand.length}`);
-    this.scoreT.setText(`${team ? `Takım ${team} · ` : ''}${p.score} puan`);
+    this.scoreT.setText(`${team ? `Takım ${team} · ` : ''}${score} puan`);
     this.thinkT.setText(thinking);
 
     const opened = p.opened;

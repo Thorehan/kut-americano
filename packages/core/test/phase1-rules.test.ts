@@ -62,10 +62,10 @@ describe('yandan alınan taş (A2)', () => {
     const next = (starter + 1) % 4;
     expect(s.current).toBe(next);
     ok(g.act(next, { type: 'takeDiscard' }));
-    expect(s.sideTaken).toEqual({ seat: next, tileId: thrown.id });
+    expect(s.sideTaken).toMatchObject({ seat: next, tileId: thrown.id });
     const r = g.act(next, { type: 'discard', tileId: thrown.id });
     expect(r.ok).toBe(false);
-    const other = s.players[next].hand.find((t) => t.id !== thrown.id && !g.isIslek(t))!;
+    const other = s.players[next].hand.find((t) => t.id !== thrown.id && !g.isIslek(t) && !g.discardBlock(next, t))!;
     ok(g.act(next, { type: 'discard', tileId: other.id }));
     expect(s.sideTaken).toBeNull();
   });

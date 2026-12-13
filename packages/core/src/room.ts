@@ -1009,7 +1009,7 @@ export class Room {
           ? { type: 'drawDeck' }
           : s.phase === 'claim'
             ? { type: 'claim', want: false }
-            : { type: 'discard', tileId: s.players[seat].hand[0].id };
+            : { type: 'discard', tileId: (g.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id };
       const r2 = g.act(seat, fallback);
       if (!r2.ok) return;
       this.broadcast(r2.events);
@@ -1035,7 +1035,7 @@ export class Room {
       if ((s.phase !== 'draw' && s.phase !== 'action') || s.current !== seat) break;
       let r = g.act(seat, decideBotAction(g, seat));
       if (!r.ok) {
-        const fallback: Action = s.phase === 'draw' ? { type: 'drawDeck' } : { type: 'discard', tileId: s.players[seat].hand[0].id };
+        const fallback: Action = s.phase === 'draw' ? { type: 'drawDeck' } : { type: 'discard', tileId: (g.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id };
         r = g.act(seat, fallback);
         if (!r.ok) break;
       }

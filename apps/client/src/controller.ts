@@ -348,7 +348,7 @@ export class LocalController implements GameController {
           ? { type: 'drawDeck' }
           : s.phase === 'claim'
             ? { type: 'claim', want: false }
-            : { type: 'discard', tileId: s.players[seat].hand[0].id };
+            : { type: 'discard', tileId: (this.game.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id };
       r = this.game.act(seat, fallback);
       if (!r.ok) {
         console.error('Bot takıldı:', r.error);

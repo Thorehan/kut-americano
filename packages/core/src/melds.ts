@@ -203,11 +203,13 @@ export function jokerSlots(meld: MeldShape): JokerSlot[] {
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value + i, colors: [meld.color!] }] : []));
   }
   if (meld.kind === 'kut') {
-    // Kütteki okeyin rengi ancak 4'lü kütte ve tek eksik renk varsa bellidir.
+    // Kütte okey ancak 4'lü kütte alınır: 4'lü kütte okeyler tam olarak eksik renklerin yerindedir.
+    // Tek okeyde tek eksik renk; iki okeyde (ör. kırmızı 7 – sarı 7 – okey – okey) okeyler siyah ve mavi 7'dir:
+    // siyah 7 ya da mavi 7 ile biri alınır, kalan okey öbür rengin yerinde kalır (N16).
     // 3'lü kütte (ör. kırmızı 7 – sarı 7 – okey) okey hangi rengin yerine geçti belli değil → alınamaz.
     const present = new Set(meld.tiles.filter((t) => !t.joker).map((t) => t.color));
     const missing = COLORS.filter((c) => !present.has(c));
-    if (meld.tiles.length < 4 || missing.length !== 1) return [];
+    if (meld.tiles.length < 4 || !missing.length) return [];
     return meld.tiles.flatMap((t, i) => (t.joker ? [{ index: i, value: meld.value, colors: missing }] : []));
   }
   if (meld.kind === 'cift') {

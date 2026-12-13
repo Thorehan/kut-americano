@@ -50,14 +50,14 @@ function playRound(seed: number, startRound: number, policy: Policy): { max: num
 function pickDiscard(g: Game, policy: Policy): number {
   const s = g.state;
   const hand: Tile[] = s.players[0].hand;
-  const side = s.sideTaken?.seat === 0 ? s.sideTaken.tileId : -1;
-  const ok = hand.filter((t) => t.id !== side && !t.joker);
+  // yasal atışlar (yandan alınan taş ve eşi, okey hariç: Game.discardBlock)
+  const ok = g.legalDiscards(0);
   if (policy === 'enKotu') {
     const islek = ok.find((t) => g.isIslek(t));
     if (islek) return islek.id;
   }
   const plain = ok.find((t) => !g.isIslek(t));
-  return (plain ?? ok[0] ?? hand.find((t) => t.id !== side) ?? hand[0]).id;
+  return (plain ?? ok[0] ?? hand[0]).id;
 }
 
 function run(policy: Policy, seeds: number) {

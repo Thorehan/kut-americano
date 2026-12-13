@@ -1,7 +1,7 @@
 import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
-import { Tile, createTileSet, tileName, tilePenalty } from './tiles';
+import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
 
 export const SEATS = 4;
@@ -150,7 +150,8 @@ export interface GameState {
   /** Az önce atılan, sıradakinin alabileceği yan taş. */
   pendingDiscard: PendingDiscard | null;
   /** Bu tur yandan alınan taş: aynı tur yana geri atılamaz (kural, ceza değil). */
-  sideTaken?: { seat: number; tileId: number } | null;
+  /** Bu sırada yandan alınan taş: o taş ve aynı renk-sayıdaki eşi bu sıra yana atılamaz (N15). */
+  sideTaken?: { seat: number; tileId: number; color?: Color | null; value?: number } | null;
   /** Bu sırada dizilen perler (dizildiği sırada seri 5 taştan uzatılamaz). */
   laidThisTurn?: number[];
   /**
@@ -239,6 +240,15 @@ export interface GameOptions {
 
 export function teamOf(seat: number): number {
   return seat % 2;
+}
+
+/** Oyun sırasında gösterilecek puan (Game.liveScore); istemci görünüm durumunda da çalışır. */
+export function liveScore(s: Pick<GameState, 'players' | 'extraPenalties' | 'phase' | 'mode'>, seat: number): number {
+  const base = s.players[seat].score;
+  if (s.phase === 'roundOver' || s.phase === 'gameOver' || !s.extraPenalties) return base;
+  const ex = s.extraPenalties;
+  const pending = s.mode === 'team' ? ex.reduce((a, v, i) => a + (teamOf(i) === teamOf(seat) ? v : 0), 0) : ex[seat];
+  return base + (pending || 0);
 }
 
 /** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. */
@@ -427,6 +437,45 @@ export class Game {
     return layOffSpot(m, tile, (at) => this.addsAt(m.id, at), !!this.state.laidThisTurn?.includes(m.id), prefer);
   }
 
+  /**
+   * Bu taş şimdi yana atılamıyorsa nedeni, atılabiliyorsa null. Son taş ortaya vurulur, ona engel yok.
+   * - Yandan alınan taş ve aynı renk-sayıdaki eşi bu sıra atılamaz (N15).
+   * - Okey yana atılamaz (N19); okeyle bitiş son taşla olur.
+   * Elde atılabilecek başka taş kalmadıysa (ör. elde yalnız okeyler) engel kalkar: oyun kilitlenmez.
+   */
+  discardBlock(seat: number, tile: Tile): string | null {
+    const hand = this.state.players[seat].hand;
+    if (hand.length <= 1) return null;
+    const why = this.discardRule(seat, tile);
+    if (!why) return null;
+    return hand.some((t) => !this.discardRule(seat, t)) ? why : null;
+  }
+
+  /** Yana atılabilecek taşlar (bot ve sunucunun süre dolunca attığı taş bunu kullanır). */
+  legalDiscards(seat: number): Tile[] {
+    return this.state.players[seat].hand.filter((t) => !this.discardBlock(seat, t));
+  }
+
+  private discardRule(seat: number, tile: Tile): string | null {
+    const st = this.state.sideTaken;
+    if (st && st.seat === seat) {
+      const same = tile.id === st.tileId;
+      const twin = !tile.joker && st.value !== undefined && tile.color === st.color && tile.value === st.value;
+      if (same) return 'Yandan aldığın taşı bu tur geri atamazsın; başka bir taş at.';
+      if (twin) return 'Yandan aldığın taşın eşini bu tur atamazsın; başka bir taş at.';
+    }
+    if (tile.joker) return 'Okey yana atılamaz: elindeki okeyi atmaya çalışıyorsun.';
+    return null;
+  }
+
+  /**
+   * Oyun sırasında gösterilecek puan: el bitmeden yazılan cezalar (işlek, okeyi alınan) dahil (N6).
+   * El sonunda bu cezalar zaten puana eklendiği için yeniden eklenmez. Takım modunda takımın toplamı.
+   */
+  liveScore(seat: number): number {
+    return liveScore(this.state, seat);
+  }
+
   /** Bu taş yerdeki bir perde okeyin yerine geçebilir mi? */
   canSwapJoker(tile: Tile): boolean {
     return !tile.joker && this.state.melds.some((m) => jokerSwapIndex(m, tile) !== null);
@@ -576,7 +625,7 @@ export class Game {
     this.takeFromDiscards(pd);
     s.players[seat].hand.push(pd.tile);
     s.pendingDiscard = null;
-    s.sideTaken = { seat, tileId: pd.tile.id };
+    s.sideTaken = { seat, tileId: pd.tile.id, color: pd.tile.color, value: pd.tile.value };
     this.enterAction(seat);
     return [
       { type: 'takeDiscard', seat, tile: pd.tile, text: `${s.players[seat].name} yan taşı aldı (${tileName(pd.tile)}).` },
@@ -839,10 +888,9 @@ export class Game {
     const tile = p.hand.find((t) => t.id === tileId);
     if (!tile) throw new RuleError('Bu taş elinde değil.');
     if (p.hand.length === 1 && !p.opened) throw new RuleError('Kuralı açmadan bitilemez.');
-    // Yandan alınan taş aynı tur yana geri atılamaz (son taş ortaya vurulduğu için hariç).
-    if (p.hand.length > 1 && s.sideTaken?.seat === seat && s.sideTaken.tileId === tileId) {
-      throw new RuleError('Yandan aldığın taşı bu tur geri atamazsın; başka bir taş at.');
-    }
+    // Yandan alınan taş (ve eşi) ile okey yana atılamaz (son taş ortaya vurulduğu için hariç).
+    const blocked = this.discardBlock(seat, tile);
+    if (blocked) throw new RuleError(blocked);
     s.sideTaken = null;
     if (p.hand.length === 1) {
       // Son taş: işlek olsa da ortaya vurulur ve el biter (yana atılmaz, ceza yok).

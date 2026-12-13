@@ -13,6 +13,7 @@ import {
   ISLEK_PENALTY,
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
+  withJokerSwapped,
   jokerSlots,
   tileName,
   withTile,
@@ -38,6 +39,7 @@ import {
   CLAIM_CLOSED_AT,
   claimsOpen,
   teamOf,
+  liveScore,
   MAX_SERI_LAY,
   uniqueMeldSplit,
   dealerOf,
@@ -3054,13 +3056,28 @@ export class TableScene extends Phaser.Scene {
     this.normSlots();
   }
 
-  /** Taşların bir pere hangi sırayla işlenebileceği (uca eklenebilene göre) ve artakalanlar. */
-  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[] } {
+  /**
+   * Taşların bir pere hangi sırayla işlenebileceği ve artakalanlar. Okeyin yerini tutan taş önce okeyle
+   * yer değiştirir (okey ele gelir), kalanlar uca eklenir: 2-3-okey perine 4 ve 5 tek seferde (N22).
+   * swaps: okeyle yer değiştirecek taşların kimlikleri.
+   */
+  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[]; swaps: Set<number> } {
+    const swaps = new Set<number>();
     const found = this.s.melds.find((x) => x.id === meldId);
-    if (!found) return { order: [], rest: tiles };
+    if (!found) return { order: [], rest: tiles, swaps };
     let m: Meld = found;
     let rest = [...tiles];
     const order: Tile[] = [];
+    if (tiles.length > 1) {
+      for (const t of tiles) {
+        const sw = withJokerSwapped(m, t);
+        if (!sw) continue;
+        m = sw.meld;
+        order.push(t);
+        swaps.add(t.id);
+        rest = rest.filter((x) => x !== t);
+      }
+    }
     let progress = true;
     while (rest.length && progress) {
       progress = false;
@@ -3076,8 +3093,8 @@ export class TableScene extends Phaser.Scene {
       }
     }
     // tek taş okeyin yerine de geçebilir
-    if (!order.length && tiles.length === 1 && jokerSwapIndex(found, tiles[0]) !== null) return { order: tiles, rest: [] };
-    return { order, rest };
+    if (!order.length && tiles.length === 1 && jokerSwapIndex(found, tiles[0]) !== null) return { order: tiles, rest: [], swaps };
+    return { order, rest, swaps };
   }
 
   /** Birden çok taşı aynı pere işler; uygun sırayı önceden hesaplar. */
@@ -3086,7 +3103,7 @@ export class TableScene extends Phaser.Scene {
       this.showError(this.me.opened ? 'Kuralı bu sırada açtın — işleme sonraki sırada.' : 'İşlemek için önce kuralı açmalısın.');
       return;
     }
-    const { order, rest } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
+    const { order, rest, swaps } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
     if (ids.length === 1 || !order.length) {
       // tek taşsa okey alma da olabilir
       if (ids.length === 1) return this.meldAction(ids[0], meldId);
@@ -3116,7 +3133,7 @@ export class TableScene extends Phaser.Scene {
     }
     let failed = false;
     for (const t of order) {
-      const action: Action = { type: 'addToMeld', tileId: t.id, meldId };
+      const action: Action = swaps.has(t.id) ? { type: 'swapJoker', tileId: t.id, meldId } : { type: 'addToMeld', tileId: t.id, meldId };
       const err = this.tutorial?.guard(action) ?? this.ctrl.act(action);
       if (err) {
         // örn. §31: aynı uca bu sırada üçüncü taş — hata görünür kalsın, aşağıda silinmesin
@@ -4314,7 +4331,7 @@ export class TableScene extends Phaser.Scene {
           : s.phase === 'claim' && s.claim!.queue[0] === seat
             ? 'yan taşı düşünüyor…'
             : '';
-      this.seats[seat].update(s.players[seat], active, s.mode, thinking);
+      this.seats[seat].update(s.players[seat], active, s.mode, thinking, liveScore(s, seat));
       // online süre halkası: sırası (ya da yan taş sorusu) gelen bağlı insan rakipte (§26 G3)
       const claimTurn = s.phase === 'claim' && s.claim!.queue[0] === seat;
       const human = this.ctrl.online && !s.players[seat].isBot && this.ctrl.presence[seat] !== false;
@@ -4365,7 +4382,8 @@ export class TableScene extends Phaser.Scene {
     this.wasMyTurn = myTurn;
 
     // puanım sağ üstteki puan butonunda; kural durumu kural kartında
-    this.buttons.scores.setLabel(`${me.score}`);
+    // el içinde yazılan cezalar (işlek, okeyi alınan) hemen görünür (N6)
+    this.buttons.scores.setLabel(`${liveScore(s, 0)}`);
     this.updateRuleState();
 
     this.updateButtons();
@@ -5641,7 +5659,11 @@ export class TableScene extends Phaser.Scene {
     const g = this.add.graphics();
     c.add(g);
     const rowH = 31;
-    const rows = Math.max(s.history.length, 1);
+    // süren el: bu elde şimdiden yazılan cezalar (işlek, okeyi alınan) ayrı satırda; toplam bunları içerir (N6)
+    const live = s.phase === 'draw' || s.phase === 'action' || s.phase === 'claim';
+    const pend = seatsFor.map((seat) => liveScore(s, seat) - s.players[seat].score);
+    const pendRow = live && pend.some((v) => v !== 0);
+    const rows = Math.max(s.history.length + (pendRow ? 1 : 0), 1);
     s.history.forEach((r, ri) => {
       const y = top + 82 + ri * rowH;
       g.fillStyle(0x06191b, ri % 2 ? 0.35 : 0.6);
@@ -5658,7 +5680,19 @@ export class TableScene extends Phaser.Scene {
         c.add(txt(this, colX(i), y, `${d > 0 ? '+' : ''}${d}`, 17, winner ? UI.goldHex : d < 0 ? UI.greenHex : '#ffffff', 900).setOrigin(0.5));
       });
     });
-    if (!s.history.length) c.add(txt(this, cx, top + 82, 'Henüz biten el yok', 17, UI.muted, 800).setOrigin(0.5));
+    if (pendRow) {
+      const ri = s.history.length;
+      const y = top + 82 + ri * rowH;
+      g.fillStyle(0x06191b, ri % 2 ? 0.35 : 0.6);
+      g.fillRoundedRect(x0, y - rowH / 2 + 1, 820, rowH - 2, 10);
+      const nm = txt(this, x0 + 14, y, `${ri + 1}. ${this.ctrl.game.contract.name}`, 16, UI.cream, 800).setOrigin(0, 0.5);
+      c.add([nm, txt(this, nm.x + nm.width + 8, y, 'sürüyor · ceza', 13, UI.muted, 800).setOrigin(0, 0.5)]);
+      seatsFor.forEach((_, i) => {
+        const d = pend[i];
+        c.add(txt(this, colX(i), y, d ? `+${d}` : '–', 17, d ? UI.redHex : UI.muted, 900).setOrigin(0.5));
+      });
+    }
+    if (!s.history.length && !pendRow) c.add(txt(this, cx, top + 82, 'Henüz biten el yok', 17, UI.muted, 800).setOrigin(0.5));
     // toplam
     const ty = top + 82 + rows * rowH + 14;
     g.fillStyle(0x06191b, 0.9);
@@ -5666,7 +5700,7 @@ export class TableScene extends Phaser.Scene {
     g.lineStyle(2, UI.gold, 0.7);
     g.strokeRoundedRect(x0, ty - 20, 820, 40, 14);
     c.add(txt(this, x0 + 14, ty, 'Toplam', 18, UI.goldHex, 900).setOrigin(0, 0.5));
-    seatsFor.forEach((seat, i) => c.add(txt(this, colX(i), ty, `${s.players[seat].score}`, 20, UI.goldHex, 900).setOrigin(0.5)));
+    seatsFor.forEach((seat, i) => c.add(txt(this, colX(i), ty, `${liveScore(s, seat)}`, 20, UI.goldHex, 900).setOrigin(0.5)));
     c.add(txt(this, x0 + 820, ty + 34, 'Düşük puan iyidir', 13, UI.muted, 800).setOrigin(1, 0.5));
     c.add(
       new Button(this, cx, top + H - 40, 200, 56, back ? 'Geri' : 'Kapat', () => (back ? back() : this.closeOverlay()), UI.slate, 20).setIcon(
