@@ -86,7 +86,7 @@ export interface Profile {
   tutorialLong?: number;
   /** Animasyonları azalt (Ayarlar). Seçilmediyse cihazın "hareketi azalt" tercihi geçerli. */
   reduceMotion?: boolean;
-  /** "Taşları ben dağıtayım" (Ayarlar, §34 C7). Seçilmediyse açık. */
+  /** Eski "Taşları ben dağıtayım" ayarı (§34 C7). K23 (N31) ile kalktı: kayıtlı değer okunmaz, zararsız. */
   dealByHand?: boolean;
   /** Masada hazır ifadeler (Ayarlar, §54 K9). Seçilmediyse açık; kapalıysa düğme gizli, gelenler görünmez. */
   showEmotes?: boolean;
