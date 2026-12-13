@@ -56,37 +56,37 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 
 Her kural cümlesi `packages/core` kodundan ve ISTISARE'den doğrulandı. 1, 2 ve 5. sayfaların cümle cümle
 kaynağı: `docs/ui-cila/site-78/metin.md` (dal site-78). O listedeki "⚑ varsayım" işaretleri §78 kararıyla
-kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla yeniden bakıldı:
+kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yeniden bakıldı; satır numaraları o koda göre:
 
 | Cümle | Kaynak |
 |---|---|
 | 106 taş, 2 okey | `tiles.ts:24-37` |
 | Taş değeri 1–9 / 10 / okey 25 | `tiles.ts:13,40-41` |
-| Bitiş −50; okeyle ×2, çift okeyle ×4; Çift Eli ayrıca ×2 | `game.ts:9,31,900` |
-| +50 cezalar katlanmaz (işlek, okey alınması, elde kalan okey) | `game.ts:11-15,909,916-918` |
-| Elde kalan okey cezasını biten (eşlide bitiren takım) almaz | `game.ts:906-908` |
-| Deste biterse berabere; çarpan 1, herkes elindekini yazar | `game.ts:881-884,900` |
-| Eşli: bitiren takım bitiş puanı + kendi +50 cezaları; karşı takım iki elin toplamı × kat + +50 cezaları; ortakların cezaları toplanır, katlanmaz; puan iki ortağa aynen | `game.ts:919-926` |
-| Tekli: biten de el içindeki +50 cezalarını yazar (−50 + 50 = 0) | `game.ts:918` |
-| Kütte okey yalnız tek okeyli 4'lü kütte alınır; 3'lü kütte ve iki okeyli 4'lü kütte alınmaz (N16-B kararıyla değişebilir) | `melds.ts:205-211` |
-| Perine başkasının işlediği okey alınırsa perin sahibine ceza yazılmaz | `game.ts:765,770`; işaretleme `game.ts:810` |
+| Bitiş −50; okeyle ×2, çift okeyle ×4; Çift Eli ayrıca ×2 | `game.ts:9,31,948` |
+| +50 cezalar katlanmaz (işlek, okey alınması, elde kalan okey) | `game.ts:11-15,957,964-966` |
+| Elde kalan okey cezasını biten (eşlide bitiren takım) almaz | `game.ts:954-956` |
+| Deste biterse berabere; çarpan 1, herkes elindekini yazar | `game.ts:918,930,948` |
+| Eşli: bitiren takım bitiş puanı + kendi +50 cezaları; karşı takım iki elin toplamı × kat + +50 cezaları; ortakların cezaları toplanır, katlanmaz; puan iki ortağa aynen | `game.ts:967-974` |
+| Tekli: biten de el içindeki +50 cezalarını yazar (−50 + 50 = 0) | `game.ts:966` |
+| Kütte okey yalnız 4'lü kütte alınır; 3'lü kütte alınmaz; iki okeyli 4'lü kütte eksik iki rengin her biri bir okeyi alır (N16, 95fc8b5) | `melds.ts:205-213` |
+| Perine başkasının işlediği okey alınırsa perin sahibine ceza yazılmaz | `game.ts:814,819`; işaretleme `game.ts:859` |
 | Küt ve seride en az bir gerçek taş; Çift Eli'nde iki okey de çift | `melds.ts:46,65,84-89` |
 | Aynı uca bir sırada en çok 2 taş; okey de taş sayılır | `game.ts:16-20` |
 | Kazanan: oyunun sonunda en düşük toplam; eşitlikte ikisi de birinci | `room.ts:1491`; uzunluk `contracts.ts:49,100-102` |
 | Online eşleştirmede varsayılan kısa oyun | `match.ts:47-49` |
-| Özel eller 4 el: Çift Eli, Elden Bitme, Çift Eli, Elden Bitme | `contracts.ts:78-80`, `game.ts:323-327` |
-| Rastgele sıra: hızlı oyunda yalnız kısa oyunda; arkadaş odasında tam oyunda da; özel ve seçili eller hep sırayla | `apps/client/src/scenes/MenuScene.ts:1089,1426-1428`; `room.ts:516`; `game.ts:323-332` |
+| Özel eller 4 el: Çift Eli, Elden Bitme, Çift Eli, Elden Bitme | `contracts.ts:78-80`, `game.ts:333-337` |
+| Rastgele sıra: hızlı oyunda yalnız kısa oyunda; arkadaş odasında tam oyunda da; özel ve seçili eller hep sırayla | `apps/client/src/scenes/MenuScene.ts:1089,1426-1428`; `room.ts:516`; `game.ts:333-342` |
 | Rastgele: aynı el art arda gelmez, bir oyunda en çok 2 kez | `contracts.ts:116,122-127` |
-| Arkadaş odası: seçili eller tam oyun sırasıyla; gelişmiş seçimde serbest sıra, tekrar olur, en çok 15 el | `game.ts:958-960`; `contracts.ts:84-97`; `room.ts:518-520` |
+| Arkadaş odası: seçili eller tam oyun sırasıyla; gelişmiş seçimde serbest sıra, tekrar olur, en çok 15 el | `game.ts:1006-1008`; `contracts.ts:84-97`; `room.ts:518-520` |
 | 15 elin sırası (13 normal el, sonra Çift Eli, en son Elden Bitme) | `contracts.ts:25-40,66-70` |
 | Kısa oyun 5 el | `contracts.ts:49,57-63` |
 | Yalnız Elden Bitme / yalnız Çift Eli türleri (4 el) | `match.ts:54-55` |
-| Çift Eli 5 çiftle açılır | `game.ts:100,710-713` |
-| Çifti bende sorusu; ortada 5 ve altında kapanır | `game.ts:106-110,645` |
+| Çift Eli 5 çiftle açılır | `game.ts:100,759-762` |
+| Çifti bende sorusu; ortada 5 ve altında kapanır | `game.ts:106-110,694` |
 | Seri en fazla 5 taşla dizilir | `melds.ts:33` |
 | Seri başa sarmaz | `melds.ts:58-61` |
-| Yandan alınan taş aynı sırada atılmaz | `game.ts:579,843` |
-| İşlek taş cezası +50 | `game.ts:13,856` |
+| Yandan alınan taş ve aynı renk-sayıdaki eşi o sırada atılmaz (N15, 95fc8b5) | `game.ts:459-466,628,891-893` |
+| İşlek taş cezası +50 | `game.ts:13,904` |
 
 Örnek hesap (Puan sayfası) koddaki formülle hesaplandı: (7 + 10 + 10) × 2 = 54; 25 × 2 + 50 = 100.
 
