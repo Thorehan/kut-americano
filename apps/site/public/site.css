@@ -447,5 +447,82 @@ p { margin: 0 0 0.9em; }
 }
 .raf-not { margin: 12px 0 0; color: rgba(232, 255, 244, 0.9); font-size: 15px; font-weight: 700; line-height: 1.5; }
 .yeniden { color: var(--gold); font-weight: 900; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; margin-left: 4px; }
-.yeniden-r:focus-visible ~ .raf-not .yeniden { outline: 3px solid #fff; outline-offset: 2px; }
+.yeniden-r:focus-visible ~ .raf-not .yeniden { outline: 3px solid var(--gold); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .raf .tas { animation: none !important; } }
+
+/* ── N33 / S3 etkileşim dili B "canlı" (karar: kullanıcı) ─────────────────────────────
+   Düğme ve kartlar taş gibi davranır: üstüne gelince 2–3 px kalkar, altında taş kalınlığı
+   gölgesi belirir; basınca iner. Dokunmatikte (hover: none) kalkma yok, basma var.
+   Hareketi azaltta bütün geçiş ve hareketler kapalı. */
+/* odak: her yerde aynı 3 px çerçeve; koyu zeminde altın, kâğıtta koyu yeşil */
+a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 10px; }
+.paper a:not(.play):focus-visible, .next a:focus-visible { outline-color: #0f3438; }
+/* metin içi bağlantı: alt çizgi soluk, üstüne gelince koyulaşır */
+.paper p a, .paper li a, .callout a, .breadcrumb a, .band p a { text-decoration-thickness: 2px; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color 0.15s, color 0.15s; }
+.paper p a:hover, .paper li a:hover, .callout a:hover, .breadcrumb a:hover, .band p a:hover { text-decoration-color: currentColor; }
+/* ortalama: ✕ ve şerit numaraları 1 px aşağı (ölçüm dy −1,1 / −1,2) */
+.no-item .x, .wrong .w-head .x { padding-top: 2px; box-sizing: border-box; }
+.elc span { padding-top: 2px; box-sizing: border-box; }
+/* düğme ve kartlar */
+.btn-ghost, .chips a, .page-card, .next a, .elc, .nokta, .dug { transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s, border-color 0.16s, color 0.16s; }
+@media (hover: hover) {
+  .btn-ghost:hover { transform: translateY(-2px); background: rgba(76, 192, 178, 0.14); border-color: #7fe0d3; box-shadow: 0 4px 0 rgba(76, 192, 178, 0.45); }
+  .chips a:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 3px 0 rgba(255, 200, 69, 0.55); }
+  .nav a:hover { box-shadow: inset 0 -3px 0 rgba(255, 200, 69, 0.6); }
+  .page-card:hover { transform: translateY(-3px); border-color: var(--gold); box-shadow: 0 6px 0 rgba(201, 154, 28, 0.55), 0 12px 22px rgba(0, 0, 0, 0.3); }
+  .next a:hover { transform: translateY(-2px); box-shadow: 0 4px 0 #c9b48a, 0 8px 16px rgba(0, 0, 0, 0.25); }
+  .elc:hover { transform: translateY(-2px); border-color: #c99a1c; box-shadow: 0 3px 0 #d9c9a3; }
+  .nokta:hover { transform: translateY(-2px); border-color: var(--gold); }
+  .dug.ileri:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #b88a12; }
+  .dug.geri:hover { transform: translateY(-2px); border-color: #7fe0d3; }
+  .foot a:hover { color: var(--gold); }
+}
+.btn-ghost:active, .chips a:active, .page-card:active, .next a:active, .elc:active, .nokta:active, .dug:active { transform: translateY(2px); box-shadow: none; transition-duration: 0.06s; }
+/* logo: açılışta taşlar hafif dönerek düşüp oturur (bir kez); üstüne gelince K-Ü-T dalgası */
+.logo-tiles span { animation: kut-dus 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.logo-tiles span:nth-child(2) { animation-delay: 0.1s; }
+.logo-tiles span:nth-child(3) { animation-delay: 0.2s; }
+@keyframes kut-dus { from { translate: 0 -18px; rotate: -12deg; opacity: 0; } }
+@media (hover: hover) {
+  .logo:hover .logo-tiles span { animation: kut-dalga 0.5s ease both; }
+  .logo:hover .logo-tiles span:nth-child(2) { animation-delay: 0.07s; }
+  .logo:hover .logo-tiles span:nth-child(3) { animation-delay: 0.14s; }
+}
+@keyframes kut-dalga { 40% { translate: 0 -5px; rotate: -4deg; } 100% { translate: 0 0; rotate: 0deg; } }
+/* örnek taşlar (Küt / Seri / Okey kartları, örnek satırları): üstüne gelince ya da dokununca taşlar sırayla kalkıp eğilir; okey ayrıca parlar */
+.card .tiles img, .ex-row .tiles img { transition: filter 0.2s; }
+.card:hover .tiles img, .card:active .tiles img, .ex-row:hover .tiles img, .ex-row:active .tiles img { animation: tas-dalga 0.55s ease both; }
+.card:hover .tiles img:nth-child(2), .card:active .tiles img:nth-child(2), .ex-row:hover .tiles img:nth-child(2), .ex-row:active .tiles img:nth-child(2) { animation-delay: 0.07s; }
+.card:hover .tiles img:nth-child(3), .card:active .tiles img:nth-child(3), .ex-row:hover .tiles img:nth-child(3), .ex-row:active .tiles img:nth-child(3) { animation-delay: 0.14s; }
+.card:hover .tiles img:nth-child(4), .card:active .tiles img:nth-child(4), .ex-row:hover .tiles img:nth-child(4), .ex-row:active .tiles img:nth-child(4) { animation-delay: 0.21s; }
+.card:hover .tiles img:nth-child(5), .card:active .tiles img:nth-child(5), .ex-row:hover .tiles img:nth-child(5), .ex-row:active .tiles img:nth-child(5) { animation-delay: 0.28s; }
+@keyframes tas-dalga { 45% { translate: 0 -7px; rotate: -5deg; } 100% { translate: 0 0; rotate: 0deg; } }
+.card:hover .tiles img[alt^="okey"], .card:active .tiles img[alt^="okey"] { animation: tas-okey 0.8s ease both; }
+.card:hover .tiles img[alt^="okey"]:nth-child(2), .card:active .tiles img[alt^="okey"]:nth-child(2) { animation-delay: 0.12s; }
+@keyframes tas-okey { 40% { translate: 0 -8px; rotate: 10deg; filter: drop-shadow(0 0 10px rgba(255, 200, 69, 0.95)); } 100% { translate: 0 0; rotate: 0deg; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.3)); } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-tiles span, .card .tiles img, .ex-row .tiles img { animation: none !important; }
+  .btn-ghost, .chips a, .page-card, .next a, .elc, .nokta, .dug, .foot a, .paper a { transition: none !important; }
+  .btn-ghost:hover, .chips a:hover, .page-card:hover, .next a:hover, .elc:hover, .nokta:hover, .dug:hover,
+  .btn-ghost:active, .chips a:active, .page-card:active, .next a:active, .elc:active, .nokta:active, .dug:active { transform: none !important; }
+}
+
+/* ── Büyük KÜT logosu: alt bilginin başında imza (S3 kararı, yer 2) ── */
+.kut-buyuk { display: flex; gap: 8px; }
+.kut-buyuk span { width: 64px; aspect-ratio: 26 / 34; border-radius: 12px; display: grid; place-items: center; box-sizing: border-box;
+  padding-top: 0.06em; /* ortalama: harfler 1,2–1,5 px yukarıda duruyordu */
+  font: 900 47px/1 Nunito, 'Segoe UI', sans-serif; background: linear-gradient(#fffaf0, #f3e6c8);
+  box-shadow: 0 6px 0 #c9b48a, 0 10px 18px rgba(0, 0, 0, 0.4); rotate: var(--r, 0deg); }
+.kut-buyuk span:nth-child(1) { color: var(--red); --r: -4deg; }
+.kut-buyuk span:nth-child(2) { color: #1f63c4; --r: 1deg; translate: 0 -4px; }
+.kut-buyuk span:nth-child(3) { color: #1d1d1f; --r: 5deg; }
+.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .imza b { color: var(--gold); font-weight: 900; font-size: 15px; letter-spacing: 0.32em; padding-left: 0.32em; }
+@media (hover: hover) {
+  .foot .imza:hover .kut-buyuk span { animation: imza-dalga 0.5s ease both; }
+  .foot .imza:hover .kut-buyuk span:nth-child(2) { animation-delay: 0.07s; }
+  .foot .imza:hover .kut-buyuk span:nth-child(3) { animation-delay: 0.14s; }
+}
+@keyframes imza-dalga { 45% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .foot .imza .kut-buyuk span { animation: none !important; } }

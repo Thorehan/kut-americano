@@ -131,7 +131,7 @@ export function renderSahne(id, { baslik } = {}) {
     });
     css.push(`${on} .kontrol .y${k},${on} .kontrol .b${k}{display:flex}`);
     css.push(`${on} .kontrol .d${k}{background:var(--gold);color:#3a2a00;border-color:var(--gold)}`);
-    css.push(`${S} .a${k}:focus-visible ~ .kontrol .d${k}{outline:3px solid #fff;outline-offset:2px}`);
+    css.push(`${S} .a${k}:focus-visible ~ .kontrol .d${k}{outline:3px solid var(--gold);outline-offset:2px}`);
   }
   const ikincil = s.steps.map((st, i) => (st.surukle ? `${S}.js-hazir .b${i + 1} .dug.ileri` : '')).filter(Boolean);
   if (ikincil.length) css.push(`${ikincil.join(',')}{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}`);
