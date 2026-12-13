@@ -76,63 +76,17 @@ describe('odada dağıtma', () => {
     room.dispose();
   });
 
-  it('dağıtan dokunana dek kimse oynamaz; iki dokunuşla dağıtılır', () => {
+  it('K23: dağıtma her zaman kendiliğinden (eski istemci byHand: true gönderse de); dokunuş yok sayılır', () => {
     const { room, a } = dealerRoom();
+    expect(a.deal).toMatchObject({ dealer: 0, starter: 1, step: 2, auto: true });
+    const n = a.msgs.length;
+    room.handle(a, { t: 'dealTap' });
+    expect(a.msgs.length).toBe(n);
+    // dağıtmanın sonu + el başı beklemesinden sonra bot oynar
     const s = room.game!.state;
-    // görünüm: alıcı koltuk 0 (dağıtan), başlayan sağında (görünümde 1)
-    expect(a.deal).toMatchObject({ dealer: 0, starter: 1, step: 0, auto: false });
-    vi.advanceTimersByTime(PREP + 4000);
-    expect(s.players[0].discards.length).toBe(0);
-    room.handle(a, { t: 'dealTap' });
-    expect(a.deal).toMatchObject({ step: 1, auto: false });
-    vi.advanceTimersByTime(500);
-    room.handle(a, { t: 'dealTap' });
-    expect(a.deal).toMatchObject({ step: 2, auto: false });
-    // dağıtmanın sonu + el başı beklemesi boyunca bot yine beklemede
-    vi.advanceTimersByTime(T.roundHoldMs);
-    expect(s.players[0].discards.length).toBe(0);
-    vi.advanceTimersByTime(DEAL_MS.step1 + DEAL_MS.step2 + DEAL_MS.rest + 6000);
+    vi.advanceTimersByTime(PREP + DEAL_MS.auto + DEAL_MS.rest + T.roundHoldMs + 6000);
     expect(s.players[0].discards.length > 0 || s.current !== 0).toBe(true);
     room.dispose();
-  });
-
-  it('dağıtan olmayanın dokunuşu yok sayılır', () => {
-    const { room, a } = dealerRoom();
-    const b = new FakeClient();
-    // oyun başladı: ikinci insan yok; koltuk 0 bottur. Dağıtan olmayan koltuktan gelen dokunuş = yabancı istemci
-    room.handle(b, { t: 'dealTap' });
-    vi.advanceTimersByTime(PREP);
-    room.handle(b, { t: 'dealTap' });
-    expect(a.deal).toMatchObject({ step: 0 });
-    room.dispose();
-  });
-
-  it('dokunmazsa hazır + 5 sn sonra kendiliğinden dağıtılır', () => {
-    const { room, a } = dealerRoom();
-    vi.advanceTimersByTime(PREP + DEAL_MS.ready - 10);
-    expect(a.deal).toMatchObject({ step: 0 });
-    vi.advanceTimersByTime(20);
-    expect(a.deal).toMatchObject({ step: 2, auto: true });
-    room.dispose();
-  });
-
-  it('1. dokunuştan sonra beklerse kalan (2. adım) kendiliğinden', () => {
-    const { room, a } = dealerRoom();
-    vi.advanceTimersByTime(PREP);
-    room.handle(a, { t: 'dealTap' });
-    vi.advanceTimersByTime(DEAL_MS.step1 + DEAL_MS.gap + 10);
-    expect(a.deal).toMatchObject({ step: 2, auto: true });
-    room.dispose();
-  });
-
-  it('ayarı kapalı dağıtan için hemen otomatik; dealTap all da kalanı dağıtır', () => {
-    const off = dealerRoom(false);
-    expect(off.a.deal).toMatchObject({ step: 2, auto: true });
-    off.room.dispose();
-    const on = dealerRoom();
-    on.room.handle(on.a, { t: 'dealTap', all: true });
-    expect(on.a.deal).toMatchObject({ step: 2, auto: true });
-    on.room.dispose();
   });
 
   it('dağıtan bot ise dağıtma hemen otomatik', () => {
@@ -167,7 +121,8 @@ describe('odada dağıtma', () => {
     room.handle(dealer, { t: 'seat', seat: 3 });
     room.handle(dealer, { t: 'dealPref', byHand: true });
     room.start();
-    expect(dealer.deal).toMatchObject({ step: 0 });
+    // K23: dağıtma baştan kendiliğinden; dağıtma sahnesi sürerken gelen hamle geçerli
+    expect(dealer.deal).toMatchObject({ step: 2, auto: true });
     // dağıtım rastgele: ilk taş okey olabilir (N19 reddeder); atılabilir taş seçilir
     const tile = room.game!.legalDiscards(0)[0].id;
     room.handle(old, { t: 'act', action: { type: 'discard', tileId: tile } });
@@ -180,7 +135,8 @@ describe('odada dağıtma', () => {
     const { room } = dealerRoom();
     const snap = JSON.parse(JSON.stringify(room.snapshot()));
     expect(JSON.stringify(snap)).not.toContain('"deal"');
-    expect(snap.timer).toBeNull();
+    // K23: dağıtma kendiliğinden olduğu için el başında botun zamanlayıcısı kurulu (eskiden dağıtan dokunana dek yoktu)
+    expect(snap.timer === null || snap.timer.kind === 'bot').toBe(true);
     const back = Room.restore(snap, T)!;
     const c = new FakeClient();
     back.rejoin(c, snap.seats[3].token);
