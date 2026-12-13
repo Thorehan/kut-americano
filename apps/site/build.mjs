@@ -99,9 +99,12 @@ export function render(page) {
   const { meta, body: raw } = readPart(page.src);
   // <!--sahne:KİMLİK-->, <!--serit:eller-->, <!--istaka:dizilir--> yerine oynatılan parça (sahne.mjs); durum CSS'i <head> içine
   const sahneCss = [];
+  // sürükleme betiği olan sahne: <html class="surukle"> ilk boyamadan önce konur (ipucu satırı sonradan eklenip sayfayı kaydırmasın)
+  let sahneJs = false;
   const body = raw.replace(/<!--(sahne|serit|istaka):([\w-]+)-->/g, (_, tur, id) => {
     const s = renderParca(tur, id);
     if (s.css) sahneCss.push(s.css);
+    if (s.js) sahneJs = true;
     return s.html;
   });
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)
@@ -122,7 +125,7 @@ export function render(page) {
 <meta property="og:url" content="${SITE}${href(page.slug)}">
 <meta name="theme-color" content="#0f4a44">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}
+<link rel="stylesheet" href="/site.css">${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}${sahneJs ? `\n<script>if(window.PointerEvent&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('surukle')</script>\n<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>` : ''}
 </head>
 <body>
 ${header(page.slug)}

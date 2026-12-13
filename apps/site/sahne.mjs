@@ -1,5 +1,6 @@
-// Küt: Kural Okey içerik sitesi — elle oynatılan sahneler (§78 ek). Betik yok: adımlar radyo düğmeleriyle değişir
-// (dokunma, fare, klavyede ok tuşları). build.mjs, parçadaki <!--sahne:KİMLİK--> yerine sahneyi ve o sahnenin
+// Küt: Kural Okey içerik sitesi — elle oynatılan sahneler (§78 ek). Adımlar radyo düğmeleriyle değişir
+// (dokunma, fare, klavyede ok tuşları); betik gerekmez. N32: sahnede `surukle` tanımlı adımlarda public/sahne.js
+// taşı basılı tutup sürükleyerek oynatır; betik yoksa ya da hareketi azalt açıksa düğmeler aynen çalışır. build.mjs, parçadaki <!--sahne:KİMLİK--> yerine sahneyi ve o sahnenin
 // durum CSS'ini koyar. Her sahne gerçek oyun koduna (packages/core) göre kurulur; kaynaklar README tablosunda.
 //
 // Konumlar: x = masa genişliğinin yüzdesi (cqw), y = masa yüksekliğinin yüzdesi. Taş genişliği 9cqw.
@@ -32,11 +33,19 @@ export const SAHNELER = {
       deste(38, 44),
       { cls: 'halka', css: 'left:38cqw;top:44%', show: [1] },
       { cls: 'ipucu', css: 'left:42.5cqw;top:62%', text: 'Ortadan çek', show: [1] },
+      { cls: 'yer-hedef', css: 'left:53cqw;top:16%;width:33cqw;height:24%', show: [2] },
+      { cls: 'isinlar', css: 'left:60.5cqw;top:47%', show: [4] },
       { cls: 'hedef', css: 'left:53cqw;top:37%', show: [3] },
       { cls: 'hedef isik', css: 'left:53cqw;top:37%', show: [4, 5] },
+      { cls: 'kivilcim', css: 'left:60.5cqw;top:47%', html: Array.from({ length: 10 }, (_, i) => `<i style="--a:${i * 36 + 8}deg"></i>`).join('') },
       istaka,
-      { cls: 'rozet', css: 'left:50%;top:61%', text: 'Okeyle bitiş · ×2', show: [4, 5] },
+      { cls: 'parilti' },
+      { cls: 'rozet', css: 'left:50%;top:61%', text: 'Okeyle bitti!', show: [4, 5] },
+      { cls: 'damga', css: 'left:45.5cqw;top:75%', text: '×2', show: [4, 5] },
     ],
+    // 4. adımda kısa kutlama: okey ortaya oturur, ışınlar açılır, masa parlar ve sarsılır, ×2 damgası iner (oyundaki
+    // okeyle bitiş kutlamasının sade yankısı; TableScene okeyCelebration). Hareketi azaltta yok.
+    kutla: 4,
     // taş: her adımda [x, y] ya da [x, y, { o: saydamlık, s: büyütme, r: döndürme }]
     tiles: [
       { t: 'Y5', pos: [[32, 76], [32, 76], [55.5, 20], [55.5, 20], [55.5, 20]] },
@@ -45,9 +54,12 @@ export const SAHNELER = {
       { t: 'Y7', pos: [[38.6, 44, { o: 0 }], [60.8, 76], [74.7, 20], [74.7, 20], [74.7, 20]] },
     ],
     steps: [
-      { b: 'Senin sıran', p: "Kuralı önceki sıranda açtın: 4'lü küt yerde. Elinde sarı 5, sarı 6 ve okey var. Ortadan bir taş çek.", ileri: 'Ortadan çek' },
-      { b: 'Sarı 7 geldi', p: 'Sarı 5, 6 ve 7 artık bir seri. Kuralı açmış olduğun için yere dizebilirsin.', ileri: 'Seriyi diz' },
-      { b: 'Seri yerde', p: 'Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.', ileri: 'Okeyi ortaya vur' },
+      { b: 'Senin sıran', p: "Kuralı önceki sıranda açtın: 4'lü küt yerde. Elinde sarı 5, sarı 6 ve okey var. Ortadan bir taş çek.", ileri: 'Ortadan çek',
+        surukle: { kaynak: '.deste', tasi: '.k3', hedef: '.istaka', ipucu: 'Desteye bas, taşı ıstakana sürükle.' } },
+      { b: 'Sarı 7 geldi', p: 'Sarı 5, 6 ve 7 artık bir seri. Kuralı açmış olduğun için yere dizebilirsin.', ileri: 'Seriyi diz',
+        surukle: { kaynak: '.k0,.k1,.k3', tasi: '.k0,.k1,.k3', hedef: '.yer-hedef', ipucu: 'Seriyi basılı tut, yere sürükle.' } },
+      { b: 'Seri yerde', p: 'Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.', ileri: 'Okeyi ortaya vur',
+        surukle: { kaynak: '.k2', tasi: '.k2', hedef: '.hedef', ipucu: 'Okeyi basılı tut, ortaya sürükleyip bırak.', titre: true } },
       { b: 'Okeyle bitiş', p: 'Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri elinde kalanı iki katı yazar.', ileri: 'Puanları gör' },
       {
         b: 'Puanlar',
@@ -87,8 +99,9 @@ export function renderSahne(id, { baslik } = {}) {
       return `<div class="dugmeler b${k}">${geri}${ileri}</div>`;
     })
     .join('');
-  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}</div>`).join('\n      ');
-  const html = `<section class="sahne s-${id}" aria-label="${s.aria}">
+  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu">${st.surukle.ipucu}</p>` : ''}</div>`).join('\n      ');
+  const surukle = s.steps.some((st) => st.surukle) ? JSON.stringify(s.steps.map((st) => st.surukle ?? null)).replace(/"/g, '&quot;') : '';
+  const html = `<section class="sahne s-${id}" aria-label="${s.aria}"${surukle ? ` data-surukle="${surukle}"` : ''}>
     ${baslik ? `<h2 class="sahne-baslik">${baslik}</h2>` : ''}
     ${radios}
     <div class="masa">
@@ -118,7 +131,18 @@ export function renderSahne(id, { baslik } = {}) {
     css.push(`${on} .kontrol .d${k}{background:var(--gold);color:#3a2a00;border-color:var(--gold)}`);
     css.push(`${S} .a${k}:focus-visible ~ .kontrol .d${k}{outline:3px solid #fff;outline-offset:2px}`);
   }
-  return { html, css: css.join('\n') };
+  if (s.kutla) {
+    const on = `${S} .a${s.kutla}:checked ~`;
+    css.push(
+      `${on} .masa{animation:sars .36s .5s both}`,
+      `${on} .masa .k${s.tiles.findIndex((t) => t.t === 'O')}{animation:vur .56s .42s both}`,
+      `${on} .masa .isinlar{animation:isin 3.6s ease-out .45s both}`,
+      `${on} .masa .parilti{animation:parla .7s .5s both}`,
+      `${on} .masa .kivilcim i{animation:kivil .9s cubic-bezier(.2,.7,.3,1) .5s both}`,
+      `${on} .masa .damga{animation:damga .34s cubic-bezier(.5,0,.8,.6) 1s both}`,
+    );
+  }
+  return { html, css: css.join('\n'), js: !!surukle };
 }
 
 // ---------------------------------------------------------------- 15 el şeridi (Eller sayfası)
