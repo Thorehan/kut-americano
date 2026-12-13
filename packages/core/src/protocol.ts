@@ -105,9 +105,10 @@ export type ServerMsg =
   /**
    * turnLeft: sırası olan bağlı insanın (sıra ya da yan taş sorusu) kalan süresi, ms. Yalnız sunucunun
    * süresi bu sıraya aitken gelir (ör. yeniden bağlanınca, geri yüklenen odada); eski istemci yok sayar.
+   * nextLeft (K8 N18): el sonunda yeni elin kendiliğinden başlamasına kalan süre, ms; eski istemci yok sayar.
    * deal: el başında dağıtma sürüyorsa durumu (koltuklar görünüm sırasıyla); yoksa dağıtma yok ya da bitti.
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; deal?: DealInfo }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; deal?: DealInfo }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */

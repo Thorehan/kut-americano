@@ -166,6 +166,10 @@ interface ProfileData {
   shopPage?: number;
   /** Yeniden başlatma sonrası gösterilecek kısa bildirim (ör. tema açıldı). */
   toast?: string;
+  /** K8 N1: açılışta bu görünümün §70 önizlemesi açılır (Küt Pass bilgi kartındaki "Masada Önizle"). */
+  preview?: string;
+  /** Önizleme kapanınca dönülecek yer: 'pass' = menüde Küt Pass ekranı. */
+  back?: 'pass';
 }
 
 /** Profil · görevler · rozetler · mağaza. */
@@ -178,6 +182,8 @@ export class ProfileScene extends Phaser.Scene {
   private sheet: Phaser.GameObjects.Container | null = null;
   /** §70 önizleme penceresi (açıkken örnek masa 'table' sahnesinde vitrin olarak çizilir). */
   private pv: { c: Phaser.GameObjects.Container; close: (then?: () => void) => void } | null = null;
+  /** K8 N1: önizleme Küt Pass'ten açıldı; kapanınca pass ekranına dönülür. */
+  private backToPass = false;
   private profileSub: 'genel' | 'kurallar' | 'gorunum' = 'genel';
   private badgePage = 0;
   private shopKind: ThemeKind = 'tile';
@@ -212,6 +218,9 @@ export class ProfileScene extends Phaser.Scene {
     this.tabBtns = [];
     this.badgePage = 0;
     this.shopPage = data?.shopPage ?? 0;
+    this.backToPass = data?.back === 'pass';
+    const pvItem = data?.preview ? THEMES.find((t) => t.id === data.preview) : undefined;
+    if (pvItem) this.time.delayedCall(60, () => this.sys.isActive() && this.showThemePreview(pvItem));
 
     // üst çubuk: geri · sekmeler (oluk içinde) · KP
     new Button(this, 48, 44, 56, 56, '', () => this.scene.start('menu'), UI.slate).setIcon(icon('back'), 30);
@@ -1340,6 +1349,11 @@ export class ProfileScene extends Phaser.Scene {
       this.pv = null;
       popOut(this, c);
       then?.();
+      // K8 N1: Küt Pass bilgi kartından gelindiyse pass ekranına geri dönülür
+      if (this.backToPass && !then) {
+        this.backToPass = false;
+        this.scene.start('menu', { openPass: true });
+      }
     };
     onTap(dim, () => close());
     c.add(new Button(this, X0 + W - 10, Y0 + 10, 46, 46, '', () => close(), UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));

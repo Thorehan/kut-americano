@@ -39,6 +39,14 @@ export function fitText(t: Phaser.GameObjects.Text, s: string, maxW: number, siz
   return t;
 }
 
+/**
+ * K8 N11: oyuncu adı her yerde aynı kuralla sığar (ad 32 karaktere çıkabilir): önce küçülür (en az 13 px),
+ * yine sığmazsa "…" ile kesilir. Tam ad profil kartında görünür.
+ */
+export function fitName(t: Phaser.GameObjects.Text, name: string, maxW: number, size = 18, min = 13): Phaser.GameObjects.Text {
+  return fitText(t, name, maxW, size, Math.min(min, size));
+}
+
 /** Panelin üst kenarına oturan safran başlık şeridi (kenarları çini yıldızlı). */
 export function header(scene: Phaser.Scene, cx: number, top: number, title: string, color = UI.gold): Phaser.GameObjects.Container {
   const c = scene.add.container(cx, top);

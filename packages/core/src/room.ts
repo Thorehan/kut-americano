@@ -6,7 +6,7 @@ import { decideBotAction } from './bot';
 import { GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, roundsFor } from './contracts';
 import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList } from './game';
-import { DEFAULT_NAME_RE, isBadName, isReservedName, nameKey } from './nametext';
+import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
@@ -231,6 +231,8 @@ export class Room {
    * ya da başka birinin kopup dönmesi bunu değiştirmez; yeni sıra (koltuk ya da aşama değişimi) yeniler.
    */
   private turnClock: { key: string; at: number } | null = null;
+  /** K8 N18: el sonunda yeni elin kendiliğinden başlayacağı an (el başına bir kez kurulur). */
+  private nextClock: { round: number; at: number } | null = null;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
   /** Hazır ifadeler (§54 K9): koltuk başına hız sınırı, botların bu oyundaki ifade sayısı, bekleyen bot ifadeleri. Kayda yazılmaz. */
@@ -926,7 +928,9 @@ export class Room {
     const seat = this.turnSeat();
     if (s.phase === 'roundOver') {
       kind = 'nextRound';
-      delay = this.timing.nextRoundMs * sc;
+      // K8 N18: yeni elin başlama anı el sonunda bir kez kurulur; birinin bağlanıp kopması süreyi baştan başlatmaz
+      if (this.nextClock?.round !== s.roundIndex) this.nextClock = { round: s.roundIndex, at: now + this.timing.nextRoundMs * sc };
+      delay = Math.max(0, this.nextClock.at - now);
     } else {
       const human = this.seats[seat]?.human && this.seats[seat]?.client;
       const away = this.seats[seat]?.human && !this.seats[seat]?.client;
@@ -1067,6 +1071,7 @@ export class Room {
       online: online.map((_, v) => online[(v + seat) % SEATS]),
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
       turnLeft: this.turnLeftMs(),
+      nextLeft: this.nextLeftMs(),
       deal: this.dealInfo(seat),
     });
   }
@@ -1082,6 +1087,17 @@ export class Room {
     const now = Date.now();
     if (dealDone(d) && now >= this.holdUntil) return undefined;
     return dealInfoFor(d, seat, now);
+  }
+
+  /**
+   * K8 N18: el sonunda yeni elin kendiliğinden başlamasına kalan süre. Durum, zamanlayıcı kurulmadan önce
+   * gönderilir (el biter → yayın → schedule); o anda tam süre bildirilir.
+   */
+  private nextLeftMs(): number | undefined {
+    if (this.game?.state.phase !== 'roundOver') return undefined;
+    if (this.timerKind === 'nextRound') return Math.max(0, this.deadline - Date.now());
+    const round = this.game.state.roundIndex;
+    return this.nextClock?.round === round ? Math.max(0, this.nextClock.at - Date.now()) : this.timing.nextRoundMs * this.timing.scale;
   }
 
   /** Sıradaki bağlı insanın kalan süresi; zamanlayıcı henüz bu sıra için kurulmadıysa yok. */
@@ -1467,7 +1483,8 @@ function cleanName(name: string, seat: number, verified = false): string {
   const n = String(name ?? '')
     .replace(/[\u0000-\u001f<>]/g, '')
     .trim()
-    .slice(0, 16);
+    // K8 N11: hesaptan okunan (doğrulanmış) ad test oyuncusunda 32 olabilir; istemcinin gönderdiği ad 16
+    .slice(0, verified ? NAME_MAX_TESTER : NAME_MAX);
   if (!n) return `Oyuncu ${seat + 1}`;
   if (!verified && !DEFAULT_NAME_RE.test(nameKey(n)) && (isReservedName(n) || isBadName(n))) return `Oyuncu ${seat + 1}`;
   return n;

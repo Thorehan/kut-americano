@@ -9,6 +9,7 @@
  * Az oyuncu: sırada en az `minHumans` kişi `botFillMs` kadar beklediyse eksik koltuklara bot oturur.
  */
 import { PlayerCard, cleanCard } from './game';
+import { NAME_MAX_TESTER } from './nametext';
 
 export interface MatchPlayer {
   name: string;
@@ -278,7 +279,7 @@ function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown; car
     String(m.name ?? '')
       .replace(/[\u0000-\u001f<>]/g, '')
       .trim()
-      .slice(0, 16) || 'Oyuncu';
+      .slice(0, NAME_MAX_TESTER) || 'Oyuncu'; // K8 N11: oda doğrulanmamış adı yine 16'ya keser
   const avatar = typeof m.avatar === 'string' && m.avatar.length <= 8 && !/[<>]/.test(m.avatar) ? m.avatar : undefined;
   const color = typeof m.color === 'number' && Number.isInteger(m.color) && m.color >= 0 && m.color <= 0xffffff ? m.color : undefined;
   return { name, avatar, color, card: cleanCard(m.card) };

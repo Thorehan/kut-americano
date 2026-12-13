@@ -5,7 +5,7 @@ import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
-import { TABLES, tableFee } from '@kut/core';
+import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
 import type { MatchPref, MatchSeat, TableId } from '@kut/core';
 import { tableName } from '../net/economy';
 
@@ -18,7 +18,7 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
 };
 import { createTextures } from '../textures';
 import { Button } from '../ui/Button';
-import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitName, fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
 import { TimedStrip } from '../ui/timedStrip';
 import { infoBadge, showHandsInfo } from '../ui/handsInfo';
@@ -153,7 +153,8 @@ export class MenuScene extends Phaser.Scene {
     super('menu');
   }
 
-  create() {
+  create(data?: { openPass?: boolean }) {
+    this.openPassOnStart = !!data?.openPass;
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
@@ -774,7 +775,7 @@ export class MenuScene extends Phaser.Scene {
           title: 'SON ONAY',
           note: `Emin misin? Silmek için oyuncu adını aynen yaz: ${name}`,
           placeholder: name,
-          maxLength: 16,
+          maxLength: NAME_MAX_TESTER,
           okLabel: 'Hesabı Sil',
         });
         if (typed === null) return;
@@ -1226,7 +1227,7 @@ export class MenuScene extends Phaser.Scene {
       const av = this.add.graphics();
       c.add(av);
       c.add(avatar(this, av, x, y, 42, s.bot ? 0x4a4f57 : s.color ?? 0x3b8fe6, s.avatar ?? s.name.slice(0, 1)));
-      c.add(txt(this, x, y + 58, i === you ? `${s.name} (sen)` : s.name, 18, i === you ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0));
+      c.add(fitName(txt(this, x, y + 58, '', 18, i === you ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0), i === you ? `${s.name} (sen)` : s.name, 180, 18));
       const tag = s.bot ? 'Bot oynar' : s.accepted ? 'Hazır ✓' : 'Bekleniyor…';
       c.add(txt(this, x, y + 84, tag, 15, s.accepted ? UI.greenHex : UI.muted, 800).setOrigin(0.5, 0));
     });
@@ -1547,6 +1548,8 @@ export class MenuScene extends Phaser.Scene {
   // ------------------------------------------------------------ yan kartlar (okey taşı biçiminde)
 
   /** §72 B Küt Pass girişi (M1): sağ üst kart; bu ay pass yoksa ya da görünüm henüz yoksa çizilmez. */
+  private openPassOnStart = false;
+
   private buildPassCard() {
     let card: Phaser.GameObjects.Container | null = null;
     const draw = () => {
@@ -1557,6 +1560,11 @@ export class MenuScene extends Phaser.Scene {
       });
     };
     draw();
+    // K8 N1: mağaza önizlemesinden (Küt Pass bilgi kartı) dönüldü: pass ekranı yeniden açılır
+    if (this.openPassOnStart) {
+      this.openPassOnStart = false;
+      showPass(this, draw);
+    }
     const off = onPass(() => this.sys.isActive() && draw());
     this.events.once('shutdown', off);
   }
