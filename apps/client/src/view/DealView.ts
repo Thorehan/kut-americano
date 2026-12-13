@@ -438,17 +438,13 @@ export class DealView {
   private shuffle: Phaser.GameObjects.Image[] = [];
   private hint: Phaser.GameObjects.Container | null = null;
   private hintKey = '';
-  private ring: Phaser.GameObjects.Graphics | null = null;
-  private ringSpan = 0;
   private tags: Phaser.GameObjects.Container[] = [];
-  private onUpdate = () => this.drawRing();
   private dead = false;
 
   constructor(
     private scene: Phaser.Scene,
     private o: DealOptions,
   ) {
-    scene.events.on('update', this.onUpdate);
     this.buildTags();
     if (o.mode === 'instant') {
       this.phase = 'ready';
@@ -714,107 +710,38 @@ export class DealView {
     mk(this.o.starter, 'BAŞLAR · +1', UI.green, '#ffffff');
   }
 
-  /** İpucu hapı: dağıtan bensem dokun çağrısı ve süre halkası; değilse "X dağıtıyor". */
+  /**
+   * İpucu hapı: "X dağıtıyor". K23'ten beri dağıtma her zaman kendiliğinden olduğu için dağıtanın
+   * "ekrana dokun" çağrısı, iki dokunuş noktaları ve süre halkası kalktı (o yol artık hiç çizilmiyordu).
+   */
   private updateHint() {
     if (this.dead) return;
-    const ph = this.phase;
-    let key = '';
-    let main = '';
-    let sub = '';
-    let ring = false;
-    let dots = -1;
-    const mine = this.o.mine && !this.auto;
-    if (ph === 'prep' || ph === 'done') key = '';
-    else if (mine && ph === 'ready' && this.target < 1) {
-      key = 'ready';
-      main = 'Dağıtma sırası sende · ekrana dokun';
-      sub = "2 dokunuş: önce 10'ar taş, sonra 4'er";
-      ring = true;
-    } else if (mine && (ph === 'step1' || ph === 'gap') && this.target < 2) {
-      key = 'gap';
-      main = '1. dokunuş · sırayla 5 + 5 taş';
-      sub = 'Tekrar dokun: herkese 4 taş';
-      ring = ph === 'gap';
-      dots = 1;
-    } else if (mine && (ph === 'step2' || ph === 'rest' || this.target >= 2)) {
-      key = 'step2';
-      main = '2. dokunuş · sırayla 4 taş';
-      dots = 2;
-    } else {
-      key = 'other';
-      main = this.o.dealer === 0 ? 'Taşlar dağıtılıyor' : `${this.o.names[this.o.dealer]} dağıtıyor`;
-    }
-    const full = `${key}|${ring}|${dots}`;
-    if (full === this.hintKey) return;
-    this.hintKey = full;
+    const key = this.phase === 'prep' || this.phase === 'done' ? '' : 'other';
+    if (key === this.hintKey) return;
+    this.hintKey = key;
     this.hint?.destroy();
     this.hint = null;
-    this.ring = null;
     if (!key) return;
     const sc = this.scene;
-    const small = key === 'other';
-    const fs = small ? 18 : 22;
-    const t = txt(sc, 0, 0, main, fs, '#ffffff', 900).setOrigin(0, 0.5);
-    const lead = ring ? 44 : dots >= 0 ? 46 : 0;
-    const w = 28 + lead + t.width + 28;
-    const h = small ? 40 : 52;
+    const main = this.o.dealer === 0 ? 'Taşlar dağıtılıyor' : `${this.o.names[this.o.dealer]} dağıtıyor`;
+    // y −1: mürekkep (B/t yukarı, ğ/y aşağı) hapın ortasında ≤ 1 px (ölçüldü: 0'da +1.3)
+    const t = txt(sc, 0, -1, main, 18, '#ffffff', 900).setOrigin(0, 0.5);
+    const w = 28 + t.width + 28;
+    const h = 40;
     const g = sc.add.graphics();
     g.fillStyle(0x000000, 0.35);
     g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
     g.fillStyle(0x06191b, 0.94);
     g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    g.lineStyle(2.5, mine ? UI.gold : 0x2c5b5f, 1);
+    g.lineStyle(2.5, 0x2c5b5f, 1);
     g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    t.setX(-w / 2 + 28 + lead);
-    const parts: Phaser.GameObjects.GameObject[] = [g, t];
-    if (ring) {
-      this.ring = sc.add.graphics();
-      this.ring.setPosition(-w / 2 + 38, 0);
-      this.ringSpan = key === 'ready' ? DEAL_MS.ready : DEAL_MS.gap;
-      parts.push(this.ring);
-    } else if (dots >= 0) {
-      const d = sc.add.graphics();
-      for (let k = 0; k < 2; k++) {
-        const filled = k < dots;
-        d.fillStyle(filled ? UI.gold : 0x2c5b5f, 1);
-        d.fillCircle(-w / 2 + 30 + k * 18, 0, 6);
-      }
-      parts.push(d);
-    }
-    if (sub) parts.push(txt(sc, 0, h / 2 + 18, sub, 16, UI.cream, 800).setOrigin(0.5).setShadow(0, 2, '#000000', 4, false, true));
-    this.hint = sc.add.container(DECK.x, 392, parts).setDepth(1950);
-    this.drawRing();
-  }
-
-  private drawRing() {
-    const g = this.ring;
-    if (!g || !g.active) return;
-    const left = Math.max(0, this.endsAt - Date.now());
-    const f = Phaser.Math.Clamp(left / this.ringSpan, 0, 1);
-    g.clear();
-    g.lineStyle(4, 0x2c5b5f, 1);
-    g.strokeCircle(0, 0, 14);
-    if (f > 0) {
-      g.lineStyle(4, UI.gold, 1);
-      g.beginPath();
-      g.arc(0, 0, 14, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2, false);
-      g.strokePath();
-    }
-    const secs = Math.ceil(left / 1000);
-    let label = g.getData('label') as Phaser.GameObjects.Text | undefined;
-    if (!label) {
-      label = txt(this.scene, 0, 0, '', 14, '#ffffff', 900).setOrigin(0.5);
-      g.setData('label', label);
-      this.hint?.add(label);
-      label.setPosition(g.x, 0);
-    }
-    label.setText(secs > 0 ? `${secs}` : '');
+    t.setX(-w / 2 + 28);
+    this.hint = sc.add.container(DECK.x, 392, [g, t]).setDepth(1950);
   }
 
   destroy() {
     if (this.dead) return;
     this.dead = true;
-    this.scene.events.off('update', this.onUpdate);
     for (const tm of this.timers) tm.remove(false);
     this.timers = [];
     const fade = (o: Phaser.GameObjects.GameObject & { alpha?: number }) => {
@@ -837,6 +764,5 @@ export class DealView {
     this.tags = [];
     if (this.hint) fade(this.hint);
     this.hint = null;
-    this.ring = null;
   }
 }
