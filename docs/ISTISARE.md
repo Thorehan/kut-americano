@@ -5106,9 +5106,9 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 
 | # | İş | Tür | Durum |
 |---|---|---|---|
-| K1 | §78 içerik sitesi kodu (apps/site, yayın yok) | kod | 🔨 |
-| K2 | Oyun içi kural metni "işlek mavi parlar" düzeltmesi + ISTISARE eskimiş satırlar | kod/belge | ⏳ |
-| K3 | §74 "biten el" tasarımı | tasarım | ⏳ |
+| K1 | §78 içerik sitesi kodu (apps/site, yayın yok) | kod | 👁 kod main'de (1bfab8c); kullanıcının Cloudflare panel adımı bekleniyor |
+| K2 | Oyun içi kural metni "işlek mavi parlar" düzeltmesi + ISTISARE eskimiş satırlar | kod/belge | ✅ 1bfab8c |
+| K3 | §74 "biten el" tasarımı | tasarım | 👁 dal biten-el-74 (46ad110): A/B/C seçimi bekleniyor |
 | K4 | **Kural hataları** (tek dal): N15 yandan alınan taşın eşi atılamaz · N16 iki okeyli 4'lü kütten okey alınamıyor · N22 bir pere aynı anda birden çok taş işleme (okey alma + işleme tek seferde) · N19 okey yana atılamaz + uyarı · N6 işlek cezası puan tablosuna anında yazılsın. Önce koddan doğrula; kural ISTISARE ile çelişiyorsa yazmadan istişareye dön. Her biri için test. | kod | ⏳ |
 | K5 | **Masa görsel hataları**: N4 yan taş animasyonu alan oyuncuya gitsin · N17 istek sırası: önce yan taşı alan oyuncu (taşı + ortadan ceza taşını) alır, sonra sıradaki oyuncu ortadan çeker; okunur hızda · N13 seçili taşlar dolu yere bırakılınca dağılmasın (tasarım önerisiyle) · N24 görsel kısmı: Çift Eli'nde istenemeyen atılmış taşların saydam/üst üste görünümü | kod (N13 ve N24 görseli: önce görüntü) | ⏳ |
 | K6 | N14 iOS "ana ekrana ekle": üst panel/güvenli alan; bütün cihaz oranlarında tam oturma (çentik, dinamik ada, alt çubuk); ölçüm tablosu | kod | ⏳ |
@@ -5119,6 +5119,11 @@ Gösterilen: 1280-p72-menu, -pass, -pass-puan, -pass-yakinda (taslak).
 | K11 | N23 posta kutusu (ana menü): yama notları, ödüller, hediye kodu ödülleri, davet ödülleri, hoş geldin mesajı + site bağlantısı; teknik plan (genel mesajlar / hesaba özel ödüller) | tasarım + plan | ⏳ |
 | K12 | N7 rakip profil kartı: ıstaka, set, taşlar büyük ve net | tasarım | ⏳ |
 | K13 | N26 kendi çizim simge takımı: profil resimleri, tepkiler, ödül simgeleri klavye emojisi olmasın; N2'nin "insansı profil resimleri" ile birlikte | tasarım (büyük) | ⏳ |
+| K14 | §76 sıralama kodu + profilde son 5 karşılaşma (kararlar tam; günlük tavan 30, KP 1000/600/300, kürsüde ad ↔ puan aralığı, ödül başlığındaki gri üçgen). Yeni DO sınıfı = göç: wrangler.jsonc değişikliği açıkça raporlanır, yalnız yerelde denenir | kod | ⏳ |
+| K15 | N10 nadirlik dereceleri (Sıradan · Seyrek · Nadir · Efsane) + parça mekaniği; parça parayla alınmaz | tasarım + plan | ⏳ |
+| K16 | N3 bot kişilikleri: 15–20 oyun tarzı, kapalı bayrak; botları ele veren hiçbir bilgi depoya yazılmaz; gizli botlar sıralamaya/ödüle girmez | kod | ⏳ |
+| K17 | N9 günlük görevler + isteğe bağlı video ödülleri | tasarım + plan | ⏳ |
+| K18 | N2 + §77 şikâyet (report) sistemi + fotoğraf akışı güncellemesi + yapımcı inceleme listesi; şikâyet tek başına ceza vermez | tasarım + plan | ⏳ |
 
 ### Karar bekleyenler (istişarede konuşulacak; kuyruğa karardan sonra girer)
 
