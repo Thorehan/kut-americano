@@ -1,0 +1,13 @@
+// Küt: Kural Okey içerik sitesi (§78): yalnız düz dosya sunan Worker. Sunucu kodu ve Durable Object yok.
+// Yayın Cloudflare Workers Builds ile (kök dizin apps/site); elle `wrangler deploy` yapılmaz.
+// Adresler: /kut-nasil-oynanir → kut-nasil-oynanir.html (html_handling), bilinmeyen adres → 404.html.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "kut-site",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

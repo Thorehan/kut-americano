@@ -1,0 +1,56 @@
+<!--{"title":"Küt puan hesaplama: bitiş, okeyle bitiş, katlar ve cezalar · Küt: Kural Okey","description":"Küt (Amerikano) okeyde puan nasıl yazılır? Normal bitiş −50, okeyle −100, çift okeyle −200; diğerleri elde kalanı katlarıyla yazar. Çift Eli, cezalar ve örnek hesap."}-->
+<main class="wrap doc">
+  <aside class="toc" aria-label="Bu sayfada">
+    <b>BU SAYFADA</b>
+    <a href="#bitis">Bitiş tablosu</a>
+    <a href="#deger">Taş değerleri</a>
+    <a href="#ceza">Ek cezalar</a>
+    <a href="#ornek">Örnek hesap</a>
+    <a href="#deste">Deste biterse</a>
+    <a class="play" href="https://thorehan.github.io/kut-americano/">Hemen oyna</a>
+  </aside>
+
+  <article class="paper">
+    <div class="breadcrumb"><a href="/">Ana sayfa</a> › Puan hesaplama</div>
+    <h1>Küt puan hesaplama</h1>
+    <p class="lead">Küt'te puan ceza mantığıyla tutulur: biten eksi alır, diğerleri elinde kalan taşları yazar. 15 elin sonunda <strong>en düşük toplam</strong> kazanır. Eşitlikte ikisi de birinci sayılır.</p>
+
+    <h2 id="bitis">Bitiş tablosu</h2>
+    <table class="table">
+      <tr><th>Bitiş</th><th>Biten</th><th>Diğerleri</th></tr>
+      <tr><td>Normal</td><td>−50</td><td>elde kalan</td></tr>
+      <tr><td>Okeyle (son vurulan taş okey)</td><td>−100</td><td>×2</td></tr>
+      <tr><td>Çift okeyle (son iki taş okey)</td><td>−200</td><td>×4</td></tr>
+    </table>
+    <p><strong>Çift Eli'nde</strong> her şey bir kat daha artar: normal −100, okeyle −200, çift okeyle −400; diğerleri ×2, ×4, ×8.</p>
+
+    <h2 id="deger">Taş değerleri</h2>
+    <ul>
+      <li>1'den 9'a kadar taşlar kendi sayısı kadar.</li>
+      <li>10, 11, 12 ve 13 hepsi <strong>10</strong>.</li>
+      <li>Okey <strong>25</strong>.</li>
+    </ul>
+    <div class="ex">
+      <div class="ex-row"><div class="tiles sm"><img src="/taslar/yellow-7.png" alt="sarı 7"><img src="/taslar/black-10.png" alt="siyah 10"><img src="/taslar/blue-12.png" alt="mavi 12"></div><span class="why">7 + 10 + 10 = 27</span></div>
+    </div>
+
+    <h2 id="ceza">Ek cezalar</h2>
+    <p>Bu cezalar katlanmaz; okeyle bitişte ya da Çift Eli'nde de +50 kalır.</p>
+    <ul>
+      <li>İşlek taş atmak: <strong>+50</strong>.</li>
+      <li>Okeyi alınmak: <strong>+50</strong> (kendi ya da ortağının perinden almak cezasızdır).</li>
+      <li>El bitince elinde kalan her okey için ayrıca <strong>+50</strong> (biten bu cezayı almaz).</li>
+    </ul>
+
+    <h2 id="ornek">Örnek hesap</h2>
+    <p>3. elde Ayşe son taşı olarak okeyi vurdu: okeyle bitiş.</p>
+    <ul>
+      <li><strong>Ayşe:</strong> −100.</li>
+      <li><strong>Mehmet:</strong> elinde 7, 10 ve 12 kaldı → (7 + 10 + 10) × 2 = <strong>54</strong>.</li>
+      <li><strong>Zeynep:</strong> elinde yalnız bir okey kaldı → 25 × 2 + 50 = <strong>100</strong>.</li>
+    </ul>
+
+    <h2 id="deste">Deste biterse</h2>
+    <p>Ortadaki deste biter ve kimse bitemezse el berabere biter. Kimse −50 almaz; herkes elinde kalanı yazar, elde kalan her okey için ayrıca +50 yazılır.</p>
+  </article>
+</main>
