@@ -363,6 +363,16 @@ p { margin: 0 0 0.9em; }
 .masa .bekliyor.ustunde { box-shadow: 0 0 0 0.8cqw var(--gold), 0 0 4cqw rgba(255, 200, 69, 0.7); border-color: var(--gold); }
 .masa .hedef.bekliyor.ustunde, .masa .yer-hedef.bekliyor.ustunde { background: radial-gradient(circle, rgba(255, 200, 69, 0.4), transparent 75%); }
 .masa .hedef.bekliyor.ustunde { scale: 1.12; transition: scale 0.15s; }
+/* N36 per seçme: seçilen taş kalkar ve parlar; yanlış taş sallanır; ipucu başlığın altına çıkar */
+.js-hazir .yazi > b { order: -2; }
+.js-hazir .yazi .el-ipucu { order: -1; margin: 0 0 6px; font-size: 16px; }
+.js-hazir .masa .tas.secilebilir { cursor: pointer; touch-action: none; user-select: none; -webkit-user-drag: none; }
+.masa .oyn.secili { top: calc(var(--y, 0) - 5%); animation: none !important; filter: drop-shadow(0 0 1.1cqw rgba(255, 200, 69, 0.95)) drop-shadow(0 1.4cqw 1cqw rgba(0, 0, 0, 0.35)); }
+.masa.secimde .oyn:not(.tutuluyor):not(.yerlesiyor) { transition-duration: 0.55s, 0.16s, 0.45s, 0.3s, 0.32s; }
+.masa .oyn.salla { animation: salla 0.42s ease both !important; }
+@keyframes salla { 15%, 55% { transform: translateX(-0.45cqw); } 35%, 75% { transform: translateX(0.45cqw); } }
+/* sallanma ±0,45 cqw: komşu taşla arada 0,6 cqw var, değmez */
+.el-ipucu.uyari { color: #ffb4a8; }
 
 @media (prefers-reduced-motion: reduce) {
   .masa .oyn, .masa .g { transition: none !important; }
