@@ -29,10 +29,89 @@ function unshield() {
   if (!openCount) inputGuard(false);
 }
 
+// K20: pencere oyunun diliyle giydirilir — panel() + header() (ui/text.ts) ve Button FINISHES (ui/Button.ts) değerleri.
+const FONT = 'Nunito,"Segoe UI",Arial,sans-serif';
+type Finish = { top: string; bottom: string; lip: string };
+const FIN: Record<'green' | 'slate' | 'red', Finish> = {
+  green: { top: '#5fe08a', bottom: '#21a957', lip: '#11743a' },
+  slate: { top: '#3d8f94', bottom: '#256a70', lip: '#123f43' },
+  red: { top: '#ff8a7a', bottom: '#e8483c', lip: '#a52a22' },
+};
+
+/** Oyunun 8 köşeli çini yıldızı, CSS arka planı olarak. */
+function star(color: string, place: string): string {
+  let d = '';
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8 - Math.PI / 2;
+    const r = i % 2 === 0 ? 9 : 5.6;
+    d += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(2) + ' ' + (Math.sin(a) * r).toFixed(2);
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='${color}' d='${d}Z'/></svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") no-repeat ${place}`;
+}
+
+/** Oyun düğmesi: üst-alt degrade, parlaklık bandı, köşe yıldızı, 5 px dudak. */
+function buttonCss(f: Finish, h: number, size: number): string {
+  return (
+    `height:${h}px;min-width:0;box-sizing:border-box;font:900 ${size}px ${FONT};line-height:${h}px;color:#fff;border:0;border-radius:16px;padding:0 10px;` +
+    `background:${star('rgba(255,255,255,0.16)', 'right 10px top 9px / 18px 18px')},linear-gradient(180deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.06) 40%,rgba(255,255,255,0) 41%),linear-gradient(180deg,${f.top},${f.bottom});` +
+    `box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.35),0 0 0 2px rgba(10,20,22,.55),0 5px 0 ${f.lip},0 5px 0 2px rgba(10,20,22,.55),0 8px 10px rgba(0,0,0,.4);` +
+    `text-shadow:0 2px 0 rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer`
+  );
+}
+
+/** Yazı tek satırlık bir etikete (span) konur; ortalaması kutunun yüzüne göre ölçülüp ayarlanır (centerInk). */
+function label(text: string): HTMLSpanElement {
+  const s = document.createElement('span');
+  s.textContent = text;
+  s.style.cssText = 'position:relative;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top';
+  return s;
+}
+
+const TR_MARKS: Record<string, string> = { Ç: 'C', Ş: 'S', Ğ: 'G', İ: 'I', Ü: 'U', Ö: 'O', ç: 'c', ş: 's', ğ: 'g', ü: 'u', ö: 'o' };
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Yazının görünen mürekkebini taşıyıcının yüzünde (faceTop..faceTop+faceH) dikeyde ve yatayda ortalar.
+ * CSS satır kutusu iniş payı da ayırdığı için büyük harfler yukarıda kalıyordu (K20 görüntüsündeki "SON ONAY").
+ * Taban çizgisi DOM'dan (sıfır boyutlu işaretle), mürekkep yazı tipinden (measureText) ölçülür;
+ * Türkçe harf işaretleri (Ç, Ş, İ…) gövdeyi kaydırmasın diye dikeyde işaretsiz hâliyle hesaplanır.
+ * Yatayda harflerin yan boşlukları eşit olmadığı için (T, A, İ…) mürekkep kutusu kaydırılır; kesilen (…) yazıya dokunulmaz.
+ */
+function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = face.clientHeight) {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx || !el.isConnected) return;
+  el.style.top = '0px';
+  el.style.left = '0px';
+  const cs = getComputedStyle(el);
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  measureCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+  const plain = (el.textContent ?? '').replace(/[ÇŞĞİÜÖçşğüö]/g, (c) => TR_MARKS[c] ?? c);
+  const m = measureCtx.measureText(plain);
+  const mark = document.createElement('span');
+  mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  el.append(mark);
+  const base = mark.getBoundingClientRect().top;
+  mark.remove();
+  const inkMid = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
+  const fr = face.getBoundingClientRect();
+  const scale = fr.height / (face.offsetHeight || fr.height || 1); // pencere ölçekliyse (zoom) DOM pikseline çevir
+  const want = fr.top + (face.clientTop + faceTop + faceH / 2) * scale;
+  el.style.top = `${Math.round(((want - inkMid) / scale) * 2) / 2}px`;
+  if (el.scrollWidth > el.clientWidth + 1) return;
+  const full = measureCtx.measureText(el.textContent ?? '');
+  const er = el.getBoundingClientRect();
+  const left = er.left + (er.width - full.width) / 2; // inline-block: içerik genişliği = yazı
+  const inkMidX = left + (full.actualBoundingBoxRight - full.actualBoundingBoxLeft) / 2;
+  const wantX = fr.left + fr.width / 2;
+  el.style.left = `${Math.round(((wantX - inkMidX) / scale) * 2) / 2}px`;
+}
+
 /**
  * Telefon klavyesiyle yazı girmek için küçük HTML penceresi (Phaser'da yerleşik metin kutusu yok).
  * Tuvalin üstünde ortalanır; Tamam/Enter ile değeri, İptal/Esc ile null döner.
  * Açıkken oyunun girdisi kapalıdır (arkadaki butonlara basılmaz).
+ * Görünüm oyunun pencere diliyle aynı (K20): turkuaz panel, safran başlık şeridi, dudaklı düğmeler, oluk giriş.
  */
 export function promptText(opts: {
   title: string;
@@ -45,6 +124,8 @@ export function promptText(opts: {
   note?: string;
   /** Şifre alanı (yazılanlar gizli). */
   password?: boolean;
+  /** Geri alınamaz eylem (hesap silme): ana düğme kırmızı. */
+  danger?: boolean;
   /**
    * Canlı denetim (§61 oyun adı): yazma durunca (500 ms) çağrılır. Sonuç kutunun altında yazar;
    * ok değilse Tamam kapalıdır ve öneriler düğme olarak çıkar (dokununca kutuya yazılır).
@@ -56,15 +137,24 @@ export function promptText(opts: {
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const wrap = document.createElement('div');
-    wrap.style.cssText =
-      'position:fixed;inset:0;z-index:50;display:flex;overflow-y:auto;background:rgba(0,0,0,.55);font-family:Nunito,"Segoe UI",Arial,sans-serif';
+    // üst boşluk 26 px: klavye açıkken (görünen yükseklik ~190 px) kaydırılınca başlık şeridi kesilmesin
+    wrap.style.cssText = `position:fixed;inset:0;z-index:50;display:flex;overflow-y:auto;background:rgba(0,0,0,.6);padding:26px 0 12px;box-sizing:border-box;font-family:${FONT}`;
     const box = document.createElement('form');
+    // panel(): koyu dış hat + turkuaz kenar + üst ışık bandı + köşe yıldızları
     box.style.cssText =
-      `margin:auto;background:#0c2c21;border:2px solid #f5c451;border-radius:18px;padding:${opts.check ? '14px 18px 12px' : '18px 18px 16px'};width:min(${opts.check ? 420 : 360}px,86vw);box-sizing:border-box;box-shadow:0 10px 30px rgba(0,0,0,.5);color:#f6eeda`;
+      `position:relative;margin:auto;box-sizing:border-box;width:min(${opts.check ? 420 : 360}px,86vw);padding:${opts.check ? '32px 18px 12px' : '36px 18px 16px'};color:#fff4dc;` +
+      `background:${star('rgba(76,192,178,.55)', 'left 10px top 10px / 11px 11px')},${star('rgba(76,192,178,.55)', 'right 10px top 10px / 11px 11px')},linear-gradient(180deg,rgba(255,255,255,.06) 0,rgba(255,255,255,.06) 30%,rgba(255,255,255,0) 30%),#113a3f;` +
+      'border:2.5px solid #4cc0b2;border-radius:20px;box-shadow:0 0 0 3px #06191b,0 9px 0 rgba(0,0,0,.32),0 14px 30px rgba(0,0,0,.45)';
     // canlı denetimli pencere telefonda (yatay, 375 px) sığsın: daha az boşluk; yine de taşarsa kaydırılır
+    // header(): safran şerit panelin üst kenarına oturur; yüz 38 px + 6 px dudak, iki ucunda beyaz yıldız
     const h = document.createElement('div');
-    h.textContent = opts.title;
-    h.style.cssText = 'font-weight:900;font-size:18px;color:#f5c451;margin-bottom:12px;text-align:center';
+    const hText = label(opts.title.toLocaleUpperCase('tr'));
+    h.append(hText);
+    h.style.cssText =
+      'position:absolute;left:50%;top:0;transform:translate(-50%,-50%);min-width:200px;max-width:calc(100% - 24px);height:44px;padding:0 54px;box-sizing:border-box;' +
+      `font:900 22px ${FONT};line-height:38px;color:#fff;-webkit-text-stroke:6px #7a4a00;paint-order:stroke fill;text-align:center;letter-spacing:.3px;white-space:nowrap;border-radius:20px;` +
+      `background:${star('rgba(255,255,255,.8)', 'left 15px top 12px / 14px 14px')},${star('rgba(255,255,255,.8)', 'right 15px top 12px / 14px 14px')},linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.35) 30%,rgba(255,255,255,0) 31%),linear-gradient(180deg,#ffc845 0,#ffc845 38px,#bd6d06 38px);` +
+      'box-shadow:0 0 0 2px #06191b';
     const input = document.createElement('input');
     input.value = opts.value ?? '';
     input.placeholder = opts.placeholder ?? '';
@@ -79,15 +169,19 @@ export function promptText(opts: {
       input.style.letterSpacing = (opts.maxLength ?? 16) > 8 ? '1px' : '6px';
       input.style.textAlign = 'center';
     }
+    // oyundaki oluk: koyu iç, ince turkuaz kenar, krem yazı, altın imleç
     input.style.cssText +=
-      ';width:100%;box-sizing:border-box;font:800 22px Nunito,Arial,sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #2f6b51;background:#082018;color:#fff;outline:none';
+      `;width:100%;height:52px;box-sizing:border-box;font:800 22px ${FONT};padding:0 12px;border-radius:14px;border:2px solid #2a6a70;background:#06191b;box-shadow:inset 0 3px 0 rgba(0,0,0,.45);color:#fff4dc;caret-color:#ffc845;outline:none`;
     const row = document.createElement('div');
-    row.style.cssText = `display:flex;gap:10px;margin-top:${opts.check ? 10 : 14}px`;
-    const btn = (label: string, primary: boolean) => {
+    row.style.cssText = `display:flex;gap:14px;margin-top:${opts.check ? 12 : 16}px;padding-bottom:6px`;
+    const centered: { el: HTMLSpanElement; face: HTMLElement }[] = [{ el: hText, face: h }];
+    const btn = (text: string, primary: boolean) => {
       const b = document.createElement('button');
       b.type = primary ? 'submit' : 'button';
-      b.textContent = label;
-      b.style.cssText = `flex:1;font:900 17px Nunito,Arial,sans-serif;padding:12px;border-radius:12px;border:0;color:${primary ? '#1b1405' : '#fff'};background:${primary ? '#f5c451' : '#31574a'}`;
+      const l = label(text);
+      b.append(l);
+      b.style.cssText = buttonCss(primary ? FIN[opts.danger ? 'red' : 'green'] : FIN.slate, 52, 18) + (primary ? ';flex:1' : ';flex:0 0 128px');
+      centered.push({ el: l, face: b });
       return b;
     };
     const cancel = btn('İptal', false);
@@ -108,7 +202,9 @@ export function promptText(opts: {
     const setOk = (on: boolean) => {
       okEnabled = on;
       ok.disabled = !on;
-      ok.style.opacity = on ? '1' : '.45';
+      ok.style.opacity = on ? '1' : '.5';
+      ok.style.filter = on ? '' : 'saturate(.6)';
+      ok.style.cursor = on ? 'pointer' : 'default';
     };
     if (opts.check) {
       status.style.cssText = 'min-height:20px;margin-top:6px;font-weight:800;font-size:14px;line-height:1.25;text-align:center;color:#a9d2cb';
@@ -144,14 +240,16 @@ export function promptText(opts: {
         for (const sgg of r.suggestions ?? []) {
           const c = document.createElement('button');
           c.type = 'button';
-          c.textContent = sgg;
-          c.style.cssText = 'flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:900 15px Nunito,Arial,sans-serif;padding:8px 6px;min-height:44px;border-radius:12px;border:2px solid #2f6b51;background:#082018;color:#fff';
+          const l = label(sgg);
+          c.append(l);
+          c.style.cssText = buttonCss(FIN.slate, 44, 15) + ';flex:1 1 0';
           c.onclick = () => {
             input.value = sgg;
             runCheck();
             input.focus();
           };
           chips.append(c);
+          centerInk(l, c);
         }
       }, 500);
     };
@@ -159,6 +257,18 @@ export function promptText(opts: {
     wrap.append(box);
     document.body.append(wrap);
     shield(wrap);
+    // şerit panelden geniş olmasın: panel en az şerit + 60 px (ekranın %92'sini geçmez)
+    const need = hText.scrollWidth + 108 + 60; // yazının kendi genişliği + şeridin iki yan boşluğu (54 + 54)
+    if (box.getBoundingClientRect().width < need) box.style.width = `min(${need}px, 92vw)`;
+    // ana düğme yazısı sığmazsa önce küçülür (18 → 15 px), sonra üç nokta
+    const okL = ok.firstElementChild as HTMLSpanElement;
+    for (let fs = 18; okL.scrollWidth > okL.clientWidth + 1 && fs > 15; fs--) ok.style.fontSize = `${fs - 1}px`;
+    // yazılar yüzlerinde ortalanır: başlık şeridinde yalnız 38 px'lik yüz (dudak hariç), düğmelerde tüm yüz
+    const center = () => {
+      for (const c of centered) c.face === h ? centerInk(c.el, h, 0, 38) : centerInk(c.el, c.face);
+    };
+    center();
+    void document.fonts?.ready.then(() => !finished && center());
     setTimeout(() => input.focus(), 30);
 
     let finished = false;
