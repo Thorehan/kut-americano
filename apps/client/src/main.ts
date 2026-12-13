@@ -17,6 +17,7 @@ import { setPromptInputGuard } from './ui/htmlPrompt';
 import { bootDone, bootStep } from './boot';
 import { startUpdateChecks } from './update';
 import { installInkFit } from './ui/inkFit';
+import { installViewportFit } from './viewportFit';
 
 // §75: yazılar kendi kutusunda kesilmesin (bütün Phaser yazıları; oyun kurulmadan önce)
 installInkFit();
@@ -30,6 +31,10 @@ async function loadFonts() {
   const wait = Promise.all(['700', '800', '900'].map((w) => document.fonts.load(`${w} 32px Nunito`)));
   await Promise.race([wait, new Promise((r) => setTimeout(r, 2500))]);
 }
+
+// N14: oyun kutusu görünen alana oturur (iOS çubukları, döndürme); oyun kurulunca ölçek de yenilenir
+let gameRef: Phaser.Game | null = null;
+installViewportFit(() => gameRef);
 
 void loadFonts().then(() => {
   bootStep(0.55); // yazı tipleri
@@ -47,6 +52,7 @@ void loadFonts().then(() => {
       ? [PreviewScene, MenuScene, LobbyScene, ProfileScene, TableScene, SpectateScene]
       : [MenuScene, LobbyScene, ProfileScene, TableScene, PreviewScene, SpectateScene],
   });
+  gameRef = game;
   bootStep(0.7); // dokular ve ilk sahne hazırlanıyor
   // ilk sahne kuruldu (menü dokuları çizildi) → ilk kare ekrana gelince yükleme ekranı solar
   game.events.once(Phaser.Core.Events.READY, () => {
