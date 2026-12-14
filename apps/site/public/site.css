@@ -519,7 +519,19 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .kut-buyuk span:nth-child(1) { color: var(--red); --r: -4deg; }
 .kut-buyuk span:nth-child(2) { color: #1f63c4; --r: 1deg; translate: 0 -4px; }
 .kut-buyuk span:nth-child(3) { color: #1d1d1f; --r: 5deg; }
-.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 6px; }
+/* sosyal medya: imzanın altında ortalı dört yuvarlak düğme (44 px dokunma); çizgi simge krem, üstüne gelince altın ve 2 px kalkar */
+.foot .sosyal { justify-content: center; gap: 12px; padding: 0 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .sosyal a { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--cream);
+  background: rgba(255, 244, 220, 0.06); border: 1px solid rgba(76, 192, 178, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s, color 0.16s; }
+.foot .sosyal svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.foot .sosyal a:focus-visible { border-radius: 50%; }
+@media (hover: hover) {
+  .foot .sosyal a:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 3px 0 rgba(255, 200, 69, 0.55); }
+}
+.foot .sosyal a:active { transform: translateY(2px); box-shadow: none; transition-duration: 0.06s; }
+@media (prefers-reduced-motion: reduce) { .foot .sosyal a { transition: none; } .foot .sosyal a:hover, .foot .sosyal a:active { transform: none; } }
 .foot .imza b { color: var(--gold); font-weight: 900; font-size: 15px; letter-spacing: 0.32em; padding-left: 0.32em; }
 @media (hover: hover) {
   .foot .imza:hover .kut-buyuk span { animation: imza-dalga 0.5s ease both; }
