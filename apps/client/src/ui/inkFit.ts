@@ -14,7 +14,9 @@ import Phaser from 'phaser';
  * piksel piksel aynı yerde kalır, yalnız artık kesilmez. Aşmayan yazıya hiç dokunulmaz.
  */
 
-type InkText = Phaser.GameObjects.Text & { _inkPad?: { t: number; b: number } };
+type InkPad = { t: number; b: number; l: number; r: number };
+type InkText = Phaser.GameObjects.Text & { _inkPad?: InkPad };
+const NO_PAD: InkPad = { t: 0, b: 0, l: 0, r: 0 };
 
 let ctx: CanvasRenderingContext2D | null = null;
 
@@ -43,6 +45,39 @@ export function inkOverflow(t: Phaser.GameObjects.Text): { top: number; bottom: 
   };
 }
 
+/**
+ * N41b: yatay taşma. Phaser satır genişliğini harfin ilerleme genişliğinden (advance) alır ve konturun yalnız yarısını
+ * iki yana ekler; ilerleme kutusunun dışına uzanan harf mürekkebi (T'nin solu, "El"in l'si) ve gölge kayması/bulanıklığı
+ * tuvalden taşar, kontur düz kesilir ("Taş At"ın T'si). Satır başına mürekkep ölçülür, hizalama payı düşülür.
+ * Harf aralığı ya da sabit genişlik varsa ölçülmez (Phaser harf harf çizer).
+ */
+export function inkOverflowX(t: Phaser.GameObjects.Text): { left: number; right: number } {
+  const c = measureCtx();
+  const st = t.style as Phaser.GameObjects.TextStyle & { _font: string; letterSpacing?: number; fixedWidth?: number };
+  if (!c || !t.text || st.letterSpacing || st.fixedWidth) return { left: 0, right: 0 };
+  c.font = st._font;
+  const lines = t.getWrappedText(t.text);
+  const sw = st.strokeThickness ?? 0;
+  const ws = lines.map((s) => Math.ceil(sw + c.measureText(s).width));
+  const textW = Math.max(0, ...ws);
+  let left = 0;
+  let right = 0;
+  lines.forEach((s, i) => {
+    if (!s) return;
+    const m = c.measureText(s);
+    const off = st.align === 'center' ? (textW - ws[i]) / 2 : st.align === 'right' ? textW - ws[i] : 0;
+    // satır tuvalde off + sw/2'den başlar; kontur harf dış hattının sw/2 dışına (yuvarlak birleşim)
+    left = Math.max(left, m.actualBoundingBoxLeft - off);
+    right = Math.max(right, off + sw + m.actualBoundingBoxRight - textW);
+  });
+  const shadow = st.shadowFill || (st.shadowStroke && sw > 0);
+  if (shadow) {
+    left += Math.max(0, -st.shadowOffsetX) + st.shadowBlur;
+    right += Math.max(0, st.shadowOffsetX) + st.shadowBlur;
+  }
+  return { left, right };
+}
+
 let installed = false;
 
 /** Bir kez, oyun kurulmadan önce çağrılır (main.ts). */
@@ -60,29 +95,41 @@ export function installInkFit() {
 
   // çağıranın kendi boşluğu yeniden yazılınca eklenen boşluk unutulur (çağıranınki esas)
   proto.setPadding = function (this: InkText, ...a: unknown[]) {
-    this._inkPad = { t: 0, b: 0 };
+    this._inkPad = { ...NO_PAD };
     return setPadding.apply(this, a);
   };
 
   proto.updateText = function (this: InkText) {
     const pad = this.padding;
-    const ink = this._inkPad ?? { t: 0, b: 0 };
+    const ink = this._inkPad ?? NO_PAD;
     // çağıranın boşluğu (eklenen hariç)
     const userT = (pad.top ?? 0) - ink.t;
     const userB = (pad.bottom ?? 0) - ink.b;
+    const userL = (pad.left ?? 0) - ink.l;
+    const userR = (pad.right ?? 0) - ink.r;
     let t = 0;
     let b = 0;
+    let l = 0;
+    let r = 0;
+    // yalnız taşan ya da kenara 1 px'ten yakın yazı: kenar yumuşatması (konturun yarı saydam saçağı) geometrik
+    // sınırın ~yarım px dışına düşer; tam sınırda biten mürekkebin saçağı da kesiliyordu ("Maç"ın ç çengeli, N41b)
+    const AA = 1;
+    const need = (over: number) => (over > -AA ? Math.ceil(over + AA) : 0);
     if (this.text && !this.style.fixedHeight) {
       const o = inkOverflow(this);
-      // yalnız gerçekten taşan yazı; tuval yüksekliği çözünürlükle yuvarlandığı için yarım piksel payı
-      const ot = o.top - userT;
-      const ob = o.bottom - userB;
-      t = ot > 0 ? Math.ceil(ot + 0.5) : 0;
-      b = ob > 0 ? Math.ceil(ob + 0.5) : 0;
+      t = need(o.top - userT);
+      b = need(o.bottom - userB);
+    }
+    if (this.text) {
+      const o = inkOverflowX(this);
+      l = need(o.left - userL);
+      r = need(o.right - userR);
     }
     pad.top = userT + t;
     pad.bottom = userB + b;
-    this._inkPad = { t, b };
+    pad.left = userL + l;
+    pad.right = userR + r;
+    this._inkPad = { t, b, l, r };
     return updateText.call(this);
   };
 
@@ -91,9 +138,10 @@ export function installInkFit() {
   proto.updateDisplayOrigin = function (this: InkText) {
     updateDisplayOrigin.call(this);
     const ink = this._inkPad;
-    if (ink && (ink.t || ink.b)) {
-      const self = this as unknown as { _displayOriginY: number };
+    if (ink && (ink.t || ink.b || ink.l || ink.r)) {
+      const self = this as unknown as { _displayOriginX: number; _displayOriginY: number };
       self._displayOriginY += ink.t - this.originY * (ink.t + ink.b);
+      self._displayOriginX += ink.l - this.originX * (ink.l + ink.r);
     }
     return this;
   };

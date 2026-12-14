@@ -3,6 +3,7 @@
  *
  *   npm run dev -w @kut/client         → http://localhost:5173/tools/icons.html   (önizleme)
  *   node apps/client/tools/save-icons.cjs  + sayfayı ?kaydet ile aç             (dosyalara yazar)
+ *   ?kaydet=pwa → yalnız web uygulaması simgeleri (src/pwa/); başka kapıda dev sunucusu: KUT_IKON_ORIGIN
  *
  * Tasarım: gece turkuazı zemin + soluk çini yıldız deseni; ortada hafif eğik krem okey taşı,
  * üstünde renkli "KÜT" (K kırmızı · Ü mavi · T siyah), altında safran çini yıldızı.
@@ -182,6 +183,15 @@ const iconSquare: Draw = (c, w) => {
   tile(c, w / 2, w * 0.5, w * 0.5, -6, { letters: KUT });
 };
 
+/**
+ * Maskelenebilir web ikonu (K34): kenara kadar zemin; taş, merkezdeki %40 yarıçaplı güvenli dairenin içinde
+ * (eğik taşın köşeleri dahil), böylece daire / yuvarlak kare maskede kırpılmaz.
+ */
+const iconMaskable: Draw = (c, w) => {
+  background(c, w, w);
+  tile(c, w / 2, w * 0.5, w * 0.42, -6, { letters: KUT });
+};
+
 /** Eski Android ikonu (Android 7): yuvarlatılmış kare. */
 const iconLegacy: Draw = (c, w) => {
   c.save();
@@ -268,10 +278,19 @@ for (const [d, k] of DENS) {
   jobs.push({ path: `${RES}/mipmap-${d}/ic_launcher_monochrome.png`, w: 108 * k, h: 108 * k, draw: adaptiveMono });
 }
 for (const [dir, w, h] of SPLASH) jobs.push({ path: `${RES}/${dir}/splash.png`, w, h, draw: splash });
+// K34: yüklenebilir web uygulaması simgeleri (vite.config.ts bunları derlemede dist/pwa/ altına koyar)
+const PWA = 'src/pwa';
+jobs.push({ path: `${PWA}/icon-192.png`, w: 192, h: 192, draw: iconSquare });
+jobs.push({ path: `${PWA}/icon-512.png`, w: 512, h: 512, draw: iconSquare });
+jobs.push({ path: `${PWA}/maskable-192.png`, w: 192, h: 192, draw: iconMaskable });
+jobs.push({ path: `${PWA}/maskable-512.png`, w: 512, h: 512, draw: iconMaskable });
+jobs.push({ path: `${PWA}/apple-touch-icon.png`, w: 180, h: 180, draw: iconSquare });
 
 async function run() {
   await document.fonts.load(`900 64px Nunito`);
-  const save = new URLSearchParams(location.search).has('kaydet');
+  // ?kaydet → hepsini yazar · ?kaydet=pwa → yalnız yolu "pwa" içerenleri (diğer görseller yeniden yazılmaz)
+  const only = new URLSearchParams(location.search).get('kaydet');
+  const save = only !== null;
   const out = document.getElementById('out')!;
   const status = document.getElementById('status')!;
   let saved = 0;
@@ -289,7 +308,7 @@ async function run() {
     cap.textContent = `${j.path.replace(RES + '/', '')} · ${j.w}×${j.h}`;
     fig.append(img, cap);
     out.append(fig);
-    if (save) {
+    if (save && (!only || j.path.includes(only))) {
       const r = await fetch('http://127.0.0.1:5199/save', { method: 'POST', body: JSON.stringify({ path: j.path, data: url }) });
       if (r.ok) saved++;
     }

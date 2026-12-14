@@ -11,12 +11,11 @@ import { accountId } from './account';
  * Anahtar yoksa ya da bayrak kapalıysa her şey "yok" döner.
  *
  * Ürün kimlikleri TASLAK (docs/MOBIL-HAZIRLIK.md, ürün tablosu); fiyatlar kullanıcının kararı.
+ * Satılanlar (kullanıcı kararı): Küt Pass'in ücretli yolu ve kozmetik paketleri. "Reklamsız" ürünü YOK; KP satılmaz.
  * Hak (entitlement) sunucuda da doğrulanmalı: RevenueCat webhook → Worker (adım 2).
  */
 
 export const PRODUCTS = {
-  /** Kalıcı: zorunlu reklam yok; ödüllü videolar isteğe bağlı kalır. */
-  reklamsiz: 'kut_reklamsiz',
   /** Kozmetik paketler (taş arkası + çerçeve), kalıcı. KP asla satılmaz (MOBIL-HAZIRLIK e). */
   paket1: 'kut_paket_1',
   paket2: 'kut_paket_2',
@@ -26,7 +25,7 @@ export const PRODUCTS = {
 export type ProductKey = keyof typeof PRODUCTS;
 
 /** RevenueCat hak kimlikleri (taslak). */
-export const ENTITLEMENTS = { reklamsiz: 'reklamsiz', paket1: 'paket_1', paket2: 'paket_2', pass: 'pass' } as const;
+export const ENTITLEMENTS = { paket1: 'paket_1', paket2: 'paket_2', pass: 'pass' } as const;
 export type EntitlementKey = keyof typeof ENTITLEMENTS;
 
 export interface StoreProduct {
@@ -43,7 +42,7 @@ export interface Store {
   readonly kind: 'none' | 'revenuecat';
   products(): Promise<StoreProduct[]>;
   buy(key: ProductKey): Promise<BuyResult>;
-  /** Etkin haklar (ör. reklamsız). */
+  /** Etkin haklar (ör. ücretli pass yolu). */
   entitlements(): Promise<EntitlementKey[]>;
   /** "Satın alımları geri yükle" (iOS'ta zorunlu düğme). */
   restore(): Promise<EntitlementKey[]>;

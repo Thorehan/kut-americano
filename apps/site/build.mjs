@@ -37,6 +37,31 @@ const CARD = {
   'kutte-ne-var-ne-yok': ["Küt'te ne var, ne yok", 'Bir bakışta kısa liste'],
 };
 
+/** Sosyal medya hesapları (hepsi "kuralokey"; 2026-12-14'te dördü de açılıp "Küt: Kural Okey" olduğu denetlendi).
+ *  Simgeler elle çizilmiş sade SVG (marka dosyası, gömme kod, izleyici yok). sameAs: JSON-LD'deki aynı liste. */
+export const SOSYAL = [
+  { ad: 'Instagram', url: 'https://www.instagram.com/kuralokey/',
+    svg: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor"/>' },
+  { ad: 'TikTok', url: 'https://www.tiktok.com/@kuralokey',
+    svg: '<path d="M13.2 3.9v12.2a3.9 3.9 0 1 1-3.9-3.9"/><path d="M13.2 3.9c.5 3 2.6 5 5.6 5.2"/>' },
+  { ad: 'YouTube', url: 'https://www.youtube.com/@kuralokey',
+    svg: '<rect x="2.8" y="5.5" width="18.4" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.6-2.7z" fill="currentColor"/>' },
+  { ad: 'X', url: 'https://x.com/kuralokey',
+    svg: '<path d="M5 4.5l14 15M19 4.5l-14 15"/>' },
+];
+
+/** Paylaşım görseli (public/paylasim.jpg, 1200×630; üretim: tools/paylasim.mjs) ve açıklaması. */
+const PAYLASIM_ALT = 'Yeşil keçe üstünde K, Ü, T taşları; yanında "Küt: Kural Okey", "15 el, her elde farklı kural." ve kuralokey.com';
+
+/** Ana sayfadaki yapılandırılmış veri: site ve kuruluş (sosyal hesaplar sameAs'te). */
+const SITE_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', '@id': `${SITE}/#site`, url: `${SITE}/`, name: 'Küt: Kural Okey', alternateName: 'Küt', inLanguage: 'tr', publisher: { '@id': `${SITE}/#kurulus` } },
+    { '@type': 'Organization', '@id': `${SITE}/#kurulus`, name: 'Küt: Kural Okey', url: `${SITE}/`, sameAs: SOSYAL.map((s) => s.url) },
+  ],
+};
+
 /** Üst çubuktaki kısa menü (geniş ekran) ve telefondaki kaydırmasız çipler. */
 const NAV = ['kut-nasil-oynanir', 'kut-elleri', 'kut-puan-hesaplama', 'kutte-okey-ve-yaygin-yanlislar', 'sik-sorulanlar'];
 const CHIPS = ['kut-nasil-oynanir', 'kut-elleri', 'kut-puan-hesaplama', 'kutte-okey-ve-yaygin-yanlislar', 'esli-kut', 'kut-terimleri', 'sik-sorulanlar', 'kutte-ne-var-ne-yok'];
@@ -68,11 +93,14 @@ function footer(cur) {
   return `<footer class="foot">
   <div class="wrap">
     <div class="imza" aria-hidden="true"><div class="kut-buyuk"><span>K</span><span>Ü</span><span>T</span></div><b>KURAL OKEY</b></div>
-    <nav>${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}</nav>
-    <div>Küt: Kural Okey · tarayıcıda indirmeden oynanır.</div>
+    <nav class="sosyal" aria-label="Sosyal medya">
+      ${SOSYAL.map((s) => `<a href="${s.url}" target="_blank" rel="me noopener" aria-label="${s.ad} (yeni sekmede açılır)" title="${s.ad}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('\n      ')}
+    </nav>
+    <nav aria-label="Site haritası">${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}</nav>
+    <div>Küt: Kural Okey · tarayıcıda&nbsp;oynanır.</div>
   </div>
 </footer>
-<div class="dock"><a class="play" href="${GAME}">Hemen oyna · indirme yok</a></div>`;
+<div class="dock"><a class="play" href="${GAME}">Hemen oyna</a></div>`;
 }
 
 function tail(page) {
@@ -81,7 +109,7 @@ function tail(page) {
     <div class="cta-box">
       <b>Kuralları oyunda dene</b>
       <span>Küt: Kural Okey bu kurallarla çalışır: geçersiz per yere inmez, 12-13-1 dizilmez.</span>
-      <a class="play" href="${GAME}">Hemen oyna · indirme yok</a>
+      <a class="play" href="${GAME}">Hemen oyna</a>
     </div>
     <nav class="next" aria-label="Sonraki sayfalar">
       ${page.next.map((s) => `<a href="${href(s)}">${CARD[s][0]}<small>${CARD[s][1]}</small></a>`).join('\n      ')}
@@ -108,6 +136,12 @@ export function render(page) {
     if (s.js) sahneJs = true;
     return s.html;
   });
+  // yapılandırılmış veri: ana sayfada site + kuruluş; öbür sayfalarda görünen "Ana sayfa › …" satırından yol (BreadcrumbList)
+  const bc = body.match(/<div class="breadcrumb"><a href="\/">([^<]+)<\/a> › ([^<]+)<\/div>/);
+  const ld = page.slug === '' ? SITE_LD : bc && {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: [[bc[1], '/'], [bc[2], href(page.slug)]].map(([name, u], k) => ({ '@type': 'ListItem', position: k + 1, name, item: `${SITE}${u}` })),
+  };
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)
   const main = page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body;
   return `<!doctype html>
@@ -124,9 +158,19 @@ export function render(page) {
 <meta property="og:title" content="${esc(meta.title)}">
 <meta property="og:description" content="${esc(meta.description)}">
 <meta property="og:url" content="${SITE}${href(page.slug)}">
+<meta property="og:image" content="${SITE}/paylasim.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(PAYLASIM_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@kuralokey">
 <meta name="theme-color" content="#0f4a44">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}${sahneJs ? `\n<script>if(window.PointerEvent)document.documentElement.classList.add('surukle')</script>\n<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>` : ''}
+<link rel="stylesheet" href="/site.css">${ld ? `\n<script type="application/ld+json">${JSON.stringify(ld)}</script>` : ''}${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}${sahneJs ? `\n<script>if(window.PointerEvent)document.documentElement.classList.add('surukle')</script>\n<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>` : ''}
 </head>
 <body ontouchstart="">
 ${header(page.slug)}
@@ -141,7 +185,7 @@ ${footer(page.slug)}
 
 function build() {
   for (const p of PAGES) writeFileSync(join(ROOT, 'public', `${p.src}.html`), render(p));
-  writeFileSync(join(ROOT, 'public', '404.html'), render({ slug: '404', src: '404' }).replace(/<link rel="canonical"[^>]*>\n/, '<meta name="robots" content="noindex">\n'));
+  writeFileSync(join(ROOT, 'public', '404.html'), render({ slug: '404', src: '404' }).replace(/<link rel="canonical"[^>]*>\n/, '<meta name="robots" content="noindex">\n').replace(/<meta property="og:url"[^>]*>\n/, ''));
   writeFileSync(
     join(ROOT, 'public', 'sitemap.xml'),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map((p) => `  <url><loc>${SITE}${href(p.slug)}</loc></url>`).join('\n')}\n</urlset>\n`,

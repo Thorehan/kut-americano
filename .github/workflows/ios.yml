@@ -52,6 +52,8 @@ jobs:
         run: npm run build
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          # K34: web uygulaması manifesti ve simgeleri yalnız web derlemesinde
+          KUT_HEDEF: native
           VITE_ADS: ${{ vars.VITE_ADS }}
           VITE_ADMOB_REWARDED_IOS: ${{ vars.VITE_ADMOB_REWARDED_IOS }}
           VITE_STORE: ${{ vars.VITE_STORE }}

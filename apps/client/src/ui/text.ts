@@ -64,7 +64,8 @@ export function header(scene: Phaser.Scene, cx: number, top: number, title: stri
   g.fillStyle(0xffffff, 0.8);
   star8(g, -w / 2 + 22, -3, 7);
   star8(g, w / 2 - 22, -3, 7);
-  label.setY(-3);
+  // K26: başlığın büyük harf bandı sarı yüzün ortasında (yüz −22…16 → −3); Türkçe işaretler sayılmaz
+  capCenterY(label, -3);
   c.add([g, label]);
   return c;
 }
@@ -228,6 +229,19 @@ export function baselineY(t: Phaser.GameObjects.Text): number {
 /** Yan yana yazılar ortak taban çizgisine oturur: `t`'nin taban çizgisi `y` olur. */
 export function setBaseline(t: Phaser.GameObjects.Text, y: number): Phaser.GameObjects.Text {
   return t.setY(t.y + y - baselineY(t));
+}
+
+/**
+ * K26: yazının büyük harf bandı (taban çizgisi ile 'H' üstü arası) `cy`'ye ortalanır; iniş (g, y, ç) ve
+ * Türkçe işaretler sayılmaz. Düğme yazısı (ui/Button.ts) ile aynı ölçü. Harfsiz yazı mürekkeple ortalanır.
+ */
+export function capCenterY(t: Phaser.GameObjects.Text, cy: number): Phaser.GameObjects.Text {
+  if (!/[\p{L}\d]/u.test(t.text)) return inkCenterY(t, cy);
+  inkCtx ??= document.createElement('canvas').getContext('2d');
+  if (!inkCtx) return t;
+  inkCtx.font = (t as MetricText).style._font;
+  const cap = inkCtx.measureText('H').actualBoundingBoxAscent;
+  return t.setY(t.y + cy - (baselineY(t) - cap / 2));
 }
 
 /** Tek başına duran yazı: harflerin gerçek mürekkebi (büyük harf, nokta, çengel dahil) `cy`'ye ortalanır. */

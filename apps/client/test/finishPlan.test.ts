@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FINISH_BONUS, Game, asKut, teamOf, type RoundResult } from '@kut/core';
-import { discardNote, finishLine, flatRack, flowGroups, seatPoints, stripFit } from '../src/view/finishPlan';
+import { FINISH_BONUS, Game, asKut, decideBotAction, teamOf, type RoundResult } from '@kut/core';
+import { discardNote, finishLine, flatRack, flowGroups, okeyHeldPenalty, seatPoints, stripFit } from '../src/view/finishPlan';
 
 const res = (o: Partial<RoundResult>): RoundResult => ({
   roundIndex: 0, contractName: 'x', winner: 2, finishType: 'normal', multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0], ...o,
@@ -73,5 +73,40 @@ describe('§74 ıstaka şeridi', () => {
     const g = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
     expect(flowGroups(g, 1000, 30, 12).lines).toBe(1);
     expect(flowGroups(g, 200, 30, 12).lines).toBe(2);
+  });
+});
+
+describe('okeyHeldPenalty (N42)', () => {
+  it('iki okey: +100, metin "2 okey"', () => {
+    expect(okeyHeldPenalty('Çınar elinde 2 okey kaldı: +100 ceza!', 2)).toEqual({ count: 2, amount: 100, label: 'Elinde 2 okey kaldı' });
+  });
+  it('tek okey: +50', () => {
+    expect(okeyHeldPenalty('Lale elinde okey kaldı: +50 ceza!', 1)).toEqual({ count: 1, amount: 50, label: 'Elinde okey kaldı' });
+  });
+  it('metin tutar vermezse eldeki okey sayısından', () => {
+    expect(okeyHeldPenalty('', 2).amount).toBe(100);
+    expect(okeyHeldPenalty('', 0).amount).toBe(50);
+  });
+  it.each(['solo', 'team'] as const)('gerçek oyunda iki okeyle biten el: duyuru, el sonu ve tablo +100 (%s)', (mode) => {
+    // tohum 1: botlar 15. elde (Çift Eli) bir oyuncunun elinde iki okeyle bitiriyor (tarama: tekli + eşli)
+    const g = new Game({ mode, names: ['A', 'B', 'C', 'D'], seed: 1, bots: [true, true, true, true] });
+    let held: { seat: number; text: string } | null = null;
+    for (let n = 0; n < 20000 && !held && g.state.phase !== 'gameOver'; n++) {
+      const s = g.state;
+      if (s.phase === 'roundOver') {
+        g.act(0, { type: 'nextRound' });
+        continue;
+      }
+      const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
+      let r = g.act(seat, decideBotAction(g, seat));
+      if (!r.ok) r = g.act(seat, s.phase === 'draw' ? { type: 'drawDeck' } : s.phase === 'claim' ? { type: 'claim', want: false } : { type: 'discard', tileId: (g.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id });
+      if (r.ok) held = (r.events.find((e) => e.type === 'okeyHeld' && /2 okey/.test(e.text)) as { seat: number; text: string } | undefined) ?? null;
+    }
+    expect(held).not.toBeNull();
+    const h = okeyHeldPenalty(held!.text, g.state.players[held!.seat].hand.filter((t) => t.joker).length);
+    expect(h).toEqual({ count: 2, amount: 100, label: 'Elinde 2 okey kaldı' });
+    const r = g.state.history[g.state.history.length - 1];
+    expect(r.extras?.[held!.seat]).toBe(100);
+    expect(seatPoints(r, held!.seat, mode === 'team').calc).toContain('+100');
   });
 });

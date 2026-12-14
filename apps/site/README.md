@@ -27,6 +27,9 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
+| `tools/paylasim.html`, `tools/paylasim.mjs` | Paylaşım görseli (og:image) kaynağı ve üreticisi: `node apps/site/tools/paylasim.mjs` → `public/paylasim.jpg` (1200×630, JPEG %92, ~72 KB; 300 KB'ı geçerse hata verir). Yerel Chrome ister (`CHROME=<yol>` ile değiştirilir). `build.mjs`'e bağlı değildir; görünüm değişince elle çalıştırılır, görsel depoya üretilmiş hâliyle girer. Aynı kaynaktan iki üretim bayt bayt aynı çıkar. "Reklamsız" yazılmaz (istişare kararı). |
+| `tools/simge.mjs`, `tools/simge/` | Site simgesi üreticisi ve çizimleri (kullanıcı kararı 2026-12-14: "Krem taş üstünde okey"). `okey.svg`: oyundaki okey çiçeği, 8 yaprak (`apps/client/src/textures.ts` `drawRosette` oranları). `okey-16.svg`: 16 px için 6 yapraklı sade çizim. `node apps/site/tools/simge.mjs` → `public/favicon.ico` (16 sade, 32 ve 48 tam; PNG katmanlı, saydam), `public/favicon.svg` (tam çizim), `public/apple-touch-icon.png` (180, saydamlıksız, yeşil keçe zemin). Yerel Chrome ister; `build.mjs`'e bağlı değildir. Taslaklar: `site-simge-taslak` dalı. |
+| `public/paylasim.jpg` | Bütün sayfaların paylaşım görseli: `og:image` (+ tür, 1200×630, açıklama) ve `twitter:card=summary_large_image`, `twitter:site=@kuralokey`. |
 
 - **Sayfa ekleme ya da değiştirme:** `src/` altındaki parçayı düzenle, sonra `npm run site` çalıştır; `public/` yenilenir. Üretilmiş HTML depoya girer, yayın hattının ayrıca derleme yapması gerekmez.
 - **Yerelde açmak:** `npx wrangler dev --local -c apps/site/wrangler.jsonc --port 8791`
@@ -48,7 +51,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 - Her sayfada şunlar var:
   - kendi `title`, `description`, `canonical` ve Open Graph etiketleri;
   - üst çubukta "Hemen oyna";
-  - telefonda altta sabit "Hemen oyna · indirme yok" çubuğu;
+  - telefonda altta sabit "Hemen oyna" çubuğu;
   - sayfa sonunda "Kuralları oyunda dene" kutusu ve iki sonraki sayfa bağlantısı.
 - Rakip adı, metni ve görseli yok.
 - 101 ve düz okeyin kuralları yazılmadı (kodumuzda yok; karar "yalnız Küt").
@@ -207,23 +210,43 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Gerçek dokunma (CDP touch, iPhone tarayıcı kimliği), 390 / 320, hareketi azalt kapalı / açık: 28 deneme; sürükleme zincirleri, uzun basıp sürükleme, dokunmanın sürükleme adımını ilerletmemesi, yanlış taşta uyarı, kart düğmeleri ve Pas: hepsi beklenen adımda, pointercancel 0, menü 0. Fare 1280 (azalt kapalı / açık): zincirler geçti. Ana sayfa sahnesinin N39 testleri aynı. `sahne.js` ES2018 (esbuild es2018 = esnext).
   - Görüntüler: `docs/ui-cila/site-bes-sahne/`.
 
+- **Ana sayfa sahnesinde de 44 kuralı (istişare kararı 2026-12-14):** kural sahnelerindeki kural bütün sahnelere genişletildi (`.paper .sahne` → `.sahne`): düğmeler 40 → 44 px, adım numaraları 32 px görünür + görünmez payla 46 px dokunma alanı, numaralar arası 6 → 12 px. Görünüm farkı: 390'da 1. ve 4. adımda ileri düğmesi numaraların altına iner (3. ve 5. adımda zaten iniyordu). 1280/812/390/360/320'de sayfa yerleşimi 0, ortalama ≤ 0,7 px; gerçek dokunmada numaranın 19 px dışına dokunmak adımı değiştirir (azalt açık/kapalı), N39 testleri aynı. Aynı işte (istişare kararı): ana sayfa sahnesinde de son iki kelime bölünmez (`dulYok`; ipucu, uyarı, sayaç ve puan tablosu hücreleri dahil), "Yerdeki perin" dar masada yukarı alındı (`top:min(12.5%, calc(20% - 22px))`): taşa uzaklık 320/360/390'da 0,2/2,4/4,1 → 6,4 px, 812 ve 1280'de aynı. Önce/sonra (yayındaki b8214d2 ↔ şimdi) ve 390 1. adım yakın: `docs/ui-cila/site-ana-44/`.
+
+- **Sosyal bağlantılar, paylaşım görseli, arama denetimi (istişare kararı 2026-12-14):**
+  - **Hesaplar:** `build.mjs` → `SOSYAL` (Instagram, TikTok, YouTube, X; hepsi "kuralokey"). 2026-12-14'te dördü de açıldı, hesap adı "Küt: Kural Okey" görüldü. Alt bilgide imzanın altında ortalı dört yuvarlak düğme: 44 × 44 px, aralık 12 px, elle çizilmiş çizgi SVG (marka dosyası, gömme kod, izleyici yok), `aria-label` "… (yeni sekmede açılır)", `rel="me noopener"`, `target="_blank"`. Üstüne gelince 2 px kalkar ve altın olur, odakta altın halka; hareketi azaltta kalkma yok. Alt bilgi bağlantıları ayrı `<nav aria-label="Site haritası">`.
+  - **Yapılandırılmış veri:** ana sayfada `WebSite` + `Organization` (`sameAs` = `SOSYAL`); öbür sayfalarda `BreadcrumbList`, görünen "Ana sayfa › …" satırından üretilir (ikisi ayrışamaz). Sık sorulanlar'daki `FAQPage` artık görünen 9 sorunun hepsini taşıyor (9. soru ilk kayıtta, a03f61e, gerekçesiz eksikti; aşağıya bkz.).
+  - **404:** `canonical` gibi `og:url` de yazılmaz. Alt bilgi yazısında son iki kelime bölünmez (320'de "oynanır." tek kalıyordu).
+  - **Ölçüm:** 10 sayfa × 1280 / 812 / 390 / 360 / 320 = 50 durum: yerleşim (bindirme, taşma, kesilme, 13 px altı yazı) 0; simgeler 44 × 44, satır ortası ile imza ortası farkı 0 px, simge mürekkebi düğme ortasından en çok 0,1 px. Gerçek dokunma (`Input.dispatchTouchEvent`, 390 / 320, hareketi azalt açık/kapalı, orta + sağ kenar + alt kenar): 48/48 doğru simge, pointercancel 0. Simgeler arası 12 px boşluğa dokunulunca tarayıcı en yakın simgeyi seçer. Bağlantı: 66 adres, 38 çapa, kırık 0. Görüntüler `docs/ui-cila/site-sosyal-paylasim/`.
+
+- **Başlıklar ve SSS (istişare kararı 2026-12-14, arama denetiminin önerileri):**
+  - 8 sayfanın `<title>`'ı kısaltıldı (≤54 karakter; Google ≈55–60 gösteriyor). `og:title` aynı kaynaktan üretilir. Ne var ne yok aynı kaldı. Tablo: `docs/ui-cila/site-sosyal-paylasim/ARAMA-DENETIMI.md`.
+  - Ana sayfa h1'i "Küt okey nasıl oynanır? Bir eli sen bitir.". İlk satır 8,7 em'den 11,25 em'e uzadığı için sütuna sığma katsayısı `11cqw` → `8.5cqw` (satır sütunun %96'sı). Yazı boyu: 1280'de 46 → 36,9 px, 812'de 29,2 → 25,4 px, 390'da 28 px (aynı), 360'ta 28 → 27,9 px, 320'de 28 → 24,5 px.
+  - Ana sayfa ilk ekranında son iki kelime bölünmez: "adım&nbsp;oynat.", "arkadaşlarınla&nbsp;online." (390 ve 360'ta "oynat." tek kalıyordu).
+  - Puan sayfası açıklaması 165 → 119 karakter.
+  - Sık sorulanlar `FAQPage`'e 9. soru ("Oyunu nerede oynarım?") eklendi. Görünen cevapla aynı metin; bağlantı `<a>` olarak duruyor.
+  - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; h1 beş genişlikte iki satır, taşma 0; ilk ekranda tek kelimelik son satır 0. Görüntüler `docs/ui-cila/site-baslik/`.
+
+- **Site simgesi ve "indirme yok" (kullanıcı kararları 2026-12-14):**
+  - `<head>`: `favicon.ico` (`sizes="48x48"`), `favicon.svg` (`image/svg+xml`), `apple-touch-icon.png`. SVG'yi okuyan tarayıcılar onu seçer; 1× ekranda 16 px sekmede 8 yapraklı çizim küçültülerek görünür (ICO'daki 6 yapraklı sade katman yalnız SVG okumayanlarda ve `/favicon.ico`'yu doğrudan isteyen servislerde).
+  - "Hemen oyna · indirme yok" → "Hemen oyna" (alt çubuk, sayfa sonu kutusu, ana sayfa büyük düğme); kullanılmayan `.play small` kuralı silindi.
+  - İstişarenin eklediği kapsam (tanıtım kuralı: indirme ve üyelik olacak): "indirme yok / indirmeden" geçen her yer nötr yazıldı: ana sayfa açıklaması "Tarayıcıda hemen oyna.", alt bilgi "tarayıcıda oynanır.", Sık sorulanlar "Tarayıcıda açılır: Hemen oyna." (görünen + FAQPage). Sitede "üyelik / kayıt / reklam" hiç geçmiyordu.
+  - Mağaza satırı (kullanıcı: "Evet, mağaza satırıyla birlikte"): ana sayfa notunun altında düz yazı "Yakında App Store ve Google Play'de." (`.note.magaza`, rozet/logo yok; "Google&nbsp;Play'de" bölünmez). Beş genişlikte tek satır. Telefonda sahnenin altında kaldığı için ilk ekranda görünmez (kabul edildi). Mağazalar açılınca bu satır mağaza bağlantılarıyla değiştirilecek.
+  - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; "Hemen oyna" yazısı düğme ortasından en çok 0,3 px yatay, 0,8 px dikey; bağlantı 69 adres, kırık 0; üç simge dosyası 200 (`image/vnd.microsoft.icon`, `image/svg+xml`, `image/png`). Görüntüler `docs/ui-cila/site-simge-dugme/`.
+
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
-Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
+Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
 - "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):
   - üst çubuk: `build.mjs` üst çubuk;
-  - alttaki yapışkan çubuk: `build.mjs` `.dock`, "Hemen oyna · indirme yok";
-  - sayfa sonu çağrısı: `build.mjs` "Hemen oyna · indirme yok";
-  - ana sayfa büyük düğme: `src/index.html`, "Hemen oyna <small>· indirme yok</small>";
+  - alttaki yapışkan çubuk: `build.mjs` `.dock`;
+  - sayfa sonu çağrısı: `build.mjs` `.cta-box`;
+  - ana sayfa büyük düğme: `src/index.html`;
   - sahne son adımı: `sahne.mjs` "Kendin oyna".
-- "İndirmeden" diyen metinler:
-  - alt bilgi "tarayıcıda indirmeden oynanır." (`build.mjs`);
-  - Sık sorulanlar "Tarayıcıda, indirmeden: Hemen oyna." (`src/sik-sorulanlar.html`).
+- "İndirme yok / indirmeden" sözleri 2026-12-14'te kalktı (aşağıya bkz.). Bugün "tarayıcıda" diyen yerler: alt bilgi "tarayıcıda oynanır." (`build.mjs`), ana sayfa notu "Tarayıcıda açılır; …" (`src/index.html`), ana sayfa açıklaması "Tarayıcıda hemen oyna." ve Sık sorulanlar "Tarayıcıda açılır: Hemen oyna." (`src/sik-sorulanlar.html`, FAQPage dahil).
 - Düşünülecekler:
   - telefonda iOS'a App Store, Android'e Google Play bağlantısı (kullanıcı aracısına göre ya da iki rozet yan yana);
   - masaüstünde tarayıcıda oyna;
   - mağaza rozetlerinin kullanım kuralları;
   - sayfa açıklamaları (meta description) ve `sitemap.xml`;
-  - "indirme yok" sözü kalkar.
 - Karar istişarede verilecek; adresler (ör. /kut-elleri) değişmez.
 
 ## Yayın ve kurulum

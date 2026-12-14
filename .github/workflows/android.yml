@@ -49,6 +49,8 @@ jobs:
           VITE_ADMOB_REWARDED_ANDROID: ${{ vars.VITE_ADMOB_REWARDED_ANDROID }}
           VITE_STORE: ${{ vars.VITE_STORE }}
           VITE_RC_KEY_ANDROID: ${{ vars.VITE_RC_KEY_ANDROID }}
+          # K34: web uygulaması manifesti ve simgeleri yalnız web derlemesinde
+          KUT_HEDEF: native
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -1,6 +1,7 @@
 // K25a ekran denetimi — sayfa içi bölüm (derlenmiş oyunda, VITE_E2E=1: window.__game ve __kutPrompt var).
 // Dünya ölçüsü = 1280×720 oyun pikseli. Yazı mürekkebi her Text'in kendi tuvalinden okunur (gerçek piksel),
-// dikey ortalama Türkçe işaretsiz değerle (Ç Ş Ğ İ Ü Ö'nün işaretleri hariç; §ortalama ilkesi) hesaplanır.
+// dikey ortalama Türkçe işaretsiz değerle (Ç Ş Ğ İ Ü Ö'nün işaretleri hariç; §ortalama ilkesi) hesaplanır. K26: düğme yazısında
+// dikey ölçü büyük harf bandıdır (taban çizgisi ile 'H' üstü arası); ikonlu düğmede ikonun görünen pikselleri de ortada olmalı.
 (() => {
   if (window.__denetim) return;
   const GW = 1280, GH = 720;
@@ -316,6 +317,57 @@
     return out.sort((a, b) => a.y - b.y);
   }
 
+  /** Konturlu (-webkit-text-stroke > 0) boş olmayan metin düğümleri. */
+  function htmlKonturMetinleri(kok) {
+    const w = document.createTreeWalker(kok, NodeFilter.SHOW_TEXT);
+    const r = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.textContent.trim() || !n.parentElement) continue;
+      if (parseFloat(getComputedStyle(n.parentElement).webkitTextStrokeWidth) > 0) r.push(n);
+    }
+    return r;
+  }
+
+  let konturCtx = null;
+  /** Metnin mürekkep kutusu (measureText + yarım kontur) en yakın overflow'lu atasının dolgu kutusunu aşıyorsa aşan kenarlar. */
+  function htmlKonturTasma(tn) {
+    const el = tn.parentElement;
+    const cs = getComputedStyle(el);
+    const sw = parseFloat(cs.webkitTextStrokeWidth) / 2;
+    konturCtx ??= document.createElement('canvas').getContext('2d');
+    konturCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    konturCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+    const m = konturCtx.measureText(tn.textContent);
+    const rg = document.createRange();
+    rg.selectNodeContents(tn);
+    const R = rg.getBoundingClientRect();
+    if (!R.width) return null;
+    const olcek = R.width / (m.width || R.width);
+    const ink = {
+      l: R.left - (m.actualBoundingBoxLeft + sw) * olcek,
+      r: R.left + (m.actualBoundingBoxRight + sw) * olcek,
+      t: R.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent - sw) * olcek,
+      b: R.top + (m.fontBoundingBoxAscent + m.actualBoundingBoxDescent + sw) * olcek,
+    };
+    const kenar = [];
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const as = getComputedStyle(a);
+      if (as.overflowX === 'visible' && as.overflowY === 'visible') continue;
+      const ar = a.getBoundingClientRect();
+      const k = { l: ar.left + parseFloat(as.borderLeftWidth), r: ar.right - parseFloat(as.borderRightWidth), t: ar.top + parseFloat(as.borderTopWidth), b: ar.bottom - parseFloat(as.borderBottomWidth) };
+      if (as.overflowX !== 'visible') {
+        if (ink.l < k.l - 0.5) kenar.push('sol');
+        if (ink.r > k.r + 0.5) kenar.push('sağ');
+      }
+      if (as.overflowY !== 'visible') {
+        if (ink.t < k.t - 0.5) kenar.push('üst');
+        if (ink.b > k.b + 0.5) kenar.push('alt');
+      }
+      break;
+    }
+    return kenar.length ? kenar.join('+') : null;
+  }
+
   function olc() {
     const game = G();
     const cr = game.canvas.getBoundingClientRect();
@@ -343,7 +395,7 @@
       if (b && b.r - b.l >= 1150 && b.b - b.t >= 640) kalkan = Math.max(kalkan, d.i);
     }
     const ust = dugum.filter((d) => d.i > kalkan && d.v);
-    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], icBosluk: [], dul: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
+    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], icBosluk: [], dul: [], kontur: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
 
     // yazılar
     const yazilar = [];
@@ -363,13 +415,37 @@
       if (out.minYazi == null || fs < out.minYazi.px) out.minYazi = { ne: ad(d.o), px: r1(fs), css: r1(fs * k) };
     }
     out.yaziSayisi = yazilar.length;
-    // bindirme (yazı ↔ yazı)
+    // N41b kontur kırpılması: konturlu ya da gölgeli yazının kendi tuvalinin en dış sütun/satırında mürekkep varsa
+    // kontur (ya da gölge) tuval kenarına dayanmış, yani kesilmiştir. Piksel taraması (yazının kendi tuvali).
+    for (const { d } of yazilar) {
+      const o = d.o, st = o.style;
+      const golge = st.shadowFill || (st.shadowStroke && st.strokeThickness > 0); // inkFit ile aynı: konturu olmayan kontur gölgesi çizilmez
+      const konturlu = st.strokeThickness > 0 || (golge && (st.shadowBlur > 0 || st.shadowOffsetX || st.shadowOffsetY));
+      if (!konturlu || o.isCropped || !o.canvas || !o.context) continue;
+      const cw = o.canvas.width, ch = o.canvas.height;
+      if (cw < 3 || ch < 3) continue;
+      const kenar = [];
+      try {
+        const sutun = (x) => { const v = o.context.getImageData(x, 0, 1, ch).data; let n = 0; for (let j = 3; j < v.length; j += 4) if (v[j] > 64) n++; return n; };
+        const satir = (y) => { const v = o.context.getImageData(0, y, cw, 1).data; let n = 0; for (let j = 3; j < v.length; j += 4) if (v[j] > 64) n++; return n; };
+        if (sutun(0) > 1) kenar.push('sol');
+        if (sutun(cw - 1) > 1) kenar.push('sağ');
+        if (satir(0) > 1) kenar.push('üst');
+        if (satir(ch - 1) > 1) kenar.push('alt');
+      } catch {
+        continue;
+      }
+      if (kenar.length) out.kontur.push({ ne: ad(o), kenar: kenar.join('+') });
+    }
+    // bindirme (yazı ↔ yazı). Hareket hâlindeki yazı (uçan "+100 KP" gibi, kendisi ya da kabı tween'de) yerleşim değildir: sayılmaz.
+    const hareketli = (o) => { for (let p = o; p; p = p.parentContainer) if (p.scene?.tweens?.isTweening(p)) return true; return false; };
     for (let x = 0; x < yazilar.length; x++)
       for (let y = x + 1; y < yazilar.length; y++) {
         const A = yazilar[x], B = yazilar[y];
         const q = kes(A.m.ham, B.m.ham);
         if (q.w <= 0.5 || q.h <= 0.5) continue;
         if (A.d.o.text === B.d.o.text && Math.abs(A.m.ham.l - B.m.ham.l) < 3 && Math.abs(A.m.ham.t - B.m.ham.t) < 3) continue;
+        if (hareketli(A.d.o) || hareketli(B.d.o)) continue;
         out.bindirme.push({ a: ad(A.d.o), b: ad(B.d.o), w: r1(q.w), h: r1(q.h) });
       }
     // düğmeler: kesilme + ortalama
@@ -391,9 +467,20 @@
         gr = Math.max(gr, b.right);
       }
       const dx = (gl + gr) / 2 - (F.l + F.r) / 2;
-      const dy = (m.duz.t + m.duz.b) / 2 - (F.t + F.b) / 2;
+      // K26: dikeyde ölçü büyük harf bandıdır (taban çizgisi ile 'H' üstü arası); harfsiz etiket (yalnız emoji/simge) mürekkeple.
+      // İkonlu düğmede ikonun görünen pikselleri de yüz ortasında olmalı.
+      let dy;
+      if (/[A-Za-zÇŞĞİÜÖçşğüöı0-9]/.test(lab.text)) {
+        ctx.font = lab.style._font;
+        const cap = ctx.measureText('H').actualBoundingBoxAscent;
+        const sk = lab.getWorldTransformMatrix().scaleY;
+        const base = lab.getWorldTransformMatrix().transformPoint(0, -lab.displayOriginY + (lab.padding.top ?? 0) + lab.style.strokeThickness / 2 + lab.style.metrics.ascent, { x: 0, y: 0 }).y;
+        dy = base - (cap * sk) / 2 - (F.t + F.b) / 2;
+      } else dy = (m.duz.t + m.duz.b) / 2 - (F.t + F.b) / 2;
+      const dyIkon = ic && ic.visible ? (() => { const b = gorselMurekkep(ic); return (b.y + b.bottom) / 2 - (F.t + F.b) / 2; })() : 0;
       const esik = window.__denetimEsik?.ortalama ?? 1;
-      if (m.satir === 1 && (Math.abs(dx) > esik || Math.abs(dy) > esik)) out.ortalama.push({ ne: ad(btn), dx: r1(dx), dy: r1(dy) });
+      if (m.satir === 1 && (Math.abs(dx) > esik || Math.abs(dy) > esik || Math.abs(dyIkon) > esik))
+        out.ortalama.push({ ne: ad(btn), dx: r1(dx), dy: r1(dy), ...(dyIkon ? { dyIkon: r1(dyIkon) } : {}) });
     }
     // N41 iç boşluk: yazı ve düğme ↔ içinde durduğu en küçük pencere/kart kenarı (panel() kenarları, ui/text.ts)
     const E = ICB();
@@ -468,6 +555,11 @@
     for (const wrap of document.querySelectorAll('body > div')) {
       if (wrap.style.zIndex !== '50') continue;
       for (const e of wrap.querySelectorAll('div,button,span,p')) if (e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'INPUT') out.kesilme.push({ ne: `HTML "${kisa(e.textContent || '')}"`, neden: 'yazı kutusundan taşıyor' });
+      // N41b: HTML'de konturlu yazı (-webkit-text-stroke) — mürekkep (harf + yarım kontur) en yakın kırpan kutunun dışına taşıyor mu
+      for (const tn of htmlKonturMetinleri(wrap)) {
+        const sonuc = htmlKonturTasma(tn);
+        if (sonuc) out.kontur.push({ ne: `HTML "${kisa(tn.textContent)}"`, kenar: sonuc });
+      }
       for (const e of wrap.querySelectorAll('button,input')) {
         const r = e.getBoundingClientRect();
         if (!r.width) continue;
