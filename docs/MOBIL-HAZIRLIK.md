@@ -186,7 +186,7 @@ Mac makineleri:
 - Açık depoda GitHub barındırmalı makineler ücretsizdir ([GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
 
 İş akışı (adım 1'de depoya kondu; tetik: `mobil-*` dallarına push ve elle):
-1. `npm ci` → web derlemesi → `npx cap sync ios`.
+1. `npm ci` → web derlemesi → `npx cap sync ios`. Web derlemesi `KUT_HEDEF=native` ile yapılır (Android ve iOS iş akışlarında tanımlı; elle derlerken de verilmeli): yüklenebilir web uygulamasının (K34) manifesti ve simgeleri yerel uygulama paketine girmez.
 2. Gizli değişken yoksa: `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build`. İmzasız, yalnız derleme denetimi.
 3. App Store Connect API anahtarı varsa: `xcodebuild archive -allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`. Sertifika ve profil Apple'da kendiliğinden oluşur/yenilenir; .p12 ve profil dosyası taşınmaz. Sonra `-exportArchive`: `.ipa` çıktı, ya da elle çalıştırmada "upload" seçilirse doğrudan TestFlight.
 4. Anahtar dosyası iş sonunda silinir.
