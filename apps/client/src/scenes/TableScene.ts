@@ -94,6 +94,7 @@ import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
+import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
@@ -369,7 +370,7 @@ const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
 /** İstekten sonra sıradakinin ortadan çekişi bu kadar gecikir: önce isteyenin alışı okunur (N17). */
-const DRAW_AFTER_CLAIM_MS = 650;
+// K28 (N37) taş isteme sırası: view/claimTiming.ts
 /** Dağıtmada DAĞITAN / BAŞLAR etiketlerinin yeri (görünüm koltuğu): ben ıstakanın sol üstü, diğerleri kart üstü. */
 const DEAL_TAG_AT = [
   { x: 150, y: 470 },
@@ -523,6 +524,8 @@ export class TableScene extends Phaser.Scene {
   private actor = -1;
   /** Son yan taşı alan (yan taş alma ya da istek): o taş masadan bu oyuncuya uçar (N4). */
   private sideTo: { id: number; seat: number } | null = null;
+  /** K28: bu senkronda istenen yan taş (ve isteyen ben miyim): hızlı uçar. */
+  private claimFast: { id: number; mine: boolean; extra: Set<number> } | null = null;
   /** İstekten hemen sonra sıradakinin ortadan çekişi bu ana kadar bekler: önce isteyen alır (N17). */
   private drawAfterClaimUntil = 0;
   private dealing = false;
@@ -1986,9 +1989,10 @@ export class TableScene extends Phaser.Scene {
           break;
         case 'claim':
           if (e.tile) this.sideTo = { id: e.tile.id, seat: e.seat };
+          if (e.tile) this.claimFast = { id: e.tile.id, mine: e.seat === 0, extra: new Set() };
           afterClaim = true;
           this.bubble(e.seat, e.pair ? 'ÇİFTİ BENDE! +1' : 'İSTEDİ! +1', UI.gold);
-          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), 140);
+          if (e.seat !== 0) this.tiles.flyBack(this.deckFrom(), this.anchor(e.seat), CLAIM_EXTRA_DELAY, CLAIM_FLY_MS);
           sfx.pop();
           haptic(HAPTIC.medium);
           break;
@@ -4017,11 +4021,16 @@ export class TableScene extends Phaser.Scene {
     this.statusAvoid = avoid;
     this.nudgeMyBubble();
 
+    const fast = this.claimFast;
     this.tiles.sync(
       targets,
       (t) => this.originFor(t),
       (id) => this.departFor(id),
+      undefined,
+      // K28: istekte yan taş (ve benim ceza taşım) hızlı; diğer her şey bugünkü süresinde
+      fast ? (id) => (id === fast.id || fast.extra.has(id) ? CLAIM_FLY_MS : undefined) : undefined,
     );
+    this.claimFast = null;
     this.applyRailLift();
 
     this.updateHud();
@@ -4167,6 +4176,11 @@ export class TableScene extends Phaser.Scene {
       if (this.dealing) {
         const idx = this.slots.indexOf(t.tile.id);
         return { x: DECK.x, y: DECK.y, scale: 0.5, flip: true, delay: 120 + Math.max(0, idx) * 22 };
+      }
+      // K28: isteyen benim → ortadan gelen ceza taşı beklemeden, yan taşın hemen ardından gelir
+      if (this.claimFast?.mine) {
+        this.claimFast.extra.add(t.tile.id);
+        return { ...this.deckFrom(), scale: 0.5, flip: true, delay: CLAIM_EXTRA_DELAY };
       }
       // çekilen taş yığının üst yüzünden kalkar (§71); istekten hemen sonra isteyenin alışını bekler (N17)
       const wait = Math.max(0, this.drawAfterClaimUntil - Date.now());
