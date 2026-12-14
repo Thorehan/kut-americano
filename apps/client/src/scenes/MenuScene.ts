@@ -45,6 +45,7 @@ import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, se
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
 import { passMenuCard, showPass } from '../ui/pass';
+import { canInstall, onInstallChange, promptInstall } from '../pwa/install';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
 /** §70 vitrin: masanın mağaza penceresinde nerede, nasıl çizileceği (dünya birimi, 1280×720). */
@@ -135,6 +136,16 @@ const VERSION = VERSION_LABEL;
 /** Güncelleme kartı: üst çubukta KP hapı ile video düğmesi arasındaki boşluk (§36 B3, GORSEL). */
 const UPDATE_CARD = { x: 546, y: 8, w: 460, h: 72 };
 
+/** K34: × (Sonra) yükleme kartını bu kadar gizler. */
+const INSTALL_SNOOZE_MS = 7 * 24 * 3600 * 1000;
+function installSnoozed(): boolean {
+  const t = Number(load('kut-install-later') ?? 0);
+  return t > 0 && Date.now() - t < INSTALL_SNOOZE_MS;
+}
+function snoozeInstall() {
+  save('kut-install-later', String(Date.now()));
+}
+
 /** Ana ekran: telefon için büyük dokunma alanları, tek bakışta oyun seçimi. */
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
@@ -186,6 +197,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 13, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
+    this.watchInstall(); // K34 "Uygulamayı yükle": aynı yerde, güncelleme kartı yokken
     this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
 
     this.renderOrder();
@@ -476,6 +488,7 @@ export class MenuScene extends Phaser.Scene {
   /** "Yeni sürüm hazır" + Güncelle + × (Sonra). Kartın gövdesi de Güncelle'dir (telefonda geniş hedef). */
   private showUpdateCard(animate: boolean) {
     if (this.updateCard?.active || this.updateDismissed) return;
+    this.hideInstallCard(); // güncelleme önce gelir: yükleme kartı aynı yeri bırakır
     const { x, y, w, h } = UPDATE_CARD;
     const cy = y + h / 2;
     const c = this.add.container(0, 0).setDepth(6);
@@ -509,6 +522,7 @@ export class MenuScene extends Phaser.Scene {
       haptic(HAPTIC.light);
       this.updateDismissed = true;
       this.hideUpdateCard();
+      this.syncInstallCard();
     });
     c.add(close);
     c.add(this.add.image(xx, cy, icon('close')).setScale(0.46).setAlpha(0.85));
@@ -517,6 +531,87 @@ export class MenuScene extends Phaser.Scene {
       c.setAlpha(0).setY(-16);
       this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
     }
+  }
+
+  // ------------------------------------------------------------ "Uygulamayı yükle" kartı (K34)
+
+  private installCard: Phaser.GameObjects.Container | null = null;
+
+  /**
+   * Tarayıcı kurulum istemi hazırsa (canInstall: Chrome / Edge; iOS'ta ve yerel uygulamada hiç) güncelleme kartının
+   * yerinde, aynı görünümde kart. Kurulunca / istem kullanılınca kalkar. × (Sonra) 7 gün göstermez.
+   */
+  private watchInstall() {
+    this.installCard = null;
+    const off = onInstallChange(() => this.syncInstallCard());
+    this.events.once('shutdown', off);
+    this.syncInstallCard();
+  }
+
+  private syncInstallCard() {
+    const want = canInstall() && !this.updateCard?.active && !installSnoozed();
+    if (want && !this.installCard?.active) this.showInstallCard();
+    else if (!want) this.hideInstallCard();
+  }
+
+  private showInstallCard() {
+    const { x, y, w, h } = UPDATE_CARD;
+    const cy = y + h / 2;
+    const c = this.add.container(0, 0).setDepth(6);
+    this.installCard = c;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.3);
+    g.fillRoundedRect(x, y + 5, w, h, 20);
+    g.fillStyle(0x0b3a3c, 1);
+    g.fillRoundedRect(x, y, w, h, 20);
+    g.lineStyle(3, UI.gold, 1);
+    g.strokeRoundedRect(x, y, w, h, 20);
+    g.fillStyle(UI.gold, 1);
+    g.fillCircle(x + 32, cy, 19);
+    c.add(g);
+    c.add(this.add.image(x + 32, cy + 1, icon('download')).setScale(24 / 96).setTint(0x06191b));
+    // Yükle + × güncelleme kartıyla aynı ölçüde ve yerde (dokunma alanları aynı)
+    const bw = 116;
+    const closeLeft = x + w + 6 - 84;
+    const bx = closeLeft - 4 - bw / 2;
+    const textL = x + 60;
+    const textMax = bx - bw / 2 - 10 - textL;
+    // güncelleme kartıyla aynı dil: tek satır ad + yeşil eylem ("Yeni sürüm hazır" · Güncelle)
+    const title = txt(this, textL, cy, 'Küt uygulaması', 24, UI.cream, 900).setOrigin(0, 0.5);
+    while (title.width > textMax && Number.parseFloat(String(title.style.fontSize)) > 18) title.setFontSize(Number.parseFloat(String(title.style.fontSize)) - 1);
+    c.add(title);
+    const install = () => {
+      haptic(HAPTIC.light);
+      // istem tek kullanımlık: kart hemen kalkar (onInstallChange), kabul / ret sonrası yeniden çıkmaz
+      void promptInstall().then((r) => {
+        if (r === 'accepted') showNotice(this, 'success', 'Yükleniyor… Simgesi masaüstünde / ana ekranda olacak.');
+      });
+    };
+    const body = this.add.zone(x, 0, bx - bw / 2 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(body, install);
+    c.add(body);
+    const close = this.add.zone(closeLeft, 4, 84, 96).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(close, () => {
+      sfx.select();
+      haptic(HAPTIC.light);
+      snoozeInstall();
+      this.hideInstallCard();
+    });
+    c.add(close);
+    c.add(this.add.image(x + w - 24, cy, icon('close')).setScale(0.46).setAlpha(0.85));
+    c.add(new Button(this, bx, cy, bw, 54, 'Yükle', install, UI.green, 21).setHitSize(bw, 88));
+    if (decorative()) {
+      c.setAlpha(0).setY(-16);
+      this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
+    }
+  }
+
+  private hideInstallCard() {
+    const c = this.installCard;
+    this.installCard = null;
+    if (!c?.active) return;
+    c.each((o: Phaser.GameObjects.GameObject) => o.disableInteractive());
+    this.tweens.add({ targets: c, alpha: 0, y: -12, duration: dur(DUR.base), ease: EASE.out, onComplete: () => c.destroy() });
   }
 
   private hideUpdateCard() {
