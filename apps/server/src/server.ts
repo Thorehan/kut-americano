@@ -60,6 +60,8 @@ import {
   memoryNameAudit,
   nameAuditRows,
   syncNameAudit,
+  VERSION_PATH,
+  versionInfo,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -137,6 +139,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
+    // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
+    if (path === VERSION_PATH && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME)));
+      return;
+    }
     if (path.startsWith('/v1/')) {
       const cors = {
         'access-control-allow-origin': req.headers.origin ?? '*',
