@@ -53,6 +53,24 @@
       r.dispatchEvent(new Event('change', { bubbles: true }));
     };
     const hedefi = (a) => masa.querySelector(a.hedef);
+    // dokunma alanı: taş 44 px'ten küçükse görünmez bir payla 44 px'e büyür; paylar çakışırsa merkezi en yakın taş seçilir
+    const yakin = (e, sec) => {
+      let en = null;
+      let ed = Infinity;
+      for (const el of masa.querySelectorAll(sec)) {
+        if (getComputedStyle(el).opacity === '0') continue;
+        const b = el.getBoundingClientRect();
+        const px = Math.max(0, (44 - b.width) / 2);
+        const py = Math.max(0, (44 - b.height) / 2);
+        if (e.clientX < b.left - px || e.clientX > b.right + px || e.clientY < b.top - py || e.clientY > b.bottom + py) continue;
+        const d = Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2);
+        if (d < ed) {
+          ed = d;
+          en = el;
+        }
+      }
+      return en;
+    };
     const isabet = (a, e) => {
       const b = hedefi(a).getBoundingClientRect();
       const p = Math.max(24, b.width * 0.25);
@@ -84,8 +102,8 @@
       if (tut || !acik() || e.button > 0) return;
       const a = adimlar[simdi()];
       if (a && a.sec) return secimBas(a, e);
-      // görünmez taş (ör. destedeki sıradaki taş) üstte olabilir: imlecin altındaki bütün öğelere bakılır
-      if (!a || !document.elementsFromPoint(e.clientX, e.clientY).some((el) => masa.contains(el) && el.closest(a.kaynak))) return;
+      // görünmez taş (ör. destedeki sıradaki taş) üstte olabilir: konuma göre bakılır, görünmezler atlanır
+      if (!a || !yakin(e, a.kaynak)) return;
       e.preventDefault();
       const els = [...masa.querySelectorAll(a.tasi)];
       tut = { a, els, x: e.clientX, y: e.clientY, id: e.pointerId, oynadi: false };
@@ -95,7 +113,8 @@
     });
     const altta = (e, sec) => document.elementsFromPoint(e.clientX, e.clientY).map((el) => masa.contains(el) && el.closest(sec)).find(Boolean);
     const secimBas = (a, e) => {
-      const yanlis = a.sec.yanlis && altta(e, a.sec.yanlis);
+      const isabetli = yakin(e, a.sec.yanlis ? `${a.kaynak},${a.sec.yanlis}` : a.kaynak);
+      const yanlis = a.sec.yanlis && isabetli?.matches(a.sec.yanlis) ? isabetli : null;
       if (yanlis) {
         e.preventDefault();
         yanlis.classList.remove('salla');
@@ -108,7 +127,7 @@
         e.preventDefault();
         return yerles([...secili], () => git(simdi() + 1));
       }
-      const tas = altta(e, a.kaynak);
+      const tas = isabetli?.matches(a.kaynak) ? isabetli : null;
       if (!tas) return;
       e.preventDefault();
       const els = hazir(a) ? [...secili] : [tas];

@@ -71,3 +71,9 @@ metin içi bağlantıda üstüne gelince alt çizgi koyulaşır; ✕ ve şerit n
 2. **Alt bilginin başı (imza)**: ortada büyük taşlar (64 px) ve altında "KURAL OKEY". Sayfanın en sonunda marka imzası gibi; çağrı kutusunu kalabalıklaştırmaz.
 
 Ölçüm (Eller sayfası, 5 genişlik × 2 yer): yatay taşma, kesilme, bindirme ve 13 px altı yazı 0.
+
+## Not: dokunma hedefi (K25 cihaz uyumluluğu kapsamında ele alınacak)
+- Sahne adım numaraları 32 × 32 px; adım düğmeleri ("Ortadan çek" vb.) 40 px yüksekliğinde. İkisi de 44 px hedefinin altında (kısım 1'den beri).
+- 390 px'te numaraları 44 px'e büyütmek (5 × 44 + boşluklar ≈ 236 px) düğmeleri her genişlikte ikinci satıra indirir; ilk ekranda adım düğmesinin yeri değişir.
+- Karar (istişare): şimdilik dokunulmuyor.
+- Sahnedeki taşlar ve "‹ Önceki adım" bağlantısı görünmez payla en az 44 px.

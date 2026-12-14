@@ -46,6 +46,8 @@ export const SAHNELER = {
     // 4. adımda kısa kutlama: okey ortaya oturur, ışınlar açılır, masa parlar ve sarsılır, ×2 damgası iner (oyundaki
     // okeyle bitiş kutlamasının sade yankısı; TableScene okeyCelebration). Hareketi azaltta yok.
     kutla: 4,
+    // dokunma alanı: 2. adımda ıstakadaki dört taş, dar masada aralarında en az 44 px olacak kadar açılır (geniş masada 9,6 cqw, değişmez)
+    aralik: { adim: 2, taslar: [0, 1, 2, 3], merkez: 50.9 },
     // taş: her adımda [x, y] ya da [x, y, { o: saydamlık, s: büyütme, r: döndürme }]
     tiles: [
       { t: 'Y5', pos: [[32, 76], [32, 76], [55.5, 20], [55.5, 20], [55.5, 20]] },
@@ -101,7 +103,7 @@ export function renderSahne(id, { baslik } = {}) {
       return `<div class="dugmeler b${k}">${geri}${ileri}</div>`;
     })
     .join('');
-  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu"${st.surukle.sec ? ' aria-live="polite"' : ''}>${st.surukle.ipucu}</p>` : ''}</div>`).join('\n      ');
+  const yazilar = s.steps.map((st, i) => `<div class="yazi y${i + 1}"><b>${st.b}</b>${st.html ?? `<p>${st.p}</p>`}${st.surukle ? `<p class="el-ipucu"${st.surukle.sec ? ' aria-live="polite"' : ''}>${st.surukle.ipucu}</p>` : ''}${i > 0 ? `<label class="onceki" for="${r(i)}">‹ Önceki adım</label>` : ''}</div>`).join('\n      ');
   const surukle = s.steps.some((st) => st.surukle) ? JSON.stringify(s.steps.map((st) => st.surukle ?? null)).replace(/"/g, '&quot;') : '';
   const html = `<section class="sahne s-${id}" aria-label="${s.aria}"${surukle ? ` data-surukle="${surukle}"` : ''}>
     ${baslik ? `<h2 class="sahne-baslik">${baslik}</h2>` : ''}
@@ -132,6 +134,11 @@ export function renderSahne(id, { baslik } = {}) {
     css.push(`${on} .kontrol .y${k},${on} .kontrol .b${k}{display:flex}`);
     css.push(`${on} .kontrol .d${k}{background:var(--gold);color:#3a2a00;border-color:var(--gold)}`);
     css.push(`${S} .a${k}:focus-visible ~ .kontrol .d${k}{outline:3px solid var(--gold);outline-offset:2px}`);
+  }
+  if (s.aralik) {
+    const { adim, taslar, merkez } = s.aralik;
+    const orta = (taslar.length - 1) / 2;
+    taslar.forEach((t, i) => css.push(`${S} .a${adim}:checked ~ .masa .k${t}{left:calc(${merkez}cqw + ${i - orta} * max(9.6cqw, 44px) - 4.5cqw)}`));
   }
   const ikincil = s.steps.map((st, i) => (st.surukle ? `${S}.js-hazir .b${i + 1} .dug.ileri` : '')).filter(Boolean);
   if (ikincil.length) css.push(`${ikincil.join(',')}{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}`);
