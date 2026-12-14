@@ -33,8 +33,8 @@ Taban çizgisi:
    - `sayfa.js` içindeki durumlar sırayla gezilir: açılış, menü, menü pencereleri, profil sekmeleri, lobi, masa (tekli, takım, kural tanıtımı), HTML pencereleri.
 4. Her durumda ölçülenler:
    - **kesilme:** yazı mürekkebi ekran kenarından ya da düğme yüzünden taşıyor; HTML pencerede kutusundan taşan yazı.
-   - **bindirme:** iki yazının mürekkep kutuları > 0,5 px kesişiyor.
-   - **ortalama:** düğme yazısının (ikonu varsa ikon + yazı grubunun) mürekkep ortası ↔ yüz ortası > 1 px. Dikey değer Türkçe işaretsiz hesaplanır; Ç Ş Ğ İ Ü Ö'nün işaretleri sayılmaz.
+   - **bindirme:** iki yazının mürekkep kutuları > 0,5 px kesişiyor. Hareket hâlindeki yazı (kendisi ya da kabı tween'de; uçan "+100 KP" gibi) sayılmaz.
+   - **ortalama:** düğme yazısı ↔ yüz ortası > 1 px (K26). Yatay: yazının (ikonu varsa ikon + yazı grubunun) mürekkep ortası. Dikey: yazının **büyük harf bandı** (taban çizgisi ile 'H' üstü arası) — inişli harfler (g, y, ç, parantez) ve Ç Ş Ğ İ Ü Ö'nün işaretleri sayılmaz; harfsiz etiket (yalnız simge) mürekkeple. İkonlu düğmede ikonun görünen pikselleri de dikeyde ortada olmalı (`dyIkon`).
    - **küçük yazı:** dünya boyu < 13 px (§60 8(a) kararı). Her cihazdaki en küçük yazının CSS boyu ayrıca bildirilir.
    - **dokunma:** etkin dokunma alanı iOS'ta < 44 pt, Android'de < 48 dp (CSS px). Masaüstünde bakılmaz.
    - **iç boşluk (N41):** pencerede (`panel()` ile çizilen, en az 300×160 kap) her yazı ve düğme kenardan ≥ 24 dünya px (telefonda ≈ 15–16 CSS px); küçük kartta yanlar ≥ 16, üst-alt ≥ 8. Düğmede 5 px dudak dahil. Yazı satırı penceresinin en çok %88'i. HTML pencerede CSS px ile ≥ 24, dar/kısa ekranda (genişlik < 420 ya da yükseklik < 500) ≥ 16. Sayılmayanlar: üst kenara oturan başlık şeridi, kenarın üstüne bilerek konan düğme (köşedeki kapat), kartın köşesindeki sayı rozeti, HTML pencere açıkken alttaki oyun. Kap başına en az boşluk `olc().kaplar` içinde.

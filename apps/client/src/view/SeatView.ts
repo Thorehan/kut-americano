@@ -192,7 +192,7 @@ export class SeatView {
       // takım rozeti avatarın sağ altında (§26 E2: her yerde aynı renk ve harf)
       if (!this.teamTag) {
         const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-        this.teamTag = teamBadge(this.scene, x + 19, y + 18, teamOf(p.seat), 9);
+        this.teamTag = teamBadge(this.scene, x + 19, y + 18, teamOf(p.seat), 9, 13, 2);
         this.root.add(this.teamTag);
       }
     }
