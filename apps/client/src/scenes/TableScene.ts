@@ -86,6 +86,7 @@ import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { fitName, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { CETELE, HAND_FONT, HAND_PAD, handFontReady, onBase, handLine, hatch, loadHandFont, paper, tally, winnerBox, wobble } from '../ui/cetele';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
@@ -667,6 +668,8 @@ export class TableScene extends Phaser.Scene {
     if (this.mode.vitrin) this.vitrinCamera();
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     createTextures(this);
+    // K21: puan tablosunun el yazısı (Caveat, 45 KB) açılışı yavaşlatmasın; masa kurulduktan sonra boşta yüklenir
+    if (!this.mode.vitrin) this.time.delayedCall(2500, () => void loadHandFont());
     this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
     this.add.image(RACK.board.x, RACK.board.y, 'rack').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10);
     this.buildRail();
@@ -4505,7 +4508,8 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Ortalanmış pencere; dim=true ise arkayı karartır ve tıklamayı keser. */
-  private openOverlay(kind: OverlayKind, w: number, h: number, dim: boolean, cy = GAME_H / 2): Phaser.GameObjects.Container {
+  /** panelli = false: içerik kendi zeminini çizer (K21 puan tablosu kâğıdı). */
+  private openOverlay(kind: OverlayKind, w: number, h: number, dim: boolean, cy = GAME_H / 2, panelli = true): Phaser.GameObjects.Container {
     this.closeOverlay();
     this.closeEmoteTray();
     const c = this.add.container(0, 0).setDepth(4000);
@@ -4513,9 +4517,11 @@ export class TableScene extends Phaser.Scene {
       const r = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
       c.add(r);
     }
-    const g = this.add.graphics();
-    panel(g, GAME_W / 2 - w / 2, cy - h / 2, w, h, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
-    c.add(g);
+    if (panelli) {
+      const g = this.add.graphics();
+      panel(g, GAME_W / 2 - w / 2, cy - h / 2, w, h, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
+      c.add(g);
+    }
     c.setAlpha(0);
     // Tek pencere açılışı (§26 G5): karartma solar, panel ve içerik hafifçe büyür (popIn). İçerik
     // çağıran tarafından hemen eklenir; açılış bir sonraki karede, içerik yerleştikten sonra yapılır.
@@ -5662,7 +5668,11 @@ export class TableScene extends Phaser.Scene {
     c.add(new Button(this, cx + 210, by, 170, 62, 'Menü', () => this.exitToMenu(), UI.slate, 20).setIcon(icon('back'), 24));
   }
 
-  /** Puan tablosu: her el bir satır; o eli bitirenin hücresi safran. back verilirse "Geri" ona döner. */
+  /**
+   * Puan tablosu, K21 C "kahvehane çetelesi": kraft kâğıda kurşun kalemle tutulmuş çetele. Her el bir satır;
+   * elin kazananı kırmızı kalemle kutulu, süren elin cezaları taralı satırda. back verilirse "Geri" ona döner.
+   * El yazısı (Caveat) yalnız başlıkta ve "Toplam"da; rakamlar, adlar, kural adları Nunito.
+   */
   private showScores(back?: () => void) {
     if (!back && (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim')) return;
     if (!back && this.overlayKind === 'scores') {
@@ -5672,71 +5682,106 @@ export class TableScene extends Phaser.Scene {
     const s = this.s;
     const cx = GAME_W / 2;
     const W = 900;
-    const H = 650;
+    const H = 660;
     const top = GAME_H / 2 - H / 2;
-    const c = this.openOverlay('scores', W, H, true);
-    c.add(header(this, cx, top, 'PUAN TABLOSU'));
+    const left = cx - W / 2;
+    const c = this.openOverlay('scores', W, H, true, GAME_H / 2, false);
     const team = s.mode === 'team';
-    const heads = team ? ['Takım A', 'Takım B'] : s.players.map((p) => p.name);
     const seatsFor = team ? [0, 1] : [0, 1, 2, 3];
-    const x0 = cx - 410;
-    const colW = team ? 200 : 112;
-    const colX = (i: number) => cx - 40 + i * colW + colW / 2;
-    const hy = top + 52;
-    c.add(txt(this, x0 + 14, hy, 'El', 15, UI.muted, 900).setOrigin(0, 0.5));
-    heads.forEach((h, i) => {
-      if (!team) return void c.add(fitName(txt(this, colX(i), hy, '', 15, i === 0 ? UI.goldHex : UI.muted, 900).setOrigin(0.5), h, colW - 8, 15));
-      const ht = txt(this, colX(i) + 12, hy, h, 16, TEAMS[i].hex, 900).setOrigin(0.5);
-      c.add([ht, teamBadge(this, colX(i) + 12 - ht.width / 2 - 18, hy, i, 10)]);
-    });
-    const g = this.add.graphics();
-    c.add(g);
-    const rowH = 31;
-    // süren el: bu elde şimdiden yazılan cezalar (işlek, okeyi alınan) ayrı satırda; toplam bunları içerir (N6)
+    const colW = team ? 210 : 112;
+    const colX = (i: number) => cx - 40 + i * colW + colW / 2 + (team ? 10 : 0);
+    const rowRight = colX(seatsFor.length - 1) + colW / 2;
+    const headY = top + (team ? 88 : 96);
+    const headLine = headY + (team ? 30 : 17);
+    const rowTop = top + (team ? 134 : 124);
+    const rowH = 28;
     const live = s.phase === 'draw' || s.phase === 'action' || s.phase === 'claim';
+    // süren el: bu elde şimdiden yazılan cezalar (işlek, okeyi alınan) ayrı satırda; toplam bunları içerir (N6)
     const pend = seatsFor.map((seat) => liveScore(s, seat) - s.players[seat].score);
     const pendRow = live && pend.some((v) => v !== 0);
     const rows = Math.max(s.history.length + (pendRow ? 1 : 0), 1);
+    const totalY = rowTop + rows * rowH + 10;
+    const jit = wobble(7);
+    const HAND = { fontFamily: HAND_FONT, padding: { right: HAND_PAD } };
+
+    // kâğıt + kurşun kalem sütun çizgileri + başlık altı çizgisi
+    const g = this.add.graphics();
+    paper(g, jit, left, top, W, H);
+    seatsFor.forEach((_, i) => i && handLine(g, jit, colX(i) - colW / 2, headY - 18, colX(i) - colW / 2, totalY + 20, 1.6, CETELE.pencil, 0.55, 0));
+    handLine(g, jit, colX(0) - colW / 2 - 70, headY - 18, colX(0) - colW / 2 - 70, totalY + 20, 1.6, CETELE.pencil, 0.55, 0);
+    handLine(g, jit, left + 20, headLine, left + W - 20, headLine, 2, CETELE.pencil, 0.7);
+    if (team) handLine(g, jit, colX(1) - colW / 2, headY - 26, colX(1) - colW / 2, totalY + 22, 2.4, CETELE.inkN, 0.45, 0.8);
+    const marks = this.add.graphics();
+    c.add([g, marks]);
+
+    // başlık (el yazısı, hafif eğik), altı kırmızı kalemle çizili; yanında biten el sayısı kadar çentik
+    const titleG = this.add.graphics();
+    const title = txt(this, left + 92, top + 50, 'PUAN TABLOSU', 40, CETELE.ink, 700, HAND).setOrigin(0, 0.5).setAngle(-2);
+    const titleW = () => title.width - HAND_PAD; // el yazısı harfleri kendi genişliğinden taşar: sağda pay bırakılır, ölçüye girmez
+    const placeTitle = () => {
+      titleG.clear();
+      const tj = wobble(11);
+      handLine(titleG, tj, left + 90, top + 72, left + 92 + titleW() + 6, top + 68, 3, CETELE.redN, 0.75, 1.6);
+      tally(titleG, tj, left + 92 + titleW() + 36, top + 50, s.history.length);
+    };
+    placeTitle();
+    // ilk açılışta Caveat henüz yüklenmediyse yedek yazıyla çizilir; yüklenince ölçüler yenilenir
+    const onHand: (() => void)[] = [() => (title.style.update(true), placeTitle())];
+    if (!handFontReady()) void loadHandFont().then(() => title.active && onHand.forEach((f) => f()));
+    c.add([titleG, title]);
+    const g0 = this.ctrl.game;
+    const total = s.ruleOrder === 'random' ? '' : ` · ${g0.totalRounds} el`;
+    c.add(txt(this, left + W - 30, top + 50, `${team ? 'Eşli' : 'Tekli'} oyun${total}`, 15, CETELE.ink2, 800).setOrigin(1, 0.5));
+
+    // başlık satırı
+    const noX = left + 52;
+    const nameX = left + 76;
+    const elHead = txt(this, left + 30, headY, 'El', 15, CETELE.ink2, 900).setOrigin(0, 0.5);
+    c.add(elHead);
+    c.add(txt(this, nameX, headY, 'Kural', 15, CETELE.ink2, 900).setOrigin(0, 0.5));
+    seatsFor.forEach((seat, i) => {
+      if (!team) return void c.add(onBase(fitName(txt(this, colX(i), headY, '', 15, i === 0 ? CETELE.red : CETELE.ink, 900).setOrigin(0.5), s.players[seat].name, colW - 10, 15), elHead));
+      const ht = txt(this, colX(i) + 12, headY - 8, `Takım ${'AB'[i]}`, 17, CETELE.team[i], 900).setOrigin(0.5);
+      const members = s.players.filter((_, p) => teamOf(p) === i).map((p) => p.name);
+      c.add([ht, teamBadge(this, colX(i) + 12 - ht.width / 2 - 18, headY - 8, i, 10), fitName(txt(this, colX(i), headY + 14, '', 14, CETELE.ink2, 800).setOrigin(0.5), members.join(' · '), colW - 14, 14)]);
+    });
+
+    // biten eller
     s.history.forEach((r, ri) => {
-      const y = top + 82 + ri * rowH;
-      g.fillStyle(0x06191b, ri % 2 ? 0.35 : 0.6);
-      g.fillRoundedRect(x0, y - rowH / 2 + 1, 820, rowH - 2, 10);
-      c.add(txt(this, x0 + 14, y, `${ri + 1}. ${r.contractName}`, 16, UI.cream, 800).setOrigin(0, 0.5));
-      if (r.finishType && r.multiplier > 1) c.add(txt(this, cx - 56, y, `×${r.multiplier}`, 14, UI.goldHex, 900).setOrigin(1, 0.5));
-      seatsFor.forEach((seat, i) => {
+      const y = rowTop + ri * rowH;
+      const nums = seatsFor.map((seat, i) => {
         const d = r.deltas[seat];
         const winner = r.winner !== null && (team ? teamOf(r.winner) === seat : r.winner === seat);
-        if (winner) {
-          g.fillStyle(UI.gold, 0.22);
-          g.fillRoundedRect(colX(i) - colW / 2 + 6, y - rowH / 2 + 3, colW - 12, rowH - 6, 8);
-        }
-        c.add(txt(this, colX(i), y, `${d > 0 ? '+' : ''}${d}`, 17, winner ? UI.goldHex : d < 0 ? UI.greenHex : '#ffffff', 900).setOrigin(0.5));
+        if (winner) winnerBox(marks, colX(i), y, Math.min(colW, 112), rowH);
+        return txt(this, colX(i), y, `${d > 0 ? '+' : ''}${d}`, 17, d < 0 ? CETELE.good : CETELE.ink, 900).setOrigin(0.5);
       });
+      c.add(onBase(txt(this, noX, y, `${ri + 1}.`, 16, CETELE.ink2, 800).setOrigin(1, 0.5), nums[0]));
+      c.add(onBase(txt(this, nameX, y, r.contractName, 16, CETELE.ink, 800).setOrigin(0, 0.5), nums[0]));
+      if (r.finishType && r.multiplier > 1) c.add(onBase(txt(this, cx - 56, y, `×${r.multiplier}`, 14, CETELE.red, 900).setOrigin(1, 0.5), nums[0]));
+      c.add(nums);
     });
+    // süren el
     if (pendRow) {
       const ri = s.history.length;
-      const y = top + 82 + ri * rowH;
-      g.fillStyle(0x06191b, ri % 2 ? 0.35 : 0.6);
-      g.fillRoundedRect(x0, y - rowH / 2 + 1, 820, rowH - 2, 10);
-      const nm = txt(this, x0 + 14, y, `${ri + 1}. ${this.ctrl.game.contract.name}`, 16, UI.cream, 800).setOrigin(0, 0.5);
-      c.add([nm, txt(this, nm.x + nm.width + 8, y, 'sürüyor · ceza', 13, UI.muted, 800).setOrigin(0, 0.5)]);
-      seatsFor.forEach((_, i) => {
-        const d = pend[i];
-        c.add(txt(this, colX(i), y, d ? `+${d}` : '–', 17, d ? UI.redHex : UI.muted, 900).setOrigin(0.5));
-      });
+      const y = rowTop + ri * rowH;
+      hatch(marks, left + 20, y - rowH / 2, rowRight - left - 16, rowH);
+      const nums = pend.map((d, i) => txt(this, colX(i), y, d ? `+${d}` : '–', 17, d ? CETELE.red : CETELE.ink2, 900).setOrigin(0.5));
+      c.add(onBase(txt(this, noX, y, `${ri + 1}.`, 16, CETELE.ink2, 800).setOrigin(1, 0.5), nums[0]));
+      const nm = onBase(txt(this, nameX, y, g0.contract.name, 16, CETELE.ink, 800).setOrigin(0, 0.5), nums[0]);
+      c.add([nm, onBase(txt(this, nm.x + nm.width + 8, y, 'sürüyor · ceza', 14, CETELE.red, 900).setOrigin(0, 0.5), nums[0]), ...nums]);
     }
-    if (!s.history.length && !pendRow) c.add(txt(this, cx, top + 82, 'Henüz biten el yok', 17, UI.muted, 800).setOrigin(0.5));
-    // toplam
-    const ty = top + 82 + rows * rowH + 14;
-    g.fillStyle(0x06191b, 0.9);
-    g.fillRoundedRect(x0, ty - 20, 820, 40, 14);
-    g.lineStyle(2, UI.gold, 0.7);
-    g.strokeRoundedRect(x0, ty - 20, 820, 40, 14);
-    c.add(txt(this, x0 + 14, ty, 'Toplam', 18, UI.goldHex, 900).setOrigin(0, 0.5));
-    seatsFor.forEach((seat, i) => c.add(txt(this, colX(i), ty, `${liveScore(s, seat)}`, 20, UI.goldHex, 900).setOrigin(0.5)));
-    c.add(txt(this, x0 + 820, ty + 34, 'Düşük puan iyidir', 13, UI.muted, 800).setOrigin(1, 0.5));
+    if (!s.history.length && !pendRow) c.add(txt(this, nameX, rowTop, 'Henüz biten el yok', 17, CETELE.ink2, 800).setOrigin(0, 0.5));
+
+    // toplam: üstte ve altta kalın kalem çizgisi
+    handLine(marks, jit, left + 24, totalY - 21, rowRight, totalY - 21, 2.4, CETELE.inkN, 0.8);
+    handLine(marks, jit, left + 24, totalY + 20, rowRight, totalY + 20, 2.4, CETELE.inkN, 0.8);
+    const totals = seatsFor.map((seat, i) => txt(this, colX(i), totalY, `${liveScore(s, seat)}`, 21, CETELE.ink, 900).setOrigin(0.5));
+    const totalT = onBase(txt(this, left + 30, totalY, 'Toplam', 28, CETELE.ink, 700, HAND).setOrigin(0, 0.5), totals[0]);
+    onHand.push(() => (totalT.style.update(true), totalT.setY(totalY), onBase(totalT, totals[0])));
+    c.add([totalT, ...totals]);
+    c.add(txt(this, rowRight, totalY + 34, 'Düşük puan iyidir', 14, CETELE.ink2, 800).setOrigin(1, 0.5));
     c.add(
-      new Button(this, cx, top + H - 40, 200, 56, back ? 'Geri' : 'Kapat', () => (back ? back() : this.closeOverlay()), UI.slate, 20).setIcon(
+      new Button(this, cx, top + H - 38, 200, 56, back ? 'Geri' : 'Kapat', () => (back ? back() : this.closeOverlay()), UI.slate, 20).setIcon(
         icon(back ? 'back' : 'close'),
         22,
       ),
