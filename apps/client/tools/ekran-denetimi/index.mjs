@@ -261,6 +261,7 @@ function rapor(s) {
       for (const x of o.kucukYazi) ekle('küçük yazı', d, x.ne, x, c.kisa);
       for (const x of o.icBosluk ?? []) ekle('iç boşluk', d, x.ne + (x.neden ? ' — ' + x.neden : ''), x, c.kisa);
       for (const x of o.dul ?? []) ekle('dul satır', d, x.ne, x, c.kisa);
+      for (const x of o.kontur ?? []) ekle('kontur kırpılması', d, x.ne, x, c.kisa);
       const esik = ESIK.dokunma[c.platform];
       if (esik) for (const x of o.dokunma) if (Math.min(x.w, x.h) < esik - 0.05) ekle('dokunma', d, x.ne, { w: x.w, h: x.h, min: Math.min(x.w, x.h), esik }, c.kisa);
       if (o.minYazi && (minCss == null || o.minYazi.css < minCss.css)) minCss = { ...o.minYazi, durum: d };
@@ -281,7 +282,7 @@ function rapor(s) {
   const basarimUyari = bayrak('--basarim-uyari');
   const basarimKusur = s.basarim.filter((b) => b.butce.zorunlu && !basarimUyari && (b.hata || b.masa?.fps < b.butce.masaFps || b.ilkAcilisMs > b.butce.ilkAcilisMs || b.bellekMB > b.butce.bellekMB));
   const uyumKirar = s.uyum.filter((u) => u.tur === 'kırar');
-  const turler = ['açılamadı', 'kesilme', 'bindirme', 'ortalama', 'küçük yazı', 'dokunma', 'iç boşluk', 'dul satır'];
+  const turler = ['açılamadı', 'kesilme', 'bindirme', 'ortalama', 'küçük yazı', 'dokunma', 'iç boşluk', 'dul satır', 'kontur kırpılması'];
   const kusur = yeni.length > 0 || basarimKusur.length > 0 || uyumKirar.length > 0 || s.hatalar.length > 0;
   const L = [];
   L.push(`# Ekran denetimi — ${kusur ? '✗ eşik aşıldı (çıkış kodu 1)' : '✓ temiz'}`);
@@ -308,7 +309,7 @@ function rapor(s) {
     L.push('| Durum | Öğe | Ölçü | Cihaz | Taban |');
     L.push('|---|---|---|---|---|');
     for (const x of g) {
-      const a = x.tur === 'dokunma' ? `${x.en.w}×${x.en.h} CSS px (eşik ${x.en.esik})` : x.tur === 'ortalama' ? `dx ${x.ayrinti.dx} · dy ${x.ayrinti.dy}` : x.tur === 'bindirme' ? `${x.ayrinti.w}×${x.ayrinti.h} px` : x.tur === 'küçük yazı' ? `${x.ayrinti.px} px (${x.ayrinti.css} CSS)` : x.tur === 'iç boşluk' ? (x.ayrinti.oran ? `%${x.ayrinti.oran} (eşik %${x.ayrinti.esik}) · ${x.ayrinti.kap}` : `yan ${x.ayrinti.yan ?? '—'} · üst-alt ${x.ayrinti.dikey ?? '—'} (eşik ${x.ayrinti.esik}) · ${x.ayrinti.kap}`) : x.tur === 'dul satır' ? `son satır "${x.ayrinti.son}"` : x.ayrinti.kutu ? x.ayrinti.kutu.join(', ') : '';
+      const a = x.tur === 'dokunma' ? `${x.en.w}×${x.en.h} CSS px (eşik ${x.en.esik})` : x.tur === 'ortalama' ? `dx ${x.ayrinti.dx} · dy ${x.ayrinti.dy}` : x.tur === 'bindirme' ? `${x.ayrinti.w}×${x.ayrinti.h} px` : x.tur === 'küçük yazı' ? `${x.ayrinti.px} px (${x.ayrinti.css} CSS)` : x.tur === 'iç boşluk' ? (x.ayrinti.oran ? `%${x.ayrinti.oran} (eşik %${x.ayrinti.esik}) · ${x.ayrinti.kap}` : `yan ${x.ayrinti.yan ?? '—'} · üst-alt ${x.ayrinti.dikey ?? '—'} (eşik ${x.ayrinti.esik}) · ${x.ayrinti.kap}`) : x.tur === 'dul satır' ? `son satır "${x.ayrinti.son}"` : x.tur === 'kontur kırpılması' ? `${x.ayrinti.kenar} kenar` : x.ayrinti.kutu ? x.ayrinti.kutu.join(', ') : '';
       L.push(`| ${x.durum} | ${x.ne.replace(/\|/g, '/')} | ${a} | ${x.cihaz.size === n ? 'hepsi' : [...x.cihaz].join(', ')} | ${x.bilinen ? 'bilinen' : '**yeni**'} |`);
     }
   }

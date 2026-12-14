@@ -60,11 +60,20 @@ function buttonCss(f: Finish, h: number, size: number): string {
   );
 }
 
+/**
+ * N41b: etiketin yanlarında kontur payı. Başlık şeridindeki 6 px kontur harfin 3 px dışına taşar; etiket
+ * `overflow:hidden` (… kısaltması için) olduğundan ilk ve son harfin dış konturu düz kesiliyordu ("HEDİYE KODU"da
+ * H'nin solu, U'nun sağı). Eşit iç pay + aynı kadar eksi kenar: yerleşim ve ortalama değişmez.
+ */
+const LABEL_INK_PAD = 4;
+
 /** Yazı tek satırlık bir etikete (span) konur; ortalaması kutunun yüzüne göre ölçülüp ayarlanır (centerInk). */
 function label(text: string): HTMLSpanElement {
   const s = document.createElement('span');
   s.textContent = text;
-  s.style.cssText = 'position:relative;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top';
+  s.style.cssText =
+    `position:relative;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top;` +
+    `padding:0 ${LABEL_INK_PAD}px;margin:0 -${LABEL_INK_PAD}px`;
   return s;
 }
 

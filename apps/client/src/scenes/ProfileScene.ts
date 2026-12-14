@@ -173,6 +173,9 @@ interface ProfileData {
 }
 
 /** Profil · görevler · rozetler · mağaza. */
+/** K33: mağaza şeridinin kaydırmada çıkış / giriş mesafesi (birim). */
+const SHOP_SLIDE = 420;
+
 export class ProfileScene extends Phaser.Scene {
   private tab = 0;
   private body: Phaser.GameObjects.Container | null = null;
@@ -188,6 +191,8 @@ export class ProfileScene extends Phaser.Scene {
   private badgePage = 0;
   private shopKind: ThemeKind = 'tile';
   private shopPage = 0;
+  /** K33: kaydırmayla sayfa değişti: yeni şerit bu yönden kayarak gelir (0: animasyon yok). */
+  private shopEnter = 0;
 
   constructor() {
     super('profile');
@@ -1023,8 +1028,16 @@ export class ProfileScene extends Phaser.Scene {
     const per = isSet ? 2 : 4;
     const pages = Math.ceil((isSet ? SETS.length : all.length) / per);
     this.shopPage = Phaser.Math.Clamp(this.shopPage, 0, pages - 1);
-    if (isSet) SETS.slice(this.shopPage * per, this.shopPage * per + per).forEach((st, i) => this.setRow(c, st, 40, 280 + i * 192));
-    else all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(c, t, 40 + i * 306, 280));
+    // K33: kartlar kendi kabında; parmakla yana kaydırılınca birlikte kayar
+    const strip = this.add.container(0, 0);
+    c.add(strip);
+    if (isSet) SETS.slice(this.shopPage * per, this.shopPage * per + per).forEach((st, i) => this.setRow(strip, st, 40, 280 + i * 192));
+    else all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(strip, t, 40 + i * 306, 280));
+    if (this.shopEnter) {
+      strip.setX(this.shopEnter * SHOP_SLIDE).setAlpha(0);
+      this.tweens.add({ targets: strip, x: 0, alpha: 1, duration: 200, ease: 'Cubic.easeOut' });
+      this.shopEnter = 0;
+    }
     if (pages > 1) {
       const y = 684;
       const go = (d: number) => {
@@ -1045,7 +1058,75 @@ export class ProfileScene extends Phaser.Scene {
         dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.shopPage ? 8 : 6);
       }
       c.add(dots);
+      this.shopSwipe(strip, pages, (d) => {
+        this.shopEnter = d;
+        go(d);
+      });
     }
+  }
+
+  /**
+   * K33: mağaza şeridi parmakla (ya da fareyle) yana kaydırılır; oklar ve noktalar aynen kalır.
+   * Kartın üstünden başlayan sürükleme de sayılır (sahne düzeyinde dinlenir). Yatay hareket 14 birimi
+   * geçince sürükleme başlar ve kartlardaki basış iptal olur (bırakınca satın alma / önizleme açılmaz).
+   * Yeterince çekilirse (150 birim ya da hızlı fiske) sayfa döner, yoksa yerine yaylanır; uçlarda direnç.
+   */
+  private shopSwipe(strip: Phaser.GameObjects.Container, pages: number, turn: (d: number) => void) {
+    const TOP = 270;
+    const BOTTOM = 664;
+    // son 100 ms'nin örnekleri: tutup sonra fiskelemek de sayılır
+    let st: { id: number; x0: number; y0: number; drag: boolean; samples: { x: number; t: number }[] } | null = null;
+    const cancelTaps = () => {
+      const walk = (o: Phaser.GameObjects.GameObject) => {
+        if (o.input?.enabled) o.emit('pointerout');
+        if (o instanceof Phaser.GameObjects.Container) o.list.forEach(walk);
+      };
+      strip.list.forEach(walk);
+    };
+    const down = (p: Phaser.Input.Pointer) => {
+      if (st || this.pv || this.sheet || !strip.active || p.worldY < TOP || p.worldY > BOTTOM) return;
+      this.tweens.killTweensOf(strip);
+      strip.setX(0).setAlpha(1);
+      st = { id: p.id, x0: p.worldX, y0: p.worldY, drag: false, samples: [{ x: p.worldX, t: performance.now() }] };
+    };
+    const move = (p: Phaser.Input.Pointer) => {
+      if (!st || p.id !== st.id || !p.isDown) return;
+      const dx = p.worldX - st.x0;
+      const dy = p.worldY - st.y0;
+      const now = performance.now();
+      st.samples.push({ x: p.worldX, t: now });
+      while (st.samples.length > 2 && now - st.samples[0].t > 100) st.samples.shift();
+      if (!st.drag) {
+        if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        st.drag = true;
+        cancelTaps();
+      }
+      const edge = (dx > 0 && this.shopPage === 0) || (dx < 0 && this.shopPage === pages - 1);
+      strip.setX(edge ? dx * 0.25 : dx);
+    };
+    const up = (p: Phaser.Input.Pointer) => {
+      if (!st || p.id !== st.id) return;
+      const s = st;
+      st = null;
+      if (!s.drag || !strip.active) return;
+      const dx = p.worldX - s.x0;
+      const first = s.samples[0];
+      const v = (p.worldX - first.x) / Math.max(16, performance.now() - first.t); // birim / ms, son ~100 ms
+      const d = Math.abs(dx) > 150 || (Math.abs(dx) > 40 && Math.abs(v) > 0.45) ? (dx < 0 ? 1 : -1) : 0;
+      const n = this.shopPage + d;
+      if (d && n >= 0 && n < pages) this.tweens.add({ targets: strip, x: -d * SHOP_SLIDE, alpha: 0, duration: 140, ease: 'Cubic.easeIn', onComplete: () => turn(d) });
+      else this.tweens.add({ targets: strip, x: 0, duration: 220, ease: 'Back.easeOut' });
+    };
+    this.input.on('pointerdown', down);
+    this.input.on('pointermove', move);
+    this.input.on('pointerup', up);
+    this.input.on('pointerupoutside', up);
+    strip.once('destroy', () => {
+      this.input.off('pointerdown', down);
+      this.input.off('pointermove', move);
+      this.input.off('pointerup', up);
+      this.input.off('pointerupoutside', up);
+    });
   }
 
   /** Temanın önizlemesi (kart penceresi ve onay sayfası). */
