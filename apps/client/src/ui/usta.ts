@@ -164,7 +164,7 @@ export function showUstaUnlock(scene: Phaser.Scene, items: ThemeItem[], onClose?
     c.add(txt(scene, cx, y0 + 322, t.name, 34, '#ffffff', 900).setOrigin(0.5));
     c.add(txt(scene, cx, y0 + 360, `${badgeLabel(t)} rozetiyle açıldı`, 18, UI.goldHex, 900).setOrigin(0.5));
     c.add(txt(scene, cx, y0 + 388, 'Satılmaz · yalnız oynayarak kazanılır', 15, UI.muted, 800).setOrigin(0.5));
-    const use = new Button(scene, cx - 125, y0 + H - 46, 230, 58, 'Kullan', () =>
+    const use = new Button(scene, cx - 125, y0 + H - 53, 230, 58, 'Kullan', () =>
       close(() => {
         equipTheme(t.id);
         createTextures(scene);
@@ -172,7 +172,7 @@ export function showUstaUnlock(scene: Phaser.Scene, items: ThemeItem[], onClose?
       }), UI.green, 21);
     use.setIcon(icon('check'), 22);
     c.add(use);
-    c.add(new Button(scene, cx + 125, y0 + H - 46, 190, 58, 'Sonra', () => close(), UI.slate, 19));
+    c.add(new Button(scene, cx + 125, y0 + H - 53, 190, 58, 'Sonra', () => close(), UI.slate, 19));
   } else {
     // birden çok parça (ör. güncellemeden önce kazanılmış kademeler): toplu, tek pencere
     c.add(header(scene, cx, y0, `${items.length} USTA PARÇASI AÇILDI`));
@@ -198,7 +198,7 @@ export function showUstaUnlock(scene: Phaser.Scene, items: ThemeItem[], onClose?
       c.add(fitText(txt(scene, bx + bw / 2, by + bh - 50, '', 18, '#ffffff', 900).setOrigin(0.5), t.name, bw - 16, 18, 13));
       c.add(fitText(txt(scene, bx + bw / 2, by + bh - 24, '', 13, UI.goldHex, 900).setOrigin(0.5), badgeLabel(t), bw - 14, 13, 10));
     });
-    c.add(new Button(scene, cx, y0 + H - 46, 260, 58, 'Harika', () => close(), UI.green, 21).setIcon(icon('check'), 22));
+    c.add(new Button(scene, cx, y0 + H - 53, 260, 58, 'Harika', () => close(), UI.green, 21).setIcon(icon('check'), 22));
   }
   popIn(scene, c);
   return c;
@@ -262,7 +262,7 @@ export function showSetComplete(scene: Phaser.Scene, st: ThemeSet, onClose?: () 
       onClose?.();
     });
   };
-  const wear = new Button(scene, cx - 125, y0 + H - 46, 230, 58, 'Seti tak', () =>
+  const wear = new Button(scene, cx - 125, y0 + H - 53, 230, 58, 'Seti tak', () =>
     close(() => {
       const n = wearSet(st.id);
       createTextures(scene);
@@ -270,7 +270,7 @@ export function showSetComplete(scene: Phaser.Scene, st: ThemeSet, onClose?: () 
     }), UI.green, 21);
   wear.setIcon(icon('check'), 22);
   c.add(wear);
-  c.add(new Button(scene, cx + 125, y0 + H - 46, 190, 58, 'Sonra', () => close(), UI.slate, 19));
+  c.add(new Button(scene, cx + 125, y0 + H - 53, 190, 58, 'Sonra', () => close(), UI.slate, 19));
   popIn(scene, c);
   return c;
 }

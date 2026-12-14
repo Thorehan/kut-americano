@@ -1232,7 +1232,7 @@ async function showRoomList(scene: Phaser.Scene, depth = 1300) {
     if (r.ok) rooms = r.rooms;
     paint();
   };
-  c.add(new Button(scene, x0 + W - 140, y0 + H - 46, 200, 52, 'Yenile', () => void load(), UI.slate, 17));
+  c.add(new Button(scene, x0 + W - 140, y0 + H - 50, 200, 52, 'Yenile', () => void load(), UI.slate, 17));
   const tick = scene.time.addEvent({ delay: ROOM_LIST_REFRESH_MS, loop: true, callback: () => void load() });
   c.once('destroy', () => tick.remove(false));
   paint();

@@ -144,6 +144,14 @@ const FILL_MAP: Record<number, number> = {
 export function panel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, r = 14, fill = UI.panel, alpha = 0.92, stroke = UI.stroke, strokeAlpha = 0.9) {
   const rr = Math.min(Math.max(r, 12), 20, h / 2);
   const f = FILL_MAP[fill] ?? fill;
+  // N41: ekran denetimi pencere/kart kenarını buradan okur (metin ↔ kap kenarı boşluğu); çizime etkisi yok
+  const kap = g as Phaser.GameObjects.Graphics & { __kap?: { x: number; y: number; w: number; h: number }[] };
+  if (!kap.__kap) {
+    kap.__kap = [];
+    const clear = g.clear.bind(g); // yeniden çizilen pencerede eski kenar kalmasın
+    g.clear = () => ((kap.__kap = []), clear());
+  }
+  kap.__kap.push({ x, y, w, h });
   // gölge
   g.fillStyle(0x000000, 0.32);
   g.fillRoundedRect(x, y + 5, w, h, rr);
