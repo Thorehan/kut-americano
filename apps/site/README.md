@@ -191,6 +191,25 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Klavye: şeritte ok tuşları eli değiştiriyor; "Yeniden diz" ıstakayı baştan dizdiriyor; hareketi azaltta taşlar doğrudan yerinde.
   - Görüntüler: `docs/ui-cila/site-serit-istaka/`.
 
+## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
+Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
+- "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):
+  - üst çubuk: `build.mjs` üst çubuk;
+  - alttaki yapışkan çubuk: `build.mjs` `.dock`, "Hemen oyna · indirme yok";
+  - sayfa sonu çağrısı: `build.mjs` "Hemen oyna · indirme yok";
+  - ana sayfa büyük düğme: `src/index.html`, "Hemen oyna <small>· indirme yok</small>";
+  - sahne son adımı: `sahne.mjs` "Kendin oyna".
+- "İndirmeden" diyen metinler:
+  - alt bilgi "tarayıcıda indirmeden oynanır." (`build.mjs`);
+  - Sık sorulanlar "Tarayıcıda, indirmeden: Hemen oyna." (`src/sik-sorulanlar.html`).
+- Düşünülecekler:
+  - telefonda iOS'a App Store, Android'e Google Play bağlantısı (kullanıcı aracısına göre ya da iki rozet yan yana);
+  - masaüstünde tarayıcıda oyna;
+  - mağaza rozetlerinin kullanım kuralları;
+  - sayfa açıklamaları (meta description) ve `sitemap.xml`;
+  - "indirme yok" sözü kalkar.
+- Karar istişarede verilecek; adresler (ör. /kut-elleri) değişmez.
+
 ## Yayın ve kurulum
 
 **Bugünkü düzen (2026-12-13'ten beri):**
