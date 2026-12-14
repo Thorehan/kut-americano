@@ -614,8 +614,16 @@ describe('§61 Faz B davet ödülü', () => {
     expect((await list(ali)).referral).toMatchObject({ waiting: 1, month: 0, eligible: false });
     expect((await list(banu)).referral.by).toEqual({ name: 'Ali', games: 0 });
 
-    // iki insan + iki bot: hesap anahtarlarını odaya bildirir (lobideki gibi), oyunu sonuna kadar oynar
-    const { a, b } = await twoPlayerRoom();
+    // iki insan + iki bot: hesap anahtarlarını odaya bildirir (lobideki gibi), oyunu sonuna kadar oynar.
+    // Kırılganlık (makine yüklüyken ilk koşuda düşüyordu): 15 elli tam oyun süre sınırına yaklaşıyordu ve oyun sonu
+    // sayacına yalnız ~1 sn tanınıyordu. Oda 2 elli (kural listesiyle) kurulur, sayaç 10 sn'ye kadar beklenir.
+    const a = await client();
+    a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', rules: [0, 1] });
+    const joined = await a.wait('joined');
+    const b = await client();
+    b.send({ t: 'join', code: joined.code.toLowerCase(), name: 'Banu' });
+    await b.wait('joined');
+    await a.wait('lobby', (m) => m.lobby.seats.filter((s) => s.human).length === 2);
     a.send({ t: 'tester', token: ali.token });
     b.send({ t: 'tester', token: banu.token });
     for (const c of [a, b]) {
@@ -626,10 +634,11 @@ describe('§61 Faz B davet ödülü', () => {
         if (mine) setTimeout(() => c.send({ t: 'act', action: decideBotAction(Game.fromState(s), 0) }), 1);
       };
     }
-    await new Promise((res) => setTimeout(res, 100));
+    await new Promise((res) => setTimeout(res, 300)); // hesap doğrulaması (accountFacts) oyun sonundan önce yeter; oyun sürerken de işler
     a.send({ t: 'start' });
-    await a.wait('state', (m) => m.view.phase === 'gameOver', 170_000);
-    for (let i = 0; i < 50 && (await list(banu)).referral.by?.games !== 1; i++) await new Promise((res) => setTimeout(res, 20));
+    const end = await a.wait('state', (m) => m.view.phase === 'gameOver', 170_000);
+    expect(end.view.history).toHaveLength(2);
+    for (const t0 = Date.now(); Date.now() - t0 < 10_000 && (await list(banu)).referral.by?.games !== 1; ) await new Promise((res) => setTimeout(res, 50));
     expect((await list(banu)).referral.by).toEqual({ name: 'Ali', games: 1 });
     // hesap kimlikleri hiçbir oda mesajında yok
     const ids = [ali.token, banu.token].map((t) => t.split('.')[0]);
