@@ -21,6 +21,7 @@ export * from './presence';
 export * from './emotes';
 export * from './cosmetics';
 export * from './testers';
+export * from './ownerRemove';
 export * from './nameaudit';
 export * from './referral';
 export * from './pass';

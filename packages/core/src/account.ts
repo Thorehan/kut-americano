@@ -55,6 +55,17 @@ export interface AccountRecord {
   pass?: PassData;
   /** §72 B: pass'ten kazanılmış eşyalar (kalıcı; istemci açılışta sahipliğe ekler). */
   passItems?: string[];
+  /** N40: yapımcının yaptığı hesap silmelerinin kaydı (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
+  ownerLog?: OwnerLogEntry[];
+}
+
+/** Yapımcı işlem kaydı satırı (N40). */
+export interface OwnerLogEntry {
+  at: number;
+  op: 'accountRemove';
+  name: string;
+  /** Kısa kimlik (K-XXXX). */
+  short: string;
 }
 
 export interface NameReg {

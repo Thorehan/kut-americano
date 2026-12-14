@@ -51,6 +51,10 @@ import {
   dropTesterDir,
   memoryRevoked,
   ownerTesterAction,
+  ownerAccountRemove,
+  ownerPeekOf,
+  ownerWipe,
+  isOwnerRemove,
   revokeTester,
   memoryTesters,
   ownerOpOf,
@@ -166,6 +170,28 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const out = ok
             ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
             : { status: 403, body: { error: 'Yetki yok.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        // N40: yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
+        if (isOwnerRemove(req.method ?? 'GET', path)) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : await ownerAccountRemove(accounts.store(t.id), t.id, t.secret, body, {
+                ownerIds,
+                lookup: (key) => names.lookup(key),
+                peek: async (target) => ownerPeekOf(await accounts.store(target).load(), target),
+                wipe: (target) =>
+                  ownerWipe(accounts.store(target), async (rec) => {
+                    await dropTesterDir(rec, target, testers).catch(() => {});
+                    await dropRevoked(rec, target, revoked).catch(() => {});
+                    await dropNameAudit(rec, target, audits).catch(() => {});
+                    await socialCleanup(rec, target, social);
+                  }),
+                dropName: (key, target) => names.drop(key, target),
+              });
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
