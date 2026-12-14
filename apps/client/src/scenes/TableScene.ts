@@ -1775,7 +1775,7 @@ export class TableScene extends Phaser.Scene {
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
     this.closeOnOutside(c, W, H, top + H / 2);
     const name = seat === 0 ? 'Senin' : possessive(this.s.players[seat].name);
-    c.add(header(this, cx, top, `${name.toUpperCase()} ATTIKLARI`));
+    c.add(header(this, cx, top, `${name.toLocaleUpperCase('tr')} ATTIKLARI`));
     c.add(txt(this, cx, top + 40, `${pile.length} taş · soldan sağa atılış sırası (en son atılan sağda)`, 15, UI.muted, 800).setOrigin(0.5, 0));
     pile.forEach((t, i) => {
       const row = Math.floor(i / perRow);
