@@ -1,7 +1,9 @@
 // Küt: Kural Okey — sahnelerde taşı basılı tutup sürükleyerek oynatma (§78 ek, N32). Bağımlılık yok.
 // Adımlar yine radyo düğmelerindedir: betik yalnız doğru yere bırakılan taşla bir sonraki adımı seçer.
 // Betik yüklenmezse ya da "hareketi azalt" açıksa sahne düğmelerle ve ok tuşlarıyla aynen oynanır.
-// N36: adımda `sec` varsa per önce seçilir (taşlar tek tek kalkar), sonra yere sürüklenir ya da yere dokunulur.
+// N36: adımda `sec` varsa per önce seçilir (taşlar tek tek kalkar), sonra yere sürüklenir.
+// Taşa dokunmak adımı bitirmez: yalnız doğru yere sürüklenen taş bitirir. Öğretici el, taşın nereden nereye
+// gideceğini gösterir (kullanıcı dokununca durur, bir süre bir şey yapılmazsa yeniden oynar).
 (() => {
   if (!window.PointerEvent) return;
   const azalt = matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,6 +38,112 @@
       yaz(n === 0 ? null : hazir(a) ? a.sec.hazir : a.sec.sayac.replace('{n}', n).replace('{k}', hepsi.length - n));
     };
 
+    // öğretici el: parmak ucu taşın üstüne gelir, basar, hedefe sürükler, bırakır (seçimde: taşlara tek tek dokunur)
+    const el = document.createElement('div');
+    el.className = 'el-isaret';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<svg viewBox="0 0 40 48"><g fill="#0f3438" stroke="#0f3438" stroke-width="3" stroke-linejoin="round"><rect x="13" y="1" width="10" height="27" rx="5"/><rect x="21" y="16" width="8" height="14" rx="4"/><rect x="28" y="19" width="7" height="13" rx="3.5"/><rect x="3" y="24" width="12" height="9" rx="4.5" transform="rotate(28 9 28)"/><rect x="9" y="22" width="27" height="24" rx="10"/></g><g fill="#fff4dc"><rect x="13" y="1" width="10" height="27" rx="5"/><rect x="21" y="16" width="8" height="14" rx="4"/><rect x="28" y="19" width="7" height="13" rx="3.5"/><rect x="3" y="24" width="12" height="9" rx="4.5" transform="rotate(28 9 28)"/><rect x="9" y="22" width="27" height="24" rx="10"/></g><path d="M23 21v6M29 23v6" stroke="#0f3438" stroke-width="1.4" stroke-linecap="round" fill="none" opacity=".45"/></svg>';
+    masa.append(el);
+    let oyun = null;
+    let saat = 0;
+    let golgeler = [];
+    const durdur = () => {
+      clearTimeout(saat);
+      oyun?.cancel();
+      oyun = null;
+      golgeler.forEach((g) => g.remove());
+      golgeler = [];
+    };
+    // elin altında taşın yarı saydam gölgesi de kayar: "taşı sürükle" görünür olsun (destede üstteki taş)
+    // gölgeler hedef noktada bitişik bir sıra olur (aradaki boşluk taşınmaz)
+    const golge = (kaynak, [hx, hy], timing) => {
+      const m = masa.getBoundingClientRect();
+      const tl = kaynak.map((k) => (k.matches('img') ? k : k.querySelector('img:last-of-type'))).filter(Boolean);
+      tl.forEach((t, i) => {
+        const b = t.getBoundingClientRect();
+        const dx = hx + (i - (tl.length - 1) / 2) * b.width * 1.06 - (b.left - m.left + b.width / 2);
+        const dy = hy - (b.top - m.top + b.height / 2);
+        const g = document.createElement('img');
+        g.className = 'el-golge';
+        g.alt = '';
+        g.src = t.currentSrc || t.src;
+        g.style.cssText = `left:${b.left - m.left}px;top:${b.top - m.top}px;width:${b.width}px;height:${b.height}px`;
+        masa.append(g);
+        golgeler.push(g);
+        g.animate([
+          { opacity: 0, translate: '0 0', offset: 0 },
+          { opacity: 0, translate: '0 0', offset: 0.2 },
+          { opacity: 0.7, translate: '0 0', offset: 0.24, easing: 'cubic-bezier(.45,0,.25,1)' },
+          { opacity: 0.7, translate: `${dx}px ${dy}px`, offset: 0.62 },
+          { opacity: 0, translate: `${dx}px ${dy}px`, offset: 0.76 },
+          { opacity: 0, translate: `${dx}px ${dy}px`, offset: 1 },
+        ], timing);
+      });
+    };
+    const merkez = (x) => {
+      const m = masa.getBoundingClientRect();
+      const b = (Array.isArray(x) ? x : [x]).map((e) => e.getBoundingClientRect());
+      const l = Math.min(...b.map((v) => v.left)), r = Math.max(...b.map((v) => v.right));
+      const t = Math.min(...b.map((v) => v.top)), u = Math.max(...b.map((v) => v.bottom));
+      return [(l + r) / 2 - m.left, (t + u) / 2 - m.top];
+    };
+    const goster = () => {
+      durdur();
+      const a = adimlar[simdi()];
+      if (!a || !acik() || tut) return;
+      const g = el.getBoundingClientRect().width / 40;
+      const at = ([x, y], s = 1) => `translate(${x - 18 * g}px, ${y - 2 * g}px) scale(${s})`;
+      let kf;
+      if (a.sec && !hazir(a)) {
+        const kalan = secimTaslari(a).filter((e) => !secili.has(e));
+        const n = kalan.length;
+        kf = [{ opacity: 0, transform: at(merkez(kalan[0]), 1.15), offset: 0 }];
+        kalan.forEach((t, i) => {
+          const p = merkez(t);
+          const o = (i + 0.35) / (n + 0.6);
+          const d = 0.7 / (n + 0.6);
+          kf.push({ opacity: 1, transform: at(p), offset: o }, { opacity: 1, transform: at(p, 0.86), offset: o + d * 0.3 }, { opacity: 1, transform: at(p), offset: o + d * 0.6 });
+        });
+        kf.push({ opacity: 0, transform: at(merkez(kalan[n - 1])), offset: 1 });
+      } else {
+        const kaynak = a.sec ? [...secili] : [...masa.querySelectorAll(a.kaynak)].filter((e) => getComputedStyle(e).opacity !== '0');
+        if (!kaynak.length) return;
+        // el ortadaki taştan tutar; hedef: adımın yuvası (taşın varacağı yer) ya da hedefin ortası
+        const p = merkez(kaynak[Math.floor((kaynak.length - 1) / 2)]);
+        const mb = masa.getBoundingClientRect();
+        const h = a.yuva ? [((a.yuva[0] + 4.5) / 100) * mb.width, (a.yuva[1] / 100) * mb.height + (6.23 / 100) * mb.width] : merkez(hedefi(a));
+        kf = [
+          { opacity: 0, transform: at(p, 1.15), offset: 0 },
+          { opacity: 1, transform: at(p), offset: 0.14 },
+          { opacity: 1, transform: at(p, 0.86), offset: 0.24 },
+          { opacity: 1, transform: at(h, 0.86), offset: 0.62, easing: 'ease-out' },
+          { opacity: 1, transform: at(h), offset: 0.72 },
+          { opacity: 0, transform: at(h), offset: 0.86 },
+          { opacity: 0, transform: at(h), offset: 1 },
+        ];
+        kf[2].easing = 'cubic-bezier(.45,0,.25,1)';
+        golge(kaynak, h, { duration: 2600, iterations: 3, fill: 'both' });
+      }
+      oyun = el.animate(kf, { duration: a.sec && !hazir(a) ? 900 * secimTaslari(a).filter((e) => !secili.has(e)).length + 900 : 2600, iterations: 3, fill: 'both' });
+      oyun.onfinish = () => rehber(5000);
+    };
+    const rehber = (ms) => {
+      durdur();
+      saat = setTimeout(goster, ms);
+    };
+    const yanlisDokunus = (a) => {
+      const metin = a.sec ? a.sec.dokun : a.dokun;
+      if (metin) yaz(metin, true);
+      rehber(250);
+    };
+    // telefonda kaydırırken adres çubuğu yüksekliği değiştirir: el yalnız genişlik değişince yeniden ölçülür
+    let gen = innerWidth;
+    addEventListener('resize', () => {
+      if (innerWidth === gen) return;
+      gen = innerWidth;
+      if (oyun) rehber(400);
+    });
+
     const isaretle = () => {
       sahne.classList.toggle('js-hazir', acik());
       masa.querySelectorAll('.tutulabilir,.secilebilir,.secili').forEach((e) => e.classList.remove('tutulabilir', 'secilebilir', 'secili'));
@@ -45,6 +153,7 @@
       const a = adimlar[simdi()];
       masa.classList.toggle('secimde', !!(a && a.sec && acik()));
       if (a && acik()) masa.querySelectorAll(a.kaynak).forEach((e) => e.classList.add('tutulabilir', ...(a.sec ? ['secilebilir'] : [])));
+      rehber(900);
     };
     const git = (i) => {
       const r = radyo[i];
@@ -100,6 +209,7 @@
     masa.addEventListener('dragstart', (e) => e.preventDefault());
     masa.addEventListener('pointerdown', (e) => {
       if (tut || !acik() || e.button > 0) return;
+      durdur();
       const a = adimlar[simdi()];
       if (a && a.sec) return secimBas(a, e);
       // görünmez taş (ör. destedeki sıradaki taş) üstte olabilir: konuma göre bakılır, görünmezler atlanır
@@ -121,11 +231,12 @@
         void yanlis.offsetWidth;
         yanlis.classList.add('salla');
         yanlis.addEventListener('animationend', () => yanlis.classList.remove('salla'), { once: true });
-        return yaz(a.sec.uyari, true);
+        yaz(a.sec.uyari, true);
+        return rehber(2200);
       }
       if (hazir(a) && altta(e, a.hedef)) {
         e.preventDefault();
-        return yerles([...secili], () => git(simdi() + 1));
+        return yanlisDokunus(a);
       }
       const tas = isabetli?.matches(a.kaynak) ? isabetli : null;
       if (!tas) return;
@@ -152,8 +263,8 @@
       tut = null;
       if (t.sec) return secimBirak(t, e);
       hedefi(t.a).classList.remove('ustunde', 'bekliyor');
-      // dokunup bırakmak da sayılır (düğme gibi); sürüklenen taş hedefe yakın bırakılmalı
-      if (e.type === 'pointerup' && (!t.oynadi || isabet(t.a, e))) {
+      // yalnız sürüklenip hedefe yakın bırakılan taş sayılır; dokunup bırakmak yol gösterir
+      if (e.type === 'pointerup' && t.oynadi && isabet(t.a, e)) {
         if (t.a.titre) navigator.vibrate?.(35);
         yerles(t.els, () => git(simdi() + 1));
       } else {
@@ -161,6 +272,8 @@
           el.classList.remove('tutuluyor');
           el.style.translate = '';
         });
+        if (e.type === 'pointerup' && !t.oynadi) yanlisDokunus(t.a);
+        else rehber(1600);
       }
     };
     const secimBirak = (t, e) => {
@@ -168,7 +281,8 @@
       if (!t.oynadi) {
         // dokunmak seçer ya da seçimi kaldırır
         if (e.type === 'pointerup') secili.has(t.tas) ? secili.delete(t.tas) : secili.add(t.tas);
-        return secimiGoster(a);
+        secimiGoster(a);
+        return rehber(hazir(a) ? 500 : 2200);
       }
       if (e.type === 'pointerup' && hazir(a) && isabet(a, e)) return yerles(t.els, () => git(simdi() + 1));
       t.els.forEach((el) => {
@@ -176,6 +290,7 @@
         el.style.translate = '';
       });
       if (!hazir(a)) yaz(a.sec.ipucuSec ?? null);
+      rehber(1600);
     };
     masa.addEventListener('pointerup', birak);
     masa.addEventListener('pointercancel', birak);

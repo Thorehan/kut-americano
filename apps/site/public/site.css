@@ -537,3 +537,10 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .yazi .onceki:hover { text-decoration-color: currentColor; }
 .yazi .onceki:active { color: var(--gold); }
 @media (min-width: 600px) { .yazi .onceki { display: none; } }
+
+/* Öğretici el (sahne.js): taşın nereden nereye sürükleneceğini gösterir; dokunmayı engellemez */
+.masa .el-isaret { position: absolute; left: 0; top: 0; z-index: 8; width: max(40px, 7.5cqw); pointer-events: none; opacity: 0;
+  transform-origin: 45% 5%; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45)); will-change: transform, opacity; }
+.masa .el-isaret svg { display: block; width: 100%; height: auto; }
+@media (prefers-reduced-motion: reduce) { .masa .el-isaret { display: none; } }
+.masa .el-golge { position: absolute; z-index: 7; pointer-events: none; opacity: 0; filter: drop-shadow(0 1cqw 1cqw rgba(0, 0, 0, 0.35)); }
