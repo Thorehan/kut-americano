@@ -13,3 +13,13 @@ export const CLAIM_EXTRA_DELAY = 100;
 export const DRAW_AFTER_CLAIM_MS = 450;
 /** İsteyenin iki taşının bittiği an. */
 export const CLAIM_DONE_MS = CLAIM_EXTRA_DELAY + CLAIM_FLY_MS;
+
+/**
+ * Kayıtlı oyunu sürdürme: el başı kural kartı ortadayken (dönüyor / ortada) bana sorulan taş isteme kartı
+ * beklemeye alınır, kart yerine inince açılır (yeni el başındaki gibi kartın üstüne hiçbir şey binmez).
+ * Yerel oyunda isteme süresi kart açılınca başladığı için süre kaybı yok; çevrimiçide süre sunucuda
+ * işlediği için beklenmez.
+ */
+export function claimPromptWaits(introPhase: 'spin' | 'center' | null, online: boolean): boolean {
+  return !online && introPhase !== null;
+}
