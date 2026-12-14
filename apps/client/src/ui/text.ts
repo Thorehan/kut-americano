@@ -207,3 +207,28 @@ export function pressable(zone: Phaser.GameObjects.Zone, fn: () => void, radius 
   zone.on('pointerout', clear);
   zone.once('destroy', clear);
 }
+
+type MetricText = Phaser.GameObjects.Text & { style: Phaser.GameObjects.TextStyle & { _font: string; metrics: { ascent: number; descent: number } } };
+let inkCtx: CanvasRenderingContext2D | null = null;
+
+/** Yazının taban çizgisinin sahnedeki (kabın içindeki) y'si (Phaser konturlu yazıyı kontur/2 aşağı çizer). */
+export function baselineY(t: Phaser.GameObjects.Text): number {
+  const m = t as MetricText;
+  return t.y - t.displayOriginY + (t.padding.top ?? 0) + m.style.strokeThickness / 2 + m.style.metrics.ascent;
+}
+
+/** Yan yana yazılar ortak taban çizgisine oturur: `t`'nin taban çizgisi `y` olur. */
+export function setBaseline(t: Phaser.GameObjects.Text, y: number): Phaser.GameObjects.Text {
+  return t.setY(t.y + y - baselineY(t));
+}
+
+/** Tek başına duran yazı: harflerin gerçek mürekkebi (büyük harf, nokta, çengel dahil) `cy`'ye ortalanır. */
+export function inkCenterY(t: Phaser.GameObjects.Text, cy: number): Phaser.GameObjects.Text {
+  inkCtx ??= document.createElement('canvas').getContext('2d');
+  const m = t as MetricText;
+  if (!inkCtx || !t.text) return t;
+  inkCtx.font = m.style._font;
+  const k = inkCtx.measureText(t.text.replace(/\n/g, ' '));
+  const mid = baselineY(t) - (k.actualBoundingBoxAscent - k.actualBoundingBoxDescent) / 2;
+  return t.setY(t.y + cy - mid);
+}

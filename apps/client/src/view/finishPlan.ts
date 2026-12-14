@@ -1,0 +1,78 @@
+import { FINISH_BONUS, teamOf, type ContractMode, type RoundResult } from '@kut/core';
+
+/**
+ * §74 "Biten el" penceresi ve el sonu tablosu için saf yardımcılar (Phaser'sız; testli).
+ */
+
+/** Bir koltuğun bu elde yazdığı puan ve hesabı: el sonu tablosundaki hap ile pencere aynı sayıyı gösterir. */
+export function seatPoints(r: RoundResult, i: number, team: boolean): { own: number; calc: string; extra: boolean } {
+  const m = r.multiplier;
+  const ex = r.extras?.[i] ?? 0;
+  const isWinner = i === r.winner;
+  const win = r.winner !== null && (team ? teamOf(i) === teamOf(r.winner) : isWinner);
+  // takımda: bitiren takımda yalnız bitirenin bonusu + kendi ek cezası; karşı takım kendi el cezası × çarpan
+  const own = !team ? r.deltas[i] : (win ? (isWinner ? FINISH_BONUS * m : 0) : r.penalties[i] * m) + ex;
+  const base = isWinner ? `${FINISH_BONUS}` : win ? '' : `${r.penalties[i]}`;
+  const calc = base ? `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}` : ex ? `+${ex}` : '';
+  return { own, calc, extra: ex > 0 };
+}
+
+/** "ATTI" sütununda en üstteki taşın altındakiler: "+2" yerine okunur yazı. */
+export function discardNote(count: number): string {
+  return count > 1 ? `ve ${count - 1} taş daha` : '';
+}
+
+/** ORTAYA VURDU kutusundaki bitiş satırı: tür + toplam kat. */
+export function finishLine(r: RoundResult, mode: ContractMode): string {
+  const short = { normal: 'normal', okey: 'okey', ciftOkey: 'çift okey' } as const;
+  const long = { normal: 'Normal bitiş', okey: 'Okey ile bitiş', ciftOkey: 'Çift okey' } as const;
+  const ft = r.finishType ?? 'normal';
+  if (r.ciftEli || mode === 'ciftEli') return `Çift Eli · ${short[ft]} · ×${r.multiplier}`;
+  if (mode === 'eldenBitme') return `Elden Bitme${ft === 'normal' ? '' : ` · ${short[ft]}`} · ×${r.multiplier}`;
+  return `${long[ft]} · ×${r.multiplier}`;
+}
+
+/**
+ * Istaka dizilimini tek şeride indirir: sıralar arka arkaya, boş yuvalar (arka arkaya kaç tane olursa
+ * olsun) tek boşluk (null) olur; başta/sonda boşluk kalmaz. Oyuncunun dizdiği gruplar görünür kalır.
+ */
+export function flatRack(rows: readonly (readonly (number | null)[])[]): (number | null)[] {
+  const out: (number | null)[] = [];
+  rows.forEach((row) => {
+    if (out.length && out[out.length - 1] !== null && row.some((x) => x !== null)) out.push(null);
+    row.forEach((id) => {
+      if (id === null) {
+        if (out.length && out[out.length - 1] !== null) out.push(null);
+      } else out.push(id);
+    });
+  });
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out;
+}
+
+/** Şeridin ölçüsü: taşlar `maxW`'ye sığana kadar önce boşluk, sonra taş küçülür. */
+export function stripFit(tiles: number, gaps: number, maxW: number, tileW: number, scale = 0.3, min = 0.22): { scale: number; gap: number; width: number } {
+  const width = (s: number, g: number) => tiles * (tileW * s + 2) - 2 + gaps * g;
+  let gap = 10;
+  while (gap > 3 && width(scale, gap) > maxW) gap--;
+  let s = scale;
+  while (s > min && width(s, gap) > maxW) s = Math.round((s - 0.005) * 1000) / 1000;
+  return { scale: s, gap, width: width(s, gap) };
+}
+
+/** Grupları soldan sağa dizer, sığmayanı alt satıra geçirir (perler). Konumlar taş merkezi. */
+export function flowGroups<T>(groups: readonly (readonly T[])[], maxW: number, tw: number, gap: number): { pos: { t: T; x: number; line: number; group: number }[]; lines: number } {
+  const pos: { t: T; x: number; line: number; group: number }[] = [];
+  let x = 0;
+  let line = 0;
+  groups.forEach((g, gi) => {
+    const w = g.length * (tw + 2) - 2;
+    if (x > 0 && x + w > maxW) {
+      x = 0;
+      line++;
+    }
+    g.forEach((t, i) => pos.push({ t, x: x + i * (tw + 2) + tw / 2, line, group: gi }));
+    x += w + gap;
+  });
+  return { pos, lines: groups.length ? line + 1 : 0 };
+}
