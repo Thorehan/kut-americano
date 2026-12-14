@@ -5,11 +5,13 @@ const fs = require('fs');
 const path = require('path');
 
 const CLIENT = path.resolve(__dirname, '..');
-const ALLOWED = [path.join(CLIENT, 'android', 'app', 'src', 'main', 'res'), path.resolve(CLIENT, '..', '..', 'store')];
+const ALLOWED = [path.join(CLIENT, 'android', 'app', 'src', 'main', 'res'), path.resolve(CLIENT, '..', '..', 'store'), path.join(CLIENT, 'src', 'pwa')];
+// dev sunucusu 5173'te değilse: KUT_IKON_ORIGIN=http://localhost:<kapı>
+const ORIGIN = process.env.KUT_IKON_ORIGIN || 'http://localhost:5173';
 
 http
   .createServer((req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+    res.setHeader('Access-Control-Allow-Origin', ORIGIN);
     res.setHeader('Access-Control-Allow-Headers', 'content-type');
     if (req.method === 'OPTIONS') return res.end();
     if (req.method !== 'POST' || req.url !== '/save') {
