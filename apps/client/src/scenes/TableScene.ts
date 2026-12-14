@@ -85,11 +85,13 @@ import { insertBlock } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { fitName, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { bakedImage } from '../ui/bake';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
+import { showFinishView } from '../ui/finishView';
+import { flatRack, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -4537,6 +4539,8 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ pencereler
 
   private closeOverlay() {
+    this.finishView?.destroy();
+    this.finishView = null;
     this.claimBar = null;
     this.claimShown = '';
     this.overlayTimers.forEach((t) => (t instanceof Phaser.Tweens.Tween ? t.remove() : t.remove(false)));
@@ -4739,6 +4743,8 @@ export class TableScene extends Phaser.Scene {
       c.add(txt(this, cx, top + 146, expl, 15, UI.muted, 800).setOrigin(0.5));
     } else {
       c.add(txt(this, cx, top + 106, `${r.contractName} · kimse bitiremedi, herkes elindekini yazar`, 17, UI.cream, 800).setOrigin(0.5));
+      // §74: deste bitti — masanın son hâli (bitiren şeridi olmadan aynı pencere)
+      if (!this.mode.preview) c.add(new Button(this, cx, top + 143, 200, 34, 'Masayı gör ›', () => this.openFinishView(), UI.slate, 16));
     }
 
     // --- tablo (§26 E1–E3): toplam puana göre sıralı (düşük üstte), sıra no ve önceki ele göre ▲▼;
@@ -4791,13 +4797,7 @@ export class TableScene extends Phaser.Scene {
         }),
       );
     };
-    // oyuncunun bu elde kendi yazdığı (takımda: bitiren takımda yalnız bitirenin bonusu + kendi ek cezası)
-    const own = (i: number) => {
-      const ex = r.extras?.[i] ?? 0;
-      if (!team) return r.deltas[i];
-      const winTeam = r.winner !== null && teamOf(r.winner) === teamOf(i);
-      return (winTeam ? (i === r.winner ? FINISH_BONUS * m : 0) : r.penalties[i] * m) + ex;
-    };
+    // oyuncunun bu elde kendi yazdığı ve hesabı (§74 penceresi de aynı hesabı gösterir: view/finishPlan)
     const pill = (x: number, y: number, d: number, calc: string, red: boolean) => {
       const pc = d < 0 ? 0x21a957 : d > 0 ? 0xe8483c : 0x3d5f63;
       G.fillStyle(0x06191b, 1);
@@ -4865,12 +4865,26 @@ export class TableScene extends Phaser.Scene {
         const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
         C.add(z);
         pressable(z, () => this.showRackView(i), 12);
+      } else if (isWinner && r.finishType) {
+        // §74: bitirenin satırında "Biten el" hücresi (bitiren taş(lar), kat); dokununca tek pencere
+        const rx = X.rack;
+        G.fillStyle(0x06191b, 1).fillRoundedRect(rx - 2, y - 26, 154, 34, 10);
+        G.fillStyle(0x0f4a3a, 1).fillRoundedRect(rx, y - 24, 150, 30, 9);
+        G.lineStyle(2, UI.gold, 1).strokeRoundedRect(rx, y - 24, 150, 30, 9);
+        C.add(this.add.image(rx + 20, y - 9, icon('trophy')).setDisplaySize(20, 20).setTint(UI.gold));
+        const fin = s.finishTiles;
+        fin.forEach((t, k) => C.add(this.add.image(rx + 75 + (k - (fin.length - 1) / 2) * 23, y - 10, tileKey(t)).setScale(0.18)));
+        if (m > 1) {
+          G.fillStyle(UI.gold, 1).fillRoundedRect(rx + 112, y - 20, 32, 22, 11);
+          C.add(inkCenterY(txt(this, rx + 128, 0, `×${m}`, 13, '#3a2600', 900).setOrigin(0.5), y - 9));
+        }
+        C.add(txt(this, rx + 75, y + 17, 'Biten el · gör ›', 14, UI.goldHex, 900).setOrigin(0.5));
+        const z = this.add.zone(rx + 75, y, 170, h).setInteractive({ useHandCursor: true });
+        C.add(z);
+        pressable(z, () => this.openFinishView(), 12);
       }
-      const ex = r.extras?.[i] ?? 0;
-      const o = own(i);
-      const base = isWinner ? `${FINISH_BONUS}` : win ? '' : `${r.penalties[i]}`;
-      const calc = base ? `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}` : ex ? `+${ex}` : '';
-      pill(X.own, y, o, calc, ex > 0);
+      const pt = seatPoints(r, i, team);
+      pill(X.own, y, pt.own, pt.calc, pt.extra);
       if (!team) totalText(X.total, y, p.score, r.deltas[i], 24);
     };
 
@@ -5001,6 +5015,26 @@ export class TableScene extends Phaser.Scene {
   /** Koltuğun çerçevesi (K11, §37 B5): kendin için profildeki seçim, diğerleri için kartla gelen. */
   private frameOf(seat: number): string {
     return seat === 0 ? withThemePreview(profile()).frame : (this.s.players[seat]?.card?.frame ?? 'frame-yok');
+  }
+
+  /** §74 "Biten el" tek pencere: el sonu tablosunun üstünde; el sonu penceresi kapanınca o da kapanır. */
+  private finishView: Phaser.GameObjects.Container | null = null;
+  private openFinishView() {
+    const r = this.s.history[this.s.history.length - 1];
+    if (!r || this.finishView?.active) return;
+    if (!this.mode.vitrin) sfx.select();
+    this.finishView = showFinishView(this, {
+      state: this.s,
+      result: r,
+      roundNo: this.ctrl.game.roundNumber,
+      rackOf: (seat) => this.rackOf(seat),
+      rackOrder: (seat) => {
+        const p = this.s.players[seat];
+        const own = seat === 0 ? toRackLayout(this.slots) : (this.ctrl.racks?.[seat] ?? null);
+        return flatRack(rackRows(p.hand, own));
+      },
+      onClose: () => (this.finishView = null),
+    });
   }
 
   private showRackView(seat: number): Phaser.GameObjects.Container | undefined {
