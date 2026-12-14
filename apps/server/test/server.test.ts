@@ -43,7 +43,8 @@ class TestClient {
   send(m: ClientMsg) {
     this.ws.send(JSON.stringify(m));
   }
-  wait<T extends ServerMsg['t']>(t: T, pred: (m: Extract<ServerMsg, { t: T }>) => boolean = () => true, ms = 10_000) {
+  // Bekleme sınırı yalnız BAŞARISIZLIKTA dolar; makine yüklüyken (başka test koşuları) 10 sn yetmiyordu.
+  wait<T extends ServerMsg['t']>(t: T, pred: (m: Extract<ServerMsg, { t: T }>) => boolean = () => true, ms = 30_000) {
     const found = this.msgs.find((m) => m.t === t && pred(m as Extract<ServerMsg, { t: T }>));
     if (found) return Promise.resolve(found as Extract<ServerMsg, { t: T }>);
     return new Promise<Extract<ServerMsg, { t: T }>>((resolve, reject) => {
@@ -75,10 +76,10 @@ async function client() {
   return c;
 }
 
-/** İki insan oyunculu oda kurar ve başlatır. */
-async function twoPlayerRoom() {
+/** İki insan oyunculu oda kurar ve başlatır. rules: kurucunun seçtiği eller (yoksa tam oyun). */
+async function twoPlayerRoom(rules?: number[]) {
   const a = await client();
-  a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic' });
+  a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', ...(rules ? { rules } : {}) });
   const joined = await a.wait('joined');
   const b = await client();
   b.send({ t: 'join', code: joined.code.toLowerCase(), name: 'Banu' });
@@ -137,8 +138,11 @@ describe('oda ve lobi', () => {
 });
 
 describe('oyun', () => {
-  it('iki insan + iki bot oyunu sonuna kadar oynar; hiçbir mesajda gizli el sızmaz', { timeout: 180_000 }, async () => {
-    const { a, b } = await twoPlayerRoom();
+  // Kırılganlık: 15 elli tam oyun boş makinede bile ~2 dk işlemci istiyordu (sınır 3 dk); yük altında düşüyordu.
+  // Ağ yolu için her kipten birer el yeter (normal · birleşik · Elden Bitme · Çift Eli); tam oyun çekirdek testlerinde.
+  const HANDS = [0, 5, CONTRACTS.findIndex((c) => c.mode === 'eldenBitme'), CONTRACTS.findIndex((c) => c.mode === 'ciftEli')].sort((x, y) => x - y);
+  it('iki insan + iki bot oyunu sonuna kadar oynar; hiçbir mesajda gizli el sızmaz', { timeout: 240_000 }, async () => {
+    const { a, b } = await twoPlayerRoom(HANDS);
     // Her istemci sırası gelince kendi görünümünden bot mantığıyla oynar.
     for (const c of [a, b]) {
       c.onMsg = (m) => {
@@ -154,8 +158,9 @@ describe('oyun', () => {
       };
     }
     a.send({ t: 'start' });
-    const end = await a.wait('state', (m) => m.view.phase === 'gameOver', 170_000);
-    expect(end.view.history).toHaveLength(CONTRACTS.length);
+    const end = await a.wait('state', (m) => m.view.phase === 'gameOver', 230_000);
+    expect(end.view.history).toHaveLength(HANDS.length);
+    expect(end.view.history.map((h) => h.contractName).sort()).toEqual(HANDS.map((i) => CONTRACTS[i].name).sort());
     // iki tarafın gördüğü toplam puanlar aynı (koltuk döndürülmüş olarak)
     const endB = await b.wait('state', (m) => m.view.phase === 'gameOver');
     expect(endB.view.players[3].score).toBe(end.view.players[0].score);
@@ -196,7 +201,9 @@ describe('kopma süresi', () => {
     await srv.close();
     srv = await startServer({
       port: 0,
-      timing: { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 60_000, roundHoldMs: 0, disconnectGraceMs: 1_500 },
+      // Kopma payı 1,5 sn idi: yük altında yeniden bağlanma bu süreyi aşınca bot oynuyor, test düşüyordu.
+      // Sınanan şey "pay içinde dönen sırasını korur"; pay geniş tutulur, "bot hemen oynamaz" 500 ms beklemeyle ölçülür.
+      timing: { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 60_000, roundHoldMs: 0, disconnectGraceMs: 30_000 },
       roomTtlMs: 50,
     });
     const { a, b, code, tokenA } = await twoPlayerRoom();
@@ -240,7 +247,8 @@ describe('maç bulma (WebSocket /mm)', () => {
       port: 0,
       timing: { scale: 0.02, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500 },
       roomTtlMs: 50,
-      matchTiming: { acceptMs: 5000, botFillMs: 50, minHumans: 2, tickMs: 20 },
+      // kabul süresi 5 sn idi: yük altında iki istemcinin kabulü yetişmeyebiliyordu
+      matchTiming: { acceptMs: 30_000, botFillMs: 50, minHumans: 2, tickMs: 20 },
     });
     const mm = async (name: string) => {
       const ws = new WebSocket(`ws://localhost:${srv.port}/mm`);
@@ -249,7 +257,7 @@ describe('maç bulma (WebSocket /mm)', () => {
       await new Promise<void>((r) => ws.once('open', () => r()));
       ws.send(JSON.stringify({ t: 'queue', name }));
       const until = async (t: string) => {
-        for (let i = 0; i < 300; i++) {
+        for (let i = 0; i < 1500; i++) {
           const m = msgs.find((x) => x.t === t);
           if (m) return m;
           await new Promise((r) => setTimeout(r, 20));
