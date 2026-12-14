@@ -211,10 +211,10 @@ export function pressable(zone: Phaser.GameObjects.Zone, fn: () => void, radius 
 type MetricText = Phaser.GameObjects.Text & { style: Phaser.GameObjects.TextStyle & { _font: string; metrics: { ascent: number; descent: number } } };
 let inkCtx: CanvasRenderingContext2D | null = null;
 
-/** Yazının taban çizgisinin sahnedeki (kabın içindeki) y'si. */
+/** Yazının taban çizgisinin sahnedeki (kabın içindeki) y'si (Phaser konturlu yazıyı kontur/2 aşağı çizer). */
 export function baselineY(t: Phaser.GameObjects.Text): number {
   const m = t as MetricText;
-  return t.y - t.displayOriginY + (t.padding.top ?? 0) + m.style.metrics.ascent;
+  return t.y - t.displayOriginY + (t.padding.top ?? 0) + m.style.strokeThickness / 2 + m.style.metrics.ascent;
 }
 
 /** Yan yana yazılar ortak taban çizgisine oturur: `t`'nin taban çizgisi `y` olur. */
