@@ -154,7 +154,7 @@ export class SeatView {
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
 
-    const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toUpperCase());
+    const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toLocaleUpperCase('tr'));
     const bot = botFace(look);
     (this.root.getData('initial') as Phaser.GameObjects.Text).setText(bot ? '' : look);
     const face = this.root.getData('face') as Phaser.GameObjects.Image;
