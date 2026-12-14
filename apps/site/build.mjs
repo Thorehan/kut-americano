@@ -97,10 +97,10 @@ function footer(cur) {
       ${SOSYAL.map((s) => `<a href="${s.url}" target="_blank" rel="me noopener" aria-label="${s.ad} (yeni sekmede açılır)" title="${s.ad}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('\n      ')}
     </nav>
     <nav aria-label="Site haritası">${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}</nav>
-    <div>Küt: Kural Okey · tarayıcıda indirmeden&nbsp;oynanır.</div>
+    <div>Küt: Kural Okey · tarayıcıda&nbsp;oynanır.</div>
   </div>
 </footer>
-<div class="dock"><a class="play" href="${GAME}">Hemen oyna · indirme yok</a></div>`;
+<div class="dock"><a class="play" href="${GAME}">Hemen oyna</a></div>`;
 }
 
 function tail(page) {
@@ -109,7 +109,7 @@ function tail(page) {
     <div class="cta-box">
       <b>Kuralları oyunda dene</b>
       <span>Küt: Kural Okey bu kurallarla çalışır: geçersiz per yere inmez, 12-13-1 dizilmez.</span>
-      <a class="play" href="${GAME}">Hemen oyna · indirme yok</a>
+      <a class="play" href="${GAME}">Hemen oyna</a>
     </div>
     <nav class="next" aria-label="Sonraki sayfalar">
       ${page.next.map((s) => `<a href="${href(s)}">${CARD[s][0]}<small>${CARD[s][1]}</small></a>`).join('\n      ')}
@@ -166,6 +166,9 @@ export function render(page) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@kuralokey">
 <meta name="theme-color" content="#0f4a44">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">${ld ? `\n<script type="application/ld+json">${JSON.stringify(ld)}</script>` : ''}${sahneCss.length ? `\n<style>\n${sahneCss.join('\n')}\n</style>` : ''}${sahneJs ? `\n<script>if(window.PointerEvent)document.documentElement.classList.add('surukle')</script>\n<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>` : ''}
 </head>

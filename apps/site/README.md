@@ -28,6 +28,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
 | `tools/paylasim.html`, `tools/paylasim.mjs` | Paylaşım görseli (og:image) kaynağı ve üreticisi: `node apps/site/tools/paylasim.mjs` → `public/paylasim.jpg` (1200×630, JPEG %92, ~72 KB; 300 KB'ı geçerse hata verir). Yerel Chrome ister (`CHROME=<yol>` ile değiştirilir). `build.mjs`'e bağlı değildir; görünüm değişince elle çalıştırılır, görsel depoya üretilmiş hâliyle girer. Aynı kaynaktan iki üretim bayt bayt aynı çıkar. "Reklamsız" yazılmaz (istişare kararı). |
+| `tools/simge.mjs`, `tools/simge/` | Site simgesi üreticisi ve çizimleri (kullanıcı kararı 2026-12-14: "Krem taş üstünde okey"). `okey.svg`: oyundaki okey çiçeği, 8 yaprak (`apps/client/src/textures.ts` `drawRosette` oranları). `okey-16.svg`: 16 px için 6 yapraklı sade çizim. `node apps/site/tools/simge.mjs` → `public/favicon.ico` (16 sade, 32 ve 48 tam; PNG katmanlı, saydam), `public/favicon.svg` (tam çizim), `public/apple-touch-icon.png` (180, saydamlıksız, yeşil keçe zemin). Yerel Chrome ister; `build.mjs`'e bağlı değildir. Taslaklar: `site-simge-taslak` dalı. |
 | `public/paylasim.jpg` | Bütün sayfaların paylaşım görseli: `og:image` (+ tür, 1200×630, açıklama) ve `twitter:card=summary_large_image`, `twitter:site=@kuralokey`. |
 
 - **Sayfa ekleme ya da değiştirme:** `src/` altındaki parçayı düzenle, sonra `npm run site` çalıştır; `public/` yenilenir. Üretilmiş HTML depoya girer, yayın hattının ayrıca derleme yapması gerekmez.
@@ -50,7 +51,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 - Her sayfada şunlar var:
   - kendi `title`, `description`, `canonical` ve Open Graph etiketleri;
   - üst çubukta "Hemen oyna";
-  - telefonda altta sabit "Hemen oyna · indirme yok" çubuğu;
+  - telefonda altta sabit "Hemen oyna" çubuğu;
   - sayfa sonunda "Kuralları oyunda dene" kutusu ve iki sonraki sayfa bağlantısı.
 - Rakip adı, metni ve görseli yok.
 - 101 ve düz okeyin kuralları yazılmadı (kodumuzda yok; karar "yalnız Küt").
@@ -225,23 +226,26 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Sık sorulanlar `FAQPage`'e 9. soru ("Oyunu nerede oynarım?") eklendi. Görünen cevapla aynı metin; bağlantı `<a>` olarak duruyor.
   - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; h1 beş genişlikte iki satır, taşma 0; ilk ekranda tek kelimelik son satır 0. Görüntüler `docs/ui-cila/site-baslik/`.
 
+- **Site simgesi ve "indirme yok" (kullanıcı kararları 2026-12-14):**
+  - `<head>`: `favicon.ico` (`sizes="48x48"`), `favicon.svg` (`image/svg+xml`), `apple-touch-icon.png`. SVG'yi okuyan tarayıcılar onu seçer; 1× ekranda 16 px sekmede 8 yapraklı çizim küçültülerek görünür (ICO'daki 6 yapraklı sade katman yalnız SVG okumayanlarda ve `/favicon.ico`'yu doğrudan isteyen servislerde).
+  - "Hemen oyna · indirme yok" → "Hemen oyna" (alt çubuk, sayfa sonu kutusu, ana sayfa büyük düğme); kullanılmayan `.play small` kuralı silindi.
+  - İstişarenin eklediği kapsam (tanıtım kuralı: indirme ve üyelik olacak): "indirme yok / indirmeden" geçen her yer nötr yazıldı: ana sayfa açıklaması "Tarayıcıda hemen oyna.", alt bilgi "tarayıcıda oynanır.", Sık sorulanlar "Tarayıcıda açılır: Hemen oyna." (görünen + FAQPage). Sitede "üyelik / kayıt / reklam" hiç geçmiyordu.
+  - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; "Hemen oyna" yazısı düğme ortasından en çok 0,3 px yatay, 0,8 px dikey; bağlantı 69 adres, kırık 0; üç simge dosyası 200 (`image/vnd.microsoft.icon`, `image/svg+xml`, `image/png`). Görüntüler `docs/ui-cila/site-simge-dugme/`.
+
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
-Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
+Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
 - "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):
   - üst çubuk: `build.mjs` üst çubuk;
-  - alttaki yapışkan çubuk: `build.mjs` `.dock`, "Hemen oyna · indirme yok";
-  - sayfa sonu çağrısı: `build.mjs` "Hemen oyna · indirme yok";
-  - ana sayfa büyük düğme: `src/index.html`, "Hemen oyna <small>· indirme yok</small>";
+  - alttaki yapışkan çubuk: `build.mjs` `.dock`;
+  - sayfa sonu çağrısı: `build.mjs` `.cta-box`;
+  - ana sayfa büyük düğme: `src/index.html`;
   - sahne son adımı: `sahne.mjs` "Kendin oyna".
-- "İndirmeden" diyen metinler:
-  - alt bilgi "tarayıcıda indirmeden oynanır." (`build.mjs`);
-  - Sık sorulanlar "Tarayıcıda, indirmeden: Hemen oyna." (`src/sik-sorulanlar.html`).
+- "İndirme yok / indirmeden" sözleri 2026-12-14'te kalktı (aşağıya bkz.). Bugün "tarayıcıda" diyen yerler: alt bilgi "tarayıcıda oynanır." (`build.mjs`), ana sayfa notu "Tarayıcıda açılır; …" (`src/index.html`), ana sayfa açıklaması "Tarayıcıda hemen oyna." ve Sık sorulanlar "Tarayıcıda açılır: Hemen oyna." (`src/sik-sorulanlar.html`, FAQPage dahil).
 - Düşünülecekler:
   - telefonda iOS'a App Store, Android'e Google Play bağlantısı (kullanıcı aracısına göre ya da iki rozet yan yana);
   - masaüstünde tarayıcıda oyna;
   - mağaza rozetlerinin kullanım kuralları;
   - sayfa açıklamaları (meta description) ve `sitemap.xml`;
-  - "indirme yok" sözü kalkar.
 - Karar istişarede verilecek; adresler (ör. /kut-elleri) değişmez.
 
 ## Yayın ve kurulum
