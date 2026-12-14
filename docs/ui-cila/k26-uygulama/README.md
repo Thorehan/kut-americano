@@ -23,9 +23,9 @@ Karar (istişare, K26): 1. büyük harf bandı; araç düğmelerde bandı ölçe
 | Grup / yazı dx > 1 px | 36 (en kötü 4,5 "BAŞLA") | **1** ("Animasyon: tam" 1,2) |
 | Kesilme / bindirme | 0 / 0 | 0 / 0 |
 
-- Tam matris (13 cihaz, sonra): ortalama 1, kesilme 0, bindirme 0, açılamayan 0, sayfa hatası 0. Küçük yazı 2 → 0 (koltuk rozeti harfi 10 px idi, eşik 13); dokunma 194, yeni 1 (iphone-se "✓" bölgesi).
+- Tam matris (13 cihaz, sonra; N41 birleşmiş main üstünde): ortalama 1, kesilme 0, bindirme 0 (aşağıya bkz.), iç boşluk 0, dul satır 0, açılamayan 0, sayfa hatası 0. Küçük yazı 2 → 0 (koltuk rozeti harfi 10 px idi, eşik 13); dokunma 232, yeni 0.
 - Kalan 1: "Animasyon: tam" (Ayarlar, ikonsuz) yazı dx 1,2. Ölçüm paketinde de aynıydı. Taban çizgisinde bırakıldı.
-- Tam koşuda menüde 1 bindirme çıktı: "ONLINE OYNA" × uçuşan "+200 KP" ödül yazısı (geçici animasyon, iki denetim aynı anda koşarken yakalandı). Menü tek başına yeniden koşuldu: bindirme 0. Bu kayıt taban çizgisinden çıkarıldı.
+- Menüde uçan "+200 KP" ödül yazısı (`showGain`, ekran ortasından yükselir) ONLINE OYNA yazısının üstünden geçer. K26'da yazı ≈1 px aşağı indiği için, görüntü uçuş sırasında alınırsa 0,8–1,7 px bindirme sayılıyordu (6 cihazda). Hareket hâlindeki yazı yerleşim değildir: denetim artık tween'deki yazıyı bindirmede saymıyor; menü iki kez yeniden koşuldu, bindirme 0.
 
 ## Görüntüler
 

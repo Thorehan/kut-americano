@@ -364,13 +364,15 @@
       if (out.minYazi == null || fs < out.minYazi.px) out.minYazi = { ne: ad(d.o), px: r1(fs), css: r1(fs * k) };
     }
     out.yaziSayisi = yazilar.length;
-    // bindirme (yazı ↔ yazı)
+    // bindirme (yazı ↔ yazı). Hareket hâlindeki yazı (uçan "+100 KP" gibi, kendisi ya da kabı tween'de) yerleşim değildir: sayılmaz.
+    const hareketli = (o) => { for (let p = o; p; p = p.parentContainer) if (p.scene?.tweens?.isTweening(p)) return true; return false; };
     for (let x = 0; x < yazilar.length; x++)
       for (let y = x + 1; y < yazilar.length; y++) {
         const A = yazilar[x], B = yazilar[y];
         const q = kes(A.m.ham, B.m.ham);
         if (q.w <= 0.5 || q.h <= 0.5) continue;
         if (A.d.o.text === B.d.o.text && Math.abs(A.m.ham.l - B.m.ham.l) < 3 && Math.abs(A.m.ham.t - B.m.ham.t) < 3) continue;
+        if (hareketli(A.d.o) || hareketli(B.d.o)) continue;
         out.bindirme.push({ a: ad(A.d.o), b: ad(B.d.o), w: r1(q.w), h: r1(q.h) });
       }
     // düğmeler: kesilme + ortalama
