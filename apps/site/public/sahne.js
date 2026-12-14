@@ -1,10 +1,16 @@
 // Küt: Kural Okey — sahnelerde taşı basılı tutup sürükleyerek oynatma (§78 ek, N32). Bağımlılık yok.
 // Adımlar yine radyo düğmelerindedir: betik yalnız doğru yere bırakılan taşla bir sonraki adımı seçer.
-// Betik yüklenmezse ya da "hareketi azalt" açıksa sahne düğmelerle ve ok tuşlarıyla aynen oynanır.
+// Betik yüklenmezse sahne düğmelerle ve ok tuşlarıyla aynen oynanır. "Hareketi azalt" açıkken de dokunma ve sürükleme
+// çalışır (N39: iPhone'da bu ayar açıkken sahne yalnız düğmeyle oynanıyordu); yalnız el, kayma ve sallanma olmaz.
+// Söz dizimi ES2018 (?. ?? ??= yok): eski iOS Safari'de de çalışsın.
 // N36: adımda `sec` varsa per önce seçilir (taşlar tek tek kalkar), sonra yere sürüklenir.
-// Taşa dokunmak adımı bitirmez: yalnız doğru yere sürüklenen taş bitirir. Öğretici el, taşın nereden nereye
-// gideceğini gösterir (kullanıcı dokununca durur, bir süre bir şey yapılmazsa yeniden oynar).
+// `dokunur` olan adımda dokunmak da yeter (1. adım: desteden çek; 2. adım: seçili seriyi yere koy); öteki adımda (okeyi
+// ortaya vur) taş sürüklenir, dokununca uyarı çıkar. Düğmeler her adımda yedek yoldur. Öğretici el, taşın nereden
+// nereye gideceğini (ya da nereye dokunulacağını) gösterir.
+// N39: telefonda taşın üstünde görünmez öğeler (sıradaki taş, gizli rozet) dokunuşu alıp sayfayı kaydırıyordu
+// (pointercancel): taşın dokunma alanında başlayan dokunuşta kaydırma touchstart'ta durdurulur.
 (() => {
+  window.__sahneJs = true;
   if (!window.PointerEvent) return;
   const azalt = matchMedia('(prefers-reduced-motion: reduce)');
   const kare = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
@@ -14,15 +20,16 @@
     const radyo = [...sahne.querySelectorAll('.adim-r')];
     const masa = sahne.querySelector('.masa');
     const simdi = () => radyo.findIndex((r) => r.checked);
-    const acik = () => !azalt.matches;
+    const acik = () => true;
+    const hareket = () => !azalt.matches;
     let tut = null;
     let secili = new Set();
     const ipucu = () => sahne.querySelector(`.y${simdi() + 1} .el-ipucu`);
     const yaz = (metin, uyari) => {
       const p = ipucu();
       if (!p) return;
-      p.dataset.ilk ??= p.textContent;
-      p.textContent = metin ?? p.dataset.ilk;
+      if (p.dataset.ilk === undefined) p.dataset.ilk = p.textContent;
+      p.textContent = metin == null ? p.dataset.ilk : metin;
       p.classList.toggle('uyari', !!uyari);
     };
     const secimTaslari = (a) => [...masa.querySelectorAll(a.kaynak)];
@@ -49,7 +56,7 @@
     let golgeler = [];
     const durdur = () => {
       clearTimeout(saat);
-      oyun?.cancel();
+      if (oyun) oyun.cancel();
       oyun = null;
       golgeler.forEach((g) => g.remove());
       golgeler = [];
@@ -90,7 +97,7 @@
     const goster = () => {
       durdur();
       const a = adimlar[simdi()];
-      if (!a || !acik() || tut) return;
+      if (!a || !hareket() || tut) return;
       const g = el.getBoundingClientRect().width / 40;
       const at = ([x, y], s = 1) => `translate(${x - 18 * g}px, ${y - 2 * g}px) scale(${s})`;
       let kf;
@@ -105,6 +112,21 @@
           kf.push({ opacity: 1, transform: at(p), offset: o }, { opacity: 1, transform: at(p, 0.86), offset: o + d * 0.3 }, { opacity: 1, transform: at(p), offset: o + d * 0.6 });
         });
         kf.push({ opacity: 0, transform: at(merkez(kalan[n - 1])), offset: 1 });
+      } else if (a.dokunur) {
+        // dokunarak yapılan adım: el kaynağa iki kez dokunur
+        const kaynak = [...masa.querySelectorAll(a.kaynak)].filter((e) => getComputedStyle(e).opacity !== '0');
+        if (!kaynak.length) return;
+        const p = merkez(kaynak[0]);
+        kf = [
+          { opacity: 0, transform: at(p, 1.15), offset: 0 },
+          { opacity: 1, transform: at(p), offset: 0.2 },
+          { opacity: 1, transform: at(p, 0.84), offset: 0.3 },
+          { opacity: 1, transform: at(p), offset: 0.4 },
+          { opacity: 1, transform: at(p, 0.84), offset: 0.5 },
+          { opacity: 1, transform: at(p), offset: 0.6 },
+          { opacity: 0, transform: at(p), offset: 0.8 },
+          { opacity: 0, transform: at(p), offset: 1 },
+        ];
       } else {
         const kaynak = a.sec ? [...secili] : [...masa.querySelectorAll(a.kaynak)].filter((e) => getComputedStyle(e).opacity !== '0');
         if (!kaynak.length) return;
@@ -187,6 +209,10 @@
     };
     // bırakılan yerden yeni yuvasına kayar (FLIP): önceki konum ölçülür, adım değişir, aradaki fark geri sarılır
     const yerles = (els, sonra) => {
+      if (!hareket()) {
+        els.forEach((e) => { e.classList.remove('tutuluyor'); e.style.translate = ''; });
+        return sonra();
+      }
       const once = els.map((e) => e.getBoundingClientRect());
       els.forEach((e) => {
         e.classList.add('yerlesiyor');
@@ -205,8 +231,18 @@
     };
 
     radyo.forEach((r) => r.addEventListener('change', isaretle));
-    azalt.addEventListener?.('change', isaretle);
+    if (azalt.addEventListener) azalt.addEventListener('change', isaretle);
     masa.addEventListener('dragstart', (e) => e.preventDefault());
+    // N39: dokunma alanında başlayan parmak sayfayı kaydırmasın; uzun basmada seçme / kopyalama menüsü açılmasın
+    masa.addEventListener('touchstart', (e) => {
+      const a = adimlar[simdi()];
+      if (!a || !acik() || e.touches.length > 1) return;
+      const p = e.touches[0];
+      const sec = a.sec ? [a.kaynak, a.sec.yanlis, hazir(a) ? a.hedef : ''].filter(Boolean).join(',') : a.kaynak;
+      if (yakin(p, sec) || (a.sec && hazir(a) && altta(p, a.hedef))) e.preventDefault();
+    }, { passive: false });
+    masa.addEventListener('contextmenu', (e) => acik() && adimlar[simdi()] && e.preventDefault());
+    masa.addEventListener('selectstart', (e) => acik() && e.preventDefault());
     masa.addEventListener('pointerdown', (e) => {
       if (tut || !acik() || e.button > 0) return;
       durdur();
@@ -217,14 +253,14 @@
       e.preventDefault();
       const els = [...masa.querySelectorAll(a.tasi)];
       tut = { a, els, x: e.clientX, y: e.clientY, id: e.pointerId, oynadi: false };
-      try { masa.setPointerCapture(e.pointerId); } catch {}
+      try { masa.setPointerCapture(e.pointerId); } catch (h) {}
       els.forEach((el) => el.classList.add('tutuluyor'));
       hedefi(a).classList.add('bekliyor');
     });
     const altta = (e, sec) => document.elementsFromPoint(e.clientX, e.clientY).map((el) => masa.contains(el) && el.closest(sec)).find(Boolean);
     const secimBas = (a, e) => {
       const isabetli = yakin(e, a.sec.yanlis ? `${a.kaynak},${a.sec.yanlis}` : a.kaynak);
-      const yanlis = a.sec.yanlis && isabetli?.matches(a.sec.yanlis) ? isabetli : null;
+      const yanlis = a.sec.yanlis && isabetli && isabetli.matches(a.sec.yanlis) ? isabetli : null;
       if (yanlis) {
         e.preventDefault();
         yanlis.classList.remove('salla');
@@ -236,14 +272,15 @@
       }
       if (hazir(a) && altta(e, a.hedef)) {
         e.preventDefault();
+        if (a.sec.dokunur) return yerles([...secili], () => git(simdi() + 1));
         return yanlisDokunus(a);
       }
-      const tas = isabetli?.matches(a.kaynak) ? isabetli : null;
+      const tas = isabetli && isabetli.matches(a.kaynak) ? isabetli : null;
       if (!tas) return;
       e.preventDefault();
       const els = hazir(a) ? [...secili] : [tas];
       tut = { a, els, tas, x: e.clientX, y: e.clientY, id: e.pointerId, oynadi: false, sec: true };
-      try { masa.setPointerCapture(e.pointerId); } catch {}
+      try { masa.setPointerCapture(e.pointerId); } catch (h) {}
     };
     masa.addEventListener('pointermove', (e) => {
       if (!tut || e.pointerId !== tut.id) return;
@@ -264,8 +301,8 @@
       if (t.sec) return secimBirak(t, e);
       hedefi(t.a).classList.remove('ustunde', 'bekliyor');
       // yalnız sürüklenip hedefe yakın bırakılan taş sayılır; dokunup bırakmak yol gösterir
-      if (e.type === 'pointerup' && t.oynadi && isabet(t.a, e)) {
-        if (t.a.titre) navigator.vibrate?.(35);
+      if (e.type === 'pointerup' && (t.oynadi ? isabet(t.a, e) : !!t.a.dokunur)) {
+        if (t.a.titre && navigator.vibrate) navigator.vibrate(35);
         yerles(t.els, () => git(simdi() + 1));
       } else {
         t.els.forEach((el) => {
@@ -289,7 +326,7 @@
         el.classList.remove('tutuluyor');
         el.style.translate = '';
       });
-      if (!hazir(a)) yaz(a.sec.ipucuSec ?? null);
+      if (!hazir(a)) yaz(a.sec.ipucuSec || null);
       rehber(1600);
     };
     masa.addEventListener('pointerup', birak);

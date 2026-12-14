@@ -544,3 +544,8 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .masa .el-isaret svg { display: block; width: 100%; height: auto; }
 @media (prefers-reduced-motion: reduce) { .masa .el-isaret { display: none; } }
 .masa .el-golge { position: absolute; z-index: 7; pointer-events: none; opacity: 0; filter: drop-shadow(0 1cqw 1cqw rgba(0, 0, 0, 0.35)); }
+
+/* N39: telefonda uzun basma taşları seçip kopyalama balonu açmasın (iOS Safari önekli ister); görünmez öğeler dokunuşu almasın */
+.js-hazir .masa { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.js-hazir .masa img { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.js-hazir .masa .tutulabilir, .js-hazir .masa .tas.secilebilir { -webkit-user-select: none; -webkit-touch-callout: none; }

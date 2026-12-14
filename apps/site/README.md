@@ -141,6 +141,31 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 - **Per seçme → yere koyma (N36 denemesi, okeyle bitiş 2. adım):** sarı 5, 6, 7 tek tek dokunularak seçilir (kalkar, altın ışık), okeye dokunulursa okey sallanır ve ipucu "Okeyi sona sakla" der; üçü seçilince seri yere sürüklenir ya da yerdeki alana dokunulur. Betik çalışırken sürüklemeli adımlarda ipucu başlığın altına çıkar, ileri düğmesi çerçeveli (ikincil) görünür; betik yoksa ya da hareketi azaltta bugünkü gibi. Tasarım notu ve kareler: `docs/ui-cila/site-sec-yerlestir/`. `sahne.js` 7,6 KB (gzip 2,5 KB; önce 1,7 KB). Ölçüm: 5 genişlik × 5 adım + seçili ve uyarı hâlleri (sallanma 5 ayrı anda): yerleşim 0; ilk ekran değişmedi (390'da adım düğmesi 692–732).
 - **Etkileşim dili B "canlı" (S3 kararı):** Kuralları oku, menü çipleri, sayfa kartları, Sonraki sayfalar, el şeridi, adım numaraları ve adım düğmeleri üstüne gelince 2–3 px kalkar (altında taş kalınlığı gölgesi), basınca iner; logo taşları açılışta bir kez düşüp oturur, üstüne gelince K-Ü-T dalgası; Küt / Seri / Okey kartlarında taşlar sırayla kalkıp eğilir, okey parlar. Odak çerçevesi her yerde aynı (koyu zeminde altın, kâğıtta koyu yeşil). Dokunmatikte (`hover: none`) kalkma yok, basma ve kart taşı hareketi var (`<body ontouchstart>`: iOS Safari `:active` için). Hareketi azaltta hepsi kapalı. Ortalama: ✕ ve şerit numaraları 2 px üst dolguyla eşik içinde. site.css gzip +1,2 KB. Ölçüm 5 genişlik × 10 sayfa: yerleşim 0. Görüntüler `docs/ui-cila/site-b-canli/`.
 - **Büyük KÜT logosu (S3 kararı, alt bilgi imzası):** her sayfanın alt bilgisinin başında 64 px K-Ü-T taşları ve "KURAL OKEY" (`aria-hidden`; adı alt bilgi yazısı zaten söylüyor). Üstüne gelince dalga; hareketi azaltta yok. Ortalama: K ve T eşik içinde (0,06em üst dolgu), Ü yalnız harf işaretinden (işaretsiz +0,4). Ölçüm 5 genişlik × 10 sayfa: yerleşim 0. Görüntüler `docs/ui-cila/site-imza/`.
+- **Tanı kipi (N39, `?tani=1`):** Adres `?tani=1` ile açılınca `public/tani.js` yüklenir, başka zaman yüklenmez. Ekranın üstüne sabit bir panel koyar: tarayıcı, PointerEvent, "hareketi azalt", `html` sınıfı, sahne.js yüklendi mi, sahne hazır mı (`js-hazir`), adım, hatalar ve son dokunma / işaretçi olayları (dokunulan öğe, `touch-action`, parmağın altındaki öğe, kaydırma durduruldu mu). Kullanıcı telefonda açıp ekran görüntüsü yollasın diye var. Hiçbir yere veri göndermez; panel dokunuşu engellemez.
+- **N39: telefonda dokunma ve sürükleme çalışmıyordu (iPhone):**
+  - Neden 1 (gerçek dokunma olayıyla bulundu, CDP `Input.dispatchTouchEvent` + iPhone öykünmesi): parmağın altında taşın değil görünmez öğenin olması.
+    - 1. adımda destenin üstünde sıradaki taşın görünmez kopyası (`img.k3`), 2. ve 3. adımda gizli rozet (`span.rozet.g18`) var.
+    - Bunlarda `touch-action: auto` olduğu için tarayıcı dokunuşu kaydırma sanıyordu; sürüklemenin ilk hareketinde `pointercancel` geliyordu.
+    - Düzeltme: taşın dokunma alanında başlayan dokunuşta kaydırma `touchstart`'ta (pasif olmayan dinleyici) durduruluyor. Masanın boş yerinden kaydırma çalışmaya devam ediyor.
+  - Neden 2 (olası): "hareketi azalt" açıkken sahne yalnız düğmeyle oynanıyordu. iPhone'da bu ayar açıksa belirti tam "yalnız düğme çalışıyor" olur.
+    - Artık dokunma ve sürükleme bu ayardan bağımsız. Ayar açıkken yalnız el, kayma ve sallanma yok.
+  - Neden 3: uzun basmada seçme ve kopyalama balonu açılıyordu. iOS Safari için `-webkit-user-select` ve `-webkit-touch-callout: none` eklendi; `contextmenu` ve `selectstart` iptal ediliyor.
+  - Söz dizimi ES2018'e indirildi (`?.`, `??`, `??=` ve boş `catch` yok; esbuild ile karşılaştırıldı).
+  - Davranış (karar):
+    - 1. adımda desteye dokunmak taşı çekiyor (sürüklemek de olur); ipucu "Desteye dokun, bir taş çek.", el desteye dokunuyor.
+    - 2. adımda seçip yere dokunmak da yerleştiriyor.
+    - Yalnız 3. adımda (okeyi ortaya vur) dokununca "Dokunmak yetmez" uyarısı çıkıyor.
+    - Düğmeler her zaman görünür.
+  - Deneme (gerçek dokunma olayı, iPhone kimliği, 390 ve 320; "hareketi azalt" kapalı ve açık):
+    - dokunarak 1 → 2 → 3 geçiyor;
+    - uzun basıp (650 ms) sürükleyerek 1 → 2 → 3 → 4 geçiyor;
+    - taşın 6 px dışından başlayan sürükleme geçiyor;
+    - hiçbirinde `pointercancel` yok, seçme menüsü yok;
+    - boş masada parmakla kaydırma sayfayı kaydırıyor.
+    - Fareyle 1280'de (iki ayarda da): 1 → 2 → 3, okeye tıklama 3'te kalıyor, sürükleme 4.
+  - Yerleşim: 5 genişlik × 5 adım, ayrıca 390 / 320'de "hareketi azalt" açıkken: temiz (yalnız gölge taş geçişi, bilerek).
+  - İlk ekran: 390'da düğme 692–732, alt çubuk 775; 320'de düğme 682–721.
+  - Görüntüler `docs/ui-cila/site-n39-dokunma/`.
 - **Yalnız sürükleme + öğretici el (kullanıcı, telefon denemesi):**
   - Taşa dokunmak artık hiçbir adımı bitirmiyor; adımı yalnız doğru yere sürüklenen taş bitiriyor. 2. adımda da seçili seriyi yere götürmek için sürüklemek gerekiyor.
   - Dokunulunca ipucu kırmızımsı "Dokunmak yetmez: … basılı tut, … sürükle." uyarısına dönüyor (`dokun`, aria-live) ve öğretici el hemen yeniden oynuyor.

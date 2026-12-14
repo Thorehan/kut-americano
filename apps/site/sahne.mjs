@@ -57,11 +57,11 @@ export const SAHNELER = {
     ],
     steps: [
       { b: 'Senin sıran', p: "Kuralı önceki sıranda açtın: 4'lü küt yerde. Elinde sarı 5, sarı 6 ve okey var. Ortadan bir taş çek.", ileri: 'Ortadan çek',
-        surukle: { kaynak: '.deste', tasi: '.k3', hedef: '.istaka', yuva: [60.8, 76], ipucu: 'Desteye bas, taşı ıstakana sürükle.', dokun: 'Dokunmak yetmez: desteye basılı tut, taşı ıstakana sürükle.' } },
+        surukle: { kaynak: '.deste', tasi: '.k3', hedef: '.istaka', yuva: [60.8, 76], ipucu: 'Desteye dokun, bir taş çek.', dokunur: true } },
       { b: 'Sarı 7 geldi', p: 'Sarı 5, 6 ve 7 artık bir seri. Kuralı açmış olduğun için yere dizebilirsin.', ileri: 'Seriyi diz',
-        surukle: { kaynak: '.k0,.k1,.k3', tasi: '.k0,.k1,.k3', hedef: '.yer-hedef', ipucu: "Sarı 5, 6 ve 7'ye dokunup seç, sonra yere sürükle.",
-          // N36: per seçme. Taşlar tek tek seçilir; yanlış taş sallanır; üçü seçilince yere sürüklenir (dokunmak yerleştirmez)
-          sec: { yanlis: '.k2', uyari: "Okeyi sona sakla: sarı 5, 6 ve 7'yi seç.", sayac: '{n} taş seçtin, {k} taş daha.', hazir: 'Seri hazır: üç taşı birlikte yere sürükle.', dokun: 'Dokunmak yetmez: seriyi basılı tut, yere sürükle.' } } },
+        surukle: { kaynak: '.k0,.k1,.k3', tasi: '.k0,.k1,.k3', hedef: '.yer-hedef', ipucu: "Sarı 5, 6 ve 7'ye dokunup seç, sonra yere koy.",
+          // N36: per seçme. Taşlar tek tek seçilir; yanlış taş sallanır; üçü seçilince yere sürüklenir ya da yere dokunulur
+          sec: { yanlis: '.k2', uyari: "Okeyi sona sakla: sarı 5, 6 ve 7'yi seç.", sayac: '{n} taş seçtin, {k} taş daha.', hazir: 'Seri hazır: yere sürükle ya da yere dokun.', dokunur: true } } },
       { b: 'Seri yerde', p: 'Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.', ileri: 'Okeyi ortaya vur',
         surukle: { kaynak: '.k2', tasi: '.k2', hedef: '.hedef', ipucu: 'Okeyi basılı tut, ortaya sürükleyip bırak.', dokun: 'Dokunmak yetmez: okeyi basılı tut, ortaya sürükle.', titre: true } },
       { b: 'Okeyle bitiş', p: 'Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri elinde kalanı iki katı yazar.', ileri: 'Puanları gör' },
