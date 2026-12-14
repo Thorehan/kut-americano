@@ -480,3 +480,26 @@ describe('§82 zorluk kestirimi', () => {
     expect(cokZor.label).toBe('Çok zor');
   });
 });
+
+describe('§82 hazır elle aynı tanım (istişare kararı 6)', () => {
+  it('hazır kuralla aynı istekler: geçerli, sameAs o kuralın numarası (sıra önemsiz)', () => {
+    const a = validateCustomContract(def(S(3), K(4)));
+    expect(a.ok).toBe(true);
+    if (a.ok) expect(CONTRACTS[a.sameAs!].name).toBe("4'lü Küt + 3'lü Seri");
+    const b = validateCustomContract(def(K(4), K(4)));
+    if (b.ok) expect(CONTRACTS[b.sameAs!].name).toBe("İki 4'lü Küt");
+    for (let i = 0; i < CONTRACTS.length; i++) {
+      if (CONTRACTS[i].mode !== 'normal') continue;
+      const r = validateCustomContract({ reqs: CONTRACTS[i].reqs });
+      expect(r.ok && r.sameAs).toBe(i);
+    }
+  });
+  it('hazır kuralda olmayan tanımda sameAs yok; 5 çift Çift Eli sayılmaz', () => {
+    const a = validateCustomContract(def(C(), C(), K(3), K(3)));
+    expect(a.ok && 'sameAs' in a).toBe(false);
+    const b = validateCustomContract(def(C(), C(), C(), C(), C()));
+    expect(b.ok && 'sameAs' in b).toBe(false);
+    const c = validateCustomContract(def(K(3), K(3)));
+    expect(c.ok && 'sameAs' in c).toBe(false);
+  });
+});

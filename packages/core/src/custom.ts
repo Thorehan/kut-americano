@@ -26,7 +26,28 @@ export interface CustomRow {
 
 export type CustomProblemCode = 'bicim' | 'bos' | 'tur' | 'boy' | 'satir' | 'tas';
 
-export type CustomCheck = { ok: true; def: CustomContract } | { ok: false; code: CustomProblemCode; text: string };
+/**
+ * `sameAs`: tanım hazır bir kuralla (CONTRACTS dizini) aynı istekleri istiyorsa o kuralın numarası.
+ * Engel değildir (tanım yine "özel" sayılır); arayüz "bu, hazır X eliyle aynı" uyarısı gösterebilsin diye.
+ */
+export type CustomCheck =
+  | { ok: true; def: CustomContract; sameAs?: number }
+  | { ok: false; code: CustomProblemCode; text: string };
+
+const reqsKey = (reqs: readonly Requirement[]): string =>
+  reqs
+    .map((r) => r.kind + r.size)
+    .sort()
+    .join('+');
+
+/**
+ * Tanımla aynı istekleri isteyen hazır kuralın numarası (sıra önemsiz); yoksa -1.
+ * Yalnız normal eller karşılaştırılır: Çift Eli ve Elden Bitme'nin kendi kipleri var (5 çiftlik özel el Çift Eli değildir, ×1).
+ */
+export function customSameAs(def: CustomContract): number {
+  const key = reqsKey(def.reqs);
+  return CONTRACTS.findIndex((c) => c.mode === 'normal' && !c.custom && reqsKey(c.reqs) === key);
+}
 
 /** Tanımın satırları: aynı tür + boy birleşir, ilk görüldüğü sıra korunur. */
 export function customRows(def: CustomContract): CustomRow[] {
@@ -73,7 +94,9 @@ export function validateCustomContract(raw: unknown): CustomCheck {
   if (total > CUSTOM_MAX_TILES) {
     return bad('tas', `Açılış ${total} taş: en çok ${CUSTOM_MAX_TILES} olabilir (bir taş atman gerekir). Bir isteği küçült ya da sil.`);
   }
-  return { ok: true, def: { reqs: rows.flatMap((r) => Array.from({ length: r.count }, () => ({ kind: r.kind, size: r.size }))) } };
+  const def: CustomContract = { reqs: rows.flatMap((r) => Array.from({ length: r.count }, () => ({ kind: r.kind, size: r.size }))) };
+  const same = customSameAs(def);
+  return same >= 0 ? { ok: true, def, sameAs: same } : { ok: true, def };
 }
 
 /**
