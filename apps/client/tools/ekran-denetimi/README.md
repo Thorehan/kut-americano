@@ -31,6 +31,7 @@ Taban çizgisi:
    - CSS görünüm alanı, piksel oranı, dokunmatik ve kullanıcı aracısı (iOS 15 / Android 9) taklit edilir;
    - depolama temizlenir ve oyun sıfırdan açılır;
    - `sayfa.js` içindeki durumlar sırayla gezilir: açılış, menü, menü pencereleri, profil sekmeleri, lobi, masa (tekli, takım, kural tanıtımı), HTML pencereleri.
+   - `menu-yukle` (K34): menüde "Küt uygulaması · Yükle" kartı. Gerçek kurulum istemi başsız tarayıcıda güvenilir gelmediği için sahte bir `beforeinstallprompt` olayı atılır; × kaydı ve güncelleme kartı kaldırılır. Kart görünmezse durum "açılamadı" sayılır. Öbür menü durumlarına girerken `appinstalled` atılıp kart kaldırılır. iOS cihazlarında gerçekte bu kart hiç çıkmaz; oradaki ölçüm yalnız yerleşim içindir.
 4. Her durumda ölçülenler:
    - **kesilme:** yazı mürekkebi ekran kenarından ya da düğme yüzünden taşıyor; HTML pencerede kutusundan taşan yazı.
    - **bindirme:** iki yazının mürekkep kutuları > 0,5 px kesişiyor. Hareket hâlindeki yazı (kendisi ya da kabı tween'de; uçan "+100 KP" gibi) sayılmaz.
