@@ -317,6 +317,57 @@
     return out.sort((a, b) => a.y - b.y);
   }
 
+  /** Konturlu (-webkit-text-stroke > 0) boş olmayan metin düğümleri. */
+  function htmlKonturMetinleri(kok) {
+    const w = document.createTreeWalker(kok, NodeFilter.SHOW_TEXT);
+    const r = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.textContent.trim() || !n.parentElement) continue;
+      if (parseFloat(getComputedStyle(n.parentElement).webkitTextStrokeWidth) > 0) r.push(n);
+    }
+    return r;
+  }
+
+  let konturCtx = null;
+  /** Metnin mürekkep kutusu (measureText + yarım kontur) en yakın overflow'lu atasının dolgu kutusunu aşıyorsa aşan kenarlar. */
+  function htmlKonturTasma(tn) {
+    const el = tn.parentElement;
+    const cs = getComputedStyle(el);
+    const sw = parseFloat(cs.webkitTextStrokeWidth) / 2;
+    konturCtx ??= document.createElement('canvas').getContext('2d');
+    konturCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    konturCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+    const m = konturCtx.measureText(tn.textContent);
+    const rg = document.createRange();
+    rg.selectNodeContents(tn);
+    const R = rg.getBoundingClientRect();
+    if (!R.width) return null;
+    const olcek = R.width / (m.width || R.width);
+    const ink = {
+      l: R.left - (m.actualBoundingBoxLeft + sw) * olcek,
+      r: R.left + (m.actualBoundingBoxRight + sw) * olcek,
+      t: R.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent - sw) * olcek,
+      b: R.top + (m.fontBoundingBoxAscent + m.actualBoundingBoxDescent + sw) * olcek,
+    };
+    const kenar = [];
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const as = getComputedStyle(a);
+      if (as.overflowX === 'visible' && as.overflowY === 'visible') continue;
+      const ar = a.getBoundingClientRect();
+      const k = { l: ar.left + parseFloat(as.borderLeftWidth), r: ar.right - parseFloat(as.borderRightWidth), t: ar.top + parseFloat(as.borderTopWidth), b: ar.bottom - parseFloat(as.borderBottomWidth) };
+      if (as.overflowX !== 'visible') {
+        if (ink.l < k.l - 0.5) kenar.push('sol');
+        if (ink.r > k.r + 0.5) kenar.push('sağ');
+      }
+      if (as.overflowY !== 'visible') {
+        if (ink.t < k.t - 0.5) kenar.push('üst');
+        if (ink.b > k.b + 0.5) kenar.push('alt');
+      }
+      break;
+    }
+    return kenar.length ? kenar.join('+') : null;
+  }
+
   function olc() {
     const game = G();
     const cr = game.canvas.getBoundingClientRect();
@@ -344,7 +395,7 @@
       if (b && b.r - b.l >= 1150 && b.b - b.t >= 640) kalkan = Math.max(kalkan, d.i);
     }
     const ust = dugum.filter((d) => d.i > kalkan && d.v);
-    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], icBosluk: [], dul: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
+    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], icBosluk: [], dul: [], kontur: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
 
     // yazılar
     const yazilar = [];
@@ -364,6 +415,28 @@
       if (out.minYazi == null || fs < out.minYazi.px) out.minYazi = { ne: ad(d.o), px: r1(fs), css: r1(fs * k) };
     }
     out.yaziSayisi = yazilar.length;
+    // N41b kontur kırpılması: konturlu ya da gölgeli yazının kendi tuvalinin en dış sütun/satırında mürekkep varsa
+    // kontur (ya da gölge) tuval kenarına dayanmış, yani kesilmiştir. Piksel taraması (yazının kendi tuvali).
+    for (const { d } of yazilar) {
+      const o = d.o, st = o.style;
+      const golge = st.shadowFill || (st.shadowStroke && st.strokeThickness > 0); // inkFit ile aynı: konturu olmayan kontur gölgesi çizilmez
+      const konturlu = st.strokeThickness > 0 || (golge && (st.shadowBlur > 0 || st.shadowOffsetX || st.shadowOffsetY));
+      if (!konturlu || o.isCropped || !o.canvas || !o.context) continue;
+      const cw = o.canvas.width, ch = o.canvas.height;
+      if (cw < 3 || ch < 3) continue;
+      const kenar = [];
+      try {
+        const sutun = (x) => { const v = o.context.getImageData(x, 0, 1, ch).data; let n = 0; for (let j = 3; j < v.length; j += 4) if (v[j] > 64) n++; return n; };
+        const satir = (y) => { const v = o.context.getImageData(0, y, cw, 1).data; let n = 0; for (let j = 3; j < v.length; j += 4) if (v[j] > 64) n++; return n; };
+        if (sutun(0) > 1) kenar.push('sol');
+        if (sutun(cw - 1) > 1) kenar.push('sağ');
+        if (satir(0) > 1) kenar.push('üst');
+        if (satir(ch - 1) > 1) kenar.push('alt');
+      } catch {
+        continue;
+      }
+      if (kenar.length) out.kontur.push({ ne: ad(o), kenar: kenar.join('+') });
+    }
     // bindirme (yazı ↔ yazı). Hareket hâlindeki yazı (uçan "+100 KP" gibi, kendisi ya da kabı tween'de) yerleşim değildir: sayılmaz.
     const hareketli = (o) => { for (let p = o; p; p = p.parentContainer) if (p.scene?.tweens?.isTweening(p)) return true; return false; };
     for (let x = 0; x < yazilar.length; x++)
@@ -482,6 +555,11 @@
     for (const wrap of document.querySelectorAll('body > div')) {
       if (wrap.style.zIndex !== '50') continue;
       for (const e of wrap.querySelectorAll('div,button,span,p')) if (e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'INPUT') out.kesilme.push({ ne: `HTML "${kisa(e.textContent || '')}"`, neden: 'yazı kutusundan taşıyor' });
+      // N41b: HTML'de konturlu yazı (-webkit-text-stroke) — mürekkep (harf + yarım kontur) en yakın kırpan kutunun dışına taşıyor mu
+      for (const tn of htmlKonturMetinleri(wrap)) {
+        const sonuc = htmlKonturTasma(tn);
+        if (sonuc) out.kontur.push({ ne: `HTML "${kisa(tn.textContent)}"`, kenar: sonuc });
+      }
       for (const e of wrap.querySelectorAll('button,input')) {
         const r = e.getBoundingClientRect();
         if (!r.width) continue;
