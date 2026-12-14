@@ -27,6 +27,8 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
+| `tools/paylasim.html`, `tools/paylasim.mjs` | Paylaşım görseli (og:image) kaynağı ve üreticisi: `node apps/site/tools/paylasim.mjs` → `public/paylasim.jpg` (1200×630, JPEG %92, ~72 KB; 300 KB'ı geçerse hata verir). Yerel Chrome ister (`CHROME=<yol>` ile değiştirilir). `build.mjs`'e bağlı değildir; görünüm değişince elle çalıştırılır, görsel depoya üretilmiş hâliyle girer. Aynı kaynaktan iki üretim bayt bayt aynı çıkar. "Reklamsız" yazılmaz (istişare kararı). |
+| `public/paylasim.jpg` | Bütün sayfaların paylaşım görseli: `og:image` (+ tür, 1200×630, açıklama) ve `twitter:card=summary_large_image`, `twitter:site=@kuralokey`. |
 
 - **Sayfa ekleme ya da değiştirme:** `src/` altındaki parçayı düzenle, sonra `npm run site` çalıştır; `public/` yenilenir. Üretilmiş HTML depoya girer, yayın hattının ayrıca derleme yapması gerekmez.
 - **Yerelde açmak:** `npx wrangler dev --local -c apps/site/wrangler.jsonc --port 8791`
@@ -208,6 +210,20 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Görüntüler: `docs/ui-cila/site-bes-sahne/`.
 
 - **Ana sayfa sahnesinde de 44 kuralı (istişare kararı 2026-12-14):** kural sahnelerindeki kural bütün sahnelere genişletildi (`.paper .sahne` → `.sahne`): düğmeler 40 → 44 px, adım numaraları 32 px görünür + görünmez payla 46 px dokunma alanı, numaralar arası 6 → 12 px. Görünüm farkı: 390'da 1. ve 4. adımda ileri düğmesi numaraların altına iner (3. ve 5. adımda zaten iniyordu). 1280/812/390/360/320'de sayfa yerleşimi 0, ortalama ≤ 0,7 px; gerçek dokunmada numaranın 19 px dışına dokunmak adımı değiştirir (azalt açık/kapalı), N39 testleri aynı. Aynı işte (istişare kararı): ana sayfa sahnesinde de son iki kelime bölünmez (`dulYok`; ipucu, uyarı, sayaç ve puan tablosu hücreleri dahil), "Yerdeki perin" dar masada yukarı alındı (`top:min(12.5%, calc(20% - 22px))`): taşa uzaklık 320/360/390'da 0,2/2,4/4,1 → 6,4 px, 812 ve 1280'de aynı. Önce/sonra (yayındaki b8214d2 ↔ şimdi) ve 390 1. adım yakın: `docs/ui-cila/site-ana-44/`.
+
+- **Sosyal bağlantılar, paylaşım görseli, arama denetimi (istişare kararı 2026-12-14):**
+  - **Hesaplar:** `build.mjs` → `SOSYAL` (Instagram, TikTok, YouTube, X; hepsi "kuralokey"). 2026-12-14'te dördü de açıldı, hesap adı "Küt: Kural Okey" görüldü. Alt bilgide imzanın altında ortalı dört yuvarlak düğme: 44 × 44 px, aralık 12 px, elle çizilmiş çizgi SVG (marka dosyası, gömme kod, izleyici yok), `aria-label` "… (yeni sekmede açılır)", `rel="me noopener"`, `target="_blank"`. Üstüne gelince 2 px kalkar ve altın olur, odakta altın halka; hareketi azaltta kalkma yok. Alt bilgi bağlantıları ayrı `<nav aria-label="Site haritası">`.
+  - **Yapılandırılmış veri:** ana sayfada `WebSite` + `Organization` (`sameAs` = `SOSYAL`); öbür sayfalarda `BreadcrumbList`, görünen "Ana sayfa › …" satırından üretilir (ikisi ayrışamaz). Sık sorulanlar'daki `FAQPage` artık görünen 9 sorunun hepsini taşıyor (9. soru ilk kayıtta, a03f61e, gerekçesiz eksikti; aşağıya bkz.).
+  - **404:** `canonical` gibi `og:url` de yazılmaz. Alt bilgi yazısında son iki kelime bölünmez (320'de "oynanır." tek kalıyordu).
+  - **Ölçüm:** 10 sayfa × 1280 / 812 / 390 / 360 / 320 = 50 durum: yerleşim (bindirme, taşma, kesilme, 13 px altı yazı) 0; simgeler 44 × 44, satır ortası ile imza ortası farkı 0 px, simge mürekkebi düğme ortasından en çok 0,1 px. Gerçek dokunma (`Input.dispatchTouchEvent`, 390 / 320, hareketi azalt açık/kapalı, orta + sağ kenar + alt kenar): 48/48 doğru simge, pointercancel 0. Simgeler arası 12 px boşluğa dokunulunca tarayıcı en yakın simgeyi seçer. Bağlantı: 66 adres, 38 çapa, kırık 0. Görüntüler `docs/ui-cila/site-sosyal-paylasim/`.
+
+- **Başlıklar ve SSS (istişare kararı 2026-12-14, arama denetiminin önerileri):**
+  - 8 sayfanın `<title>`'ı kısaltıldı (≤54 karakter; Google ≈55–60 gösteriyor). `og:title` aynı kaynaktan üretilir. Ne var ne yok aynı kaldı. Tablo: `docs/ui-cila/site-sosyal-paylasim/ARAMA-DENETIMI.md`.
+  - Ana sayfa h1'i "Küt okey nasıl oynanır? Bir eli sen bitir.". İlk satır 8,7 em'den 11,25 em'e uzadığı için sütuna sığma katsayısı `11cqw` → `8.5cqw` (satır sütunun %96'sı). Yazı boyu: 1280'de 46 → 36,9 px, 812'de 29,2 → 25,4 px, 390'da 28 px (aynı), 360'ta 28 → 27,9 px, 320'de 28 → 24,5 px.
+  - Ana sayfa ilk ekranında son iki kelime bölünmez: "adım&nbsp;oynat.", "arkadaşlarınla&nbsp;online." (390 ve 360'ta "oynat." tek kalıyordu).
+  - Puan sayfası açıklaması 165 → 119 karakter.
+  - Sık sorulanlar `FAQPage`'e 9. soru ("Oyunu nerede oynarım?") eklendi. Görünen cevapla aynı metin; bağlantı `<a>` olarak duruyor.
+  - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; h1 beş genişlikte iki satır, taşma 0; ilk ekranda tek kelimelik son satır 0. Görüntüler `docs/ui-cila/site-baslik/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:

@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Paylaşım görseli (og:image) kaynağı, 1200×630. Üretim: node apps/site/tools/paylasim.mjs → public/paylasim.jpg.
+     Dil: sosyal medya görselleriyle aynı (yeşil keçe, ince ahşap kenar, K-Ü-T taşları, sarı hap). "Reklamsız" yazılmaz (istişare kararı). -->
+<html lang="tr"><head><meta charset="utf-8"><style>
+@font-face{font-family:N;font-weight:800;src:url("../public/fonts/nunito-latin-800-normal.woff2") format("woff2")}
+@font-face{font-family:N;font-weight:800;src:url("../public/fonts/nunito-latin-ext-800-normal.woff2") format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:N;font-weight:900;src:url("../public/fonts/nunito-latin-900-normal.woff2") format("woff2")}
+@font-face{font-family:N;font-weight:900;src:url("../public/fonts/nunito-latin-ext-900-normal.woff2") format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF}
+*{box-sizing:border-box}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;font-family:N,sans-serif;color:#fff}
+.kart{position:relative;width:1200px;height:630px;display:flex;align-items:center;justify-content:center;gap:58px;padding:0 60px;
+  background:radial-gradient(circle at 50% 44%,#2f9a72 0%,#237d5c 36%,#165843 70%,#0d3b2e 100%);
+  border:14px solid #8a5a2b;box-shadow:inset 0 0 0 4px #5c3a18,inset 0 0 80px rgba(0,0,0,.38)}
+.taslar{display:flex;gap:14px;padding-top:4px}
+.t{--w:128px;flex:none;position:relative;width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.13);
+  background:linear-gradient(#fffaf0,#f3e6c8);
+  box-shadow:0 calc(var(--w)*.06) 0 #cdb98c,0 calc(var(--w)*.11) calc(var(--w)*.13) rgba(0,0,0,.42),inset 0 0 0 calc(var(--w)*.017) #fff;
+  font-weight:900;font-size:calc(var(--w)*.62);line-height:1;text-align:center;padding-top:calc(var(--w)*.17)}
+.t:after{content:"";position:absolute;left:50%;bottom:calc(var(--w)*.15);width:calc(var(--w)*.16);height:calc(var(--w)*.16);
+  margin-left:calc(var(--w)*-.08);border-radius:50%;background:currentColor}
+.t:nth-child(1){color:#d83a34;transform:translateY(14px) rotate(-8deg)}
+.t:nth-child(2){color:#2468c8;transform:translateY(-9px)}
+.t:nth-child(3){color:#1d1d1f;transform:translateY(14px) rotate(8deg)}
+h1{margin:0;font-weight:900;font-size:62px;line-height:1.05;white-space:nowrap;text-shadow:0 5px 0 rgba(0,0,0,.25)}
+p{margin:16px 0 0;font-weight:800;font-size:32px;line-height:1.25;color:#d9f2e6;white-space:nowrap}
+.hap{display:inline-block;margin-top:28px;font-weight:900;font-size:32px;color:#3a2606;background:linear-gradient(#ffd45c,#f5b422);
+  padding:11px 32px 14px;border-radius:999px;box-shadow:0 6px 0 #b97a08,0 14px 24px rgba(0,0,0,.32)}
+</style></head><body>
+<div class="kart">
+  <div class="taslar" aria-hidden="true"><div class="t">K</div><div class="t">Ü</div><div class="t">T</div></div>
+  <div><h1>Küt: Kural Okey</h1><p>15 el, her elde farklı kural.</p><div class="hap">kuralokey.com</div></div>
+</div>
+</body></html>
