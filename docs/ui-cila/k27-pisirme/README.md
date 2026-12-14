@@ -23,12 +23,41 @@ Görünüm: önce/sonra aynı durumda (giriş sekansı bittikten sonra) piksel f
 - `masa-once-sonra.jpg`: masa;
 - `yigin-once-sonra.png`, `deste-once-sonra.png`: 3× büyütülmüş yakın plan.
 
-## Sıradaki (adım 2)
+## Adım 2: durağan masa parçaları (`ui/bake.ts`)
 
-Kalan büyükler (karede komut):
-- kural kartı 435;
-- ıstaka arkası 358;
-- üç koltuk kartı 293 + 104 + 72 (her biri);
-- ıstaka kabı 169.
+Ortak yardımcı `ui/bake.ts`: çizim Phaser'ın kendi Graphics komutlarıyla yapılır, `generateTexture` ile bir kez tuval dokusuna (RENDER_SCALE) geçer, görüntü 1/RENDER_SCALE ölçekle aynı yere konur. Anahtarla önbellekli; tuval dokusu bağlam yenilenmesinde geri yüklenir.
 
-Koltuk kartları duruma göre değişiyor (sıra, AÇMADI rozeti); durum başına önbellekli doku ya da durağan parçayı ayırma gerekir.
+Piksel ızgarası: dokunun pikselleri oyun tuvalinin pikselleriyle çakışmazsa görüntü bulanıklaşıyordu (ör. sağ koltuk dünya y 273,5 → tuval 410,25; ilk denemede kenarlar yumuşadı). Dokunun sol üstü tuval pikseline oturtulup çizim kalan kesir kadar doku içinde kaydırılıyor; çizgiler eski Graphics'le aynı yerde. Adım 1'in yığın/deste dokularına da uygulandı.
+
+Pişirilenler:
+- koltuk kartı zemini (`panel()`; takım oyununda takım rengi kenarla ayrı doku);
+- avatar dairesi (renk başına);
+- masadaki sabit atma yuvaları ve per alanları: alt, sağ, üst. Soldakiler ray yüzünden kayabildiği için Graphics kaldı. Adım 1'de "ıstaka arkası 358" diye yazdığım kalem aslında buydu;
+- kural şeridi zemini ve ▾ düğmesi.
+
+Kural kartı (435) ve ray kutusu (601) masada gizliyken çizilmiyor; sayımda görünenler esas alındı. Durum şeridi (169) her yazı değişiminde yeniden boyutlanıyor; dokunulmadı.
+
+| Ölçü (masa, tekli, seed 44) | önce | adım 1 | adım 2 |
+|---|---|---|---|
+| karede çizilen Graphics komutu | 9.682 | 2.633 | 1.031 |
+| masa kare/sn, yavaşlatmasız, DPR 1 | 19,2 | 42,4 | 117,7 |
+| masa kare/sn, CPU 2×, DPR 3 | 8,9 | 12,5 | 73,0 |
+| masa kare/sn, CPU 4×, DPR 3 | 2,8 | 11,3 | **34,3** |
+| masa kare/sn, CPU 4×, DPR 1 | – | – | 33,3 |
+
+Bütçe (CPU 4× ≥ 30) tutuyor. Ara ölçüm: yalnız koltuk zeminleri pişmişken CPU 4× 20,7 idi.
+
+Görünüm (önce = K27'den önceki kod, aynı durum):
+- yalnız yuvarlak kenarlarda kenar yumuşatma farkı var (tuval ile WebGL üçgeni):
+  - per alanları en çok 13/255;
+  - yuvalar 37/255;
+  - avatar dairesi 26/255;
+  - kural şeridinin köşeleri 89/255, bir iki piksellik şerit;
+- kart içinde rozet ve puan farkı 0;
+- ıstaka şeritleri her koşuda rastgele seçildiği için farklı (koda bağlı değil).
+
+Görüntüler:
+- `masa2-once-sonra.jpg`: masa;
+- `koltuk-once-sonra.png`: sağ koltuk, 2× büyütme;
+- `serit-once-sonra.png`: kural şeridi, 2× büyütme;
+- `takim-sonra.jpg`: takım oyununda kenar renkleri (dağıtma sürerken).
