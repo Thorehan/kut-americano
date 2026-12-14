@@ -82,16 +82,61 @@ export function seriCandidates(pool: readonly Tile[], size: number, maxJokers = 
   return found.map((f) => f.tiles);
 }
 
-export function requirementCandidates(pool: readonly Tile[], req: Requirement, maxJokers = Infinity): Tile[][] {
-  return req.kind === 'kut' ? kutCandidates(pool, req.size, maxJokers) : seriCandidates(pool, req.size, maxJokers);
+/**
+ * Çift adayları (§82: özel elde çift isteği): aynı renk + aynı sayı iki taş; sonra taş + okey; en son okey + okey.
+ * Az okey kullananlar önce. Aynı renk-sayının kopyaları birbirinin yerine geçtiği için her taş için tek aday.
+ */
+export function ciftCandidates(pool: readonly Tile[], maxJokers = Infinity): Tile[][] {
+  const jokers = pool.filter((t) => t.joker);
+  const groups = new Map<string, Tile[]>();
+  for (const t of pool) {
+    if (t.joker) continue;
+    const key = `${t.color}-${t.value}`;
+    const g = groups.get(key);
+    if (g) g.push(t);
+    else groups.set(key, [t]);
+  }
+  const out: Tile[][] = [];
+  for (const g of groups.values()) if (g.length >= 2) out.push([g[0], g[1]]);
+  if (jokers.length >= 1 && maxJokers >= 1) for (const g of groups.values()) out.push([g[0], jokers[0]]);
+  if (jokers.length >= 2 && maxJokers >= 2) out.push([jokers[0], jokers[1]]);
+  return out;
 }
 
-/** Kural bu elle açılabilir mi (yalnız varlık; en hızlı yol). */
+export function requirementCandidates(pool: readonly Tile[], req: Requirement, maxJokers = Infinity): Tile[][] {
+  return req.kind === 'kut' ? kutCandidates(pool, req.size, maxJokers) : req.kind === 'seri' ? seriCandidates(pool, req.size, maxJokers) : ciftCandidates(pool, maxJokers);
+}
+
+/** Bu taşlardan en çok kaç çift çıkar (okeyler tek taşları tamamlar, artan okeyler kendi aralarında çift olur). */
+export function maxPairs(pool: readonly Tile[]): number {
+  const count = new Map<string, number>();
+  let jokers = 0;
+  for (const t of pool) {
+    if (t.joker) jokers++;
+    else count.set(`${t.color}-${t.value}`, (count.get(`${t.color}-${t.value}`) ?? 0) + 1);
+  }
+  let pairs = 0;
+  let singles = 0;
+  for (const n of count.values()) {
+    pairs += Math.floor(n / 2);
+    singles += n % 2;
+  }
+  const withJoker = Math.min(singles, jokers);
+  return pairs + withJoker + Math.floor((jokers - withJoker) / 2);
+}
+
+/**
+ * Kural bu elle açılabilir mi (yalnız varlık; en hızlı yol). Küt/seri istekleri (büyük olan önce) aranır;
+ * çift istekleri en sonda sayıyla denetlenir (kalan taşlardan çıkan en çok çift sayısı yetiyor mu).
+ */
 export function canOpenContract(hand: readonly Tile[], reqs: readonly Requirement[]): boolean {
   if (reqs.length === 0) return false;
+  const pairsNeeded = reqs.filter((r) => r.kind === 'cift').length;
+  const melds = reqs.filter((r) => r.kind !== 'cift').sort((a, b) => b.size - a.size);
+  if (hand.length < reqs.reduce((n, r) => n + r.size, 0)) return false;
   const rec = (i: number, pool: Tile[]): boolean => {
-    if (i === reqs.length) return true;
-    for (const cand of requirementCandidates(pool, reqs[i])) if (rec(i + 1, without(pool, cand))) return true;
+    if (i === melds.length) return pairsNeeded === 0 || maxPairs(pool) >= pairsNeeded;
+    for (const cand of requirementCandidates(pool, melds[i])) if (rec(i + 1, without(pool, cand))) return true;
     return false;
   };
   return rec(0, hand.slice());
@@ -106,9 +151,17 @@ export function findContractOptions(hand: readonly Tile[], reqs: readonly Requir
   if (reqs.length === 0) return [];
   const sols: Tile[][][] = [];
   const seen = new Set<string>();
-  const rec = (i: number, pool: Tile[], acc: Tile[][]) => {
+  // küt/seri istekleri önce, çiftler sonda (çiftler küt/seriye gidecek taşları tüketmesin); sonuç istek sırasıyla döner
+  const order = reqs.map((_, i) => i).sort((a, b) => Number(reqs[a].kind === 'cift') - Number(reqs[b].kind === 'cift'));
+  // çift sırası: aynı çiftlerin yer değiştirmesi ayrı dal olmasın diye adaylar artan sırayla seçilir
+  const pairRank = (c: Tile[]) => {
+    const real = c.find((t) => !t.joker);
+    return c.filter((t) => t.joker).length * 1000 + (real ? COLORS.indexOf(real.color!) * 20 + real.value : 0);
+  };
+  const acc: Tile[][] = reqs.map(() => []);
+  const rec = (k: number, pool: Tile[], minRank: number) => {
     if (sols.length >= max) return;
-    if (i === reqs.length) {
+    if (k === order.length) {
       const key = acc.map(meldSig).sort().join('|');
       if (!seen.has(key)) {
         seen.add(key);
@@ -116,14 +169,18 @@ export function findContractOptions(hand: readonly Tile[], reqs: readonly Requir
       }
       return;
     }
-    for (const cand of requirementCandidates(pool, reqs[i])) {
-      acc.push(cand);
-      rec(i + 1, without(pool, cand), acc);
-      acc.pop();
+    const ri = order[k];
+    const cift = reqs[ri].kind === 'cift';
+    for (const cand of requirementCandidates(pool, reqs[ri])) {
+      const rank = cift ? pairRank(cand) : -1;
+      if (cift && rank < minRank) continue;
+      acc[ri] = cand;
+      rec(k + 1, without(pool, cand), cift ? rank : minRank);
+      acc[ri] = [];
       if (sols.length >= max) return;
     }
   };
-  rec(0, hand.slice(), []);
+  rec(0, hand.slice(), -1);
   if (sols.length <= 1) return sols;
   const scored = sols.map((melds) => {
     const used = melds.flat();

@@ -2,6 +2,7 @@ import { Action, CIFT_OPEN_PAIRS, Game, layOffSpot } from './game';
 import { AddPosition, MeldShape, addPosition, asAnyMeld, asCift, jokerSlots, jokerSwapIndex, withTile } from './melds';
 import { canOpenContract, findContractOptions, findFullPartition, findGreedyMelds, findMeldPlans, findPairs, without } from './solver';
 import { Tile, tilePenalty } from './tiles';
+import { hasCift } from './contracts';
 
 /**
  * Bot: sadece açık bilgiyle (kendi eli, masa, atılan taşlar, rakiplerin taş sayısı) oynar.
@@ -163,7 +164,7 @@ function decideRaw(game: Game, seat: number): Action {
       }
     } else if (!p.openedThisTurn) {
       // Çift Eli açıldıktan sonra: elde kalan gerçek çiftleri diz
-      if (c.mode === 'ciftEli') {
+      if (c.mode === 'ciftEli' || hasCift(c)) {
         const pairs = findPairs(p.hand.filter((t) => !t.joker)).melds;
         if (pairs.length) return { type: 'lay', melds: ids(pairs) };
       }
@@ -264,6 +265,8 @@ export function usefulness(game: Game, seat: number, hand: Tile[], t: Tile, inMe
     else if (sr && !k) [kutW, seriW] = [0.6, 1.6];
   }
   let score = inMeld.has(t.id) ? 40 : 0;
+  // çift isteyen özel el (§82): eşi elde olan taş değerlidir (açılışta istek, açtıktan sonra çift dizilir)
+  if (hasCift(c) && hasDuplicate(hand, t)) score += p.opened ? 20 : 30;
   const kutColors = new Set<string>();
   for (const o of hand) {
     if (o === t || o.joker) continue;
@@ -457,7 +460,7 @@ function jokersLocked(game: Game, seat: number, melds: Tile[][]): boolean {
   const vis = visibleCounts(game, seat);
   for (const m of melds) {
     if (!m.some((t) => t.joker)) continue;
-    const shape = asAnyMeld(m);
+    const shape = asAnyMeld(m) ?? asCift(m);
     if (!shape) return false;
     for (const sl of jokerSlots(shape)) if (sl.colors.some((c) => unseen(vis, c, sl.value) > 0)) return false;
   }

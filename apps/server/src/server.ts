@@ -15,7 +15,7 @@ import {
   Room,
   RoomTiming,
   ServerMsg,
-  cleanContractList,
+  roomCreateRules,
   makeCode,
   memoryAccounts,
   normalizeCode,
@@ -416,11 +416,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'create': {
         if (client.room) client.room.leave(client);
         if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra dene.', fatal: true });
+        const cr = roomCreateRules(msg);
+        if ('error' in cr) return client.send({ t: 'error', message: cr.error, fatal: true });
         const code = makeCode((c) => rooms.has(c));
         const room = wireRoom(new Room(code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', timing, removeRoom));
         rooms.set(code, room);
         client.room = room;
-        room.rules = cleanContractList(msg.rules);
+        room.customs = cr.customs;
+        room.rules = cr.rules;
         if (room.rules) room.ruleOrder = 'classic';
         room.join(client, msg.name, msg);
         return;
@@ -439,7 +442,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         void isTester(`Bearer ${String(msg.token ?? '')}`, msg.pass).then((ok) => {
           if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
-          const err = room.spectate(client);
+          const err = room.spectate(client, msg.caps);
           if (err) return client.send({ t: 'error', message: err, fatal: true });
           client.room = room;
         });
@@ -454,7 +457,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       case 'rejoin': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
-        const seat = room?.rejoin(client, String(msg.token ?? ''));
+        const seat = room?.rejoin(client, String(msg.token ?? ''), msg.caps);
+        if (typeof seat === 'string') return client.send({ t: 'error', message: seat, fatal: true });
         if (!room || seat === null || seat === undefined) return client.send({ t: 'error', message: 'Oda bulunamadı ya da süresi doldu.', fatal: true });
         client.room = room;
         return;
