@@ -12,7 +12,7 @@ function real(mode: 'solo' | 'team', ft: 'normal' | 'okey') {
   const s = g.state;
   const pool = [...s.deck, ...s.players.flatMap((p) => p.hand)].filter((t) => !t.joker);
   s.players.forEach((p, i) => (p.hand = i === 2 ? [] : pool.splice(0, 3 + i)));
-  s.melds = [{ ...asKut(pool.filter((t) => t.value === 9).filter((t, k, a) => a.findIndex((x) => x.color === t.color) === k)), id: 1, owner: 2 }];
+  s.melds = [{ ...asKut(pool.filter((t) => t.value === 9).filter((t, k, a) => a.findIndex((x) => x.color === t.color) === k))!, id: 1, owner: 2 }];
   (g as unknown as { finishRound(w: number, f: string): unknown }).finishRound(2, ft);
   return s.history[s.history.length - 1];
 }

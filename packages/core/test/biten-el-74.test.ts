@@ -7,9 +7,9 @@ function finished(mode: 'solo' | 'team' = 'solo') {
   const g = new Game({ mode, seed: 74 });
   const s = g.state;
   s.melds = [
-    { ...asKut(tiles('r9 y9 b9 k9')), id: 1, owner: 2 },
-    { ...asSeri(tiles('r3 r4 r5')), id: 2, owner: 2 },
-    { ...asSeri(tiles('b7 b8 b9')), id: 3, owner: 1 },
+    { ...asKut(tiles('r9 y9 b9 k9'))!, id: 1, owner: 2 },
+    { ...asSeri(tiles('r3 r4 r5'))!, id: 2, owner: 2 },
+    { ...asSeri(tiles('b7 b8 b9'))!, id: 3, owner: 1 },
   ];
   s.players.forEach((p, i) => {
     p.hand = i === 2 ? [] : tiles(['r1 y3 k5', 'k2 r13', '', 'r8 y11 b1 k3'][i]);
