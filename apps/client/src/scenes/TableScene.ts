@@ -1792,7 +1792,7 @@ export class TableScene extends Phaser.Scene {
       }
       c.add(img);
     });
-    c.add(new Button(this, cx, top + H - 40, 180, 50, 'Kapat', () => this.closeOverlay(), UI.slate, 18));
+    c.add(new Button(this, cx, top + H - 49, 180, 50, 'Kapat', () => this.closeOverlay(), UI.slate, 18)); // N41: alt kenara 24 px
   }
 
   private buildStatus() {
@@ -3378,7 +3378,8 @@ export class TableScene extends Phaser.Scene {
     const bw = Math.min(220, (W - 40) / buttons.length - 14);
     buttons.forEach((b, i) => {
       const x = cx + (i - (buttons.length - 1) / 2) * (bw + 14);
-      const btn = new Button(this, x, top + H - 50, bw, 58, b.label, () => {
+      const btn = new Button(this, x, top + H - 53, bw, 58, b.label, // N41: alt kenara 24 px
+      () => {
         this.closeOverlay();
         b.onTap();
       }, b.color, 19);
@@ -4949,7 +4950,7 @@ export class TableScene extends Phaser.Scene {
     const noteT = txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';
-    const by = top + H - 46;
+    const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
     if (this.mode.preview) {
       const pv = this.mode.preview;
       c.add(new Button(this, cx - 135, by, 240, 60, 'Tekrar Dene', () => this.scene.restart({ mode: 'solo', preview: pv }), UI.slate, 21));
@@ -5768,7 +5769,7 @@ export class TableScene extends Phaser.Scene {
     }
 
     // butonlar: yeni oyun / lobi · puan tablosu · menü
-    const by = top + H - 48;
+    const by = top + H - 55; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
     if (this.ctrl.online) {
       c.add(new Button(this, cx - 190, by, 250, 62, 'Lobiye Dön', () => this.scene.start('lobby', {}), UI.green, 21).setIcon(icon('globe'), 28));
     } else {
@@ -6138,9 +6139,9 @@ export class TableScene extends Phaser.Scene {
     }
     // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
     const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;
-    c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 50, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
+    c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 52, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
     if (canMute) {
-      const mute = new Button(this, cx - 110, top + H - 50, 200, 56, '', () => {
+      const mute = new Button(this, cx - 110, top + H - 52, 200, 56, '', () => {
         if (this.mutedSeats.has(seat)) this.mutedSeats.delete(seat);
         else this.mutedSeats.add(seat);
         paintMute();

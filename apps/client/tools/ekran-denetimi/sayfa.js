@@ -101,7 +101,38 @@
     'masa-takim': () => masa('team', false),
     'pencere-ad': () => pencere({ title: 'Oyuncu adın', value: 'Oyuncu 3', maxLength: 16, okLabel: '2 video izle · Kaydet', note: 'İsim değiştirmek 2 kısa video ister (en fazla 3).', foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez', check: async () => ({ ok: false, text: 'Bu ad alınmış', suggestions: ['Oyuncu 07', 'Oyuncu TR', 'Oyuncu 34'] }) }),
     'pencere-onay': () => pencere({ title: 'SON ONAY', note: 'Emin misin? Silmek için oyuncu adını aynen yaz: Oyuncu 3', placeholder: 'Oyuncu 3', maxLength: 16, okLabel: 'Hesabı Sil', danger: true }),
+    // N41: bütün HTML pencere çağrıları (MenuScene, LobbyScene, SpectateScene, friends, tester, rename)
+    'pencere-hediye': () => pencere({ title: 'HEDİYE KODU', note: 'Sana verilen kodu yaz (büyük/küçük harf fark etmez).', placeholder: 'KUT-XXXX-XXXX', maxLength: 32, upper: true, okLabel: 'Kullan' }),
+    'pencere-oda': () => pencere({ title: 'Oda kodu', placeholder: 'ABCD', maxLength: 4, upper: true, okLabel: 'Katıl' }),
+    'pencere-izle': () => pencere({ title: 'ODA KODU', note: 'Listede olmasa da izlenir.', placeholder: 'ABCD', maxLength: 4, upper: true, okLabel: 'İzle' }),
+    'pencere-arkadas': () => pencere({ title: 'ARKADAŞININ OYUN ADI', placeholder: 'ör. Kerem 07', maxLength: 20, okLabel: 'İstek Gönder' }),
+    'pencere-test': () => pencere({ title: 'TEST ARAÇLARI', note: 'Test oyuncusu şifresi', placeholder: 'Şifre', maxLength: 32, okLabel: 'Aç', password: true }),
+    'pencere-ad-yeni': () => pencere({ title: 'YENİ ADIN', value: 'Oyuncu 3', maxLength: 16, okLabel: 'Kaydet', note: 'Yeni adını ücretsiz seç (video yok).', check: async () => ({ ok: true, text: 'Bu ad uygun' }) }),
+    // N41: Phaser pencereleri (onay, el sonu, oyun sonu, puan tablosu, masa menüsü)
+    'menu-hesap-sil': async () => (await menu(), S('menu').confirmDeleteAccount(), await bekle(500), sar()),
+    'menu-hediye-sonuc': async () => (await menu(), S('menu').showGiftResult({ label: '500 Küt Puanı', kp: 500 }), await bekle(500), sar()),
+    'menu-deneyim': async () => (await menu(), S('menu').showExperience(), await bekle(500), sar()),
+    'masa-el-sonu': async () => (await masa('solo', false), elBitir(false), await bekle(2600), sar(), await bekle(200)),
+    'masa-oyun-sonu': async () => (await masa('solo', false), elBitir(true), await bekle(2600), sar(), await bekle(200)),
+    'masa-puan': async () => (await masa('solo', false), S('table').showScores(), await bekle(500), sar()),
+    'masa-menu': async () => (await masa('solo', false), S('table').showGameMenu(), await bekle(500), sar()),
+    'masa-cikis': async () => (await masa('solo', false), S('table').confirmExit(), await bekle(500), sar()),
   };
+
+  /** Eli deste bitişiyle kapatır (oyunu=true: son el, oyun sonu); pencere hemen açılır. */
+  function elBitir(oyunu) {
+    const t = S('table');
+    const g = t.ctrl.game;
+    t.ctrl.hold?.(1e9);
+    const st = g.state;
+    if (oyunu) st.roundIndex = st.contractOrder.length - 1;
+    st.phase = 'action';
+    g.finishRound(null, null);
+    t.closeOverlay();
+    t.roundShown = st.history.length;
+    if (st.phase === 'gameOver' && t.showFinal) t.showFinal();
+    else t.showRoundResult();
+  }
 
   async function git(ad) {
     // açık HTML penceresi kalmasın
@@ -243,6 +274,45 @@
     return (y ? `"${kisa(y)}" yakını ` : '') + o.type + tx + yer;
   }
 
+  // N41 iç boşluk ilkesi: pencerede her yazı/denetim kenardan ≥ 24 px (dünya px; telefonda tuval küçülünce ≈ 15–16 CSS px),
+  // kartta (pencereden küçük kap) yanlar ≥ 16, üst-alt ≥ 8; yazı satırı kabın en çok %88'i; tek kelimelik dul satır yok.
+  // HTML pencerede CSS px: ≥ 24, dar/kısa ekranda (genişlik < 420 ya da yükseklik < 500) ≥ 16.
+  const ICB = () => window.__denetimEsik?.icBosluk ?? { pencere: 24, telefon: 16, kartYan: 16, kartDikey: 8, satir: 0.88, pencereEn: 300, pencereBoy: 160 };
+
+  /** Phaser yazısında kendiliğinden bölünen paragrafın son satırı tek kelime mi. */
+  function dulSatir(t) {
+    if (!t.style.wordWrapWidth && !t.style.wordWrapCallback) return null;
+    for (const p of t.text.split('\n')) {
+      const L = t.getWrappedText(p).map((x) => x.trim()).filter(Boolean);
+      if (L.length > 1 && !/\s/.test(L[L.length - 1])) return L[L.length - 1];
+    }
+    return null;
+  }
+
+  /** HTML metninin satırları (kelime kutularından). */
+  function htmlSatirlar(el) {
+    const out = [];
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(n.textContent))) {
+        const rg = document.createRange();
+        rg.setStart(n, m.index);
+        rg.setEnd(n, m.index + m[0].length);
+        const r = [...rg.getClientRects()].find((q) => q.width > 0);
+        if (!r) continue;
+        let s = out.find((x) => Math.abs(x.y - r.top) < r.height / 2);
+        if (!s) out.push((s = { y: r.top, l: r.left, r: r.right, b: r.bottom, k: [] }));
+        s.l = Math.min(s.l, r.left);
+        s.r = Math.max(s.r, r.right);
+        s.b = Math.max(s.b, r.bottom);
+        s.k.push(m[0]);
+      }
+    }
+    return out.sort((a, b) => a.y - b.y);
+  }
+
   function olc() {
     const game = G();
     const cr = game.canvas.getBoundingClientRect();
@@ -270,7 +340,7 @@
       if (b && b.r - b.l >= 1150 && b.b - b.t >= 640) kalkan = Math.max(kalkan, d.i);
     }
     const ust = dugum.filter((d) => d.i > kalkan && d.v);
-    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
+    const out = { k: Math.round(k * 1000) / 1000, tuval: [Math.round(cr.left), Math.round(cr.top), Math.round(cr.width), Math.round(cr.height)], kalkan: kalkan >= 0, kesilme: [], bindirme: [], ortalama: [], kucukYazi: [], dokunma: [], kisaltilan: [], icBosluk: [], dul: [], minYazi: null, yaziSayisi: 0, hedefSayisi: 0 };
 
     // yazılar
     const yazilar = [];
@@ -322,6 +392,50 @@
       const esik = window.__denetimEsik?.ortalama ?? 1;
       if (m.satir === 1 && (Math.abs(dx) > esik || Math.abs(dy) > esik)) out.ortalama.push({ ne: ad(btn), dx: r1(dx), dy: r1(dy) });
     }
+    // N41 iç boşluk: yazı ve düğme ↔ içinde durduğu en küçük pencere/kart kenarı (panel() kenarları, ui/text.ts)
+    const E = ICB();
+    const kaplar = [];
+    for (const d of ust) {
+      if (d.o.type !== 'Graphics' || !d.o.__kap || d.a < 0.35) continue;
+      for (const q of d.o.__kap) {
+        const B = dunyaKutu(d.o, q.x, q.y, q.x + q.w, q.y + q.h);
+        const w = B.r - B.l, h = B.b - B.t;
+        if ((w >= 1150 && h >= 640) || w < 100 || h < 40) continue;
+        kaplar.push({ B, w, h, i: d.i, pencere: w >= E.pencereEn && h >= E.pencereBoy });
+      }
+    }
+    const kapBul = (I, i) => {
+      const cx = (I.l + I.r) / 2, cy = (I.t + I.b) / 2;
+      let en = null;
+      for (const q of kaplar) if (q.i < i && cx >= q.B.l && cx <= q.B.r && cy >= q.B.t && cy <= q.B.b && (!en || q.w * q.h < en.w * en.h)) en = q;
+      return en;
+    };
+    const bosluk = (ne, I, i, yazi) => {
+      const q = kapBul(I, i);
+      if (!q) return;
+      if (q.pencere && (I.t + I.b) / 2 - q.B.t < 30) return; // başlık şeridi (header()) üst kenara oturur
+      const yan = Math.min(I.l - q.B.l, q.B.r - I.r), dikey = Math.min(I.t - q.B.t, q.B.b - I.b);
+      const ey = q.pencere ? E.pencere : E.kartYan, ed = q.pencere ? E.pencere : E.kartDikey;
+      const kap = `${Math.round(q.w)}×${Math.round(q.h)} ${q.pencere ? 'pencere' : 'kart'}`;
+      // kap başına en az boşluk (rapor: "nerede, kaç px")
+      q.enAz ??= { kap: `${kap} @${Math.round(q.B.l)},${Math.round(q.B.t)}`, yan: 1e9, yanNe: '', dikey: 1e9, dikeyNe: '' };
+      if (yan < q.enAz.yan) (q.enAz.yan = r1(yan)), (q.enAz.yanNe = ne);
+      if (dikey < q.enAz.dikey) (q.enAz.dikey = r1(dikey)), (q.enAz.dikeyNe = ne);
+      if (yan < ey - 0.5 || dikey < ed - 0.5) out.icBosluk.push({ ne, kap, yan: r1(yan), dikey: r1(dikey), esik: `${ey}/${ed}` });
+      if (yazi && q.pencere && I.r - I.l > E.satir * q.w + 0.5) out.icBosluk.push({ ne, kap, neden: 'satır geniş', oran: Math.round(((I.r - I.l) / q.w) * 100), esik: Math.round(E.satir * 100) });
+    };
+    for (const Y of yazilar) {
+      if (Y.d.owner) continue; // düğme yazısı: düğmenin kendisi ölçülür
+      bosluk(ad(Y.d.o), Y.m.ham, Y.d.i, true);
+      const dul = dulSatir(Y.d.o);
+      if (dul) out.dul.push({ ne: ad(Y.d.o), son: dul });
+    }
+    for (const d of ust) {
+      if (!isButton(d.o) || d.a < 0.35) continue;
+      const f = d.o.faceRect();
+      bosluk(ad(d.o), dunyaKutu(d.o, f.x, f.y, f.x + f.w, f.y + f.h + 5), d.i, false); // + 5 px dudak
+    }
+    out.kaplar = kaplar.filter((q) => q.enAz).map((q) => q.enAz);
     // dokunma hedefleri (CSS px); HTML penceresi açıkken oyun dokunuş almaz (setPromptInputGuard) → yalnız pencere
     const gorulen = new Set();
     for (const d of game.input.enabled ? ust : []) {
@@ -357,6 +471,35 @@
       if (form) {
         const r = form.getBoundingClientRect();
         if (r.left < -0.5 || r.right > innerWidth + 0.5) out.kesilme.push({ ne: 'HTML pencere', neden: 'ekran yanlarından taşıyor' });
+        // N41: yazı/denetim ↔ pencere iç kenarı (CSS px), satır genişliği, dul satır
+        const cs = getComputedStyle(form);
+        const ic = { l: r.left + parseFloat(cs.borderLeftWidth), r: r.right - parseFloat(cs.borderRightWidth), b: r.bottom - parseFloat(cs.borderBottomWidth) };
+        const icW = ic.r - ic.l;
+        const esik = innerWidth < 420 || innerHeight < 500 ? E.telefon : E.pencere;
+        const baslik = form.firstElementChild;
+        let alt = 1e9, altNe = '', enAzYan = 1e9, enAzYanNe = '';
+        for (const e of form.querySelectorAll('div,button,input')) {
+          if (e === baslik || baslik.contains(e) || e.parentElement.closest('button')) continue;
+          const er = e.getBoundingClientRect();
+          if (!er.width || !er.height) continue;
+          const yazi = e.tagName === 'DIV' && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+          if (!yazi && e.tagName !== 'BUTTON' && e.tagName !== 'INPUT') continue;
+          const ne = `HTML ${e.tagName === 'INPUT' ? 'giriş' : e.tagName === 'BUTTON' ? `düğme "${kisa(e.textContent.trim())}"` : `"${kisa(e.textContent.trim())}"`}`;
+          let K = { l: er.left, r: er.right, b: er.bottom + (e.tagName === 'BUTTON' ? 7 : 0) }; // düğme: 5 px dudak + 2 px hat
+          if (yazi) {
+            const S = htmlSatirlar(e);
+            K = { l: Math.min(...S.map((x) => x.l)), r: Math.max(...S.map((x) => x.r)), b: Math.max(...S.map((x) => x.b)) };
+            const gen = Math.max(...S.map((x) => x.r - x.l));
+            if (gen > E.satir * icW + 0.5) out.icBosluk.push({ ne, kap: `${Math.round(r.width)}×${Math.round(r.height)} HTML`, neden: 'satır geniş', oran: Math.round((gen / icW) * 100), esik: Math.round(E.satir * 100) });
+            if (S.length > 1 && S[S.length - 1].k.length === 1) out.dul.push({ ne, son: S[S.length - 1].k[0] });
+          }
+          const yan = Math.min(K.l - ic.l, ic.r - K.r);
+          if (yan < enAzYan) (enAzYan = yan), (enAzYanNe = ne);
+          if (yan < esik - 0.5) out.icBosluk.push({ ne, kap: `${Math.round(r.width)}×${Math.round(r.height)} HTML`, yan: r1(yan), dikey: null, esik: `${esik}` });
+          if (ic.b - K.b < alt) (alt = ic.b - K.b), (altNe = ne);
+        }
+        out.kaplar.push({ kap: `${Math.round(r.width)}×${Math.round(r.height)} HTML`, yan: r1(enAzYan), yanNe: enAzYanNe, dikey: r1(alt), dikeyNe: altNe + ' (alt)' });
+        if (alt < esik - 0.5) out.icBosluk.push({ ne: altNe + ' (alt kenar)', kap: `${Math.round(r.width)}×${Math.round(r.height)} HTML`, yan: null, dikey: r1(alt), esik: `${esik}` });
       }
     }
     return out;

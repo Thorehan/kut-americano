@@ -28,6 +28,9 @@ export const ESIK = {
   enKucukYazi: 13, // dünya px (1280×720 oyun ölçeğinde)
   dokunma: { ios: 44, android: 48 }, // CSS px (iOS'ta pt, Android'de dp)
   bindirme: 0.5, // px; iki yazının mürekkep kutuları bundan fazla kesişirse
+  // N41 iç boşluk ilkesi. Phaser: dünya px (1280×720); pencere = en az 300×160 kap, ondan küçüğü kart.
+  // HTML: CSS px; telefon = genişlik < 420 ya da yükseklik < 500. satir: yazı satırı kabın en çok %88'i.
+  icBosluk: { pencere: 24, telefon: 16, kartYan: 16, kartDikey: 8, satir: 0.88, pencereEn: 300, pencereBoy: 160 },
 };
 
 // Başarım bütçesi (N35 önerisi; kullanıcı "uygun" dedi): orta Android = CPU 4×, düşük = 6×.
