@@ -13,6 +13,9 @@ import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
  */
 
 const KEY = 'kut-account';
+/** N40: sunucunun tanımadığı (401) hesapların jeton yedeği. Üstüne yazılmaz, yalnız eklenir (en çok 5). */
+const OLD_KEY = 'kut-account-eski';
+const OLD_MAX = 5;
 const PUSH_DELAY_MS = 4000;
 const TIMEOUT_MS = 8000;
 
@@ -25,7 +28,8 @@ interface StoredAccount {
   dirty: boolean;
 }
 
-export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline';
+/** dropped (N40): sunucu bu cihazdaki hesabı tanımadı (401). Yeni hesap SESSİZCE açılmaz; oyuncu karar verir. */
+export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline' | 'dropped';
 
 let acc: StoredAccount | null = load();
 let state: SyncState = acc ? (acc.dirty ? 'pending' : 'synced') : 'none';
@@ -209,6 +213,110 @@ export async function claimReferral(code: string): Promise<{ name: string; need:
   return { name: String(r.body.name ?? ''), need: Number(r.body.need ?? 3), you: Number(kp.you ?? 100), them: Number(kp.them ?? 200) };
 }
 
+// ------------------------------------------------------------ N40: oturum düştü
+
+const dropListeners = new Set<() => void>();
+
+/** Düşen hesabın yedek kaydı (jeton cihazda kalır; depoya ya da sunucuya gönderilmez). */
+interface OldAccount {
+  id: string;
+  token: string;
+  rev: number;
+  /** Düştüğünün fark edildiği an. */
+  at: number;
+}
+
+function oldAccounts(): OldAccount[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OLD_KEY) ?? '[]') as unknown;
+    return Array.isArray(raw) ? (raw as OldAccount[]).filter((o) => o && typeof o.id === 'string' && typeof o.token === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Jetonu yedekler: aynı hesap ikinci kez yazılmaz, eski yedeklerin üstüne yazılmaz. */
+function backupDropped(a: StoredAccount) {
+  try {
+    const list = oldAccounts();
+    if (list.some((o) => o.id === a.id)) return;
+    list.push({ id: a.id, token: a.token, rev: a.rev, at: Date.now() });
+    localStorage.setItem(OLD_KEY, JSON.stringify(list.slice(-OLD_MAX)));
+  } catch {
+    /* depolama yok */
+  }
+}
+
+/** Sunucu 401 dedi: jeton silinmez, yedeklenir; durum 'dropped' olur ve dinleyicilere haber verilir. */
+function markDropped() {
+  if (!acc) return;
+  backupDropped(acc);
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const was = state;
+  state = 'dropped';
+  if (was !== 'dropped') dropListeners.forEach((fn) => fn());
+}
+
+/** Oturum düştü mü (sunucu bu cihazdaki hesabı tanımıyor). Uyarı ekranı bunu okur. */
+export function sessionDropped(): boolean {
+  return state === 'dropped';
+}
+
+/** Oturum düşünce ve düşmüş durum kapanınca (yeni hesap / geri gelme) çağrılır. Dönen işlev dinlemeyi bırakır. */
+export function onSessionDropped(fn: () => void): () => void {
+  dropListeners.add(fn);
+  return () => void dropListeners.delete(fn);
+}
+
+/**
+ * Düşen oturumu yeniden dener (geçici sunucu sorunu olabilir). 'ok': hesap geri geldi ·
+ * 'dropped': sunucu hâlâ tanımıyor · 'offline': sunucuya ulaşılamadı.
+ */
+export async function retryDroppedSession(): Promise<'ok' | 'dropped' | 'offline'> {
+  if (state !== 'dropped' || !acc) return state === 'dropped' ? 'dropped' : 'ok';
+  const r = await api('GET', '/v1/profile');
+  if (!r) return 'offline';
+  if (r.status === 401) return 'dropped';
+  state = acc.dirty ? 'pending' : 'synced';
+  dropListeners.forEach((fn) => fn());
+  await sync();
+  return 'ok';
+}
+
+/**
+ * Oyuncu uyarıyı görüp "yeni hesapla devam et" dedi: yeni hesap açılır, cihazdaki ilerleme ona yazılır.
+ * Eski jeton `kut-account-eski` içinde kalır. Sunucuya ulaşılamazsa false (durum 'dropped' kalır).
+ */
+export async function startFreshAccount(): Promise<boolean> {
+  if (state !== 'dropped') return !!acc;
+  const r = await api('POST', '/v1/account', undefined, false, false);
+  if (!r || r.status !== 201) return false;
+  acc = { id: String(r.body.id), token: String(r.body.token), rev: 0, dirty: true };
+  store();
+  setOwnerFlag(false);
+  state = 'pending';
+  dropListeners.forEach((fn) => fn());
+  await push();
+  return true;
+}
+
+/**
+ * Tarayıcıdan kalıcı depolama ister (N40): Safari/Chrome'un yer açmak için site verisini (jeton dahil)
+ * kendiliğinden silmesini zorlaştırır. Yalnız destekleyen tarayıcıda; izin verilmezse ya da hata olursa
+ * sessizce geçilir. Sonuç: true (kalıcı) · false (verilmedi) · null (desteklenmiyor / hata).
+ */
+export async function requestPersistentStorage(): Promise<boolean | null> {
+  try {
+    const st = typeof navigator !== 'undefined' ? navigator.storage : undefined;
+    if (!st || typeof st.persist !== 'function') return null;
+    if (typeof st.persisted === 'function' && (await st.persisted())) return true;
+    return await st.persist();
+  } catch {
+    return null;
+  }
+}
+
 /** HTTP adresleri: oyun sunucusuyla aynı yer (wss → https, ws → http). */
 const API_URLS = SERVER_URLS.map((u) => u.replace(/^ws/, 'http').replace(/\/$/, ''));
 
@@ -236,7 +344,7 @@ export interface Reply {
 }
 
 /** İsteği sırayla adreslere dener (asıl adres engelliyse yedek). Hiçbirine ulaşılamazsa null. */
-async function api(method: string, path: string, body?: unknown, keepalive = false): Promise<Reply | null> {
+async function api(method: string, path: string, body?: unknown, keepalive = false, auth = true): Promise<Reply | null> {
   for (const base of API_URLS) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -244,7 +352,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
       const res = await fetch(base + path, {
         method,
         headers: {
-          ...(acc ? { authorization: `Bearer ${acc.token}` } : {}),
+          ...(acc && auth ? { authorization: `Bearer ${acc.token}` } : {}),
           ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -283,13 +391,15 @@ export function initAccount() {
     if (!acc) return;
     acc.dirty = true;
     store();
+    if (state === 'dropped') return; // N40: düşen oturumda yedek gönderilmez (ilerleme cihazda birikir)
     state = 'pending';
     schedulePush();
   });
   // uygulama arka plana alınırken bekleyen yedeği hemen gönder
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && acc?.dirty) void push(true);
+    if (document.visibilityState === 'hidden' && acc?.dirty && state !== 'dropped') void push(true);
   });
+  void requestPersistentStorage();
   void sync();
 }
 
@@ -304,12 +414,13 @@ function schedulePush(delay = PUSH_DELAY_MS) {
 /** Sunucuya ulaşılamadı: bir dakika sonra tekrar dene (oyun etkilenmez). */
 function goOffline() {
   state = 'offline';
-  setTimeout(() => void sync(), 60_000);
+  setTimeout(() => void (state === 'dropped' ? undefined : sync()), 60_000);
 }
 
 /** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
 async function sync(): Promise<void> {
   if (busy) return busy;
+  if (state === 'dropped') return; // N40: oyuncu karar verene kadar ne yeni hesap ne yedek
   busy = (async () => {
     state = 'syncing';
     if (acc) {
@@ -319,9 +430,10 @@ async function sync(): Promise<void> {
         return;
       }
       if (r.status === 401) {
-        // hesap sunucuda yok (silinmiş): yeni hesap açılır, ilerleme cihazda kalır
-        acc = null;
-        store();
+        // N40: sunucu hesabı tanımıyor. Jeton SİLİNMEZ, yeni hesap sessizce AÇILMAZ:
+        // yedeklenir, durum 'dropped' olur; uyarıyı ekran gösterir, kararı oyuncu verir.
+        markDropped();
+        return;
       } else {
         const rev = Number(r.body.rev ?? 0);
         if (rev > acc.rev && r.body.profile) {
@@ -351,11 +463,11 @@ async function sync(): Promise<void> {
     busy = null;
   });
   await busy;
-  if (acc?.dirty) await push();
+  if (acc?.dirty && !sessionDropped()) await push();
 }
 
 async function push(keepalive = false): Promise<void> {
-  if (!acc || !acc.dirty) return;
+  if (!acc || !acc.dirty || state === 'dropped') return;
   const sent = JSON.parse(JSON.stringify(profile())) as unknown;
   // §54 K8: herkese açık özet (arkadaş listesinde görünür); eski sunucu yok sayar
   // §61 nameApi: ad /v1/name ile değişir; profil yolu adı değiştirmez, sunucu kayıtlı adı döner
@@ -383,10 +495,7 @@ async function push(keepalive = false): Promise<void> {
     acc.dirty = false;
     state = 'synced';
   } else if (r.status === 401) {
-    acc = null;
-    state = 'none';
-    store();
-    void sync();
+    markDropped(); // N40: jeton kalır, yeni hesap açılmaz
     return;
   } else {
     state = 'offline';
@@ -404,9 +513,11 @@ export async function deleteAccount(): Promise<boolean> {
     const r = await api('DELETE', '/v1/account');
     if (!r || (r.status !== 200 && r.status !== 401)) return false;
   }
+  const wasDropped = state === 'dropped';
   acc = null;
   store();
   state = 'none';
+  if (wasDropped) dropListeners.forEach((fn) => fn());
   resetProfile();
   return true;
 }
