@@ -37,10 +37,12 @@ const sayi = (x, y, n, show) => ({ cls: 'sayi', css: `left:${x}cqw;top:${y}%`, t
 export const SAHNELER = {
   // ---------------------------------------------------------------- okeyle bitiş (ana sayfa)
   'okey-bitis': {
+    dulYok: true,
     aria: 'Okeyle bitiş: elle oynatılan örnek el',
     decor: [
       ...rakipler('Mehmet', 'Ayşe', 'Zeynep'),
-      { cls: 'etiket', css: 'left:12cqw;top:12.5%', text: 'Yerdeki perin' },
+      // dar masada etiket taştan en az ~6 px yukarıda kalsın (taşlar %20'de; Mehmet etiketi sağda, çakışmaz)
+      { cls: 'etiket', css: 'left:12cqw;top:min(12.5%, calc(20% - 22px))', text: 'Yerdeki perin' },
       ...sabitTaslar(['K9', 'Y9', 'M9', 'S9'], 12, 20),
       deste(38, 44),
       { cls: 'halka', css: 'left:38cqw;top:44%', show: [1] },
@@ -81,9 +83,9 @@ export const SAHNELER = {
         b: 'Puanlar',
         html: `<table class="puan">
           <tr><th scope="row">Sen</th><td>okeyle bitiş</td><td class="s">−100</td></tr>
-          <tr><th scope="row">Ayşe</th><td>7 + 10 + 10 = 27, iki katı</td><td class="s">54</td></tr>
-          <tr><th scope="row">Mehmet</th><td>elde okey: 25 × 2, +50 okey cezası</td><td class="s">100</td></tr>
-          <tr><th scope="row">Zeynep</th><td>3 + 4 = 7, iki katı</td><td class="s">14</td></tr>
+          <tr><th scope="row">Ayşe</th><td>7 + 10 + 10 = 27, iki&nbsp;katı</td><td class="s">54</td></tr>
+          <tr><th scope="row">Mehmet</th><td>elde okey: 25 × 2, +50&nbsp;okey&nbsp;cezası</td><td class="s">100</td></tr>
+          <tr><th scope="row">Zeynep</th><td>3 + 4 = 7, iki&nbsp;katı</td><td class="s">14</td></tr>
         </table>`,
       },
     ],
@@ -265,11 +267,16 @@ export const SAHNELER = {
 /** Sahnenin HTML'i ve durum CSS'i. */
 export function renderSahne(id, { baslik } = {}) {
   const s = SAHNELER[id];
-  // kural sayfalarındaki sahnelerde paragrafın son satırı tek kelime kalmasın (son iki kelime bölünmez)
+  // sahnelerde (dulYok) paragrafın ve ipucunun son satırı tek kelime kalmasın (son iki kelime bölünmez)
   const dul = (t) => (s.dulYok && typeof t === 'string' ? t.replace(/ (\S+)$/, '\u00a0$1') : t);
   if (s.dulYok) for (const st of s.steps) {
     st.p = dul(st.p);
-    if (st.surukle) { st.surukle.ipucu = dul(st.surukle.ipucu); if (st.surukle.yanlis) st.surukle.yanlis.uyari = dul(st.surukle.yanlis.uyari); }
+    const u = st.surukle;
+    if (u) {
+      u.ipucu = dul(u.ipucu); u.dokun = dul(u.dokun);
+      if (u.yanlis) u.yanlis.uyari = dul(u.yanlis.uyari);
+      if (u.sec) for (const k of ['uyari', 'sayac', 'hazir']) u.sec[k] = dul(u.sec[k]);
+    }
   }
   if (!s) throw new Error(`sahne yok: ${id}`);
   const n = s.steps.length;
