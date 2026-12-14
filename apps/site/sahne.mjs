@@ -14,13 +14,25 @@ export const tileImg = (t, cls = 'tas', style = '') => `<img class="${cls}" src=
 
 /** Masada duran, adımla değişmeyen ya da yalnız bazı adımlarda görünen öğeler. */
 const deste = (x, y) => ({ cls: 'deste', css: `left:${x}cqw;top:${y}%`, html: [0, 1, 2].map((i) => tileImg('B', `tas d${i}`)).join('') });
-const rakipler = (ust, sol, sag) => [
+// Koltuklar: sen (alt) → sağ → üst → sol (oyunda layout.ts SEAT_ANCHOR). Sahnelerde sağ Zeynep, üst Mehmet, sol Ayşe.
+const rakipler = (ust, sol, sag, yan = 47) => [
   { cls: 'rakip', css: 'top:3%;left:50%;transform:translateX(-50%)', text: ust },
-  { cls: 'rakip', css: 'top:47%;left:2cqw', text: sol },
-  { cls: 'rakip', css: 'top:47%;right:2cqw', text: sag },
+  { cls: 'rakip', css: `top:${yan}%;left:2cqw`, text: sol },
+  { cls: 'rakip', css: `top:${yan}%;right:2cqw`, text: sag },
+  // yan = 3: üç ad üst sırada (masanın ortasında soru kartına yer kalsın)
 ];
 const sabitTaslar = (list, x0, y, step = 9.6) => list.map((t, i) => ({ cls: 'sabit', css: `left:${x0 + i * step}cqw;top:${y}%`, img: t }));
 const istaka = { cls: 'istaka' };
+// ıstakada dokunulan tek taşlar (n taşlık sırada i.): geniş masada 9,6 cqw arayla, dar masada aralarında en az 44 px (K25)
+const elx = (i, n, c = 50) => c + (i - (n - 1) / 2) * 9.6 - 4.5;
+const el = (i, n, c = 50, y = 76) => [c + (i - (n - 1) / 2) * 9.6 - 4.5, y, { el: [i, n, c] }];
+// sırası olmayan oyuncuya gelen soru (oyundaki istek kartının sade hâli): taş, başlık, "evet" bir sonraki adımı seçer;
+// "Pas" yalnız ne olacağını söyler (betik gerekmez)
+const soru = (id, show, tas, baslik, evet, pasNot) => ({
+  cls: 'soru', css: 'left:50%;top:19%;transform:translateX(-50%)', show,
+  html: `${tileImg(tas, 'soru-tas')}<span class="soru-g"><input type="checkbox" class="pas-r" id="${id}-pas" tabindex="-1"><b>${baslik}</b><span class="pas-not">${pasNot}</span><span class="soru-d"><label class="evet" for="${id}-2">${evet}</label><label class="hayir" for="${id}-pas">Pas</label></span></span>`,
+});
+const sayi = (x, y, n, show) => ({ cls: 'sayi', css: `left:${x}cqw;top:${y}%`, text: String(n), show });
 
 export const SAHNELER = {
   // ---------------------------------------------------------------- okeyle bitiş (ana sayfa)
@@ -76,11 +88,189 @@ export const SAHNELER = {
       },
     ],
   },
+
+  // ---------------------------------------------------------------- el açma (Nasıl oynanır › Elin kuralını açmak)
+  // 3. el kuralı 3'lü Küt + 3'lü Seri (contracts.ts). Açılışta yalnız kural iner, açtığın sırada işleme yok (game.ts:735-741,
+  // 838); sonraki sırada kütte eksik renk işlenir (melds.ts addPosition).
+  'el-acma': {
+    dulYok: true,
+    aria: 'El açma: elle oynatılan örnek el',
+    decor: [
+      ...rakipler('Mehmet', 'Ayşe', 'Zeynep'),
+      { cls: 'yuvalar', css: 'left:4.5cqw;top:19.5%;width:76.5cqw;height:26.5%', show: [3] },
+      { cls: 'slot slot-kut', css: 'left:4.5cqw;top:19.5%;width:40cqw;height:26.5%', html: "<i>3'lü küt</i>" },
+      { cls: 'slot slot-seri', css: 'left:50.5cqw;top:19.5%;width:30.5cqw;height:26.5%', html: "<i>3'lü seri</i>" },
+      deste(26, 49),
+      { cls: 'atik', css: 'left:50cqw;top:49%', show: [3] },
+      istaka,
+    ],
+    tiles: [
+      { t: 'Y9', pos: [[6.5, 76], [6, 29], [6, 29], [6, 29], [6, 29]] },
+      { t: 'M9', pos: [[15.7, 76], [15.2, 29], [15.2, 29], [15.2, 29], [15.2, 29]] },
+      { t: 'S9', pos: [[24.9, 76], [24.4, 29], [24.4, 29], [24.4, 29], [24.4, 29]] },
+      { t: 'K3', pos: [[35.5, 76], [35.5, 76], [52, 29], [52, 29], [52, 29]] },
+      { t: 'K4', pos: [[44.7, 76], [44.7, 76], [61.2, 29], [61.2, 29], [61.2, 29]] },
+      { t: 'K5', pos: [[53.9, 76], [53.9, 76], [70.4, 29], [70.4, 29], [70.4, 29]] },
+      { t: 'K9', pos: [[66, 76], [66, 76], [66, 76], [66, 76], [33.6, 29]] },
+      { t: 'M12', pos: [[83.5, 76], [83.5, 76], [83.5, 76], [50, 49, { o: 0.5 }], [50, 49, { o: 0.5 }]] },
+      { t: 'S2', pos: [[26, 49, { o: 0 }], [26, 49, { o: 0 }], [26, 49, { o: 0 }], [83.5, 76], [83.5, 76]] },
+    ],
+    steps: [
+      { b: 'Kuralı aç', p: "3. elin kuralı 3'lü küt + 3'lü seri. Taşını çektin, ikisi de elinde. Kuralı açmak için ikisini de tam bu boyda yere koyarsın.", ileri: 'Kütü koy',
+        surukle: { kaynak: '.k0,.k1,.k2', tasi: '.k0,.k1,.k2', hedef: '.slot-kut', ipucu: "Üç 9'u birlikte 3'lü küt yerine sürükle." } },
+      { b: 'Küt yerinde', p: 'Şimdi seri: kırmızı 3, 4, 5. İkisi de yerini bulunca kural açılır.', ileri: 'Seriyi koy',
+        surukle: { kaynak: '.k3,.k4,.k5', tasi: '.k3,.k4,.k5', hedef: '.slot-seri', ipucu: "Kırmızı 3, 4, 5'i 3'lü seri yerine sürükle." } },
+      { b: 'Kural açıldı', p: 'Açtığın sırada yalnız kural iner: başka per dizilmez, işleme yapılmaz, okey alınmaz. Sıranı bir taş atarak bitirirsin.', ileri: "Mavi 12'yi at",
+        surukle: { kaynak: '.k7', tasi: '.k7', hedef: '.atik', ipucu: "Mavi 12'yi yana sürükle.",
+          yanlis: { kaynak: '.k6', uyari: "Açtığın sırada işleme yapılmaz: kırmızı 9'u sonraki sıranda işlersin." } } },
+      { b: 'Sonraki sıran', p: 'Sıra sana döndü, taşını çektin. Artık işleyebilirsin: kırmızı 9 kütündeki eksik renk.', ileri: "Kırmızı 9'u işle",
+        surukle: { kaynak: '.k6', tasi: '.k6', hedef: '.slot-kut', ipucu: "Kırmızı 9'u kütüne sürükle." } },
+      { b: "4'lü küt", p: 'Kütün 4 taş oldu. Kütte yalnız eksik renk işlenir, en çok 4 taşa kadar.' },
+    ],
+  },
+
+  // ---------------------------------------------------------------- işleme ve okeyi alma (Nasıl oynanır › İşlemek)
+  // Herkesin perine işlenir; aynı sırada aynı uca en fazla 2 taş (game.ts:20, 833-860). Okey, yerini tuttuğu taşla alınır;
+  // 4'lü kütte eksik renkle; rakibin perinden alınca perin sahibine +50 (game.ts:804-820).
+  'isleme-okey': {
+    dulYok: true,
+    aria: 'İşleme ve okeyi alma: elle oynatılan örnek el',
+    decor: [
+      ...rakipler('Mehmet', 'Ayşe', 'Zeynep'),
+      { cls: 'per-ad', css: 'left:4.5cqw;top:19.5%', text: 'Senin serin' },
+      { cls: 'per-ad', css: 'left:53.5cqw;top:19.5%', text: "Ayşe'nin kütü" },
+      { cls: 'uc u1', css: 'left:32.1cqw;top:28%', show: [1] },
+      { cls: 'uc u2', css: 'left:41.3cqw;top:28%', show: [2] },
+      { cls: 'okey-yer', css: 'left:81.1cqw;top:28%', show: [3] },
+      deste(58, 49),
+      istaka,
+      { cls: 'ceza', css: 'left:23cqw;top:47.5%', text: '+50 ceza', show: [4] },
+    ],
+    tiles: [
+      ...['M4', 'M5', 'M6'].map((t, i) => ({ t, pos: Array(4).fill([4.5 + i * 9.2, 28]) })),
+      { t: 'K7', pos: Array(4).fill([53.5, 28]) },
+      { t: 'Y7', pos: Array(4).fill([62.7, 28]) },
+      { t: 'M7', pos: Array(4).fill([71.9, 28]) },
+      { t: 'O', pos: [[81.1, 28], [81.1, 28], [81.1, 28], el(3, 5)] },
+      { t: 'M7', pos: [el(0, 5), [32.1, 28], [32.1, 28], [32.1, 28]] },
+      { t: 'M8', pos: [el(1, 5), el(1, 5), [41.3, 28], [41.3, 28]] },
+      { t: 'M9', pos: [el(2, 5), el(2, 5), el(2, 5), el(2, 5)] },
+      { t: 'S7', pos: [el(3, 5), el(3, 5), el(3, 5), [81.1, 28]] },
+      { t: 'K2', pos: [el(4, 5), el(4, 5), el(4, 5), el(4, 5)] },
+    ],
+    steps: [
+      { b: 'Senin sıran', p: 'Kuralı önceki sıranda açtın, taşını da çektin. Artık yerdeki herkesin perlerine taş işleyebilirsin. Mavi 7 serinin ucuna uyuyor.', ileri: "Mavi 7'yi işle",
+        surukle: { kaynak: '.k7', tasi: '.k7', hedef: '.u1', ipucu: "Mavi 7'yi serinin sağ ucuna sürükle." } },
+      { b: 'Seri uzadı', p: 'Mavi 8 de aynı uca uyuyor.', ileri: "Mavi 8'i işle",
+        surukle: { kaynak: '.k8', tasi: '.k8', hedef: '.u2', ipucu: "Mavi 8'i serinin ucuna sürükle." } },
+      { b: 'Okeyi al', p: "Bu uca bu sırada 2 taş işledin; mavi 9 sonraki sıranı bekler. Ayşe'nin kütündeki okey siyah 7'nin yerinde ve siyah 7 sende.", ileri: 'Okeyi al',
+        surukle: { kaynak: '.k10', tasi: '.k10', hedef: '.okey-yer', ipucu: "Siyah 7'yi okeyin üstüne sürükle.",
+          yanlis: { kaynak: '.k9', uyari: "Bu uca bu sırada 2 taş işledin: mavi 9'u sonraki sıranda işlersin." } } },
+      { b: 'Okey sende', p: "Siyah 7 okeyin yerine geçti, okey eline geldi. Okeyi alınan Ayşe'ye +50 ceza hemen yazılır. Kendi ya da ortağının perinden almak cezasızdır." },
+    ],
+  },
+
+  // ---------------------------------------------------------------- istek (Nasıl oynanır › İstek)
+  // Sıradaki almazsa taş, atandan ve sıradakinden sonra gelenlere sorulur; isteyen yan taş + ortadan 1 taş alır; ortada
+  // 5 ya da daha az taş kalınca istek kapanır (game.ts:104-110, 585-604, 635-660). Mehmet atar, sıradaki Ayşe, sonra sen.
+  istek: {
+    dulYok: true,
+    aria: 'İstek: elle oynatılan örnek',
+    decor: [
+      ...rakipler('Mehmet', 'Ayşe', 'Zeynep', 3),
+      deste(45.5, 42),
+      sayi(52.5, 38.5, 22, [2]), sayi(52.5, 38.5, 5, [3]),
+      soru('istek', [1], 'Y8', "Mehmet'in taşı", 'İste', "Pas: taş Zeynep'e geçer."),
+      { cls: 'kilit', css: 'left:50%;top:21%;transform:translateX(-50%)', text: 'İstek kapalı', show: [3] },
+      istaka,
+    ],
+    tiles: [
+      { t: 'Y8', pos: [[12, 18, { o: 0 }], [elx(2, 7), 76], [elx(2, 7), 76]] },
+      { t: 'Y6', pos: [[elx(0, 5), 76], [elx(0, 7), 76], [elx(0, 7), 76]] },
+      { t: 'Y7', pos: [[elx(1, 5), 76], [elx(1, 7), 76], [elx(1, 7), 76]] },
+      { t: 'K11', pos: [[elx(2, 5), 76], [elx(3, 7), 76], [elx(3, 7), 76]] },
+      { t: 'M3', pos: [[elx(3, 5), 76], [elx(4, 7), 76], [elx(4, 7), 76]] },
+      { t: 'S10', pos: [[elx(4, 5), 76], [elx(5, 7), 76], [elx(5, 7), 76]] },
+      { t: 'M10', pos: [[45.5, 42, { o: 0 }], [elx(6, 7), 76], [elx(6, 7), 76]] },
+    ],
+    steps: [
+      { b: 'Mehmet sarı 8 attı', p: 'Sıradaki Ayşe yan taşı almadı, ortadan çekecek. Ayşe çekmeden önce taş öbür oyunculara sorulur: önce sana. Sarı 6 ve 7 sende.', ileri: 'İste' },
+      { b: 'İstedin', p: "Sarı 8'i ortadaki üst taşla birlikte aldın, eline 2 taş girdi. Sıra Ayşe'de kaldı: istek bitince o ortadan çeker. İstek sayısında sınır yoktur.", ileri: 'Son 5 taş' },
+      { b: 'İstek kapandı', p: 'Ortada 5 ya da daha az taş kalınca istek kapanır: sıradaki yan taşı alır ya da ortadan çeker, başkasına sorulmaz.' },
+    ],
+  },
+
+  // ---------------------------------------------------------------- çifti bende (Eller › Çift Eli)
+  // Çift Eli'nde atılan taşın eşi sıradakinden başkasındaysa önce ona sorulur; alırsa yan taş + ortadan 1 taş, sıra
+  // sıradakinde kalır; Pas derse sıradaki normal oynar (game.ts:665-704, 934-940). Zeynep atar, sıradaki Mehmet.
+  'cifti-bende': {
+    dulYok: true,
+    aria: 'Çifti bende: elle oynatılan örnek',
+    decor: [
+      ...rakipler('Mehmet', 'Ayşe', 'Zeynep', 3),
+      deste(45.5, 42),
+      soru('cifti-bende', [1], 'M4', 'Çifti sende!', 'Çifti bende', 'Pas: taşı Mehmet alabilir.'),
+      { cls: 'cift-isik', css: `left:${elx(4, 9) - 0.6}cqw;top:74.5%;width:19.4cqw`, show: [2] },
+      istaka,
+    ],
+    tiles: [
+      { t: 'M4', pos: [[12, 18, { o: 0 }], [elx(5, 9), 76], [elx(5, 9), 76]] },
+      ...['K1', 'K1', 'Y9', 'Y9', 'M4'].map((t, i) => ({ t, pos: [[elx(i, 7), 76], [elx(i, 9), 76], [elx(i, 9), 76]] })),
+      { t: 'S12', pos: [[elx(5, 7), 76], [elx(6, 9), 76], [elx(6, 9), 76]] },
+      { t: 'K6', pos: [[elx(6, 7), 76], [elx(7, 9), 76], [elx(7, 9), 76]] },
+      { t: 'Y3', pos: [[45.5, 42, { o: 0 }], [elx(8, 9), 76], [elx(8, 9), 76]] },
+    ],
+    steps: [
+      { b: 'Zeynep mavi 4 attı', p: "Çift Eli'ndesin. Sıradaki Mehmet, ama mavi 4'ün eşi sende: soru Mehmet'ten önce sana gelir.", ileri: 'Çifti bende' },
+      { b: 'Çifti bende!', p: "Mavi 4'ü ve ortadan 1 taşı aldın; mavi 4 çiftin tamam. Sıra Mehmet'te kaldı.", ileri: 'Pas deseydin?' },
+      { b: 'Pas deseydin', p: "Mehmet normal oynardı: mavi 4'ü o alabilirdi. Ortada 5 ya da daha az taş kalınca bu soru da kapanır." },
+    ],
+  },
+
+  // ---------------------------------------------------------------- işlek cezası (Nasıl oynanır › İşlek taş cezası)
+  // Yerdeki bir pere işlenebilen taşı yana atan: taş eline döner, ortadan 1 taş çeker, +50 hemen yazılır (N6), sıra
+  // geçer; son taş ortaya vurulur, ceza yok (game.ts:894-916, 411-418, 472-476).
+  islek: {
+    dulYok: true,
+    aria: 'İşlek taş cezası: elle oynatılan örnek',
+    decor: [
+      ...rakipler('Mehmet', 'Ayşe', 'Zeynep'),
+      { cls: 'per-ad', css: 'left:4.5cqw;top:19.5%', text: "Zeynep'in serisi" },
+      ...sabitTaslar(['S3', 'S4', 'S5'], 4.5, 28, 9.2),
+      { cls: 'puanim', css: 'right:3cqw;top:19.5%', html: 'Puanın <b>0</b>', show: [1, 3, 4] },
+      { cls: 'puanim ceza-var', css: 'right:3cqw;top:19.5%', html: 'Puanın <b>50</b>', show: [2] },
+      deste(36, 45),
+      { cls: 'atik', css: 'left:56cqw;top:46%', show: [1, 3] },
+      istaka,
+      { cls: 'ceza', css: 'left:50%;top:62.3%;transform:translateX(-50%)', text: '+50 ceza', show: [2] },
+    ],
+    tiles: [
+      { t: 'S6', pos: [el(0, 4), el(0, 5), el(0, 4), el(0, 4)] },
+      { t: 'Y11', pos: [el(1, 4), el(1, 5), el(1, 4), [56, 46]] },
+      { t: 'K1', pos: [el(2, 4), el(2, 5), el(2, 4), el(2, 4)] },
+      { t: 'M13', pos: [el(3, 4), el(3, 5), el(3, 4), el(3, 4)] },
+      { t: 'K8', pos: [[36, 45, { o: 0 }], el(4, 5), [36, 45, { o: 0 }], [36, 45, { o: 0 }]] },
+    ],
+    steps: [
+      { b: 'Taş atacaksın', p: "Yerde Zeynep'in siyah 3-4-5 serisi var. Sıranı bir taş atarak bitireceksin. Siyah 6'yı at ve ne olduğunu gör.", ileri: "Siyah 6'yı at",
+        surukle: { kaynak: '.k0', tasi: '.k0', hedef: '.atik', ipucu: "Siyah 6'yı yana sürükle." } },
+      { b: 'İşlek taş!', p: "Siyah 6 Zeynep'in serisine işlenebilir, yani işlek. Taş eline döndü, ortadan 1 taş çektin, +50 ceza hemen puanına yazıldı ve sıra Zeynep'e geçti.", ileri: 'Doğrusunu dene' },
+      { b: 'Aynı sıra, doğru taş', p: 'İşlek taşı elinde tut; kuralı açtıysan işle. Yerdeki perlere uymayan bir taş at: sarı 11.', ileri: "Sarı 11'i at",
+        surukle: { kaynak: '.k1', tasi: '.k1', hedef: '.atik', ipucu: "Sarı 11'i yana sürükle." } },
+      { b: 'Ceza yok', p: "Sarı 11 işlek değil: taş yere düştü, sıra Zeynep'e geçti. Son taşın işlek olsa da ortaya vurulur ve ceza yazılmaz." },
+    ],
+  },
 };
 
 /** Sahnenin HTML'i ve durum CSS'i. */
 export function renderSahne(id, { baslik } = {}) {
   const s = SAHNELER[id];
+  // kural sayfalarındaki sahnelerde paragrafın son satırı tek kelime kalmasın (son iki kelime bölünmez)
+  const dul = (t) => (s.dulYok && typeof t === 'string' ? t.replace(/ (\S+)$/, '\u00a0$1') : t);
+  if (s.dulYok) for (const st of s.steps) {
+    st.p = dul(st.p);
+    if (st.surukle) { st.surukle.ipucu = dul(st.surukle.ipucu); if (st.surukle.yanlis) st.surukle.yanlis.uyari = dul(st.surukle.yanlis.uyari); }
+  }
   if (!s) throw new Error(`sahne yok: ${id}`);
   const n = s.steps.length;
   const r = (i) => `${id}-${i}`;
@@ -127,9 +317,11 @@ export function renderSahne(id, { baslik } = {}) {
       const [x, y, fx = {}] = t.pos[k - 1];
       const tr = fx.s || fx.r ? `;transform:scale(${fx.s ?? 1}) rotate(${fx.r ?? 0}deg)` : '';
       css.push(`${on} .masa .k${i}{--x:${x};--y:${y}%${fx.o !== undefined ? `;opacity:${fx.o}` : ''}${tr}}`);
+      // ıstakada dokunulan tek taş: dar masada aralar 44 px'ten küçülmez
+      if (fx.el) css.push(`${on} .masa .k${i}{left:calc(${fx.el[2]}cqw + ${fx.el[0] - (fx.el[1] - 1) / 2} * max(9.6cqw, 44px) - 4.5cqw)}`);
     });
     s.decor.forEach((d, i) => {
-      if (d.show?.includes(k)) css.push(`${on} .masa .g${i}{opacity:1;--on:1}`);
+      if (d.show?.includes(k)) css.push(`${on} .masa .g${i}{opacity:1;--on:1;visibility:visible}`);
     });
     css.push(`${on} .kontrol .y${k},${on} .kontrol .b${k}{display:flex}`);
     css.push(`${on} .kontrol .d${k}{background:var(--gold);color:#3a2a00;border-color:var(--gold)}`);

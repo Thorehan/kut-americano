@@ -549,3 +549,55 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .js-hazir .masa { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .js-hazir .masa img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .js-hazir .masa .tutulabilir, .js-hazir .masa .tas.secilebilir { -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* Kural sayfalarındaki sahneler (el açma, işleme ve okey, istek, işlek; Eller'de çifti bende) */
+.paper .sahne { margin: 18px 0 8px; }
+/* kuralın yerleri: kesik çizgili, içinde küçük ad */
+.masa .slot { position: absolute; z-index: 1; border-radius: 1.6cqw; border: 0.4cqw dashed rgba(255, 244, 220, 0.55); }
+.masa .slot i { position: absolute; left: 1.2cqw; top: 0.5cqw; font-style: normal; font-weight: 800; font-size: max(13px, 2.1cqw); line-height: 1.1; color: rgba(232, 255, 244, 0.85); white-space: nowrap; }
+.masa .yuvalar { position: absolute; z-index: 0; border-radius: 1.6cqw; background: radial-gradient(ellipse at 50% 60%, rgba(255, 200, 69, 0.35), transparent 70%); box-shadow: 0 0 5cqw rgba(255, 200, 69, 0.3); }
+.masa .per-ad { position: absolute; z-index: 2; font-size: max(13px, 2.1cqw); font-weight: 800; line-height: 1.2; color: rgba(232, 255, 244, 0.85); white-space: nowrap; }
+/* yana atma yeri, işlenecek uç, okeyin yeri: taş boyunda */
+.masa .atik, .masa .uc, .masa .okey-yer { position: absolute; z-index: 1; width: 9cqw; aspect-ratio: 104 / 144; border-radius: 1.2cqw; border: 0.4cqw dashed rgba(255, 200, 69, 0.85); }
+.masa .okey-yer { z-index: 4; border-style: solid; box-shadow: 0 0 0 0.4cqw rgba(255, 200, 69, 0.35), 0 0 3cqw rgba(255, 200, 69, 0.6); }
+.masa .atik.bekliyor, .masa .uc.bekliyor { border-color: var(--gold); }
+.masa .atik.ustunde, .masa .uc.ustunde, .masa .okey-yer.ustunde, .masa .slot.ustunde { background: rgba(255, 200, 69, 0.25); }
+.masa .slot.bekliyor { border-color: var(--gold); }
+/* ceza ve puan: oyundaki kırmızı uyarının sade hâli */
+.masa .ceza { position: absolute; z-index: 5; font-size: max(14px, 2.6cqw); font-weight: 900; line-height: 1.2; white-space: nowrap; color: #fff;
+  background: #c8463a; padding: 0.42em 0.8em 0.28em; border-radius: 999px; box-shadow: 0 3px 0 #8e2a20, 0 8px 18px rgba(0, 0, 0, 0.35); }
+.masa .puanim { position: absolute; z-index: 2; font-size: max(13px, 2.2cqw); font-weight: 800; line-height: 1.2; color: #e8fff4; white-space: nowrap;
+  background: rgba(15, 52, 56, 0.85); border: 2px solid var(--cizgi); padding: 0.3em 0.7em; border-radius: 1.2cqw; }
+.masa .puanim b { color: var(--gold); font-size: 1.15em; margin-left: 0.25em; }
+.masa .puanim.ceza-var { border-color: #e2685b; }
+.masa .puanim.ceza-var b { color: #ffb4a8; }
+/* sırası olmayan oyuncuya soru: taş, başlık, iki düğme (oyundaki istek kartı); telefonda iç boşluk 16 px */
+.masa .soru { position: absolute; z-index: 6; display: flex; align-items: center; gap: 12px; width: min(92cqw, 440px); box-sizing: border-box;
+  padding: 16px; border-radius: 16px; background: #0f3438; border: 2px solid var(--gold); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); }
+.masa .soru.g { visibility: hidden; }
+.masa .soru-tas { flex: 0 0 auto; width: 9cqw; min-width: 30px; height: auto; display: block; filter: drop-shadow(0 0.5cqw 0.6cqw rgba(0, 0, 0, 0.35)); }
+.masa .soru-g { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.masa .soru-g b, .masa .pas-not { font-size: max(14px, 2.4cqw); line-height: 1.2; font-weight: 900; color: #fff; }
+.masa .pas-not { display: none; color: var(--gold); }
+.masa .pas-r { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.masa .pas-r:checked ~ b { display: none; }
+.masa .pas-r:checked ~ .pas-not { display: block; }
+.masa .soru-d { display: flex; gap: 8px; }
+.masa .soru-d label { flex: 1; min-height: 44px; display: grid; place-items: center; border-radius: 12px; font-weight: 900; font-size: max(15px, 2.4cqw); line-height: 1;
+  cursor: pointer; white-space: nowrap; padding: 0 10px; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.masa .soru .evet { background: #2f9a5e; color: #fff; box-shadow: 0 3px 0 #1d6a3f; }
+.masa .soru .hayir { color: var(--cream); border: 2px solid var(--cizgi); }
+.masa .pas-r:checked ~ .soru-d .hayir { background: rgba(232, 255, 244, 0.12); }
+/* destedeki taş sayısı; istek kapanınca */
+.masa .sayi { position: absolute; z-index: 4; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; display: grid; place-items: center;
+  border-radius: 999px; background: var(--cream); color: #0f3438; font-size: 15px; font-weight: 900; line-height: 1; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.masa .kilit { position: absolute; z-index: 4; font-size: max(14px, 2.4cqw); font-weight: 900; line-height: 1; white-space: nowrap; color: #3a2a00; background: var(--cream);
+  padding: 0.52em 1em 0.58em; border-radius: 999px; }
+.masa .cift-isik { position: absolute; z-index: 2; height: 18%; border-radius: 1.4cqw; box-shadow: 0 0 0 0.5cqw var(--gold), 0 0 4cqw rgba(255, 200, 69, 0.6); }
+/* kural sayfalarındaki sahnelerde düğmeler ve adım numaraları en az 44 px dokunma alanı (K25); görünüş aynı */
+.paper .sahne .dug, .paper .sahne .dugmeler .play { min-height: 44px; box-sizing: border-box; }
+.paper .sahne .noktalar { gap: 12px; }
+.paper .sahne .nokta { position: relative; }
+.paper .sahne .nokta::after { content: ''; position: absolute; inset: -7px; }
+/* 44 px düğmede yazının mürekkebi 1 px yukarıda kalıyordu (Nunito): yazı 1 px aşağı */
+.paper .sahne .dug { padding-top: 12px !important; padding-bottom: 10px !important; }

@@ -102,6 +102,17 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | 15 el şeridi · Elden Bitme: tek sırada biri hariç hepsi dizilir, kalan taş ortaya vurulur | `game.ts:723-728,751-752` |
 | Dizilen ıstaka · 14 taşlık el (başlayan 15 alır) | `game.ts:8,549` |
 | Okeyle bitiş · diğerleri elindekini iki katı yazar; elde kalan okey 25 sayılır, ayrıca +50 ceza, ceza katlanmaz (25 × 2 + 50 = 100) | `tiles.ts:13,39-41`; `game.ts:15,948,957-966` |
+| El açma · 3. elin kuralı 3'lü küt + 3'lü seri; ikisi birlikte, tam bu boyda açılır | `contracts.ts:28`; `game.ts:255-275,734-740` |
+| El açma · açtığın sırada başka per dizilmez, işleme yapılmaz, okey alınmaz | `game.ts:735,743,806,838` |
+| El açma · sonraki sırada kütte eksik renk işlenir, en çok 4 taş | `game.ts:833-848`; `melds.ts:154-160` |
+| İşleme · herkesin perine işlenir; aynı sırada aynı uca en fazla 2 taş | `game.ts:16-20,833-860` |
+| İşleme · 4'lü kütteki okey eksik renkle alınır; rakibin perinden alınca perin sahibine +50, kendi ya da ortağının perinden cezasız | `game.ts:11,801-820,485-488`; `melds.ts:196-210,225-243` |
+| İstek · sıradaki almazsa taş atandan ve sıradakinden sonrakilere sorulur; isteyen yan taş + ortadan 1 taş alır; sıra sıradakinde kalır | `game.ts:585-604,635-660` |
+| İstek · ortada 5 ya da daha az taş kalınca kapanır | `game.ts:104-110,591` |
+| Koltuk sırası: sen → sağ → üst → sol (sahnelerde Zeynep, Mehmet, Ayşe) | `apps/client/src/layout.ts:71-77`; `game.ts:928` |
+| Çifti bende · atılan taşın eşi sıradakinden başkasındaysa önce ona sorulur; yan taş + ortadan 1 taş; Pas derse sıradaki normal oynar | `game.ts:665-704,934-940` |
+| İşlek · yere işlenebilen taşı atan: taş eline döner, ortadan 1 taş çeker, +50 hemen yazılır (N6), sıra geçer | `game.ts:13,411-418,902-916,472-476` |
+| İşlek · son taş işlek olsa da ortaya vurulur, ceza yok | `game.ts:894-900` |
 
 Örnek hesap (Puan sayfası) koddaki formülle hesaplandı: (7 + 10 + 10) × 2 = 54; 25 × 2 + 50 = 100.
 
@@ -190,6 +201,11 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - 64 iç adres: kırık bağlantı ve çapa 0; `label for` hepsi bağlı; sayfada yinelenen `id` yok.
   - Klavye: şeritte ok tuşları eli değiştiriyor; "Yeniden diz" ıstakayı baştan dizdiriyor; hareketi azaltta taşlar doğrudan yerinde.
   - Görüntüler: `docs/ui-cila/site-serit-istaka/`.
+
+- **Beş kural sahnesi (kullanıcı 2026-12-14, istişare onayı):** Nasıl oynanır'da El açma (#kural), İşleme ve okeyi alma (#isleme), İstek (#istek), İşlek cezası (#islek); Eller'de Çifti bende (#cift). Okeyle bitiş sahnesiyle aynı bileşen: taşlar sürüklenir (el açmada per birlikte), yanlış taşa dokununca taş sallanır ve ipucu nedenini söyler (`yanlis`), adım düğmeleri her zaman görünür ve yedek yoldur. İstek ve Çifti bende'de masada oyundaki soru kartının sade hâli var: "İste" / "Çifti bende" bir sonraki adımı seçer, "Pas" ne olacağını söyler; ikisi de betiksiz çalışır. Soru kartı olan iki sahnede koltuk adları üst sıradadır (kart 16 px iç boşluk ve 44 px düğmeyle 320'de ancak böyle sığar). Kural sahnelerinde düğmeler en az 44 px, adım numaralarının dokunma alanı görünmez payla 44 px; paragrafın son iki kelimesi bölünmez (dul satır yok).
+  - Ölçüm: 5 sahne × adımları (19) × 1280 / 812 / 390 / 360 / 320 = 95 durum; bindirme (yazı ↔ yazı, yazı ↔ taş, 2 px pay), masadan taşma, 13 px altı yazı, kart iç boşluğu, dokunma alanı (≥ 44 px, parçalar arası çakışma yok), dul satır, ortalama (≤ 1 px; harf işareti hariç): hepsi 0. Sayfalar: 9 sayfa + 404 × 1280 / 812 / 390 yerleşim 0; 66 iç adres, 38 çapa, kırık 0; `label for` bağlı, yinelenen id yok.
+  - Gerçek dokunma (CDP touch, iPhone tarayıcı kimliği), 390 / 320, hareketi azalt kapalı / açık: 28 deneme; sürükleme zincirleri, uzun basıp sürükleme, dokunmanın sürükleme adımını ilerletmemesi, yanlış taşta uyarı, kart düğmeleri ve Pas: hepsi beklenen adımda, pointercancel 0, menü 0. Fare 1280 (azalt kapalı / açık): zincirler geçti. Ana sayfa sahnesinin N39 testleri aynı. `sahne.js` ES2018 (esbuild es2018 = esnext).
+  - Görüntüler: `docs/ui-cila/site-bes-sahne/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
