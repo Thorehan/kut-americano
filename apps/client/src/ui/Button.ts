@@ -147,6 +147,43 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
   return key;
 }
 
+let measure: CanvasRenderingContext2D | null = null;
+function measureCtx(): CanvasRenderingContext2D {
+  measure ??= document.createElement('canvas').getContext('2d')!;
+  return measure;
+}
+
+const inkBoxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+/** K26: dokunun görünen pikselleri (0–1, saydam pay hariç); bir kez ölçülür. */
+function inkBox(scene: Phaser.Scene, key: string) {
+  let b = inkBoxes.get(key);
+  if (b) return b;
+  b = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  try {
+    const f = scene.textures.getFrame(key);
+    const c = document.createElement('canvas');
+    c.width = f.cutWidth;
+    c.height = f.cutHeight;
+    const g = c.getContext('2d')!;
+    g.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, 0, 0, f.cutWidth, f.cutHeight);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++)
+        if (d[(y * c.width + x) * 4 + 3] > 128) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 >= 0) b = { x0: x0 / c.width, y0: y0 / c.height, x1: (x1 + 1) / c.width, y1: (y1 + 1) / c.height };
+  } catch {
+    // ölçülemezse kutunun kendisi
+  }
+  inkBoxes.set(key, b);
+  return b;
+}
+
 /** Pirinç çerçeveli, basınca çöken, devre dışıyken soluk buton. İsteğe bağlı ikon alır. */
 export class Button extends Phaser.GameObjects.Container {
   private bg: Phaser.GameObjects.Image;
@@ -184,8 +221,9 @@ export class Button extends Phaser.GameObjects.Container {
         resolution: TEXT_RES,
       })
       .setOrigin(0.5);
-    this.labelY = this.label.y;
     this.styleLabel();
+    this.centerLabel();
+    this.label.setX(-this.labelInkDX());
     this.add([this.bg, this.label]);
     this.setSize(bw, bh);
     this.setInteractive({ useHandCursor: true });
@@ -215,7 +253,7 @@ export class Button extends Phaser.GameObjects.Container {
       this.scene.tweens.killTweensOf([this.label, ...(this.icon ? [this.icon] : [])]);
       const drop = this.drop();
       this.label.setY(this.labelY + drop);
-      this.icon?.setY(this.labelY + drop);
+      this.icon?.setY(this.iconY + drop);
       sfx.select();
       haptic(HAPTIC.light);
     });
@@ -252,7 +290,54 @@ export class Button extends Phaser.GameObjects.Container {
     if (!this.scene) return;
     const targets = [this.label, ...(this.icon ? [this.icon] : [])];
     this.scene.tweens.killTweensOf(targets);
-    this.scene.tweens.add({ targets, y: this.labelY, duration: dur(140), ease: EASE.spring, easeParams: [3] });
+    this.scene.tweens.add({ targets: this.label, y: this.labelY, duration: dur(140), ease: EASE.spring, easeParams: [3] });
+    if (this.icon) this.scene.tweens.add({ targets: this.icon, y: this.iconY, duration: dur(140), ease: EASE.spring, easeParams: [3] });
+  }
+
+  /** Kontur ya da yazı değişince: büyük harf bandı ve grup yeniden ortalanır. */
+  private relayout() {
+    this.centerLabel();
+    if (this.icon) {
+      this.label.setX(0);
+      this.layoutIcon();
+    } else this.label.setX(-this.labelInkDX());
+  }
+
+  /** Yüzün (alt dudak hariç, basılmamış) dikey ortası. */
+  private faceCY() {
+    return -Math.min(LIP, this.bh * 0.1) / 2 + 0.75;
+  }
+
+  /**
+   * K26: yazının büyük harf bandı (taban çizgisi ile büyük harf üstü arası) yüzün ortasına oturur. Harfsiz
+   * etiket (yalnız emoji / simge) bugünkü yerinde kalır. Yazı ya da boy değişince yeniden çağrılır.
+   */
+  private centerLabel() {
+    const L = this.label;
+    if (!/[\p{L}\d]/u.test(L.text)) {
+      this.labelY = -Math.min(LIP, this.bh * 0.1) / 2 - 0.5;
+    } else {
+      const st = L.style as Phaser.GameObjects.TextStyle & { _font: string; metrics: { ascent: number } };
+      const ctx = measureCtx();
+      ctx.font = st._font;
+      const cap = ctx.measureText('H').actualBoundingBoxAscent;
+      const capFromY = -L.displayOriginY + (L.padding.top ?? 0) + st.strokeThickness / 2 + st.metrics.ascent - cap / 2;
+      this.labelY = this.faceCY() - capFromY;
+    }
+    L.setY(this.labelY);
+  }
+
+  /** Yazının mürekkebinin yatay ortası, yazının x'ine göre (kontur dahil). */
+  private labelInkDX(): number {
+    const L = this.label;
+    if (!L.text) return 0;
+    const st = L.style as Phaser.GameObjects.TextStyle & { _font: string };
+    const ctx = measureCtx();
+    ctx.font = st._font;
+    const m = ctx.measureText(L.text);
+    const a = (L.padding.left ?? 0) - m.actualBoundingBoxLeft;
+    const b = (L.padding.left ?? 0) + st.strokeThickness + m.actualBoundingBoxRight;
+    return (a + b) / 2 - L.displayOriginX;
   }
 
   /** Yazı konturu ve gölgesi: koyu dudak renginde kalın kontur (mobil oyun yazısı). */
@@ -269,6 +354,10 @@ export class Button extends Phaser.GameObjects.Container {
     this.icon?.destroy();
     this.icon = this.scene.add.image(0, this.labelY, key);
     this.icon.setScale(size / Math.max(this.icon.width, this.icon.height));
+    // K26: ikonun görünen pikselleri (saydam pay hariç) yüzün ortasında
+    const ib = inkBox(this.scene, key);
+    this.iconY = this.faceCY() - ((ib.y0 + ib.y1) / 2 - 0.5) * this.icon.displayHeight;
+    this.icon.setY(this.iconY);
     this.add(this.icon);
     this.iconSize = size;
     this.layoutIcon();
@@ -276,18 +365,33 @@ export class Button extends Phaser.GameObjects.Container {
   }
 
   private iconSize = 0;
+  private iconY = 0;
 
   private layoutIcon() {
     if (!this.icon) return;
     const size = this.iconSize;
+    const ib = inkBox(this.scene, this.icon.texture.key);
+    const iw = this.icon.displayWidth;
+    const iconL = (x: number) => x + (ib.x0 - 0.5) * iw;
+    const iconR = (x: number) => x + (ib.x1 - 0.5) * iw;
     if (!this.label.text) {
-      this.icon.setX(0);
+      this.icon.setX(-(iconL(0) + iconR(0)) / 2);
       return;
     }
     const gap = 8;
     const total = size + gap + this.label.width;
     this.icon.setX(-total / 2 + size / 2);
     this.label.setX(-total / 2 + size + gap + this.label.width / 2);
+    // K26: ikon + yazı grubunun görünen mürekkebi yüzün ortasında (aralıklar aynı, grup bütün kayar)
+    const st = this.label.style as Phaser.GameObjects.TextStyle & { _font: string };
+    const ctx = measureCtx();
+    ctx.font = st._font;
+    const m = ctx.measureText(this.label.text);
+    const labL = this.label.x - this.label.displayOriginX + (this.label.padding.left ?? 0) - m.actualBoundingBoxLeft;
+    const labR = this.label.x - this.label.displayOriginX + (this.label.padding.left ?? 0) + st.strokeThickness + m.actualBoundingBoxRight;
+    const mid = (Math.min(iconL(this.icon.x), labL) + Math.max(iconR(this.icon.x), labR)) / 2;
+    this.icon.x -= mid;
+    this.label.x -= mid;
   }
 
   /**
@@ -314,10 +418,11 @@ export class Button extends Phaser.GameObjects.Container {
   setLabel(t: string): this {
     if (this.label.text !== t) {
       this.label.setText(t);
+      this.centerLabel();
       if (this.icon) {
         this.label.setX(0);
         this.layoutIcon();
-      }
+      } else this.label.setX(-this.labelInkDX());
     }
     return this;
   }
@@ -327,6 +432,7 @@ export class Button extends Phaser.GameObjects.Container {
       this.color = c;
       if (!this.labelColorFixed) this.label.setColor(finishFor(c).text);
       this.styleLabel();
+      this.relayout();
       this.draw();
     }
     return this;
@@ -337,6 +443,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.labelColorFixed = css === '#fff6e0' ? '#ffffff' : css;
     this.label.setColor(this.labelColorFixed);
     this.styleLabel();
+    this.relayout();
     return this;
   }
 
@@ -346,6 +453,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.setColor(on ? 0xf5c451 : offColor);
     this.label.setColor(finishFor(on ? 0xf5c451 : offColor).text);
     this.styleLabel();
+    this.relayout();
     return this;
   }
 
