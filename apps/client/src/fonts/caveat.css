@@ -1,0 +1,12 @@
+/*
+ * Caveat 700 (Google Fonts, SIL OFL 1.1; lisans: Caveat-OFL.txt), K21 puan tablosu başlık ve süsleri için.
+ * Google Fonts'un kendi alt küme hizmetiyle (text=) yalnız Türkçe harfler, rakamlar ve temel noktalama
+ * bırakıldı: 45 KB woff2. Açılışta yüklenmez; puan tablosu ilk açılırken (ya da boşta) yüklenir.
+ */
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./caveat-700-tr.woff2') format('woff2');
+}
