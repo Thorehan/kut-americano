@@ -83,7 +83,7 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 
 | Ürün | Kimlik (taslak) | Tür | Hak | Not |
 |---|---|---|---|---|
-| Reklamsız | `kut_reklamsiz` | tüketilmeyen | `reklamsiz` | Zorunlu reklam yok (bugün zaten yok); ödüllü video isteğe bağlı kalır. Ne kazandırdığı karar: aşağıda. |
+| ~~Reklamsız~~ | ~~`kut_reklamsiz`~~ | — | — | **ÇIKARILDI** (kullanıcının ürün seçimi: Küt Pass'in ücretli yolu + kozmetik paketleri). `store.ts` iskeletinden de kaldırıldı. |
 | Kozmetik paket 1 | `kut_paket_1` | tüketilmeyen | `paket_1` | taş arkası + çerçeve |
 | Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
 | Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Sezonluk/aylık. Abonelik olup olmayacağı karar. |
