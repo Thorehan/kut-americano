@@ -5,7 +5,7 @@ import { sfx } from './sfx';
 /**
  * Ödüllü reklam soyutlaması (K30 adım 1). Tek arayüz, iki uygulama:
  *  - web (ve bayrak kapalıyken mobil): bugünkü simülasyon (ui/videoAd.ts), hiçbir şey değişmez;
- *  - mobil + VITE_ADS=admob: AdMob ödüllü reklamı (@capacitor-community/admob), önce UMP izni.
+ *  - mobil + VITE_ADS=admob: AdMob ödüllü reklamı (@capacitor-community/admob), önce UMP izni, iOS'ta ardından ATT.
  *
  * Birim kimlikleri derleme anındaki ortamdan gelir, depoda yoktur:
  *   VITE_ADMOB_REWARDED_ANDROID, VITE_ADMOB_REWARDED_IOS
@@ -81,6 +81,8 @@ async function createAdmob(): Promise<RewardedAds> {
       await AdMob.initialize({ initializeForTesting: unit.testing });
       let info = await AdMob.requestConsentInfo();
       if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) info = await AdMob.showConsentForm();
+      // iOS ATT (istişare kararı: UMP'den sonra). Reddedilirse yalnız kişiselleştirilmemiş reklam gelir; oyun aynı.
+      if (platform === 'ios' && (await AdMob.trackingAuthorizationStatus()).status === 'notDetermined') await AdMob.requestTrackingAuthorization();
       return info.canRequestAds;
     })().catch(() => {
       consent = null; // ağ hatası: bir sonraki denemede yeniden sor

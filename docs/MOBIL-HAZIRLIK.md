@@ -53,11 +53,12 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
   1. `initialize`;
   2. UMP `requestConsentInfo`;
   3. gerekiyorsa `showConsentForm`;
-  4. `canRequestAds` değilse reklam istenmez;
-  5. `prepareRewardVideoAd` → `showRewardVideoAd`; ödül `Rewarded` olayıyla, kapanış `Dismissed`/`FailedToShow` ile beklenir.
+  4. iOS'ta ardından ATT: durum `notDetermined` ise `requestTrackingAuthorization` (istişare kararı: UMP'den sonra). Info.plist'te `NSUserTrackingUsageDescription` var;
+  5. `canRequestAds` değilse reklam istenmez;
+  6. `prepareRewardVideoAd` → `showRewardVideoAd`; ödül `Rewarded` olayıyla, kapanış `Dismissed`/`FailedToShow` ile beklenir.
 - Birim kimliği `VITE_ADMOB_REWARDED_ANDROID` / `VITE_ADMOB_REWARDED_IOS`'tan gelir. Yoksa Google'ın TEST birimi kullanılır ve istek test olarak işaretlenir.
 - SSV: istekte `ssv.userId` = hesap kimliği, `ssv.customData` = `neden:nonce`.
-- ATT istenmiyor: `NSUserTrackingUsageDescription` eklenmedi. Karar: aşağıda açık kararlar.
+- AdMob panelinde kumar reklamı kategorisi kapatılır (kullanıcı kararı: simüle kumar dürüstçe beyan edilir). Bu bir hesap ayarı; kodda yok.
 - Gizlilik seçenekleri düğmesi (AB): arayüze henüz bağlı değil. Ayarlar'a eklenmesi bir tasarım işidir.
 
 ### SSV ucu (Worker): `apps/worker/src/ssv.ts`
@@ -539,7 +540,7 @@ Açık kalanlar:
 2. ~~**minWebViewVersion:** 87 yazılsın mı?~~ Adım 1'de yazıldı.
 3. **Webde ödüllü video yerleri:** gizlensin mi, ödülsüz simülasyon mu kalsın?
 4. **Yerel bildirim** (4.2'ye katkı): ilk sürüme girsin mi?
-5. **ATT:** kişiselleştirilmiş reklam için ATT istemi gösterilsin mi (öneri: evet, UMP'den sonra)? Gösterilmezse iOS'ta yalnız kişiselleştirilmemiş reklam.
+5. ~~**ATT**~~ Karar: UMP'den sonra gösterilir (adım 1'de kodda).
 6. ~~**Paket onayı**~~ Adım 1'de kuruldu (boyutlar yukarıda). `@capacitor/ios` 8.6.2: 8.7.1 için bütün Capacitor paketleri (core/android/cli) 8.7'ye birlikte yükseltilmeli. Ayrı bir iş mi olsun?
 7. **AdMob ve 20/B:** mali müşavir / özelge.
 8. **Reklamsız ne kaldırır:** bugün zorunlu reklam (geçiş reklamı/afiş) yok; ödüllü video zaten isteğe bağlı. Ürün ya geçiş reklamı eklenirse anlam kazanır ya da "videosuz ödül" (videoyu atlayıp ödülü alma) olarak tanımlanır.
