@@ -733,6 +733,7 @@ export class TableScene extends Phaser.Scene {
       this.time.addEvent({ delay: 1000, loop: true, callback: () => this.updateStatus() });
       this.time.addEvent({ delay: 200, loop: true, callback: () => this.updateClockBadge() });
     }
+    this.viewRound = this.s.roundIndex;
     this.ctrl.onChange((ev) => this.onEvents(ev));
     if (this.ctrl.online) {
       // masa ekonomisi bildirimleri (ücret · pot · iade); KP zaten profile işlendi
@@ -1908,8 +1909,19 @@ export class TableScene extends Phaser.Scene {
     }
   }
 
+  /** Masanın kurduğu el (roundStart işlendiğinde güncellenir); N38 uzlaştırması için. */
+  private viewRound = -1;
+
   private onEvents(events: GameEvent[]) {
     this.abortStaleDrag();
+    // N38: arka plandan dönünce bağlantı yeniden kurulur ve sunucu yalnız güncel durumu gönderir (olay yok).
+    // Bu sırada yeni el kendiliğinden başlamışsa roundStart hiç gelmez: el sonu penceresi açık kalır,
+    // "Sonraki El" reddedilir, önceki elin taşları masada kalır. El değiştiyse yeni el olayı burada üretilir.
+    const st = this.s;
+    const live = st.phase === 'draw' || st.phase === 'action' || st.phase === 'claim';
+    if (live && this.viewRound >= 0 && st.roundIndex !== this.viewRound && !events.some((e) => e.type === 'roundStart')) {
+      events = [{ type: 'roundStart', seat: st.starter, tile: st.extraTile ?? undefined, text: '' }, ...events];
+    }
     let afterClaim = false;
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
@@ -1917,6 +1929,7 @@ export class TableScene extends Phaser.Scene {
       if (e.seat >= 0 && e.seat < 4) this.actStamp[e.seat]++;
       switch (e.type) {
         case 'roundStart':
+          this.viewRound = this.s.roundIndex;
           this.roundHoldUntil = Date.now() + ROUND_HOLD_MS;
           this.closeOverlay();
           this.tiles.clearAll(DECK);
