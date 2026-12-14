@@ -254,3 +254,48 @@ export function nameCandidates(raw: string, rnd: () => number = Math.random): st
     return true;
   });
 }
+
+// ---------------------------------------------------------------- tamlayan eki (K32 klipte görüldü)
+
+/** Sayının okunuşunun son ünlüsü ve ünlüyle bitip bitmediği (1 bir, 2 iki, 10 on, 40 kırk, 100 yüz, 1000 bin…). */
+function numberTail(digits: string): { vowel: string; endsVowel: boolean } {
+  const n = digits.replace(/^0+(?=\d)/, '');
+  const ones: Record<string, [string, boolean]> = { '0': ['ı', false], '1': ['i', false], '2': ['i', true], '3': ['ü', false], '4': ['ö', false], '5': ['e', false], '6': ['ı', true], '7': ['i', true], '8': ['i', false], '9': ['u', false] };
+  const tens: Record<string, [string, boolean]> = { '1': ['o', false], '2': ['i', true], '3': ['u', false], '4': ['ı', false], '5': ['i', true], '6': ['ı', false], '7': ['i', false], '8': ['e', false], '9': ['a', false] };
+  if (n === '0') return { vowel: 'ı', endsVowel: false };
+  const last = n[n.length - 1];
+  if (last !== '0') return { vowel: ones[last][0], endsVowel: ones[last][1] };
+  const ten = n.length >= 2 ? n[n.length - 2] : '0';
+  if (ten !== '0') return { vowel: tens[ten][0], endsVowel: tens[ten][1] };
+  // yüz (100, 200…) ya da bin (1000…)
+  if (n.length >= 3 && n[n.length - 3] !== '0') return { vowel: 'ü', endsVowel: false };
+  return { vowel: 'i', endsVowel: false };
+}
+
+/** Adın son ünlüsü ve ünlüyle bitip bitmediği (sayıyla bitiyorsa okunuşuna göre). */
+function nameTail(name: string): { vowel: string; endsVowel: boolean } {
+  const m = /(\d+)$/.exec(name);
+  if (m) return numberTail(m[1]);
+  const low = name.toLocaleLowerCase('tr');
+  const vs = low.match(/[aeıioöuü]/g);
+  return { vowel: vs ? vs[vs.length - 1] : 'i', endsVowel: /[aeıioöuü]$/.test(low) };
+}
+
+/** Ada kesme işaretiyle yönelme eki: Lale'ye, Çınar'a, Martı'ya, Bot 3'e, Bot 2'ye. */
+export function dative(name: string): string {
+  const t = name.trimEnd();
+  const { vowel, endsVowel } = nameTail(t);
+  const h = 'aıou'.includes(vowel) ? 'a' : 'e';
+  return `${t}'${endsVowel ? 'y' : ''}${h}`;
+}
+
+/**
+ * Ada kesme işaretiyle tamlayan (ilgi) eki: Lale'nin, Çınar'ın, Martı'nın, Ortak'ın, Bot 2'nin, Ayşe'nin.
+ * Ünlü uyumu son ünlüye göre; ünlüyle biten adda kaynaştırma "n". Harfsiz/ünlüsüz adda "'in".
+ */
+export function possessive(name: string): string {
+  const t = name.trimEnd();
+  const { vowel, endsVowel } = nameTail(t);
+  const h = vowel === 'a' || vowel === 'ı' ? 'ı' : vowel === 'e' || vowel === 'i' ? 'i' : vowel === 'o' || vowel === 'u' ? 'u' : 'ü';
+  return `${t}'${endsVowel ? 'n' : ''}${h}n`;
+}

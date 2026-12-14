@@ -892,7 +892,7 @@ export class ProfileScene extends Phaser.Scene {
     // panelin kendisine dokunmak kapatmasın
     const block = this.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive();
     c.add([block, g]);
-    c.add(header(this, GAME_W / 2, y0, view.title.toUpperCase()));
+    c.add(header(this, GAME_W / 2, y0, view.title.toLocaleUpperCase('tr')));
     c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => popOut(this, c), UI.red).setIcon(icon('close'), 20));
     // madalyon + açıklama
     const mg = this.add.graphics();

@@ -3,6 +3,7 @@ import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut,
 import { mulberry32, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
+import { possessive } from './nametext';
 
 export const SEATS = 4;
 export const HAND_SIZE = 14;
@@ -655,7 +656,7 @@ export class Game {
         type: 'claim',
         seat,
         tile: c.tile,
-        text: `${p.name} ${s.players[c.from].name}'in taşını istedi: ${tileName(c.tile)} + ortadan 1 taş.`,
+        text: `${p.name} ${possessive(s.players[c.from].name)} taşını istedi: ${tileName(c.tile)} + ortadan 1 taş.`,
       },
       ...this.drawFor(s.current),
     ];
@@ -818,7 +819,7 @@ export class Game {
     const owner = swapped.meld.owner;
     const penalize = this.isOpponent(seat, owner) && !foreign;
     if (penalize) s.extraPenalties[owner] += OKEY_SWAP_PENALTY;
-    const ownerName = owner === seat ? 'kendi' : `${s.players[owner].name}'in`;
+    const ownerName = owner === seat ? 'kendi' : possessive(s.players[owner].name);
     return [
       {
         type: 'swapJoker',

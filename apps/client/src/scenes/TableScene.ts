@@ -45,7 +45,7 @@ import {
   uniqueMeldSplit,
   dealerOf,
 } from '@kut/core';
-import { EMOTES, EmoteLimiter, PASS, emoteText } from '@kut/core';
+import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { setWhere } from '../net/friends';
@@ -1774,8 +1774,8 @@ export class TableScene extends Phaser.Scene {
     const top = GAME_H / 2 - H / 2 - 20;
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
     this.closeOnOutside(c, W, H, top + H / 2);
-    const name = seat === 0 ? 'Senin' : `${this.s.players[seat].name}'in`;
-    c.add(header(this, cx, top, `${name.toUpperCase()} ATTIKLARI`));
+    const name = seat === 0 ? 'Senin' : possessive(this.s.players[seat].name);
+    c.add(header(this, cx, top, `${name.toLocaleUpperCase('tr')} ATTIKLARI`));
     c.add(txt(this, cx, top + 40, `${pile.length} taş · soldan sağa atılış sırası (en son atılan sağda)`, 15, UI.muted, 800).setOrigin(0.5, 0));
     pile.forEach((t, i) => {
       const row = Math.floor(i / perRow);
@@ -4511,7 +4511,7 @@ export class TableScene extends Phaser.Scene {
             ? 'Çifti sende! Atılan taşı alıyor musun?'
             : 'Yan taşı istiyor musun?'
           : s.claim!.pair
-            ? `${s.players[s.claim!.queue[0]].name}'e soruluyor: çifti onda…`
+            ? `${dative(s.players[s.claim!.queue[0]].name)} soruluyor: çifti onda…`
             : s.current === 0
             ? 'Yan taşı almadın · diğerlerine soruluyor, sonra ortadan çekeceksin…'
             : 'Yan taş isteniyor mu…',
@@ -4619,7 +4619,14 @@ export class TableScene extends Phaser.Scene {
     const cy = DECK.y;
     const c = this.openOverlay('claim', 470, 176, false, cy);
     c.add(this.add.image(cx - 170, cy - 2, tileKey(cl.tile)).setScale(0.66));
-    c.add(txt(this, cx - 112, cy - 70, `${s.players[cl.from].name}'in taşı`, 20, '#fff', 900));
+    // uzun ad (16, testte 32 karakter) kartın sağ iç kenarını (24 px) aşmaz: önce küçülür, sonra ad "…" ile kısalır, ek kalır
+    const fromName = s.players[cl.from].name;
+    const ek = possessive(fromName).slice(fromName.length);
+    const fromT = txt(this, cx - 112, cy - 70, `${fromName}${ek} taşı`, 20, '#fff', 900);
+    const fromMax = cx + 235 - 24 - (cx - 112);
+    while (fromT.width > fromMax && Number.parseFloat(String(fromT.style.fontSize)) > 15) fromT.setFontSize(Number.parseFloat(String(fromT.style.fontSize)) - 1);
+    for (let n = fromName.length - 1; n > 0 && fromT.width > fromMax; n--) fromT.setText(`${fromName.slice(0, n).trimEnd()}…${ek} taşı`);
+    c.add(fromT);
     c.add(
       txt(
         this,
