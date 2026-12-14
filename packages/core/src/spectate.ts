@@ -94,6 +94,8 @@ export interface RoomSummary {
   /** Kurucunun seçtiği eller (null = tümü) ve kural sırası (bekleme ekranı için). */
   rules?: number[] | null;
   ruleOrder?: RuleOrder;
+  /** Odada özel el tanımı var (§82): "özel elli oda" rozeti için. Tanım taşınmaz; `rules` yalnız hazır elleri taşır. */
+  custom?: true;
   updatedAt: number;
 }
 

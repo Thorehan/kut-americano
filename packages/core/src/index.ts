@@ -2,6 +2,7 @@ export * from './tiles';
 export * from './melds';
 export * from './layoff';
 export * from './contracts';
+export * from './custom';
 export * from './solver';
 export * from './game';
 export * from './bot';

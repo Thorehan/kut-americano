@@ -1,4 +1,5 @@
-import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
+import { CONTRACTS, CUSTOM_BASE, Contract, CustomContract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, hasCift, playRank, randomContractOrder, validContractIndex } from './contracts';
+import { cleanCustomContracts, contractAt } from './custom';
 import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
@@ -120,6 +121,8 @@ export interface RoundResult {
   multiplier: number;
   /** Çift Eli miydi (çarpan ayrıca ×2). */
   ciftEli?: boolean;
+  /** Özel el miydi (§82): sıralamaya, istatistiğe, rozete, göreve ve pass'e yazılmaz. Çarpanı ×1'dir. */
+  custom?: boolean;
   /** Her oyuncunun elinde kalan taşların ham ceza toplamı. */
   penalties: number[];
   /** Okeyi alınma / işlek atma gibi el içinde yazılan ek cezalar (koltuk bazında, çarpansız). */
@@ -136,8 +139,10 @@ export interface GameState {
   ruleOrder: RuleOrder;
   /** Oyun uzunluğu (kısa 5 el / tam 15 el). Eski kayıtlarda yok → tam. */
   length?: GameLength;
-  /** Her elin kuralı (CONTRACTS indeksleri), roundIndex ile okunur. */
+  /** Her elin kuralı (CONTRACTS indeksleri; özel el CUSTOM_BASE + customContracts dizini), roundIndex ile okunur. */
   contractOrder: number[];
+  /** Özel el tanımları (§82). Eski kayıtlarda ve hazır kurallı oyunlarda yok. */
+  customContracts?: CustomContract[];
   firstRound: number;
   lastRound: number;
   roundIndex: number;
@@ -232,6 +237,8 @@ export interface GameOptions {
   customOrder?: number[];
   /** Sabit el sırası (tekrar edebilir; ör. 4 kez Elden Bitme). Sunucu verir, oyuncudan gelmez. */
   fixedOrder?: number[];
+  /** Özel el tanımları (§82); customOrder / fixedOrder içinde CUSTOM_BASE + i ile anılır. Geçersizse hepsi yok sayılır. */
+  customContracts?: CustomContract[];
   /** Son oynanacak el (0 tabanlı, dahil). */
   endRound?: number;
   /** 'random': her elin kuralı oranlarla rastgele seçilir. */
@@ -253,9 +260,19 @@ export function liveScore(s: Pick<GameState, 'players' | 'extraPenalties' | 'pha
   return base + (pending || 0);
 }
 
-/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. */
+/** Bu oyunda özel el var mı (§82): varsa oyun sıralamaya, KP potuna, pass'e, istatistiğe yazılmaz. */
+export function isCustomGame(s: Pick<GameState, 'contractOrder'>): boolean {
+  return s.contractOrder.some((i) => i >= CUSTOM_BASE);
+}
+
+/** Durumdaki bir elin kuralı (özel el dahil). Bilinmeyen numara (bozuk kayıt) ilk hazır kurala düşer. */
+export function contractOf(s: Pick<GameState, 'contractOrder' | 'customContracts'>, roundIndex: number): Contract {
+  return contractAt(s.contractOrder[roundIndex], s.customContracts) ?? CONTRACTS[0];
+}
+
+/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. İki taşlık grup çift olarak okunur. */
 export function matchContract(groups: Tile[][], reqs: readonly Requirement[]): MeldShape[] | null {
-  const options = groups.map((g) => [asKut(g), asSeri(g)].filter((x): x is MeldShape => x !== null));
+  const options = groups.map((g) => [asKut(g), asSeri(g), asCift(g)].filter((x): x is MeldShape => x !== null));
   if (options.some((o) => o.length === 0)) return null;
   const chosen: (MeldShape | null)[] = groups.map(() => null);
   const rec = (ri: number): boolean => {
@@ -330,8 +347,9 @@ export class Game {
     const bots = opts.bots ?? [false, true, true, true];
     const short = opts.length === 'short';
     const special = opts.length === 'special';
-    const fixed = opts.fixedOrder?.filter((i) => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length);
-    const custom = fixed?.length ? fixed : cleanContractList(opts.customOrder);
+    const customs = cleanCustomContracts(opts.customContracts) ?? [];
+    const fixed = opts.fixedOrder?.filter((i) => validContractIndex(i, customs.length));
+    const custom = fixed?.length ? fixed : cleanContractList(opts.customOrder, customs.length);
     // Özel eller ve seçili eller her zaman sırayla oynanır (rastgele seçilmez).
     const order = custom
       ? custom
@@ -351,6 +369,8 @@ export class Game {
       ruleOrder: special || custom ? 'classic' : (opts.ruleOrder ?? 'classic'),
       length: short ? 'short' : special ? 'special' : 'full',
       contractOrder: order,
+      // yalnız gerçekten oynanan özel el varsa yazılır (hazır kurallı oyunun durumu eskisiyle aynı kalır)
+      ...(order.some((i) => i >= CUSTOM_BASE) ? { customContracts: customs } : {}),
       firstRound,
       lastRound,
       roundIndex: firstRound,
@@ -386,7 +406,7 @@ export class Game {
   }
 
   get contract(): Contract {
-    return CONTRACTS[this.state.contractOrder[this.state.roundIndex]];
+    return contractOf(this.state, this.state.roundIndex);
   }
 
   get roundNumber(): number {
@@ -716,7 +736,9 @@ export class Game {
    * Taşın yalnız bir eşi olduğu için en fazla bir kişi "çifti bende" diyebilir.
    */
   private pairHolder(tile: Tile, from: number, next: number): number | null {
-    if (this.contract.mode !== 'ciftEli' || tile.joker || !claimsOpen(this.state.deck.length)) return null;
+    const c = this.contract;
+    // Çift Eli ve çift isteyen özel el (§82: Çift Eli'nin kuralları özel elde de geçerli)
+    if ((c.mode !== 'ciftEli' && !hasCift(c)) || tile.joker || !claimsOpen(this.state.deck.length)) return null;
     for (let k = 1; k < SEATS; k++) {
       const q = (from + k) % SEATS;
       if (q === next) continue;
@@ -767,9 +789,11 @@ export class Game {
       } else if (p.openedThisTurn) {
         throw new RuleError('Kuralı açtığın sırada başka per dizilmez; sonraki sıranda dizebilirsin.');
       } else {
+        // çift isteyen özel elde (§82) açtıktan sonra çift de dizilir (Çift Eli'ndeki gibi)
+        const cift = hasCift(c);
         shapes = tileGroups.map((g) => {
-          const sh = asSeri(g) ?? asKut(g);
-          if (!sh) throw new RuleError(meldProblem(g).text);
+          const sh = (cift ? asCift(g) : null) ?? asSeri(g) ?? asKut(g);
+          if (!sh) throw new RuleError(meldProblem(g, cift).text);
           return sh;
         });
       }
@@ -799,8 +823,10 @@ export class Game {
       }
     }
 
-    // seri sınırı: taşlar elden düşülmeden önce kontrol
-    if (shapes.some((sh) => sh.kind === 'seri' && sh.tiles.length > MAX_SERI_LAY)) {
+    // seri sınırı: taşlar elden düşülmeden önce kontrol. Kural açılışında boy istekle tam eşittir
+    // (matchContract); özel elde istek 6–7'li seri olabilir (§82), o yüzden açılış bu sınırdan muaftır.
+    const opening = c.mode === 'normal' && !p.opened;
+    if (!opening && shapes.some((sh) => sh.kind === 'seri' && sh.tiles.length > MAX_SERI_LAY)) {
       throw new RuleError(`Seri en fazla ${MAX_SERI_LAY} taşla dizilir; fazlasını ayrı per yap (ör. 5'li + 3'lü) ya da sonraki sıranda işle.`);
     }
     const wasOpened = p.opened;
@@ -1007,6 +1033,7 @@ export class Game {
       finishType: ft,
       multiplier,
       ciftEli: c.mode === 'ciftEli',
+      ...(c.custom ? { custom: true } : {}),
       penalties,
       extras,
       deltas,
@@ -1027,9 +1054,14 @@ export class Game {
   }
 }
 
-/** Seçili el listesini doğrular: geçerli kural numaraları, tekrarsız, tam oyunun oynanış sırasıyla (FULL_ORDER). Geçersizse null. */
-export function cleanContractList(list: unknown): number[] | null {
+/**
+ * Seçili el listesini doğrular: geçerli kural numaraları, tekrarsız, tam oyunun oynanış sırasıyla (FULL_ORDER).
+ * Özel eller (§82; CUSTOM_BASE + i, i < customCount) hazır ellerden sonra, tanım sırasıyla gelir.
+ * customCount verilmezse özel el numaraları atılır (eski davranış). Geçersizse null.
+ */
+export function cleanContractList(list: unknown, customCount = 0): number[] | null {
   if (!Array.isArray(list)) return null;
-  const ok = [...new Set(list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length))].sort((a, b) => playRank(a) - playRank(b));
+  const rank = (i: number) => (i >= CUSTOM_BASE ? 1000 + i : playRank(i));
+  const ok = [...new Set(list.filter((i): i is number => validContractIndex(i, customCount)))].sort((a, b) => rank(a) - rank(b));
   return ok.length ? ok : null;
 }
