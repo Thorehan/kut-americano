@@ -390,6 +390,8 @@ p { margin: 0 0 0.9em; }
 .hero-a .lead { max-width: 46ch; margin-bottom: 0; }
 .hero-a .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
 .hero-a .note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+/* mağaza satırı (kullanıcı 2026-12-14): düz yazı, rozet/logo yok; notla aynı biçim, aralarında 4 px */
+.hero-a .note.magaza { margin-top: 4px; }
 @media (max-width: 599px) { .hero-a .lead { font-size: 17px; line-height: 1.45; } }
 @media (min-width: 760px) {
   .hero-a { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); grid-template-rows: 1fr 1fr; column-gap: 32px; row-gap: 0; align-items: start; padding: 36px 0 24px; }
