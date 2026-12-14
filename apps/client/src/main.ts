@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
+import './fonts/caveat.css'; // K21 puan tablosu başlığı; açılışta yüklenmez (yalnız tanım)
 import { LobbyScene } from './scenes/LobbyScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PreviewScene } from './scenes/PreviewScene';

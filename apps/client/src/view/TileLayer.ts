@@ -120,6 +120,8 @@ export class TileLayer {
     origin: (t: Target) => Origin | null,
     depart: (id: number) => Point | null,
     dur = 380,
+    /** Taşa özel süre (K28: istekte isteyenin iki taşı hızlı gider). */
+    speed: (id: number) => number | undefined = () => undefined,
   ) {
     const tw = this.scene.tweens;
 
@@ -134,7 +136,9 @@ export class TileLayer {
       const to = depart(id);
       img.setDepth(FLY_DEPTH);
       if (to) {
-        tw.add({ targets: img, x: to.x, y: to.y, scale: img.scaleY * 0.55, alpha: 0, duration: dur + 60, ease: 'Cubic.easeIn', onComplete: () => img.destroy() });
+        // K28: istenen yan taş isteyene giderken görünsün (yavaş kalkıp sönen easeIn yerine hızlı ve okunur)
+        const fast = speed(id);
+        tw.add({ targets: img, x: to.x, y: to.y, scale: img.scaleY * 0.55, alpha: fast ? { from: 1, to: 0.2 } : 0, duration: fast ?? dur + 60, ease: fast ? 'Cubic.easeInOut' : 'Cubic.easeIn', onComplete: () => img.destroy() });
       } else {
         tw.add({ targets: img, alpha: 0, scale: img.scaleY * 0.8, duration: 160, onComplete: () => img.destroy() });
       }
@@ -173,7 +177,7 @@ export class TileLayer {
           this.onTap(id, this.kinds.get(id) ?? 'meld');
         });
         this.sprites.set(id, img);
-        this.animateTo(img, key, t, dur, o, land ?? (o ? { kind: t.kind, index: 0, delay: 0, silent: true } : null));
+        this.animateTo(img, key, t, speed(id) ?? dur, o, land ?? (o ? { kind: t.kind, index: 0, delay: 0, silent: true } : null));
       } else {
         // §49: sürüklenirken elden çıkan taş (sunucunun önceki atışı onaylaması, süre dolunca otomatik atış)
         // parmakta kalmaz; sürükleme bırakılır ve taş yeni yerine gider. Elde kalan taş sürüklenirken dokunulmaz.
@@ -181,7 +185,7 @@ export class TileLayer {
         if (!img.getData('dragging')) {
           const moved =
             Math.abs(img.x - p.x) > 0.5 || Math.abs(img.y - p.y) > 0.5 || Math.abs(img.scaleY - p.scale) > 0.002 || img.texture.key !== key;
-          if (moved) this.animateTo(img, key, t, dur, null, land);
+          if (moved) this.animateTo(img, key, t, speed(id) ?? dur, null, land);
           else {
             img.setDepth(p.depth);
             if (land) this.onLand(land.kind, land.index);

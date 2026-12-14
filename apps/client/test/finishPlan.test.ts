@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { FINISH_BONUS, Game, asKut, teamOf, type RoundResult } from '@kut/core';
+import { discardNote, finishLine, flatRack, flowGroups, seatPoints, stripFit } from '../src/view/finishPlan';
+
+const res = (o: Partial<RoundResult>): RoundResult => ({
+  roundIndex: 0, contractName: 'x', winner: 2, finishType: 'normal', multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0], ...o,
+});
+
+/** Gerçek motorla biten el (puanlar elle yazılmaz). */
+function real(mode: 'solo' | 'team', ft: 'normal' | 'okey') {
+  const g = new Game({ mode, seed: 7 });
+  const s = g.state;
+  const pool = [...s.deck, ...s.players.flatMap((p) => p.hand)].filter((t) => !t.joker);
+  s.players.forEach((p, i) => (p.hand = i === 2 ? [] : pool.splice(0, 3 + i)));
+  s.melds = [{ ...asKut(pool.filter((t) => t.value === 9).filter((t, k, a) => a.findIndex((x) => x.color === t.color) === k))!, id: 1, owner: 2 }];
+  (g as unknown as { finishRound(w: number, f: string): unknown }).finishRound(2, ft);
+  return s.history[s.history.length - 1];
+}
+
+describe('§74 puanlar gerçek hesapla (el sonu tablosuyla aynı)', () => {
+  it('tekli: her koltuğun puanı motorun yazdığı', () => {
+    for (const ft of ['normal', 'okey'] as const) {
+      const r = real('solo', ft);
+      [0, 1, 2, 3].forEach((i) => expect(seatPoints(r, i, false).own).toBe(r.deltas[i]));
+      expect(seatPoints(r, 2, false).own).toBe(FINISH_BONUS * r.multiplier);
+      [0, 1, 3].forEach((i) => expect(r.deltas[i]).toBe(r.penalties[i] * r.multiplier + (r.extras[i] ?? 0)));
+    }
+  });
+  it('eşli: takım üyelerinin puanları takımın bu el puanına eşit', () => {
+    const r = real('team', 'okey');
+    for (const t of [0, 1]) {
+      const sum = [0, 1, 2, 3].filter((i) => teamOf(i) === t).reduce((a, i) => a + seatPoints(r, i, true).own, 0);
+      expect(sum).toBe(r.deltas[t]);
+    }
+  });
+  it('hesap yazısı: bitiren "-50 ×2", ceza "37 ×2", ek ceza "+50"', () => {
+    const r = res({ multiplier: 2, finishType: 'okey', penalties: [37, 0, 0, 10], extras: [0, 0, 0, 50], deltas: [74, 0, -100, 70] });
+    expect(seatPoints(r, 2, false).calc).toBe(`${FINISH_BONUS} ×2`);
+    expect(seatPoints(r, 0, false).calc).toBe('37 ×2');
+    expect(seatPoints(r, 3, false)).toEqual({ own: 70, calc: '10 ×2 +50', extra: true });
+  });
+});
+
+describe('§74 yazılar', () => {
+  it('ATTI: "+2" yerine "ve 2 taş daha"', () => {
+    expect(discardNote(0)).toBe('');
+    expect(discardNote(1)).toBe('');
+    expect(discardNote(3)).toBe('ve 2 taş daha');
+  });
+  it('bitiş satırı: tür + kat', () => {
+    expect(finishLine(res({ finishType: 'okey', multiplier: 2 }), 'normal')).toBe('Okey ile bitiş · ×2');
+    expect(finishLine(res({ finishType: 'ciftOkey', multiplier: 4 }), 'normal')).toBe('Çift okey · ×4');
+    expect(finishLine(res({ finishType: 'normal' }), 'eldenBitme')).toBe('Elden Bitme · ×1');
+    expect(finishLine(res({ finishType: 'okey', multiplier: 4, ciftEli: true }), 'ciftEli')).toBe('Çift Eli · okey · ×4');
+  });
+});
+
+describe('§74 ıstaka şeridi', () => {
+  it('dizilim tek şeride iner: gruplar arası tek boşluk, başta/sonda boşluk yok', () => {
+    expect(flatRack([[null, 1, 2, null, null, 3], [4, null], []])).toEqual([1, 2, null, 3, null, 4]);
+    expect(flatRack([[null, null], [null]])).toEqual([]);
+  });
+  it('6 taş tam boyda, 14 taş neredeyse tam boyda, 16 taş küçülerek sığar', () => {
+    expect(stripFit(6, 2, 458, 104)).toMatchObject({ scale: 0.3, gap: 10 });
+    const a = stripFit(14, 0, 458, 104);
+    expect(a.scale).toBeGreaterThanOrEqual(0.29);
+    expect(a.width).toBeLessThanOrEqual(458);
+    const b = stripFit(16, 4, 458, 104);
+    expect(b.width).toBeLessThanOrEqual(458);
+    expect(b.scale).toBeLessThan(0.3);
+  });
+  it('perler sığmayınca alt satıra geçer', () => {
+    const g = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+    expect(flowGroups(g, 1000, 30, 12).lines).toBe(1);
+    expect(flowGroups(g, 200, 30, 12).lines).toBe(2);
+  });
+});
