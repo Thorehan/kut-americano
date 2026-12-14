@@ -652,3 +652,41 @@ describe('§61 Faz B davet ödülü', () => {
     b.close();
   });
 });
+
+describe('§82 Faz 2: özel elli oda (ağ)', () => {
+  const ozel = { reqs: [{ kind: 'cift', size: 2 }, { kind: 'kut', size: 3 }] };
+  it('yeni istemci özel elli oda kurar; eski istemci alınmaz, yenisi girer', async () => {
+    const a = await client();
+    a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', rules: [0, 100], custom: [ozel], caps: ['ozelEl'] } as never);
+    const joined = await a.wait('joined');
+    const lobby = await a.wait('lobby', (m) => !!m.lobby.custom);
+    expect(lobby.lobby.custom).toEqual([ozel]);
+    expect(lobby.lobby.picked).toEqual([0, 100]);
+    const eski = await client();
+    eski.send({ t: 'join', code: joined.code, name: 'Eski' });
+    expect((await eski.wait('error')).message).toMatch(/özel el/);
+    const yeni = await client();
+    yeni.send({ t: 'join', code: joined.code, name: 'Yeni', caps: ['ozelEl'] } as never);
+    await yeni.wait('joined');
+    // eski istemci jetonu bilse de dönemez
+    const donen = await client();
+    donen.send({ t: 'rejoin', code: joined.code, token: joined.token });
+    expect((await donen.wait('error')).message).toMatch(/özel el/);
+    for (const c of [a, eski, yeni, donen]) c.close();
+  });
+  it('caps bildirmeyen ya da geçersiz tanım yollayan oda kuramaz; eski istemci bugünkü gibi kurar', async () => {
+    const a = await client();
+    a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', custom: [ozel] } as never);
+    expect((await a.wait('error')).message).toMatch(/özel el/);
+    const b = await client();
+    b.send({ t: 'create', name: 'Banu', mode: 'solo', ruleOrder: 'classic', custom: [{ reqs: [] }], caps: ['ozelEl'] } as never);
+    expect((await b.wait('error')).message).toMatch(/geçersiz/);
+    const c = await client();
+    c.send({ t: 'create', name: 'Cem', mode: 'solo', ruleOrder: 'classic', rules: [1, 100] });
+    await c.wait('joined');
+    const l = await c.wait('lobby');
+    expect(l.lobby.picked).toEqual([1]);
+    expect(l.lobby.custom).toBeUndefined();
+    for (const x of [a, b, c]) x.close();
+  });
+});

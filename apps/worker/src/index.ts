@@ -21,7 +21,7 @@ import {
   Room,
   ServerMsg,
   accountRequest,
-  cleanContractList,
+  roomCreateRules,
   createAccount,
   newAccountCredentials,
   normalizeCode,
@@ -386,11 +386,11 @@ export class RoomDO extends DurableObject<Env> {
     if (this.code) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).unlistRoom(this.code).catch(() => {});
   }
 
-  private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown }) {
+  private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown; caps?: unknown }) {
     const ok = await isTester(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass);
     if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
     if (!this.room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
-    const err = this.room.spectate(client);
+    const err = this.room.spectate(client, msg.caps);
     if (err) client.send({ t: 'error', message: err, fatal: true });
   }
 
@@ -421,12 +421,15 @@ export class RoomDO extends DurableObject<Env> {
           client.send({ t: 'error', message: 'Oda kurulamadı, tekrar dene.', fatal: true });
           return;
         }
+        const cr = roomCreateRules(msg);
+        if ('error' in cr) return client.send({ t: 'error', message: cr.error, fatal: true });
         this.room?.dispose();
         // herkes çıkınca Durable Object kendiliğinden uyur; kayıt (varsa) yeni odanınkiyle değişir
         this.room = this.wire(
           new Room(this.code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', DEFAULT_TIMING, () => this.unlist()),
         );
-        this.room.rules = cleanContractList(msg.rules);
+        this.room.customs = cr.customs;
+        this.room.rules = cr.rules;
         if (this.room.rules) this.room.ruleOrder = 'classic';
         this.room.join(client, msg.name, msg);
         return;
@@ -438,8 +441,9 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       case 'rejoin': {
-        const seat = this.room?.rejoin(client, String(msg.token ?? ''));
-        if (seat === null || seat === undefined) client.send({ t: 'error', message: 'Oda bulunamadı ya da süresi doldu.', fatal: true });
+        const seat = this.room?.rejoin(client, String(msg.token ?? ''), msg.caps);
+        if (typeof seat === 'string') client.send({ t: 'error', message: seat, fatal: true });
+        else if (seat === null || seat === undefined) client.send({ t: 'error', message: 'Oda bulunamadı ya da süresi doldu.', fatal: true });
         return;
       }
       default:
