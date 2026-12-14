@@ -38,9 +38,9 @@ const CELL_ART: Record<PassPiece, number> = { tile: 88, back: 88, felt: 100, rac
  * (`<kimlik>-ustun` dokusu; satılmaz, şimdilik yalnız gösterim). `size`: önizlemenin genişliği (px).
  */
 function drawPiece(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kind: PassPiece, x: number, y: number, size: number, ustun = false) {
-  createThemePreviews(scene);
   const theme = passTheme() ?? passTeaser()?.theme ?? PASS_THEMES.kis;
   const id = theme.set[kind] + (ustun ? '-ustun' : '');
+  createThemePreviews(scene, [id]);
   // themeThumb ölçüleri (k = 1): taş/arka üçlüsü ~150, masa ~190, ıstaka 196, çerçeve ~120 px genişlik
   const k = size / (kind === 'tile' || kind === 'back' ? 150 : kind === 'frame' ? 120 : 196);
   themeThumb(scene, c, { id, kind } as ThemeItem, x, y, k);

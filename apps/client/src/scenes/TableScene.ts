@@ -93,7 +93,7 @@ import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
 import { showFinishView } from '../ui/finishView';
-import { flatRack, seatPoints } from '../view/finishPlan';
+import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -2116,13 +2116,16 @@ export class TableScene extends Phaser.Scene {
           sfx.swap();
           haptic(HAPTIC.medium);
           break;
-        case 'okeyHeld':
+        case 'okeyHeld': {
+          // N42: ceza okey başına (iki okey +100); tutar olaydan
+          const held = okeyHeldPenalty(e.text, this.s.players[e.seat].hand.filter((t) => t.joker).length);
           this.time.delayedCall(700, () =>
             e.seat === 0
-              ? showNotice(this, 'penalty', 'Elinde okey kaldı', { place: 'table', amount: '+50' })
-              : this.bubble(e.seat, 'Elinde okey kaldı! +50', UI.red, false),
+              ? showNotice(this, 'penalty', held.label, { place: 'table', amount: `+${held.amount}` })
+              : this.bubble(e.seat, `${held.label}! +${held.amount}`, UI.red, false),
           );
           break;
+        }
         case 'islek':
           if (e.seat === 0) showNotice(this, 'penalty', 'İşlek taş geri geldi · ortadan 1 taş daha aldın', { place: 'table', amount: `+${ISLEK_PENALTY}` });
           else this.bubble(e.seat, `İŞLEK! Geri aldı +1 · +${ISLEK_PENALTY}`, UI.red, false);
