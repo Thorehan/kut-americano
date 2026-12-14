@@ -86,6 +86,7 @@ import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { fitName, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { bakedImage } from '../ui/bake';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
@@ -1204,23 +1205,33 @@ export class TableScene extends Phaser.Scene {
   }
 
   private buildStaticTable() {
-    const g = this.add.graphics().setDepth(1);
+    // K27: üç atma yuvası (alt, sağ, üst) ve üç per alanı hiç değişmez: bir kez dokuya pişirilir
+    // (eskiden her karede yeniden üçgenlenen ~360 Graphics komutu). Soldakiler ray yüzünden ayrı ve canlı.
+    const fixed = [0, 1, 2];
+    const xs = fixed.flatMap((i) => [MELD_ZONES[i].x0, MELD_ZONES[i].x1, DISCARD_POS[i].x - 27, DISCARD_POS[i].x + 27]);
+    const ys = fixed.flatMap((i) => [MELD_ZONES[i].y0, MELD_ZONES[i].y1, DISCARD_POS[i].y - 36, DISCARD_POS[i].y + 32]);
+    const box = { x: Math.min(...xs) - 2, y: Math.min(...ys) - 2, w: Math.max(...xs) - Math.min(...xs) + 4, h: Math.max(...ys) - Math.min(...ys) + 4 };
+    bakedImage(this, 'masa-sabit', box, (g) => {
+      // atılan taş yuvaları
+      for (const i of fixed) {
+        const p = DISCARD_POS[i];
+        g.lineStyle(2, 0xffffff, 0.16);
+        g.strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
+      }
+      // perlerin yeri
+      for (const i of fixed) {
+        const z = MELD_ZONES[i];
+        g.fillStyle(0x000000, 0.07);
+        g.fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
+      }
+    }).setDepth(1);
     // soldaki yuvanın çerçevesi ve soldaki per alanı ayrı çizilir: ray kullanılırken yukarı kayar / kısalır (§52)
     this.sideSlotGfx = this.add.graphics().setDepth(1);
     this.sideShade = this.add.graphics().setDepth(1);
-    // atılan taş yuvaları
-    DISCARD_POS.forEach((p, seat) => {
-      const sg = seat === 3 ? this.sideSlotGfx : g;
-      sg.lineStyle(2, 0xffffff, 0.16);
-      sg.strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
-    });
+    const left = DISCARD_POS[3];
+    this.sideSlotGfx.lineStyle(2, 0xffffff, 0.16);
+    this.sideSlotGfx.strokeRoundedRect(left.x - 26, left.y - 35, 52, 66, 9);
     txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
-    // perlerin yeri
-    MELD_ZONES.forEach((z, seat) => {
-      if (seat === 3) return;
-      g.fillStyle(0x000000, 0.07);
-      g.fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
-    });
     this.applyRailLift();
   }
 
@@ -1358,22 +1369,25 @@ export class TableScene extends Phaser.Scene {
     pulse.fillStyle(UI.gold, 1);
     pulse.fillRoundedRect(-7, -7, PW + 14, PH + 14, PH / 2 + 7);
     pulse.setAlpha(0);
-    const pg = this.add.graphics();
-    pg.fillStyle(0x000000, 0.3);
-    pg.fillRoundedRect(0, 5, PW, PH, PH / 2);
-    pg.fillStyle(0x06191b, 1);
-    pg.fillRoundedRect(-2, -2, PW + 4, PH + 4, PH / 2 + 2);
-    pg.fillStyle(UI.gold, 1);
-    pg.fillRoundedRect(0, 0, PW, PH, PH / 2);
-    pg.fillStyle(0xfff8ea, 1);
-    pg.fillRoundedRect(2, 2, PW - 4, PH - 4, PH / 2 - 2);
+    // K27: şeridin zemini ve ok düğmesi durağan: bir kez dokuya pişirilir
+    const pg = bakedImage(this, `rule-pill-${PW}x${PH}`, { x: -3, y: -3, w: PW + 6, h: PH + 9 }, (g) => {
+      g.fillStyle(0x000000, 0.3);
+      g.fillRoundedRect(0, 5, PW, PH, PH / 2);
+      g.fillStyle(0x06191b, 1);
+      g.fillRoundedRect(-2, -2, PW + 4, PH + 4, PH / 2 + 2);
+      g.fillStyle(UI.gold, 1);
+      g.fillRoundedRect(0, 0, PW, PH, PH / 2);
+      g.fillStyle(0xfff8ea, 1);
+      g.fillRoundedRect(2, 2, PW - 4, PH - 4, PH / 2 - 2);
+    }, { x, y });
     this.rulePillT = txt(this, 18, PH / 2, '', 20, '#123c41', 900).setOrigin(0, 0.5);
     const ax = PW - PH / 2 - 2;
-    const ag = this.add.graphics();
-    ag.fillStyle(0x06191b, 1);
-    ag.fillCircle(ax, PH / 2 + 1, 15);
-    ag.fillStyle(UI.gold, 1);
-    ag.fillCircle(ax, PH / 2, 14);
+    const ag = bakedImage(this, `rule-pill-ok-${PH}`, { x: ax - 16, y: PH / 2 - 16, w: 32, h: 34 }, (g) => {
+      g.fillStyle(0x06191b, 1);
+      g.fillCircle(ax, PH / 2 + 1, 15);
+      g.fillStyle(UI.gold, 1);
+      g.fillCircle(ax, PH / 2, 14);
+    }, { x, y });
     const arrow = txt(this, ax, PH / 2 + 1, '▾', 20, '#123c41', 900).setOrigin(0.5);
     // dokunma alanı: kartın kapladığı yükseklik kadar (812×375'te ≥ 44 px), şeridin genişliği kadar
     const pz = this.add.zone(PW / 2, RULE_PILL.hitH / 2 - y, PW + 8, RULE_PILL.hitH).setInteractive({ useHandCursor: true });

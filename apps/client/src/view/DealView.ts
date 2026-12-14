@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { DEAL_MS, SEATS, Tile } from '@kut/core';
-import { DECK, UI } from '../layout';
+import { DECK, RENDER_SCALE, UI } from '../layout';
 import { TILE_H, TILE_W, tileKey } from '../textures';
 import { txt } from '../ui/text';
 import { HAPTIC } from '../ui/tokens';
 import { haptic, sfx } from '../sfx';
 import { centerCount, waitingCount } from './deckMath';
+import { type At, gridFrac } from '../ui/bake';
 
 /**
  * Dağıtma, dökülme, karıştırma (İstişare §34, §44 D1–D12; docs/GORSEL.md "Dağıtma, dökülme, karıştırma" 7. bölüm).
@@ -57,30 +58,71 @@ function waitingOrder(starter: number): { x: number; y: number }[] {
   return out;
 }
 
-/** Üst üste n taşlık yığın: üstte taş arkası, altında taşların kenar çizgileri. */
-function stackParts(scene: Phaser.Scene, n: number): Phaser.GameObjects.GameObject[] {
-  const w = TILE_W * S;
-  const h = TILE_H * S;
-  const g = scene.add.graphics();
-  for (let k = n - 1; k >= 1; k--) {
-    const y = -h / 2 + k * TH;
-    g.fillStyle(0x000000, 0.16);
-    g.fillRoundedRect(-w / 2 + 2, y + 2, w - 4, h - 5, 6);
-    g.fillStyle(0xf1e6c8, 1);
-    g.fillRoundedRect(-w / 2 + 2, y, w - 4, h - 5, 6);
-    g.lineStyle(1, 0xa99668, 0.9);
-    g.strokeRoundedRect(-w / 2 + 2, y, w - 4, h - 5, 6);
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/**
+ * K27: yığının alt katmanları (taş başına gölge + gövde + kenar çizgisi; üstteki taş arkası hepsini örter)
+ * eskiden Graphics'ti ve her karede yeniden üçgenleniyordu (masada 8 yığın × ~680 komut). Artık katman sayısı
+ * başına bir kez tuvale çizilir (RENDER_SCALE keskinliğinde, önbellekli) ve görüntü olarak durur; görünüm aynı.
+ * Tuval dokusu WebGL bağlamı yenilenince kendi tuvalinden geri yüklenir. Dönen x/y üst taşın merkezine göre sol üst.
+ * `at`: üst taş merkezinin dünya konumu; dokunun sol üstü tuval pikseline oturur (ui/bake.ts, bulanıklaşmasın).
+ */
+function layersTexture(scene: Phaser.Scene, w: number, h: number, th: number, n: number, at: At): { key: string; x: number; y: number } | null {
+  if (n <= 1) return null;
+  const R = RENDER_SCALE;
+  const x0 = -w / 2 + 1;
+  const x1 = w / 2 - 1;
+  const y0 = -h / 2 + th - 1;
+  const y1 = -h / 2 + (n - 1) * th + h - 5 + 3;
+  const fx = gridFrac(x0, at.x);
+  const fy = gridFrac(y0, at.y);
+  const key = `deal-layers-${w.toFixed(1)}-${h.toFixed(1)}-${th}-${n}@${fx},${fy}`;
+  if (!scene.textures.exists(key)) {
+    const tex = scene.textures.createCanvas(key, Math.ceil((x1 - x0) * R + fx), Math.ceil((y1 - y0) * R + fy));
+    if (!tex) return null;
+    const ctx = tex.getContext();
+    ctx.translate(fx, fy);
+    ctx.scale(R, R);
+    ctx.translate(-x0, -y0);
+    ctx.lineWidth = 1;
+    for (let k = n - 1; k >= 1; k--) {
+      const y = -h / 2 + k * th;
+      roundRect(ctx, -w / 2 + 2, y + 2, w - 4, h - 5, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fill();
+      roundRect(ctx, -w / 2 + 2, y, w - 4, h - 5, 6);
+      ctx.fillStyle = '#f1e6c8';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(169,150,104,0.9)';
+      ctx.stroke();
+    }
+    tex.refresh();
   }
-  return [g, scene.add.image(0, 0, 'tile-back').setScale(S)];
+  return { key, x: x0 - fx / R, y: y0 - fy / R };
+}
+
+/** Üst üste n taşlık yığın: üstte taş arkası, altında taşların kenar çizgileri (K27: tek görüntü). */
+function stackParts(scene: Phaser.Scene, n: number, at: At): Phaser.GameObjects.GameObject[] {
+  const L = layersTexture(scene, TILE_W * S, TILE_H * S, TH, n, at);
+  const top = scene.add.image(0, 0, 'tile-back').setScale(S);
+  return L ? [scene.add.image(L.x, L.y, L.key).setOrigin(0).setScale(1 / RENDER_SCALE), top] : [top];
 }
 
 export function makeStack(scene: Phaser.Scene, x: number, y: number, n: number, depth: number): Phaser.GameObjects.Container {
-  return scene.add.container(x, y, stackParts(scene, n)).setDepth(depth).setData('n', n);
+  return scene.add.container(x, y, stackParts(scene, n, { x, y })).setDepth(depth).setData('n', n);
 }
 
 function setStackSize(c: Phaser.GameObjects.Container, n: number) {
   c.removeAll(true);
-  c.add(stackParts(c.scene, n));
+  c.add(stackParts(c.scene, n, { x: c.x, y: c.y }));
   c.setData('n', n);
 }
 
@@ -289,6 +331,8 @@ export function drawPileLayers(g: Phaser.GameObjects.Graphics, x: number, bottom
 /** Ortadaki deste: gerçek yığın. Her taş bir katman; 0'da ince boş yuva çizgisi. */
 export class DeckPile {
   private g: Phaser.GameObjects.Graphics;
+  /** K27: alt katmanlar tek görüntü (katman sayısı başına bir kez çizilen doku). */
+  private layers: Phaser.GameObjects.Image;
   /** Üstteki taş (yığının üst yüzü). */
   readonly top: Phaser.GameObjects.Image;
   /** Çizili katman sayısı. */
@@ -302,6 +346,7 @@ export class DeckPile {
 
   constructor(private scene: Phaser.Scene) {
     this.g = scene.add.graphics().setDepth(10);
+    this.layers = scene.add.image(DECK.x, DECK.y, '__DEFAULT').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(10).setVisible(false);
     this.top = scene.add.image(DECK.x, DECK.y, 'tile-back').setScale(PILE_S).setDepth(11);
   }
 
@@ -317,6 +362,7 @@ export class DeckPile {
     if (visible !== this.shown) {
       this.shown = visible;
       this.g.setVisible(visible);
+      this.layers.setVisible(visible && this.n > 1);
       this.top.setVisible(visible && this.n > 0);
     }
     if (this.holding || this.grow) return;
@@ -379,10 +425,14 @@ export class DeckPile {
       // boş yuva: atma yuvalarıyla aynı ince çizgi
       g.lineStyle(2, 0xffffff, 0.28);
       g.strokeRoundedRect(DECK.x - w / 2, PILE_BOTTOM - h, w, h, 8);
+      this.layers.setVisible(false);
       this.top.setVisible(false);
       return;
     }
-    const ty = drawPileLayers(g, DECK.x, PILE_BOTTOM, n);
+    const ty = this.topY(n);
+    const L = layersTexture(this.scene, w, h, PILE_TH, n, { x: DECK.x, y: ty });
+    if (L) this.layers.setTexture(L.key).setPosition(DECK.x + L.x, ty + L.y).setVisible(this.shown);
+    else this.layers.setVisible(false);
     this.scene.tweens.killTweensOf(this.top);
     this.top.setY(ty - this.lift()).setVisible(this.shown);
   }
@@ -392,6 +442,7 @@ export class DeckPile {
     this.grow = null;
     this.scene.tweens.killTweensOf(this.top);
     this.g.destroy();
+    this.layers.destroy();
     this.top.destroy();
   }
 }

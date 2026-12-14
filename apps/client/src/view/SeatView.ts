@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GameMode, PlayerState, teamOf } from '@kut/core';
-import { UI } from '../layout';
-import { fitName, fitText, panel, pressable, txt } from '../ui/text';
+import { RENDER_SCALE, UI } from '../layout';
+import { fitName, fitText, pressable, txt } from '../ui/text';
+import { bakeTexture, panelImage, repaintPanel } from '../ui/bake';
 import { ownerSeal } from '../ui/ownerMark';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
@@ -13,7 +14,10 @@ const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 /** Rakip oyuncu kartı: avatar, ad, taş sayısı, kural rozeti, puan ve sıra halkası. */
 export class SeatView {
   readonly root: Phaser.GameObjects.Container;
-  private bg: Phaser.GameObjects.Graphics;
+  /** K27: kart zemini tek görüntü (panel() çizimi bir kez dokuya pişirilir). */
+  private bg: Phaser.GameObjects.Image;
+  /** Kartın dünya konumu (pişmiş görüntüler tuval pikseline bu konuma göre oturur). */
+  private at: { x: number; y: number };
   private ring: Phaser.GameObjects.Graphics;
   private ringTween: Phaser.Tweens.Tween;
   private nameT: Phaser.GameObjects.Text;
@@ -55,17 +59,14 @@ export class SeatView {
     this.ring.strokeRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 18);
     this.ring.setAlpha(0);
     this.ringTween = scene.tweens.add({ targets: this.ring, alpha: { from: 1, to: 0.35 }, duration: 650, yoyo: true, repeat: -1, paused: true });
-    this.bg = scene.add.graphics();
-    panel(this.bg, -w / 2, -h / 2, w, h, 16);
+    this.at = { x: this.root.x, y: this.root.y };
+    this.bg = panelImage(scene, -w / 2, -h / 2, w, h, { r: 16 }, this.at);
 
-    const av = scene.add.graphics();
     const ax = vertical ? 0 : -w / 2 + 30;
     const ay = vertical ? -h / 2 + 30 : 0;
-    av.fillStyle(AVATAR_COLORS[seat % 4], 1);
-    av.fillStyle(0x06191b, 1);
-    av.fillCircle(ax, ay, 24);
-    av.fillStyle(AVATAR_COLORS[seat % 4], 1);
-    av.fillCircle(ax, ay, 21);
+    // K27: avatar dairesi renk başına bir kez dokuya pişirilir
+    const av = scene.add.image(0, 0, '__DEFAULT').setOrigin(0).setScale(1 / RENDER_SCALE);
+    this.setAvatar(av, ax, ay, AVATAR_COLORS[seat % 4], false);
     const initial = txt(scene, ax, ay, '', 20, '#fff', 900).setOrigin(0.5);
     this.root.setData('initial', initial);
     // bot yüzü: emoji yerine çizim ikon (§26 G5)
@@ -99,15 +100,23 @@ export class SeatView {
   }
 
   private paintAvatar(color: number) {
-    const av = this.root.getData('av') as Phaser.GameObjects.Graphics;
     const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-    av.clear();
-    av.fillStyle(0x06191b, 1);
-    av.fillCircle(x, y, 24);
-    av.fillStyle(color, 1);
-    av.fillCircle(x, y, 21);
-    av.fillStyle(0xffffff, 0.18);
-    av.fillCircle(x, y - 6, 14);
+    this.setAvatar(this.root.getData('av') as Phaser.GameObjects.Image, x, y, color, true);
+  }
+
+  /** K27: avatar dairesi (koyu kenar + renk; parlak: üstte ışık) renk başına bir kez dokuya pişirilir. */
+  private setAvatar(av: Phaser.GameObjects.Image, x: number, y: number, color: number, shine: boolean) {
+    const b = bakeTexture(this.scene, `avatar-${color.toString(16)}-${shine ? 1 : 0}`, { x: x - 25, y: y - 25, w: 50, h: 50 }, (g) => {
+      g.fillStyle(0x06191b, 1);
+      g.fillCircle(x, y, 24);
+      g.fillStyle(color, 1);
+      g.fillCircle(x, y, 21);
+      if (shine) {
+        g.fillStyle(0xffffff, 0.18);
+        g.fillCircle(x, y - 6, 14);
+      }
+    }, this.at);
+    av.setTexture(b.key).setPosition(b.x, b.y);
   }
 
   /** Arka taşların altına o oyuncunun ıstakası: yeni öğe değil, taşların oturduğu şerit (K11). */
@@ -179,8 +188,7 @@ export class SeatView {
     this.badgeBg.fillRoundedRect(bx, by, bw, 20, 10);
 
     if (mode === 'team') {
-      this.bg.clear();
-      panel(this.bg, -this.w / 2, -this.h / 2, this.w, this.h, 16, UI.panel, 0.92, TEAMS[teamOf(p.seat)].color, 1);
+      repaintPanel(this.bg, -this.w / 2, -this.h / 2, this.w, this.h, { r: 16, stroke: TEAMS[teamOf(p.seat)].color, strokeAlpha: 1 }, this.at);
       // takım rozeti avatarın sağ altında (§26 E2: her yerde aynı renk ve harf)
       if (!this.teamTag) {
         const { x, y } = this.root.getData('avPos') as { x: number; y: number };
