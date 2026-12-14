@@ -10,6 +10,7 @@
 // N39: telefonda taşın üstünde görünmez öğeler (sıradaki taş, gizli rozet) dokunuşu alıp sayfayı kaydırıyordu
 // (pointercancel): taşın dokunma alanında başlayan dokunuşta kaydırma touchstart'ta durdurulur.
 (() => {
+  window.__sahneJs = true;
   if (!window.PointerEvent) return;
   const azalt = matchMedia('(prefers-reduced-motion: reduce)');
   const kare = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
