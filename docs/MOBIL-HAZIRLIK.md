@@ -722,3 +722,156 @@ Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikle
 6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
 7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
 8. **Sıra:** giriş Faz 1 satın almadan önce (öneri) mi, mağaza ilk yüklemesinden de önce mi?
+
+---
+
+## K30 adım 2 EK: GİRİŞ VE HESAP KAYDI (mağaza öncesi kesin) — PLAN, kod yok
+
+Karar (kullanıcı, 2026-12-14): **"oyuna girişte hesap kaydı olacak"**. Bu bölüm yukarıdaki "3. Giriş sistemi" değerlendirmesinin yerine geçer; oradaki B ve C yolları düştü, yol A (tam giriş) kesinleşti. Sıra: **önce giriş → KP sunucu defteri → SSV → RevenueCat.**
+
+Bu planda hesap açılmadı, sağlayıcıya kaydolunmadı, kod yazılmadı. "Doğrulanmadı" yazan her satır koda geçmeden önce resmi sayfadan yeniden okunmalı.
+
+### (a) `giris` dalının durumu ve ne kurtarılır
+
+- Dal: `giris`, 4 commit. origin/main'in **207 commit gerisinde** (2026-12-14 ölçümü). Deneme birleştirmesi 6 dosyada çakışıyor: `core/account.ts`, `worker/index.ts`, `server/server.ts`, `server.test.ts`, `MenuScene.ts`, `htmlPrompt.ts`.
+- Dalın yaptığı: misafir hesap sürer; **"Hesabını Koru"** mevcut hesaba kullanıcı adı + e-posta + parola EKLER (kimlik değişmez); e-posta 6 haneli kodla doğrulanır; Giriş Yap; hesap başına 10 oturum (180 gün); parolamı / kullanıcı adımı unuttum; yanlış parolada kademeli kilit; gönderim hız sınırları. E-posta gönderimi **sahte posta kutusu** (gerçek sağlayıcı yok).
+
+| Parça | Satır | Kurtarılır mı |
+|---|---|---|
+| `core/auth.ts` + `auth.test.ts` | 762 + 351 | **Evet, neredeyse aynen.** Saf mantık; `account.ts` ile temas noktası küçük (56 satır fark). Güncel `account.ts`'e (pass, davet, N40 silme/`ownerLog`) uyarlanır. |
+| Worker + yerel sunucu `/v1/auth` uçları | 233 + 93 | **Yeniden uygulanır.** İki dosya main'de çok değişti; dal örnek alınır, satır satır taşınmaz. |
+| İstemci `account.ts` | 168 | **Yeniden uygulanır**, N40'ın "oturum düştü" durumu üstüne. |
+| Ekranlar (`authScreens.ts` 562, `htmlSheet.ts` 273, Menü) | ≈ 930 | Ekran sohbetinin işi. Akış değişiyor (aşağıda): "Ayarlar'da isteğe bağlı koruma" yerine **girişte kayıt**. Bileşenler örnek alınır. |
+| `docs/hukuk/giris-aydinlatma-ve-sorular.md` | — | **Evet**, ama "isteğe bağlı" varsayımıyla yazılmış; zorunlu kayda göre güncellenir. |
+| Görüntüler (`docs/ui-cila/giris-faz1`) | 19 dosya | Yalnız başvuru. |
+
+Dalın kararının değişen yeri: dal "misafir oynar, isterse korur" diyordu. Yeni karar "girişte kayıt". Çekirdek mantık ikisini de karşılar (kayıt = hesap aç + hemen koru); değişen ekran akışı ve mağaza kuralı riskidir (b).
+
+### (b) Yöntem seçenekleri ve mağaza kuralları
+
+**Seçenekler** (kullanıcıya sorulacak; sade özet)
+
+| Seçenek | Oyuncu ne yapar | Artı | Eksi |
+|---|---|---|---|
+| **1. Kendi girişimiz: kullanıcı adı + e-posta + parola** (daldaki) | Ad, e-posta, parola yazar; e-postasına gelen 6 haneli kodu girer | Kod büyük ölçüde hazır; üçüncü tarafa bağımlılık yok; "Apple ile Giriş" zorunlu olmaz | En uzun kayıt (3 alan + kod); parola unutma desteği; e-posta gönderim maliyeti |
+| **2. Parolasız: e-posta + kod** | E-posta yazar, gelen kodu girer; parola yok | Daha kısa kayıt; unutulan parola yok | Her yeni cihazda e-posta gerekir (daha çok gönderim); daldaki parola mantığı atılır, yeniden yazım |
+| **3. Google / Apple ile giriş** | Tek dokunuş | En kısa kayıt | Apple kuralı: Google girişi varsa "Apple ile Giriş" de ZORUNLU; iki sağlayıcı kurulumu (Apple geliştirici hesabı, Google Cloud projesi); web + Android + iOS üç ayrı bağlama; yeni paket gerekir |
+| **4. Karma: 1 + 3** | İkisinden biri | Seçim oyuncuda | En çok iş ve en çok ekran |
+
+Öneri: **1** (hazır mantık, en az dış bağımlılık). 3 sonradan eklenebilir; kimlik hesapta ayrı alan olduğu için eklemek yeniden yazım gerektirmez.
+
+**Mağaza kuralları** (kaynak: [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 2026-12-14 okundu)
+
+| Kural | Ne diyor | Bize etkisi |
+|---|---|---|
+| Apple 4.8 Login Services | Üçüncü taraf / sosyal giriş (Google, Facebook…) kullanılıyorsa eşdeğer gizlilik korumalı bir seçenek de sunulmalı. İstisna: uygulama **yalnız kendi hesap sistemini** kullanıyorsa gerekmez. | Seçenek 1 ve 2'de "Apple ile Giriş" **zorunlu değil**. Seçenek 3/4'te zorunlu. |
+| Apple 5.1.1(v) Account Sign-In | Hesaba dayalı önemli özellik yoksa uygulama girişsiz kullanılabilmeli; çekirdek işlevle ilgisiz kişisel veri istenmemeli. | **RİSK.** Tek kişilik (botlara karşı, çevrimdışı çalışan) oyun da kayıt duvarının arkasında kalırsa ret gerekçesi olabilir. Çevrimiçi oyun, satın alma ve cihazlar arası ilerleme hesap özelliğidir; ama duvarın kabulü inceleyenin takdiri (doğrulanamaz). Azaltma seçenekleri aşağıda. |
+| Apple hesap silme | Hesap açılabilen uygulamada silme **uygulama içinden başlatılabilmeli**; tam silme (dondurma değil); "destek e-postası atın" yetmez. [Kaynak](https://developer.apple.com/support/offering-account-deletion-in-your-app/) | **Var** ("Hesabı Sil"). Girişle birlikte: e-posta, kullanıcı adı dizini, oturumlar da silinmeli (dalda var; N40 silme temizliğiyle birleşecek). |
+| Apple 3.1.1 geri yükleme | Geri yüklenebilir satın almalar için geri yükleme yolu olmalı. Yenilenmeyen aboneliğin cihazlar arası taşınmasının geliştiricide olduğu bilgisi yalnız arama özetinden: **doğrulanmadı**. | `kut_pass_ay` hesaba yazılacağı için giriş bunu karşılar. |
+| Google Play hesap silme | Uygulama içi silme yolu **ve çalışan bir web bağlantısı** (Data safety formuna yazılır); ilişkili veri de silinir; saklanan varsa beyan edilir. [Kaynak](https://support.google.com/googleplay/android-developer/answer/13327111) | Uygulama içi var. **Web silme sayfası YOK** → site işi (0,5 gün). Girişsiz web silme sayfası kimliği nasıl doğrular: giriş + parola ile (giriş bunu da çözer). |
+| Google Play Data safety | E-posta: Kişisel bilgi → E-posta adresi, amaç "Hesap yönetimi", "zorunlu". Barındırma / e-posta gönderen işleyici "paylaşım" sayılmaz. [Kaynak](https://support.google.com/googleplay/android-developer/answer/10787469) | Form doldurulurken. |
+
+**"Girişte kayıt" kararını 5.1.1(v) ile bağdaştırma** (kullanıcıya sorulacak; karar onun)
+
+| Yol | Nasıl | Mağaza riski |
+|---|---|---|
+| K1. Tam duvar | Uygulama açılır açılmaz kayıt; kayıtsız hiçbir şey oynanmaz | En yüksek (tek kişilik oyun da kilitli) |
+| K2. Kayıt + "sonra" yok, ama deneme eli | İlk açılışta öğretici / tek deneme eli kayıtsız; sonra kayıt şart | Orta |
+| K3. Çevrimiçi ve satın alma için şart, botlara karşı oyun kayıtsız | Açılışta kayıt ekranı gelir, altında küçük "kayıtsız dene (yalnız botlara karşı)" | En düşük; Apple metnine en yakın |
+
+Teknik olarak üçü de aynı çekirdek mantıkla yapılır; fark yalnız ekran akışında.
+
+**Mevcut anonim hesapların ilerlemesinin korunması**
+
+- Bugün web'de oynayan herkesin cihazında anonim jeton var (`kut-account`). Yeni sürüm ilk açılışta: jeton varsa "Hesabını tamamla" ekranı → kullanıcı adı + e-posta + parola **aynı hesaba** eklenir. Kimlik değişmez: KP, rozet, arkadaş, test yetkisi, kayıtlı oyun adı aynen kalır. Yeni hesap AÇILMAZ.
+- Jeton yoksa (yeni cihaz / temiz kurulum): "Kayıt ol" (yeni hesap + koruma tek adımda) ya da "Giriş yap".
+- Aynı cihazda anonim ilerleme varken başka hesaba giriş yapılırsa: giriş yapılan hesap geçerli olur; anonim jeton N40'taki `kut-account-eski` yedeğine yazılır, silinmez. **Birleştirme yok** (iki hesabın KP'sini toplamak kötüye kullanıma açık). Ekranda açık uyarı: "Bu cihazdaki misafir ilerlemesi yerine X hesabı açılacak".
+- Jetonu kaybolmuş eski anonim hesaplar (N40 türü) kurtarılamaz; bu değişmiyor.
+- Geçiş süresi: eski istemciler (kayıt ekranı olmayan sürüm) çalışmaya devam eder; sunucu anonim hesabı reddetmez. "Kayıtsız hesap şu tarihten sonra çevrimiçi oynayamaz" gibi bir kesme istenirse ayrı karar.
+- Kayıtlı oyun adı (görünen ad) ile kullanıcı adı (giriş için, gizli) ayrı kalır (dalda böyle). Tek ada indirmek istenirse karar gerekir.
+
+### (c) Web / Android / iOS için tek akış
+
+- **Tek sunucu, tek uç kümesi** (`/v1/auth/*`), üç yüzde aynı ekranlar (oyun tek kod tabanı; Capacitor aynı web kodunu çalıştırır). Platforma özel kod gerekmez (seçenek 1 ve 2'de).
+- Oturum anahtarı saklama: web'de `localStorage` (bugünkü gibi). Uygulamada da `localStorage` çalışır; daha dayanıklısı için Capacitor Preferences / güvenli depolama **yeni paket** gerektirir (ad, kaynak ve boyut ayrıca yazılır; bu planda eklenmedi).
+- Akış (her yüzde aynı):
+  1. Açılış → jeton var ve hesap korunmuş → doğrudan menü.
+  2. Jeton var, korunmamış (eski misafir) → "Hesabını tamamla".
+  3. Jeton yok → "Kayıt ol" / "Giriş yap" (+ K3 seçilirse "kayıtsız dene").
+  4. E-posta kodu ekranı (15 dk geçerli, 60 sn'de yeniden gönder).
+  5. Oturum düşerse (401) → N40'ın "oturum düştü" uyarısı → "Giriş yap".
+- Web → uygulama geçişi: web'de kayıtlı oyuncu uygulamada "Giriş yap" der; her şey gelir. Ayrı taşıma kodu gerekmez.
+- Kurulu web uygulaması (K34) sekmeyle aynı depolamayı kullanır (Chrome/Edge); iOS ana ekran ayrı depolamadır → giriş orada da çözümdür.
+- Uygulama içi tarayıcı / otomatik doldurma: giriş alanlarına doğru `autocomplete` (username, current-password, new-password, one-time-code) yazılırsa parola yöneticileri ve iOS kod önerisi çalışır (ekran işi).
+- Seçenek 3 seçilirse tek akış BOZULUR: web'de Google Identity, Android'de yerel Google girişi, iOS'ta Apple girişi; üç ayrı bağlama ve yeni paketler.
+
+### (d) KVKK / gizlilik: yalnız TEKNİK liste (hukuki görüş değildir; hukukçu bakmalı)
+
+Kaynak: [6698 sayılı Kanun, KVKK çevirisi](https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law).
+
+- **Aydınlatma metni (madde 10) şunları içermeli:** veri sorumlusunun (ve varsa temsilcisinin) kimliği · işleme amacı · verinin kime, hangi amaçla aktarılabileceği · toplama yöntemi ve hukuki sebebi · madde 11'deki haklar. Taslak var: `docs/hukuk/giris-aydinlatma-ve-sorular.md` (yer tutucular boş: veri sorumlusu adı, başvuru e-postası).
+- **Zorunlu kayıtla değişen:** taslak "isteğe bağlı koruma" diyor; e-posta artık herkesten alınacak → metin, hukuki sebep ve "neden gerekli" anlatımı güncellenir. Kayıt ekranında metne bağlantı + okundu bilgisi (onay kutusu gerekip gerekmediği hukukçuya).
+- **Yurt dışına aktarım (madde 9, 2024 değişikliği):** aktarım için madde 5/6 şartı + yeterlilik kararı ya da uygun güvence gerekir; güvencelerden biri Kurul'un standart sözleşmesi (imzadan sonra 5 iş günü içinde Kurum'a bildirim). Kanun metninde barındırma için istisna yok; Cloudflare ve e-posta sağlayıcısında veri tutmanın "aktarım" sayılıp sayılmadığına dair Kurul rehberi **okunmadı** → hukukçuya ilk soru.
+- **VERBİS:** 50'den az çalışanı ve 100 milyon TL altı bilançosu olan, ana faaliyeti özel nitelikli veri işlemek olmayan veri sorumluları kayıttan muaf (Kurul kararı 2023/1154; ikincil kaynaktan, karar metni **okunmadı**). Muafiyet yalnız kayıt içindir; diğer yükümlülükler sürer.
+- **Sakladığımız kişisel veri (girişle birlikte):** e-posta adresi (düz metin; gönderim için gerekli) + dizin için HMAC özeti · kullanıcı adı · parola özeti (PBKDF2 + sunucu sırrı; düz parola hiçbir yerde tutulmaz, loglanmaz) · oturum özeti ve cihaz etiketi · IP adresi (yalnız bellekte hız sınırı; kalıcı yazılmıyor — koda geçerken yeniden doğrulanacak).
+- **Silme:** "Hesabı Sil" e-postayı, kullanıcı adı / e-posta dizin kayıtlarını, oturumları ve doğrulanmamış bekleyen kaydı (en geç 7 gün) siler. Sağlayıcının kendi gönderim kayıtlarının saklama süresi sağlayıcıya göre değişir → metne yazılmalı.
+- **Çocuklar:** yaş sorusu / ebeveyn onayı gerekip gerekmediği hukukçuya (mağaza yaş derecelendirmesiyle birlikte).
+- **Gizlilik politikası** (mağaza şartı, yukarıda (f)): e-posta toplama + sağlayıcı adı + reklam (AdMob) + satın alma (RevenueCat) tek metinde. **Mağaza beyanları:** Play Data safety ve App Store gizlilik etiketlerine "e-posta adresi, hesap yönetimi, kullanıcıya bağlı" eklenir.
+- **E-posta içeriği:** yalnız işlem iletisi (kod, sıfırlama, güvenlik). Reklam iletisi gönderilmez → ticari ileti izni (İYS) konusu doğmaz varsayımı hukukçuya teyit ettirilmeli.
+
+### (e) Maliyet
+
+**E-posta gönderimi** (fiyatlar 2026-12-14'te sağlayıcıların kendi sayfalarından; kur ve vergi hariç)
+
+| Sağlayıcı | Ücretsiz | İlk ücretli | Not |
+|---|---|---|---|
+| Resend | günde 100, ayda 3.000 | 20 $/ay (50.000) | [fiyat](https://resend.com/pricing) |
+| Mailgun | günde 100 | 15 $/ay (10.000) | [fiyat](https://www.mailgun.com/pricing/) |
+| MailerSend | ayda 500, günde 100 istek | 7 $/ay (5.000) | [fiyat](https://www.mailersend.com/pricing) |
+| Postmark | ayda 100 | 15 $/ay (10.000) | [fiyat](https://postmarkapp.com/pricing) |
+| Amazon SES | sabit ücretsiz hak yok (yeni hesap kredisi) | 1.000 ileti 0,10 $ | En ucuz; AWS hesabı ve üretim erişimi başvurusu gerekir (adım doğrulanmadı). [fiyat](https://aws.amazon.com/ses/pricing/) |
+| Brevo | günde 300 (**doğrulanmadı**) | ≈ 9 $/ay (**doğrulanmadı**) | Resmi fiyat sayfası açılmadı |
+| Cloudflare Email Sending | Workers Free'de yalnız doğrulanmış kendi adreslerine | Workers Paid'de ayda 3.000 dahil, sonra 1.000 ileti 0,35 $ | Açık beta. Alan adı Cloudflare DNS'te olmalı (bizde öyle). Ayrı hesap gerekmez; ama Workers Paid şart. [fiyat](https://developers.cloudflare.com/email-service/platform/pricing/) |
+
+- MailChannels'ın Workers için ücretsiz gönderimi kapalı (31.08.2024'te bitti).
+- **Kaç ileti gider:** oyuncu başına kayıt 1 kod (+ yeniden gönderme), ara sıra sıfırlama. Kaba kestirim: yeni kayıt başına 1,3 ileti. Günde 75 yeni kayıta kadar "günde 100" ücretsiz katmanlar yeter; ayda 3.000 sınırı ≈ ayda 2.300 yeni kayıt. Tanıtım günlerinde aşılır → sınır dolunca kayıt ekranı "biraz sonra dene" demeli ve ücretli katmana geçiş hazır olmalı.
+- Her sağlayıcı alan adı doğrulaması ister (SPF / DKIM DNS kayıtları; kullanıcının Cloudflare'de yapacağı adım). Sağlayıcıya özel ayrıntılar doğrulanmadı.
+- Öneri sırası (karar kullanıcıda): **Workers Paid zaten yayında alınacaksa Cloudflare Email Sending** (tek hesap, ek abonelik yok; beta riski var) · beta istenmiyorsa **Resend** (ücretsiz katman geniş, Workers'tan düz HTTP) · en ucuz büyük hacim **Amazon SES**.
+
+**Cloudflare Workers** ([sınırlar](https://developers.cloudflare.com/workers/platform/limits/))
+
+- Free: istek başına **10 ms CPU**. Paid: 30 sn (5 dk'ya ayarlanabilir).
+- Parola özeti PBKDF2 100.000 tekrar. Yerel ölçüm (bu makine, Node WebCrypto, 7 koşu): **medyan ≈ 82 ms, en az ≈ 76 ms** → Free sınırının ≈ 8 katı. Canlı Free planda ölçülmedi (yayın yasak); PBKDF2 süresinin CPU'ya sayıldığı belgede açık yazmıyor (çıkarım), Durable Object içinde Free sınırının farklı olup olmadığı da **doğrulanmadı**.
+- Sonuç: **giriş, Workers Paid'den ÖNCE canlıya güvenle çıkmaz.** Alternatifler:
+  1. Girişi Workers Paid ile aynı gün aç (öneri; karar zaten "uygulama yayınında Paid").
+  2. Seçenek 2 (parolasız, e-posta kodu): PBKDF2 hiç yok; kod özeti tek SHA-256 → Free'ye sığar. Bedeli: daldaki parola mantığı atılır, her yeni cihazda e-posta gider.
+  3. Tekrar sayısını düşürmek: **önerilmez** (dalda "düşürülmez" kararı; güvenliği zayıflatır).
+  4. Yayından önce bir kez ölçmek için istişarenin yapacağı tek seferlik deneme yayını (ayrı ad, gerçek veri yok) — karar istişarede.
+- Workers'ta PBKDF2 üst sınırı 100.000 tekrar (belgede yok; Cloudflare mühendislerinin [workerd #1346](https://github.com/cloudflare/workerd/issues/1346) açıklaması). Daha güçlü özet istenirse Workers içinde yapılamaz.
+- Workers Paid: aylık sabit ücret (bellek notu: uygulama yayınında alınacak); tutar bu planda yeniden doğrulanmadı.
+
+**Emek** (güncel main üstünde yeniden uygulama; ekran ve site dahil)
+
+| İş | Kim | Gün |
+|---|---|---|
+| `core/auth.ts` + testleri güncel `account.ts`'e taşıma; kayıt = aç + koru tek adım; silme temizliği (N40 ile) | çekirdek | 1–1,5 |
+| Worker + yerel sunucu `/v1/auth` uçları, dizin kayıtları, hız sınırları, yerel workerd denemesi | çekirdek | 1–1,5 |
+| E-posta sağlayıcısı bağlama (tek HTTP çağrısı + hata / sınır yolu) | çekirdek (+ kullanıcı: hesap, DNS) | 0,5–1 |
+| İstemci `account.ts`: oturum, giriş / çıkış, "oturum düştü" ile birleşme, eski misafir → "hesabını tamamla" | çekirdek | 1 |
+| Ekranlar: kayıt, giriş, kod, unuttum, hesap, hesabını tamamla, misafir uyarısı | oyun ekranı | 2,5–3 |
+| Web hesap silme sayfası (Play şartı) | site | 0,5 |
+| Aydınlatma metni + gizlilik politikası güncellemesi | belge (+ hukukçu) | 0,5 + bekleme |
+| Uçtan uca: web misafir → tamamla → uygulamada giriş; iki cihaz; silme | hepsi | 1 |
+| **Toplam** | | **≈ 8–10 gün** (hukukçu ve mağaza incelemesi hariç) |
+
+Önceki kestirim 6–6,5 gündü; fark: zorunlu kayıt akışı, eski misafirlerin taşınması ve yerel workerd denemesi eklendi.
+
+### Kullanıcıya sorulacaklar (istişare soracak)
+
+1. **Yöntem:** kullanıcı adı + e-posta + parola (öneri) · parolasız e-posta kodu · Google/Apple ile giriş · karma.
+2. **Duvar:** tam duvar (K1) · deneme eli sonra kayıt (K2) · botlara karşı oyun kayıtsız (K3; mağaza riski en düşük).
+3. **E-posta sağlayıcısı:** Cloudflare (Workers Paid ile; beta) · Resend · Amazon SES.
+4. **Zamanlama:** giriş Workers Paid ile aynı gün mü açılsın (öneri), yoksa parolasız yöntemle Free'de daha erken mi?
+5. **Eski misafirler:** kayıt tamamlamayanlar çevrimiçi oynamaya devam etsin mi, bir tarihten sonra kesilsin mi?
+6. **Tek ad mı iki ad mı:** görünen oyun adı ile giriş kullanıcı adı ayrı kalsın mı (dalda ayrı)?
+7. **Hukukçu:** aydınlatma metni ve yurt dışı aktarım sorusu için görüş alınacak mı, kimden?
