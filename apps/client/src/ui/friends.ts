@@ -117,7 +117,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   const face = (x: number, y: number, r: number, card: PublicCard | null, i: number, owner = false) => {
     const ag = scene.add.graphics();
     add(ag);
-    const look = card?.avatar ?? (card?.name ?? '?').slice(0, 1).toUpperCase();
+    const look = card?.avatar ?? (card?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr');
     add(avatar(scene, ag, x, y, r, card?.color ?? AV_COLORS[i % 4], look));
     // §64: yapımcı mührü (işareti sunucu kimlikten koyar)
     if (owner) add(ownerSeal(scene, x - r * 0.78, y - r * 0.78, 9));
@@ -510,7 +510,7 @@ export function inviteCard(scene: Phaser.Scene, inv: Invite, y0: number, onJoin:
   c.add(g);
   const ag = scene.add.graphics();
   c.add(ag);
-  c.add(avatar(scene, ag, x0 + 52, y0 + hh / 2, 28, inv.card?.color ?? 0x3b8fe6, inv.card?.avatar ?? (inv.card?.name ?? '?').slice(0, 1).toUpperCase()));
+  c.add(avatar(scene, ag, x0 + 52, y0 + hh / 2, 28, inv.card?.color ?? 0x3b8fe6, inv.card?.avatar ?? (inv.card?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr')));
   // Başlık Katıl düğmesine binmez (§52): sığmazsa önce "odasına" düşer, sonra yazı küçülür, en son ad kısalır.
   const maxW = w - 150 - 75 - 98 - 14;
   let name = (inv.card?.name ?? 'Arkadaşın').slice(0, 16);
