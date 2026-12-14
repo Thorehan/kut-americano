@@ -114,6 +114,56 @@ function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = 
 }
 
 /**
+ * N41 iç boşluk ilkesi: pencere içindeki her yazı ve denetim kenardan en az 24 px (telefon tuvalinde 16 px);
+ * bir yazı satırı pencerenin iç genişliğinin en çok %88'i; tek kelimelik dul satır yok.
+ * Dar ekranda (genişlik < 420) yanlar, kısa ekranda (yükseklik < 500, yatay telefon) alt 16 px.
+ */
+export const PAD_X = 24;
+export const PAD_PHONE = 16;
+export const LINE_MAX = 0.88;
+/** Düğmenin görünen alt kenarı yüzün 7 px altında: 5 px dudak + 2 px koyu hat (buttonCss). */
+const LIP = 7;
+
+/**
+ * Çok satırlı yazıyı dengeler: satır sayısı değişmeden genişliği en aza indirir (satırlar eşit boya yaklaşır,
+ * son satırda tek kelime kalmaz). Eski WebView'larda text-wrap: balance olmadığı için elle (Android 87+).
+ */
+export function balanceLines(el: HTMLElement, maxW: number) {
+  el.style.width = '';
+  el.style.maxWidth = `${Math.floor(maxW)}px`;
+  const lines = () => lineCount(el);
+  const n = lines();
+  if (n <= 1) return;
+  let lo = Math.floor(maxW / n);
+  let hi = Math.floor(maxW);
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    el.style.width = `${mid}px`;
+    if (lines() > n) lo = mid + 1;
+    else hi = mid;
+  }
+  el.style.width = `${hi}px`;
+}
+
+/** Yazının satır sayısı (kelime kutularının farklı üst kenarları). */
+export function lineCount(el: HTMLElement): number {
+  const tops = new Set<number>();
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) {
+    const re = /\S+/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(t.textContent ?? ''))) {
+      const r = document.createRange();
+      r.setStart(t, m.index);
+      r.setEnd(t, m.index + m[0].length);
+      const b = r.getClientRects()[0];
+      if (b) tops.add(Math.round(b.top));
+    }
+  }
+  return tops.size;
+}
+
+/**
  * Telefon klavyesiyle yazı girmek için küçük HTML penceresi (Phaser'da yerleşik metin kutusu yok).
  * Tuvalin üstünde ortalanır; Tamam/Enter ile değeri, İptal/Esc ile null döner.
  * Açıkken oyunun girdisi kapalıdır (arkadaki butonlara basılmaz).
@@ -146,9 +196,13 @@ export function promptText(opts: {
     // üst boşluk 26 px: klavye açıkken (görünen yükseklik ~190 px) kaydırılınca başlık şeridi kesilmesin
     wrap.style.cssText = `position:fixed;inset:0;z-index:50;display:flex;overflow-y:auto;background:rgba(0,0,0,.6);padding:26px 0 12px;box-sizing:border-box;font-family:${FONT}`;
     const box = document.createElement('form');
+    // N41: yanlar 24 px (dar ekranda 16); alt boşluk son öğenin görünen kenarından (düğmede dudak dahil) 24 px (kısa ekranda 16)
+    const padX = innerWidth < 420 ? PAD_PHONE : PAD_X;
+    const padB0 = innerHeight < 500 ? PAD_PHONE : PAD_X;
+    const padB = opts.foot ? padB0 : padB0 + LIP - 6; // düğme satırının 6 px alt payı zaten var
     // panel(): koyu dış hat + turkuaz kenar + üst ışık bandı + köşe yıldızları
     box.style.cssText =
-      `position:relative;margin:auto;box-sizing:border-box;width:min(${opts.check ? 420 : 360}px,86vw);padding:${opts.check ? '32px 18px 12px' : '36px 18px 16px'};color:#fff4dc;` +
+      `position:relative;margin:auto;box-sizing:border-box;width:min(${opts.check ? 420 : 360}px,86vw);padding:${opts.check ? 32 : 36}px ${padX}px ${padB}px;color:#fff4dc;` +
       `background:${star('rgba(76,192,178,.55)', 'left 10px top 10px / 11px 11px')},${star('rgba(76,192,178,.55)', 'right 10px top 10px / 11px 11px')},linear-gradient(180deg,rgba(255,255,255,.06) 0,rgba(255,255,255,.06) 30%,rgba(255,255,255,0) 30%),#113a3f;` +
       'border:2.5px solid #4cc0b2;border-radius:20px;box-shadow:0 0 0 3px #06191b,0 9px 0 rgba(0,0,0,.32),0 14px 30px rgba(0,0,0,.45)';
     // canlı denetimli pencere telefonda (yatay, 375 px) sığsın: daha az boşluk; yine de taşarsa kaydırılır
@@ -181,6 +235,12 @@ export function promptText(opts: {
     const row = document.createElement('div');
     row.style.cssText = `display:flex;gap:14px;margin-top:${opts.check ? 12 : 16}px;padding-bottom:6px`;
     const centered: { el: HTMLSpanElement; face: HTMLElement }[] = [{ el: hText, face: h }];
+    const texts: HTMLElement[] = [];
+    // yazı satırı en çok iç genişliğin %88'i (iç genişlik: kenar çizgilerinin arası) ve dengeli bölünür
+    const fitTexts = () => {
+      const inner = box.clientWidth;
+      for (const t of texts) if (t.textContent) balanceLines(t, Math.min(inner * LINE_MAX, inner - 2 * padX));
+    };
     const btn = (text: string, primary: boolean) => {
       const b = document.createElement('button');
       b.type = primary ? 'submit' : 'button';
@@ -197,7 +257,8 @@ export function promptText(opts: {
     if (opts.note) {
       const n = document.createElement('div');
       n.textContent = opts.note;
-      n.style.cssText = 'font-weight:800;font-size:14px;color:#a9d2cb;margin:-4px 0 12px;text-align:center';
+      n.style.cssText = 'font-weight:800;font-size:14px;line-height:1.3;color:#a9d2cb;margin:-4px auto 12px;text-align:center';
+      texts.push(n);
       box.append(n);
     }
     box.append(input);
@@ -213,7 +274,8 @@ export function promptText(opts: {
       ok.style.cursor = on ? 'pointer' : 'default';
     };
     if (opts.check) {
-      status.style.cssText = 'min-height:20px;margin-top:6px;font-weight:800;font-size:14px;line-height:1.25;text-align:center;color:#a9d2cb';
+      status.style.cssText = 'min-height:20px;margin:6px auto 0;font-weight:800;font-size:14px;line-height:1.25;text-align:center;color:#a9d2cb';
+      texts.push(status);
       chips.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:6px';
       box.append(status, chips);
       setOk(false);
@@ -222,7 +284,8 @@ export function promptText(opts: {
     if (opts.foot) {
       const f = document.createElement('div');
       f.textContent = opts.foot;
-      f.style.cssText = 'font-weight:800;font-size:12.5px;color:#7fa9a2;margin-top:8px;text-align:center';
+      f.style.cssText = 'font-weight:800;font-size:12.5px;line-height:1.3;color:#7fa9a2;margin:8px auto 0;text-align:center';
+      texts.push(f);
       box.append(f);
     }
     let seq = 0;
@@ -235,12 +298,14 @@ export function promptText(opts: {
       chips.replaceChildren();
       status.style.color = '#a9d2cb';
       status.textContent = v.trim() ? 'Denetleniyor…' : '';
+      fitTexts();
       if (timer) clearTimeout(timer);
       if (!v.trim()) return;
       timer = setTimeout(async () => {
         const r = await opts.check!(v.trim()).catch(() => ({ ok: true, text: '' }) as { ok: boolean; text?: string; suggestions?: string[]; muted?: boolean });
         if (my !== seq || finished) return;
         status.textContent = r.text ?? '';
+        fitTexts();
         status.style.color = r.ok ? '#6fe39a' : r.muted ? '#a9d2cb' : '#ff8a7a';
         setOk(r.ok);
         for (const sgg of r.suggestions ?? []) {
@@ -271,6 +336,7 @@ export function promptText(opts: {
     for (let fs = 18; okL.scrollWidth > okL.clientWidth + 1 && fs > 15; fs--) ok.style.fontSize = `${fs - 1}px`;
     // yazılar yüzlerinde ortalanır: başlık şeridinde yalnız 38 px'lik yüz (dudak hariç), düğmelerde tüm yüz
     const center = () => {
+      fitTexts();
       for (const c of centered) c.face === h ? centerInk(c.el, h, 0, 38, 'ink') : centerInk(c.el, c.face);
     };
     center();

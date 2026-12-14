@@ -735,7 +735,7 @@ export class MenuScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5, 0),
     );
-    c.add(new Button(this, GAME_W / 2, y0 + H - 50, 220, 58, 'Harika!', () => popOut(this, c), UI.green, 20).setIcon(icon('check'), 24));
+    c.add(new Button(this, GAME_W / 2, y0 + H - 53, 220, 58, 'Harika!', () => popOut(this, c), UI.green, 20).setIcon(icon('check'), 24));
     popIn(this, c);
   }
 
@@ -985,7 +985,7 @@ export class MenuScene extends Phaser.Scene {
     // §53 B: tür düğmesi 272 birim, sağında ayrı "i" (dokunma 86×86, türü seçmez); alanlar bitişik, çakışmaz
     const BW = 272;
     order.forEach((k, i) => {
-      const bx = GAME_W / 2 + (i % 2 === 0 ? -230 : 144);
+      const bx = GAME_W / 2 + (i % 2 === 0 ? -219 : 155); // N41: iki yanda da kenara ≥ 24 px (sol düğme 25, sağdaki "i" 26)
       const by = y0 + 128 + Math.floor(i / 2) * 92;
       const info = PREF_INFO[k];
       const b = new Button(this, bx, by, BW, 76, '', () => {
@@ -1930,9 +1930,9 @@ export class MenuScene extends Phaser.Scene {
       }).setOrigin(0.5, 0),
     );
     const close = () => popOut(this, c);
-    c.add(new Button(this, GAME_W / 2 - 130, y0 + H - 52, 230, 58, 'Kısa öğretici', () => this.startTutorial('basic'), UI.green, 18).setIcon(icon('cap'), 26));
+    c.add(new Button(this, GAME_W / 2 - 130, y0 + H - 53, 230, 58, 'Kısa öğretici', () => this.startTutorial('basic'), UI.green, 18).setIcon(icon('cap'), 26));
     c.add(
-      new Button(this, GAME_W / 2 + 130, y0 + H - 52, 230, 58, 'Atla', () => {
+      new Button(this, GAME_W / 2 + 130, y0 + H - 53, 230, 58, 'Atla', () => {
         close();
         this.whenFree(200, () => showDailyPopup(this, () => this.refreshVideo()));
       }, UI.slate, 18),
@@ -1971,7 +1971,7 @@ export class MenuScene extends Phaser.Scene {
     row(y0 + 206, 'Kısa öğretici', '~3 dk · okey ya da Küt bilen için', UI.blue, 'bolt', () => this.startTutorial('basic'), rec === 'basic');
     if (n > 0 && n < total)
       c.add(new Button(this, GAME_W / 2, y0 + 290, 300, 46, 'Uzun öğreticiyi baştan başlat', () => this.startTutorial('long', 0), UI.slate, 15));
-    c.add(new Button(this, GAME_W / 2, y0 + H - 46, 200, 54, 'Kapat', close, UI.slate, 18).setIcon(icon('close'), 22));
+    c.add(new Button(this, GAME_W / 2, y0 + H - 51, 200, 54, 'Kapat', close, UI.slate, 18).setIcon(icon('close'), 22));
     popIn(this, c);
   }
 
@@ -2004,7 +2004,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'NASIL OYNANIR'));
 
     const tabs = ['Temel', `Eller (${CONTRACTS.length})`, 'Kural & İşleme', 'Puan & Modlar'];
-    const body = txt(this, x0 + 44, y0 + 130, '', 21, UI.cream, 700, { lineSpacing: 8, wordWrap: { width: W - 88 } });
+    const body = txt(this, x0 + 44, y0 + 130, '', 21, UI.cream, 700, { lineSpacing: 8, wordWrap: { width: Math.floor(W * 0.88) } }); // N41: satır en çok %88
     c.add(body);
     const tabBtns: Button[] = [];
     const pages = this.howToPages();
@@ -2020,13 +2020,13 @@ export class MenuScene extends Phaser.Scene {
       c.add(b);
     });
     c.add(
-      new Button(this, GAME_W / 2 - 130, y0 + H - 46, 230, 58, 'Anladım', () => {
+      new Button(this, GAME_W / 2 - 130, y0 + H - 53, 230, 58, 'Anladım', () => {
         popOut(this, c);
         this.overlay = null;
       }, UI.slate, 20),
     );
     c.add(
-      new Button(this, GAME_W / 2 + 130, y0 + H - 46, 230, 58, 'Öğreticiyi Oyna', () => this.showTutorialChoice(), UI.green, 18).setIcon(icon('cap'), 28),
+      new Button(this, GAME_W / 2 + 130, y0 + H - 53, 230, 58, 'Öğreticiyi Oyna', () => this.showTutorialChoice(), UI.green, 18).setIcon(icon('cap'), 28),
     );
     show(page);
     c.setAlpha(0);
