@@ -1,4 +1,5 @@
 import { CONTRACTS, Contract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, playRank, randomContractOrder } from './contracts';
+import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
 import { mulberry32, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
@@ -435,6 +436,29 @@ export class Game {
    */
   addSpot(m: Meld, tile: Tile, prefer?: AddPosition): AddPosition | null {
     return layOffSpot(m, tile, (at) => this.addsAt(m.id, at), !!this.state.laidThisTurn?.includes(m.id), prefer);
+  }
+
+  /** Bu perin bu sıradaki işleme sınırları (§21, §31): planLayoff / layoffRefusal için. */
+  layoffLimits(m: Meld): LayoffLimits {
+    return { used: { start: this.addsAt(m.id, 'start'), end: this.addsAt(m.id, 'end') }, fresh: !!this.state.laidThisTurn?.includes(m.id) };
+  }
+
+  /**
+   * Oyuncunun elindeki bu taşları AYNI pere tek seferde işleme planı (N43): okey değişimi ile eklemeyi doğru
+   * sırada birleştirir, seçim sırasından bağımsızdır, bu sıranın sınırlarına uyar. Per yoksa null.
+   * Adımlar sırayla `swapJoker` / `addToMeld` (at ile) hamlesi olarak oynanır.
+   */
+  planLayoff(seat: number, tileIds: readonly number[], meldId: number): LayoffPlan<Meld> | null {
+    const m = this.state.melds.find((x) => x.id === meldId);
+    if (!m) return null;
+    const hand = this.state.players[seat].hand;
+    const ids = new Set(tileIds);
+    return planLayoff(m, hand.filter((t) => ids.has(t.id)), this.layoffLimits(m));
+  }
+
+  /** Taş bu pere şimdi neden işlenemiyor (işlenebiliyorsa null); oyuncuya gösterilecek metin. */
+  layoffRefusal(tile: Tile, m: Meld): string | null {
+    return layoffRefusal(m, tile, this.layoffLimits(m));
   }
 
   /**

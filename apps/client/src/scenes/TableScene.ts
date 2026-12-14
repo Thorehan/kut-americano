@@ -13,6 +13,7 @@ import {
   ISLEK_PENALTY,
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
+  type AddPosition,
   withJokerSwapped,
   jokerSlots,
   tileName,
@@ -3114,44 +3115,32 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Taşların bir pere hangi sırayla işlenebileceği ve artakalanlar. Okeyin yerini tutan taş önce okeyle
-   * yer değiştirir (okey ele gelir), kalanlar uca eklenir: 2-3-okey perine 4 ve 5 tek seferde (N22).
-   * swaps: okeyle yer değiştirecek taşların kimlikleri.
+   * Taşların bir pere hangi sırayla işlenebileceği ve artakalanlar (N22, N43). Sıralamayı çekirdek yapar
+   * (Game.planLayoff): okey değişimi ile eklemeyi doğru sırada birleştirir, seçim sırasından bağımsızdır.
+   * Ör. "mavi 12 – siyah 12 – okey" kütüne kırmızı 12 + sarı 12: biri eklenir, öbürü okeyin yerine geçer.
+   * swaps: okeyle yer değiştirecek taşların kimlikleri · ends: eklemede taşın gideceği uç.
    */
-  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[]; swaps: Set<number> } {
+  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[]; swaps: Set<number>; ends: Map<number, AddPosition> } {
     const swaps = new Set<number>();
-    const found = this.s.melds.find((x) => x.id === meldId);
-    if (!found) return { order: [], rest: tiles, swaps };
-    let m: Meld = found;
-    let rest = [...tiles];
-    const order: Tile[] = [];
-    if (tiles.length > 1) {
-      for (const t of tiles) {
-        const sw = withJokerSwapped(m, t);
-        if (!sw) continue;
-        m = sw.meld;
-        order.push(t);
-        swaps.add(t.id);
-        rest = rest.filter((x) => x !== t);
-      }
+    const ends = new Map<number, AddPosition>();
+    const plan = this.ctrl.game.planLayoff(0, tiles.map((t) => t.id), meldId);
+    if (!plan) return { order: [], rest: tiles, swaps, ends };
+    for (const st of plan.steps) {
+      if (st.kind === 'swap') swaps.add(st.tile.id);
+      else if (st.at) ends.set(st.tile.id, st.at);
     }
-    let progress = true;
-    while (rest.length && progress) {
-      progress = false;
-      for (const t of rest) {
-        const next: Meld | null = withTile(m, t);
-        if (next) {
-          m = next;
-          order.push(t);
-          rest = rest.filter((x) => x !== t);
-          progress = true;
-          break;
-        }
-      }
-    }
-    // tek taş okeyin yerine de geçebilir
-    if (!order.length && tiles.length === 1 && jokerSwapIndex(found, tiles[0]) !== null) return { order: tiles, rest: [], swaps };
-    return { order, rest, swaps };
+    return { order: plan.steps.map((st) => st.tile), rest: plan.rest, swaps, ends };
+  }
+
+  /**
+   * İşlenemeyen taşlar için açıklama (N43): hangi taş, neden. Tek taşsa nedeni; çoksa ilk taşın nedeni + kaç taş daha.
+   * Per işlendikten SONRAKİ hâline göre sorulur (ör. küt dolduysa "küt dolu").
+   */
+  private groupRefusal(rest: Tile[], meldId: number): string | null {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    if (!m || !rest.length) return null;
+    const why = this.ctrl.game.layoffRefusal(rest[0], m) ?? `${tileName(rest[0])} bu pere bu taşlarla birlikte işlenemedi.`;
+    return rest.length === 1 ? `${why} Elinde kaldı.` : `${why} ${rest.length - 1} taş daha uymadı; elinde kaldılar.`;
   }
 
   /** Birden çok taşı aynı pere işler; uygun sırayı önceden hesaplar. */
@@ -3160,11 +3149,11 @@ export class TableScene extends Phaser.Scene {
       this.showError(this.me.opened ? 'Kuralı bu sırada açtın — işleme sonraki sırada.' : 'İşlemek için önce kuralı açmalısın.');
       return;
     }
-    const { order, rest, swaps } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
+    const { order, rest, swaps, ends } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
     if (ids.length === 1 || !order.length) {
       // tek taşsa okey alma da olabilir
       if (ids.length === 1) return this.meldAction(ids[0], meldId);
-      this.showError('Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
+      this.showError(this.groupRefusal(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId) ?? 'Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
       return;
     }
     if (this.tutorial && order.some((t) => t.joker)) {
@@ -3190,7 +3179,7 @@ export class TableScene extends Phaser.Scene {
     }
     let failed = false;
     for (const t of order) {
-      const action: Action = swaps.has(t.id) ? { type: 'swapJoker', tileId: t.id, meldId } : { type: 'addToMeld', tileId: t.id, meldId };
+      const action: Action = swaps.has(t.id) ? { type: 'swapJoker', tileId: t.id, meldId } : { type: 'addToMeld', tileId: t.id, meldId, at: ends.get(t.id) };
       const err = this.tutorial?.guard(action) ?? this.ctrl.act(action);
       if (err) {
         // örn. §31: aynı uca bu sırada üçüncü taş — hata görünür kalsın, aşağıda silinmesin
@@ -3202,7 +3191,7 @@ export class TableScene extends Phaser.Scene {
     }
     if (failed) {
       /* hata zaten gösterildi */
-    } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`, { tiles: rest.map((t) => t.id) });
+    } else if (rest.length) this.showError(this.groupRefusal(rest, meldId) ?? `${rest.length} taş bu pere uymadı, elinde kaldı.`, { tiles: rest.map((t) => t.id) });
     else hideNotice(this);
     this.sync();
   }
