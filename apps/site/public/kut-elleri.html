@@ -61,6 +61,44 @@
 .el-serit .e15:checked ~ .el-alan .k15{display:block}
 .el-serit .e15:checked ~ .serit .c15{background:var(--gold);border-color:#c99a1c;color:#3a2600}
 .el-serit .e15:focus-visible ~ .serit .c15{outline:3px solid #0f3438;outline-offset:2px}
+.s-cifti-bende .a1:checked ~ .masa .k0{--x:12;--y:18%;opacity:0}
+.s-cifti-bende .a1:checked ~ .masa .k1{--x:16.700000000000003;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k2{--x:26.3;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k3{--x:35.9;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k4{--x:45.5;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k5{--x:55.1;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k6{--x:64.7;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k7{--x:74.3;--y:76%}
+.s-cifti-bende .a1:checked ~ .masa .k8{--x:45.5;--y:42%;opacity:0}
+.s-cifti-bende .a1:checked ~ .masa .g4{opacity:1;--on:1;visibility:visible}
+.s-cifti-bende .a1:checked ~ .kontrol .y1,.s-cifti-bende .a1:checked ~ .kontrol .b1{display:flex}
+.s-cifti-bende .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-cifti-bende .a1:focus-visible ~ .kontrol .d1{outline:3px solid var(--gold);outline-offset:2px}
+.s-cifti-bende .a2:checked ~ .masa .k0{--x:55.1;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k1{--x:7.100000000000001;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k2{--x:16.700000000000003;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k3{--x:26.3;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k4{--x:35.9;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k5{--x:45.5;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k6{--x:64.7;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k7{--x:74.3;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .k8{--x:83.9;--y:76%}
+.s-cifti-bende .a2:checked ~ .masa .g5{opacity:1;--on:1;visibility:visible}
+.s-cifti-bende .a2:checked ~ .kontrol .y2,.s-cifti-bende .a2:checked ~ .kontrol .b2{display:flex}
+.s-cifti-bende .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-cifti-bende .a2:focus-visible ~ .kontrol .d2{outline:3px solid var(--gold);outline-offset:2px}
+.s-cifti-bende .a3:checked ~ .masa .k0{--x:55.1;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k1{--x:7.100000000000001;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k2{--x:16.700000000000003;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k3{--x:26.3;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k4{--x:35.9;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k5{--x:45.5;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k6{--x:64.7;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k7{--x:74.3;--y:76%}
+.s-cifti-bende .a3:checked ~ .masa .k8{--x:83.9;--y:76%}
+.s-cifti-bende .a3:checked ~ .kontrol .y3,.s-cifti-bende .a3:checked ~ .kontrol .b3{display:flex}
+.s-cifti-bende .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-cifti-bende .a3:focus-visible ~ .kontrol .d3{outline:3px solid var(--gold);outline-offset:2px}
 </style>
 </head>
 <body ontouchstart="">
@@ -223,6 +261,28 @@
       <li>Atılan taşın eşi sende varsa sıradakinden önce sana sorulur ("Çifti bende"): yan taşı ve ortadan bir taşı alırsın. Ortada 5 ya da daha az taş kalınca bu soru kapanır.</li>
       <li>Bu elde bitiş puanları ve elde kalan taş cezaları <strong>×2</strong>'dir; +50 cezalar katlanmaz.</li>
     </ul>
+    <section class="sahne s-cifti-bende" aria-label="Çifti bende: elle oynatılan örnek">
+    
+    <input type="radio" name="cifti-bende" id="cifti-bende-1" class="adim-r a1" checked aria-label="1. adım: Zeynep mavi 4 attı">
+    <input type="radio" name="cifti-bende" id="cifti-bende-2" class="adim-r a2" aria-label="2. adım: Çifti bende!">
+    <input type="radio" name="cifti-bende" id="cifti-bende-3" class="adim-r a3" aria-label="3. adım: Pas deseydin">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:3%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:3%;right:2cqw">Zeynep</span>
+      <span class="deste" style="left:45.5cqw;top:42%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="soru g g4" style="left:50%;top:19%;transform:translateX(-50%)" aria-hidden="true"><img class="soru-tas" src="/taslar/blue-4.png" alt="mavi 4"><span class="soru-g"><input type="checkbox" class="pas-r" id="cifti-bende-pas" tabindex="-1"><b>Çifti sende!</b><span class="pas-not">Pas: taşı Mehmet alabilir.</span><span class="soru-d"><label class="evet" for="cifti-bende-2">Çifti bende</label><label class="hayir" for="cifti-bende-pas">Pas</label></span></span></span>
+      <span class="cift-isik g g5" style="left:44.9cqw;top:74.5%;width:19.4cqw" aria-hidden="true"></span>
+      <span class="istaka" aria-hidden="true"></span>
+      <img class="tas oyn k0" src="/taslar/blue-4.png" alt="mavi 4"><img class="tas oyn k1" src="/taslar/red-1.png" alt="kırmızı 1"><img class="tas oyn k2" src="/taslar/red-1.png" alt="kırmızı 1"><img class="tas oyn k3" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas oyn k4" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas oyn k5" src="/taslar/blue-4.png" alt="mavi 4"><img class="tas oyn k6" src="/taslar/black-12.png" alt="siyah 12"><img class="tas oyn k7" src="/taslar/red-6.png" alt="kırmızı 6"><img class="tas oyn k8" src="/taslar/yellow-3.png" alt="sarı 3">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="cifti-bende-1" title="Zeynep mavi 4 attı">1</label><label class="nokta d2" for="cifti-bende-2" title="Çifti bende!">2</label><label class="nokta d3" for="cifti-bende-3" title="Pas deseydin">3</label></div><div class="dugmeler b1"><label class="dug ileri" for="cifti-bende-2">Çifti bende</label></div><div class="dugmeler b2"><label class="dug geri" for="cifti-bende-1">Geri</label><label class="dug ileri" for="cifti-bende-3">Pas deseydin?</label></div><div class="dugmeler b3"><label class="dug geri" for="cifti-bende-2">Geri</label><label class="dug ileri" for="cifti-bende-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Zeynep mavi 4 attı</b><p>Çift Eli'ndesin. Sıradaki Mehmet, ama mavi 4'ün eşi sende: soru Mehmet'ten önce sana gelir.</p></div>
+      <div class="yazi y2"><b>Çifti bende!</b><p>Mavi 4'ü ve ortadan 1 taşı aldın; mavi 4 çiftin tamam. Sıra Mehmet'te kaldı.</p><label class="onceki" for="cifti-bende-1">‹ Önceki adım</label></div>
+      <div class="yazi y3"><b>Pas deseydin</b><p>Mehmet normal oynardı: mavi 4'ü o alabilirdi. Ortada 5 ya da daha az taş kalınca bu soru da kapanır.</p><label class="onceki" for="cifti-bende-2">‹ Önceki adım</label></div>
+    </div>
+  </section>
     <div class="ex">
       <div class="ex-row"><span class="tag ok">✓</span><div class="tiles sm"><img src="/taslar/blue-4.png" alt="mavi 4"><img src="/taslar/blue-4.png" alt="mavi 4"></div><span class="why">Çift: aynı renk, aynı sayı.</span></div>
       <div class="ex-row"><span class="tag no">✕</span><div class="tiles sm"><img src="/taslar/blue-4.png" alt="mavi 4"><img src="/taslar/red-4.png" alt="kırmızı 4"></div><span class="why">Renkleri farklı; çift değil.</span></div>

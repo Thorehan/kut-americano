@@ -3,6 +3,7 @@
 // Betik yüklenmezse sahne düğmelerle ve ok tuşlarıyla aynen oynanır. "Hareketi azalt" açıkken de dokunma ve sürükleme
 // çalışır (N39: iPhone'da bu ayar açıkken sahne yalnız düğmeyle oynanıyordu); yalnız el, kayma ve sallanma olmaz.
 // Söz dizimi ES2018 (?. ?? ??= yok): eski iOS Safari'de de çalışsın.
+// Adımda `yanlis` varsa o taşa dokununca taş sallanır ve ipucu nedenini söyler (ör. açtığın sırada işleme yok).
 // N36: adımda `sec` varsa per önce seçilir (taşlar tek tek kalkar), sonra yere sürüklenir.
 // `dokunur` olan adımda dokunmak da yeter (1. adım: desteden çek; 2. adım: seçili seriyi yere koy); öteki adımda (okeyi
 // ortaya vur) taş sürüklenir, dokununca uyarı çıkar. Düğmeler her adımda yedek yoldur. Öğretici el, taşın nereden
@@ -237,7 +238,7 @@
       const a = adimlar[simdi()];
       if (!a || !acik() || e.touches.length > 1) return;
       const p = e.touches[0];
-      const sec = a.sec ? [a.kaynak, a.sec.yanlis, hazir(a) ? a.hedef : ''].filter(Boolean).join(',') : a.kaynak;
+      const sec = a.sec ? [a.kaynak, a.sec.yanlis, hazir(a) ? a.hedef : ''].filter(Boolean).join(',') : [a.kaynak, a.yanlis ? a.yanlis.kaynak : ''].filter(Boolean).join(',');
       if (yakin(p, sec) || (a.sec && hazir(a) && altta(p, a.hedef))) e.preventDefault();
     }, { passive: false });
     masa.addEventListener('contextmenu', (e) => acik() && adimlar[simdi()] && e.preventDefault());
@@ -247,6 +248,16 @@
       durdur();
       const a = adimlar[simdi()];
       if (a && a.sec) return secimBas(a, e);
+      // yanlış taş (ör. açtığın sırada işlemek): sallanır, ipucu nedenini söyler
+      if (a && a.yanlis && !yakin(e, a.kaynak)) {
+        const y = yakin(e, a.yanlis.kaynak);
+        if (y) {
+          e.preventDefault();
+          salla(y);
+          yaz(a.yanlis.uyari, true);
+          return rehber(2200);
+        }
+      }
       // görünmez taş (ör. destedeki sıradaki taş) üstte olabilir: konuma göre bakılır, görünmezler atlanır
       if (!a || !yakin(e, a.kaynak)) return;
       e.preventDefault();
@@ -256,16 +267,19 @@
       els.forEach((el) => el.classList.add('tutuluyor'));
       hedefi(a).classList.add('bekliyor');
     });
+    const salla = (t) => {
+      t.classList.remove('salla');
+      void t.offsetWidth;
+      t.classList.add('salla');
+      t.addEventListener('animationend', () => t.classList.remove('salla'), { once: true });
+    };
     const altta = (e, sec) => document.elementsFromPoint(e.clientX, e.clientY).map((el) => masa.contains(el) && el.closest(sec)).find(Boolean);
     const secimBas = (a, e) => {
       const isabetli = yakin(e, a.sec.yanlis ? `${a.kaynak},${a.sec.yanlis}` : a.kaynak);
       const yanlis = a.sec.yanlis && isabetli && isabetli.matches(a.sec.yanlis) ? isabetli : null;
       if (yanlis) {
         e.preventDefault();
-        yanlis.classList.remove('salla');
-        void yanlis.offsetWidth;
-        yanlis.classList.add('salla');
-        yanlis.addEventListener('animationend', () => yanlis.classList.remove('salla'), { once: true });
+        salla(yanlis);
         yaz(a.sec.uyari, true);
         return rehber(2200);
       }

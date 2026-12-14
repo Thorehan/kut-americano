@@ -15,6 +15,243 @@
 <meta name="theme-color" content="#0f4a44">
 <link rel="preload" href="/fonts/nunito-latin-ext-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<style>
+.s-istek .a1:checked ~ .masa .k0{--x:12;--y:18%;opacity:0}
+.s-istek .a1:checked ~ .masa .k1{--x:26.3;--y:76%}
+.s-istek .a1:checked ~ .masa .k2{--x:35.9;--y:76%}
+.s-istek .a1:checked ~ .masa .k3{--x:45.5;--y:76%}
+.s-istek .a1:checked ~ .masa .k4{--x:55.1;--y:76%}
+.s-istek .a1:checked ~ .masa .k5{--x:64.7;--y:76%}
+.s-istek .a1:checked ~ .masa .k6{--x:45.5;--y:42%;opacity:0}
+.s-istek .a1:checked ~ .masa .g6{opacity:1;--on:1;visibility:visible}
+.s-istek .a1:checked ~ .kontrol .y1,.s-istek .a1:checked ~ .kontrol .b1{display:flex}
+.s-istek .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-istek .a1:focus-visible ~ .kontrol .d1{outline:3px solid var(--gold);outline-offset:2px}
+.s-istek .a2:checked ~ .masa .k0{--x:35.9;--y:76%}
+.s-istek .a2:checked ~ .masa .k1{--x:16.700000000000003;--y:76%}
+.s-istek .a2:checked ~ .masa .k2{--x:26.3;--y:76%}
+.s-istek .a2:checked ~ .masa .k3{--x:45.5;--y:76%}
+.s-istek .a2:checked ~ .masa .k4{--x:55.1;--y:76%}
+.s-istek .a2:checked ~ .masa .k5{--x:64.7;--y:76%}
+.s-istek .a2:checked ~ .masa .k6{--x:74.3;--y:76%}
+.s-istek .a2:checked ~ .masa .g4{opacity:1;--on:1;visibility:visible}
+.s-istek .a2:checked ~ .kontrol .y2,.s-istek .a2:checked ~ .kontrol .b2{display:flex}
+.s-istek .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-istek .a2:focus-visible ~ .kontrol .d2{outline:3px solid var(--gold);outline-offset:2px}
+.s-istek .a3:checked ~ .masa .k0{--x:35.9;--y:76%}
+.s-istek .a3:checked ~ .masa .k1{--x:16.700000000000003;--y:76%}
+.s-istek .a3:checked ~ .masa .k2{--x:26.3;--y:76%}
+.s-istek .a3:checked ~ .masa .k3{--x:45.5;--y:76%}
+.s-istek .a3:checked ~ .masa .k4{--x:55.1;--y:76%}
+.s-istek .a3:checked ~ .masa .k5{--x:64.7;--y:76%}
+.s-istek .a3:checked ~ .masa .k6{--x:74.3;--y:76%}
+.s-istek .a3:checked ~ .masa .g5{opacity:1;--on:1;visibility:visible}
+.s-istek .a3:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-istek .a3:checked ~ .kontrol .y3,.s-istek .a3:checked ~ .kontrol .b3{display:flex}
+.s-istek .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-istek .a3:focus-visible ~ .kontrol .d3{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma .a1:checked ~ .masa .k0{--x:6.5;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k1{--x:15.7;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k2{--x:24.9;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k3{--x:35.5;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k4{--x:44.7;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k5{--x:53.9;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k6{--x:66;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k7{--x:83.5;--y:76%}
+.s-el-acma .a1:checked ~ .masa .k8{--x:26;--y:49%;opacity:0}
+.s-el-acma .a1:checked ~ .kontrol .y1,.s-el-acma .a1:checked ~ .kontrol .b1{display:flex}
+.s-el-acma .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-el-acma .a1:focus-visible ~ .kontrol .d1{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma .a2:checked ~ .masa .k0{--x:6;--y:29%}
+.s-el-acma .a2:checked ~ .masa .k1{--x:15.2;--y:29%}
+.s-el-acma .a2:checked ~ .masa .k2{--x:24.4;--y:29%}
+.s-el-acma .a2:checked ~ .masa .k3{--x:35.5;--y:76%}
+.s-el-acma .a2:checked ~ .masa .k4{--x:44.7;--y:76%}
+.s-el-acma .a2:checked ~ .masa .k5{--x:53.9;--y:76%}
+.s-el-acma .a2:checked ~ .masa .k6{--x:66;--y:76%}
+.s-el-acma .a2:checked ~ .masa .k7{--x:83.5;--y:76%}
+.s-el-acma .a2:checked ~ .masa .k8{--x:26;--y:49%;opacity:0}
+.s-el-acma .a2:checked ~ .kontrol .y2,.s-el-acma .a2:checked ~ .kontrol .b2{display:flex}
+.s-el-acma .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-el-acma .a2:focus-visible ~ .kontrol .d2{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma .a3:checked ~ .masa .k0{--x:6;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k1{--x:15.2;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k2{--x:24.4;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k3{--x:52;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k4{--x:61.2;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k5{--x:70.4;--y:29%}
+.s-el-acma .a3:checked ~ .masa .k6{--x:66;--y:76%}
+.s-el-acma .a3:checked ~ .masa .k7{--x:83.5;--y:76%}
+.s-el-acma .a3:checked ~ .masa .k8{--x:26;--y:49%;opacity:0}
+.s-el-acma .a3:checked ~ .masa .g3{opacity:1;--on:1;visibility:visible}
+.s-el-acma .a3:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-el-acma .a3:checked ~ .kontrol .y3,.s-el-acma .a3:checked ~ .kontrol .b3{display:flex}
+.s-el-acma .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-el-acma .a3:focus-visible ~ .kontrol .d3{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma .a4:checked ~ .masa .k0{--x:6;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k1{--x:15.2;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k2{--x:24.4;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k3{--x:52;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k4{--x:61.2;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k5{--x:70.4;--y:29%}
+.s-el-acma .a4:checked ~ .masa .k6{--x:66;--y:76%}
+.s-el-acma .a4:checked ~ .masa .k7{--x:50;--y:49%;opacity:0.5}
+.s-el-acma .a4:checked ~ .masa .k8{--x:83.5;--y:76%}
+.s-el-acma .a4:checked ~ .kontrol .y4,.s-el-acma .a4:checked ~ .kontrol .b4{display:flex}
+.s-el-acma .a4:checked ~ .kontrol .d4{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-el-acma .a4:focus-visible ~ .kontrol .d4{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma .a5:checked ~ .masa .k0{--x:6;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k1{--x:15.2;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k2{--x:24.4;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k3{--x:52;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k4{--x:61.2;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k5{--x:70.4;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k6{--x:33.6;--y:29%}
+.s-el-acma .a5:checked ~ .masa .k7{--x:50;--y:49%;opacity:0.5}
+.s-el-acma .a5:checked ~ .masa .k8{--x:83.5;--y:76%}
+.s-el-acma .a5:checked ~ .kontrol .y5,.s-el-acma .a5:checked ~ .kontrol .b5{display:flex}
+.s-el-acma .a5:checked ~ .kontrol .d5{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-el-acma .a5:focus-visible ~ .kontrol .d5{outline:3px solid var(--gold);outline-offset:2px}
+.s-el-acma.js-hazir .b1 .dug.ileri,.s-el-acma.js-hazir .b2 .dug.ileri,.s-el-acma.js-hazir .b3 .dug.ileri,.s-el-acma.js-hazir .b4 .dug.ileri{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}
+.s-isleme-okey .a1:checked ~ .masa .k0{--x:4.5;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k1{--x:13.7;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k2{--x:22.9;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k3{--x:53.5;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k4{--x:62.7;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k5{--x:71.9;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k6{--x:81.1;--y:28%}
+.s-isleme-okey .a1:checked ~ .masa .k7{--x:26.3;--y:76%}
+.s-isleme-okey .a1:checked ~ .masa .k7{left:calc(50cqw + -2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a1:checked ~ .masa .k8{--x:35.9;--y:76%}
+.s-isleme-okey .a1:checked ~ .masa .k8{left:calc(50cqw + -1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a1:checked ~ .masa .k9{--x:45.5;--y:76%}
+.s-isleme-okey .a1:checked ~ .masa .k9{left:calc(50cqw + 0 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a1:checked ~ .masa .k10{--x:55.1;--y:76%}
+.s-isleme-okey .a1:checked ~ .masa .k10{left:calc(50cqw + 1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a1:checked ~ .masa .k11{--x:64.7;--y:76%}
+.s-isleme-okey .a1:checked ~ .masa .k11{left:calc(50cqw + 2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a1:checked ~ .masa .g5{opacity:1;--on:1;visibility:visible}
+.s-isleme-okey .a1:checked ~ .kontrol .y1,.s-isleme-okey .a1:checked ~ .kontrol .b1{display:flex}
+.s-isleme-okey .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-isleme-okey .a1:focus-visible ~ .kontrol .d1{outline:3px solid var(--gold);outline-offset:2px}
+.s-isleme-okey .a2:checked ~ .masa .k0{--x:4.5;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k1{--x:13.7;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k2{--x:22.9;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k3{--x:53.5;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k4{--x:62.7;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k5{--x:71.9;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k6{--x:81.1;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k7{--x:32.1;--y:28%}
+.s-isleme-okey .a2:checked ~ .masa .k8{--x:35.9;--y:76%}
+.s-isleme-okey .a2:checked ~ .masa .k8{left:calc(50cqw + -1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a2:checked ~ .masa .k9{--x:45.5;--y:76%}
+.s-isleme-okey .a2:checked ~ .masa .k9{left:calc(50cqw + 0 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a2:checked ~ .masa .k10{--x:55.1;--y:76%}
+.s-isleme-okey .a2:checked ~ .masa .k10{left:calc(50cqw + 1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a2:checked ~ .masa .k11{--x:64.7;--y:76%}
+.s-isleme-okey .a2:checked ~ .masa .k11{left:calc(50cqw + 2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a2:checked ~ .masa .g6{opacity:1;--on:1;visibility:visible}
+.s-isleme-okey .a2:checked ~ .kontrol .y2,.s-isleme-okey .a2:checked ~ .kontrol .b2{display:flex}
+.s-isleme-okey .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-isleme-okey .a2:focus-visible ~ .kontrol .d2{outline:3px solid var(--gold);outline-offset:2px}
+.s-isleme-okey .a3:checked ~ .masa .k0{--x:4.5;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k1{--x:13.7;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k2{--x:22.9;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k3{--x:53.5;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k4{--x:62.7;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k5{--x:71.9;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k6{--x:81.1;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k7{--x:32.1;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k8{--x:41.3;--y:28%}
+.s-isleme-okey .a3:checked ~ .masa .k9{--x:45.5;--y:76%}
+.s-isleme-okey .a3:checked ~ .masa .k9{left:calc(50cqw + 0 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a3:checked ~ .masa .k10{--x:55.1;--y:76%}
+.s-isleme-okey .a3:checked ~ .masa .k10{left:calc(50cqw + 1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a3:checked ~ .masa .k11{--x:64.7;--y:76%}
+.s-isleme-okey .a3:checked ~ .masa .k11{left:calc(50cqw + 2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a3:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-isleme-okey .a3:checked ~ .kontrol .y3,.s-isleme-okey .a3:checked ~ .kontrol .b3{display:flex}
+.s-isleme-okey .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-isleme-okey .a3:focus-visible ~ .kontrol .d3{outline:3px solid var(--gold);outline-offset:2px}
+.s-isleme-okey .a4:checked ~ .masa .k0{--x:4.5;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k1{--x:13.7;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k2{--x:22.9;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k3{--x:53.5;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k4{--x:62.7;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k5{--x:71.9;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k6{--x:55.1;--y:76%}
+.s-isleme-okey .a4:checked ~ .masa .k6{left:calc(50cqw + 1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a4:checked ~ .masa .k7{--x:32.1;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k8{--x:41.3;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k9{--x:45.5;--y:76%}
+.s-isleme-okey .a4:checked ~ .masa .k9{left:calc(50cqw + 0 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a4:checked ~ .masa .k10{--x:81.1;--y:28%}
+.s-isleme-okey .a4:checked ~ .masa .k11{--x:64.7;--y:76%}
+.s-isleme-okey .a4:checked ~ .masa .k11{left:calc(50cqw + 2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-isleme-okey .a4:checked ~ .masa .g10{opacity:1;--on:1;visibility:visible}
+.s-isleme-okey .a4:checked ~ .kontrol .y4,.s-isleme-okey .a4:checked ~ .kontrol .b4{display:flex}
+.s-isleme-okey .a4:checked ~ .kontrol .d4{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-isleme-okey .a4:focus-visible ~ .kontrol .d4{outline:3px solid var(--gold);outline-offset:2px}
+.s-isleme-okey.js-hazir .b1 .dug.ileri,.s-isleme-okey.js-hazir .b2 .dug.ileri,.s-isleme-okey.js-hazir .b3 .dug.ileri{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}
+.s-islek .a1:checked ~ .masa .k0{--x:31.1;--y:76%}
+.s-islek .a1:checked ~ .masa .k0{left:calc(50cqw + -1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a1:checked ~ .masa .k1{--x:40.7;--y:76%}
+.s-islek .a1:checked ~ .masa .k1{left:calc(50cqw + -0.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a1:checked ~ .masa .k2{--x:50.3;--y:76%}
+.s-islek .a1:checked ~ .masa .k2{left:calc(50cqw + 0.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a1:checked ~ .masa .k3{--x:59.900000000000006;--y:76%}
+.s-islek .a1:checked ~ .masa .k3{left:calc(50cqw + 1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a1:checked ~ .masa .k4{--x:36;--y:45%;opacity:0}
+.s-islek .a1:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-islek .a1:checked ~ .masa .g10{opacity:1;--on:1;visibility:visible}
+.s-islek .a1:checked ~ .kontrol .y1,.s-islek .a1:checked ~ .kontrol .b1{display:flex}
+.s-islek .a1:checked ~ .kontrol .d1{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-islek .a1:focus-visible ~ .kontrol .d1{outline:3px solid var(--gold);outline-offset:2px}
+.s-islek .a2:checked ~ .masa .k0{--x:26.3;--y:76%}
+.s-islek .a2:checked ~ .masa .k0{left:calc(50cqw + -2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a2:checked ~ .masa .k1{--x:35.9;--y:76%}
+.s-islek .a2:checked ~ .masa .k1{left:calc(50cqw + -1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a2:checked ~ .masa .k2{--x:45.5;--y:76%}
+.s-islek .a2:checked ~ .masa .k2{left:calc(50cqw + 0 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a2:checked ~ .masa .k3{--x:55.1;--y:76%}
+.s-islek .a2:checked ~ .masa .k3{left:calc(50cqw + 1 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a2:checked ~ .masa .k4{--x:64.7;--y:76%}
+.s-islek .a2:checked ~ .masa .k4{left:calc(50cqw + 2 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a2:checked ~ .masa .g8{opacity:1;--on:1;visibility:visible}
+.s-islek .a2:checked ~ .masa .g12{opacity:1;--on:1;visibility:visible}
+.s-islek .a2:checked ~ .kontrol .y2,.s-islek .a2:checked ~ .kontrol .b2{display:flex}
+.s-islek .a2:checked ~ .kontrol .d2{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-islek .a2:focus-visible ~ .kontrol .d2{outline:3px solid var(--gold);outline-offset:2px}
+.s-islek .a3:checked ~ .masa .k0{--x:31.1;--y:76%}
+.s-islek .a3:checked ~ .masa .k0{left:calc(50cqw + -1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a3:checked ~ .masa .k1{--x:40.7;--y:76%}
+.s-islek .a3:checked ~ .masa .k1{left:calc(50cqw + -0.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a3:checked ~ .masa .k2{--x:50.3;--y:76%}
+.s-islek .a3:checked ~ .masa .k2{left:calc(50cqw + 0.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a3:checked ~ .masa .k3{--x:59.900000000000006;--y:76%}
+.s-islek .a3:checked ~ .masa .k3{left:calc(50cqw + 1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a3:checked ~ .masa .k4{--x:36;--y:45%;opacity:0}
+.s-islek .a3:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-islek .a3:checked ~ .masa .g10{opacity:1;--on:1;visibility:visible}
+.s-islek .a3:checked ~ .kontrol .y3,.s-islek .a3:checked ~ .kontrol .b3{display:flex}
+.s-islek .a3:checked ~ .kontrol .d3{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-islek .a3:focus-visible ~ .kontrol .d3{outline:3px solid var(--gold);outline-offset:2px}
+.s-islek .a4:checked ~ .masa .k0{--x:31.1;--y:76%}
+.s-islek .a4:checked ~ .masa .k0{left:calc(50cqw + -1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a4:checked ~ .masa .k1{--x:56;--y:46%}
+.s-islek .a4:checked ~ .masa .k2{--x:50.3;--y:76%}
+.s-islek .a4:checked ~ .masa .k2{left:calc(50cqw + 0.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a4:checked ~ .masa .k3{--x:59.900000000000006;--y:76%}
+.s-islek .a4:checked ~ .masa .k3{left:calc(50cqw + 1.5 * max(9.6cqw, 44px) - 4.5cqw)}
+.s-islek .a4:checked ~ .masa .k4{--x:36;--y:45%;opacity:0}
+.s-islek .a4:checked ~ .masa .g7{opacity:1;--on:1;visibility:visible}
+.s-islek .a4:checked ~ .kontrol .y4,.s-islek .a4:checked ~ .kontrol .b4{display:flex}
+.s-islek .a4:checked ~ .kontrol .d4{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.s-islek .a4:focus-visible ~ .kontrol .d4{outline:3px solid var(--gold);outline-offset:2px}
+.s-islek.js-hazir .b1 .dug.ileri,.s-islek.js-hazir .b3 .dug.ileri{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}
+</style>
+<script>if(window.PointerEvent)document.documentElement.classList.add('surukle')</script>
+<script src="/sahne.js" defer onerror="document.documentElement.classList.remove('surukle')"></script>
 </head>
 <body ontouchstart="">
 <header class="top">
@@ -98,6 +335,30 @@
 
     <h3 id="istek">İstek</h3>
     <p>Sıradaki oyuncu yan taşı almayıp ortadan çekmek isterse taş önce öbür oyunculara sorulur. İsteyen, yan taşı <strong>ortadaki üst taşla birlikte</strong> alır (eline 2 taş girer). Sıradaki oyuncu ancak istek bittikten sonra ortadan çeker. İstek sayısında sınır yoktur. Ortada <strong>5 ya da daha az taş</strong> kalınca istek kapanır.</p>
+    <section class="sahne s-istek" aria-label="İstek: elle oynatılan örnek">
+    
+    <input type="radio" name="istek" id="istek-1" class="adim-r a1" checked aria-label="1. adım: Mehmet sarı 8 attı">
+    <input type="radio" name="istek" id="istek-2" class="adim-r a2" aria-label="2. adım: İstedin">
+    <input type="radio" name="istek" id="istek-3" class="adim-r a3" aria-label="3. adım: İstek kapandı">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:3%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:3%;right:2cqw">Zeynep</span>
+      <span class="deste" style="left:45.5cqw;top:42%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="sayi g g4" style="left:52.5cqw;top:38.5%">22</span>
+      <span class="sayi g g5" style="left:52.5cqw;top:38.5%">5</span>
+      <span class="soru g g6" style="left:50%;top:19%;transform:translateX(-50%)" aria-hidden="true"><img class="soru-tas" src="/taslar/yellow-8.png" alt="sarı 8"><span class="soru-g"><input type="checkbox" class="pas-r" id="istek-pas" tabindex="-1"><b>Mehmet'in taşı</b><span class="pas-not">Pas: taş Zeynep'e geçer.</span><span class="soru-d"><label class="evet" for="istek-2">İste</label><label class="hayir" for="istek-pas">Pas</label></span></span></span>
+      <span class="kilit g g7" style="left:50%;top:21%;transform:translateX(-50%)">İstek kapalı</span>
+      <span class="istaka" aria-hidden="true"></span>
+      <img class="tas oyn k0" src="/taslar/yellow-8.png" alt="sarı 8"><img class="tas oyn k1" src="/taslar/yellow-6.png" alt="sarı 6"><img class="tas oyn k2" src="/taslar/yellow-7.png" alt="sarı 7"><img class="tas oyn k3" src="/taslar/red-11.png" alt="kırmızı 11"><img class="tas oyn k4" src="/taslar/blue-3.png" alt="mavi 3"><img class="tas oyn k5" src="/taslar/black-10.png" alt="siyah 10"><img class="tas oyn k6" src="/taslar/blue-10.png" alt="mavi 10">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="istek-1" title="Mehmet sarı 8 attı">1</label><label class="nokta d2" for="istek-2" title="İstedin">2</label><label class="nokta d3" for="istek-3" title="İstek kapandı">3</label></div><div class="dugmeler b1"><label class="dug ileri" for="istek-2">İste</label></div><div class="dugmeler b2"><label class="dug geri" for="istek-1">Geri</label><label class="dug ileri" for="istek-3">Son 5 taş</label></div><div class="dugmeler b3"><label class="dug geri" for="istek-2">Geri</label><label class="dug ileri" for="istek-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Mehmet sarı 8 attı</b><p>Sıradaki Ayşe yan taşı almadı, ortadan çekecek. Ayşe çekmeden önce taş öbür oyunculara sorulur: önce sana. Sarı 6 ve 7 sende.</p></div>
+      <div class="yazi y2"><b>İstedin</b><p>Sarı 8'i ortadaki üst taşla birlikte aldın, eline 2 taş girdi. Sıra Ayşe'de kaldı: istek bitince o ortadan çeker. İstek sayısında sınır yoktur.</p><label class="onceki" for="istek-1">‹ Önceki adım</label></div>
+      <div class="yazi y3"><b>İstek kapandı</b><p>Ortada 5 ya da daha az taş kalınca istek kapanır: sıradaki yan taşı alır ya da ortadan çeker, başkasına sorulmaz.</p><label class="onceki" for="istek-2">‹ Önceki adım</label></div>
+    </div>
+  </section>
 
     <h2 id="kural">Elin kuralını açmak</h2>
     <p>Her elde bir kural geçerlidir: 1. elde 3'lü küt, 2. elde 3'lü seri… (<a href="/kut-elleri">15 elin listesi</a>). Kuralı açmak için o perleri <strong>tam istenen boyda</strong> yere indirirsin.</p>
@@ -105,6 +366,34 @@
       <li>Açtığın sırada <strong>yalnız kural iner</strong>: ek per dizilmez, işleme yapılmaz, okey alınmaz. Bunlar sonraki sıralarda yapılır.</li>
       <li>Kuralı açmadan bitemezsin.</li>
     </ul>
+    <section class="sahne s-el-acma" aria-label="El açma: elle oynatılan örnek el" data-surukle="[{&quot;kaynak&quot;:&quot;.k0,.k1,.k2&quot;,&quot;tasi&quot;:&quot;.k0,.k1,.k2&quot;,&quot;hedef&quot;:&quot;.slot-kut&quot;,&quot;ipucu&quot;:&quot;Üç 9'u birlikte 3'lü küt yerine sürükle.&quot;},{&quot;kaynak&quot;:&quot;.k3,.k4,.k5&quot;,&quot;tasi&quot;:&quot;.k3,.k4,.k5&quot;,&quot;hedef&quot;:&quot;.slot-seri&quot;,&quot;ipucu&quot;:&quot;Kırmızı 3, 4, 5'i 3'lü seri yerine sürükle.&quot;},{&quot;kaynak&quot;:&quot;.k7&quot;,&quot;tasi&quot;:&quot;.k7&quot;,&quot;hedef&quot;:&quot;.atik&quot;,&quot;ipucu&quot;:&quot;Mavi 12'yi yana sürükle.&quot;,&quot;yanlis&quot;:{&quot;kaynak&quot;:&quot;.k6&quot;,&quot;uyari&quot;:&quot;Açtığın sırada işleme yapılmaz: kırmızı 9'u sonraki sıranda işlersin.&quot;}},{&quot;kaynak&quot;:&quot;.k6&quot;,&quot;tasi&quot;:&quot;.k6&quot;,&quot;hedef&quot;:&quot;.slot-kut&quot;,&quot;ipucu&quot;:&quot;Kırmızı 9'u kütüne sürükle.&quot;},null]">
+    
+    <input type="radio" name="el-acma" id="el-acma-1" class="adim-r a1" checked aria-label="1. adım: Kuralı aç">
+    <input type="radio" name="el-acma" id="el-acma-2" class="adim-r a2" aria-label="2. adım: Küt yerinde">
+    <input type="radio" name="el-acma" id="el-acma-3" class="adim-r a3" aria-label="3. adım: Kural açıldı">
+    <input type="radio" name="el-acma" id="el-acma-4" class="adim-r a4" aria-label="4. adım: Sonraki sıran">
+    <input type="radio" name="el-acma" id="el-acma-5" class="adim-r a5" aria-label="5. adım: 4'lü küt">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:47%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:47%;right:2cqw">Zeynep</span>
+      <span class="yuvalar g g3" style="left:4.5cqw;top:19.5%;width:76.5cqw;height:26.5%" aria-hidden="true"></span>
+      <span class="slot slot-kut" style="left:4.5cqw;top:19.5%;width:40cqw;height:26.5%" aria-hidden="true"><i>3'lü küt</i></span>
+      <span class="slot slot-seri" style="left:50.5cqw;top:19.5%;width:30.5cqw;height:26.5%" aria-hidden="true"><i>3'lü seri</i></span>
+      <span class="deste" style="left:26cqw;top:49%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="atik g g7" style="left:50cqw;top:49%" aria-hidden="true"></span>
+      <span class="istaka" aria-hidden="true"></span>
+      <img class="tas oyn k0" src="/taslar/yellow-9.png" alt="sarı 9"><img class="tas oyn k1" src="/taslar/blue-9.png" alt="mavi 9"><img class="tas oyn k2" src="/taslar/black-9.png" alt="siyah 9"><img class="tas oyn k3" src="/taslar/red-3.png" alt="kırmızı 3"><img class="tas oyn k4" src="/taslar/red-4.png" alt="kırmızı 4"><img class="tas oyn k5" src="/taslar/red-5.png" alt="kırmızı 5"><img class="tas oyn k6" src="/taslar/red-9.png" alt="kırmızı 9"><img class="tas oyn k7" src="/taslar/blue-12.png" alt="mavi 12"><img class="tas oyn k8" src="/taslar/black-2.png" alt="siyah 2">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="el-acma-1" title="Kuralı aç">1</label><label class="nokta d2" for="el-acma-2" title="Küt yerinde">2</label><label class="nokta d3" for="el-acma-3" title="Kural açıldı">3</label><label class="nokta d4" for="el-acma-4" title="Sonraki sıran">4</label><label class="nokta d5" for="el-acma-5" title="4'lü küt">5</label></div><div class="dugmeler b1"><label class="dug ileri" for="el-acma-2">Kütü koy</label></div><div class="dugmeler b2"><label class="dug geri" for="el-acma-1">Geri</label><label class="dug ileri" for="el-acma-3">Seriyi koy</label></div><div class="dugmeler b3"><label class="dug geri" for="el-acma-2">Geri</label><label class="dug ileri" for="el-acma-4">Mavi 12'yi at</label></div><div class="dugmeler b4"><label class="dug geri" for="el-acma-3">Geri</label><label class="dug ileri" for="el-acma-5">Kırmızı 9'u işle</label></div><div class="dugmeler b5"><label class="dug geri" for="el-acma-4">Geri</label><label class="dug ileri" for="el-acma-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Kuralı aç</b><p>3. elin kuralı 3'lü küt + 3'lü seri. Taşını çektin, ikisi de elinde. Kuralı açmak için ikisini de tam bu boyda yere koyarsın.</p><p class="el-ipucu" aria-live="polite">Üç 9'u birlikte 3'lü küt yerine sürükle.</p></div>
+      <div class="yazi y2"><b>Küt yerinde</b><p>Şimdi seri: kırmızı 3, 4, 5. İkisi de yerini bulunca kural açılır.</p><p class="el-ipucu" aria-live="polite">Kırmızı 3, 4, 5'i 3'lü seri yerine sürükle.</p><label class="onceki" for="el-acma-1">‹ Önceki adım</label></div>
+      <div class="yazi y3"><b>Kural açıldı</b><p>Açtığın sırada yalnız kural iner: başka per dizilmez, işleme yapılmaz, okey alınmaz. Sıranı bir taş atarak bitirirsin.</p><p class="el-ipucu" aria-live="polite">Mavi 12'yi yana sürükle.</p><label class="onceki" for="el-acma-2">‹ Önceki adım</label></div>
+      <div class="yazi y4"><b>Sonraki sıran</b><p>Sıra sana döndü, taşını çektin. Artık işleyebilirsin: kırmızı 9 kütündeki eksik renk.</p><p class="el-ipucu" aria-live="polite">Kırmızı 9'u kütüne sürükle.</p><label class="onceki" for="el-acma-3">‹ Önceki adım</label></div>
+      <div class="yazi y5"><b>4'lü küt</b><p>Kütün 4 taş oldu. Kütte yalnız eksik renk işlenir, en çok 4 taşa kadar.</p><label class="onceki" for="el-acma-4">‹ Önceki adım</label></div>
+    </div>
+  </section>
     <div class="ex">
       <div class="ex-row"><span class="tag ok">✓ Açılır</span><div class="tiles sm"><img src="/taslar/red-8.png" alt="kırmızı 8"><img src="/taslar/blue-8.png" alt="mavi 8"><img src="/taslar/black-8.png" alt="siyah 8"></div><span class="why">1. el (3'lü küt): tam 3 taş.</span></div>
       <div class="ex-row"><span class="tag no">✕ Açılmaz</span><div class="tiles sm"><img src="/taslar/red-8.png" alt="kırmızı 8"><img src="/taslar/yellow-8.png" alt="sarı 8"><img src="/taslar/blue-8.png" alt="mavi 8"><img src="/taslar/black-8.png" alt="siyah 8"></div><span class="why">3'lü küt elinde 4'lü küt açılmaz. Dördüncü 8'i sonraki sırada işlersin.</span></div>
@@ -132,6 +421,34 @@
 
     <h2 id="isleme">İşlemek</h2>
     <p>Kuralı açtıktan sonraki sıralarda elindeki perleri yere dizebilir, yerdeki <strong>herkesin</strong> perlerine uyan taşları işleyebilirsin. Kütte yalnız eksik renk işlenir (en çok 4 taşa kadar). Aynı sırada bir serinin aynı ucuna <strong>en fazla 2 taş</strong> işlenir; okey de taş sayılır, iki uç ayrı sayılır.</p>
+    <section class="sahne s-isleme-okey" aria-label="İşleme ve okeyi alma: elle oynatılan örnek el" data-surukle="[{&quot;kaynak&quot;:&quot;.k7&quot;,&quot;tasi&quot;:&quot;.k7&quot;,&quot;hedef&quot;:&quot;.u1&quot;,&quot;ipucu&quot;:&quot;Mavi 7'yi serinin sağ ucuna sürükle.&quot;},{&quot;kaynak&quot;:&quot;.k8&quot;,&quot;tasi&quot;:&quot;.k8&quot;,&quot;hedef&quot;:&quot;.u2&quot;,&quot;ipucu&quot;:&quot;Mavi 8'i serinin ucuna sürükle.&quot;},{&quot;kaynak&quot;:&quot;.k10&quot;,&quot;tasi&quot;:&quot;.k10&quot;,&quot;hedef&quot;:&quot;.okey-yer&quot;,&quot;ipucu&quot;:&quot;Siyah 7'yi okeyin üstüne sürükle.&quot;,&quot;yanlis&quot;:{&quot;kaynak&quot;:&quot;.k9&quot;,&quot;uyari&quot;:&quot;Bu uca bu sırada 2 taş işledin: mavi 9'u sonraki sıranda işlersin.&quot;}},null]">
+    
+    <input type="radio" name="isleme-okey" id="isleme-okey-1" class="adim-r a1" checked aria-label="1. adım: Senin sıran">
+    <input type="radio" name="isleme-okey" id="isleme-okey-2" class="adim-r a2" aria-label="2. adım: Seri uzadı">
+    <input type="radio" name="isleme-okey" id="isleme-okey-3" class="adim-r a3" aria-label="3. adım: Okeyi al">
+    <input type="radio" name="isleme-okey" id="isleme-okey-4" class="adim-r a4" aria-label="4. adım: Okey sende">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:47%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:47%;right:2cqw">Zeynep</span>
+      <span class="per-ad" style="left:4.5cqw;top:19.5%">Senin serin</span>
+      <span class="per-ad" style="left:53.5cqw;top:19.5%">Ayşe'nin kütü</span>
+      <span class="uc u1 g g5" style="left:32.1cqw;top:28%" aria-hidden="true"></span>
+      <span class="uc u2 g g6" style="left:41.3cqw;top:28%" aria-hidden="true"></span>
+      <span class="okey-yer g g7" style="left:81.1cqw;top:28%" aria-hidden="true"></span>
+      <span class="deste" style="left:58cqw;top:49%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="istaka" aria-hidden="true"></span>
+      <span class="ceza g g10" style="left:23cqw;top:47.5%">+50 ceza</span>
+      <img class="tas oyn k0" src="/taslar/blue-4.png" alt="mavi 4"><img class="tas oyn k1" src="/taslar/blue-5.png" alt="mavi 5"><img class="tas oyn k2" src="/taslar/blue-6.png" alt="mavi 6"><img class="tas oyn k3" src="/taslar/red-7.png" alt="kırmızı 7"><img class="tas oyn k4" src="/taslar/yellow-7.png" alt="sarı 7"><img class="tas oyn k5" src="/taslar/blue-7.png" alt="mavi 7"><img class="tas oyn k6" src="/taslar/joker.png" alt="okey"><img class="tas oyn k7" src="/taslar/blue-7.png" alt="mavi 7"><img class="tas oyn k8" src="/taslar/blue-8.png" alt="mavi 8"><img class="tas oyn k9" src="/taslar/blue-9.png" alt="mavi 9"><img class="tas oyn k10" src="/taslar/black-7.png" alt="siyah 7"><img class="tas oyn k11" src="/taslar/red-2.png" alt="kırmızı 2">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="isleme-okey-1" title="Senin sıran">1</label><label class="nokta d2" for="isleme-okey-2" title="Seri uzadı">2</label><label class="nokta d3" for="isleme-okey-3" title="Okeyi al">3</label><label class="nokta d4" for="isleme-okey-4" title="Okey sende">4</label></div><div class="dugmeler b1"><label class="dug ileri" for="isleme-okey-2">Mavi 7'yi işle</label></div><div class="dugmeler b2"><label class="dug geri" for="isleme-okey-1">Geri</label><label class="dug ileri" for="isleme-okey-3">Mavi 8'i işle</label></div><div class="dugmeler b3"><label class="dug geri" for="isleme-okey-2">Geri</label><label class="dug ileri" for="isleme-okey-4">Okeyi al</label></div><div class="dugmeler b4"><label class="dug geri" for="isleme-okey-3">Geri</label><label class="dug ileri" for="isleme-okey-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Senin sıran</b><p>Kuralı önceki sıranda açtın, taşını da çektin. Artık yerdeki herkesin perlerine taş işleyebilirsin. Mavi 7 serinin ucuna uyuyor.</p><p class="el-ipucu" aria-live="polite">Mavi 7'yi serinin sağ ucuna sürükle.</p></div>
+      <div class="yazi y2"><b>Seri uzadı</b><p>Mavi 8 de aynı uca uyuyor.</p><p class="el-ipucu" aria-live="polite">Mavi 8'i serinin ucuna sürükle.</p><label class="onceki" for="isleme-okey-1">‹ Önceki adım</label></div>
+      <div class="yazi y3"><b>Okeyi al</b><p>Bu uca bu sırada 2 taş işledin; mavi 9 sonraki sıranı bekler. Ayşe'nin kütündeki okey siyah 7'nin yerinde ve siyah 7 sende.</p><p class="el-ipucu" aria-live="polite">Siyah 7'yi okeyin üstüne sürükle.</p><label class="onceki" for="isleme-okey-2">‹ Önceki adım</label></div>
+      <div class="yazi y4"><b>Okey sende</b><p>Siyah 7 okeyin yerine geçti, okey eline geldi. Okeyi alınan Ayşe'ye +50 ceza hemen yazılır. Kendi ya da ortağının perinden almak cezasızdır.</p><label class="onceki" for="isleme-okey-3">‹ Önceki adım</label></div>
+    </div>
+  </section>
 
     <h2 id="okey">Okeyi almak</h2>
     <p>Yerdeki bir perde okeyin yerini tuttuğu taş sendeyse, sıranda o taşı koyup okeyi eline alabilirsin. Bunun için kuralı önceden açmış olman gerekir.</p>
@@ -156,6 +473,36 @@
       <li>Sıra sonraki oyuncuya geçer.</li>
     </ol>
     <p>Oyunda işlek taşlar gösterilmez; uyarı yalnız öğreticide çıkar.</p>
+    <section class="sahne s-islek" aria-label="İşlek taş cezası: elle oynatılan örnek" data-surukle="[{&quot;kaynak&quot;:&quot;.k0&quot;,&quot;tasi&quot;:&quot;.k0&quot;,&quot;hedef&quot;:&quot;.atik&quot;,&quot;ipucu&quot;:&quot;Siyah 6'yı yana sürükle.&quot;},null,{&quot;kaynak&quot;:&quot;.k1&quot;,&quot;tasi&quot;:&quot;.k1&quot;,&quot;hedef&quot;:&quot;.atik&quot;,&quot;ipucu&quot;:&quot;Sarı 11'i yana sürükle.&quot;},null]">
+    
+    <input type="radio" name="islek" id="islek-1" class="adim-r a1" checked aria-label="1. adım: Taş atacaksın">
+    <input type="radio" name="islek" id="islek-2" class="adim-r a2" aria-label="2. adım: İşlek taş!">
+    <input type="radio" name="islek" id="islek-3" class="adim-r a3" aria-label="3. adım: Aynı sıra, doğru taş">
+    <input type="radio" name="islek" id="islek-4" class="adim-r a4" aria-label="4. adım: Ceza yok">
+    <div class="masa">
+      <span class="rakip" style="top:3%;left:50%;transform:translateX(-50%)">Mehmet</span>
+      <span class="rakip" style="top:47%;left:2cqw">Ayşe</span>
+      <span class="rakip" style="top:47%;right:2cqw">Zeynep</span>
+      <span class="per-ad" style="left:4.5cqw;top:19.5%">Zeynep'in serisi</span>
+      <img class="tas sabit" src="/taslar/black-3.png" alt="siyah 3" style="left:4.5cqw;top:28%">
+      <img class="tas sabit" src="/taslar/black-4.png" alt="siyah 4" style="left:13.7cqw;top:28%">
+      <img class="tas sabit" src="/taslar/black-5.png" alt="siyah 5" style="left:22.9cqw;top:28%">
+      <span class="puanim g g7" style="right:3cqw;top:19.5%" aria-hidden="true">Puanın <b>0</b></span>
+      <span class="puanim ceza-var g g8" style="right:3cqw;top:19.5%" aria-hidden="true">Puanın <b>50</b></span>
+      <span class="deste" style="left:36cqw;top:45%" aria-hidden="true"><img class="tas d0" src="/taslar/back.png" alt=""><img class="tas d1" src="/taslar/back.png" alt=""><img class="tas d2" src="/taslar/back.png" alt=""></span>
+      <span class="atik g g10" style="left:56cqw;top:46%" aria-hidden="true"></span>
+      <span class="istaka" aria-hidden="true"></span>
+      <span class="ceza g g12" style="left:50%;top:62.3%;transform:translateX(-50%)">+50 ceza</span>
+      <img class="tas oyn k0" src="/taslar/black-6.png" alt="siyah 6"><img class="tas oyn k1" src="/taslar/yellow-11.png" alt="sarı 11"><img class="tas oyn k2" src="/taslar/red-1.png" alt="kırmızı 1"><img class="tas oyn k3" src="/taslar/blue-13.png" alt="mavi 13"><img class="tas oyn k4" src="/taslar/red-8.png" alt="kırmızı 8">
+    </div>
+    <div class="kontrol">
+      <div class="kontrol-ust"><div class="noktalar"><label class="nokta d1" for="islek-1" title="Taş atacaksın">1</label><label class="nokta d2" for="islek-2" title="İşlek taş!">2</label><label class="nokta d3" for="islek-3" title="Aynı sıra, doğru taş">3</label><label class="nokta d4" for="islek-4" title="Ceza yok">4</label></div><div class="dugmeler b1"><label class="dug ileri" for="islek-2">Siyah 6'yı at</label></div><div class="dugmeler b2"><label class="dug geri" for="islek-1">Geri</label><label class="dug ileri" for="islek-3">Doğrusunu dene</label></div><div class="dugmeler b3"><label class="dug geri" for="islek-2">Geri</label><label class="dug ileri" for="islek-4">Sarı 11'i at</label></div><div class="dugmeler b4"><label class="dug geri" for="islek-3">Geri</label><label class="dug ileri" for="islek-1">Baştan oynat</label><a class="play" href="https://thorehan.github.io/kut-americano/">Kendin oyna</a></div></div>
+      <div class="yazi y1"><b>Taş atacaksın</b><p>Yerde Zeynep'in siyah 3-4-5 serisi var. Sıranı bir taş atarak bitireceksin. Siyah 6'yı at ve ne olduğunu gör.</p><p class="el-ipucu" aria-live="polite">Siyah 6'yı yana sürükle.</p></div>
+      <div class="yazi y2"><b>İşlek taş!</b><p>Siyah 6 Zeynep'in serisine işlenebilir, yani işlek. Taş eline döndü, ortadan 1 taş çektin, +50 ceza hemen puanına yazıldı ve sıra Zeynep'e geçti.</p><label class="onceki" for="islek-1">‹ Önceki adım</label></div>
+      <div class="yazi y3"><b>Aynı sıra, doğru taş</b><p>İşlek taşı elinde tut; kuralı açtıysan işle. Yerdeki perlere uymayan bir taş at: sarı 11.</p><p class="el-ipucu" aria-live="polite">Sarı 11'i yana sürükle.</p><label class="onceki" for="islek-2">‹ Önceki adım</label></div>
+      <div class="yazi y4"><b>Ceza yok</b><p>Sarı 11 işlek değil: taş yere düştü, sıra Zeynep'e geçti. Son taşın işlek olsa da ortaya vurulur ve ceza yazılmaz.</p><label class="onceki" for="islek-3">‹ Önceki adım</label></div>
+    </div>
+  </section>
 
     <h2 id="bitis">Bitiş ve puan</h2>
     <p>Elinde tek taş kalınca o taşı yana atmazsın, <strong>ortaya vurursun</strong> ve el biter. Son taş işlek olsa bile ceza yazılmaz. Elinin tamamını yere indiremezsin; vurulacak en az bir taş kalır.</p>
