@@ -94,6 +94,7 @@ import { SeatView, showBubble } from '../view/SeatView';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
+import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
@@ -425,6 +426,9 @@ function partialPath(pts: Phaser.Math.Vector2[], f: number): Phaser.Math.Vector2
   return out;
 }
 
+/** Açık isteğin kimliği (taş + atan); pencere başka isteğe aitse yeniden kurulur. */
+const claimKey = (s: { claim?: { tile: { id: number }; from: number } | null }) => (s.claim ? `${s.claim.tile.id}:${s.claim.from}` : '');
+
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
   /** Bir önceki çizimde alınabilir olan yan taş (gizli ele giderken uçacağı yeri bulmak için). */
@@ -735,6 +739,8 @@ export class TableScene extends Phaser.Scene {
       this.time.addEvent({ delay: 200, loop: true, callback: () => this.updateClockBadge() });
     }
     this.viewRound = this.s.roundIndex;
+    // el sonunda açılan masa (yeniden katılma): bugünkü gibi dökülmeden açılır, uzlaştırma ikinci kez dökmez
+    this.viewEnded = isOver(this.s) ? this.s.roundIndex : -1;
     this.ctrl.onChange((ev) => this.onEvents(ev));
     if (this.ctrl.online) {
       // masa ekonomisi bildirimleri (ücret · pot · iade); KP zaten profile işlendi
@@ -1110,7 +1116,7 @@ export class TableScene extends Phaser.Scene {
     if (!v?.busy) return;
     const s = this.s;
     // oyun başladı bile (biri taş attı, istek sorusu, el bitti): dağıtma görseli beklemeden biter
-    if (s.phase !== 'action' || s.current !== s.starter || s.players.some((p) => p.discards.length > 0)) return v.skip();
+    if (roundProgressed(s)) return v.skip();
     const d = this.ctrl.deal;
     if (d && d.round === this.s.roundIndex) v.setState(d.step, d.auto, d.endsAt);
     // sunucu dağıtmayı bildirmiyor (yeniden başladı, el ilerledi): kalan hemen
@@ -1925,17 +1931,17 @@ export class TableScene extends Phaser.Scene {
 
   /** Masanın kurduğu el (roundStart işlendiğinde güncellenir); N38 uzlaştırması için. */
   private viewRound = -1;
+  /** Masada sonu gösterilen el (roundEnd işlendi ya da uzlaştırıldı). */
+  private viewEnded = -1;
 
   private onEvents(events: GameEvent[]) {
     this.abortStaleDrag();
     // N38: arka plandan dönünce bağlantı yeniden kurulur ve sunucu yalnız güncel durumu gönderir (olay yok).
     // Bu sırada yeni el kendiliğinden başlamışsa roundStart hiç gelmez: el sonu penceresi açık kalır,
     // "Sonraki El" reddedilir, önceki elin taşları masada kalır. El değiştiyse yeni el olayı burada üretilir.
-    const st = this.s;
-    const live = st.phase === 'draw' || st.phase === 'action' || st.phase === 'claim';
-    if (live && this.viewRound >= 0 && st.roundIndex !== this.viewRound && !events.some((e) => e.type === 'roundStart')) {
-      events = [{ type: 'roundStart', seat: st.starter, tile: st.extraTile ?? undefined, text: '' }, ...events];
-    }
+    // Aynı sınıf (K29 devamı): yokken el bittiyse roundEnd de gelmez → ıstakalar sessizce dökülür (kutlama/ses yok).
+    const missed = missedEvents(this.s, { round: this.viewRound, ended: this.viewEnded }, events);
+    if (missed.start) events = [missed.start, ...events];
     let afterClaim = false;
     for (const e of events) {
       if (!this.tutorial && !this.mode.preview) this.track(e);
@@ -2042,6 +2048,7 @@ export class TableScene extends Phaser.Scene {
           if (e.seat === 0) this.staged = [];
           break;
         case 'roundEnd': {
+          this.viewEnded = this.s.roundIndex;
           const winner = e.seat;
           if (winner >= 0) this.botCongrats(winner);
           const h = this.s.history[this.s.history.length - 1];
@@ -2064,7 +2071,15 @@ export class TableScene extends Phaser.Scene {
         }
       }
     }
+    if (missed.end && !this.tutorial && !this.mode.preview) {
+      this.viewEnded = this.s.roundIndex;
+      this.closeIstakaMenu();
+      this.spillHands();
+    }
     this.pollDeal();
+    // el başı kural kartı açıkken oyun ilerlediyse (arka plandan dönüş) kart beklemeden şeride iner
+    if (this.introParts.length && roundProgressed(this.s)) this.skipRuleIntro();
+    this.syncClaimBar();
     this.syncSlots();
     this.sync();
     this.dealing = false;
@@ -4522,6 +4537,8 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ pencereler
 
   private closeOverlay() {
+    this.claimBar = null;
+    this.claimShown = '';
     this.overlayTimers.forEach((t) => (t instanceof Phaser.Tweens.Tween ? t.remove() : t.remove(false)));
     this.overlayTimers = [];
     if (this.overlay) {
@@ -4556,7 +4573,8 @@ export class TableScene extends Phaser.Scene {
   private updateOverlays() {
     const s = this.s;
     if (s.phase === 'claim' && s.claim!.queue[0] === 0) {
-      if (this.overlayKind !== 'claim') this.showClaimPrompt();
+      // yokken istek çözülüp başka taş için yenisi açıldıysa pencere eski taşı göstermesin (K29 devamı)
+      if (this.overlayKind !== 'claim' || this.claimShown !== claimKey(s)) this.showClaimPrompt();
     } else if (this.overlayKind === 'claim') {
       this.closeOverlay();
     }
@@ -4598,6 +4616,7 @@ export class TableScene extends Phaser.Scene {
     const bar = this.add.graphics();
     c.add(bar);
     const prog = { v: 1 };
+    this.claimShown = claimKey(s);
     const draw = () => {
       bar.clear();
       bar.fillStyle(0xffffff, 0.12);
@@ -4612,10 +4631,31 @@ export class TableScene extends Phaser.Scene {
     sfx.pop();
     haptic(HAPTIC.medium);
     // öğreticide süre yok (oyuncu acele etmeden okusun)
-    if (!this.tutorial)
-      this.overlayTimers.push(
-        this.tweens.add({ targets: prog, v: 0, duration: CLAIM_SECONDS * 1000, onUpdate: draw, onComplete: () => answer(false) }),
-      );
+    if (!this.tutorial) {
+      const run = (from: number, ms: number) => {
+        prog.v = from;
+        const tw = this.tweens.add({ targets: prog, v: 0, duration: ms, onUpdate: draw, onComplete: () => answer(false) });
+        this.overlayTimers.push(tw);
+        return tw;
+      };
+      let tw = run(1, CLAIM_SECONDS * 1000);
+      this.claimBar = { prog, resync: (v, ms) => { tw.remove(); tw = run(v, ms); draw(); } };
+      this.syncClaimBar();
+    }
+  }
+
+  /** İstek penceresinin süre çubuğu (online): sunucunun kalan süresine göre; arka plandan dönüşte de. */
+  private claimBar: { prog: { v: number }; resync: (v: number, ms: number) => void } | null = null;
+  private claimShown = '';
+
+  private syncClaimBar() {
+    const bar = this.claimBar;
+    if (!bar || this.overlayKind !== 'claim' || !this.ctrl.online) return;
+    const c = (this.ctrl as { clock?: { round: number; phase: string; seat: number; endsAt: number } | null }).clock;
+    if (!c || c.phase !== 'claim' || c.seat !== 0 || c.round !== this.s.roundIndex) return;
+    const ms = Math.max(0, c.endsAt - Date.now());
+    const v = Math.min(1, ms / (CLAIM_SECONDS * 1000));
+    if (Math.abs(bar.prog.v - v) > 0.04) bar.resync(v, ms);
   }
 
   /** El başı şeridinin ekranda kalma süresi (rastgele modda çark döndüğü için daha uzun). */
