@@ -1,6 +1,7 @@
 // K25a ekran denetimi — sayfa içi bölüm (derlenmiş oyunda, VITE_E2E=1: window.__game ve __kutPrompt var).
 // Dünya ölçüsü = 1280×720 oyun pikseli. Yazı mürekkebi her Text'in kendi tuvalinden okunur (gerçek piksel),
-// dikey ortalama Türkçe işaretsiz değerle (Ç Ş Ğ İ Ü Ö'nün işaretleri hariç; §ortalama ilkesi) hesaplanır.
+// dikey ortalama Türkçe işaretsiz değerle (Ç Ş Ğ İ Ü Ö'nün işaretleri hariç; §ortalama ilkesi) hesaplanır. K26: düğme yazısında
+// dikey ölçü büyük harf bandıdır (taban çizgisi ile 'H' üstü arası); ikonlu düğmede ikonun görünen pikselleri de ortada olmalı.
 (() => {
   if (window.__denetim) return;
   const GW = 1280, GH = 720;
@@ -363,13 +364,15 @@
       if (out.minYazi == null || fs < out.minYazi.px) out.minYazi = { ne: ad(d.o), px: r1(fs), css: r1(fs * k) };
     }
     out.yaziSayisi = yazilar.length;
-    // bindirme (yazı ↔ yazı)
+    // bindirme (yazı ↔ yazı). Hareket hâlindeki yazı (uçan "+100 KP" gibi, kendisi ya da kabı tween'de) yerleşim değildir: sayılmaz.
+    const hareketli = (o) => { for (let p = o; p; p = p.parentContainer) if (p.scene?.tweens?.isTweening(p)) return true; return false; };
     for (let x = 0; x < yazilar.length; x++)
       for (let y = x + 1; y < yazilar.length; y++) {
         const A = yazilar[x], B = yazilar[y];
         const q = kes(A.m.ham, B.m.ham);
         if (q.w <= 0.5 || q.h <= 0.5) continue;
         if (A.d.o.text === B.d.o.text && Math.abs(A.m.ham.l - B.m.ham.l) < 3 && Math.abs(A.m.ham.t - B.m.ham.t) < 3) continue;
+        if (hareketli(A.d.o) || hareketli(B.d.o)) continue;
         out.bindirme.push({ a: ad(A.d.o), b: ad(B.d.o), w: r1(q.w), h: r1(q.h) });
       }
     // düğmeler: kesilme + ortalama
@@ -391,9 +394,20 @@
         gr = Math.max(gr, b.right);
       }
       const dx = (gl + gr) / 2 - (F.l + F.r) / 2;
-      const dy = (m.duz.t + m.duz.b) / 2 - (F.t + F.b) / 2;
+      // K26: dikeyde ölçü büyük harf bandıdır (taban çizgisi ile 'H' üstü arası); harfsiz etiket (yalnız emoji/simge) mürekkeple.
+      // İkonlu düğmede ikonun görünen pikselleri de yüz ortasında olmalı.
+      let dy;
+      if (/[A-Za-zÇŞĞİÜÖçşğüöı0-9]/.test(lab.text)) {
+        ctx.font = lab.style._font;
+        const cap = ctx.measureText('H').actualBoundingBoxAscent;
+        const sk = lab.getWorldTransformMatrix().scaleY;
+        const base = lab.getWorldTransformMatrix().transformPoint(0, -lab.displayOriginY + (lab.padding.top ?? 0) + lab.style.strokeThickness / 2 + lab.style.metrics.ascent, { x: 0, y: 0 }).y;
+        dy = base - (cap * sk) / 2 - (F.t + F.b) / 2;
+      } else dy = (m.duz.t + m.duz.b) / 2 - (F.t + F.b) / 2;
+      const dyIkon = ic && ic.visible ? (() => { const b = gorselMurekkep(ic); return (b.y + b.bottom) / 2 - (F.t + F.b) / 2; })() : 0;
       const esik = window.__denetimEsik?.ortalama ?? 1;
-      if (m.satir === 1 && (Math.abs(dx) > esik || Math.abs(dy) > esik)) out.ortalama.push({ ne: ad(btn), dx: r1(dx), dy: r1(dy) });
+      if (m.satir === 1 && (Math.abs(dx) > esik || Math.abs(dy) > esik || Math.abs(dyIkon) > esik))
+        out.ortalama.push({ ne: ad(btn), dx: r1(dx), dy: r1(dy), ...(dyIkon ? { dyIkon: r1(dyIkon) } : {}) });
     }
     // N41 iç boşluk: yazı ve düğme ↔ içinde durduğu en küçük pencere/kart kenarı (panel() kenarları, ui/text.ts)
     const E = ICB();
