@@ -2,7 +2,8 @@
 export type ContractMode = 'normal' | 'eldenBitme' | 'ciftEli';
 
 export interface Requirement {
-  kind: 'kut' | 'seri';
+  /** cift yalnız özel ellerde (§82): aynı renk + aynı sayı iki taş, boy her zaman 2. */
+  kind: 'kut' | 'seri' | 'cift';
   /** Açılışta per tam olarak kaç taş olmalı (fazlalık o sırada yere inemez). */
   size: number;
 }
@@ -12,6 +13,29 @@ export interface Contract {
   mode: ContractMode;
   reqs: Requirement[];
   description: string;
+  /** Özel el (§82): oda kurucusunun tanımı; CONTRACTS dizisinde yoktur. */
+  custom?: true;
+  /** Özel elin kısa adı ("2Ç + 2×3K"); uzun ad sığmayan yerlerde. */
+  short?: string;
+}
+
+/** Özel el tanımı (§82): yalnız veri; ad ve açıklama tanımdan üretilir (custom.ts). */
+export interface CustomContract {
+  reqs: Requirement[];
+}
+
+/** contractOrder'da özel el numarası: CUSTOM_BASE + customContracts dizini. 0–14 hazır kurallardır. */
+export const CUSTOM_BASE = 100;
+/** Bir odada/oyunda en çok bu kadar özel el tanımı. */
+export const CUSTOM_MAX_HANDS = 15;
+
+export function isCustomIndex(i: number): boolean {
+  return i >= CUSTOM_BASE;
+}
+
+/** Bu el çift isteyen (karma) özel el mi: Çift Eli'nin sonradan çift dizme ve "çifti bende" kuralları geçerli olur. */
+export function hasCift(c: Pick<Contract, 'reqs'>): boolean {
+  return c.reqs.some((r) => r.kind === 'cift');
 }
 
 const kut = (size: number): Requirement => ({ kind: 'kut', size });
@@ -89,11 +113,18 @@ export const ORDER_MAX_TESTER = 30;
 /**
  * Serbest el sırasını doğrular: geçerli kural numaraları, tekrar ve serbest sıra serbest; en fazla
  * `max` el (fazlası kesilir). Boş ya da geçersizse null. Tek bir el için ayrı sınır yoktur.
+ * customCount: odadaki özel el tanımı sayısı (§82); verilmezse özel el numaraları (100+) atılır.
  */
-export function cleanOrder(list: unknown, max: number = ORDER_MAX): number[] | null {
+export function cleanOrder(list: unknown, max: number = ORDER_MAX, customCount = 0): number[] | null {
   if (!Array.isArray(list)) return null;
-  const ok = list.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < CONTRACTS.length).slice(0, Math.max(1, Math.floor(max)));
+  const ok = list.filter((i): i is number => validContractIndex(i, customCount)).slice(0, Math.max(1, Math.floor(max)));
   return ok.length ? ok : null;
+}
+
+/** Geçerli kural numarası mı: 0–14 hazır kural ya da CUSTOM_BASE + i (i < customCount; §82). */
+export function validContractIndex(i: unknown, customCount = 0): i is number {
+  if (typeof i !== 'number' || !Number.isInteger(i)) return false;
+  return (i >= 0 && i < CONTRACTS.length) || (i >= CUSTOM_BASE && i < CUSTOM_BASE + customCount);
 }
 
 /** Bu uzunlukta kaç el oynanır. */
