@@ -812,6 +812,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.vitrin) holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
     this.input.dragDistanceThreshold = 8;
     if (this.mode.vitrin) this.input.enabled = false; // vitrin dokunuş almaz (dokunuşlar alttaki mağazaya gider)
+    else sfx.loadEmoteVoices(); // menüden geçmeden (bağlantıyla) masaya gelindiyse de iner; ikinci çağrı bir şey yapmaz
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
       this.lastInputAt = this.time.now;

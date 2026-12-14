@@ -1,3 +1,5 @@
+import { EMOTE_BG, VOICE_DELAY, VoiceLoader, peakOf, voiceGain } from './emoteVoice';
+
 /**
  * Dosyasız, WebAudio ile üretilen ses efektleri + titreşim.
  *
@@ -15,8 +17,12 @@ class Sfx {
   private wet: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   muted = false;
+  /** K22 ön ses dosyaları: indirme + çözülmüş sesler (anahtar → ses, kazanç). */
+  private voices = new VoiceLoader();
+  private voice = new Map<string, { buf: AudioBuffer; gain: number }>();
 
   constructor() {
+    this.voices.onBytes = () => this.decodeVoices();
     try {
       this.muted = localStorage.getItem('kut-muted') === '1';
     } catch {
@@ -66,6 +72,7 @@ class Sfx {
       this.noise = c.createBuffer(1, len, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.decodeVoices();
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
@@ -91,6 +98,7 @@ class Sfx {
 
   setMuted(m: boolean) {
     this.muted = m;
+    if (!m) this.voices.unmuted();
     try {
       localStorage.setItem('kut-muted', m ? '1' : '0');
     } catch {
@@ -325,13 +333,86 @@ class Sfx {
     this.clack(0.6, 0, 0.62);
   }
 
+  // ------------------------------------------------------------ K22 emote ön sesi (dosyadan)
+
+  /** Menü kurulunca çağrılır: ön ses dosyaları boşta indirilir; sessiz kipte indirilmez (bkz. emoteVoice.ts). */
+  loadEmoteVoices() {
+    this.voices.start(this.muted);
+  }
+
+  /** İndirilen baytları çözer (ses bağlamı ilk dokunuşta kurulur; ondan önce gelenler bekler). */
+  private decodeVoices() {
+    const c = this.ctx;
+    if (!c) return;
+    for (const [key, bytes] of this.voices.take())
+      try {
+        // geri çağrılı biçim: eski Safari'de söz (Promise) dönmez
+        void c.decodeAudioData(
+          bytes,
+          (buf) => this.voice.set(key, { buf, gain: voiceGain(peakOf(buf.getChannelData(0))) }),
+          () => {
+            /* bozuk / çözülemeyen dosya: yalnız arka ses çalar */
+          },
+        );
+      } catch {
+        /* çözülemedi */
+      }
+  }
+
+  /**
+   * K22 tek kaynak: emote'un ön sesi (gerçek kayıt). Dosyası yoksa ya da henüz inmediyse çalmaz, false döner;
+   * o zaman yalnız arka ses duyulur. Çalarsa arka sesten VOICE_DELAY sonra, dosyanın düzeyinden bağımsız VOICE_PEAK tepesinde.
+   */
+  emoteVoice(key: string): boolean {
+    const c = this.ready();
+    const v = this.voice.get(key);
+    if (!c || !v || v.gain <= 0) return false;
+    const src = c.createBufferSource();
+    src.buffer = v.buf;
+    const g = c.createGain();
+    g.gain.value = v.gain;
+    src.connect(g);
+    this.route(g, 0.12);
+    src.start(c.currentTime + VOICE_DELAY);
+    return true;
+  }
+
   // ------------------------------------------------------------ K22 emote sesleri
   // Aynı fiziksel dil: masaya vuruş, taş tıkı, el, çay bardağı. Hepsi kısa (≤ 0,8 sn), oyun seslerinden kısık.
   // Her emote için iki aday (a / b); kullanıcı dinleyip seçene kadar EMOTE_SOUND geçerli.
 
-  /** Çizimli emote'un sesi (key: emoteArt anahtarı). Ayarlar'daki ses düğmesine uyar (ready). */
+  /**
+   * Çizimli emote'un sesi (key: emoteArt anahtarı): ön ses (emoteVoice, dosya varsa) + arka ses (fiziksel aday,
+   * EMOTE_BG düzeyinde). Ayarlar'daki ses düğmesine uyar (ready).
+   */
   emote(key: string, v: EmoteSound = EMOTE_SOUND) {
-    if (!this.ready()) return;
+    const c = this.ready();
+    if (!c) return;
+    // arka ses: aynı fiziksel sesler, EMOTE_BG kazançlı bir ara yoldan (kuru + yankı oranı korunur)
+    const out = this.out!;
+    const wet = this.wet;
+    const bg = c.createGain();
+    bg.gain.value = EMOTE_BG;
+    bg.connect(out);
+    let bgWet: GainNode | null = null;
+    if (wet) {
+      bgWet = c.createGain();
+      bgWet.gain.value = EMOTE_BG;
+      bgWet.connect(wet);
+    }
+    this.out = bg;
+    this.wet = bgWet;
+    try {
+      this.emoteBack(key, v);
+    } finally {
+      this.out = out;
+      this.wet = wet;
+    }
+    this.emoteVoice(key);
+  }
+
+  /** Arka katman: bugünkü fiziksel emote sesi (adaylar a / b). */
+  private emoteBack(key: string, v: EmoteSound) {
     const k = 0.8;
     switch (`${key}:${v}`) {
       // Selam: masaya iki hafif parmak vuruşu | taş keçede kayar, tık
