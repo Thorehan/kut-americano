@@ -1,9 +1,10 @@
 {
   "name": "Küt: Kural Okey",
   "short_name": "Küt",
+  "description": "Her elin bir kuralı olan Amerikano usulü okey.",
   "lang": "tr",
-  "start_url": "../",
-  "scope": "../",
+  "start_url": "./",
+  "scope": "./",
   "display": "fullscreen",
   "display_override": [
     "fullscreen",
@@ -11,5 +12,11 @@
   ],
   "orientation": "landscape",
   "background_color": "#0a2a2e",
-  "theme_color": "#0a2a2e"
+  "theme_color": "#0a2a2e",
+  "icons": [
+    { "src": "pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "pwa/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
