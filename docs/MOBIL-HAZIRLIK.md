@@ -545,3 +545,180 @@ Açık kalanlar:
 8. **Reklamsız ne kaldırır:** bugün zorunlu reklam (geçiş reklamı/afiş) yok; ödüllü video zaten isteğe bağlı. Ürün ya geçiş reklamı eklenirse anlam kazanır ya da "videosuz ödül" (videoyu atlayıp ödülü alma) olarak tanımlanır.
 9. **Küt Pass:** yenilenmeyen satın alma mı, abonelik mi? Abonelik Apple'da ayrı inceleme ve iptal ekranı gerektirir.
 10. **Fiyatlar** (tablo yukarıda): kullanıcının kararı.
+
+---
+
+## K30 adım 2: PLAN (kod yok)
+
+Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `mobil-k30-adim1` (eadcaf3).
+"(bilgimden)" işaretli satırlar belgeden yeniden okunmadı: kodlamadan önce resmi sayfadan doğrulanacak.
+
+### 0. Önce bilinmesi gereken: KP bugün istemcinin yazdığı veride
+
+- Profil (KP, rozetler, temalar, günlük video sayacı) tek bir veri bloğu; istemci `PUT /v1/profile` ile yazar, sunucu içine bakmaz (`core/account.ts`).
+- Sunucunun kendi yazdığı alanlar ayrıdır: `pass`, `passItems`, `referral.grants`, `nameReg`, `social`.
+- Sunucudan ödül vermenin çalışan yolu zaten var: **ödül kuyruğu** (`referral.grants` → `GET /v1/profile` yanıtında `grants` → istemci `applyGrants` bir kez uygular, kimliği profilde `grantsDone`'a yazar → `POST /v1/referral/ack`).
+- Sonuç: SSV "reklam izlenmeden ödül verilmesini" dürüst istemcide engeller ve günlük sınırı sunucuya taşır. **Değiştirilmiş istemci yine de profiline istediği KP'yi yazabilir.** Bunu kapatmanın yolu KP bakiyesini sunucuda tutmaktır (KP defteri): ayrı ve büyük bir iş (kestirim 4–6 gün, bütün kazanç/harcama yerleri). Adım 2'ye dahil DEĞİL; karar: aşağıda soru 1.
+
+### 1. Ödül yazmanın SSV'ye bağlanması
+
+**Akış**
+
+1. İstemci reklamdan ÖNCE niyet bildirir: `POST /v1/ads/intent { reason, ctx? }`.
+   - Sunucu hakkı denetler (günlük sınır, nedenin koşulu) ve miktarı KENDİ tablosundan belirler.
+   - Yanıt: `{ nonce, amount }`. Hesap kaydına `ads.intents` (en çok 5 bekleyen, 10 dk ömür) yazılır.
+   - Hak yoksa 409 + neden; reklam hiç gösterilmez.
+2. Reklam `ssv: { userId: <hesap kimliği>, customData: "<reason>:<nonce>" }` ile istenir (`ads.ts` bunu bugün de yapıyor; nonce sunucudan gelene çevrilir).
+3. Google `GET /ssv/admob?...` atar (`apps/worker/src/ssv.ts`, imza doğrulaması adım 1'de yazıldı, 11/11).
+4. `grant(reward)`: `user_id` → o hesabın `AccountDO`'su → `ssvGrant`:
+   - `transaction_id` **tek kullanımlık**: hesap kaydında son 50 işlem kimliği (`ads.tx`); varsa hiçbir şey yazılmaz.
+   - `custom_data` içindeki nonce bekleyen niyetle eşleşmeli; eşleşmezse yazılmaz (200 döner, Google yeniden denemez).
+   - **Miktar niyetteki sunucu değeridir**; reklamın `reward_amount` / `reward_item` alanlarına bakılmaz.
+   - Ödül kuyruğa eklenir (`grants`: `{ id: "ad:<transaction_id>", kp, text }`), niyet silinir, günlük sayaç artar.
+5. İstemci reklam kapanınca `GET /v1/profile`'ı kısa aralıklarla yoklar (1 sn × 10); `grants` gelince bugünkü kart gösterilir. 10 sn'de gelmezse "Ödülün birazdan hesabına gelecek" denir; ödül sonraki eşitlemede düşer. (Google geri çağrısı reklamdan birkaç saniye sonra gelebilir — bilgimden.)
+
+**Neden ve miktar tablosu** (bugün `ui/videoAd.ts`'in 6 çağrı yeri; tablo `packages/core`'a taşınır)
+
+| `reason` | Bugün | Sunucuda miktar | Sunucuda koşul |
+|---|---|---|---|
+| `kp` | Menü + Profil "İzle" (`VIDEO_REWARDS` 100/120/150/180/220) | günün kaçıncı videosuysa o | günde 5 (İstanbul günü; sayaç `ads.day/count`) |
+| `giris2x` | Günlük giriş ödülü 2 Kat | günlük ödül tablosundan (tablo core'a taşınır) | günde 1; o günün ödülü alınmış olmalı |
+| `oyun2x` | Oyun sonu 2 Kat | **istemcinin bildirdiği kazanç, üst sınırla** | oyun başına 1; yerel oyunu sunucu görmez → üst sınır şart (soru 2) |
+| `iade` | Online kayıpta ücretin yarısı | masa ücretinin yarısı (masa tablosu core'da) | sunucu o hesabın son online kaybını bilir (`onGameOver` → hesaba `lastLoss` yazılır); oyun başına 1 |
+| `isim` | N video = ad değişikliği | KP yok; `ads.renameVideos` sayacı | `/v1/name` bugünkü `free` yolu bu sayaca bakar |
+
+**Ayrıntılar**
+
+- Yeni DO yok, `wrangler.jsonc` değişmez (hesap kaydına alan eklenir).
+- Bayraklar: `ADMOB_SSV=on` (uç), `ADMOB_SSV_KEYS=test` (geliştirme), istemcide `VITE_ADS=admob`. Bayrak kapalıyken her şey bugünkü gibi (istemci ödülü kendisi yazar).
+- Geçiş: SSV açıkken istemci ödülü KENDİSİ YAZMAZ. İki yol aynı anda açık kalırsa çift ödül olur → istemci derleme bayrağına göre tek yolu kullanır; sunucu `nameApi` benzeri bir işaretle (`adsApi: 1`) hangi istemcinin SSV beklediğini bilir.
+- Web: reklam yok. Video yerleri gizlenir ya da ödülsüz kalır (açık karar 3, kullanıcıda).
+- `applyGrants` bugün tek ödülü 1000 KP ile sınırlıyor: `oyun2x` / `iade` bunu aşabiliyorsa sınır ya da üst sınır kararı birlikte verilir.
+- Yerel sunucu (`apps/server`): niyet ucu aynı çekirdek işleviyle; SSV geri çağrısı yerelde sahte anahtarla denenir (`test-local-ssv.ts` genişletilir).
+- AdMob panelinde SSV adresi (`https://api.kuralokey.com/ssv/admob`) ve "Verify URL" denemesi **kullanıcının adımı**.
+
+**Testler:** aynı `transaction_id` iki kez → tek ödül; bilinmeyen/eskimiş nonce → ödül yok; başka hesabın nonce'u → ödül yok; günlük 6. video → niyet reddi; `reward_amount` değiştirilmiş (imzalı) istek → miktar yine sunucudan; bayrak kapalı → 404; yerel workerd'de uçtan uca.
+
+**Emek:** çekirdek + worker + yerel sunucu + `ads.ts` / `account.ts` ≈ 2–3 gün. Ekran tarafı (6 çağrı yerinin "ödülü bekle" akışı, `ui/videoAd.ts` ve sahneler) oyun ekranı sohbetinin işi ≈ 1 gün.
+
+### 2. RevenueCat webhook → sunucuda hak yazma
+
+**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK. KP satılmaz.**
+- `store.ts` iskeletinde `reklamsiz` ürünü ve hakkı duruyor → kodlamada kaldırılır.
+
+**Uç:** `POST /rc/webhook` (Worker; yerel sunucuda aynı çekirdek işlevi). Bayrak `RC_WEBHOOK=on` olmadıkça 404.
+
+- Kimlik: RevenueCat panelinde tanımlanan `Authorization` başlığı değeri Worker gizli değişkeni `RC_WEBHOOK_AUTH` ile sabit zamanlı karşılaştırılır. Değeri **kullanıcı** üretir ve `wrangler secret put` ile girer; depoya, sohbete yazılmaz.
+- `event.app_user_id` = bizim hesap kimliğimiz (`store.ts` zaten `appUserID` = hesap kimliği veriyor). Kimlik biçimi tutmuyorsa (anonim RevenueCat kimliği) olay yazılmaz, 200 dönülür.
+- Tekrar güvenliği: `event.id` hesap kaydında son 100 olayda varsa atlanır (`shop.events`).
+- Ortam: `environment: SANDBOX` yalnız `RC_SANDBOX=on` iken işlenir (canlıda deneme satın alması hak yazmasın).
+- Yanıt: işlenen ve bilerek atlanan her olay 200; kimlik hatası 401; geçici hata 500 (RevenueCat yeniden dener: 5 deneme — belgede yazan, adım 0 tablosu).
+
+**Olay → işlem** (olay adları bilgimden; kodlamadan önce webhook sayfasından doğrulanacak)
+
+| Olay | İşlem |
+|---|---|
+| `NON_RENEWING_PURCHASE`, `INITIAL_PURCHASE` | ürün kimliğine göre hak yazılır |
+| `CANCELLATION` (iade nedeniyle) / iade olayları | hak geri alınır (aşağıda) |
+| `TRANSFER` | hak eski hesaptan yeni hesaba taşınır (iki hesap kaydı) |
+| `TEST` | 200, hiçbir şey yazılmaz |
+| diğerleri (yenileme, süre dolumu…) | yenilenen ürün yok: yok sayılır, 200 |
+
+**Hak nereye yazılır:** hesap kaydında yeni, yalnız sunucunun yazdığı alan (profilin DIŞINDA, `pass` gibi):
+
+```
+shop: {
+  items: string[]                 // paketten gelen kozmetik kimlikleri (kalıcı)
+  passPaid: { m: 'YYYY-AA', tx }[] // ücretli pass yolu hangi ay(lar) için açık
+  tx: { id, product, at, store }[] // son 50 işlem (iade eşlemesi ve destek için)
+  events: string[]                // son 100 olay kimliği
+}
+```
+
+- Kozmetik: paket → eşya kimlikleri tablosu `packages/core`'da (sunucu verir, istemci uyduramaz). `GET /v1/profile` yanıtına `shop` görünümü eklenir; istemci `passItems`'ta olduğu gibi sahipliğe ekler.
+- Pass: `claimPass` bugün ücretli yolu "Pass yolu yakında" diye reddediyor (`pass.ts:384`). `passPaid` o ayı içeriyorsa `lane: 'paid'` açılır; ödüller bugünkü gibi sunucuda verilir.
+- İstemci satın almadan sonra hakkı KENDİSİ yazmaz: `store.buy()` başarılıysa `GET /v1/profile`'ı yoklar; hak webhook'la gelir.
+- Kaçan webhook için: `POST /v1/shop/sync` → Worker, RevenueCat REST'inden o hesabın satın almalarını okur ve aynı yazma işlevini çalıştırır ("Satın alımları geri yükle" düğmesi de bunu çağırır). RevenueCat **gizli API anahtarı** Worker gizli değişkeni olur (kullanıcı girer). Bu olmadan da çalışır; öneri: olsun.
+
+**İade:** kozmetik sahiplikten çıkar (takılıysa varsayılana döner); pass yolu o ay kapanır. Ücretli yoldan ALINMIŞ ödüller geri alınmaz (öneri; soru 5).
+
+**Testler:** yanlış / eksik Authorization → 401; aynı `event.id` iki kez → tek yazım; bilinmeyen ürün → yazım yok; SANDBOX bayrak kapalıyken yazılmaz; iade → hak düşer; pass ayı sınırı; `/v1/shop/sync` webhook'suz geri yükleme; yerel workerd'de uçtan uca (sahte olay gövdeleriyle).
+
+**Emek:** çekirdek + worker + yerel sunucu + `store.ts` ≈ 2 gün. Mağaza ekranı (ürün kartları, fiyat, "geri yükle", satın alma sonrası bekleme) oyun ekranı sohbetinin işi; tasarımı önce görüntüyle gelir.
+
+**Kullanıcının adımları (bende değil):** RevenueCat hesabı, ürünlerin App Store Connect / Play Console'da açılması ve RevenueCat'e bağlanması, webhook adresi + Authorization değeri, iki gizli değişkenin girilmesi, fiyatlar.
+
+### 3. Giriş sistemi (§57): "mağazadan önce Faz 1" değerlendirmesi
+
+**Bugünkü durum**
+
+- Canlıda hesap anonim: kimlik = cihazdaki tek jeton. Jeton giderse hesaba dönüş yok (N40).
+- `giris` dalı: 4 commit (çekirdek `auth.ts` 762 satır + 351 satır test, Worker/yerel sunucu `/v1/auth` uçları, istemci ekranları, görüntüler). origin/main'in **201 commit gerisinde**.
+  - İçerik: "Hesabını Koru" (kullanıcı adı + e-posta + parola mevcut hesaba EKLENİR, kimlik değişmez), e-posta kodu, Giriş Yap, çoklu oturum (hesap başına 10), parolamı / kullanıcı adımı unuttum.
+  - E-posta gönderimi dalda **sahte posta kutusu**: gerçek sağlayıcı seçilmedi.
+
+**Neden mağazadan önce gerekli**
+
+| Gerekçe | Açıklama |
+|---|---|
+| Satın alma kaybolmamalı | Hak bizim hesap kimliğimize yazılıyor (bölüm 2). Telefon değişince / uygulama silinince anonim jeton gider → satın alınan pass ve kozmetik de gider. |
+| Apple, yenilenmeyen satın almada geri yüklemeyi geliştiriciden bekler | Yenilenmeyen ürünleri mağaza kendiliğinden geri yüklemez; cihazlar arası geri yükleme hesapla yapılır (bilgimden; Guideline 3.1 ve "non-renewing subscription" sayfasından doğrulanacak). `kut_pass_ay` tam bu türde. |
+| Web → uygulama taşıma | Bugün web'de oynayan oyuncunun (KP, rozet, arkadaş, test yetkisi) uygulamaya geçmesinin tek yolu giriş. |
+| N40 sınıfı kayıp | Uygulamada depolama webden dayanıklıdır ama uygulamayı silmek her şeyi götürür. |
+
+**Web hesabı → uygulama taşıma yolu**
+
+| Yol | Nasıl | Artı | Eksi |
+|---|---|---|---|
+| A. Giriş Faz 1 (öneri) | Web'de "Hesabını Koru" → uygulamada "Giriş Yap" | Kimlik aynı kalır: her şey kendiliğinden gelir; kalıcı kurtarma da çözülür | E-posta sağlayıcısı + ekranlar gerekir |
+| B. Tek kullanımlık taşıma kodu | Web'de Ayarlar → "Uygulamaya taşı" 8 haneli kod (10 dk) → uygulamada kod girilir → sunucu AYNI hesap için yeni oturum verir | E-posta gerekmez; hızlı | Çoklu oturum altyapısı yine gerekir (bugün hesap = tek jeton özeti); kalıcı kurtarma çözülmez; iki cihaz aynı anda yanında olmalı |
+| C. Jetonu bağlantıyla taşıma | Web jetonu derin bağlantıyla uygulamaya verir | En az iş | Jeton adres çubuğuna / geçmişe düşer: **önerilmez** |
+
+- Öneri: **A**; B, A'nın oturum altyapısı üstüne yarım günlük ek olarak "e-postasız hızlı taşıma" diye eklenebilir.
+- Uygulamada ilk açılış: "Hesabın var mı? Giriş Yap" + "Misafir devam et" (bugünkü anonim hesap). Misafir sonradan korursa kimlik değişmez.
+- Aynı cihazda hem misafir ilerlemesi hem giriş yapılan hesap varsa: giriş yapılan hesap geçerli olur, misafir hesabın jetonu N40'taki `kut-account-eski` yedeğine yazılır (birleştirme yok; soru 7).
+
+**Emek kestirimi** (dalın güncel main'e taşınması; satır sayıları daldaki fark)
+
+| İş | Kim | Gün |
+|---|---|---|
+| `core/auth.ts` + testler: güncel `account.ts` üstüne taşıma (pass, davet, N40 `ownerLog` / silme temizliği ile birleştirme) | çekirdek | 1 |
+| Worker + yerel sunucu `/v1/auth` uçları, dizin kayıtları, hız sınırları | çekirdek | 1 |
+| Gerçek e-posta sağlayıcısı bağlama + gönderim testleri | çekirdek (+ kullanıcı: hesap, DNS kayıtları) | 0,5–1 |
+| İstemci `account.ts` (oturum, giriş/çıkış, `dropped` durumu ile birleşme) | çekirdek | 0,5 |
+| Ekranlar: Hesabını Koru, Giriş Yap, unuttum, Hesap; ilk açılış sorusu; "oturum düştü" uyarısı | oyun ekranı | 2 |
+| Web hesap silme sayfası (Play şartı; adım 0 tablosunda ✗) | site | 0,5 |
+| Uçtan uca deneme (web → uygulama taşıma, iki cihaz) | hepsi | 0,5 |
+| **Toplam** | | **≈ 6–6,5 gün** (ekran ve site dahil) |
+
+Yalnız "B" (oturumlar + taşıma kodu, e-postasız): ≈ 2 gün çekirdek + 0,5 gün ekran. Kalıcı kurtarma sağlamaz.
+
+**Riskler**
+
+1. **Birleştirme:** 201 commit geride; `core/account.ts`, `worker/index.ts`, `server.ts`, istemci `account.ts` ve Menü sahnesi kesin çakışır. Öneri: dalı birleştirmek yerine güncel main üstünde parça parça yeniden uygulamak (önce çekirdek + testler).
+2. **Workers Free CPU sınırı:** parola özeti PBKDF2 100.000 tekrar (dalda "düşürülmez" notu var). Free planda istek başına CPU sınırı dar; giriş/kayıt istekleri sınırı aşabilir. Canlıda ölçülmedi → Paid plana geçiş (bellek notu: uygulama çıkışında planlı) girişten ÖNCE olmalı ya da yerel workerd'de süre ölçülmeli.
+3. **E-posta:** sağlayıcı seçimi, alan adı doğrulaması (SPF/DKIM — Cloudflare DNS ayarı, kullanıcının adımı), spam'e düşme, günlük gönderim sınırı, maliyet. Seçenekler ve fiyatlar bu planda DOĞRULANMADI.
+4. **Kişisel veri:** e-posta adresi ilk kez saklanacak → aydınlatma metni ve gizlilik politikası güncellenir (`docs/hukuk`), mağaza "veri güvenliği" beyanları değişir.
+5. **Mağaza kuralı:** yalnız kendi girişimiz olduğu için Apple 4.8 (Apple ile giriş) zorunlu değil (adım 0 tablosu). Google/Facebook girişi eklenirse zorunlu olur.
+6. **Destek yükü:** "parolamı unuttum", yanlış e-posta, kilitlenen hesap.
+7. **N40 ile etkileşim:** oturum kapanınca gelen 401, N40'ın `dropped` durumuyla aynı yere düşer; uyarı metni "oturum kapandı, giriş yap" ile "hesap bulunamadı" ayrımını yapmalı (sunucu yanıtına neden kodu eklenir).
+
+**Öneri (sıra)**
+
+1. N40 istemci düzeltmesi + uyarı ekranı (hazır: `n40-sunucu`).
+2. Giriş Faz 1 (A yolu) — **satın alma (bölüm 2) açılmadan önce şart.**
+3. SSV ödül yazma (bölüm 1).
+4. RevenueCat webhook (bölüm 2).
+
+Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikleriyle) girişsiz yapılabilir; **ücretli ürün canlıya çıkmadan** giriş bitmiş olmalı.
+
+### Adım 2 açık soruları (istişareye)
+
+1. **KP defteri:** KP bakiyesi sunucuya taşınsın mı (4–6 gün)? Taşınmazsa SSV yalnız dürüst istemcide korur.
+2. **`oyun2x` üst sınırı:** yerel oyunun kazancını sunucu bilmiyor; iki katı için üst sınır kaç KP?
+3. **Pass ayı:** `kut_pass_ay` ayın 28'inde alınırsa: (a) yalnız o takvim ayı, (b) son N günde alınırsa sonraki ay da, (c) ayın son günlerinde satış kapalı?
+4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): "KP satılmaz" kararıyla çelişir mi? (Dolaylı KP satışı sayılabilir; kademeler başka ödülle değiştirilebilir.)
+5. **İade:** ücretli yoldan alınmış ödüller geri alınsın mı (öneri: hayır)?
+6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
+7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
+8. **Sıra:** giriş Faz 1 satın almadan önce (öneri) mi, mağaza ilk yüklemesinden de önce mi?
