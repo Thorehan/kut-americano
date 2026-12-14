@@ -61,3 +61,29 @@ El sonu, oyun sonu (kürsü) ve sıralama ekranlarına dokunulmadı.
 - `812-*.jpg`: gerçek CSS boyunda.
 - `caveat-turkce-harf.png`: Caveat 700 Türkçe harf denetimi.
 - Örnek veri: oyunun kendi masa sahnesinde, `history` ve `extraPenalties` doldurularak (tester adı yerine 32 geniş karakterli "W…" ad).
+
+## Düzeltme: kazananın puanı elle yuvarlak (kullanıcı, 14.12.2026)
+
+Kullanıcı: "madem el yazısına önem verilmiş, - puanların dikdörtgen çevresini de elle çizilmiş gibi yuvarlak içine alınsın".
+
+- Kırmızı dikdörtgen yerine kırmızı kalem halkası (`ui/cetele.ts` `penOval`):
+  - tek çizgi; uçlar tam kapanmaz ya da biraz üst üste biner;
+  - kalem basıncı: uçta ince, ortada kalın (şerit dolgu);
+  - 4 biçim (başlangıç açısı, eğim, dalga, açık/üst üste) satıra göre sabit: tablo her açılışta aynı.
+- Boyut: rakamın mürekkep ortasında, genişliği rakama göre, en çok sütun yarısı − 7 px. −200 de sarılır.
+- Ölçü (tekli + eşli, 14'er halka):
+
+| Ölçü | Tekli | Eşli |
+|---|---|---|
+| Sütun çizgisine en az | 20,3 px | 69,4 px |
+| Üst/alt satır rakamına en az | 7,4 px | 7,4 px |
+| Yan sütun rakamına en az | 56,4 px | — |
+| Halkanın içinde rakama pay | 8 px | 8 px |
+
+- Bindirme 0, kâğıttan taşma 0, en küçük yazı 13 px.
+- Çizgi uçları: süren el taraması ve başlık alt çizgisi artık Toplam'ın iki kalın çizgisiyle aynı x'te başlayıp bitiyor. Önce sağda taşıyordu: tekli ~4 px, eşli ~40 px.
+- "Tekli oyun · 15 el" yerinde.
+- Görüntüler:
+  - `halka-1280-tekli.jpg`, `halka-1280-esli.jpg`;
+  - `halka-812-*.jpg` (667×375 tuval, gerçek CSS boyu);
+  - `halka-yakin-2x.jpg` (2× yakın).
