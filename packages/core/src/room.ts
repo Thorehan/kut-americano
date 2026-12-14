@@ -3,11 +3,12 @@
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
 import { decideBotAction } from './bot';
-import { GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, roundsFor } from './contracts';
+import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
+import { cleanCustomContracts } from './custom';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg } from './protocol';
+import { CAP_CUSTOM, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
@@ -41,6 +42,24 @@ interface Seat {
    * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
    */
   deal?: boolean;
+  /** İstemcisi özel elleri biliyor (§82; `caps` içinde CAP_CUSTOM). Bilmeyen oturuyorsa odaya özel el eklenemez. */
+  ozelEl?: boolean;
+}
+
+/** §82: özel el tanımlı odaya özel eli bilmeyen (eski) istemci alınmaz. */
+export const CUSTOM_GATE_TEXT = 'Bu oda özel el içeriyor: oyunu güncelle.';
+export const CUSTOM_OLD_SEATED_TEXT = 'Odadaki bir oyuncunun sürümü eski: özel el eklenemez.';
+export const CUSTOM_BAD_TEXT = 'Özel el tanımı geçersiz.';
+
+/**
+ * Oda kurma iletisinin el ayarları (§82): iki sunucu da bunu kullanır. Özel el tanımı geçersizse ya da
+ * istemci özel eli bilmiyorsa (caps) hata metni; oda kurulmaz.
+ */
+export function roomCreateRules(msg: { rules?: unknown; custom?: unknown; caps?: unknown }): { error: string } | { customs: CustomContract[]; rules: number[] | null } {
+  const customs = cleanCustomContracts(msg.custom);
+  if (!customs) return { error: CUSTOM_BAD_TEXT };
+  if (customs.length && !hasCap(msg.caps, CAP_CUSTOM)) return { error: CUSTOM_GATE_TEXT };
+  return { customs, rules: cleanContractList(msg.rules, customs.length) };
 }
 
 export interface RoomTiming {
@@ -101,6 +120,8 @@ export interface SeatSnapshot {
   owner?: boolean;
   /** Doğrulanmış hesap kimliği (§61 Faz B). */
   acct?: string;
+  /** İstemcisi özel elleri biliyor (§82; eski kayıtlarda yok). */
+  ozelEl?: boolean;
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -138,6 +159,8 @@ export interface RoomSnapshot {
   order: number[] | null;
   /** Paket 3: toplam el sınırı (15; test oyuncusu kurucu 30'a kadar). Eski kayıtta yok → 15. */
   maxRounds: number;
+  /** §82: özel el tanımları; yalnız doluyken yazılır (eski kayıtta yok → boş). */
+  customs?: CustomContract[];
   /**
    * Paket 3: yer değiştirme retleri (kilitler). Eski kayıtta yok → boş. Bekleyen yer istekleri
    * kaydedilmez: geri yüklemede düşer (ret sayılmaz), isteyen yeniden ister.
@@ -185,6 +208,10 @@ export class Room {
   isMatch = false;
   /** Kurucunun seçtiği eller (null = tümü). */
   rules: number[] | null = null;
+  /** Özel el tanımları (§82); boş = yok. rules / order içindeki CUSTOM_BASE + i bu dizinin i. tanımıdır. */
+  customs: CustomContract[] = [];
+  /** Özel eli bilmeyen (eski istemcili) gizli izleyiciler: odaya özel el eklenince düşürülür. */
+  private oldSpectators = new Set<Client>();
   /** Maç türünün sabit el sırası (ör. 4 kez Çift Eli). */
   private fixedOrder: number[] | null = null;
   /** Gelişmiş el seçimi (§28 B2): serbest sıralı, tekrarlı el listesi; null = kapalı (temel ayarlar geçerli). */
@@ -291,8 +318,12 @@ export class Room {
    * Kimliği sunucuda doğrulanmış test oyuncusu izlemeye başlar. Oyun başlamamışsa bekleme ekranını
    * görür; oyun başlayınca izleme kendiliğinden masaya geçer (§28 A3).
    */
-  spectate(client: Client): string | null {
+  spectate(client: Client, caps?: unknown): string | null {
+    const knows = hasCap(caps, CAP_CUSTOM);
+    if (this.customs.length && !knows) return CUSTOM_GATE_TEXT;
     this.spectators.add(client);
+    if (knows) this.oldSpectators.delete(client);
+    else this.oldSpectators.add(client);
     if (this.playing) this.sendSpectator(client, []);
     else this.sendSpectatorLobby(client);
     return null;
@@ -322,7 +353,10 @@ export class Room {
    */
   summary(now = Date.now()): RoomSummary | null {
     const g = this.game;
-    const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: this.order ? [...this.order] : this.rules, ruleOrder: this.order ? ('classic' as const) : this.ruleOrder, updatedAt: now };
+    // §82: oda listesini eski istemci de okur; özel el numaraları (100+) listeye konmaz, yalnız işaret gider
+    const list = this.order ? [...this.order] : this.rules;
+    const custom = this.customs.length ? { custom: true as const } : {};
+    const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: list && this.customs.length ? list.filter((i) => !isCustomIndex(i)) : list, ruleOrder: this.order ? ('classic' as const) : this.ruleOrder, ...custom, updatedAt: now };
     if (g && this.playing) {
       const online = this.online();
       return {
@@ -390,7 +424,8 @@ export class Room {
   }
 
   /** Lobiye katıl: ilk boş koltuğa oturur (maç odasında bilete göre). */
-  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown; card?: unknown } = {}, ticket?: string): number | string {
+  join(client: Client, name: string, look: { avatar?: unknown; color?: unknown; card?: unknown; caps?: unknown } = {}, ticket?: string): number | string {
+    const ozelEl = hasCap(look.caps, CAP_CUSTOM);
     if (this.isMatch) {
       const seat = this.seats.findIndex((s) => !!ticket && s?.token === ticket);
       if (seat < 0) return this.game ? 'Bu maç başladı.' : 'Geçersiz maç bileti.';
@@ -409,10 +444,11 @@ export class Room {
       return seat;
     }
     if (this.game) return 'Bu odada oyun başladı.';
+    if (this.customs.length && !ozelEl) return CUSTOM_GATE_TEXT;
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
     const token = newToken();
-    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look) };
+    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}) };
     if (this.humans === 1) this.hostSeat = seat;
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
@@ -420,10 +456,17 @@ export class Room {
     return seat;
   }
 
-  rejoin(client: Client, token: string): number | null {
+  /**
+   * caps: yeniden bağlanan istemcinin yetenekleri (§82). Özel el tanımlı odaya özel eli bilmeyen istemci
+   * dönemez (CUSTOM_GATE_TEXT); tanım yokken koltuğun yeteneği gelen bildirime göre güncellenir.
+   */
+  rejoin(client: Client, token: string, caps?: unknown): number | string | null {
     const seat = this.seats.findIndex((s) => s?.token === token);
     if (seat < 0) return null;
     const s = this.seats[seat]!;
+    const ozelEl = hasCap(caps, CAP_CUSTOM);
+    if (this.customs.length && !ozelEl) return CUSTOM_GATE_TEXT;
+    if (!this.isMatch) s.ozelEl = ozelEl || undefined;
     if (s.client && s.client !== client) s.client.close();
     s.client = client;
     client.send({ t: 'joined', code: this.code, token, seat });
@@ -438,6 +481,7 @@ export class Room {
 
   /** Bağlantı koptu: koltuk korunur, sırası gelirse bot oynar. */
   disconnect(client: Client) {
+    this.oldSpectators.delete(client);
     if (this.spectators.delete(client)) return;
     const seat = this.seatOf(client);
     if (seat < 0) return;
@@ -509,8 +553,25 @@ export class Room {
     switch (msg.t) {
       case 'settings':
         if (seat !== this.hostSeat || (this.game && this.game.state.phase !== 'gameOver') || this.isMatch) return;
+        // §82: özel el tanımları önce doğrulanır; geçersizse ya da eski istemcili oyuncu oturuyorsa ayarın TAMAMI reddedilir
+        if (msg.custom !== undefined) {
+          const customs = cleanCustomContracts(msg.custom);
+          if (!customs) return client.send({ t: 'error', message: CUSTOM_BAD_TEXT });
+          if (customs.length && this.seats.some((s) => s?.human && !s.ozelEl)) return client.send({ t: 'error', message: CUSTOM_OLD_SEATED_TEXT });
+          // özel eli bilmeyen gizli izleyici odadan düşer (tanımı çizemez)
+          if (customs.length) {
+            for (const c of this.oldSpectators) {
+              this.spectators.delete(c);
+              c.send({ t: 'error', message: CUSTOM_GATE_TEXT, fatal: true });
+            }
+            this.oldSpectators.clear();
+          }
+          this.customs = customs;
+        }
         this.mode = msg.mode === 'team' ? 'team' : 'solo';
-        if (msg.rules !== undefined) this.rules = cleanContractList(msg.rules);
+        if (msg.rules !== undefined) this.rules = cleanContractList(msg.rules, this.customs.length);
+        // tanım sayısı azaldıysa eski numaralar geçersiz kalır: seçili eller yeniden süzülür
+        else if (msg.custom !== undefined && this.rules) this.rules = cleanContractList(this.rules, this.customs.length);
         if (msg.length === 'short' || msg.length === 'full') this.length = msg.length;
         // seçili eller kendi sayısıyla oynanır: uzunluk (Tam/Kısa) yalnız "tüm eller"de geçerli
         if (this.rules) this.length = 'full';
@@ -519,7 +580,7 @@ export class Room {
         // toplam sınır: yalnız test oyuncusu kurucu 15'in üstüne çıkarabilir (§28 B3)
         this.maxRounds = this.seats[seat]?.tester ? clampInt(msg.maxRounds ?? this.maxRounds, ORDER_MAX, ORDER_MAX_TESTER) : ORDER_MAX;
         // gelişmiş el seçimi: order dizi ise açık (serbest sıra, tekrarlı), değilse kapalı (eski istemci dahil)
-        this.order = Array.isArray(msg.order) ? cleanOrder(msg.order, this.maxRounds) : null;
+        this.order = Array.isArray(msg.order) ? cleanOrder(msg.order, this.maxRounds, this.customs.length) : null;
         // ayar değişti: herkes yeniden onaylasın
         this.ready.clear();
         this.broadcastLobby();
@@ -751,7 +812,7 @@ export class Room {
     const fixedOrder = this.fixedOrder ?? this.order ?? undefined;
     const length = this.order && !this.fixedOrder ? 'full' : this.length;
     this.dropSwaps();
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles });
+    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
     this.counted = false;
     this.checkpointKey = '';
     this.pinned = null;
@@ -831,6 +892,8 @@ export class Room {
     if (this.counted || !g || g.state.phase !== 'gameOver') return;
     this.counted = true;
     this.requestPersist();
+    // §82: özel el içeren oyun (karışık dahil, TAMAMI) hesaplara sayılmaz
+    if (isCustomGame(g.state)) return;
     const results = gameOverResults(
       g.state.history,
       g.state.players.map((p) => p.score),
@@ -1154,6 +1217,7 @@ export class Room {
       testerHost: !!this.seats[this.hostSeat]?.tester || undefined,
       swaps: swaps.length ? swaps : undefined,
       locks: locks.length ? locks : undefined,
+      ...(this.customs.length ? { custom: this.customs } : {}),
     };
   }
 
@@ -1267,7 +1331,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, ozelEl: s.ozelEl || undefined } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -1277,6 +1341,7 @@ export class Room {
       fixedOrder: this.fixedOrder ? [...this.fixedOrder] : null,
       order: this.order ? [...this.order] : null,
       maxRounds: this.maxRounds,
+      ...(this.customs.length ? { customs: this.customs.map((c) => ({ reqs: c.reqs.map((r) => ({ ...r })) })) } : {}),
       rejects: this.rejectsSnapshot(),
       fee: this.fee,
       table: this.table,
@@ -1321,6 +1386,7 @@ export class Room {
     room.fixedOrder = snap.fixedOrder;
     room.order = snap.order;
     room.maxRounds = snap.maxRounds;
+    room.customs = snap.customs ?? [];
     for (const r of snap.rejects) room.swapRejects.set(`${r.from}>${r.to}`, r.n);
     room.fee = snap.fee;
     room.table = snap.table;
@@ -1402,7 +1468,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, ozelEl: s.ozelEl === true || undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -1436,6 +1502,9 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const t = raw.timer;
   const timer = isObj(t) && TIMER_KINDS.includes(t.kind as TimerKind) && Number.isInteger(t.seat) && typeof t.at === 'number' ? { kind: t.kind as TimerKind, seat: t.seat as number, at: t.at } : null;
   const lengths: GameLength[] = ['short', 'full', 'special'];
+  // §82: bozuk özel el tanımı sessizce atılmaz (el numaraları dizine bağlı) → kayıt geçersiz
+  const customs = cleanCustomContracts(raw.customs);
+  if (!customs) return null;
   return {
     v: ROOM_SNAPSHOT_VERSION,
     savedAt,
@@ -1448,7 +1517,8 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     isMatch: raw.isMatch === true,
     rules: orderList(raw.rules),
     fixedOrder: orderList(raw.fixedOrder),
-    order: cleanOrder(raw.order, ORDER_MAX_TESTER),
+    order: cleanOrder(raw.order, ORDER_MAX_TESTER, customs.length),
+    ...(customs.length ? { customs } : {}),
     maxRounds: clampInt(num(raw.maxRounds, ORDER_MAX), ORDER_MAX, ORDER_MAX_TESTER),
     rejects: (Array.isArray(raw.rejects) ? raw.rejects : [])
       .filter((r): r is Record<string, unknown> => isObj(r) && typeof r.from === 'string' && typeof r.to === 'string' && Number.isInteger(r.n) && (r.n as number) > 0)

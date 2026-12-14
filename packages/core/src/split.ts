@@ -9,11 +9,16 @@ import { Tile } from './tiles';
  * için onların yer değiştirmesi "başka bölünme" sayılmaz; okeyin farklı perlere gidebilmesi
  * ise sayılır (oyun tahmin etmez). Belirsizse ya da bölünme yoksa null döner.
  *
- * @param pairs Çift eli: perler yerine çiftler (2'li) aranır.
+ * @param pairs Çift eli: perler yerine çiftler (2'li) aranır. 'karma' (§82, çift isteyen özel el):
+ *   çift, küt ve seri birlikte aranır. (6–7'li seri burada aranmaz: 3+3 / 3+4 bölünüşüyle her zaman
+ *   belirsizdir; özel el açılışındaki uzun seriyi oyuncu ya da Öner tek grup olarak verir.)
  */
-export function uniqueMeldSplit(tiles: readonly Tile[], pairs = false): Tile[][] | null {
-  if (tiles.length < (pairs ? 4 : 6)) return null;
-  const valid = (g: Tile[]) => (pairs ? !!asCift(g) : !!((g.length <= MAX_SERI_LAY && asSeri(g)) || asKut(g)));
+export function uniqueMeldSplit(tiles: readonly Tile[], pairs: boolean | 'karma' = false): Tile[][] | null {
+  const mixed = pairs === 'karma';
+  if (mixed) pairs = false;
+  if (tiles.length < (pairs || mixed ? 4 : 6)) return null;
+  const meld = (g: Tile[]) => !!((g.length <= MAX_SERI_LAY && asSeri(g)) || asKut(g));
+  const valid = (g: Tile[]) => (pairs ? !!asCift(g) : mixed && g.length === 2 ? !!asCift(g) : meld(g));
   const sig = (g: Tile[]) =>
     g
       .map((t) => (t.joker ? 'J' : `${t.color}${t.value}`))
@@ -35,7 +40,7 @@ export function uniqueMeldSplit(tiles: readonly Tile[], pairs = false): Tile[][]
     const [first, ...others] = rest;
     // ilk taşla aynı perde olabilecek adaylar
     const cands = others.filter((t) => t.joker || first.joker || t.color === first.color || t.value === first.value);
-    const minSize = pairs ? 2 : 3;
+    const minSize = pairs || mixed ? 2 : 3;
     const maxSize = pairs ? 2 : Math.min(13, cands.length + 1);
     const pick: Tile[] = [first];
     const choose = (start: number) => {
@@ -64,5 +69,5 @@ export function uniqueMeldSplit(tiles: readonly Tile[], pairs = false): Tile[][]
   rec(ordered, []);
   if (budget <= 0 || found.size !== 1) return null;
   const only = [...found.values()][0];
-  return only.length >= 2 ? only.map((g) => (pairs ? g : ((asSeri(g) ?? asKut(g))!.tiles as Tile[]))) : null;
+  return only.length >= 2 ? only.map((g) => (pairs || g.length === 2 ? g : ((asSeri(g) ?? asKut(g))!.tiles as Tile[]))) : null;
 }
