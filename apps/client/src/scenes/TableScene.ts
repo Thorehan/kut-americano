@@ -99,7 +99,7 @@ import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/not
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
-import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS } from '../view/claimTiming';
+import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
@@ -1611,6 +1611,8 @@ export class TableScene extends Phaser.Scene {
     this.tweens.killTweensOf(card);
     const land = () => {
       card.setDepth(60).setScale(1).setPosition(x, y).setAlpha(1);
+      // sürdürmede bekleyen taş isteme kartı şimdi açılır
+      this.updateOverlays();
       if (this.ruleCloseBtn) {
         if (reduced) this.ruleCloseBtn.setAlpha(1);
         else this.tweens.add({ targets: this.ruleCloseBtn, alpha: 1, duration: 160 });
@@ -4626,6 +4628,8 @@ export class TableScene extends Phaser.Scene {
   private updateOverlays() {
     const s = this.s;
     if (s.phase === 'claim' && s.claim!.queue[0] === 0) {
+      // sürdürme: kural kartı ortadayken bekler, kart yerine inince açılır (slideRuleIntro)
+      if (claimPromptWaits(this.introPhase, this.ctrl.online)) return;
       // yokken istek çözülüp başka taş için yenisi açıldıysa pencere eski taşı göstermesin (K29 devamı)
       if (this.overlayKind !== 'claim' || this.claimShown !== claimKey(s)) this.showClaimPrompt();
     } else if (this.overlayKind === 'claim') {
