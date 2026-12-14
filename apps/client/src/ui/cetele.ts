@@ -81,10 +81,47 @@ export function tally(g: Phaser.GameObjects.Graphics, jit: (a: number) => number
   return Math.floor((n - 1) / 5) * 46 + (k === 4 ? 30 : k * 8 + 1);
 }
 
-/** Elin kazananı: kırmızı kalemle kutu. */
-export function winnerBox(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number) {
-  g.lineStyle(2.2, CETELE.redN, 0.85);
-  g.strokeRoundedRect(cx - w / 2 + 10, cy - h / 2 + 3, w - 20, h - 6, 4);
+/**
+ * Kırmızı kalem halkası (K21 düzeltmesi): elin kazananının puanı elle yuvarlak içine alınır. Tek çizgi;
+ * kalem başta ve sonda hafif (ince), ortada bastırılmış (kalın); uçlar tam kapanmaz ya da biraz üst üste
+ * biner. 4 biçim (başlangıç açısı, eğim, açık/üst üste, dalga) satıra göre sabittir: tablo her açılışta
+ * aynı çizilir. Çizgi kalınlığı değiştiği için yol değil şerit (dolgu) olarak çizilir.
+ */
+const OVALS = [
+  { start: 2.5, sweep: 6.62, tilt: -0.05, amp: 0.05, phase: 0.4 }, // üstte biraz üst üste biner
+  { start: 3.6, sweep: 6.1, tilt: 0.04, amp: 0.06, phase: 1.9 }, // solda küçük açıklık
+  { start: 1.9, sweep: 6.5, tilt: -0.02, amp: 0.045, phase: 3.1 }, // hafif taşma
+  { start: 4.4, sweep: 6.16, tilt: 0.06, amp: 0.055, phase: 5.0 }, // sağ altta açıklık
+] as const;
+
+export function penOval(g: Phaser.GameObjects.Graphics, cx: number, cy: number, rx: number, ry: number, variant: number, width = 2.4) {
+  const v = OVALS[((variant % OVALS.length) + OVALS.length) % OVALS.length];
+  const n = 72;
+  const outer: Phaser.Math.Vector2[] = [];
+  const inner: Phaser.Math.Vector2[] = [];
+  const ct = Math.cos(v.tilt);
+  const st = Math.sin(v.tilt);
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const a = v.start + v.sweep * u;
+    // kalem elde döner: yarıçap yavaşça dalgalanır, son çeyrekte biraz içeri kaçar (kapanmayan uç)
+    const k = 1 + v.amp * Math.sin(2 * a + v.phase) - (u > 0.8 ? (u - 0.8) * 0.12 : 0);
+    const x = Math.cos(a) * rx * k;
+    const y = Math.sin(a) * ry * k;
+    // basınç: uçlarda ince, ortada kalın
+    const w = width * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.6) * 0.5;
+    const nx = Math.cos(a) * ry;
+    const ny = Math.sin(a) * rx;
+    const nl = Math.hypot(nx, ny) || 1;
+    const px = x + (nx / nl) * w;
+    const py = y + (ny / nl) * w;
+    const qx = x - (nx / nl) * w;
+    const qy = y - (ny / nl) * w;
+    outer.push(new Phaser.Math.Vector2(cx + px * ct - py * st, cy + px * st + py * ct));
+    inner.push(new Phaser.Math.Vector2(cx + qx * ct - qy * st, cy + qx * st + qy * ct));
+  }
+  g.fillStyle(CETELE.redN, 0.85);
+  g.fillPoints([...outer, ...inner.reverse()], true);
 }
 
 /** Süren el (ceza): kurşun kalem tarama, satırın içinde kalır. */

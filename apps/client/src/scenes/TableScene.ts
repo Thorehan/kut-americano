@@ -86,7 +86,7 @@ import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { fitName, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
-import { CETELE, HAND_FONT, HAND_PAD, handFontReady, onBase, handLine, hatch, loadHandFont, paper, tally, winnerBox, wobble } from '../ui/cetele';
+import { CETELE, HAND_FONT, HAND_PAD, handFontReady, onBase, handLine, hatch, loadHandFont, paper, penOval, tally, wobble, baseOf } from '../ui/cetele';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { rackImage } from '../ui/rackArt';
@@ -5709,7 +5709,7 @@ export class TableScene extends Phaser.Scene {
     paper(g, jit, left, top, W, H);
     seatsFor.forEach((_, i) => i && handLine(g, jit, colX(i) - colW / 2, headY - 18, colX(i) - colW / 2, totalY + 20, 1.6, CETELE.pencil, 0.55, 0));
     handLine(g, jit, colX(0) - colW / 2 - 70, headY - 18, colX(0) - colW / 2 - 70, totalY + 20, 1.6, CETELE.pencil, 0.55, 0);
-    handLine(g, jit, left + 20, headLine, left + W - 20, headLine, 2, CETELE.pencil, 0.7);
+    handLine(g, jit, left + 24, headLine, rowRight, headLine, 2, CETELE.pencil, 0.7); // uçlar Toplam çizgileriyle bir
     if (team) handLine(g, jit, colX(1) - colW / 2, headY - 26, colX(1) - colW / 2, totalY + 22, 2.4, CETELE.inkN, 0.45, 0.8);
     const marks = this.add.graphics();
     c.add([g, marks]);
@@ -5752,8 +5752,10 @@ export class TableScene extends Phaser.Scene {
       const nums = seatsFor.map((seat, i) => {
         const d = r.deltas[seat];
         const winner = r.winner !== null && (team ? teamOf(r.winner) === seat : r.winner === seat);
-        if (winner) winnerBox(marks, colX(i), y, Math.min(colW, 112), rowH);
-        return txt(this, colX(i), y, `${d > 0 ? '+' : ''}${d}`, 17, d < 0 ? CETELE.good : CETELE.ink, 900).setOrigin(0.5);
+        const t = txt(this, colX(i), y, `${d > 0 ? '+' : ''}${d}`, 17, d < 0 ? CETELE.good : CETELE.ink, 900).setOrigin(0.5);
+        // kırmızı kalem halkası: rakamın mürekkep ortasında; sütun çizgilerine ve üst/alt satıra değmez
+        if (winner) penOval(marks, colX(i), baseOf(t) - 17 * 0.36, Math.min(t.width / 2 + 13, colW / 2 - 7), rowH / 2 - 1.5, ri);
+        return t;
       });
       c.add(onBase(txt(this, noX, y, `${ri + 1}.`, 16, CETELE.ink2, 800).setOrigin(1, 0.5), nums[0]));
       c.add(onBase(txt(this, nameX, y, r.contractName, 16, CETELE.ink, 800).setOrigin(0, 0.5), nums[0]));
@@ -5764,7 +5766,7 @@ export class TableScene extends Phaser.Scene {
     if (pendRow) {
       const ri = s.history.length;
       const y = rowTop + ri * rowH;
-      hatch(marks, left + 20, y - rowH / 2, rowRight - left - 16, rowH);
+      hatch(marks, left + 24, y - rowH / 2, rowRight - left - 24, rowH); // uçlar Toplam çizgileriyle bir
       const nums = pend.map((d, i) => txt(this, colX(i), y, d ? `+${d}` : '–', 17, d ? CETELE.red : CETELE.ink2, 900).setOrigin(0.5));
       c.add(onBase(txt(this, noX, y, `${ri + 1}.`, 16, CETELE.ink2, 800).setOrigin(1, 0.5), nums[0]));
       const nm = onBase(txt(this, nameX, y, g0.contract.name, 16, CETELE.ink, 800).setOrigin(0, 0.5), nums[0]);
