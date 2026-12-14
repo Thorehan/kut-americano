@@ -1,4 +1,4 @@
-import { FINISH_BONUS, teamOf, type ContractMode, type RoundResult } from '@kut/core';
+import { FINISH_BONUS, OKEY_HELD_PENALTY, teamOf, type ContractMode, type RoundResult } from '@kut/core';
 
 /**
  * §74 "Biten el" penceresi ve el sonu tablosu için saf yardımcılar (Phaser'sız; testli).
@@ -15,6 +15,17 @@ export function seatPoints(r: RoundResult, i: number, team: boolean): { own: num
   const base = isWinner ? `${FINISH_BONUS}` : win ? '' : `${r.penalties[i]}`;
   const calc = base ? `${base}${m > 1 && (isWinner || r.penalties[i]) ? ` ×${m}` : ''}${ex ? ` +${ex}` : ''}` : ex ? `+${ex}` : '';
   return { own, calc, extra: ex > 0 };
+}
+
+/**
+ * N42: "elinde okey kaldı" duyurusu. Ceza okey başına yazılır (iki okey = +100); tutar çekirdeğin olay
+ * metnindeki "+N" (çevrimiçide de gelir), yoksa eldeki okey sayısından.
+ */
+export function okeyHeldPenalty(text: string, handJokers: number): { count: number; amount: number; label: string } {
+  const fromText = Number(/\+(\d+)/.exec(text)?.[1]);
+  const amount = fromText > 0 ? fromText : OKEY_HELD_PENALTY * Math.max(1, handJokers);
+  const count = Math.max(1, Math.round(amount / OKEY_HELD_PENALTY));
+  return { count, amount, label: count > 1 ? `Elinde ${count} okey kaldı` : 'Elinde okey kaldı' };
 }
 
 /** "ATTI" sütununda en üstteki taşın altındakiler: "+2" yerine okunur yazı. */

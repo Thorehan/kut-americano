@@ -108,7 +108,6 @@ img { max-width: 100%; }
 .play:active { transform: translateY(3px); filter: none; box-shadow: 0 1px 0 #13703c, 0 3px 8px rgba(0, 0, 0, 0.3); transition-duration: 0.06s; }
 .play:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .play { transition: none; } .play::after { display: none; } }
-.play small { font-weight: 800; font-size: 0.78em; opacity: 0.9; }
 .play.big { font-size: 20px; padding: 16px 26px; border-radius: 18px; }
 .btn-ghost { display: inline-flex; align-items: center; font: 900 16px Nunito, sans-serif; color: var(--cream); text-decoration: none;
   padding: 12px 18px; border-radius: 14px; border: 2px solid rgba(76, 192, 178, 0.7); white-space: nowrap; }
@@ -385,12 +384,14 @@ p { margin: 0 0 0.9em; }
 
 /* ana sayfa ilk ekranı: başlık ve sahne yan yana (geniş), alt alta (telefon) */
 .hero-a { display: grid; gap: 16px; padding: 18px 0 12px; }
-/* başlığın iki cümlesi ayrı satırda; yazı boyu sütuna göre küçülür ("Küt nasıl oynanır?" ≈ 8,7 em) */
+/* başlığın iki cümlesi ayrı satırda; yazı boyu sütuna göre küçülür ("Küt okey nasıl oynanır?" ≈ 11,25 em → 8,5cqw, sütunun %96'sı) */
 .hero-a .hero-metin { container-type: inline-size; }
-.hero-a h1 { font-size: min(clamp(28px, 3.6vw, 46px), 11cqw); line-height: 1.1; margin-bottom: 10px; white-space: nowrap; }
+.hero-a h1 { font-size: min(clamp(28px, 3.6vw, 46px), 8.5cqw); line-height: 1.1; margin-bottom: 10px; white-space: nowrap; }
 .hero-a .lead { max-width: 46ch; margin-bottom: 0; }
 .hero-a .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
 .hero-a .note { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+/* mağaza satırı (kullanıcı 2026-12-14): düz yazı, rozet/logo yok; notla aynı biçim, aralarında 4 px */
+.hero-a .note.magaza { margin-top: 4px; }
 @media (max-width: 599px) { .hero-a .lead { font-size: 17px; line-height: 1.45; } }
 @media (min-width: 760px) {
   .hero-a { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); grid-template-rows: 1fr 1fr; column-gap: 32px; row-gap: 0; align-items: start; padding: 36px 0 24px; }
@@ -519,7 +520,19 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .kut-buyuk span:nth-child(1) { color: var(--red); --r: -4deg; }
 .kut-buyuk span:nth-child(2) { color: #1f63c4; --r: 1deg; translate: 0 -4px; }
 .kut-buyuk span:nth-child(3) { color: #1d1d1f; --r: 5deg; }
-.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .imza { display: grid; justify-items: center; gap: 10px; padding: 8px 0 6px; }
+/* sosyal medya: imzanın altında ortalı dört yuvarlak düğme (44 px dokunma); çizgi simge krem, üstüne gelince altın ve 2 px kalkar */
+.foot .sosyal { justify-content: center; gap: 12px; padding: 0 0 18px; margin-bottom: 8px; border-bottom: 1px solid rgba(76, 192, 178, 0.2); }
+.foot .sosyal a { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--cream);
+  background: rgba(255, 244, 220, 0.06); border: 1px solid rgba(76, 192, 178, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s, color 0.16s; }
+.foot .sosyal svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.foot .sosyal a:focus-visible { border-radius: 50%; }
+@media (hover: hover) {
+  .foot .sosyal a:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 3px 0 rgba(255, 200, 69, 0.55); }
+}
+.foot .sosyal a:active { transform: translateY(2px); box-shadow: none; transition-duration: 0.06s; }
+@media (prefers-reduced-motion: reduce) { .foot .sosyal a { transition: none; } .foot .sosyal a:hover, .foot .sosyal a:active { transform: none; } }
 .foot .imza b { color: var(--gold); font-weight: 900; font-size: 15px; letter-spacing: 0.32em; padding-left: 0.32em; }
 @media (hover: hover) {
   .foot .imza:hover .kut-buyuk span { animation: imza-dalga 0.5s ease both; }

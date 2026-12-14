@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -39,6 +41,51 @@ function versionFile(): Plugin {
   };
 }
 
+/**
+ * Yüklenebilir web uygulaması (K34): manifesti ve simgeleri `src/pwa/` altından okuyup derleme köküne
+ * SABİT adlarla yazar (`manifest.webmanifest`, `pwa/*.png`) ve index.html'e bağlantılarını ekler.
+ * `public/` kullanılmaz. Manifest kökte durduğu için start_url / scope "./" alt yolda da doğru çözülür.
+ * Service worker YOK (kurulum için gerekmiyor; sürüm güncellemesi version.json düzeniyle aynen sürer).
+ * KUT_HEDEF=native (Capacitor derlemesi): hiçbir şey yazılmaz, bağlantı eklenmez.
+ */
+const PWA_DIR = fileURLToPath(new URL('./src/pwa/', import.meta.url));
+const PWA_ICONS = ['icon-192.png', 'icon-512.png', 'maskable-192.png', 'maskable-512.png', 'apple-touch-icon.png'];
+function pwaFiles(): Plugin {
+  const off = process.env.KUT_HEDEF === 'native';
+  const files = (): [string, string][] => [
+    ['manifest.webmanifest', PWA_DIR + 'manifest.webmanifest'],
+    ...PWA_ICONS.map((n): [string, string] => [`pwa/${n}`, PWA_DIR + n]),
+  ];
+  return {
+    name: 'kut-pwa',
+    generateBundle() {
+      if (off) return;
+      for (const [name, path] of files()) {
+        if (!existsSync(path)) this.error(`PWA dosyası yok: ${path} (simgeler: tools/icons.html?kaydet=pwa)`);
+        this.emitFile({ type: 'asset', fileName: name, source: readFileSync(path) });
+      }
+    },
+    transformIndexHtml() {
+      if (off) return [];
+      return [
+        { tag: 'link', attrs: { rel: 'manifest', href: './manifest.webmanifest' }, injectTo: 'head' },
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: './pwa/apple-touch-icon.png' }, injectTo: 'head' },
+      ];
+    },
+    configureServer(server) {
+      if (off) return;
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        const hit = files().find(([name]) => url === '/' + name);
+        if (!hit || !existsSync(hit[1])) return next();
+        res.setHeader('Content-Type', hit[0].endsWith('.png') ? 'image/png' : 'application/manifest+json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(readFileSync(hit[1]));
+      });
+    },
+  };
+}
+
 // base './' sayesinde build çıktısı GitHub Pages alt klasöründe de çalışır.
 export default defineConfig({
   base: './',
@@ -48,5 +95,5 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(BUILD.id),
     __APP_BUILT_AT__: JSON.stringify(BUILD.builtAt),
   },
-  plugins: [versionFile()],
+  plugins: [versionFile(), pwaFiles()],
 });

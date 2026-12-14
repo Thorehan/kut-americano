@@ -40,6 +40,8 @@ jobs:
         run: npm run build
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          # K34: web uygulaması manifesti ve simgeleri yalnız web derlemesinde
+          KUT_HEDEF: native
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
