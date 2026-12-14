@@ -153,7 +153,8 @@ export class LobbyScene extends Phaser.Scene {
     avatar(this, av, GAME_W - 282, 44, 22, p.color, p.avatar, p.frame);
     if (isOwnerAccount()) ownerSeal(this, GAME_W - 282 - 17, 27, 9); // §64: kendi yapımcı mührü
     this.nameT = txt(this, GAME_W - 250, 44, '', 19, '#fff', 900).setOrigin(0, 0.5);
-    new Button(this, GAME_W - 46, 44, 44, 44, '', () => this.editName(), UI.amber).setIcon(icon('edit'), 22);
+    // N41: çipin sağ kenarından 16 px (dokunma alanı 48×48 kalır)
+    new Button(this, GAME_W - 53, 44, 42, 42, '', () => this.editName(), UI.amber).setIcon(icon('edit'), 22).setHitSize(48, 48);
     this.fitName();
     this.status = txt(this, GAME_W / 2, 700, '', 15, UI.muted, 800).setOrigin(0.5, 1);
 
@@ -291,7 +292,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** §60: ad kalem düğmesinin altına girmez (kalem GAME_W−68'de başlar): önce küçülür, sonra "…". */
   private fitName() {
-    fitText(this.nameT, playerName(), 176, 19, 15);
+    fitText(this.nameT, playerName(), 168, 19, 15);
   }
 
   private async editName() {
@@ -422,8 +423,9 @@ export class LobbyScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, 350, 110, 'ODA KUR', UI.green));
     c.add(txt(this, 350, 160, 'Kodu arkadaşlarına gönder; boş koltuklarda bot oynar.', 15, UI.cream, 800).setOrigin(0.5, 0));
-    // §54 K2: kartın sağ üstünde "i" (dokunma 86×86: 535–621 × 97–183; orada dokunulabilir başka şey yok)
-    c.add(infoBadge(this, 578, 140, 18, () => this.showCreateInfo()));
+    // §54 K2: kartın sağ üstünde "i" (dokunma 86×86: 529–615 × 103–189; orada dokunulabilir başka şey yok)
+    // N41: köşeden 6 px içeri (daire üstte 18, sağda 20 px; köşe rozeti)
+    c.add(infoBadge(this, 572, 146, 18, () => this.showCreateInfo()));
     const rows = [262, 352, 442];
     const grooves = this.add.graphics();
     for (const gy of rows) {
@@ -1364,7 +1366,7 @@ export class LobbyScene extends Phaser.Scene {
         c.add(t);
       });
     }
-    c.add(new Button(this, GAME_W / 2, y0 + H - 46, 200, 60, 'Tamam', () => this.closeHandsPop(), UI.green, 20).setIcon(icon('check'), 22));
+    c.add(new Button(this, GAME_W / 2, y0 + H - 54, 200, 60, 'Tamam', () => this.closeHandsPop(), UI.green, 20).setIcon(icon('check'), 22));
     if (fresh) popIn(this, c);
   }
 
@@ -1432,16 +1434,16 @@ export class LobbyScene extends Phaser.Scene {
       popOut(this, c);
       this.picker = null;
     };
-    c.add(new Button(this, x0 + 150, y0 + H - 46, 200, 52, 'Tümünü seç', () => {
+    c.add(new Button(this, x0 + 150, y0 + H - 52, 200, 52, 'Tümünü seç', () => {
       CONTRACTS.forEach((_, i) => sel.add(i));
       paint();
     }, UI.slate, 16));
-    c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 46, 200, 56, 'Tamam', () => {
+    c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 52, 200, 56, 'Tamam', () => {
       const list = FULL_ORDER.filter((i) => sel.has(i));
       close();
       onDone(list.length === CONTRACTS.length ? null : list);
     }, UI.green, 20).setIcon(icon('check'), 22));
-    c.add(new Button(this, GAME_W / 2 - 80, y0 + H - 46, 160, 52, 'Vazgeç', close, UI.slate, 16));
+    c.add(new Button(this, GAME_W / 2 - 80, y0 + H - 52, 160, 52, 'Vazgeç', close, UI.slate, 16));
     paint();
     popIn(this, c);
   }

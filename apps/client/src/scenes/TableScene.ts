@@ -3423,7 +3423,7 @@ export class TableScene extends Phaser.Scene {
     c.add(frames);
     const info = txt(this, cx, y + 92, 'Okeyin gideceği ucu seç', 17, UI.cream, 800, { align: 'center' }).setOrigin(0.5, 0);
     c.add(info);
-    const ok = new Button(this, cx + 120, top + H - 52, 230, 60, 'Buraya İşle', () => {
+    const ok = new Button(this, cx + 120, top + H - 54, 230, 60, 'Buraya İşle', () => {
       if (!at) return;
       this.closeOverlay();
       onYes(at);
@@ -3462,7 +3462,7 @@ export class TableScene extends Phaser.Scene {
       });
       c.add(z);
     });
-    c.add([ok, new Button(this, cx - 130, top + H - 52, 200, 60, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19)]);
+    c.add([ok, new Button(this, cx - 130, top + H - 54, 200, 60, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19)]);
     paint();
     haptic(HAPTIC.medium);
   }

@@ -626,7 +626,7 @@ export function showPassSoon(scene: Phaser.Scene) {
   });
   c.add(txt(scene, GAME_W / 2, y0 + H - 132, 'Web sürümünde satın alma yok; pass mobil uygulamayla gelecek.', 16, UI.muted, 800).setOrigin(0.5));
   c.add(txt(scene, GAME_W / 2, y0 + H - 106, 'Ücretsiz yol ve ayın seti şimdiden herkese açık.', 16, UI.greenHex, 900).setOrigin(0.5));
-  c.add(new Button(scene, GAME_W / 2, y0 + H - 52, 240, 58, 'Tamam', () => c.destroy(), UI.slate, 20));
+  c.add(new Button(scene, GAME_W / 2, y0 + H - 53, 240, 58, 'Tamam', () => c.destroy(), UI.slate, 20));
   popIn(scene, c);
   return c;
 }
@@ -714,14 +714,14 @@ export function showPassPieceWon(scene: Phaser.Scene, tier: number, v: PassView)
     c.add(txt(scene, bx + BW / 2, by + 62, has ? PASS_PIECE_NAME[k] : `${t}. kademe`, 12, has ? UI.cream : UI.muted, 900).setOrigin(0.5));
   });
   c.add(
-    new Button(scene, GAME_W / 2 - 115, y0 + H - 50, 200, 54, 'Tak', () => {
+    new Button(scene, GAME_W / 2 - 115, y0 + H - 51, 200, 54, 'Tak', () => {
       equipTheme(theme.set[kind]);
       sfx.select();
       showNotice(scene, 'success', `${theme.name} ${PASS_PIECE_NAME[kind].toLocaleLowerCase('tr')} takıldı`);
       c.destroy();
     }, UI.green, 20).setIcon(icon('check'), 22),
   );
-  c.add(new Button(scene, GAME_W / 2 + 115, y0 + H - 50, 200, 54, 'Sonra', () => c.destroy(), UI.slate, 20));
+  c.add(new Button(scene, GAME_W / 2 + 115, y0 + H - 51, 200, 54, 'Sonra', () => c.destroy(), UI.slate, 20));
   popIn(scene, c);
   return c;
 }

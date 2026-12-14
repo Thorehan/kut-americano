@@ -398,7 +398,7 @@ export class ProfileScene extends Phaser.Scene {
     this.subTabs(
       c,
       855,
-      140,
+      146, // N41: sekmeler pencere üst kenarından 24 px
       [
         { key: 'genel', label: 'Genel' },
         { key: 'kurallar', label: 'Kurallar' },
@@ -569,7 +569,7 @@ export class ProfileScene extends Phaser.Scene {
     DAILY_REWARDS.forEach((amt, i) => {
       const x = 878 + (i % 4) * 88;
       // §60: satırlar 8+6 px sıkıştı; "Al" düğmesi 7. gün kutusunun altına iner (eskiden "500"ün üstüne biniyordu)
-      const y = 158 + Math.floor(i / 4) * 86;
+      const y = 154 + Math.floor(i / 4) * 86; // N41: 4 px yukarı, "Al" alt kenara 24 px kalsın
       const past = i + 1 < streakDay || (!d && i + 1 === streakDay);
       const now = !!d && i + 1 === streakDay;
       const bg = this.add.graphics();
@@ -583,10 +583,10 @@ export class ProfileScene extends Phaser.Scene {
       else c.add(this.add.image(x + 38, y + 44, 'coin').setScale(0.42));
       c.add(txt(this, x + 38, y + 68, fmt(amt), 14, now ? '#5a3300' : '#fff', 900).setOrigin(0.5));
     });
-    const db = new Button(this, 1150, 358, 150, 52, d ? 'Al' : 'Yarın', () => showDailyPopup(this, () => this.redraw()), UI.amber, 19).setIcon(icon('gift'), 24);
+    const db = new Button(this, 1145, 350, 140, 48, d ? 'Al' : 'Yarın', () => showDailyPopup(this, () => this.redraw()), UI.amber, 19).setIcon(icon('gift'), 24);
     db.setEnabled(!!d);
     c.add(db);
-    c.add(txt(this, 868, 358, `Seri: ${p.daily.streak} gün`, 17, UI.cream, 900).setOrigin(0, 0.5));
+    c.add(txt(this, 872, 350, `Seri: ${p.daily.streak} gün`, 17, UI.cream, 900).setOrigin(0, 0.5));
 
     c.add(sectionTitle(this, 868, 446, 'ÖDÜLLÜ VİDEO'));
     const left = videosLeft();
@@ -979,7 +979,7 @@ export class ProfileScene extends Phaser.Scene {
       }).setOrigin(0, 0.5),
     );
     const left = videosLeft();
-    const vb = new Button(this, 1124, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
+    const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
       const amount = nextVideoReward();
       if (amount <= 0) return;
       const ok = await playRewardedVideo(this, `+${amount} ${KP}`);

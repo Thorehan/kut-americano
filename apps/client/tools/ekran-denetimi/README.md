@@ -37,6 +37,8 @@ Taban çizgisi:
    - **ortalama:** düğme yazısının (ikonu varsa ikon + yazı grubunun) mürekkep ortası ↔ yüz ortası > 1 px. Dikey değer Türkçe işaretsiz hesaplanır; Ç Ş Ğ İ Ü Ö'nün işaretleri sayılmaz.
    - **küçük yazı:** dünya boyu < 13 px (§60 8(a) kararı). Her cihazdaki en küçük yazının CSS boyu ayrıca bildirilir.
    - **dokunma:** etkin dokunma alanı iOS'ta < 44 pt, Android'de < 48 dp (CSS px). Masaüstünde bakılmaz.
+   - **iç boşluk (N41):** pencerede (`panel()` ile çizilen, en az 300×160 kap) her yazı ve düğme kenardan ≥ 24 dünya px (telefonda ≈ 15–16 CSS px); küçük kartta yanlar ≥ 16, üst-alt ≥ 8. Düğmede 5 px dudak dahil. Yazı satırı penceresinin en çok %88'i. HTML pencerede CSS px ile ≥ 24, dar/kısa ekranda (genişlik < 420 ya da yükseklik < 500) ≥ 16. Sayılmayanlar: üst kenara oturan başlık şeridi, kenarın üstüne bilerek konan düğme (köşedeki kapat), kartın köşesindeki sayı rozeti, HTML pencere açıkken alttaki oyun. Kap başına en az boşluk `olc().kaplar` içinde.
+   - **dul satır (N41):** kendiliğinden bölünen yazının son satırı tek kelime (Phaser `wordWrap`, HTML kelime kutuları).
    - Yalnız en üstteki tam ekran dokunma kalkanının üstündekiler sayılır (açık pencerenin altında kalanlar sayılmaz). HTML penceresi açıkken oyun dokunuş almadığı için yalnız pencere sayılır.
 5. **Başarım** (`BUTCE`):
    - orta Android = CPU 4× (bütçe zorunlu), düşük Android = CPU 6× (bütçe kararı yok, yalnız uyarı);

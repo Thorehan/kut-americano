@@ -116,6 +116,9 @@
     'masa-oyun-sonu': async () => (await masa('solo', false), elBitir(true), await bekle(2600), sar(), await bekle(200)),
     'masa-puan': async () => (await masa('solo', false), S('table').showScores(), await bekle(500), sar()),
     'masa-menu': async () => (await masa('solo', false), S('table').showGameMenu(), await bekle(500), sar()),
+    'menu-ogretici': async () => (await menu(), S('menu').showTutorialChoice(), await bekle(500), sar()),
+    'masa-iskarta': async () => (await masa('solo', false), S('table').showDiscardPile(1), await bekle(500), sar()),
+    'masa-oyuncu': async () => (await masa('solo', false), S('table').showPlayerCard(1), await bekle(500), sar()),
     'masa-cikis': async () => (await masa('solo', false), S('table').confirmExit(), await bekle(500), sar()),
   };
 
@@ -410,11 +413,15 @@
       for (const q of kaplar) if (q.i < i && cx >= q.B.l && cx <= q.B.r && cy >= q.B.t && cy <= q.B.b && (!en || q.w * q.h < en.w * en.h)) en = q;
       return en;
     };
-    const bosluk = (ne, I, i, yazi) => {
+    const bosluk = (ne, I, i, yazi, dugme) => {
+      if (!game.input.enabled) return; // HTML pencere açık: alttaki oyun ölçülmez
       const q = kapBul(I, i);
       if (!q) return;
       if (q.pencere && (I.t + I.b) / 2 - q.B.t < 30) return; // başlık şeridi (header()) üst kenara oturur
       const yan = Math.min(I.l - q.B.l, q.B.r - I.r), dikey = Math.min(I.t - q.B.t, q.B.b - I.b);
+      // kenarın üstüne bilerek konan öğe (köşedeki kapat düğmesi, kenara taşan rozet) kenar boşluğu sayılmaz
+      if (dugme && (yan < 0 || dikey < 0)) return;
+      if (!q.pencere && yazi && /^\d{1,3}$/.test(ne.replace(/"/g, ''))) return; // kartın köşesindeki sayı rozeti (seviye)
       const ey = q.pencere ? E.pencere : E.kartYan, ed = q.pencere ? E.pencere : E.kartDikey;
       const kap = `${Math.round(q.w)}×${Math.round(q.h)} ${q.pencere ? 'pencere' : 'kart'}`;
       // kap başına en az boşluk (rapor: "nerede, kaç px")
@@ -427,13 +434,13 @@
     for (const Y of yazilar) {
       if (Y.d.owner) continue; // düğme yazısı: düğmenin kendisi ölçülür
       bosluk(ad(Y.d.o), Y.m.ham, Y.d.i, true);
-      const dul = dulSatir(Y.d.o);
+      const dul = game.input.enabled && dulSatir(Y.d.o);
       if (dul) out.dul.push({ ne: ad(Y.d.o), son: dul });
     }
     for (const d of ust) {
       if (!isButton(d.o) || d.a < 0.35) continue;
       const f = d.o.faceRect();
-      bosluk(ad(d.o), dunyaKutu(d.o, f.x, f.y, f.x + f.w, f.y + f.h + 5), d.i, false); // + 5 px dudak
+      bosluk(ad(d.o), dunyaKutu(d.o, f.x, f.y, f.x + f.w, f.y + f.h + 5), d.i, false, true); // + 5 px dudak
     }
     out.kaplar = kaplar.filter((q) => q.enAz).map((q) => q.enAz);
     // dokunma hedefleri (CSS px); HTML penceresi açıkken oyun dokunuş almaz (setPromptInputGuard) → yalnız pencere
