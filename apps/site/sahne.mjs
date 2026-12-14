@@ -142,6 +142,8 @@ export function renderSahne(id, { baslik } = {}) {
   }
   const ikincil = s.steps.map((st, i) => (st.surukle ? `${S}.js-hazir .b${i + 1} .dug.ileri` : '')).filter(Boolean);
   if (ikincil.length) css.push(`${ikincil.join(',')}{background:transparent;color:var(--cream);border:2px solid var(--gold);box-shadow:none;padding:9px 14px}`);
+  // dokunmatik ekranda sürüklemeli adımın düğmesi görünmez (ekran okuyucuda kalır, yer kaplamaz); fare ya da klavye gelince görünür
+  if (ikincil.length) css.push(`${ikincil.map((x) => `html.dokun ${x}`).join(',')}{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`);
   if (s.kutla) {
     const on = `${S} .a${s.kutla}:checked ~`;
     css.push(

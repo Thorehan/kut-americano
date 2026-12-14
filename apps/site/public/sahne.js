@@ -8,6 +8,10 @@
   if (!window.PointerEvent) return;
   const azalt = matchMedia('(prefers-reduced-motion: reduce)');
   const kare = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
+  // dokunmatik: parmak gelince sürüklemeli adımların düğmesi gizlenir; fare ya da klavye (Tab) gelince geri görünür
+  const kok = document.documentElement;
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') kok.classList.add('dokun'); else if (e.pointerType === 'mouse') kok.classList.remove('dokun'); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) kok.classList.remove('dokun'); }, true);
 
   for (const sahne of document.querySelectorAll('.sahne[data-surukle]')) {
     const adimlar = JSON.parse(sahne.dataset.surukle);
