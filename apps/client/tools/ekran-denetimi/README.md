@@ -7,9 +7,21 @@ npm run ekran-denetimi                 # bütün matris + başarım + uyum (~15 
 npm run ekran-denetimi -- --hizli      # 4 cihaz (iPhone mini, iPad, küçük Android, masaüstü)
 npm run ekran-denetimi -- --cihaz iphone-se,android-21-9 --durum menu,masa-tekli --basarim-yok
 npm run ekran-denetimi -- --goruntu    # her cihaz × durum için rapor/goruntu/<cihaz>/<durum>.jpg
+npm run ekran-denetimi -- --taban-yaz  # bu koşunun ekran bulgularını bilinen.json'a yazar (taban çizgisi)
+npm run ekran-denetimi -- --basarim-uyari  # başarım bütçesi raporlanır, çıkış kodunu belirlemez
 ```
 
-Çıkış kodları: **0** temiz · **1** eşik aşıldı · **2** araç çalışamadı. Rapor `apps/client/tools/ekran-denetimi/rapor/rapor.md` ve `rapor.json` olarak yazılır (git'e girmez).
+Çıkış kodları: **0** temiz · **1** eşik aşıldı · **2** araç çalışamadı.
+
+**1** dönen durumlar:
+- taban çizgisinde (`bilinen.json`) olmayan **yeni** ekran bulgusu (kesilme, bindirme, ortalama, küçük yazı, dokunma, açılamayan ekran);
+- CPU 4× başarım bütçesi aşımı (K27 yayınından sonra zorunlu; `--basarim-uyari` ile yalnız uyarı);
+- uyum taramasında "kırar";
+- sayfa hatası.
+
+Taban çizgisi:
+- Bilinen bulgular (K25a ilk koşusu: ortalama, dokunma, küçük yazı) raporda "bilinen" diye ayrı gösterilir; düzeltildikçe `--taban-yaz` ile yenilenir.
+- Anahtar `tür|durum|öğe`; aynı öğe yeni bir cihazda çıkarsa yeni sayılmaz. Rapor `apps/client/tools/ekran-denetimi/rapor/rapor.md` ve `rapor.json` olarak yazılır (git'e girmez).
 
 ## Nasıl çalışır
 

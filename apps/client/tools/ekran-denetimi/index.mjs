@@ -6,6 +6,10 @@
 //    derlenmiş dosyalarda iOS 15 / eski Android uyumunu tarar; rapor yazar. Eşik aşılırsa çıkış kodu 1.
 // Seçenekler: --hizli (4 cihaz) · --cihaz a,b · --durum a,b · --basarim-yok · --uyum-yok · --goruntu
 //             --url http://… (derleme/sunucu yerine çalışan sunucu; __game açık olmalı) · --cikti <klasör>
+//             --basarim-uyari (başarım bütçesi raporlanır ama çıkış kodunu belirlemez)
+//             --taban-yaz (bu koşunun ekran bulgularını bilinen.json'a yazar; sonraki koşular yalnız YENİ bulguda 1 döner)
+// Taban çizgisi: bilinen.json'daki ekran bulguları (tür|durum|öğe) raporda "bilinen" diye ayrılır, çıkış kodunu
+// belirlemez. Bilinen bir bulgu yeni bir cihazda çıkarsa yeni sayılmaz (öğe aynı); yeni öğe/durum yeni sayılır.
 // deploy.yml'ye bağlı DEĞİLDİR (K25a kararı); elle ya da yayın öncesi çalıştırılır.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -30,6 +34,14 @@ const HIZLI = ['iphone-mini', 'ipad-9', 'android-kucuk', 'masaustu-720'];
 const secilen = deger('--cihaz')?.split(',') ?? (bayrak('--hizli') ? HIZLI : null);
 const cihazlar = secilen ? CIHAZLAR.filter((c) => secilen.includes(c.kisa)) : CIHAZLAR;
 const SAYFA = readFileSync(join(BURASI, 'sayfa.js'), 'utf8');
+const TABAN = join(BURASI, 'bilinen.json');
+const bilinen = (() => {
+  try {
+    return new Set(JSON.parse(readFileSync(TABAN, 'utf8')).bulgular);
+  } catch {
+    return new Set();
+  }
+})();
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 
@@ -211,7 +223,11 @@ async function main() {
   sunucu.kapat();
   sonuc.sureSn = Math.round((Date.now() - t0) / 1000);
 
-  const { md, kusur } = rapor(sonuc);
+  const { md, kusur, anahtarlar } = rapor(sonuc);
+  if (bayrak('--taban-yaz')) {
+    writeFileSync(TABAN, JSON.stringify({ not: 'K25a/K27 taban çizgisi: bilinen ekran bulguları (tür|durum|öğe). npm run ekran-denetimi -- --taban-yaz ile yenilenir.', tarih: sonuc.tarih, bulgular: [...anahtarlar].sort() }, null, 1) + '\n');
+    log(`· taban çizgisi yazıldı: ${TABAN} (${anahtarlar.size} bulgu)`);
+  }
   writeFileSync(join(CIKTI, 'rapor.json'), JSON.stringify(sonuc, null, 1));
   writeFileSync(join(CIKTI, 'rapor.md'), md);
   log('\n' + md.split('\n## ')[0]);
@@ -252,18 +268,27 @@ function rapor(s) {
     satirC.push(`| ${c.ad} | ${c.w}×${c.h} @${c.dpr} | ${c.oran} | ${c.platform} | ${ilk ? ilk.tuval[2] + '×' + ilk.tuval[3] : '—'} | ${ilk ? ilk.k : '—'} | ${minCss ? `${minCss.css} (${minCss.px} px, ${minCss.durum})` : '—'} | ${ESIK.dokunma[c.platform] ?? '—'} |`);
   }
   const hepsi = [...grup.values()];
+  // öğe adındaki değişken etiketler (avatar emojisi, KP/puan sayısı) koşudan koşuya değişir: harfsiz etiket "…",
+  // sayılar "#" olur; yoksa aynı bulgu her koşuda yeni sayılırdı
+  const norm = (ne) => ne.replace(/"([^"]*)"/g, (_, t) => (/\p{L}/u.test(t) ? `"${t.replace(/\d[\d.,]*/g, '#')}"` : '"…"'));
+  const anahtar = (g) => g.tur + '|' + g.durum + '|' + norm(g.ne);
+  hepsi.forEach((g) => (g.bilinen = g.tur !== 'açılamadı' && bilinen.has(anahtar(g))));
+  const yeni = hepsi.filter((g) => !g.bilinen);
   const say = (t) => hepsi.filter((g) => g.tur === t).length;
-  const basarimKusur = s.basarim.filter((b) => b.butce.zorunlu && (b.hata || b.masa?.fps < b.butce.masaFps || b.ilkAcilisMs > b.butce.ilkAcilisMs || b.bellekMB > b.butce.bellekMB));
+  const sayYeni = (t) => yeni.filter((g) => g.tur === t).length;
+  const basarimUyari = bayrak('--basarim-uyari');
+  const basarimKusur = s.basarim.filter((b) => b.butce.zorunlu && !basarimUyari && (b.hata || b.masa?.fps < b.butce.masaFps || b.ilkAcilisMs > b.butce.ilkAcilisMs || b.bellekMB > b.butce.bellekMB));
   const uyumKirar = s.uyum.filter((u) => u.tur === 'kırar');
   const turler = ['açılamadı', 'kesilme', 'bindirme', 'ortalama', 'küçük yazı', 'dokunma'];
-  const kusur = hepsi.length > 0 || basarimKusur.length > 0 || uyumKirar.length > 0 || s.hatalar.length > 0;
+  const kusur = yeni.length > 0 || basarimKusur.length > 0 || uyumKirar.length > 0 || s.hatalar.length > 0;
   const L = [];
   L.push(`# Ekran denetimi — ${kusur ? '✗ eşik aşıldı (çıkış kodu 1)' : '✓ temiz'}`);
   L.push('');
   L.push(`${s.tarih} · ${n} cihaz · ${s.sureSn} sn · ${s.gpu?.gpu ?? ''}`);
   L.push('');
   L.push(`- ${turler.map((t) => `${t}: ${say(t)}`).join(' · ')}`);
-  L.push(`- başarım bütçesi aşımı (CPU 4×): ${basarimKusur.length} · uyum "kırar": ${uyumKirar.length} · sayfa hatası: ${s.hatalar.length}`);
+  L.push(`- yeni (taban çizgisinde olmayan): ${turler.map((t) => `${t}: ${sayYeni(t)}`).join(' · ')}${bilinen.size ? '' : ' — bilinen.json yok, hepsi yeni sayıldı'}`);
+  L.push(`- başarım bütçesi aşımı (CPU 4×): ${basarimKusur.length}${basarimUyari ? ' (--basarim-uyari: çıkış kodunu belirlemez)' : ''} · uyum "kırar": ${uyumKirar.length} · sayfa hatası: ${s.hatalar.length}`);
   L.push('');
   L.push('## Cihaz matrisi');
   L.push('');
@@ -278,11 +303,11 @@ function rapor(s) {
     L.push('');
     L.push(`## ${t} (${g.length})`);
     L.push('');
-    L.push('| Durum | Öğe | Ölçü | Cihaz |');
-    L.push('|---|---|---|---|');
+    L.push('| Durum | Öğe | Ölçü | Cihaz | Taban |');
+    L.push('|---|---|---|---|---|');
     for (const x of g) {
       const a = x.tur === 'dokunma' ? `${x.en.w}×${x.en.h} CSS px (eşik ${x.en.esik})` : x.tur === 'ortalama' ? `dx ${x.ayrinti.dx} · dy ${x.ayrinti.dy}` : x.tur === 'bindirme' ? `${x.ayrinti.w}×${x.ayrinti.h} px` : x.tur === 'küçük yazı' ? `${x.ayrinti.px} px (${x.ayrinti.css} CSS)` : x.ayrinti.kutu ? x.ayrinti.kutu.join(', ') : '';
-      L.push(`| ${x.durum} | ${x.ne.replace(/\|/g, '/')} | ${a} | ${x.cihaz.size === n ? 'hepsi' : [...x.cihaz].join(', ')} |`);
+      L.push(`| ${x.durum} | ${x.ne.replace(/\|/g, '/')} | ${a} | ${x.cihaz.size === n ? 'hepsi' : [...x.cihaz].join(', ')} | ${x.bilinen ? 'bilinen' : '**yeni**'} |`);
     }
   }
   L.push('');
@@ -324,7 +349,7 @@ function rapor(s) {
     for (const h of s.konsol) say3.set(h.metin, (say3.get(h.metin) ?? []).concat(h.cihaz));
     for (const [m, c] of [...say3].slice(0, 20)) L.push(`- ${m.replace(/\n/g, ' ')} — ${[...new Set(c)].length} cihaz`);
   }
-  return { md: L.join('\n') + '\n', kusur };
+  return { md: L.join('\n') + '\n', kusur, anahtarlar: new Set(hepsi.filter((g) => g.tur !== 'açılamadı').map(anahtar)) };
 }
 
 main().catch((e) => {
