@@ -702,7 +702,7 @@ export class LobbyScene extends Phaser.Scene {
         const av = this.add.graphics();
         card.add(av);
         const color = s.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i];
-        const emoji = s.avatar ?? s.name.slice(0, 1).toUpperCase();
+        const emoji = s.avatar ?? s.name.slice(0, 1).toLocaleUpperCase('tr');
         card.add(avatar(this, av, ax, y, 27, color, emoji, you ? profile().frame : 'frame-yok'));
         const nameT = txt(this, tx0, y - (team >= 0 ? 28 : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
         fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası

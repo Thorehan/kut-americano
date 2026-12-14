@@ -13,6 +13,7 @@ import {
   ISLEK_PENALTY,
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
+  type AddPosition,
   withJokerSwapped,
   jokerSlots,
   tileName,
@@ -45,7 +46,7 @@ import {
   uniqueMeldSplit,
   dealerOf,
 } from '@kut/core';
-import { EMOTES, EmoteLimiter, PASS, emoteText } from '@kut/core';
+import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { setWhere } from '../net/friends';
@@ -98,7 +99,7 @@ import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/not
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
-import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS } from '../view/claimTiming';
+import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
@@ -384,6 +385,8 @@ const DEAL_TAG_AT = [
 ];
 /** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
 const BUBBLE_MIN_MS = 700;
+/** n42-balon: "elinde okey kaldı" balonu el sonu penceresi açılmadan en az bu kadar okunur. */
+const HELD_READ_MS = 1600;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
 /**
@@ -575,6 +578,10 @@ export class TableScene extends Phaser.Scene {
   private spinning = false;
   /** El sonu ekranının gecikmesi (okeyle bitişte kutlama bitene kadar). */
   private resultDelay = 1100;
+  /** n42-balon: bu elin sonunda okeyle mi bitildi (kutlama masayı örter; ceza balonu ondan sonra çıkar). */
+  private endByOkey = false;
+  /** n42-balon: bu el sonunda elinde okey kalan koltuklar (tebrik ifadesi göndermez, balonu ezilmez). */
+  private heldSeats = new Set<number>();
   /** Oyun sonu ödülü (video ile 2 katlanabilir). */
   private finalGain: { kp: number; xp: number; doubled: boolean } | null = null;
   /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
@@ -1604,6 +1611,8 @@ export class TableScene extends Phaser.Scene {
     this.tweens.killTweensOf(card);
     const land = () => {
       card.setDepth(60).setScale(1).setPosition(x, y).setAlpha(1);
+      // sürdürmede bekleyen taş isteme kartı şimdi açılır
+      this.updateOverlays();
       if (this.ruleCloseBtn) {
         if (reduced) this.ruleCloseBtn.setAlpha(1);
         else this.tweens.add({ targets: this.ruleCloseBtn, alpha: 1, duration: 160 });
@@ -1774,8 +1783,8 @@ export class TableScene extends Phaser.Scene {
     const top = GAME_H / 2 - H / 2 - 20;
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
     this.closeOnOutside(c, W, H, top + H / 2);
-    const name = seat === 0 ? 'Senin' : `${this.s.players[seat].name}'in`;
-    c.add(header(this, cx, top, `${name.toUpperCase()} ATTIKLARI`));
+    const name = seat === 0 ? 'Senin' : possessive(this.s.players[seat].name);
+    c.add(header(this, cx, top, `${name.toLocaleUpperCase('tr')} ATTIKLARI`));
     c.add(txt(this, cx, top + 40, `${pile.length} taş · soldan sağa atılış sırası (en son atılan sağda)`, 15, UI.muted, 800).setOrigin(0.5, 0));
     pile.forEach((t, i) => {
       const row = Math.floor(i / perRow);
@@ -1881,8 +1890,13 @@ export class TableScene extends Phaser.Scene {
   /** Bot masası: biri eli bitirince bitirmeyen botlardan biri ara sıra tebrik eder. */
   private botCongrats(winner: number) {
     if (this.ctrl.online || this.mode.tutorial || this.mode.preview || Math.random() >= 0.5) return;
-    const bots = [1, 2, 3].filter((i) => i !== winner && this.s.players[i]?.isBot && (this.botEmotes.get(i) ?? 0) < 2);
-    if (bots.length) this.time.delayedCall(1200 + Math.random() * 800, () => this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats'));
+    const pick = () => [1, 2, 3].filter((i) => i !== winner && this.s.players[i]?.isBot && (this.botEmotes.get(i) ?? 0) < 2 && !this.heldSeats.has(i));
+    if (!pick().length) return;
+    // n42-balon: elinde okey kalan tebrik etmez (seçim zamanında: ceza olayları el sonu olayından sonra gelir)
+    this.time.delayedCall(1200 + Math.random() * 800, () => {
+      const bots = pick();
+      if (bots.length) this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats');
+    });
   }
 
   private botEmote(seat: number, id: string) {
@@ -2035,10 +2049,15 @@ export class TableScene extends Phaser.Scene {
         case 'okeyHeld': {
           // N42: ceza okey başına (iki okey +100); tutar olaydan
           const held = okeyHeldPenalty(e.text, this.s.players[e.seat].hand.filter((t) => t.joker).length);
-          this.time.delayedCall(700, () =>
+          // n42-balon: duyuru el sonu penceresinin (ve okey kutlamasının) altında kalmaz: kutlama varsa ondan
+          // sonra çıkar, pencere de duyuru okunana dek bekler. Balon oyuncunun kartına (adına) binmez.
+          const at = this.endByOkey ? Math.max(700, this.resultDelay - 250) : 700;
+          this.resultDelay = Math.max(this.resultDelay, at + HELD_READ_MS);
+          this.heldSeats.add(e.seat);
+          this.time.delayedCall(at, () =>
             e.seat === 0
               ? showNotice(this, 'penalty', held.label, { place: 'table', amount: `+${held.amount}` })
-              : this.bubble(e.seat, `${held.label}! +${held.amount}`, UI.red, false),
+              : this.penaltyBubble(e.seat, `${held.label}! +${held.amount}`),
           );
           break;
         }
@@ -2065,6 +2084,8 @@ export class TableScene extends Phaser.Scene {
           if (winner >= 0) this.botCongrats(winner);
           const h = this.s.history[this.s.history.length - 1];
           const okey = winner >= 0 && !!h && (h.finishType === 'okey' || h.finishType === 'ciftOkey');
+          this.endByOkey = okey;
+          this.heldSeats.clear();
           if (okey) {
             const dbl = h!.finishType === 'ciftOkey';
             this.resultDelay = 250 + this.celebrationMs(dbl, !!h!.ciftEli);
@@ -2205,6 +2226,24 @@ export class TableScene extends Phaser.Scene {
     };
     if (at > 0) this.time.delayedCall(at, show);
     else show();
+  }
+
+  /**
+   * n42-balon: ceza duyurusu balonu. El bitti; masadaki perler artık önemsiz, ama oyuncunun kartı (adı, puanı)
+   * örtülmez: balon kartın dış tarafındaki olağan yerinde (yandakilerde kartın üstü, üsttekinde altı) çıkar ve
+   * ekranın içinde kalacak kadar yana kayar (8 px pay).
+   */
+  private penaltyBubble(seat: number, text: string) {
+    const slot = this.seatBubbles[seat];
+    if (!slot) return;
+    const prev = slot.c;
+    if (prev?.active) {
+      this.tweens.killTweensOf(prev);
+      prev.destroy();
+    }
+    slot.c = this.seats[seat].bubble(text, UI.red, false, 17, (w, def) => ({ x: Phaser.Math.Clamp(def.x, w / 2 + 8, GAME_W - w / 2 - 8), y: def.y }));
+    slot.shownAt = this.time.now;
+    slot.nextAt = this.time.now + HELD_READ_MS;
   }
 
   /**
@@ -3114,44 +3153,32 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Taşların bir pere hangi sırayla işlenebileceği ve artakalanlar. Okeyin yerini tutan taş önce okeyle
-   * yer değiştirir (okey ele gelir), kalanlar uca eklenir: 2-3-okey perine 4 ve 5 tek seferde (N22).
-   * swaps: okeyle yer değiştirecek taşların kimlikleri.
+   * Taşların bir pere hangi sırayla işlenebileceği ve artakalanlar (N22, N43). Sıralamayı çekirdek yapar
+   * (Game.planLayoff): okey değişimi ile eklemeyi doğru sırada birleştirir, seçim sırasından bağımsızdır.
+   * Ör. "mavi 12 – siyah 12 – okey" kütüne kırmızı 12 + sarı 12: biri eklenir, öbürü okeyin yerine geçer.
+   * swaps: okeyle yer değiştirecek taşların kimlikleri · ends: eklemede taşın gideceği uç.
    */
-  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[]; swaps: Set<number> } {
+  private groupAddOrder(tiles: Tile[], meldId: number): { order: Tile[]; rest: Tile[]; swaps: Set<number>; ends: Map<number, AddPosition> } {
     const swaps = new Set<number>();
-    const found = this.s.melds.find((x) => x.id === meldId);
-    if (!found) return { order: [], rest: tiles, swaps };
-    let m: Meld = found;
-    let rest = [...tiles];
-    const order: Tile[] = [];
-    if (tiles.length > 1) {
-      for (const t of tiles) {
-        const sw = withJokerSwapped(m, t);
-        if (!sw) continue;
-        m = sw.meld;
-        order.push(t);
-        swaps.add(t.id);
-        rest = rest.filter((x) => x !== t);
-      }
+    const ends = new Map<number, AddPosition>();
+    const plan = this.ctrl.game.planLayoff(0, tiles.map((t) => t.id), meldId);
+    if (!plan) return { order: [], rest: tiles, swaps, ends };
+    for (const st of plan.steps) {
+      if (st.kind === 'swap') swaps.add(st.tile.id);
+      else if (st.at) ends.set(st.tile.id, st.at);
     }
-    let progress = true;
-    while (rest.length && progress) {
-      progress = false;
-      for (const t of rest) {
-        const next: Meld | null = withTile(m, t);
-        if (next) {
-          m = next;
-          order.push(t);
-          rest = rest.filter((x) => x !== t);
-          progress = true;
-          break;
-        }
-      }
-    }
-    // tek taş okeyin yerine de geçebilir
-    if (!order.length && tiles.length === 1 && jokerSwapIndex(found, tiles[0]) !== null) return { order: tiles, rest: [], swaps };
-    return { order, rest, swaps };
+    return { order: plan.steps.map((st) => st.tile), rest: plan.rest, swaps, ends };
+  }
+
+  /**
+   * İşlenemeyen taşlar için açıklama (N43): hangi taş, neden. Tek taşsa nedeni; çoksa ilk taşın nedeni + kaç taş daha.
+   * Per işlendikten SONRAKİ hâline göre sorulur (ör. küt dolduysa "küt dolu").
+   */
+  private groupRefusal(rest: Tile[], meldId: number): string | null {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    if (!m || !rest.length) return null;
+    const why = this.ctrl.game.layoffRefusal(rest[0], m) ?? `${tileName(rest[0])} bu pere bu taşlarla birlikte işlenemedi.`;
+    return rest.length === 1 ? `${why} Elinde kaldı.` : `${why} ${rest.length - 1} taş daha uymadı; elinde kaldılar.`;
   }
 
   /** Birden çok taşı aynı pere işler; uygun sırayı önceden hesaplar. */
@@ -3160,11 +3187,11 @@ export class TableScene extends Phaser.Scene {
       this.showError(this.me.opened ? 'Kuralı bu sırada açtın — işleme sonraki sırada.' : 'İşlemek için önce kuralı açmalısın.');
       return;
     }
-    const { order, rest, swaps } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
+    const { order, rest, swaps, ends } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
     if (ids.length === 1 || !order.length) {
       // tek taşsa okey alma da olabilir
       if (ids.length === 1) return this.meldAction(ids[0], meldId);
-      this.showError('Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
+      this.showError(this.groupRefusal(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId) ?? 'Bu taşlar bu pere işlenemez.', { tiles: ids, meld: meldId });
       return;
     }
     if (this.tutorial && order.some((t) => t.joker)) {
@@ -3190,7 +3217,7 @@ export class TableScene extends Phaser.Scene {
     }
     let failed = false;
     for (const t of order) {
-      const action: Action = swaps.has(t.id) ? { type: 'swapJoker', tileId: t.id, meldId } : { type: 'addToMeld', tileId: t.id, meldId };
+      const action: Action = swaps.has(t.id) ? { type: 'swapJoker', tileId: t.id, meldId } : { type: 'addToMeld', tileId: t.id, meldId, at: ends.get(t.id) };
       const err = this.tutorial?.guard(action) ?? this.ctrl.act(action);
       if (err) {
         // örn. §31: aynı uca bu sırada üçüncü taş — hata görünür kalsın, aşağıda silinmesin
@@ -3202,7 +3229,7 @@ export class TableScene extends Phaser.Scene {
     }
     if (failed) {
       /* hata zaten gösterildi */
-    } else if (rest.length) this.showError(`${rest.length} taş bu pere uymadı, elinde kaldı.`, { tiles: rest.map((t) => t.id) });
+    } else if (rest.length) this.showError(this.groupRefusal(rest, meldId) ?? `${rest.length} taş bu pere uymadı, elinde kaldı.`, { tiles: rest.map((t) => t.id) });
     else hideNotice(this);
     this.sync();
   }
@@ -4511,7 +4538,7 @@ export class TableScene extends Phaser.Scene {
             ? 'Çifti sende! Atılan taşı alıyor musun?'
             : 'Yan taşı istiyor musun?'
           : s.claim!.pair
-            ? `${s.players[s.claim!.queue[0]].name}'e soruluyor: çifti onda…`
+            ? `${dative(s.players[s.claim!.queue[0]].name)} soruluyor: çifti onda…`
             : s.current === 0
             ? 'Yan taşı almadın · diğerlerine soruluyor, sonra ortadan çekeceksin…'
             : 'Yan taş isteniyor mu…',
@@ -4601,6 +4628,8 @@ export class TableScene extends Phaser.Scene {
   private updateOverlays() {
     const s = this.s;
     if (s.phase === 'claim' && s.claim!.queue[0] === 0) {
+      // sürdürme: kural kartı ortadayken bekler, kart yerine inince açılır (slideRuleIntro)
+      if (claimPromptWaits(this.introPhase, this.ctrl.online)) return;
       // yokken istek çözülüp başka taş için yenisi açıldıysa pencere eski taşı göstermesin (K29 devamı)
       if (this.overlayKind !== 'claim' || this.claimShown !== claimKey(s)) this.showClaimPrompt();
     } else if (this.overlayKind === 'claim') {
@@ -4619,7 +4648,14 @@ export class TableScene extends Phaser.Scene {
     const cy = DECK.y;
     const c = this.openOverlay('claim', 470, 176, false, cy);
     c.add(this.add.image(cx - 170, cy - 2, tileKey(cl.tile)).setScale(0.66));
-    c.add(txt(this, cx - 112, cy - 70, `${s.players[cl.from].name}'in taşı`, 20, '#fff', 900));
+    // uzun ad (16, testte 32 karakter) kartın sağ iç kenarını (24 px) aşmaz: önce küçülür, sonra ad "…" ile kısalır, ek kalır
+    const fromName = s.players[cl.from].name;
+    const ek = possessive(fromName).slice(fromName.length);
+    const fromT = txt(this, cx - 112, cy - 70, `${fromName}${ek} taşı`, 20, '#fff', 900);
+    const fromMax = cx + 235 - 24 - (cx - 112);
+    while (fromT.width > fromMax && Number.parseFloat(String(fromT.style.fontSize)) > 15) fromT.setFontSize(Number.parseFloat(String(fromT.style.fontSize)) - 1);
+    for (let n = fromName.length - 1; n > 0 && fromT.width > fromMax; n--) fromT.setText(`${fromName.slice(0, n).trimEnd()}…${ek} taşı`);
+    c.add(fromT);
     c.add(
       txt(
         this,
@@ -4736,6 +4772,14 @@ export class TableScene extends Phaser.Scene {
   }
 
   private showRoundResult() {
+    // n42-balon: masadaki konuşma balonları pencerenin altında kalmasın: pencere açılırken söner
+    for (const b of this.seatBubbles) {
+      const c = b.c;
+      if (!c?.active) continue;
+      this.tweens.killTweensOf(c);
+      this.tweens.add({ targets: c, alpha: 0, duration: dur(140), onComplete: () => c.destroy() });
+      b.c = null;
+    }
     const s = this.s;
     const r = s.history[s.history.length - 1];
     if (!r) return;
@@ -4949,7 +4993,7 @@ export class TableScene extends Phaser.Scene {
 
     const note =
       (team ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
-      'En düşük toplam kazanır · "+50": işlek / okey cezası (çarpılmaz)';
+      'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
     const noteT = txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';

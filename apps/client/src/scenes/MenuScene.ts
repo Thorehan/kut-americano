@@ -157,7 +157,9 @@ export class MenuScene extends Phaser.Scene {
     this.openPassOnStart = !!data?.openPass;
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
-    createTextures(this);
+    // K31: masa zemini menüde çizilmez (ilk açılış); menü kurulduktan sonra boşta çizilir, masaya geçiş gecikmesin
+    createTextures(this, { tableBg: false });
+    this.time.delayedCall(1800, () => createTextures(this));
     holdBanners(this); // oyun sonunda pencere açıkken gösterilemeyen rozet şeritleri burada iner
     menuBackdrop(this, true); // çini deseni çok yavaş kayar (§26 G2)
     this.input.on('pointerdown', () => sfx.unlock());

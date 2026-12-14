@@ -14,8 +14,10 @@ import { EASE, decorative } from './tokens';
  */
 export function menuBackdrop(scene: Phaser.Scene, drift = false) {
   const S = RENDER_SCALE;
-  scene.add.image(0, 0, 'menu-bg').setOrigin(0).setScale(1 / S);
-  const tile = scene.add.tileSprite(0, 0, GAME_W * S, GAME_H * S, 'cini-tile').setOrigin(0).setScale(1 / S);
+  scene.add.image(0, 0, 'menu-bg').setOrigin(0).setDisplaySize(GAME_W, GAME_H);
+  // K31: sprite dünya boyutunda, doku 1/S ölçekte döşenir (görünüm aynı). Phaser döşeme sprite'ı kendi
+  // boyunda boş bir tuval açıp yükler: 1920×1080 yerine 1280×720. tilePosition yine doku pikselinde.
+  const tile = scene.add.tileSprite(0, 0, GAME_W, GAME_H, 'cini-tile').setOrigin(0).setTileScale(1 / S);
   if (drift && decorative()) {
     // desen x'te 1, y'de 1.5 hücrede bir tekrarlar: bir dönem sonunda başa sarmak dikişsiz (≈4 px/sn)
     scene.tweens.add({ targets: tile, tilePositionX: CINI_CELL * S, duration: 24_000, repeat: -1 });

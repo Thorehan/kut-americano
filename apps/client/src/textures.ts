@@ -995,6 +995,9 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
  * Menü zemini (oyun koordinatlarında): renk geçişi + logonun arkasında safran parıltı + kenar karartma.
  * K24: aynı çizim tuvalin dışına da uzatılır (pageBackdrop.ts); verilen dikdörtgen 0..GAME_W dışına taşabilir.
  */
+/** K31: menü zemini dokusunun çözünürlüğü (dünya px başına doku px). */
+export const MENU_BG_RES = 0.5;
+
 export function paintMenuBg(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   const bg = ctx.createRadialGradient(GAME_W / 2, 200, 40, GAME_W / 2, GAME_H / 2, GAME_W * 0.78);
   bg.addColorStop(0, '#1f6b70');
@@ -1025,15 +1028,19 @@ export function paintTableOuter(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.fillRect(x, y, w, h);
 }
 
-export function createTextures(scene: Phaser.Scene) {
+/** K31: masa zemini (table-bg, 2,1 Mpx) menüde çizilmez; ilk gereken sahnede ya da menü açıldıktan sonra boşta. */
+let tableBgStale = false;
+
+export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } = {}) {
   createIcons(scene);
+  const wantTable = opts.tableBg !== false;
   // §70: mağaza önizlemesi açıkken önizlenen görünümle çizilir (profil değişmez)
   const p = withThemePreview(profile());
   const parts = textureParts(scene.textures.exists('tile-back') ? drawn : null, p);
   // temaya bağlı olmayan dokular (jeton, kıvılcım, gölge, menü arka planı) bir kez çizilir:
   // önizleme açıp kapamak açık sahnelerdeki nesnelerin dokusunu silmesin
   const base = !scene.textures.exists('coin');
-  if (!base && !parts.tile && !parts.back && !parts.felt && !parts.rack) return;
+  if (!base && !parts.tile && !parts.back && !parts.felt && !parts.rack && !(wantTable && tableBgStale)) return;
   drawn = p;
   const felt = FELT_STYLES[p.feltTheme] ?? FELT_STYLES['felt-yesil'];
 
@@ -1153,7 +1160,9 @@ export function createTextures(scene: Phaser.Scene) {
   const S = RENDER_SCALE;
 
   // Arka plan + masa
-  if (parts.felt) {
+  if (parts.felt && !wantTable) tableBgStale = true;
+  else if (parts.felt || (wantTable && tableBgStale)) {
+    tableBgStale = false;
     canvas(scene, 'table-bg', GAME_W * S, GAME_H * S, (ctx) => {
       ctx.scale(S, S);
       paintTableOuter(ctx, 0, 0, GAME_W, GAME_H);
@@ -1219,8 +1228,10 @@ export function createTextures(scene: Phaser.Scene) {
       ctx.translate(-CINI_CELL, -CINI_CELL * 1.5);
       drawCiniPattern(ctx, CINI_CELL * 3, CINI_CELL * 4.5, CINI_CELL, 'rgba(255,244,220,0.055)');
     });
-    canvas(scene, 'menu-bg', GAME_W * S, GAME_H * S, (ctx) => {
-      ctx.scale(S, S);
+    // K31: yalnız yumuşak geçişler (kenar yok): yarım çözünürlükte çizilip büyütülünce aynı görünür,
+    // 1920×1080 yerine 640×360 (ilk açılışta en pahalı doku buydu). Görüntü setDisplaySize ile tam ekran.
+    canvas(scene, 'menu-bg', GAME_W * MENU_BG_RES, GAME_H * MENU_BG_RES, (ctx) => {
+      ctx.scale(MENU_BG_RES, MENU_BG_RES);
       paintMenuBg(ctx, 0, 0, GAME_W, GAME_H);
     });
   }
@@ -1539,10 +1550,12 @@ export function rackTexture(scene: Phaser.Scene, id: string | undefined, w: numb
 }
 
 /** Mağaza önizlemeleri: her taş teması için kırmızı 7, her masa rengi için bir çuha parçası. */
-export function createThemePreviews(scene: Phaser.Scene) {
+/** Mağaza/pass önizleme dokuları. `only`: yalnız bu kimlikler (K31: menüdeki pass kartı tek parçayı ister). */
+export function createThemePreviews(scene: Phaser.Scene, only?: string[]) {
+  const skip = (id: string) => (only !== undefined && !only.includes(id)) || scene.textures.exists(`preview-${id}`);
   for (const [id, st] of Object.entries(TILE_STYLES)) {
     const key = `preview-${id}`;
-    if (scene.textures.exists(key)) continue;
+    if (skip(id)) continue;
     canvas(scene, key, TILE_W, TILE_H, (ctx) => {
       const prev = style;
       style = st;
@@ -1560,12 +1573,12 @@ export function createThemePreviews(scene: Phaser.Scene) {
   }
   for (const [id, b] of Object.entries(BACK_STYLES)) {
     const key = `preview-${id}`;
-    if (scene.textures.exists(key)) continue;
+    if (skip(id)) continue;
     canvas(scene, key, TILE_W, TILE_H, (ctx) => drawTileBack(ctx, b));
   }
   for (const [id, f] of Object.entries(FELT_STYLES)) {
     const key = `preview-${id}`;
-    if (scene.textures.exists(key)) continue;
+    if (skip(id)) continue;
     canvas(scene, key, 200, 120, (ctx) => {
       roundRect(ctx, 0, 0, 200, 120, 16);
       ctx.fillStyle = '#5c3416';
