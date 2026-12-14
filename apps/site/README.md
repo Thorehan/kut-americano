@@ -207,6 +207,8 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - Gerçek dokunma (CDP touch, iPhone tarayıcı kimliği), 390 / 320, hareketi azalt kapalı / açık: 28 deneme; sürükleme zincirleri, uzun basıp sürükleme, dokunmanın sürükleme adımını ilerletmemesi, yanlış taşta uyarı, kart düğmeleri ve Pas: hepsi beklenen adımda, pointercancel 0, menü 0. Fare 1280 (azalt kapalı / açık): zincirler geçti. Ana sayfa sahnesinin N39 testleri aynı. `sahne.js` ES2018 (esbuild es2018 = esnext).
   - Görüntüler: `docs/ui-cila/site-bes-sahne/`.
 
+- **Ana sayfa sahnesinde de 44 kuralı (istişare kararı 2026-12-14):** kural sahnelerindeki kural bütün sahnelere genişletildi (`.paper .sahne` → `.sahne`): düğmeler 40 → 44 px, adım numaraları 32 px görünür + görünmez payla 46 px dokunma alanı, numaralar arası 6 → 12 px. Görünüm farkı: 390'da 1. ve 4. adımda ileri düğmesi numaraların altına iner (3. ve 5. adımda zaten iniyordu). 1280/812/390/360/320'de sayfa yerleşimi 0, ortalama ≤ 0,7 px; gerçek dokunmada numaranın 19 px dışına dokunmak adımı değiştirir (azalt açık/kapalı), N39 testleri aynı. Önce/sonra: `docs/ui-cila/site-ana-44/`.
+
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: "Hemen oyna · indirme yok" şimdilik kalabilir, ama uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
 - "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):
