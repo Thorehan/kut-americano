@@ -1,6 +1,6 @@
-# Mobil hazırlık (K30 adım 0)
+# Mobil hazırlık (K30 adım 0 + adım 1)
 
-Durum: 14.12.2026. Kod okunarak ve resmî sayfalardan derlendi. **Kod değişikliği yok**: bu belge yalnız durum ve yol haritasıdır.
+Durum: 14.12.2026. Kod okunarak ve resmî sayfalardan derlendi. Adım 0 yalnız durum ve yol haritasıydı. Adım 1'in kod değişiklikleri hemen aşağıdaki bölümde; bayraklar kapalı olduğu için web davranışı değişmez.
 
 Kurallar:
 - Her mağaza/kural iddiasının yanında kaynak bağlantısı var.
@@ -19,6 +19,97 @@ Site bağımlılığı: sitedeki "indirmeye gerek yok" düğmesi mağaza bağlan
 
 ---
 
+## K30 adım 1: yapılanlar (dal `mobil-k30-adim1`)
+
+Hiçbir hesap, anahtar ya da Cloudflare ayarı yok. Deploy yok. Gerçek kimliklerin hepsi derleme anındaki ortamdan (GitHub Variables/Secrets) gelir, depoda yok.
+
+### Paketler
+
+npm kayıt defterinden, tam sürümle kuruldu:
+
+| Paket | Sürüm | Boyut (açılmış) | Not |
+|---|---|---|---|
+| `@capacitor/ios` | 8.6.2 | 410 628 B | Bizdeki `@capacitor/core` 8.6.2. 8 dalının sonu 8.7.1, ama o core ^8.7.0 istiyor; core'a dokunmamak için 8.6.2 seçildi. |
+| `@capacitor-community/admob` | 8.5.1 | 1 023 930 B | Capacitor 8.5+ ister. Google Mobile Ads Android 25.4, iOS 13.11, UMP 4.0. |
+| `@revenuecat/purchases-capacitor` | 15.2.0 | 666 402 B | Peer `@capacitor/core >=8.0.0`. Web'i desteklemez: yalnız mobilde yüklenir. |
+
+Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 satır).
+
+### iOS projesi: Mac'siz
+
+- `npx cap add ios` **Windows'ta çalıştı**. Proje SPM ile üretildi (CocoaPods yok); 4 eklenti `CapApp-SPM/Package.swift`'te. Proje `apps/client/ios` altında depoda.
+- Info.plist:
+  - yalnız yatay (iPhone + iPad), Android'deki `sensorLandscape` gibi; iPad'de `UIRequiresFullScreen`;
+  - `GADApplicationIdentifier = $(ADMOB_APP_ID)`: varsayılan Google'ın örnek kimliği, gerçeği iş akışında `KUT_ADMOB_APP_ID_IOS`'tan;
+  - `SKAdNetworkItems`'ta yalnız Google'ın kendisi (`cstr6suwn9`). Diğer ağlar aracılık (mediation) açılırsa eklenir;
+  - `ITSAppUsesNonExemptEncryption = false`: yalnız HTTPS/WSS kullanılır, her yüklemede ihracat sorusu çıkmaz (yorum).
+- Derleme: `.github/workflows/ios.yml` (aşağıda b).
+
+### Reklam: `apps/client/src/ads.ts`
+
+- Tek arayüz `RewardedAds`: `ready`, `showRewarded`, `privacyOptionsRequired`, `showPrivacyOptions`.
+- Web, ya da `VITE_ADS` boş: bugünkü simülasyon (`ui/videoAd.ts`) aynen. Web paketinde AdMob kodu hiç yok (derlemede ölü dal olarak atılıyor; denetlendi).
+- Mobil + `VITE_ADS=admob`:
+  1. `initialize`;
+  2. UMP `requestConsentInfo`;
+  3. gerekiyorsa `showConsentForm`;
+  4. `canRequestAds` değilse reklam istenmez;
+  5. `prepareRewardVideoAd` → `showRewardVideoAd`; ödül `Rewarded` olayıyla, kapanış `Dismissed`/`FailedToShow` ile beklenir.
+- Birim kimliği `VITE_ADMOB_REWARDED_ANDROID` / `VITE_ADMOB_REWARDED_IOS`'tan gelir. Yoksa Google'ın TEST birimi kullanılır ve istek test olarak işaretlenir.
+- SSV: istekte `ssv.userId` = hesap kimliği, `ssv.customData` = `neden:nonce`.
+- ATT istenmiyor: `NSUserTrackingUsageDescription` eklenmedi. Karar: aşağıda açık kararlar.
+- Gizlilik seçenekleri düğmesi (AB): arayüze henüz bağlı değil. Ayarlar'a eklenmesi bir tasarım işidir.
+
+### SSV ucu (Worker): `apps/worker/src/ssv.ts`
+
+- `GET /ssv/admob`. `ADMOB_SSV=on` olmadıkça 404 döner.
+- Gizli anahtar gerekmez: Google'ın açık anahtarları (`verifier-keys.json`, 12 sa önbellek) kullanılır.
+- İmzalanan bayt: ham sorgu, `&signature=` öncesine kadar. ECDSA P-256 / SHA-256, DER → WebCrypto'nun r‖s biçimine çevrilir.
+- Ayrıca denetlenir: zaman (1 sa), işlem kimliği biçimi, `signature`/`key_id` sonda mı.
+- Google 200 bekler: geçersiz istek de 200 alır, ödül yazılmaz.
+- **Ödül yazma bağlı değil** (adım 2): `user_id` hesabına, `transaction_id` tek kullanımlık, miktar sunucuda nedenden. Reklamın `reward_amount`'una güvenilmez.
+- Deneme `apps/worker/test-local-ssv.ts`: geçici anahtarla 11/11 geçti. Google'ın gerçek anahtar dosyaları (canlı 1 anahtar, test 2 anahtar) da içe aktarıldı.
+- `wrangler.jsonc` değişmedi; yeni DO yok.
+
+### Satın alma: `apps/client/src/store.ts` (iskelet)
+
+- Arayüz `Store`: `products`, `buy`, `entitlements`, `restore`.
+- Web: hiçbir şey yok.
+- Mobil + `VITE_STORE=revenuecat` + `VITE_RC_KEY_ANDROID`/`VITE_RC_KEY_IOS`: RevenueCat. `appUserID` = hesap kimliği (hak hesapla gelir).
+- Hiçbir ekrana bağlı değil. Mağaza ekranı ayrı bir tasarım işi.
+
+Ürün önerisi. Kimlikler taslak; **fiyatlar kullanıcının kararı**:
+
+| Ürün | Kimlik (taslak) | Tür | Hak | Not |
+|---|---|---|---|---|
+| Reklamsız | `kut_reklamsiz` | tüketilmeyen | `reklamsiz` | Zorunlu reklam yok (bugün zaten yok); ödüllü video isteğe bağlı kalır. Ne kazandırdığı karar: aşağıda. |
+| Kozmetik paket 1 | `kut_paket_1` | tüketilmeyen | `paket_1` | taş arkası + çerçeve |
+| Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
+| Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Sezonluk/aylık. Abonelik olup olmayacağı karar. |
+
+KP satılmaz (e).
+
+### Bağlantı ve sürüm
+
+- `capacitor.config.ts`: `android.minWebViewVersion = 87`.
+- App `resume` olayı → `connection.resumeCheck()`:
+  - soket yoksa bekleme atlanıp hemen bağlanılır;
+  - varsa ping gider, 4 sn'de yanıt yoksa ölü sayılıp kapatılır;
+  - yeniden bağlanınca jetonla `rejoin`, sunucu masayı yeniden yollar.
+- Sürüm adı iş akışından gelir: `KUT_VERSION_PREFIX` (varsayılan `0.6`) + `.` + çalıştırma no. Android'de `KUT_VERSION_NAME`, iOS'ta `MARKETING_VERSION`.
+- AdMob uygulama kimliği:
+  - Android: `manifestPlaceholders.admobAppId`, CI'da `KUT_ADMOB_APP_ID_ANDROID`; yoksa örnek kimlik. Eklenti kuruluyken kimlik eksikse uygulama açılışta çöker.
+  - iOS: `ADMOB_APP_ID` derleme ayarı.
+- `android.yml` artık `mobil-*` dallarında da çalışır: dal push'lanınca deneme APK'sı üretilir.
+
+### Denenmeyenler
+
+- **Android deneme APK'sı: denenmedi.** Bu bilgisayarda Android SDK ve Java yok. Push olmadığı için `android.yml` de çalışmadı. Dal push'lanınca `mobil-*` tetiği APK'yı üretir.
+- **iOS derlemesi: denenmedi.** Mac yok, push yok. Gizli değişken yokken `ios.yml` imzasız simülatör derlemesi yapar: ilk push'ta "derleniyor mu" görülür.
+- Gerçek cihazda reklam/izin formu: denenmedi.
+
+---
+
 ## (a) §13'ün 8 adımı: koddaki gerçek durum
 
 ### Android paketi
@@ -34,8 +125,8 @@ Site bağımlılığı: sitedeki "indirmeye gerek yok" düğmesi mağaza bağlan
 
 ### minWebViewVersion 87
 
-Durum: **açık karar.**
-- `capacitor.config.ts`'te `android.minWebViewVersion` yok. Capacitor'ın varsayılanı geçerli: daha eski WebView'de uyarı ekranı çıkar. Varsayılanın sayısı bu belgede doğrulanmadı.
+Durum: **✓ adım 1'de yazıldı** (`android.minWebViewVersion: 87`). Önceki durum:
+- `capacitor.config.ts`'te `android.minWebViewVersion` yoktu. Capacitor'ın varsayılanı geçerli: daha eski WebView'de uyarı ekranı çıkar. Varsayılanın sayısı bu belgede doğrulanmadı.
 - Ekran denetiminin uyum taraması Chrome 87'ye göre yapılıyor (`tools/ekran-denetimi/uyum.mjs`).
 - Öneri: `minWebViewVersion: 87` yazılsın. Böylece taranan alt sınır ile uygulamanın kabul ettiği alt sınır aynı olur.
 
@@ -44,7 +135,7 @@ Durum: **açık karar.**
 | Konu | Durum | Nerede / not |
 |---|---|---|
 | İkon / açılış ekranı | ✓ | `res/mipmap-*` (Çini KÜT taşı, uyarlanabilir ikon + tek renk), `res/drawable/splash.png` (üç taş). `@capacitor/splash-screen` eklentisi yok: açılış ekranı sistemin statik açılış görselidir. `store/icon-512.png` ve `icon-1024.png` var. |
-| Yatay kilit | ✓ (Android) | `AndroidManifest.xml` `screenOrientation="sensorLandscape"`. iOS projesi yok. |
+| Yatay kilit | ✓ | Android: `AndroidManifest.xml` `screenOrientation="sensorLandscape"`. iOS (adım 1): Info.plist yalnız yatay. |
 | Güvenli alan | ✓ | `index.html` `viewport-fit=cover` + `env(safe-area-inset-*)`, `src/viewportFit.ts`. Kullanıcı gerçek iPhone'da denedi (K24). |
 | Geri tuşu | ✓ | `src/native.ts`: açık sahnenin `onBack()`'i; kimse karşılamazsa `App.minimizeApp()` |
 
@@ -55,7 +146,7 @@ Durum: **açık karar.**
 - N38'in dersi: masa görünümü olaydan değil durumdan uzlaşmalı.
   - El başı/el sonu uzlaştırmasının ilk düzeltmesi yayında (ebe0f73).
   - Aynı sınıfın taraması ayrı dalda yapıldı (K29 devamı).
-- Öneri: `App` `resume` olayında bağlantı hemen yoklansın (ping; cevap yoksa yeniden bağlan). Böylece işletim sisteminin sessizce kestiği bağlantı, ilk dokunuşu beklemeden yenilenir.
+- ✓ Adım 1: `App` `resume` olayında bağlantı hemen yoklanıyor (`connection.resumeCheck()`: ping; cevap yoksa yeniden bağlan). Böylece işletim sisteminin sessizce kestiği bağlantı, ilk dokunuşu beklemeden yenilenir.
 - iOS'ta `resume` / `pause` sırası Android'den farklıdır. iOS projesi kurulunca ayrıca denenmeli.
 
 ### Bağlantı, çevrimdışı ve güncelleme
@@ -81,79 +172,43 @@ Durum: **açık karar.**
 
 ---
 
-## (b) iOS: GitHub Actions macOS iş akışı taslağı
+## (b) iOS: GitHub Actions macOS iş akışı (`.github/workflows/ios.yml`)
 
 Apple'ın asgarisi:
 - 28.04.2026'dan beri yüklemeler **Xcode 26+ / iOS 26 SDK** ile yapılmalı.
-- 09.09.2026'dan beri en düşük hedef iOS 13.
+- 09.09.2026'dan beri en düşük hedef iOS 13. Bizde 15 (Capacitor 8).
 - Kaynak: [Apple upcoming requirements](https://developer.apple.com/news/upcoming-requirements/).
 
 Mac makineleri:
-- `macos-latest` = `macos-26` (arm64): Xcode 26.0.1–26.6, varsayılan 26.6 ([imaj](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)).
+- `macos-26` (arm64): Xcode 26.0.1–26.6, varsayılan 26.6 ([imaj](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)).
 - `macos-15`'in varsayılanı Xcode 16.4'tür, asgariyi karşılamaz.
-- Açık depoda GitHub barındırmalı makineler ücretsizdir ([GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Ücretsizlik koşulu bu belgede ayrıca doğrulanmadı.
+- Açık depoda GitHub barındırmalı makineler ücretsizdir ([GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
 
-Ön koşullar (henüz yok):
-- `npx cap add ios`: `apps/client/ios` projesi; `@capacitor/ios@8` paketi gerekir (bkz. paket listesi).
-- Info.plist'e yatay kilit (`UISupportedInterfaceOrientations` = landscape) ve `NSUserTrackingUsageDescription` (bkz. d).
+İş akışı (adım 1'de depoya kondu; tetik: `mobil-*` dallarına push ve elle):
+1. `npm ci` → web derlemesi → `npx cap sync ios`.
+2. Gizli değişken yoksa: `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build`. İmzasız, yalnız derleme denetimi.
+3. App Store Connect API anahtarı varsa: `xcodebuild archive -allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`. Sertifika ve profil Apple'da kendiliğinden oluşur/yenilenir; .p12 ve profil dosyası taşınmaz. Sonra `-exportArchive`: `.ipa` çıktı, ya da elle çalıştırmada "upload" seçilirse doğrudan TestFlight.
+4. Anahtar dosyası iş sonunda silinir.
 
-**Taslak** (depoya henüz konmadı; anahtarlar gelince `.github/workflows/ios.yml` olur):
-
-```yaml
-name: iOS derlemesi
-on:
-  workflow_dispatch:
-jobs:
-  ios:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-        env: { VITE_SERVER_URL: '${{ vars.VITE_SERVER_URL }}' }
-      - working-directory: apps/client
-        run: npx cap sync ios
-      - name: Sertifika ve profil (GitHub'ın resmî örneği)
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          # geçici anahtarlık oluştur, .p12'yi içe aktar, profili ~/Library/MobileDevice/Provisioning Profiles'a kopyala
-          # (adımlar: docs.github.com … sign-xcode-applications)
-      - name: Arşiv + ipa
-        working-directory: apps/client/ios/App
-        run: |
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
-            -archivePath "$RUNNER_TEMP/Kut.xcarchive" archive CURRENT_PROJECT_VERSION=${{ github.run_number }}
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kut.xcarchive" \
-            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/ipa"
-      - name: TestFlight'a yükle (App Store Connect API anahtarı)
-        env:
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
-        run: |
-          # .p8'i ~/.appstoreconnect/private_keys/AuthKey_$APP_STORE_CONNECT_API_KEY_ID.p8 olarak yaz,
-          # xcrun altool --upload-app -f "$RUNNER_TEMP/ipa/App.ipa" -t ios --apiKey … --apiIssuer …
-```
+İmza yolu, öncelik sırasıyla:
+- **A (seçilen):** xcodebuild + API anahtarı. Ek araç yok.
+  - Takım anahtarı (Team key) gerekir; bireysel anahtar bu iş için yetmez (yorum).
+  - Anahtarın rolü Admin olmalı (geliştirici forumu; resmî belgede DOĞRULANMADI).
+- **B (yedek):** fastlane `match` + `api_key`. Sertifikalar ayrı bir özel git deposunda şifreli tutulur; ilk çalıştırma `readonly:false`.
+- Uygulama kimliği (App ID, `com.kuralokey.app`) ve App Store Connect'teki uygulama kaydı tarayıcıdan **elle** açılır: API anahtarıyla oluşturulamıyor.
 
 Gizli değişken **adları** (değerler hiçbir zaman depoya yazılmaz):
 
-| Ad | Ne | Kaynak |
+| Ad | Tür | Ne |
 |---|---|---|
-| `BUILD_CERTIFICATE_BASE64` | Apple Distribution sertifikası (.p12), base64 | [GitHub resmî örneği](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) |
-| `P12_PASSWORD` | .p12 şifresi | aynı |
-| `BUILD_PROVISION_PROFILE_BASE64` | App Store dağıtım profili, base64 | aynı |
-| `KEYCHAIN_PASSWORD` | geçici anahtarlık şifresi (rastgele) | aynı |
-| `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8` | yükleme için API anahtarı | Adlar topluluk geleneği. Anahtar yalnız **bir kez** indirilir ve Account Holder/Admin ister ([ASC API](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api)). Key ID / Issuer ID / .p8 yapısı DOĞRULANMADI. |
+| `APP_STORE_CONNECT_API_KEY_ID` | Secret | API anahtarının Key ID'si |
+| `APP_STORE_CONNECT_API_ISSUER_ID` | Secret | Issuer ID |
+| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | Secret | `AuthKey_….p8` dosyasının base64 hali. Anahtar yalnız **bir kez** indirilir ([ASC API](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api)). |
+| `APPLE_TEAM_ID` | Secret | 10 karakterlik takım kimliği |
+| `MATCH_PASSWORD`, `MATCH_GIT_URL`, `MATCH_GIT_BASIC_AUTHORIZATION` | Secret | yalnız yol B |
+| `KUT_ADMOB_APP_ID_IOS`, `VITE_ADMOB_REWARDED_IOS`, `VITE_RC_KEY_IOS`, `VITE_ADS`, `VITE_STORE`, `KUT_VERSION_PREFIX` | Variable | gizli değil, ama depoda tutulmaz |
 
-Paket listesi (onaya gelir; kurulmadı):
-- `@capacitor/ios@8` (iOS projesi için zorunlu).
-- Boyut ve tam sürüm burada ölçülmedi. `@capacitor/core`'un 8 dalındaki son sürüm 8.7.1 ([npm dist-tags](https://registry.npmjs.org/-/package/@capacitor/core/dist-tags)). `latest` artık 9.2.0: kurulurken mutlaka `@8` yazılmalı.
+Android karşılıkları (Variables): `KUT_ADMOB_APP_ID_ANDROID`, `VITE_ADMOB_REWARDED_ANDROID`, `VITE_RC_KEY_ANDROID`. Yükleme anahtarının 4 Secret'ı `android.yml`'de.
 
 ---
 
@@ -368,6 +423,8 @@ Ek kural notları:
 
 ## (j) Kullanıcının hesap adımları: önerilen sıra
 
+> **Önce şu: Play hesabı doğrulaması gerçek bir Android cihaz ister.** Doğrulama Play Console mobil uygulamasıyla, gerçek bir Android telefonda yapılır ([13628312](https://support.google.com/googleplay/android-developer/answer/13628312)). Cihaz yoksa ödünç bulunmalı. Bu adım bütün sırayı bekletir.
+
 En uzun bekleyen önce:
 - Play kimlik doğrulaması (birkaç gün);
 - 14 günlük kapalı test;
@@ -416,6 +473,27 @@ Kaynaklar (14.12.2026'da bakıldı):
 5. Mağaza ödeme profillerine (Play, App Store, AdMob) **bu hesap** girilir.
 6. Dövizle gelen tutarlarda TL karşılığı aktarım günündeki **döviz alış kuru** ile bulunur (K2 §6; K4).
 
+### Bağ-Kur (4/b): 20/B belgesi sigortalılık doğurur mu?
+
+**Kısa yanıt: büyük olasılıkla evet.** Ama bunu 20/B için açıkça söyleyen bir SGK/GİB metni bulunamadı: **DOĞRULANMADI**. Başvurmadan önce mali müşavirden ya da SGK'dan yazılı görüş alınmalı.
+
+Resmî metinlerden zincir:
+
+| Adım | Metin | Kaynak |
+|---|---|---|
+| Belge, mükellefiyet açıldıktan sonra verilir | Mükellefiyeti olmayan, belgeyi "mükellefiyet tesisinin ardından" alır (md. 4/4-b). İstisnadan yalnız gelir vergisi mükellefleri yararlanır (md. 16; GİB rehberi). | [GVGT 318, RG 12.01.2022](https://www.resmigazete.gov.tr/eskiler/2022/01/20220112-4.htm); GİB "Sosyal İçerik Üreticiliği… Kazanç İstisnası" rehberi, yayın 543, Şubat 2025 |
+| Bu gelir ticari kazançtır | Uygulama mağazası geliri "ticari kazanç kapsamında vergilendirilmekte", şartlar varsa istisnadır (md. 6/2). | GVGT 318 |
+| Ticari kazanç mükellefi 4/b sigortalıdır | 5510 md. 4/1-b-(1): "Ticarî kazanç veya serbest meslek kazancı nedeniyle gerçek veya basit usûlde gelir vergisi mükellefi olanlar". Kanunda 20/B istisnası yok. | [5510, mevzuat.gov.tr](https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf) |
+| Başlangıç ve bildirim | Sigortalılık vergi mükellefiyetinin başladığı tarihte başlar (md. 7/b). Vergi dairesi işe giriş bildirgesini SGK'ya kendisi verir (md. 8): ayrıca başvurmak gerekmez, borç kendiliğinden doğar. | 5510 |
+| İstisnalar | Aynı anda 4/a (işçi) olan 4/a sayılır (md. 53). 18 yaş altı 4/b sigortalı olmaz (md. 6/1-h). | 5510 |
+
+Açık kalanlar:
+- 20/B için açılan mükellefiyetin "gerçek usul" sayılıp sayılmadığını söyleyen bir SGK genelgesi ya da GİB özelgesi bulunamadı.
+- GVGT 318 ve GİB rehberi SGK'dan hiç söz etmiyor.
+- Hukuk bürosu ve meslek yayınları (resmî değil) 4/b'nin doğduğunu yazıyor. İstisnanın prim yükümlülüğünü kaldırmadığını söylüyorlar.
+
+(yorum) Kullanıcı bir işte 4/a sigortalıysa ek prim çıkmaması beklenir (md. 53). Değilse aylık Bağ-Kur primi gelir hesabına gider olarak yazılmalı.
+
 ### Kapsam
 
 - **Kapsamda:** "elektronik uygulama paylaşım ve satış platformları" üzerinden elde edilen kazanç: ücretli uygulama satışı, uygulama içi satış, abonelik, reklam geliri, sponsorluk (K1; K4 §17; K2 §11). App Store ve Google Play satışları ile uygulama içi satın almalar bu kapsamdadır.
@@ -458,9 +536,12 @@ Kaynaklar (14.12.2026'da bakıldı):
 1. **Yaş derecelendirmesi / simüle kumar:** online masalardaki KP giriş ücreti + pot "bahis" sayılırsa Apple 13+/18+, Play 12+/Teen olur. Seçenekler:
    - (A) olduğu gibi beyan edilir;
    - (B) mağaza sürümünde online masa ücreti/potu kaldırılır ya da değiştirilir (ör. sabit katılım ödülü). Bu oyun tasarımı kararıdır.
-2. **minWebViewVersion:** 87 yazılsın mı?
+2. ~~**minWebViewVersion:** 87 yazılsın mı?~~ Adım 1'de yazıldı.
 3. **Webde ödüllü video yerleri:** gizlensin mi, ödülsüz simülasyon mu kalsın?
 4. **Yerel bildirim** (4.2'ye katkı): ilk sürüme girsin mi?
 5. **ATT:** kişiselleştirilmiş reklam için ATT istemi gösterilsin mi (öneri: evet, UMP'den sonra)? Gösterilmezse iOS'ta yalnız kişiselleştirilmemiş reklam.
-6. **Paket onayı:** `@capacitor/ios@8`, `@capacitor-community/admob@8.5.1`, `@revenuecat/purchases-capacitor@15.2.0` (tam boyutlar kurulumdan önce `npm view` ile yeniden okunur).
+6. ~~**Paket onayı**~~ Adım 1'de kuruldu (boyutlar yukarıda). `@capacitor/ios` 8.6.2: 8.7.1 için bütün Capacitor paketleri (core/android/cli) 8.7'ye birlikte yükseltilmeli. Ayrı bir iş mi olsun?
 7. **AdMob ve 20/B:** mali müşavir / özelge.
+8. **Reklamsız ne kaldırır:** bugün zorunlu reklam (geçiş reklamı/afiş) yok; ödüllü video zaten isteğe bağlı. Ürün ya geçiş reklamı eklenirse anlam kazanır ya da "videosuz ödül" (videoyu atlayıp ödülü alma) olarak tanımlanır.
+9. **Küt Pass:** yenilenmeyen satın alma mı, abonelik mi? Abonelik Apple'da ayrı inceleme ve iptal ekranı gerektirir.
+10. **Fiyatlar** (tablo yukarıda): kullanıcının kararı.

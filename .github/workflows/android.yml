@@ -8,7 +8,7 @@ name: Android derlemesi
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'mobil-*']
     paths:
       - 'apps/client/**'
       - 'packages/core/**'
@@ -28,6 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KUT_VERSION_CODE: ${{ github.run_number }}
+      # Görünen sürüm: "0.6.<çalıştırma no>"; ön ek Settings → Variables → KUT_VERSION_PREFIX ile değişir
+      KUT_VERSION_NAME: ${{ vars.KUT_VERSION_PREFIX || '0.6' }}.${{ github.run_number }}
+      # AdMob uygulama kimliği (gizli değil, ama depoda tutulmaz); yoksa Google'ın örnek kimliği
+      KUT_ADMOB_APP_ID: ${{ vars.KUT_ADMOB_APP_ID_ANDROID }}
       HAS_KEY: ${{ secrets.KUT_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +44,11 @@ jobs:
         run: npm run build
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          # Reklam/satın alma bayrakları kapalıyken (boş) mobil de web gibi simülasyonla çalışır
+          VITE_ADS: ${{ vars.VITE_ADS }}
+          VITE_ADMOB_REWARDED_ANDROID: ${{ vars.VITE_ADMOB_REWARDED_ANDROID }}
+          VITE_STORE: ${{ vars.VITE_STORE }}
+          VITE_RC_KEY_ANDROID: ${{ vars.VITE_RC_KEY_ANDROID }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

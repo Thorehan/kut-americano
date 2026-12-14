@@ -60,6 +60,8 @@ export class Connection {
   /** Şu an kullanılan adres (SERVER_URLS içinde); açılamayan bağlantıda sıradakine geçilir. */
   private urlIndex = 0;
   private queue: ClientMsg[] = [];
+  /** Son sunucu mesajının zamanı (öne gelince yoklama için). */
+  private lastRx = 0;
   status: ConnStatus = 'idle';
 
   get available(): boolean {
@@ -184,6 +186,7 @@ export class Connection {
       this.pingTimer = setInterval(() => this.rawSend({ t: 'ping' }), 25_000);
     };
     ws.onmessage = (e) => {
+      this.lastRx = Date.now();
       let m: ServerMsg;
       try {
         m = JSON.parse(String(e.data));
@@ -210,6 +213,35 @@ export class Connection {
       if (this.wanted) this.scheduleRetry();
     };
     ws.onerror = () => ws.close();
+  }
+
+  /**
+   * Uygulama öne gelince (mobil 'resume', K30): bağlantı yoklanır ve uzlaştırılır.
+   * Soket yoksa bekleme süresi atlanıp hemen bağlanılır. Açık görünüyorsa ping gider;
+   * süre içinde sunucudan hiçbir şey gelmezse soket ölü sayılıp kapatılır. Yeniden
+   * bağlanınca jetonla rejoin gider, sunucu masanın güncel durumunu yeniden yollar.
+   */
+  resumeCheck(timeoutMs = 4000) {
+    if (!this.wanted || Date.now() < this.downUntil) return;
+    const ws = this.ws;
+    if (!ws) {
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.retry = 0;
+      this.connect();
+      return;
+    }
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const t0 = Date.now();
+    this.rawSend({ t: 'ping' });
+    setTimeout(() => {
+      if (this.ws !== ws || this.lastRx >= t0) return;
+      try {
+        ws.close();
+      } catch {
+        /* zaten kapalı */
+      }
+    }, timeoutMs);
   }
 
   private scheduleRetry(fast = false) {

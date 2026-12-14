@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { handleAdmobSsv, type SsvEnv } from './ssv';
 import {
   AccountRecord,
   AccountStore,
@@ -105,7 +106,7 @@ import {
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
  */
 
-export interface Env {
+export interface Env extends SsvEnv {
   ROOMS: DurableObjectNamespace<RoomDO>;
   ACCOUNTS: DurableObjectNamespace<AccountDO>;
   MATCH: DurableObjectNamespace<MatchmakerDO>;
@@ -249,6 +250,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
+    // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
+    if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
     }

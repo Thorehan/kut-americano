@@ -1,0 +1,126 @@
+name: iOS derlemesi
+
+# Mac gerekmez: iOS projesi depoda (apps/client/ios, Windows'ta `npx cap add ios` ile üretildi),
+# derleme ve imza GitHub'ın macOS makinesinde.
+#  - Gizli değişken yoksa: imzasız simülatör derlemesi (yalnız "derleniyor mu" denetimi).
+#  - App Store Connect API anahtarı tanımlıysa: imzalı arşiv (xcodebuild -allowProvisioningUpdates,
+#    sertifika ve profil Apple'da kendiliğinden), .ipa çıktı; "upload" seçilirse TestFlight'a yüklenir.
+# Gizli değişkenler (Settings → Secrets and variables → Actions → Secrets), değerleri depoda YOK:
+#   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID,
+#   APP_STORE_CONNECT_API_KEY_P8_BASE64 (AuthKey_XXXX.p8 dosyasının base64 hali), APPLE_TEAM_ID
+# Değişkenler (Variables): VITE_SERVER_URL, KUT_VERSION_PREFIX, KUT_ADMOB_APP_ID_IOS,
+#   VITE_ADS, VITE_ADMOB_REWARDED_IOS, VITE_STORE, VITE_RC_KEY_IOS
+
+on:
+  push:
+    branches: ['mobil-*']
+    paths:
+      - 'apps/client/**'
+      - 'packages/core/**'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "İmzalı derlemeyi TestFlight'a yükle"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-26
+    env:
+      HAS_ASC: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 != '' }}
+      VERSION_NAME: ${{ vars.KUT_VERSION_PREFIX || '0.6' }}.${{ github.run_number }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      ADMOB_APP_ID: ${{ vars.KUT_ADMOB_APP_ID_IOS || 'ca-app-pub-3940256099942544~1458002511' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Web derlemesi
+        run: npm run build
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          VITE_ADS: ${{ vars.VITE_ADS }}
+          VITE_ADMOB_REWARDED_IOS: ${{ vars.VITE_ADMOB_REWARDED_IOS }}
+          VITE_STORE: ${{ vars.VITE_STORE }}
+          VITE_RC_KEY_IOS: ${{ vars.VITE_RC_KEY_IOS }}
+      - name: Web derlemesini uygulamaya kopyala
+        working-directory: apps/client
+        run: npx cap sync ios
+      - name: Xcode sürümü
+        run: xcodebuild -version
+
+      - name: İmzasız simülatör derlemesi (anahtar yoksa)
+        if: env.HAS_ASC != 'true'
+        working-directory: apps/client/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO ADMOB_APP_ID="$ADMOB_APP_ID" build
+
+      - name: API anahtarı
+        if: env.HAS_ASC == 'true'
+        run: |
+          echo "${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+      - name: İmzalı arşiv
+        if: env.HAS_ASC == 'true'
+        working-directory: apps/client/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            ADMOB_APP_ID="$ADMOB_APP_ID" archive
+      - name: Dışa aktar (.ipa) / TestFlight'a yükle
+        if: env.HAS_ASC == 'true'
+        working-directory: apps/client/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEST: ${{ inputs.upload && 'upload' || 'export' }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$DEST</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_ASC == 'true' && !inputs.upload
+        with:
+          name: kut-ios-ipa
+          path: ${{ runner.temp }}/out/*.ipa
+          retention-days: 14
+      - name: Anahtarı sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
