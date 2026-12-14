@@ -16,7 +16,8 @@
     "typecheck": "tsc -p packages/core && tsc -p apps/client && tsc -p apps/server && tsc -p apps/worker",
     "server": "npm run dev -w @kut/server",
     "worker": "npm run dev -w @kut/worker",
-    "site": "node apps/site/build.mjs"
+    "site": "node apps/site/build.mjs",
+    "ekran-denetimi": "node apps/client/tools/ekran-denetimi/index.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

@@ -14,7 +14,7 @@ import { setupNative } from './native';
 import { initAccount } from './account';
 import { initFriends } from './net/friends';
 import { initEconomy } from './net/economy';
-import { setPromptInputGuard } from './ui/htmlPrompt';
+import { promptText, setPromptInputGuard } from './ui/htmlPrompt';
 import { bootDone, bootStep } from './boot';
 import { startUpdateChecks } from './update';
 import { installInkFit } from './ui/inkFit';
@@ -74,5 +74,9 @@ void loadFonts().then(() => {
   // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
   initEconomy();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).
-  if (import.meta.env.DEV || import.meta.env.VITE_E2E) (window as unknown as { __game: Phaser.Game }).__game = game;
+  if (import.meta.env.DEV || import.meta.env.VITE_E2E) {
+    (window as unknown as { __game: Phaser.Game }).__game = game;
+    // K25a ekran denetimi: HTML pencereleri derlenmiş sürümde de açabilsin (yalnız yerel deneme derlemesi)
+    (window as unknown as { __kutPrompt: typeof promptText }).__kutPrompt = promptText;
+  }
 });
