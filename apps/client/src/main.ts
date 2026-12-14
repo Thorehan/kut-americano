@@ -30,7 +30,8 @@ startUpdateChecks();
 
 /** Yazı tipi yüklenmeden taş dokuları çizilmesin (sayılar yanlış fontla çıkmasın). */
 async function loadFonts() {
-  const wait = Promise.all(['700', '800', '900'].map((w) => document.fonts.load(`${w} 32px Nunito`)));
+  // K31: Türkçe harfler (ğ ş ı İ) ayrı dosyada (latin-ext); örnek metinle o dosya da baştan, paralel iner
+  const wait = Promise.all(['700', '800', '900'].map((w) => document.fonts.load(`${w} 32px Nunito`, 'Aa1 ğşıİ')));
   await Promise.race([wait, new Promise((r) => setTimeout(r, 2500))]);
 }
 
@@ -49,6 +50,9 @@ void loadFonts().then(() => {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
     input: { activePointers: 2 },
+    // K31: oyunda preFX/postFX yok (ui/glow.ts, §63 D1); açılışta FX gölgelendiricileri derlenmesin
+    disablePreFX: true,
+    disablePostFX: true,
     // ?onizleme → bitiş ekranları önizlemesiyle açılır
     scene: new URLSearchParams(location.search).has('onizleme')
       ? [PreviewScene, MenuScene, LobbyScene, ProfileScene, TableScene, SpectateScene]
