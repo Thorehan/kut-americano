@@ -587,10 +587,13 @@ export class MenuScene extends Phaser.Scene {
         if (r === 'accepted') showNotice(this, 'success', 'Yükleniyor… Simgesi masaüstünde / ana ekranda olacak.');
       });
     };
-    const body = this.add.zone(x, 0, bx - bw / 2 - x, y + h + 12).setOrigin(0).setInteractive({ useHandCursor: true });
+    // dokunma alanları en küçük telefonda (640×360, 1 birim = 0,5 CSS px) ≥ 48 CSS px: ≥ 96 birim (görünüm aynı)
+    const body = this.add.zone(x, 0, bx - bw / 2 - x, 100).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(body, install);
     c.add(body);
-    const close = this.add.zone(closeLeft, 4, 84, 96).setOrigin(0).setInteractive({ useHandCursor: true });
+    // × alanı 96×100: video düğmesine taşmaz; Yükle'nin sağ kenarındaki 8 birimin (yuvarlak köşe) üstüne biner
+    const closeW = 96;
+    const close = this.add.zone(x + w + 6 - closeW, 0, closeW, 100).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(close, () => {
       sfx.select();
       haptic(HAPTIC.light);
@@ -599,7 +602,11 @@ export class MenuScene extends Phaser.Scene {
     });
     c.add(close);
     c.add(this.add.image(x + w - 24, cy, icon('close')).setScale(0.46).setAlpha(0.85));
-    c.add(new Button(this, bx, cy, bw, 54, 'Yükle', install, UI.green, 21).setHitSize(bw, 88));
+    const yukle = new Button(this, bx, cy, bw, 54, 'Yükle', install, UI.green, 21);
+    // Yükle'nin dokunma alanı: sol kenarından × alanının başladığı yere dek (108 birim), 104 yüksek
+    const yukleHit = yukle.input?.hitArea as Phaser.Geom.Rectangle | undefined;
+    yukleHit?.setTo(0, (54 - 104) / 2, x + w + 6 - closeW - (bx - bw / 2), 104);
+    c.add(yukle);
     if (decorative()) {
       c.setAlpha(0).setY(-16);
       this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
