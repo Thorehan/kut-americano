@@ -115,6 +115,14 @@
     'menu-deneyim': async () => (await menu(), S('menu').showExperience(), await bekle(500), sar()),
     'masa-el-sonu': async () => (await masa('solo', false), elBitir(false), await bekle(2600), sar(), await bekle(200)),
     'masa-oyun-sonu': async () => (await masa('solo', false), elBitir(true), await bekle(2600), sar(), await bekle(200)),
+    // K22: dört koltukta çizimli emote (konum kuralı) ve ifade tepsisi
+    'masa-emote': async () => {
+      await masa('solo', false);
+      const t = S('table');
+      [[1, 'huff'], [2, 'laugh'], [3, 'tea'], [0, 'congrats']].forEach(([seat, id]) => t.showEmote(seat, id));
+      await bekle(700);
+    },
+    'masa-emote-tepsi': async () => (await masa('solo', false), S('table').toggleEmoteTray(), await bekle(500)),
     'masa-puan': async () => (await masa('solo', false), S('table').showScores(), await bekle(500), sar()),
     'masa-menu': async () => (await masa('solo', false), S('table').showGameMenu(), await bekle(500), sar()),
     'menu-ogretici': async () => (await menu(), S('menu').showTutorialChoice(), await bekle(500), sar()),
