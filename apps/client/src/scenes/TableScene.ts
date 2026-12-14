@@ -2097,7 +2097,8 @@ export class TableScene extends Phaser.Scene {
             if (winner >= 0) sfx.finish(mine);
             else sfx.lose();
           }
-          if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold);
+          // el bitti: balon kartın dışında (ceza balonuyla aynı kural), kazananın adı / puanı örtülmez
+          if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold, true, 17, true);
           // §34 A: ıstakalar devrilir, taşlar ortaya dökülür (okey kutlaması varsa ondan sonra)
           if (!this.tutorial && !this.mode.preview) this.time.delayedCall(okey ? Math.max(0, this.resultDelay - 900) : 250, () => this.spillHands());
           break;
@@ -2209,7 +2210,8 @@ export class TableScene extends Phaser.Scene {
    * (arka arkaya gelen "Yan taşı almadı" + "Per dizdi" üst üste binmesin). Eskisi BUBBLE_MIN_MS'den
    * kısa göründüyse yenisi o süre dolunca çıkar; hiçbir balon kaybolmaz.
    */
-  private bubble(seat: number, text: string, color: number, dark = true, size = 17) {
+  /** outside: el bittiğinde (BİTTİ!) balon perlere bakmadan kartın dış tarafında çıkar (outsideSpot). */
+  private bubble(seat: number, text: string, color: number, dark = true, size = 17, outside = false) {
     if (seat < 0) return;
     const slot = this.seatBubbles[seat];
     const wait = slot.c?.active ? slot.shownAt + BUBBLE_MIN_MS - this.time.now : 0;
@@ -2221,7 +2223,10 @@ export class TableScene extends Phaser.Scene {
         this.tweens.killTweensOf(prev);
         this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
       }
-      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size) : this.seats[seat].bubble(text, color, dark, size, (w, def) => this.seatBubbleSpot(seat, w, size + 15, def));
+      slot.c =
+        seat === 0
+          ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size)
+          : this.seats[seat].bubble(text, color, dark, size, (w, def) => (outside ? this.outsideSpot(w, def) : this.seatBubbleSpot(seat, w, size + 15, def)));
       slot.shownAt = this.time.now;
     };
     if (at > 0) this.time.delayedCall(at, show);
@@ -2241,9 +2246,14 @@ export class TableScene extends Phaser.Scene {
       this.tweens.killTweensOf(prev);
       prev.destroy();
     }
-    slot.c = this.seats[seat].bubble(text, UI.red, false, 17, (w, def) => ({ x: Phaser.Math.Clamp(def.x, w / 2 + 8, GAME_W - w / 2 - 8), y: def.y }));
+    slot.c = this.seats[seat].bubble(text, UI.red, false, 17, (w, def) => this.outsideSpot(w, def));
     slot.shownAt = this.time.now;
     slot.nextAt = this.time.now + HELD_READ_MS;
+  }
+
+  /** El sonu balonları (BİTTİ!, ceza): kartın dış tarafındaki olağan yer, ekranın içinde kalacak kadar yana kayar (8 px pay). */
+  private outsideSpot(w: number, def: { x: number; y: number }): { x: number; y: number } {
+    return { x: Phaser.Math.Clamp(def.x, w / 2 + 8, GAME_W - w / 2 - 8), y: def.y };
   }
 
   /**
