@@ -18,6 +18,14 @@ import {
   roomCreateRules,
   makeCode,
   memoryAccounts,
+  memoryGeneral,
+  generalFor,
+  postaDrop,
+  postaOpOf,
+  ownerPosta,
+  ownerPostaOpOf,
+  postaTake,
+  postaVersion,
   normalizeCode,
   parseToken,
   routeAccountApi,
@@ -64,8 +72,30 @@ import {
   memoryNameAudit,
   nameAuditRows,
   syncNameAudit,
+  AUTH_LIMITS,
+  CAP_LOGIN,
+  LoginGate,
+  NEED_ACCOUNT,
+  type AuthEnv,
+  type AuthPublicEnv,
+  type AuthTokenOp,
+  memoryAuthIndex,
+  authCleanup,
+  authForgot,
+  authLogin,
+  authOpOf,
+  authPublic,
+  authRequest,
+  authReset,
+  authSends,
+  authUserFor,
+  deleteAllowed,
+  isPublicAuthOp,
   VERSION_PATH,
   versionInfo,
+  type ApiResult,
+  createAccount,
+  newAccountCredentials,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -79,6 +109,11 @@ export interface ServerOptions {
   matchTiming?: MatchTiming;
   /** Sahip hesap kimlikleri (K10; Worker'daki OWNER_IDS gizli değişkeninin eşi). */
   ownerIds?: string[];
+  /**
+   * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
+   * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
+   */
+  login?: { pepper: string; /** Yalnız testler. */ iterations?: number };
 }
 
 export interface RunningServer {
@@ -114,6 +149,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   // Hesap / bulut profil: yerel geliştirmede bellekte (Cloudflare'de her hesap bir Durable Object)
   const accounts = memoryAccounts();
+  const general = memoryGeneral();
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
@@ -141,12 +177,59 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
   const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
+  // giriş sistemi: dizinler ve posta kutusu bellekte
+  const authIdx = memoryAuthIndex();
+  const authEnv: AuthEnv | null = opts.login ? { ...opts.login, users: authIdx.users, mails: authIdx.mails, names, send: authIdx.send } : null;
+  const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
+  const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
+  const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
+  const authApi = async (env: AuthEnv, op: NonNullable<ReturnType<typeof authOpOf>>, auth: string | null, ip: string, body: unknown): Promise<ApiResult> => {
+    const slow = { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+    if (isPublicAuthOp(op)) {
+      if (!(authSends(op) ? ipSends : ipLogins).hit(ip)) return slow;
+      const pub: AuthPublicEnv = {
+        pepper: env.pepper,
+        iterations: env.iterations,
+        users: authIdx.users,
+        mails: authIdx.mails,
+        send: env.send,
+        create: async () => {
+          const { id, secret } = newAccountCredentials();
+          await createAccount(accounts.store(id), id, secret);
+          return { id, token: `${id}.${secret}` };
+        },
+        account: (id) => {
+          const st = accounts.store(id);
+          return {
+            protect: (token, b) => authRequest(st, id, parseToken(`Bearer ${token}`)!.secret, 'protect', b, env, secretMatches),
+            discard: () => st.wipe(),
+            login: (u, b) => authLogin(st, id, u, b, env),
+            forgot: (u) => authForgot(st, id, u, env),
+            reset: async (u, b) => {
+              const r = await authReset(st, id, u, b, env);
+              if (r.status === 200) presence.kick(id);
+              return r;
+            },
+            userFor: (e) => authUserFor(st, e),
+          };
+        },
+      };
+      return authPublic(op, body, pub);
+    }
+    const t = parseToken(auth);
+    if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
+    if (authSends(op) && !ipSends.hit(ip)) return slow;
+    if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches);
+    if (r.status === 200 && (op === 'logout' || op === 'password')) presence.kick(t.id);
+    return r;
+  };
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME)));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, authEnv ? [CAP_LOGIN] : [])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -172,12 +255,40 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         } catch {
           body = null;
         }
+        // giriş sistemi (kapalıyken bu yollar yok: aşağıda 404)
+        const authOp = authEnv ? authOpOf(req.method ?? 'GET', path) : null;
+        const outbox = authEnv && path === '/v1/dev/outbox' && req.method === 'GET';
+        if (authEnv && (authOp || outbox)) {
+          const q = new URL(req.url ?? '/', 'http://x').searchParams;
+          const out = authOp
+            ? await authApi(authEnv, authOp, req.headers.authorization ?? null, req.socket.remoteAddress ?? 'yerel', authOp === 'check' ? { username: q.get('username') ?? '' } : body)
+            : { status: 200, body: { mails: authIdx.outbox.filter((m) => !q.get('to') || m.to === q.get('to')) } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         // test oyuncusu: süren odaların listesi (hesap + şifre)
         if (path === '/v1/rooms' && req.method === 'POST') {
           const ok = await isTester(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass);
           const out = ok
             ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
             : { status: 403, body: { error: 'Yetki yok.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        // N23 posta kutusu: ödül alma, silme ve yapımcının genel mesajı (Worker ile aynı çekirdek)
+        const ownerMail = ownerPostaOpOf(req.method ?? 'GET', path);
+        const postaOp = postaOpOf(req.method ?? 'GET', path);
+        if (ownerMail || postaOp) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : ownerMail
+              ? await ownerPosta(accounts.store(t.id), t.id, t.secret, ownerIds, ownerMail, body, general)
+              : postaOp === 'sil'
+                ? await postaDrop(accounts.store(t.id), t.secret, body, { generals: async () => (await general.list()).list })
+                : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find });
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -197,6 +308,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                     await dropRevoked(rec, target, revoked).catch(() => {});
                     await dropNameAudit(rec, target, audits).catch(() => {});
                     await socialCleanup(rec, target, social);
+                    if (authEnv) await authCleanup(rec, target, authEnv);
                   }),
                 dropName: (key, target) => names.drop(key, target),
               });
@@ -248,24 +360,32 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                 : nameOp === 'check' && !nameChecks.hit(tok.id)
                   ? { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } }
                   : nameOp
-                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1' } : body, envFor(tok.id), secretMatches)
+                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
                       ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
-                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
+                      : ((await deleteStop(tok.id, tok.secret, body)) ??
+                        (await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
                           await dropRevoked(rec, tok.id, revoked).catch(() => {});
                           await dropNameAudit(rec, tok.id, audits).catch(() => {});
                           await socialCleanup(rec, tok.id, social);
-                        });
+                          if (authEnv) await authCleanup(rec, tok.id, authEnv);
+                        })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
+          if (isPut && authEnv && out.status === 200) out.body = { ...(out.body as object), login: true };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
         }
+        // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek eskisi gibi yanıtlanır
+        const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
+        if (posta !== null) body = { posta: 1 };
         const r = (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id))) ?? {
           status: 404,
           body: { error: 'Bulunamadı.' },
         };
+        if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
+        if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), login: true };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
@@ -284,6 +404,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     res.end(`kut-server ok · ${rooms.size} oda\n`);
   });
 
+  /** Kayıtlı hesap parolasız silinmez; engel yoksa null. */
+  async function deleteStop(id: string, secret: string, body: unknown): Promise<ApiResult | null> {
+    const rec = await accounts.store(id).load();
+    return rec && (await secretMatches(rec, secret)) ? deleteAllowed(rec, body, authEnv) : null;
+  }
+
   /** Test oyuncusu mu: hesap anahtarı (sunucuda kayıtlı test kodu) + şifre. */
   async function isTester(auth: string | null, pass: unknown): Promise<boolean> {
     if (!(await testerPassOk(pass))) return false;
@@ -296,13 +422,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
   }
 
   const wss = new WebSocketServer({
@@ -385,11 +511,21 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     if ((req.url ?? '').startsWith('/mm')) {
+      const gate = authEnv
+        ? new LoginGate<MMClientMsg>(
+            async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
+            () => ws.readyState === WebSocket.OPEN,
+            (m) => matchmaker.handle(mmc, m),
+            () => mmc.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
+          )
+        : null;
       const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
       ws.on('message', (data) => {
         try {
           const m = JSON.parse(String(data)) as MMClientMsg;
-          if (m && typeof m === 'object') matchmaker.handle(mmc, m);
+          if (!m || typeof m !== 'object') return;
+          if (gate) void gate.receive(m);
+          else matchmaker.handle(mmc, m);
         } catch {
           /* bozuk mesaj */
         }
@@ -398,6 +534,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws);
+    const gate = authEnv
+      ? new LoginGate<ClientMsg>(
+          async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
+          () => ws.readyState === WebSocket.OPEN,
+          (m) => handle(client, m),
+          () => client.send({ t: 'error', message: NEED_ACCOUNT, fatal: true, reason: 'kayit' }),
+        )
+      : null;
     ws.on('message', (data) => {
       let msg: ClientMsg;
       try {
@@ -407,7 +551,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (!msg || typeof msg !== 'object') return;
       try {
-        handle(client, msg);
+        if (gate) void gate.receive(msg);
+        else handle(client, msg);
       } catch (e) {
         console.error('mesaj hatası', e);
         client.send({ t: 'error', message: 'Sunucu hatası.' });

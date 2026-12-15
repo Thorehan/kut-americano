@@ -92,8 +92,25 @@ export interface Profile {
   showEmotes?: boolean;
   /** §61 Faz B: uygulanmış sunucu ödülleri (davet ödülü; aynı ödül iki kez verilmesin, cihazlar arası). */
   grantsDone?: string[];
+  /** N8 / N23: görülen yeniliklerin ve okunan mesajların işaretleri (bkz. balon.ts, posta.ts). */
+  seen?: SeenState;
   /** §72 A: kutlaması gösterilmiş usta parçaları ve setleri (bir kez, cihazlar arası). */
   ustaShown?: string[];
+}
+
+export interface SeenState {
+  /** Okunan ve listeden kaldırılan mesajlar. */
+  mail: string[];
+  hide: string[];
+  /** Görevler en son hangi gün / hafta görüldü. */
+  day: string;
+  week: string;
+  /** Görülen rozet sayısı (yeni rozet listenin sonuna eklenir). */
+  badges: number;
+  /** Mağaza alt sekmesi: [görülen en yeni sürüm, rozetle açılmış parça sayısı]. */
+  shop: Partial<Record<ThemeKind, [number, number]>>;
+  pass: string;
+  rules: number;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
@@ -115,6 +132,8 @@ export interface ThemeItem {
   usta?: 3 | 4 | 5;
   /** §72 B: Küt Pass'te kazanılır (ay teması kimliği); satılmaz. */
   pass?: string;
+  /** Yeni eklenen parçanın sürümü (1, 2, 3…): öncekinden büyük yazılır, alt sekmede "yeni" noktası yanar. */
+  added?: number;
 }
 
 export const THEMES: ThemeItem[] = [

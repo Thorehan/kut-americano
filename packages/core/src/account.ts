@@ -19,7 +19,10 @@ import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } f
 import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
+import { addMail, closeReceipts, mailView, type MailData } from './posta';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
+import type { AuthData } from './auth';
+import { DEFAULT_NAME_RE } from './nametext';
 
 export interface AccountRecord {
   secretHash: string;
@@ -55,16 +58,23 @@ export interface AccountRecord {
   pass?: PassData;
   /** §72 B: pass'ten kazanılmış eşyalar (kalıcı; istemci açılışta sahipliğe ekler). */
   passItems?: string[];
-  /** N40: yapımcının yaptığı hesap silmelerinin kaydı (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
+  /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */
+  mail?: MailData;
+  /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
   ownerLog?: OwnerLogEntry[];
+  /** Giriş sistemi: kullanıcı adı, parola özeti, e-posta, oturumlar, bekleyen kodlar (bayrak kapalıyken hiç oluşmaz). */
+  auth?: AuthData;
+  /** Oyun adı seçimi (yalnız kayıtlı hesapta): önerilen adla geçti / kendi adını seçti. Yoksa henüz sorulmadı. */
+  nick?: 'suggested' | 'chosen';
 }
 
 /** Yapımcı işlem kaydı satırı (N40). */
 export interface OwnerLogEntry {
   at: number;
-  op: 'accountRemove';
+  op: 'accountRemove' | 'posta' | 'postaOff';
+  /** Silinen hesabın adı / mesajın başlığı. */
   name: string;
-  /** Kısa kimlik (K-XXXX). */
+  /** Kısa kimlik (K-XXXX) / mesajdaki KP. */
   short: string;
 }
 
@@ -116,13 +126,55 @@ export async function sha256Hex(s: string): Promise<string> {
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** Kayıttaki anahtar özeti bu anahtarla eşleşiyor mu. */
-export async function secretMatches(rec: AccountRecord, secret: string): Promise<boolean> {
-  return sameHash(rec.secretHash, await sha256Hex(secret));
+/** Giriş oturumu bu süre kullanılmazsa düşer (180 gün kayan). */
+export const SESSION_MS = 180 * 24 * 60 * 60_000;
+
+/**
+ * Jetondaki anahtar bu hesabın geçerli bir anahtarı mı: ilk cihazın (misafir) anahtarı ya da
+ * girişle açılmış, süresi geçmemiş bir oturum.
+ */
+export async function secretMatches(rec: AccountRecord, secret: string, now = Date.now()): Promise<boolean> {
+  const h = await sha256Hex(secret);
+  if (sameHash(rec.secretHash, h)) return true;
+  return !!rec.auth?.sessions?.some((s) => sameHash(s.h, h) && now - s.seen < SESSION_MS);
+}
+
+/** Hesap kayıtlı mı: kullanıcı adı + parolası var ya da bir kimlik sağlayıcıya (Apple / Google) bağlı. */
+export function isRegistered(rec: AccountRecord | null | undefined): boolean {
+  return !!rec?.auth && (!!rec.auth.user || !!rec.auth.ids?.length);
+}
+
+/**
+ * Ücretsiz oyun adı hakkı (yalnız kayıtlı hesapta):
+ *  - 'needed': ad henüz seçilmedi (ilk girişte sorulur; hata yüzünden geçildiyse hak profilde durur),
+ *  - 'gift': önerilen ad değiştirilmeden geçildi; bir kez ücretsiz değiştirilebilir,
+ *  - null: hak yok (olağan kural: 7 gün, video).
+ */
+export function nickRight(rec: AccountRecord): 'needed' | 'gift' | null {
+  if (!isRegistered(rec) || rec.nick === 'chosen') return null;
+  if (rec.nick === 'suggested') return 'gift';
+  // eski misafir yükseldi ve adını zaten kendisi seçmişti: yeniden sorulmaz
+  if (rec.nameReg && rec.nameLost === undefined && !DEFAULT_NAME_RE.test(rec.nameReg.key)) return null;
+  return 'needed';
+}
+
+/** Geçersiz jeton yanıtı. Kayıtlı hesapta oturum kapanmıştır: istemci misafir hesap açmaz, giriş ister. */
+export function authFail(rec: AccountRecord | null): ApiResult {
+  return isRegistered(rec) ? { status: 401, body: { error: 'Oturum kapandı.', reason: 'signedOut' } } : err(401, 'Hesap bulunamadı.');
+}
+
+/** Oturumun son görülmesi (günde en çok bir yazma): değiştiyse yeni kayıt. */
+async function touchSession(rec: AccountRecord, secret: string, now: number): Promise<AccountRecord | null> {
+  const list = rec.auth?.sessions;
+  if (!list?.length) return null;
+  const h = await sha256Hex(secret);
+  const i = list.findIndex((s) => s.h === h);
+  if (i < 0 || now - list[i].seen < 24 * 60 * 60_000) return null;
+  return { ...rec, auth: { ...rec.auth!, sessions: list.map((s, j) => (j === i ? { ...s, seen: now } : s)) } };
 }
 
 /** Sabit süreli karşılaştırma (zamanlama ile anahtar tahmini olmasın). */
-function sameHash(a: string, b: string): boolean {
+export function sameHash(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -157,16 +209,20 @@ export async function accountRequest(
   /** Profil yazıldıktan sonra (§61 ad eşitlemesi); dönen alanlar yanıta eklenir. */
   afterPut?: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<ApiResult> {
-  const rec = await store.load();
-  if (!rec || !sameHash(rec.secretHash, await sha256Hex(secret))) return err(401, 'Hesap bulunamadı.');
+  let rec = await store.load();
+  if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}) } };
-  if (op === 'get')
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}) } };
+  if (op === 'get') {
+    const touched = await touchSession(rec, secret, now);
+    if (touched) await store.save((rec = touched));
+    const right = nickRight(rec);
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...(rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), pass: passViewOf(rec, now) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), pass: passViewOf(rec, now) },
     };
+  }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
   if (op === 'passClaim') {
     const b = (body ?? {}) as { lane?: unknown; tier?: unknown };
@@ -195,7 +251,14 @@ export async function accountRequest(
     if (entry.reward.tester && rec.testerRevoked) return err(403, TESTER_REVOKED_TEXT);
     // zaten kullanılmış: ödül yeniden bildirilir (istemci yalnız kalıcı işaretleri geri yükler, KP tekrar verilmez)
     if (rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
-    await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
+    const used: AccountRecord = { ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined };
+    // posta kutusunu bilen istemci: KP kutuya düşer (yanıt kaybolsa da ödül durur); eski istemci KP'yi kendisi ekler
+    if (entry.reward.kp && (body as { posta?: unknown }).posta) {
+      const id = `k:${hash.slice(0, 16)}`;
+      await store.save(addMail(used, { id, k: 'kod', title: 'Hediye kodu', text: entry.reward.label, kp: entry.reward.kp, at: now }, now));
+      return { status: 200, body: { reward: entry.reward, mail: id } };
+    }
+    await store.save(used);
     return { status: 200, body: { reward: entry.reward } };
   }
   const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown; passEvents?: PassEvents } | null;
@@ -208,7 +271,8 @@ export async function accountRequest(
   const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
-  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
+  // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)
+  const next: AccountRecord = { ...closeReceipts(rec, b.profile, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
   return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), pass: passViewOf(next, now) } };

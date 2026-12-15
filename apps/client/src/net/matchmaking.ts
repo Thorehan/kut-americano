@@ -1,5 +1,5 @@
 import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TableId } from '@kut/core';
-import { SERVER_URLS } from './connection';
+import { SERVER_URLS, withAccount } from './connection';
 
 /**
  * Maç bulma sırası bağlantısı (sunucuda /mm). Sıradayken açık kalır; maç hazır olunca
@@ -82,7 +82,7 @@ export class MatchQueue {
       this.everOpened = true;
       this.retries = 0;
       clearTimeout(timeout);
-      this.send({ t: 'queue', ...this.me!, pref: this.pref, table: this.table });
+      this.send(withAccount({ t: 'queue', ...this.me!, pref: this.pref, table: this.table }));
       this.ping = setInterval(() => this.send({ t: 'ping' }), 20_000);
     };
     ws.onmessage = (e) => {

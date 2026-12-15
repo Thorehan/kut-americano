@@ -44,9 +44,9 @@ export const REFERRAL = {
   perIpMonth: 2,
   /** Davetle gelen ödülü bu süre içinde hak etmeli (bağlantıyı açtığı andan). */
   windowMs: 60 * DAY,
-  /** Bekleyen davet listesi (davet eden) ve bekleyen ödül sınırı. */
+  /** Bekleyen davet listesi (davet eden) ve bekleyen ödül sınırı (toplam ödüllü davetten büyük: hiçbiri düşmez). */
   maxPending: 50,
-  maxGrants: 20,
+  maxGrants: 60,
 } as const;
 
 /** Bekleyen ödül (istemci bir kez uygular, kimliğiyle onaylar). */
@@ -55,6 +55,8 @@ export interface Grant {
   kp: number;
   text: string;
   at: number;
+  /** Posta kutusunda AL'a basıldı (bkz. posta.ts); fiş kapanınca kayıttan çıkar. */
+  taken?: number;
 }
 
 export interface ReferralData {

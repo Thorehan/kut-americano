@@ -57,6 +57,20 @@ import {
   nameDroppable,
   ownerAccountRemove,
   ownerPeekOf,
+  ownerPosta,
+  ownerPostaOpOf,
+  createGeneral,
+  emptyGeneral,
+  generalFor,
+  postaDrop,
+  postaOpOf,
+  newGeneralId,
+  offGeneral,
+  postaTake,
+  postaVersion,
+  type GeneralData,
+  type GeneralMail,
+  type OwnerPostaOp,
   ownerWipe,
   type OwnerRemovePreview,
   nameOpOf,
@@ -92,6 +106,26 @@ import {
   type AccountOp,
   referralRequest,
   type ReferralOp,
+  AUTH_LIMITS,
+  CAP_LOGIN,
+  LoginGate,
+  NEED_ACCOUNT,
+  type AuthEnv,
+  type AuthPublicEnv,
+  type AuthTokenOp,
+  type Mail,
+  authCleanup,
+  authForgot,
+  authLogin,
+  authOpOf,
+  authPublic,
+  authRequest,
+  authReset,
+  authSends,
+  authUserFor,
+  deleteAllowed,
+  isPublicAuthOp,
+  type AuthOp,
   VERSION_PATH,
   versionInfo,
 } from '@kut/core';
@@ -106,9 +140,11 @@ import { DERLEME } from './derleme';
  *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
  *   /v1/friends…   → arkadaşlar (hesabın AccountDO'sunda; bkz. core/social.ts)
  *   /v1/name…      → oyun adı denetimi / değiştirme (§61; ad dizini `name:<anahtar>` AccountDO kayıtları)
+ *   /v1/auth/…     → giriş sistemi (GIRIS=1 iken; kullanıcı adı / e-posta dizini `user:<ad>` / `mail:<HMAC>`; bkz. core/auth.ts)
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
+ *   /v1/posta/al, /v1/posta/sil, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma, silme ve yapımcının genel mesajı (core/posta.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
@@ -126,6 +162,72 @@ export interface Env {
    * `wrangler secret put OWNER_IDS` ile girilir. Boşsa kimse sahip değildir.
    */
   OWNER_IDS?: string;
+  /** Giriş sistemi bayrağı: yalnız '1' açar. Tanımsızken /v1/auth yolları YOKTUR (404; bugünkü davranış). */
+  GIRIS?: string;
+  /** Parola / kod özeti sırrı ("biber", Worker sırrı; depoya yazılmaz). Yoksa /v1/auth 503 döner. */
+  AUTH_PEPPER?: string;
+  /** Yalnız yerel geliştirme: '1' ise e-posta gönderilmez, sahte posta kutusuna yazılır (GET /v1/dev/outbox). */
+  DEV_MAIL?: string;
+}
+
+type MailSender = (m: Mail) => Promise<void>;
+
+/**
+ * E-posta göndericinin TEK yeri. Gerçek sağlayıcı henüz bağlı değil (Workers Paid ile gelecek: buraya bir
+ * dal eklenir, başka dosya değişmez); yerelde DEV_MAIL=1 ile sahte kutu. Gönderici yoksa giriş 503 döner.
+ */
+function mailerFor(env: Env): MailSender | null {
+  if (env.DEV_MAIL === '1') return (m) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('dev:outbox')).outboxPut(m);
+  return null;
+}
+
+/** Giriş sistemi gerçekten çalışıyor mu (bayrak + sır + gönderici). Eksikse kimse çevrimiçinden men edilmez. */
+function loginOpen(env: Env): boolean {
+  return env.GIRIS === '1' && !!env.AUTH_PEPPER && !!mailerFor(env);
+}
+
+/** Çevrimiçi kapısı: anahtar geçerli ve hesap kayıtlı mı. */
+async function isRegisteredToken(env: Env, token: string): Promise<boolean> {
+  return !!(await accountFacts(env, `Bearer ${token}`))?.registered;
+}
+
+const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
+
+/** Giriş sistemi uçları (yalnız GIRIS=1 iken çağrılır). */
+async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unknown): Promise<ApiResult> {
+  const send = mailerFor(env);
+  if (!env.AUTH_PEPPER || !send) return AUTH_CLOSED;
+  const acc = (name: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(name));
+  const ip = acc(`ip:${req.headers.get('CF-Connecting-IP') ?? 'yerel'}`);
+  const sends = authSends(op);
+  // sayaçlar bellekte (depoya yazmaz): gönderen işlemler saatte, giriş / sıfırlama denemeleri dakikada
+  if ((sends || isPublicAuthOp(op)) && !(await (sends ? ip.ipLimit('send', AUTH_LIMITS.ipSendsPerHour, 3_600_000) : ip.ipLimit('login', AUTH_LIMITS.ipLoginsPerMinute, 60_000))))
+    return { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+  if (isPublicAuthOp(op)) {
+    const penv: AuthPublicEnv = {
+      pepper: env.AUTH_PEPPER,
+      users: { lookup: (u) => acc(`user:${u}`).userLookup(), miss: (u) => acc(`user:${u}`).userMiss() },
+      mails: { list: (k) => acc(`mail:${k}`).mailList(), hit: (k) => acc(`mail:${k}`).mailHit() },
+      create: async () => {
+        const { id, secret } = newAccountCredentials();
+        await acc(id).create(id, secret);
+        return { id, token: `${id}.${secret}` };
+      },
+      account: (id) => ({
+        protect: (token, b) => acc(id).authOp('protect', id, parseToken(`Bearer ${token}`)!.secret, b),
+        discard: () => acc(id).authDiscard(),
+        login: (u, b) => acc(id).authPublicOp('login', id, u, b),
+        forgot: async (u) => void (await acc(id).authPublicOp('forgot', id, u, null)),
+        reset: (u, b) => acc(id).authPublicOp('reset', id, u, b),
+        userFor: (e) => acc(id).authUserFor(e),
+      }),
+      send,
+    };
+    return authPublic(op, body, penv);
+  }
+  const tok = parseToken(req.headers.get('Authorization'));
+  if (!tok) return { status: 401, body: { error: 'Giriş gerekli.' } };
+  return acc(tok.id).authOp(op as AuthTokenOp, tok.id, tok.secret, op === 'check' ? { username: url.searchParams.get('username') ?? '' } : body);
 }
 
 function allowedOrigins(env: Env): string[] {
@@ -133,6 +235,24 @@ function allowedOrigins(env: Env): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+// Genel posta listesi: oyuncu sayısıyla değil açık Worker kopyası sayısıyla okunsun diye 5 dk bellekte.
+const GENERAL_CACHE_MS = 5 * 60_000;
+let generalCache: { at: number; data: GeneralData } | null = null;
+
+const generalStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('posta:genel'));
+
+/** Okunamazsa eldeki eski kopya, o da yoksa null (profil yanıtı bu yüzden asla bozulmaz). */
+async function generalCached(env: Env): Promise<GeneralData | null> {
+  const now = Date.now();
+  if (generalCache && now - generalCache.at < GENERAL_CACHE_MS) return generalCache.data;
+  try {
+    generalCache = { at: now, data: await generalStub(env).generalRead() };
+  } catch {
+    /* sonraki istek yeniden dener */
+  }
+  return generalCache?.data ?? null;
 }
 
 /** Hesap API'si: CORS, gövde sınırı, hesabın Durable Object'ine yönlendirme. */
@@ -157,9 +277,12 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const nameOp = nameOpOf(req.method, path);
   const ownerOp = ownerOpOf(req.method, path);
   const ownerRemove = isOwnerRemove(req.method, path);
+  const ownerMail = ownerPostaOpOf(req.method, path);
+  const postaOp = postaOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || refOp || passOp))) {
+  const authOp = env.GIRIS === '1' ? authOpOf(req.method, path) : null;
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -168,6 +291,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ status: 400, body: { error: 'Geçersiz JSON.' } });
     }
   }
+  // kayıtlı hesabı silmek parola ister; misafir hesabın (eski istemcinin) isteği gövdesizdir
+  if (env.GIRIS === '1' && path === '/v1/account' && req.method === 'DELETE')
+    body = await req.text().then((t) => (t && t.length < 1024 ? JSON.parse(t) : null)).catch(() => null);
+  if (authOp) return json(await authApi(req, env, url, authOp, body));
+  // yalnız yerel geliştirme: sahte posta kutusu
+  if (env.GIRIS === '1' && env.DEV_MAIL === '1' && path === '/v1/dev/outbox' && req.method === 'GET')
+    return json({ status: 200, body: { mails: await env.ACCOUNTS.get(env.ACCOUNTS.idFromName('dev:outbox')).outboxList(url.searchParams.get('to') ?? '') } });
   if (path === '/v1/account' && req.method === 'POST') {
     const { id, secret } = newAccountCredentials();
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).create(id, secret));
@@ -193,7 +323,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (nameOp) {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
-    const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1' } : body;
+    const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1', gift: url.searchParams.get('gift') === '1' } : body;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
   }
   // §61 Faz B: davet kaydı / ödül onayı. Ağ adresi saklanmaz: yalnız kısa özeti hesaba yazılır (ayda 2 sınırı)
@@ -202,6 +332,21 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
+  }
+  // N23: ödül alma ve silme, hesabın kendi nesnesinde
+  if (postaOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).posta(postaOp, tok.secret, body));
+  }
+  // N23: yapımcının genel mesajı. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (ownerMail) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerPosta(ownerMail, tok.id, tok.secret, body);
+    if (ownerMail !== 'list') generalCache = null; // öteki Worker kopyaları en geç 5 dk sonra görür
+    return json(r);
   }
   // N40: yapımcı hesap siler. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerRemove) {
@@ -227,7 +372,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
+  // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek (eski istemci) eskisi gibi yanıtlanır
+  const posta = isProfile && req.method === 'GET' ? postaVersion(url.searchParams.get('posta')) : null;
+  if (posta !== null) body = { posta: 1 };
   const r = (await stub.request(passOp ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
+  if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
+  // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
+  if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true };
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
   if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
   return json(r);
@@ -248,13 +399,13 @@ async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> 
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
 }
 
 function newCode(): string {
@@ -264,8 +415,8 @@ function newCode(): string {
 }
 
 /** `GET /v1/surum`: derleme kodu + protokol yetenekleri. Köken denetimi yok, gizli bilgi yok, önbelleğe alınmaz. */
-export function versionResponse(): Response {
-  return new Response(JSON.stringify(versionInfo(DERLEME)), {
+export function versionResponse(login = false): Response {
+  return new Response(JSON.stringify(versionInfo(DERLEME, login ? [CAP_LOGIN] : [])), {
     headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
   });
 }
@@ -274,7 +425,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse();
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(loginOpen(env));
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
@@ -363,6 +514,15 @@ export class RoomDO extends DurableObject<Env> {
     const [clientSide, serverSide] = Object.values(pair) as [WebSocket, WebSocket];
     serverSide.accept();
     const client = new SocketClient(serverSide);
+    let closed = false;
+    const gate = loginOpen(this.env)
+      ? new LoginGate<ClientMsg>(
+          (t) => isRegisteredToken(this.env, t),
+          () => !closed,
+          (m) => this.onMessage(client, m),
+          () => client.send({ t: 'error', message: NEED_ACCOUNT, fatal: true, reason: 'kayit' }),
+        )
+      : null;
     serverSide.addEventListener('message', (e) => {
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
@@ -373,13 +533,17 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       try {
-        this.onMessage(client, msg);
+        if (gate) void gate.receive(msg);
+        else this.onMessage(client, msg);
       } catch (err) {
         console.error('mesaj hatası', err);
         client.send({ t: 'error', message: 'Sunucu hatası.' });
       }
     });
-    const gone = () => this.room?.disconnect(client);
+    const gone = () => {
+      closed = true;
+      this.room?.disconnect(client);
+    };
     serverSide.addEventListener('close', gone);
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });
@@ -502,6 +666,12 @@ export class AccountDO extends DurableObject<Env> {
    * yazımında ad eşitlemesi (§61) için. Eski çağrılarda yok.
    */
   async request(op: AccountOp, secret: string, body: unknown, id?: string): Promise<ApiResult> {
+    const aenv = this.authEnv();
+    if (op === 'delete') {
+      const rec = await this.store().load();
+      const stop = rec && (await secretMatches(rec, secret)) ? await deleteAllowed(rec, body, aenv) : null;
+      if (stop) return stop;
+    }
     const r = await accountRequest(
       this.store(),
       op,
@@ -514,6 +684,7 @@ export class AccountDO extends DurableObject<Env> {
             await dropRevoked(rec, id, this.revoked()).catch(() => {});
             await dropNameAudit(rec, id, this.audits()).catch(() => {});
             await socialCleanup(rec, id, this.social());
+            if (aenv) await authCleanup(rec, id, aenv);
           }
         : undefined,
       id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
@@ -584,6 +755,46 @@ export class AccountDO extends DurableObject<Env> {
     });
   }
 
+  /** N23: ödül alma / ödüllü mesajı silme (genel mesaj, tek kayıttan doğrulanır). */
+  async posta(op: 'al' | 'sil', secret: string, body: unknown): Promise<ApiResult> {
+    if (op === 'sil') return postaDrop(this.store(), secret, body, { generals: async () => (await generalStub(this.env).generalRead()).list });
+    return postaTake(this.store(), secret, body, { general: (mid) => generalStub(this.env).generalFind(mid) });
+  }
+
+  /** N23 yapımcı tarafı: yetki ve işlem kaydı burada, genel kayıt `posta:genel` nesnesinde. */
+  async ownerPosta(op: OwnerPostaOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const g = generalStub(this.env);
+    return ownerPosta(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), op, body, {
+      list: () => g.generalRead(),
+      create: (input) => g.generalCreate(input),
+      off: (mid) => g.generalOff(mid),
+    });
+  }
+
+  // Yalnız `posta:genel` nesnesi: bütün genel mesajlar tek kayıtta.
+  async generalRead(): Promise<GeneralData> {
+    return (await this.ctx.storage.get<GeneralData>('genel')) ?? emptyGeneral();
+  }
+
+  async generalFind(mid: string): Promise<GeneralMail | null> {
+    return (await this.generalRead()).list.find((m) => m.id === mid) ?? null;
+  }
+
+  async generalCreate(input: unknown): Promise<ApiResult> {
+    const now = Date.now();
+    const cur = await this.generalRead();
+    const r = createGeneral(cur, input, newGeneralId(now), now);
+    if (r.data !== cur) await this.ctx.storage.put('genel', r.data);
+    return r.result;
+  }
+
+  async generalOff(mid: unknown): Promise<ApiResult> {
+    const cur = await this.generalRead();
+    const r = offGeneral(cur, mid);
+    if (r.data !== cur) await this.ctx.storage.put('genel', r.data);
+    return r.result;
+  }
+
   /** N40 hedef tarafı (özet): yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır. */
   async ownerPeek(id: string): Promise<OwnerRemovePreview | null> {
     return ownerPeekOf(await this.store().load(), id);
@@ -596,12 +807,153 @@ export class AccountDO extends DurableObject<Env> {
       await dropRevoked(rec, id, this.revoked()).catch(() => {});
       await dropNameAudit(rec, id, this.audits()).catch(() => {});
       await socialCleanup(rec, id, this.social());
+      const aenv = this.authEnv();
+      if (aenv) await authCleanup(rec, id, aenv);
     });
   }
 
   /** §65 hedef tarafı: yalnız Worker içinden (sahip nesnesi yetkiyi denetledikten sonra) çağrılır. */
   async testerRevoke(action: TesterAction, id: string): Promise<ApiResult> {
     return revokeTester(this.store(), id, action, this.testers(), this.revoked());
+  }
+
+  // ---------------------------------------------------------------- giriş sistemi
+
+  private authEnv(): AuthEnv | null {
+    const send = mailerFor(this.env);
+    if (this.env.GIRIS !== '1' || !this.env.AUTH_PEPPER || !send) return null;
+    const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
+    return {
+      pepper: this.env.AUTH_PEPPER,
+      users: {
+        claim: (u, id) => acc(`user:${u}`).userClaim(id),
+        lookup: (u) => acc(`user:${u}`).userLookup(),
+        release: (u, id) => acc(`user:${u}`).userRelease(id),
+      },
+      mails: {
+        add: (k, id, max) => acc(`mail:${k}`).mailAdd(id, max),
+        list: (k) => acc(`mail:${k}`).mailList(),
+        remove: (k, id) => acc(`mail:${k}`).mailRemove(id),
+        codeHit: (k) => acc(`mail:${k}`).mailCodeHit(),
+      },
+      names: this.social().names,
+      send,
+    };
+  }
+
+  /** Kullanıcı adı canlı denetimi: hesap başına dakikada 30 (bellekte). */
+  private userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
+
+  async authOp(op: AuthTokenOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const env = this.authEnv();
+    if (!env) return AUTH_CLOSED;
+    if (op === 'check' && !this.userChecks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    const r = await authRequest(this.store(), id, secret, op, body, env, secretMatches);
+    if (r.status === 200 && (op === 'logout' || op === 'password')) this.kickPresence(id);
+    return r;
+  }
+
+  /** Oturumlar değişti: açık çevrimiçi bağlantıları kapanır (geçerli olanlar yeniden bağlanır). */
+  private kickPresence(id: string) {
+    void this.env.PRESENCE.get(this.env.PRESENCE.idFromName('global')).kick(id).catch(() => {});
+  }
+
+  /** Jetonsuz işlemin hesap tarafı (giriş, sıfırlama kodu, yeni parola). */
+  async authPublicOp(op: 'login' | 'forgot' | 'reset', id: string, user: string, body: unknown): Promise<ApiResult> {
+    const env = this.authEnv();
+    if (!env) return AUTH_CLOSED;
+    if (op === 'login') return authLogin(this.store(), id, user, body, env);
+    if (op === 'reset') {
+      const r = await authReset(this.store(), id, user, body, env);
+      if (r.status === 200) this.kickPresence(id);
+      return r;
+    }
+    await authForgot(this.store(), id, user, env);
+    return { status: 200, body: { ok: true } };
+  }
+
+  async authUserFor(email: string): Promise<string | null> {
+    return authUserFor(this.store(), email);
+  }
+
+  // Kullanıcı adı dizini: `user:<ad>` adlı nesne yalnız tek anahtar tutar.
+  async userClaim(id: string): Promise<boolean> {
+    const cur = await this.ctx.storage.get<string>('user');
+    if (cur && cur !== id) return false;
+    if (!cur) await this.ctx.storage.put('user', id);
+    return true;
+  }
+
+  async userLookup(): Promise<string | null> {
+    return (await this.ctx.storage.get<string>('user')) ?? null;
+  }
+
+  async userRelease(id: string): Promise<void> {
+    if ((await this.ctx.storage.get<string>('user')) === id) await this.ctx.storage.deleteAll();
+  }
+
+  /** Olmayan ada yanlış giriş (bellekte): 15 dk'da 5'ten sonra kilitli gibi; kalan süre. */
+  private misses: { n: number; since: number } | null = null;
+
+  async userMiss(): Promise<number> {
+    const now = Date.now();
+    const lock = AUTH_LIMITS.lockSteps[0];
+    if (!this.misses || now - this.misses.since >= lock) this.misses = { n: 0, since: now };
+    this.misses.n++;
+    return this.misses.n >= AUTH_LIMITS.lockAfter ? this.misses.since + lock - now : 0;
+  }
+
+  // E-posta dizini: `mail:<HMAC>` adlı nesne en çok 3 hesap kimliği tutar (düz adres yok).
+  async mailAdd(id: string, max: number): Promise<boolean> {
+    const cur = (await this.ctx.storage.get<string[]>('mail')) ?? [];
+    if (cur.includes(id)) return true;
+    if (cur.length >= max) return false;
+    await this.ctx.storage.put('mail', [...cur, id]);
+    return true;
+  }
+
+  async mailList(): Promise<string[]> {
+    return (await this.ctx.storage.get<string[]>('mail')) ?? [];
+  }
+
+  async mailRemove(id: string): Promise<void> {
+    const rest = ((await this.ctx.storage.get<string[]>('mail')) ?? []).filter((x) => x !== id);
+    if (rest.length) await this.ctx.storage.put('mail', rest);
+    else await this.ctx.storage.deleteAll();
+  }
+
+  /** "Kullanıcı adımı unuttum": bu adrese saatte 3 (bellekte). */
+  private reminds = new RateWindow(AUTH_LIMITS.remindsPerHour);
+
+  async mailHit(): Promise<boolean> {
+    return this.reminds.hit('me');
+  }
+
+  /** Bu adrese doğrulama kodu: saatte 6 (bellekte). */
+  private mailCodes = new RateWindow(AUTH_LIMITS.mailCodesPerHour);
+
+  async mailCodeHit(): Promise<boolean> {
+    return this.mailCodes.hit('me');
+  }
+
+  /** Kayıt başlatılamadı: yalnız hiç kullanılmamış (kayıtsız, profilsiz) yeni hesap silinir. */
+  async authDiscard(): Promise<void> {
+    const rec = await this.store().load();
+    if (rec && !rec.profile && !rec.auth?.user) await this.store().wipe();
+  }
+
+  // Yalnız yerel geliştirme (DEV_MAIL=1): `dev:outbox` nesnesinin belleğinde son 50 e-posta.
+  private outbox: Mail[] = [];
+
+  async outboxPut(m: Mail): Promise<void> {
+    if (this.env.DEV_MAIL !== '1') return;
+    this.outbox.push(m);
+    if (this.outbox.length > 50) this.outbox.shift();
+  }
+
+  async outboxList(to: string): Promise<Mail[]> {
+    if (this.env.DEV_MAIL !== '1') return [];
+    return this.outbox.filter((m) => !to || m.to === to);
   }
 
   // ---------------------------------------------------------------- arkadaşlar (§54 K8)
@@ -728,6 +1080,15 @@ export class AccountDO extends DurableObject<Env> {
     this.ipWin ??= new RateWindow(max);
     return this.ipWin.hit('ip');
   }
+
+  /** Türüne göre IP sayacı (giriş denemesi / kod gönderimi). */
+  private ipWins = new Map<string, RateWindow>();
+
+  async ipLimit(kind: string, max: number, windowMs: number): Promise<boolean> {
+    let w = this.ipWins.get(kind);
+    if (!w) this.ipWins.set(kind, (w = new RateWindow(max, windowMs)));
+    return w.hit(kind);
+  }
 }
 
 /**
@@ -750,6 +1111,11 @@ export class PresenceDO extends DurableObject<Env> {
       },
       info: (id) => acc(id).presenceRefresh(id),
     });
+  }
+
+  /** Hesabın oturumları değişti (çıkış / yeni parola). */
+  async kick(id: string): Promise<void> {
+    this.hub.kick(id);
   }
 
   private wrap(ws: WebSocket): PresenceSocket {
@@ -902,17 +1268,31 @@ export class MatchmakerDO extends DurableObject<Env> {
         }
       },
     };
+    let closed = false;
+    const gate = loginOpen(this.env)
+      ? new LoginGate<MMClientMsg>(
+          (t) => isRegisteredToken(this.env, t),
+          () => !closed,
+          (m) => this.mm.handle(client, m),
+          () => client.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
+        )
+      : null;
     serverSide.addEventListener('message', (e) => {
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
       try {
         const m = JSON.parse(data) as MMClientMsg;
-        if (m && typeof m === 'object') this.mm.handle(client, m);
+        if (!m || typeof m !== 'object') return;
+        if (gate) void gate.receive(m);
+        else this.mm.handle(client, m);
       } catch {
         /* bozuk mesaj */
       }
     });
-    const gone = () => this.mm.disconnect(client);
+    const gone = () => {
+      closed = true;
+      this.mm.disconnect(client);
+    };
     serverSide.addEventListener('close', gone);
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });

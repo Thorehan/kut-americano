@@ -62,6 +62,19 @@ export function clientCaps(): string[] {
   return [...CAPS];
 }
 
+/**
+ * Giriş sistemi açıkken odaya / sıraya giriş iletileri hesap anahtarını taşır (sunucu kayıtlı mı diye bakar).
+ * account.ts bağlar; kayıtsız hesapta ya da giriş sistemi kapalıyken null döner ve alan hiç gitmez.
+ */
+let accKey: () => string | null = () => null;
+export function bindAccountKey(fn: () => string | null) {
+  accKey = fn;
+}
+export function withAccount<T extends object>(m: T): T & { acc?: string } {
+  const acc = accKey();
+  return acc ? { ...m, acc } : m;
+}
+
 /** Tek WebSocket bağlantısı; kopunca kendiliğinden yeniden bağlanır ve odaya geri döner. */
 export class Connection {
   private target: Target | null = null;
@@ -241,7 +254,7 @@ export class Connection {
     // §82: odaya giriş iletileri istemci yeteneklerini taşır (liste boşken alan hiç gitmez)
     const caps = clientCaps();
     const out = caps.length && (m.t === 'create' || m.t === 'join' || m.t === 'rejoin' || m.t === 'spectate') ? { ...m, caps } : m;
-    this.ws.send(JSON.stringify(out));
+    this.ws.send(JSON.stringify(m.t === 'create' || m.t === 'join' ? withAccount(out) : out));
   }
 
   /** Bağlantı açık değilse mesaj sıraya alınır ve açılınca gönderilir. */

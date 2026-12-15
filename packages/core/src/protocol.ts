@@ -74,9 +74,9 @@ export interface LobbySwap {
 
 export type ClientMsg =
   /** custom / caps (§82): özel el tanımları ve istemci yetenekleri; eski sunucu yok sayar. */
-  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null; custom?: CustomContract[]; caps?: string[] }
+  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null; custom?: CustomContract[]; caps?: string[]; /** Giriş sistemi açıkken hesap anahtarı (kayıtlı mı denetimi; odada saklanmaz). */ acc?: string }
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
-  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string; caps?: string[] }
+  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string; caps?: string[]; acc?: string }
   | { t: 'rejoin'; code: string; token: string; caps?: string[] }
   /**
    * Kurucunun oda ayarları. length / order / maxRounds yeni istemciden gelir (§28 B): order bir dizi ise
@@ -128,7 +128,8 @@ export type ServerMsg =
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
   | { t: 'spectateLobby'; code: string; lobby: LobbyInfo }
-  | { t: 'error'; message: string; fatal?: boolean }
+  /** reason 'kayit': giriş sistemi açık, hesap kayıtlı değil (istemci "hesabını tamamla" ekranını açar). */
+  | { t: 'error'; message: string; fatal?: boolean; reason?: 'kayit' }
   /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
   | { t: 'left'; firstHand?: boolean }
   /**

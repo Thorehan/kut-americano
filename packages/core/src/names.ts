@@ -12,12 +12,13 @@
  *
  * Uç noktalar (JSON, Authorization: Bearer id.anahtar):
  *   GET  /v1/name/check?name=…    → { ok, mine?, reason?, message?, suggestions? }
- *   POST /v1/name { name, free? } → { name } (free: yalnız adı eski hesaba geçmişse)
+ *   POST /v1/name { name, free?, gift? } → { name } (free: yalnız adı eski hesaba geçmişse;
+ *        gift: kayıtlı hesabın ilk ad seçimi ya da bir kerelik ücretsiz hakkı, `nickRight`)
  */
-import type { AccountRecord, AccountStore, ApiResult } from './account';
+import { nickRight, type AccountRecord, type AccountStore, type ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { nameDroppable } from './ownerRemove';
-import { DEFAULT_NAME_RE, checkNameText, defaultName, nameCandidates, nameKey } from './nametext';
+import { DEFAULT_NAME_RE, SUGGESTED_NAME_RE, checkNameText, defaultName, nameCandidates, nameKey, suggestedName } from './nametext';
 import { SOCIAL_LIMITS, pruneSocial, socialOf, type NameClaim, type NameIndexRec, type PublicCard, type SocialData, type SocialEnv } from './social';
 
 export const NAME_LIMITS = {
@@ -167,7 +168,7 @@ async function finishFree(store: AccountStore, selfId: string, env: SocialEnv): 
  * Yeni adı kayda ve karta yaz, eski adı bırak, kartı arkadaşlara iletmeyi kuyruğa koy.
  * `claim` çoktan alınmış olmalı.
  */
-async function commitName(store: AccountStore, selfId: string, env: SocialEnv, display: string, at: number, now: number): Promise<AccountRecord> {
+async function commitName(store: AccountStore, selfId: string, env: SocialEnv, display: string, at: number, now: number, nick?: AccountRecord['nick']): Promise<AccountRecord> {
   const cur = (await store.load())!;
   const old = cur.nameReg;
   const key = nameKey(display);
@@ -183,6 +184,7 @@ async function commitName(store: AccountStore, selfId: string, env: SocialEnv, d
     nameFree: old && old.key !== key ? old.key : undefined,
     card,
     ...(social ? { social } : {}),
+    ...(nick ? { nick } : {}),
   };
   await store.save(next);
   if (next.nameFree) await finishFree(store, selfId, env).catch(() => {});
@@ -292,7 +294,7 @@ export async function checkName(store: AccountStore, selfId: string, env: Social
   if (!t.ok) return ok({ ok: false, reason: t.problem, message: t.message });
   const key = nameKey(t.name);
   if (rec.nameReg?.key === key) return ok({ ok: true, mine: true, name: t.name });
-  const wait = waitLeft(rec, now, pick(body).free === true);
+  const wait = pick(body).gift === true && nickRight(rec) ? 0 : waitLeft(rec, now, pick(body).free === true);
   if (wait > 0) return ok({ ok: false, reason: 'wait', message: waitText(wait), wait });
   const cur = await env.names.lookup(key);
   if (nameFreeFor(cur, selfId, now)) return ok({ ok: true, name: t.name });
@@ -321,19 +323,36 @@ export async function setName(store: AccountStore, selfId: string, env: SocialEn
   if (!t.ok) return err(400, t.message, { reason: t.problem });
   const key = nameKey(t.name);
   const free = b.free === true && rec.nameLost !== undefined;
+  const right = b.gift === true ? nickRight(rec) : null;
+  // ilk seçimde öneri olduğu gibi kabul edildiyse hak bir kez daha kalır; başka her ad değişimi hakkı bitirir
+  const suggested = right === 'needed' && SUGGESTED_NAME_RE.test(key);
+  const nick = nickRight(rec) ? (suggested ? 'suggested' : 'chosen') : undefined;
   if (rec.nameReg?.key === key) {
     if (t.name !== rec.nameReg.display) {
       await env.names.claim(key, { id: selfId, created: rec.createdAt, display: t.name, legacy: false });
       await commitName(store, selfId, env, t.name, rec.nameReg.at, now);
     }
+    // ilk ad sorusunda şimdiki adıyla devam etti
+    if (right === 'needed') await store.save({ ...((await store.load()) ?? rec), nick });
     return ok({ name: t.name });
   }
-  const wait = waitLeft(rec, now, free);
+  const wait = right ? 0 : waitLeft(rec, now, free);
   if (wait > 0) return err(429, waitText(wait), { reason: 'wait', wait });
   const c = await env.names.claim(key, { id: selfId, created: rec.createdAt, display: t.name, legacy: false });
   if (c.r !== 'ok') return err(409, 'Bu ad alınmış', { reason: 'taken', suggestions: await suggest(env, selfId, t.name, now) });
-  const next = await commitName(store, selfId, env, t.name, free ? 0 : now, now);
+  const next = await commitName(store, selfId, env, t.name, free || suggested ? 0 : now, now, nick);
   return ok({ name: next.nameReg!.display });
+}
+
+/** İlk ad ekranının önerisi: dizinde boş bir "kutoyuncu####" (bulunamazsa 5–6 haneli). */
+export async function suggestNick(env: Pick<SocialEnv, 'names'>, selfId: string, now = Date.now()): Promise<string> {
+  let name = suggestedName(0);
+  for (let i = 0; i < NAME_LIMITS.suggestTries; i++) {
+    name = suggestedName(i);
+    const cur = await env.names?.lookup(nameKey(name)).catch(() => null);
+    if (nameFreeFor(cur ?? null, selfId, now)) return name;
+  }
+  return name;
 }
 
 export type NameOp = 'check' | 'set';
