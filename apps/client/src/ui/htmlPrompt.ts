@@ -285,7 +285,7 @@ export function promptText(opts: {
     if (opts.check) {
       status.style.cssText = 'min-height:20px;margin:6px auto 0;font-weight:800;font-size:14px;line-height:1.25;text-align:center;color:#a9d2cb';
       texts.push(status);
-      chips.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:6px';
+      chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px 8px;justify-content:center;margin-top:6px';
       box.append(status, chips);
       setOk(false);
     }
@@ -322,7 +322,7 @@ export function promptText(opts: {
           c.type = 'button';
           const l = label(sgg);
           c.append(l);
-          c.style.cssText = buttonCss(FIN.slate, 44, 15) + ';flex:1 1 0';
+          c.style.cssText = buttonCss(FIN.slate, 44, 15) + ';flex:1 1 auto'; // uzun öneri tam yazılır, sığmazsa alt satıra iner
           c.onclick = () => {
             input.value = sgg;
             runCheck();
@@ -343,6 +343,9 @@ export function promptText(opts: {
     // ana düğme yazısı sığmazsa önce küçülür (18 → 15 px), sonra üç nokta
     const okL = ok.firstElementChild as HTMLSpanElement;
     for (let fs = 18; okL.scrollWidth > okL.clientWidth + 1 && fs > 15; fs--) ok.style.fontSize = `${fs - 1}px`;
+    // hâlâ sığmıyorsa pencere genişler: düğme yazısı "…" ile kısalmasın (kullanıcı kuralı)
+    const over = okL.scrollWidth - okL.clientWidth;
+    if (over > 1) box.style.width = `min(${Math.ceil(box.offsetWidth + over + 4)}px, 94vw)`;
     // yazılar yüzlerinde ortalanır: başlık şeridinde yalnız 38 px'lik yüz (dudak hariç), düğmelerde tüm yüz
     const center = () => {
       fitTexts();

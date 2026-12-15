@@ -5,6 +5,8 @@ import { FIN, FONT, balanceLines, buttonCss, centerInk, label, shield, star, uns
  * çok alanlı gerçek bir <form>. Alanlar gerçek giriş alanıdır: parola yöneticisi, yapıştırma ve e-posta kodu
  * önerisi çalışır. Yazılanlar hiçbir yere kaydedilmez.
  *
+ * Yazılar hiçbir yerde "…" ile kısaltılmaz (kullanıcı kuralı): önce yazı küçülür, yetmezse düğme ve pencere genişler.
+ *
  * Telefonda klavye açılınca (görünen yükseklik < 300 px) form tek alana iner: başlık küçülür, yalnız yazılan alan
  * ve yanında "İleri" görünür. Alanlar kaldırılmaz, gizlenir; değerler ve klavyenin ‹ › tuşları çalışmayı sürdürür.
  */
@@ -60,7 +62,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg .lnk{background:none;border:0;padding:0;font:800 15px ${FONT};color:#8fd3ff;text-decoration:underline;text-underline-offset:3px;cursor:pointer;position:relative;white-space:nowrap}
 .kg .lnk::after{content:"";position:absolute;left:-12px;right:-12px;top:-13px;bottom:-13px}
 .kg .oluk .lnk{font-size:14px;margin-right:14px;flex:none}.kg .lnk[disabled]{color:#a9d2cb;text-decoration:none;cursor:default}
-.kg .lnks{display:flex;justify-content:space-around;gap:24px;margin-top:4px;padding-bottom:2px}
+.kg .lnks{display:flex;flex-wrap:wrap;row-gap:14px;justify-content:space-around;gap:24px;margin-top:4px;padding-bottom:2px}
 .kg .dgm{display:flex;gap:14px;margin-top:4px;padding-bottom:7px}
 .kg button[disabled]{cursor:default}.kg .sol{opacity:.5;filter:saturate(.6)}
 .kg .cip{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.kg .cip span{background:#0a2428;border-radius:12px;padding:8px 14px;font-size:16px;font-weight:900}
@@ -73,12 +75,13 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg.tel form{padding:32px 20px 16px}.kg.tel .bas{height:38px;font:900 18px/33px ${FONT};
 background:linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.35) 13px,rgba(255,255,255,0) 14px),linear-gradient(180deg,#f6bd3a 0,#f6bd3a 33px,#b36a12 33px)}
 .kg.tel{font-size:14px;padding:22px 0 8px}.kg.tel .ana{gap:9px}.kg.tel .oluk{height:44px}.kg.tel .yan{width:200px;padding:12px;gap:10px}
-.kg.kisa{padding:8px 0 0}.kg.kisa form{margin:0 auto auto;width:min(640px,94vw)!important;padding:10px 18px 12px}
+.kg.ufak{padding:20px 0 4px}.kg.ufak form{padding:24px 16px 8px}.kg.ufak .ana{gap:6px}.kg.ufak .oluk{height:38px}.kg.ufak .ust{margin-bottom:2px}.kg.ufak .yan{width:186px;padding:10px;font-size:13px}.kg.ufak .dgm{margin-top:2px}.kg.ufak .dgm button{height:40px!important;line-height:40px!important}.kg.ufak .krt div{padding:8px 12px}.kg.ufak .lnks{margin-top:0}
+.kg.kisa{padding:8px 0 0}.kg.kisa form{margin:0 auto auto;width:min(640px,94vw)!important;padding:10px 18px 12px;background:linear-gradient(180deg,#153f44,#0e2f33)}
 .kg.kisa .bas,.kg.kisa .yan,.kg.kisa .ana>*:not(.f):not(.msj),.kg.kisa .f:not(.acik) .ust,.kg.kisa .f:not(.acik) .lnk{display:none}
 .kg.kisa .f:not(.acik){position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 .kg.kisa .kbas{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;color:#a9d2cb}.kg.kisa .kbas b{font-size:16px;color:#ffcf5a}
 .kg.kisa .ana{gap:6px;padding-right:126px;min-height:68px}.kg.kisa .msj{order:-1;margin:0;text-align:left;width:auto!important}
-.kg.kisa .iler{display:block;position:absolute;right:18px;bottom:17px;width:112px}
+.kg.kisa .iler{display:block;position:absolute;right:18px;bottom:17px;min-width:112px}
 `;
 
 let styled = false;
@@ -111,6 +114,15 @@ const div = (cls: string, ...kids: (HTMLElement | string)[]) => {
   d.append(...kids);
   return d;
 };
+
+/** Etiketin "…" kısaltması kapanır: sığdırma `fitFaces`in işi. */
+const whole = (l: HTMLSpanElement) => {
+  l.style.maxWidth = 'none';
+  l.style.overflow = 'visible';
+  l.style.textOverflow = 'clip';
+  return l;
+};
+const FACE_PAD = 10;
 
 let nid = 0;
 
@@ -152,7 +164,7 @@ export class FormWindow<T> {
     this.form.noValidate = true;
     this.form.style.width = `min(${innerHeight < 500 ? w.t : w.d}px,92vw)`;
     this.titleL = label(title.toLocaleUpperCase('tr'));
-    this.titleL.style.maxWidth = 'none'; // şerit yazıya göre genişler, başlık kısaltılmaz
+    whole(this.titleL);
     this.titleEl = div('bas', this.titleL);
     const kb = document.createElement('b');
     kb.textContent = title;
@@ -376,14 +388,16 @@ export class FormWindow<T> {
     return b;
   }
 
-  links(...list: HTMLButtonElement[]) {
-    this.main.append(div('lnks', ...list));
+  links(...list: HTMLButtonElement[]): HTMLElement {
+    const row = div('lnks', ...list);
+    this.main.append(row);
+    return row;
   }
 
   button(t: string, color: 'green' | 'slate' | 'red', run: (() => void) | null, width = 0): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = run ? 'button' : 'submit';
-    const l = label(t);
+    const l = whole(label(t));
     b.append(l);
     b.style.cssText = `${buttonCss(FIN[color], innerHeight < 500 ? 46 : 50, 18)};flex:${width ? `0 0 ${width}px` : '1 1 0'}`;
     b.onmousedown = (e) => e.preventDefault();
@@ -451,6 +465,7 @@ export class FormWindow<T> {
 
   private phone() {
     this.wrap.classList.toggle('tel', innerHeight < 500);
+    this.wrap.classList.toggle('ufak', innerHeight < 372); // en küçük telefonlar (568×320, 640×360)
   }
 
   private compact(): boolean {
@@ -472,8 +487,7 @@ export class FormWindow<T> {
       const i = this.fields.indexOf(this.active);
       const last = i === this.fields.length - 1;
       this.step.textContent = this.fields.length > 1 ? `${i + 1} / ${this.fields.length}` : '';
-      (this.next.firstElementChild as HTMLElement).textContent = last ? (this.submitLabel.length > 10 ? 'Tamam' : this.submitLabel) : 'İleri ›';
-      this.next.style.fontSize = '16px';
+      (this.next.firstElementChild as HTMLElement).textContent = last ? this.submitLabel : 'İleri ›';
       this.wrap.scrollTop = 0;
     }
     if (now !== was || now) this.center();
@@ -486,8 +500,32 @@ export class FormWindow<T> {
     for (const t of this.texts) if (t.textContent) balanceLines(t, w);
   }
 
+  /** Başlık ve düğme yazıları tam sığsın: yazı 18 → 15 px küçülür, yetmezse pencere genişler (ekranın %96'sına dek). */
+  private fitFaces() {
+    const grow = (by: number) => {
+      const was = this.form.offsetWidth;
+      this.form.style.width = `min(${Math.ceil(was + by)}px,96vw)`;
+      return this.form.offsetWidth > was;
+    };
+    if (!this.compact()) {
+      const over = this.titleEl.offsetWidth + 2 * 24 - this.form.offsetWidth;
+      if (over > 0) grow(over);
+    }
+    for (const { el, face } of this.faces) {
+      if (!face.offsetParent || face === this.next) continue;
+      const over = () => el.offsetWidth - 8 + 2 * FACE_PAD - face.clientWidth; // 8: etiketin kontur payı
+      let fs = 18;
+      face.style.fontSize = `${fs}px`;
+      while (over() > 0 && fs > 15) face.style.fontSize = `${--fs}px`;
+      for (let i = 0; i < 4 && over() > 0; i++) if (!grow(over() * 2)) break;
+    }
+    // klavye açıkken yanındaki düğme yazısı kadar geniş; alan kalan yeri alır
+    this.main.style.paddingRight = this.compact() ? `${this.next.offsetWidth + 14}px` : '';
+  }
+
   private center() {
     if (!this.wrap.isConnected) return;
+    this.fitFaces();
     centerInk(this.titleL, this.titleEl, 0, this.wrap.classList.contains('tel') ? 33 : 38, 'ink');
     for (const c of this.faces) if (c.face.offsetParent) centerInk(c.el, c.face);
   }

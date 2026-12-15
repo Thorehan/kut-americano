@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, canPlayOnline, onAuthState, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -32,7 +32,7 @@ import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
-import { accountAsked, firstGate, firstGateDue, requireAccount } from '../ui/login';
+import { accountAsked, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
@@ -314,7 +314,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Ekranı karartan bir pencere açık mı (kapanmakta olan sayılmaz). */
   private modalOpen(): boolean {
-    if (promptOpen()) return true;
+    if (promptOpen() || loginBusy()) return true;
     return this.children.list.some((o) => {
       if (!(o instanceof Phaser.GameObjects.Container) || !o.active || o.getData('closing')) return false;
       const dim = o.list[0];
@@ -406,6 +406,8 @@ export class MenuScene extends Phaser.Scene {
   // ------------------------------------------------------------ üst çubuk
 
   private kpText!: Phaser.GameObjects.Text;
+  /** Profil çipindeki ad (kayıtta oyun adı seçilince yerinde yenilenir). */
+  private paintName: () => void = () => {};
   private setKp: (v: number) => void = () => {};
   private videoBtn!: Button;
   private videoBadge!: Phaser.GameObjects.Container;
@@ -434,7 +436,8 @@ export class MenuScene extends Phaser.Scene {
     txt(this, 72, 65, String(lvl), lvl >= 100 ? 12 : 14, '#5a3300', 900).setOrigin(0.5);
     const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
     // §60: uzun ad kutuda kalır (TEST rozeti varsa onun solunda): önce küçülür, sonra "…"
-    fitText(nameT, p.name, p.tester ? 154 : 198, 20, 15);
+    this.paintName = () => nameT.active && fitText(nameT, profile().name, p.tester ? 154 : 198, 20, 15);
+    this.paintName();
     if (p.tester) {
       // test oyuncusu işareti
       const tx = Math.min(92 + nameT.width + 8, 254);
@@ -1057,18 +1060,27 @@ export class MenuScene extends Phaser.Scene {
    */
   private askAccount(go: () => void): boolean {
     if (canPlayOnline()) return false;
-    void requireAccount(this).then((ok) => ok && this.sys.isActive() && go());
+    void requireAccount(this).then((ok) => {
+      if (!this.sys.isActive()) return;
+      this.paintName();
+      if (ok) go();
+    });
     return true;
   }
 
   /** Açılış penceresi (hoş geldin / hesabını tamamla): bu cihazda bir kez, öbür açılış pencereleriyle sırayla. */
   private watchLogin() {
+    const nickDue = () => nickRight() === 'needed' && !this.registry.get('nickAsked');
     const ask = () => {
-      if (!firstGateDue() || this.gateQueued) return;
+      this.paintName();
+      if (!(firstGateDue() || nickDue()) || this.gateQueued) return;
       this.gateQueued = true;
       this.whenFree(500, () => {
         this.gateQueued = false;
-        void firstGate(this);
+        if (firstGateDue()) return void firstGate(this).then(() => this.sys.isActive() && this.paintName());
+        if (!nickDue()) return;
+        this.registry.set('nickAsked', true);
+        void firstNick().then(() => this.sys.isActive() && this.paintName());
       });
     };
     this.gateQueued = false;
