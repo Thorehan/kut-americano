@@ -91,6 +91,8 @@ export interface Profile {
   dealByHand?: boolean;
   /** Masada hazır ifadeler (Ayarlar, §54 K9). Seçilmediyse açık; kapalıysa düğme gizli, gelenler görünmez. */
   showEmotes?: boolean;
+  /** İfade tepsisinin favori satırı: ifade kimlikleri, sıralı, en çok 5 (bkz. ui/favori.ts). */
+  favEmotes?: string[];
   /** §61 Faz B: uygulanmış sunucu ödülleri (davet ödülü; aynı ödül iki kez verilmesin, cihazlar arası). */
   grantsDone?: string[];
   /** N8 / N23: görülen yeniliklerin ve okunan mesajların işaretleri (bkz. balon.ts, posta.ts). */

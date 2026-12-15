@@ -3,9 +3,10 @@ import { EMOTES } from '@kut/core';
 import { Button } from './Button';
 import { panel, txt } from './text';
 import { UI } from '../layout';
-import { profile } from '../profile';
+import { profile, saveProfile } from '../profile';
 import { dur, EASE } from './tokens';
 import { sfx } from '../sfx';
+import { MAX_FAVS, toggleFav, visibleFavs } from './favori';
 import { WINTER_SHORT, winterImage } from './kisCiz';
 import { TRAY_ART_IDS, emoteArt, makeEmote, type EmoteArt } from './emoteArt';
 
@@ -18,30 +19,71 @@ export function emotesOn(): boolean {
 export const EMOTE_BUBBLE = 0xfff8ea;
 
 /**
- * Tepsi yeri: ifade düğmesinin (x 1022) altından sola doğru, masa keçesinin içinde (TABLE x 150…1130;
- * sağ kenar 1120). Sağdaki koltuk kartına (x 1135+), üstteki atılan taş yığınına (y ≤ 78) ve ekran
- * kenarına binmez; alt kenar (428) durum yazısının (≈455) üstünde kalır. Karartma yok (§62, §52 ilkesi).
+ * Tepsi yeri: masa keçesinin içinde, koltuk kartlarının arasında (sağ kenar 1120). Üstteki atılan taş yığınına
+ * (y ≤ 78) ve ekran kenarına binmez. En uzun hâli de 430'da biter: altındaki durum yazısı ("Sıra sende", süre;
+ * üst kenarı ≈453) ve ıstaka hep görünür. Karartma yok (§62, §52 ilkesi). İki sekmede de yer ve genişlik aynı.
  */
-const TRAY = { x: 548, y: 86, w: 572, pad: 16 };
-/** Sözler sekmesi sola doğru daha geniş (sağ kenar aynı): 4 sütun, 4 satır. */
-const SAY_X = 360;
-const SAY_COLS = 4;
+const TRAY = { x: 156, y: 86, w: 964, pad: 16 };
+const EDGE = 24;
+const GAP = 8;
+const INNER = TRAY.w - 2 * EDGE;
+/** Favori satırı (en üstte, iki sekmede aynı): 5 eş yuva. */
+const FAV_H = 58;
+const FAV_W = (INNER - (MAX_FAVS - 1) * GAP) / MAX_FAVS;
 /** Sekme düğmeleri (İfadeler · Sözler); açık kalan sekme bir sonraki açılışta da gelir. */
 const TAB = { w: 150, h: 46 };
 let lastTab: 'ifade' | 'soz' = 'ifade';
-const CELL = 100;
-/** Hazır söz düğmeleri: tepsi kenarından 24 px içeride (pencere iç boşluğu ≥ 24). */
-const SAY_W = 170;
-const SAY_GAP = 10;
+/** Sözler: 6 sütun, 3 satır. */
+const SAY_COLS = 6;
+const SAY_W = (INNER - (SAY_COLS - 1) * GAP) / SAY_COLS;
 const SAY_H = 56;
-const GAP = 8;
-const EDGE = 24;
+
+interface Cell {
+  id: string;
+  art: EmoteArt | null;
+  /** Söz; ya da çizimi olmayan (yeni ay) pass tepkisinin emojisi. */
+  text: string;
+  say: boolean;
+}
+
+/** Altın yıldız (favori düğmesi) ve köşe rozetleri: dolu = favoride, boş = değil. Bir kez çizilir. */
+function starTexture(scene: Phaser.Scene, kind: 'dugme' | 'dolu' | 'bos'): string {
+  const key = `fav-${kind}`;
+  if (scene.textures.exists(key)) return key;
+  const S = 96;
+  const t = scene.textures.createCanvas(key, S, S)!;
+  const x = t.getContext();
+  if (kind !== 'dugme') {
+    x.fillStyle = '#06191b';
+    x.beginPath();
+    x.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+    x.fill();
+  }
+  const R = kind === 'dugme' ? 44 : 31;
+  x.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 ? R * 0.48 : R;
+    x.lineTo(S / 2 + Math.cos(a) * r, S / 2 + 2 + Math.sin(a) * r);
+  }
+  x.closePath();
+  x.lineJoin = 'round';
+  x.lineWidth = kind === 'dugme' ? 6 : 7;
+  x.strokeStyle = kind === 'bos' ? '#b9d2d0' : UI.goldHex;
+  x.fillStyle = UI.goldHex;
+  if (kind !== 'bos') x.fill();
+  x.stroke();
+  t.refresh();
+  return key;
+}
 
 /**
- * İfade tepsisi (K22, K13): iki sekme. İfadeler: çizimli emote hücreleri (2 × 5, 100 px; taşçık + adı) ve
- * sahibinin Pass tepkileri. Sözler: 16 hazır söz (emojisiz). 10'dan fazla hücre olursa satır 6 hücreye çıkar (küçülür);
- * tepsi yeri ve genişliği aynı. Seçince ya da dışına dokununca kapanır.
- * waitMs > 0 ise (10 sn'de 3 doldu) düğmeler soluk ve kalan süre yazılır; seçim yapılmaz.
+ * İfade tepsisi (K22, K13): en üstte favoriler (varsa), altında iki sekme. İfadeler: çizimli emote hücreleri
+ * (taşçık + adı) ve sahibinin Pass tepkileri; 9'a kadar tek sıra, fazlası iki sıra. Sözler: 16 hazır söz
+ * (emojisiz). Favoriden, ifadeden ya da sözden seçince ya da dışına dokununca kapanır.
+ * "Favoriler" düğmesi düzenlemeyi açar: dokunmak favoriye ekler / çıkarır, masaya bir şey GİTMEZ ve tepsi
+ * kapanmaz; "Bitti" ya da dışına dokunmak düzenlemeyi bitirir.
+ * waitMs > 0 ise (10 sn'de 3 doldu) düğmeler soluk ve kalan süre yazılır; seçim yapılmaz (düzenleme yapılır).
  */
 export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void, waitMs: () => number): Phaser.GameObjects.Container {
   const c = scene.add.container(0, 0).setDepth(3200);
@@ -49,60 +91,35 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   const outside = scene.add.zone(0, 0, 1280, 720).setOrigin(0).setInteractive();
   let down = false;
   outside.on('pointerdown', () => (down = true));
-  outside.on('pointerup', () => down && close());
+  outside.on('pointerup', () => {
+    if (!down) return;
+    down = false;
+    if (edit) setEdit(false);
+    else close();
+  });
   c.add(outside);
   const known = new Set(EMOTES.map((e) => e.id));
   // §72 B: pass'te kazanılan ay tepkileri yalnız sahibinde (eşya "emote-<id>")
   const owned = profile().ownedThemes;
-  const cells: { id: string; art: EmoteArt | null; text: string }[] = [
-    ...TRAY_ART_IDS.filter((id) => known.has(id)).map((id) => ({ id, art: emoteArt(id), text: '' })),
-    ...EMOTES.filter((e) => e.pass && owned.includes(`emote-${e.id}`)).map((e) => ({ id: e.id, art: null, text: e.text })),
+  const cells: Cell[] = [
+    ...TRAY_ART_IDS.filter((id) => known.has(id)).map((id) => ({ id, art: emoteArt(id), text: '', say: false })),
+    ...EMOTES.filter((e) => e.pass && owned.includes(`emote-${e.id}`)).map((e) => ({ id: e.id, art: null, text: e.text, say: false })),
   ];
-  // bütün sözler (Selam, Tebrikler ve Eyvah! iki sekmede de var; seçilince taşçık oynar)
-  const says = EMOTES.filter((e) => e.kind === 'say');
-  const cols = cells.length > 10 ? 6 : 5;
-  const cell = cols === 5 ? CELL : Math.floor((TRAY.w - 2 * TRAY.pad - (cols - 1) * GAP) / cols);
-  const gridH = Math.ceil(cells.length / cols) * (cell + GAP) - GAP;
-  const sayH = Math.ceil(says.length / SAY_COLS) * (SAY_H + GAP) - GAP;
-  const right = TRAY.x + TRAY.w;
-  const top = TRAY.y + TRAY.pad + TAB.h + GAP;
-  const btns: Button[] = [];
-  const art: Phaser.GameObjects.GameObject[] = [];
-  const left = txt(scene, right - TRAY.pad - 4, TRAY.y + TRAY.pad + TAB.h / 2, '', 15, UI.goldHex, 900).setOrigin(1, 0.5);
-  const pick = (id: string) => {
-    if (waitMs() > 0) return void sfx.error();
-    sfx.select();
-    onPick(id);
-    close();
-  };
-  /** Sekmenin paneli ve sekme düğmeleri; sağ kenar iki sekmede de aynı. */
-  const page = (key: typeof lastTab, x: number, h: number) => {
-    const pg = scene.add.container(0, 0);
-    const g = scene.add.graphics();
-    panel(g, x, TRAY.y, right - x, h, 20, UI.panel, 0.98, UI.stroke, 1);
-    // tepsinin kendisine dokunmak kapatmaz
-    pg.add([g, scene.add.zone(x, TRAY.y, right - x, h).setOrigin(0).setInteractive()]);
-    (['ifade', 'soz'] as const).forEach((t, i) => {
-      const b = new Button(scene, x + EDGE + TAB.w / 2 + i * (TAB.w + GAP), TRAY.y + TRAY.pad + TAB.h / 2, TAB.w, TAB.h, t === 'ifade' ? 'İfadeler' : 'Sözler', () => show(t), UI.slate, 18);
-      b.setSelected(t === key, UI.slate);
-      pg.add(b);
-    });
-    c.add(pg);
-    return pg;
-  };
-  const pages = {
-    ifade: page('ifade', TRAY.x, TRAY.pad + TAB.h + GAP + gridH + EDGE),
-    soz: page('soz', SAY_X, TRAY.pad + TAB.h + GAP + sayH + EDGE),
-  };
-  function show(t: typeof lastTab) {
-    lastTab = t;
-    pages.ifade.setVisible(t === 'ifade');
-    pages.soz.setVisible(t === 'soz');
-  }
+  // bütün sözler (Selam, Tebrikler ve Eyvah! iki sekmede de var; kimlik aynı, seçilince taşçık oynar)
+  const says: Cell[] = EMOTES.filter((e) => e.kind === 'say').map((e) => ({ id: e.id, art: null, text: e.text, say: true }));
+  // iki sekmede de olan kimlik favoride çizimiyle görünür
+  const byId = new Map([...says, ...cells].map((e) => [e.id, e]));
+  const usable = new Set(byId.keys());
 
-  const k = cell / CELL;
-  const x0 = TRAY.x + (TRAY.w - (cols * cell + (cols - 1) * GAP)) / 2 + cell / 2;
-  const y0 = top + cell / 2;
+  let edit = false;
+  let fullUntil = 0;
+  let body: Phaser.GameObjects.Container | null = null;
+  /** Soluklaşanlar (bekleme süresinde). */
+  let dim: { setAlpha(v: number): unknown }[] = [];
+  /** Köşe yıldızları: favori çerçevelerinin üstünde kalsın diye en son eklenir. */
+  let stars: Phaser.GameObjects.Image[] = [];
+  let hint: Phaser.GameObjects.Text | null = null;
+  let warn: Phaser.GameObjects.Container | null = null;
   // çizimin taşan süsleri (Şaşırma ışığı, Alkış konfetisi) hücrenin içinde kalsın: hücre biçiminde maske
   const shape = scene.make.graphics({}, false);
   const mask = shape.createGeometryMask();
@@ -110,43 +127,144 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
     mask.destroy();
     shape.destroy();
   });
-  cells.forEach((e, i) => {
-    const cx = x0 + (i % cols) * (cell + GAP);
-    const cy = y0 + Math.floor(i / cols) * (cell + GAP);
-    const b = new Button(scene, cx, cy, cell - 8, cell - 8, '', () => pick(e.id), UI.slate, 18);
-    b.setHitSize(cell + GAP, cell + GAP);
-    btns.push(b);
-    pages.ifade.add(b);
-    if (e.art) {
-      // taşçık durgun bir karede (t 0,3), adı altta; dokunuşu düğme alır (çizim etkileşimsiz)
-      shape.fillStyle(0xffffff, 1);
-      shape.fillRoundedRect(cx - (cell - 8) / 2, cy - (cell - 8) / 2, cell - 8, cell - 8, 14);
-      art.push(makeEmote(scene, e.art, cx, cy - 8 * k, 0.72 * k, { t: e.art.trayT ?? 0.3, word: false }).setMask(mask));
-      art.push(txt(scene, cx, cy + 37 * k, e.art.name, 14, UI.cream, 900).setOrigin(0.5));
-    } else {
-      // Küt Pass ay tepkileri (K13): çizim; çizimi olmayan (yeni ay) emojisiyle. Adı altın: pass'ten
-      art.push(winterImage(scene, e.id, cx, cy - 8 * k, 68 * k) ?? txt(scene, cx, cy - 6 * k, e.text, Math.round(30 * k), '#ffffff', 900).setOrigin(0.5));
-      art.push(txt(scene, cx, cy + 37 * k, WINTER_SHORT[e.id] ?? 'Pass', 14, UI.goldHex, 900).setOrigin(0.5));
+
+  const pick = (id: string) => {
+    if (edit) {
+      const r = toggleFav(profile().favEmotes, id, usable);
+      if (r.full) {
+        sfx.error();
+        fullUntil = scene.time.now + 1800;
+        return paint();
+      }
+      fullUntil = 0;
+      profile().favEmotes = r.list;
+      saveProfile();
+      return render();
     }
-  });
-  pages.ifade.add(art);
-  const sx0 = SAY_X + (right - SAY_X - (SAY_COLS * (SAY_W + SAY_GAP) - SAY_GAP)) / 2 + SAY_W / 2;
-  says.forEach((e, i) => {
-    const b = new Button(scene, sx0 + (i % SAY_COLS) * (SAY_W + SAY_GAP), top + SAY_H / 2 + Math.floor(i / SAY_COLS) * (SAY_H + GAP), SAY_W, SAY_H, e.text, () => pick(e.id), UI.slate, 18);
-    b.setHitSize(SAY_W + SAY_GAP, SAY_H + GAP);
-    btns.push(b);
-    pages.soz.add(b);
-  });
-  c.add(left);
-  show(lastTab);
-  const paint = () => {
-    const w = waitMs();
-    btns.forEach((b) => b.setAlpha(w > 0 ? 0.5 : 1));
-    art.forEach((o) => (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(w > 0 ? 0.5 : 1));
-    left.setText(w > 0 ? `${Math.ceil(w / 1000)} sn bekle` : '');
+    if (waitMs() > 0) return void sfx.error();
+    sfx.select();
+    onPick(id);
+    close();
   };
-  paint();
-  const tick = scene.time.addEvent({ delay: 250, loop: true, callback: paint });
+  function setEdit(on: boolean) {
+    edit = on;
+    fullUntil = 0;
+    render();
+  }
+
+  /** Bir yuva: düğme + çizim ya da söz; düzenlemede köşesinde yıldız. big: adı yazılı büyük hücre. */
+  const slot = (e: Cell, cx: number, cy: number, w: number, h: number, big: boolean, fav: boolean) => {
+    const b = new Button(scene, cx, cy, w, h, e.say ? e.text : '', () => pick(e.id), UI.slate, e.say ? fontFor(scene, e.text, w - 16) : 18);
+    b.setHitSize(w + GAP, h + GAP);
+    body!.add(b);
+    dim.push(b);
+    const add = (o: Phaser.GameObjects.GameObject) => {
+      body!.add(o);
+      dim.push(o as unknown as { setAlpha(v: number): unknown });
+    };
+    if (!e.say) {
+      const k = h / 92;
+      if (e.art) {
+        // taşçık durgun bir karede, adı altta; dokunuşu düğme alır (çizim etkileşimsiz)
+        shape.fillStyle(0xffffff, 1);
+        shape.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 14);
+        add(makeEmote(scene, e.art, cx, cy - (big ? 8 : 2) * k, (big ? 0.72 : 0.95) * k, { t: e.art.trayT ?? 0.3, word: false }).setMask(mask));
+      } else {
+        // Küt Pass ay tepkileri (K13): çizim; çizimi olmayan (yeni ay) emojisiyle
+        const ph = (big ? 68 : 84) * k;
+        add(winterImage(scene, e.id, cx, cy - (big ? 8 : 2) * k, ph) ?? txt(scene, cx, cy - 4 * k, e.text, Math.round(30 * k), '#ffffff', 900).setOrigin(0.5));
+      }
+      // adı: pass tepkisinde altın
+      if (big) add(txt(scene, cx, cy + 37 * k, e.art ? e.art.name : (WINTER_SHORT[e.id] ?? 'Pass'), 14, e.art ? UI.cream : UI.goldHex, 900).setOrigin(0.5));
+    }
+    if (edit) stars.push(scene.add.image(cx + w / 2 - 12, cy - h / 2 + 10, starTexture(scene, fav ? 'dolu' : 'bos')).setDisplaySize(28, 28));
+  };
+
+  function render() {
+    body?.destroy();
+    shape.clear();
+    dim = [];
+    stars = [];
+    body = scene.add.container(0, 0);
+    c.add(body);
+    const favs = visibleFavs(profile().favEmotes, usable);
+    const left = TRAY.x + EDGE;
+    const right = TRAY.x + TRAY.w - EDGE;
+    const favRow = edit || favs.length > 0;
+    const tabY = TRAY.y + TRAY.pad + (favRow ? FAV_H + GAP : 0);
+    const top = tabY + TAB.h + GAP;
+    const soz = lastTab === 'soz';
+    const list = soz ? says : cells;
+    const one = !soz && list.length <= 9;
+    const cols = soz ? SAY_COLS : one ? 9 : Math.max(6, Math.ceil(list.length / 2));
+    const w = soz ? SAY_W : (INNER - (cols - 1) * GAP) / cols;
+    const h = soz ? SAY_H : one ? 96 : 88;
+    const rows = Math.ceil(list.length / cols);
+    const H = top - TRAY.y + rows * (h + GAP) - GAP + EDGE;
+    const g = scene.add.graphics();
+    panel(g, TRAY.x, TRAY.y, TRAY.w, H, 20, UI.panel, 0.98, UI.stroke, 1);
+    // tepsinin kendisine dokunmak kapatmaz
+    body.add([g, scene.add.zone(TRAY.x, TRAY.y, TRAY.w, H).setOrigin(0).setInteractive()]);
+
+    if (favRow) {
+      const fy = TRAY.y + TRAY.pad + FAV_H / 2;
+      const rim = scene.add.graphics();
+      const empty = scene.add.graphics();
+      body.add(empty);
+      for (let i = 0; i < MAX_FAVS; i++) {
+        const cx = left + FAV_W / 2 + i * (FAV_W + GAP);
+        if (i < favs.length) {
+          slot(byId.get(favs[i])!, cx, fy, FAV_W, FAV_H, false, true);
+          rim.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(cx - FAV_W / 2, fy - FAV_H / 2, FAV_W, FAV_H, 18);
+        } else if (edit) {
+          empty.fillStyle(0x06191b, 0.35).fillRoundedRect(cx - FAV_W / 2, fy - FAV_H / 2, FAV_W, FAV_H, 18);
+          empty.lineStyle(2, 0x6f9a9c, 0.9).strokeRoundedRect(cx - FAV_W / 2, fy - FAV_H / 2, FAV_W, FAV_H, 18);
+          body.add(txt(scene, cx, fy, 'boş', 15, '#b9d2d0', 800).setOrigin(0.5));
+        }
+      }
+      body.add(rim);
+    }
+
+    (['ifade', 'soz'] as const).forEach((t, i) => {
+      const b = new Button(scene, left + TAB.w / 2 + i * (TAB.w + GAP), tabY + TAB.h / 2, TAB.w, TAB.h, t === 'ifade' ? 'İfadeler' : 'Sözler', () => {
+        lastTab = t;
+        render();
+      }, UI.slate, 18);
+      b.setSelected(t === lastTab, UI.slate);
+      body!.add(b);
+    });
+    const bw = edit ? 130 : 164;
+    const fb = new Button(scene, right - bw / 2, tabY + TAB.h / 2, bw, TAB.h, edit ? 'Bitti' : 'Favoriler', () => setEdit(!edit), edit ? UI.green : UI.slate, 18);
+    if (!edit) fb.setIcon(starTexture(scene, 'dugme'), 22);
+    body.add(fb);
+    // sekmelerle düğmenin arası: bekleme süresi, düzenleme yönergesi ya da "En fazla 5 favori"
+    const hx = left + 2 * (TAB.w + GAP) + 10;
+    hint = txt(scene, hx, tabY + TAB.h / 2, '', 17, UI.cream, 800).setOrigin(0, 0.5);
+    const wt = txt(scene, 0, 0, `En fazla ${MAX_FAVS} favori`, 18, '#ffffff', 900).setOrigin(0.5);
+    const wg = scene.add.graphics();
+    const ww = wt.width + 48;
+    wg.fillStyle(0x06191b, 1).fillRoundedRect(-ww / 2, -20, ww, 40, 20);
+    wg.lineStyle(2, 0xe8743b, 1).strokeRoundedRect(-ww / 2, -20, ww, 40, 20);
+    warn = scene.add.container(hx + ww / 2, tabY + TAB.h / 2, [wg, wt]);
+    body.add([hint, warn]);
+
+    list.forEach((e, i) => slot(e, left + w / 2 + (i % cols) * (w + GAP), top + h / 2 + Math.floor(i / cols) * (h + GAP), w, h, true, favs.includes(e.id)));
+    body.add(stars);
+    paint(favs.length);
+  }
+
+  let count = 0;
+  function paint(n = count) {
+    count = n;
+    const wait = edit ? 0 : waitMs();
+    dim.forEach((o) => o.setAlpha(wait > 0 ? 0.5 : 1));
+    const full = edit && scene.time.now < fullUntil;
+    warn?.setVisible(full);
+    hint?.setVisible(!full).setColor(edit ? UI.cream : UI.goldHex);
+    hint?.setText(edit ? `Favorine dokun · ${count}/${MAX_FAVS}` : wait > 0 ? `${Math.ceil(wait / 1000)} sn bekle` : '');
+  }
+  render();
+  const tick = scene.time.addEvent({ delay: 250, loop: true, callback: () => paint() });
   c.setAlpha(0);
   scene.tweens.add({ targets: c, alpha: 1, duration: dur(140), ease: EASE.out });
   function close() {
@@ -157,4 +275,13 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   }
   c.setData('close', close);
   return c;
+}
+
+/** Söz düğmesinin yazı boyu: 18'den başlar, sığana kadar küçülür (en az 14; kısaltma yok). */
+function fontFor(scene: Phaser.Scene, text: string, maxW: number): number {
+  const t = txt(scene, 0, 0, text, 18, '#ffffff', 900).setStroke('#000000', 4);
+  let fs = 18;
+  while (t.width > maxW && fs > 14) t.setFontSize(--fs);
+  t.destroy();
+  return fs;
 }

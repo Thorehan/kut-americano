@@ -1879,6 +1879,8 @@ export class TableScene extends Phaser.Scene {
 
   private toggleEmoteTray() {
     if (this.emoteTray?.active && !this.emoteTray.getData('closing')) return this.closeEmoteTray();
+    // geniş tepsi açık kural kartının altını örter: kart toplanır (hapı görünür kalır, dokununca geri açılır)
+    this.setRuleCollapsed(true, false);
     this.emoteTray = openEmoteTray(this, (id) => this.sendEmote(id), () => this.emoteLimit.waitMs(0, Date.now()));
   }
 
@@ -6146,7 +6148,8 @@ export class TableScene extends Phaser.Scene {
       nb.add([this.add.graphics(), txt(this, 0, 2, '', 26, '#fff', 900).setOrigin(0.5), txt(this, 0, -40, '', 12, '#fff', 900).setOrigin(0.5).setStroke('#06191b', 4)]);
       this.clockBadge = nb;
     }
-    const b = this.clockBadge.setVisible(true);
+    // ifade tepsisi açıkken rozetin "ACELE ET!" yazısı tepsinin alt boşluğuna denk gelir: üstte kalsın
+    const b = this.clockBadge.setVisible(true).setDepth(this.emoteTray?.active ? 3210 : 190);
     if (left === this.clockShown) return;
     this.clockShown = left;
     const urgent = left <= 5;
