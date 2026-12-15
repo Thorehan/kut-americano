@@ -49,6 +49,7 @@ import {
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
+import { SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -390,6 +391,8 @@ const BUBBLE_MIN_MS = 700;
 const HELD_READ_MS = 1600;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
+/** K22: masadaki çizimli emote'un ölçeği (kutu 80 × 106, söz ≈ 17,6 px). */
+const EMOTE_SCALE = 0.8;
 /**
  * §71 deste sayısının üst kenarı: altın halkanın (r 58, kalınlık 4) altında. "İSTEK YOK" aynı satırda
  * sağında durur (altına konsa kendi per alanının taşlarına biner; ray açıkken per alanı 350'den başlar).
@@ -647,6 +650,7 @@ export class TableScene extends Phaser.Scene {
     this.roundHoldUntil = data.roundStartAt ? data.roundStartAt + ROUND_HOLD_MS : 0;
     this.ringKey = ['', '', '', ''];
     this.seatBubbles = [0, 1, 2, 3].map(() => ({ c: null, shownAt: 0, nextAt: 0 }));
+    this.artEmotes = [null, null, null, null];
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
     this.spinning = false;
@@ -815,6 +819,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.vitrin) holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
     this.input.dragDistanceThreshold = 8;
     if (this.mode.vitrin) this.input.enabled = false; // vitrin dokunuş almaz (dokunuşlar alttaki mağazaya gider)
+    else sfx.loadEmoteVoices(); // menüden geçmeden (bağlantıyla) masaya gelindiyse de iner; ikinci çağrı bir şey yapmaz
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
       this.lastInputAt = this.time.now;
@@ -1873,12 +1878,92 @@ export class TableScene extends Phaser.Scene {
     else this.showEmote(0, id);
   }
 
-  /** Gelen ifade gönderenin koltuk balonunda (krem); oyun balonuyla aynı sıra kuralı, üst üste binmez. */
+  /**
+   * Gelen ifade. K22: çizimli olanlar (Selam, Gülme, Sinir…) taşçık olarak koltuğun yanındaki boş çuhada
+   * oynar (emoteSpot); öteki sözler ve Pass tepkileri gönderenin koltuk balonunda (krem), oyun balonuyla
+   * aynı sıra kuralı, üst üste binmez. Hazır sözler emojisiz (K22).
+   */
   private showEmote(seat: number, id: string) {
     if (!emotesOn() || this.mutedSeats.has(seat)) return;
-    const text = emoteText(id);
+    const art = emoteArt(id);
+    if (art) return this.showArtEmote(seat, art);
+    const text = SAY_LABEL[id] ?? emoteText(id);
     // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
     if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
+  }
+
+  /** K22: masadaki çizimli emote'lar (koltuk başına tek; yenisi eskisini söndürür). */
+  private artEmotes: (Phaser.GameObjects.Container | null)[] = [null, null, null, null];
+
+  /** Çizimli emote: kısa büyüyerek gelir, iki döngü oynar, 200 ms'de söner; kendi kısa sesi çalar. */
+  private showArtEmote(seat: number, art: EmoteArt) {
+    const prev = this.artEmotes[seat];
+    if (prev?.active) {
+      this.tweens.killTweensOf(prev);
+      this.tweens.add({ targets: prev, alpha: 0, duration: dur(120), onComplete: () => prev.destroy() });
+    }
+    this.artEmotes[seat] = null;
+    const p = this.emoteSpot(seat);
+    const c = makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6).setDepth(3000).setAlpha(0);
+    this.artEmotes[seat] = c;
+    this.tweens.add({ targets: c, alpha: 1, scale: EMOTE_SCALE, duration: dur(180), ease: 'Back.easeOut' });
+    this.time.delayedCall(2 * art.ms, () => {
+      if (!c.active) return;
+      this.tweens.add({
+        targets: c,
+        alpha: 0,
+        duration: dur(200),
+        onComplete: () => {
+          if (this.artEmotes[seat] === c) this.artEmotes[seat] = null;
+          c.destroy();
+        },
+      });
+    });
+    sfx.emote(art.key);
+  }
+
+  /**
+   * K22 tur 3 konum kuralı (balon kuralının emote kutusuyla aynısı): perler, dört atılan taş yuvası,
+   * deste + gösterge + kalan sayısı, durum yazısı, açık oyun balonları ve öteki emote'lar engel (6 px pay); masa keçesinin
+   * içinde. Adaylar sırayla denenir: üst rakip kartının altındaki satır ortadan dışa; yan rakipler kartının
+   * masa tarafında kart hizası, sonra 60/120 px yukarı-aşağı, sonra kendi yanındaki keçe köşeleri;
+   * ben ıstakamın üstünde, durum yazısının hemen üstündeki satır ortadan dışa. Hiçbiri boş değilse konuşanın kendi kartının üstü.
+   */
+  private emoteSpot(seat: number): { x: number; y: number } {
+    const s = EMOTE_SCALE;
+    const block: Rect[] = this.meldHits.map((m) => m.rect);
+    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    block.push(new Phaser.Geom.Rectangle(DECK.x - 60, DECK.y - 60, 120, 120));
+    block.push(new Phaser.Geom.Rectangle(DECK.x - 32, DECK_COUNT_Y - 14, 64, 28)); // destede kalan sayısı
+    const status = this.statusBox?.visible ? this.statusBox.getBounds() : null;
+    if (status) block.push(status);
+    this.seatBubbles.forEach((b) => {
+      if (b.c?.active && b.c.alpha > 0.05) block.push(b.c.getBounds());
+    });
+    this.artEmotes.forEach((e, i) => {
+      if (i !== seat && e?.active) block.push(emoteBox(e.x, e.y, s));
+    });
+    const pad = 6;
+    const ok = (x: number, y: number) => {
+      const r = emoteBox(x, y, s);
+      if (r.x < TABLE.x || r.right > TABLE.x + TABLE.w || r.y < TABLE.y - 30 || r.bottom > TABLE.y + TABLE.h + 40) return false;
+      const rr = new Phaser.Geom.Rectangle(r.x - pad, r.y - pad, r.width + pad * 2, r.height + pad * 2);
+      return !block.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(rr, b));
+    };
+    const top = TABLE.y + 80 * s + 10;
+    const bottom = TABLE.y + TABLE.h - 52 * s - 12;
+    const right = TABLE.x + TABLE.w - 50 * s - 14;
+    const left = TABLE.x + 50 * s + 14;
+    const A = SEAT_ANCHOR[seat];
+    const cands =
+      seat === 0
+        ? [640, 760, 520, 880, 990, 400, 290].map((x) => ({ x, y: Math.min(420, Math.floor((status?.top ?? 1e4) - pad - 52 * s - 1)) }))
+        : seat === 2
+          ? [640, 520, 760, 400, 880, 300, 980].map((x) => ({ x, y: top }))
+          : seat === 1
+            ? [0, -60, 60, -120, 120].map((d) => ({ x: right, y: A.y + d })).concat([{ x: right - 100, y: top }, { x: right - 100, y: bottom }, { x: 990, y: 250 }, { x: 990, y: 330 }])
+            : [0, -60, 60, -120, 120].map((d) => ({ x: left, y: A.y + d })).concat([{ x: left + 100, y: bottom }, { x: left + 100, y: top }, { x: 290, y: 250 }, { x: 290, y: 330 }]);
+    return cands.find((p) => ok(p.x, p.y)) ?? { x: A.x, y: A.y };
   }
 
   /** Bot masası: oyunun başında botlardan biri selam verir (yeni oyunda). */
