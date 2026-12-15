@@ -312,6 +312,66 @@ describe('giriş sistemi', () => {
     expect((await authPublic('reset', { username: 'kerem_07', code, password: 'baska-parola-33' }, w.pub)).status).toBe(400);
   });
 
+  it('parola değişince kayıtlı adrese bildirim: parola / kod içermez; gönderilemezse işlem yine başarılı', async () => {
+    const w = world();
+    const g = await w.guest();
+    await w.protect(g);
+    const n = w.idx.outbox.length;
+    expect((await w.op(g, 'password', { old: 'yanlis-parola', password: 'yeni-parola-22' })).status).toBe(403);
+    expect(w.idx.outbox.length).toBe(n);
+    expect((await w.op(g, 'password', { old: 'gizli-parola-1', password: 'yeni-parola-22' })).status).toBe(200);
+    const clean = (m: { to: string; subject: string; text: string }, secrets: string[]) => {
+      expect(m).toMatchObject({ to: 'kerem@example.com', subject: 'Parolan değişti' });
+      expect(m.text).toContain('giriş adı: kerem_07');
+      expect(m.text).toContain('Giriş Yap → Parolamı unuttum');
+      for (const s of secrets) expect(m.text).not.toContain(s);
+    };
+    expect(w.idx.outbox.length).toBe(n + 1);
+    clean(w.idx.outbox.at(-1)!, ['gizli-parola-1', 'yeni-parola-22']);
+
+    w.tick(61_000);
+    await authPublic('forgot', { username: 'kerem_07' }, w.pub);
+    const code = w.lastCode();
+    expect((await authPublic('reset', { username: 'kerem_07', code, password: 'ucuncu-parola-3' }, w.pub)).status).toBe(200);
+    expect(w.idx.outbox.length).toBe(n + 3);
+    clean(w.idx.outbox.at(-1)!, [code, 'ucuncu-parola-3']);
+
+    // gönderici çökerse: ikisi de yine başarılı, yeni parola geçerli
+    w.tick(61_000);
+    await authPublic('forgot', { username: 'kerem_07' }, w.pub);
+    const code2 = w.lastCode();
+    w.env.send = async () => {
+      throw new Error('posta yok');
+    };
+    const r = await authPublic('reset', { username: 'kerem_07', code: code2, password: 'dorduncu-parola-4' }, w.pub);
+    expect(r.status).toBe(200);
+    const s = { id: g.id, secret: (r.body as { token: string }).token.split('.')[1] };
+    expect((await w.op(s, 'password', { old: 'dorduncu-parola-4', password: 'besinci-parola-5' })).status).toBe(200);
+    expect((await authPublic('login', { username: 'kerem_07', password: 'besinci-parola-5' }, w.pub)).status).toBe(200);
+  });
+
+  it.each([['giriş adı var', 'kerem_07'], ['giriş adı yok', undefined]])('yalnız Apple / Google hesabı (%s): kod değil bilgi gider, yanıt aynı, sınır geçerli', async (_l, user) => {
+    const w = world();
+    const g = await w.guest();
+    await w.protect(g);
+    const st = w.accounts.store(g.id);
+    const rec = (await st.load())!;
+    await st.save({ ...rec, auth: { ...rec.auth!, user, pw: undefined, ids: [{ p: 'google', sub: 'gizli-sub', at: 0 }] } });
+    w.tick(61_000);
+    const n = w.idx.outbox.length;
+    const ask = () => (user ? authPublic('forgot', { username: user }, w.pub) : authPublic('remind', { email: 'kerem@example.com' }, w.pub));
+    expect(await ask()).toEqual(await authPublic('forgot', { username: 'yokboyle' }, w.pub));
+    expect(w.idx.outbox.length).toBe(n + 1);
+    const m = w.idx.outbox.at(-1)!;
+    expect(m.to).toBe('kerem@example.com');
+    expect(m.text).toContain('Google ile giriliyor');
+    expect(m.subject + m.text).not.toMatch(/\d{6}|gizli-sub/);
+    expect((await w.rec(g.id))!.auth!.reset).toBeUndefined();
+    await ask(); // aynı adrese 60 sn
+    expect(w.idx.outbox.length).toBe(n + 1);
+    expect((await authPublic('reset', { username: 'kerem_07', code: '123456', password: 'yeni-parola-22' }, w.pub)).status).toBe(400);
+  });
+
   it('giriş adımı unuttum: adres kayıtlıysa adlar gider, yanıt aynı; saatte 3', async () => {
     const w = world();
     const a = await w.guest();

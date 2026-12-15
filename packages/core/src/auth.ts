@@ -334,6 +334,27 @@ function emailChangedMail(to: string, user: string): Mail {
   };
 }
 
+/** Güvenlik bildirimi: parola oyun içinden ya da sıfırlama koduyla değişti. */
+function passwordChangedMail(to: string, user: string): Mail {
+  return {
+    to,
+    subject: 'Parolan değişti',
+    text: `Küt: Kural Okey hesabının (giriş adı: ${user}) parolası az önce değiştirildi. Öbür cihazlardaki oturumlar kapatıldı.\n\nBunu sen yaptıysan bir şey yapman gerekmez.\nSen yapmadıysan parolanı hemen yenile: Giriş Yap → Parolamı unuttum.${MAIL_FOOT}`,
+  };
+}
+
+const PROVIDER_NAME: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
+
+/** Parolası olmayan (yalnız Apple / Google ile girilen) hesaba "unuttum" yanıtı: kod yok, yalnız bilgi. */
+function noPasswordMail(to: string, ids: ProviderId[]): Mail {
+  const names = [...new Set(ids.map((x) => PROVIDER_NAME[x.p]))].join(' ya da ');
+  return {
+    to,
+    subject: 'Hesabına nasıl girersin',
+    text: `Bu adrese bağlı Küt: Kural Okey hesabına ${names} ile giriliyor; hesabın ayrı bir parolası yok, bu yüzden yenileme kodu göndermedik.\n\nGiriş Yap ekranında ${names} ile devam et. O hesabının parolasını unuttuysan onu ${names} üzerinden yenilemelisin.\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; hesabında bir şey değişmez.${MAIL_FOOT}`,
+  };
+}
+
 // ------------------------------------------------------------------ ortak adımlar
 
 const err = (status: number, message: string, extra: Record<string, unknown> = {}): ApiResult => ({ status, body: { error: message, ...extra } });
@@ -490,7 +511,7 @@ export class LoginGate<M extends { t: string }> {
 
 /** E-posta gönderen işlemler: IP sayacı gönderim sınırına göre işler. */
 export function authSends(op: AuthOp): boolean {
-  return op === 'register' || op === 'protect' || op === 'resend' || op === 'email' || op === 'forgot' || op === 'remind';
+  return op === 'register' || op === 'password' || op === 'protect' || op === 'resend' || op === 'email' || op === 'forgot' || op === 'remind';
 }
 
 /** Jetonlu giriş işlemi (kimlik doğrulanır). */
@@ -630,6 +651,8 @@ export async function authRequest(
     const pw = await hashPassword(b.password as string, env.pepper, it);
     const kept = await keepOnly(rec, { ...good, pw, reset: undefined }, secret);
     await store.save({ ...kept.rec, auth: kept.auth });
+    // bildirim gitmese de parola değişmiştir
+    if (a.email) await env.send(passwordChangedMail(a.email, a.user)).catch(() => {});
     return ok({ ok: true });
   }
 
@@ -666,11 +689,26 @@ export async function authLogin(store: AccountStore, selfId: string, user: strin
   return ok({ id: selfId, token: `${selfId}.${s.secret}`, username: a.user });
 }
 
-/** Parolamı unuttum: doğrulanmış e-posta varsa sıfırlama kodu gider. Yanıt her durumda aynı (çağıran verir). */
-export async function authForgot(store: AccountStore, selfId: string, user: string, env: AuthEnv, now = Date.now()): Promise<void> {
+/**
+ * Parolamı unuttum: doğrulanmış e-posta varsa sıfırlama kodu gider. Parolası olmayan (yalnız Apple / Google)
+ * hesapta kod yerine bilgi e-postası gider. `who`: giriş adı; ya da (yalnız parolasız hesapta, giriş adı
+ * olmayabileceği için) hesabın doğrulanmış e-postası. Yanıt her durumda aynı (çağıran verir).
+ */
+export async function authForgot(store: AccountStore, selfId: string, who: string, env: AuthEnv, now = Date.now()): Promise<void> {
   const rec = await store.load();
-  if (!rec?.auth?.user || rec.auth.user !== user || !rec.auth.email) return;
-  await sendCode(store, rec, authOf(rec, now), selfId, 'reset', rec.auth.email, env, now).catch(() => {});
+  const email = rec?.auth?.email;
+  if (!rec?.auth || !who || !email) return;
+  if (!rec.auth.pw) {
+    if (!rec.auth.ids?.length || (rec.auth.user !== who && email !== who)) return;
+    const a = authOf(rec, now);
+    const g = sendGate(a, email, now);
+    if ('wait' in g) return;
+    await store.save({ ...rec, auth: { ...a, sends: g.sends } });
+    await env.send(noPasswordMail(email, rec.auth.ids)).catch(() => {});
+    return;
+  }
+  if (rec.auth.user !== who) return;
+  await sendCode(store, rec, authOf(rec, now), selfId, 'reset', email, env, now).catch(() => {});
 }
 
 /** Kodla yeni parola: bütün oturumlar kapanır, bu cihaza yeni oturum açılır. */
@@ -686,13 +724,15 @@ export async function authReset(store: AccountStore, selfId: string, user: strin
   const pw = await hashPassword(b.password as string, env.pepper, env.iterations ?? AUTH_LIMITS.iterations);
   const s = await newSession({ ...a, pw, reset: undefined, sessions: [], fails: { count: 0, level: 0, until: 0 } }, b.label, now);
   await store.save({ ...rec, secretHash: 'kapali', auth: s.auth });
+  // bildirim gitmese de parola değişmiştir
+  if (a.email) await env.send(passwordChangedMail(a.email, user)).catch(() => {});
   return ok({ id: selfId, token: `${selfId}.${s.secret}`, username: user });
 }
 
-/** "Giriş adımı unuttum": bu hesabın doğrulanmış e-postası buysa giriş adı. */
+/** "Giriş adımı unuttum": bu hesabın doğrulanmış e-postası buysa ve parolayla giriliyorsa giriş adı. */
 export async function authUserFor(store: AccountStore, email: string): Promise<string | null> {
   const a = (await store.load())?.auth;
-  return a?.user && a.email === email ? a.user : null;
+  return a?.user && a.pw && a.email === email ? a.user : null;
 }
 
 /** Hesap silinirken: giriş adı ve e-posta dizin kayıtları bırakılır. */
@@ -793,7 +833,10 @@ export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPubli
   const key = await mailKey(env.pepper, email);
   if (!(await env.mails.hit(key))) return ok({ ok: true });
   const ids = await env.mails.list(key);
-  const users = (await Promise.all(ids.map((id) => env.account(id).userFor(email).catch(() => null)))).filter((u): u is string => !!u);
+  const found = await Promise.all(ids.map((id) => env.account(id).userFor(email).catch(() => null)));
+  const users = found.filter((u): u is string => !!u);
+  // parolayla girilmeyen hesap: giriş adı yerine nasıl girildiği yazılır (parolalı hesapta bu çağrı etkisizdir)
+  for (const [i, u] of found.entries()) if (!u) await env.account(ids[i]).forgot(email).catch(() => {});
   if (users.length) await env.send(remindMail(email, users)).catch(() => {});
   return ok({ ok: true });
 }
