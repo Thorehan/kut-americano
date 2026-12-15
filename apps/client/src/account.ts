@@ -390,6 +390,7 @@ export function initAccount() {
   onProfile(() => {
     if (!acc) return;
     acc.dirty = true;
+    edited = true;
     store();
     if (state === 'dropped') return; // N40: düşen oturumda yedek gönderilmez (ilerleme cihazda birikir)
     state = 'pending';
@@ -466,9 +467,30 @@ async function sync(): Promise<void> {
   if (acc?.dirty && !sessionDropped()) await push();
 }
 
+/** Süren yükleme (aynı anda tek yükleme); sonucu: sunucu yanıtladı ve yedek güncel. */
+let pushing: Promise<boolean> | null = null;
+/** Yükleme başladığından beri profil kaydedildi mi. */
+let edited = false;
+
+/** Bekleyen yedeği gönderir. Süren yükleme varsa onu bekler, yalnız o sırada değişen bir şey varsa yeniden gönderir. */
 async function push(keepalive = false): Promise<void> {
-  if (!acc || !acc.dirty || state === 'dropped') return;
-  const sent = JSON.parse(JSON.stringify(profile())) as unknown;
+  while (pushing) {
+    if (await pushing) continue;
+    // yükleme olmadı: hemen üstüne gidilmez, bekleyen yedek sonra denenir
+    if (acc?.dirty && !timer && state !== 'dropped') schedulePush(30_000);
+    return;
+  }
+  pushing = upload(keepalive).finally(() => {
+    pushing = null;
+  });
+  await pushing;
+}
+
+async function upload(keepalive: boolean): Promise<boolean> {
+  if (!acc || !acc.dirty || state === 'dropped') return true;
+  const before = JSON.stringify(profile());
+  const sent = JSON.parse(before) as unknown;
+  edited = false;
   // §54 K8: herkese açık özet (arkadaş listesinde görünür); eski sunucu yok sayar
   // §61 nameApi: ad /v1/name ile değişir; profil yolu adı değiştirmez, sunucu kayıtlı adı döner
   // §72 B: pass olayları aynı yazmayla (günün toplamı + tamamlanan görevler; tekrar güvenli)
@@ -477,12 +499,14 @@ async function push(keepalive = false): Promise<void> {
   if (!r) {
     state = 'offline';
     schedulePush(30_000); // sonra tekrar dene
-    return;
+    return false;
   }
   if (r.status === 200) {
     acc.rev = Number(r.body.rev);
-    acc.dirty = false;
-    state = 'synced';
+    // yükleme sürerken değişen ilerleme bu yedekte yok: ayrıca gönderilir (içerik aynıysa gönderilmez)
+    acc.dirty = edited && JSON.stringify(profile()) !== before;
+    state = acc.dirty ? 'pending' : 'synced';
+    if (acc.dirty && !timer) schedulePush();
     store();
     applyNameReply(r.body);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
@@ -496,11 +520,14 @@ async function push(keepalive = false): Promise<void> {
     state = 'synced';
   } else if (r.status === 401) {
     markDropped(); // N40: jeton kalır, yeni hesap açılmaz
-    return;
+    return false;
   } else {
     state = 'offline';
+    store();
+    return false;
   }
   store();
+  return true;
 }
 
 /**
