@@ -314,6 +314,8 @@ export interface NamesEnv {
   lookup(key: string): Promise<NameIndexRec | null>;
   /** Ad bu hesabınsa bırakılır (30 gün kimseye verilmez). */
   release(key: string, id: string): Promise<void>;
+  /** N40: kayıt bu hesabınsa (ya da bu hesaptan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
+  drop?(key: string, id: string): Promise<void>;
 }
 
 export interface SocialEnv {

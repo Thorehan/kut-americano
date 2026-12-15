@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onTesterState, ownerNewTesters, redeemCode, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -41,6 +41,7 @@ import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
+import { droppedSyncLine, showSessionDropped } from '../ui/sessionDropped';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
@@ -147,6 +148,9 @@ function snoozeInstall() {
 }
 
 /** Ana ekran: telefon için büyük dokunma alanları, tek bakışta oyun seçimi. */
+/** N40: kalıcı depolama isteği oturumda bir kez. */
+let persistAsked = false;
+
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
   private lastMode: GameMode = 'solo';
@@ -719,9 +723,20 @@ export class MenuScene extends Phaser.Scene {
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
-    const line =
-      st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…';
-    c.add(txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+    const dropLine = droppedSyncLine();
+    const line = dropLine ??
+      (st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…');
+    const lineT = txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, dropLine ? UI.goldHex : st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5);
+    c.add(lineT);
+    // N40: düşmüş oturumda satıra dokununca uyarı yeniden açılır
+    if (dropLine) {
+      const z = this.add.zone(GAME_W / 2, y0 + 402 + dy, Math.max(320, lineT.width + 24), 40).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        if (this.droppedC?.active) return;
+        this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
+      });
+      c.add(z);
+    }
     c.add(
       new Button(this, GAME_W / 2, y0 + 456 + dy, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
     );
@@ -1830,9 +1845,27 @@ export class MenuScene extends Phaser.Scene {
     const offName = onNameState(lost);
     this.events.once('shutdown', offName);
     lost();
+    // N40 OTURUM DÜŞTÜ: sunucu bu cihazdaki hesabı tanımadı (401; çevrimdışıda değil). Menüde engellemeyen
+    // uyarı: başka pencere açıksa kapanmasını bekler; kapatılırsa bu menü ziyaretinde yeniden çıkmaz,
+    // durum sürdükçe menüye her dönüşte çıkar. Masada çıkmaz (yalnız menü dinler).
+    const dropped = () => {
+      if (!sessionDropped() || this.droppedC?.active) return;
+      this.whenFree(900, () => {
+        if (sessionDropped() && !this.droppedC?.active && !this.nameLostC?.active && this.scene.isActive()) this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
+      });
+    };
+    const offDrop = onSessionDropped(dropped);
+    this.events.once('shutdown', offDrop);
+    dropped();
+    // N40: tarayıcıdan kalıcı depolama iste (jeton site verisiyle silinmesin); oturumda bir kez, sessiz
+    if (!persistAsked) {
+      persistAsked = true;
+      void requestPersistentStorage();
+    }
   }
 
   private nameLostC: Phaser.GameObjects.Container | null = null;
+  private droppedC: Phaser.GameObjects.Container | null = null;
 
   private openFriendsWin(tab?: 'list' | 'requests' | 'add', prefill?: string) {
     if (this.friendsWin?.c.active) return;

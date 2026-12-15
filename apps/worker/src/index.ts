@@ -53,6 +53,12 @@ import {
   RateWindow,
   indexClaim,
   indexRelease,
+  isOwnerRemove,
+  nameDroppable,
+  ownerAccountRemove,
+  ownerPeekOf,
+  ownerWipe,
+  type OwnerRemovePreview,
   nameOpOf,
   nameRequest,
   pushCardBatch,
@@ -103,6 +109,7 @@ import { DERLEME } from './derleme';
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
+ *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
  * deposuna yazılır (kalıcı oda, Paket 0c): yayın / yeniden başlatma sonrası oyuncular aynı oyuna döner.
@@ -149,9 +156,10 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const friendsOp = friendsOpOf(req.method, path);
   const nameOp = nameOpOf(req.method, path);
   const ownerOp = ownerOpOf(req.method, path);
+  const ownerRemove = isOwnerRemove(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || refOp || passOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || refOp || passOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -194,6 +202,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
+  }
+  // N40: yapımcı hesap siler. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (ownerRemove) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerAccountRemove(tok.id, tok.secret, body));
   }
   // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerOp) {
@@ -557,6 +572,33 @@ export class AccountDO extends DurableObject<Env> {
     );
   }
 
+  /** N40 yapımcı tarafı: yetki, ad eşleşmesi, önizleme / onay burada; hedef hesabın nesnesi siler. */
+  async ownerAccountRemove(id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
+    return ownerAccountRemove(this.store(), id, secret, body, {
+      ownerIds: ownerIdsOf(this.env.OWNER_IDS),
+      lookup: (key) => acc(`name:${key}`).nameLookup(),
+      peek: (target) => acc(target).ownerPeek(target),
+      wipe: (target) => acc(target).ownerWipe(target),
+      dropName: (key, target) => acc(`name:${key}`).nameDrop(target),
+    });
+  }
+
+  /** N40 hedef tarafı (özet): yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır. */
+  async ownerPeek(id: string): Promise<OwnerRemovePreview | null> {
+    return ownerPeekOf(await this.store().load(), id);
+  }
+
+  /** N40 hedef tarafı (silme): kendi isteğiyle silmedeki temizliğin aynısı, sonra depo boşaltılır. */
+  async ownerWipe(id: string): Promise<void> {
+    return ownerWipe(this.store(), async (rec) => {
+      await dropTesterDir(rec, id, this.testers()).catch(() => {});
+      await dropRevoked(rec, id, this.revoked()).catch(() => {});
+      await dropNameAudit(rec, id, this.audits()).catch(() => {});
+      await socialCleanup(rec, id, this.social());
+    });
+  }
+
   /** §65 hedef tarafı: yalnız Worker içinden (sahip nesnesi yetkiyi denetledikten sonra) çağrılır. */
   async testerRevoke(action: TesterAction, id: string): Promise<ApiResult> {
     return revokeTester(this.store(), id, action, this.testers(), this.revoked());
@@ -667,6 +709,11 @@ export class AccountDO extends DurableObject<Env> {
   async nameLookup(): Promise<NameIndexRec | null> {
     const cur = (await this.ctx.storage.get<NameIndexRec>('name')) ?? null;
     return cur && (cur.owner !== null || (cur.until ?? 0) > Date.now()) ? cur : null;
+  }
+
+  /** N40: kayıt bu hesabınsa (ya da ondan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
+  async nameDrop(id: string): Promise<void> {
+    if (nameDroppable((await this.ctx.storage.get<NameIndexRec>('name')) ?? null, id)) await this.ctx.storage.deleteAll();
   }
 
   async nameRelease(id: string): Promise<void> {

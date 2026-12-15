@@ -662,6 +662,91 @@ describe('§61 Faz B davet ödülü', () => {
   });
 });
 
+describe('N40 yapımcı hesap silme (/v1/owner/account/remove)', () => {
+  it('yalnız yapımcı; ad tam eşleşir; önizleme siler değil; onay adı ister; yapımcı silinemez; ad boşa çıkar; kayıt tutulur', async () => {
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    const seen: string[] = [];
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const call = async (method: string, path: string, u?: { auth: Record<string, string> }, body?: unknown) => {
+        const r = await fetch(`${base}${path}`, { method, headers: u?.auth, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        const text = await r.text();
+        seen.push(text);
+        return { status: r.status, body: JSON.parse(text) as Record<string, unknown> };
+      };
+      const make = async (name: string) => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        const put = await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name, kp: 500 }, baseRev: 0, card: { name, level: 2, badges: 0, games: 7, wins: 1 } }) });
+        expect(put.status).toBe(200);
+        return { ...c, auth };
+      };
+      const P = '/v1/owner/account/remove';
+      const owner = await make('Sahip Hesap');
+      const eski = await make('Eski Hesap');
+      const can = await make('Can Deneme');
+      owners.push(owner.id);
+      expect((await call('GET', '/v1/profile', eski)).body.name).toBe('Eski Hesap');
+      // arkadaşlık: silinince karşı listeden düşmeli
+      const code = ((await call('POST', '/v1/friends/code', can, {})).body as { code?: string }).code;
+      if (code) await call('POST', '/v1/friends/request', eski, { code });
+
+      // yetki: oturumsuz 401, sıradan hesap 403 (kendi adını bile silemez)
+      expect((await call('POST', P, undefined, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(401);
+      expect((await call('POST', P, can, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(403);
+      expect((await call('POST', P, can, { name: 'Can Deneme', confirm: 'Can Deneme' })).status).toBe(403);
+      expect((await call('GET', P, owner)).status).toBe(404);
+
+      // geçersiz istekler
+      expect((await call('POST', P, owner, {})).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 5 })).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Olmayan Biri', confirm: 'Olmayan Biri' })).status).toBe(404);
+      // ad tam eşleşmeli: büyük/küçük harf farkı silmez, kayıtlı yazılışı söyler
+      const yakin = await call('POST', P, owner, { name: 'eski hesap', confirm: 'eski hesap' });
+      expect(yakin.status).toBe(404);
+      expect(yakin.body.display).toBe('Eski Hesap');
+      // yapımcı kendi hesabını silemez
+      expect((await call('POST', P, owner, { name: 'Sahip Hesap', confirm: 'Sahip Hesap' })).status).toBe(403);
+
+      // silmeden önce ad dolu
+      expect((await call('GET', `/v1/name/check?name=${encodeURIComponent('Eski Hesap')}`, can)).body).toMatchObject({ ok: false, reason: 'taken' });
+      // önizleme: hiçbir şey silinmez
+      const pre = await call('POST', P, owner, { name: 'Eski Hesap' });
+      expect(pre.status).toBe(200);
+      expect(pre.body.preview).toMatchObject({ name: 'Eski Hesap', short: `K-${eski.id.slice(1, 5).toUpperCase()}`, games: 7, tester: false });
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(200);
+      // onay adı aynen tekrar etmeli
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski' })).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'eski hesap' })).status).toBe(400);
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(200);
+
+      // sil
+      const del = await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski Hesap' });
+      expect(del.status).toBe(200);
+      expect(del.body).toMatchObject({ ok: true, removed: { name: 'Eski Hesap' } });
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(401);
+      // diğer hesaplar duruyor
+      expect((await call('GET', '/v1/profile', can)).status).toBe(200);
+      expect((await call('GET', '/v1/profile', owner)).status).toBe(200);
+      // ikinci kez: artık yok
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(404);
+      // ad hemen boşta: yapımcı kendi adını ona çevirebilir
+      const check = await call('GET', `/v1/name/check?name=${encodeURIComponent('Eski Hesap')}`, can);
+      expect(check.status).toBe(200);
+      expect(check.body).toMatchObject({ ok: true });
+
+      // sızma denetimi: yanıtlarda başka hesabın tam kimliği ya da gizli anahtarı yok
+      for (const t of seen) for (const u of [eski, can]) {
+        if (t.includes(u.id)) throw new Error('tam kimlik sızdı');
+        expect(t).not.toContain(u.token.split('.')[1]);
+      }
+    } finally {
+      await s2.close();
+    }
+  });
+});
+
 describe('§82 Faz 2: özel elli oda (ağ)', () => {
   const ozel = { reqs: [{ kind: 'cift', size: 2 }, { kind: 'kut', size: 3 }] };
   it('yeni istemci özel elli oda kurar; eski istemci alınmaz, yenisi girer', async () => {
