@@ -66,9 +66,9 @@ export function roomCreateRules(msg: { rules?: unknown; custom?: unknown; caps?:
 export interface RoomTiming {
   /** Bot/oto hamle gecikmeleri bu katsayıyla çarpılır (test için küçültülür). */
   scale: number;
-  /** İnsan oyuncunun sırası için süre (ms) — dolarsa bot onun yerine oynar. */
+  /** İnsan oyuncunun taşını çektikten sonraki oynama süresi (ms) — dolarsa bot onun yerine oynar. */
   turnMs: number;
-  /** Yan taş isteği sorusu süresi (ms). */
+  /** Yan taş kararının süresi (ms): istek sorusu ve sırası gelenin yandan alma / ortadan çekme kararı. */
   claimMs: number;
   /** El sonu ekranından sonra otomatik sonraki ele geçiş (ms). */
   nextRoundMs: number;
@@ -259,6 +259,8 @@ export class Room {
    * ya da başka birinin kopup dönmesi bunu değiştirmez; yeni sıra (koltuk ya da aşama değişimi) yeniler.
    */
   private turnClock: { key: string; at: number } | null = null;
+  /** Çekme süresini dolduran koltuk (taşı kendiliğinden çekildi): aynı turda yeni tam süre almaz. */
+  private lateDraw = -1;
   /** K8 N18: el sonunda yeni elin kendiliğinden başlayacağı an (el başına bir kez kurulur). */
   private nextClock: { round: number; at: number } | null = null;
   /** El sonunda sonraki ele hazır diyen koltuklar; bağlı herkes hazır olunca geri sayım (goAt), sonra yeni el. */
@@ -825,6 +827,7 @@ export class Room {
     this.checkpointKey = '';
     this.pinned = null;
     this.turnClock = null;
+    this.lateDraw = -1;
     this.roundStarted();
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -1012,6 +1015,7 @@ export class Room {
     }
 
     if (s.phase === 'gameOver') return;
+    if (s.phase === 'roundOver' || s.current !== this.lateDraw) this.lateDraw = -1;
     const now = Date.now();
     // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa (ya da bağlantısı koparsa) kalan kendiliğinden dağıtılır
     const d = this.deal;
@@ -1058,7 +1062,7 @@ export class Room {
       const hold = Math.max(0, this.holdUntil - now);
       if (human) {
         kind = s.phase === 'claim' ? 'claim' : 'turn';
-        delay = hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc;
+        delay = hold + this.phaseMs(seat) * sc;
       } else if (away) {
         // kısa kopmalarda (sayfa yenileme, tünel) hemen bot oynamasın; sunucu yeniden başladıysa
         // herkesin yeniden bağlanması için pay bitene kadar da beklenir
@@ -1074,7 +1078,7 @@ export class Room {
     const humanTurn = !!this.seats[seat]?.human;
     if (humanTurn && this.turnClock?.key !== key) {
       const hold = Math.max(0, this.holdUntil - now);
-      this.turnClock = { key, at: now + hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc };
+      this.turnClock = { key, at: now + hold + this.phaseMs(seat) * sc };
     }
     if (humanTurn && (kind === 'turn' || kind === 'claim')) delay = Math.max(0, this.turnClock!.at - now);
     // geri yüklenen sıra: kayıttaki bitiş anı geçerli (yeniden bağlanmak süreyi uzatmaz)
@@ -1090,6 +1094,13 @@ export class Room {
     this.timerKey = this.turnKey();
     this.deadline = now + delay;
     this.timer = setTimeout(() => this.autoPlay(seat), delay);
+  }
+
+  /** İnsanın süresi: yan taş kararları (istek sorusu, yandan al / ortadan çek) kısa, oynama uzun. */
+  private phaseMs(seat: number): number {
+    const t = this.timing;
+    if (this.game!.state.phase !== 'action') return t.claimMs;
+    return this.lateDraw === seat ? Math.max(t.claimMs, t.turnMs - t.claimMs) : t.turnMs;
   }
 
   /** Sırası olan koltuk (istek sorusunda sorulan; el sonunda -1). */
@@ -1124,6 +1135,16 @@ export class Room {
     const now = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
     if (now !== seat || s.phase === 'roundOver' || s.phase === 'gameOver') return this.schedule();
     const human = !!this.seats[seat]?.human;
+    // Yan taşı mı alacak, ortadan mı çekecek: kısa süre dolunca ortadan çekilir, turu kalan süreyle kendisi oynar
+    if (human && s.phase === 'draw' && this.seats[seat]?.client) {
+      const r = g.act(seat, { type: 'drawDeck' });
+      if (r.ok) {
+        this.lateDraw = seat;
+        this.broadcast(r.events);
+        this.payOut();
+        return this.schedule();
+      }
+    }
     // Süresi dolan insan (bağlı ya da kopmuş): turun kalanı hemen, tek seferde oynanır (§29 karar 4,
     // kullanıcı: "Turun kalanını hemen oynasın"); süre yeniden kurulmaz. İstek sorusunda "hayır".
     if (human && s.phase !== 'claim') return this.playOutTurn(seat);

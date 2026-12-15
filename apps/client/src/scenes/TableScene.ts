@@ -451,6 +451,7 @@ export class TableScene extends Phaser.Scene {
   /** Bir önceki çizimde alınabilir olan yan taş (gizli ele giderken uçacağı yeri bulmak için). */
   private lastFresh: { id: number; from: number } | null = null;
   private turnStartedAt = 0;
+  private turnTotal = TURN_MS;
   /** Online: el başı beklemesinin bittiği an (Date.now); sıra süreleri bundan önce işlemez. */
   private roundHoldUntil = 0;
   private mode!: TableData;
@@ -4621,7 +4622,8 @@ export class TableScene extends Phaser.Scene {
       const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : `t${this.actStamp[seat]}`) : '';
       if (key !== this.ringKey[seat]) {
         this.ringKey[seat] = key;
-        this.seats[seat].setTimer(key ? this.turnClockStart(seat, claimTurn ? CLAIM_MS : TURN_MS) : null, claimTurn ? CLAIM_MS : TURN_MS);
+        const total = s.phase === 'action' ? TURN_MS : CLAIM_MS; // yan taş kararları kısa
+        this.seats[seat].setTimer(key ? this.turnClockStart(seat, total) : null, total);
       }
     }
 
@@ -4649,7 +4651,8 @@ export class TableScene extends Phaser.Scene {
       this.rackGlow.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 22);
     }
     if (myTurn && (!this.wasMyTurn || this.actStamp[0] !== this.myTurnStamp)) {
-      this.turnStartedAt = this.turnClockStart(0, TURN_MS); // sunucu her hamlemden sonra süreyi yeniden kurar
+      this.turnTotal = s.phase === 'draw' ? CLAIM_MS : TURN_MS; // yandan al / ortadan çek kararı kısa
+      this.turnStartedAt = this.turnClockStart(0, this.turnTotal); // sunucu her hamlemden sonra süreyi yeniden kurar
       this.clockShown = -1;
     }
     this.myTurnStamp = this.actStamp[0];
@@ -6163,7 +6166,8 @@ export class TableScene extends Phaser.Scene {
 
   private turnLeft(): number | null {
     if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn) return null;
-    return Math.min(TURN_MS / 1000, Math.max(0, TURN_MS / 1000 - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
+    const total = this.turnTotal / 1000;
+    return Math.min(total, Math.max(0, total - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
   }
 
   /**
@@ -6181,7 +6185,7 @@ export class TableScene extends Phaser.Scene {
   /** Süre rozeti görünür mü (son 10 saniye). */
   private clockBadgeOn(): boolean {
     const left = this.turnLeft();
-    return left !== null && left <= 10;
+    return left !== null && left <= (this.turnTotal < TURN_MS ? 5 : 10); // kısa kararda rozet yalnız son 5 sn
   }
 
   private clockBadge: Phaser.GameObjects.Container | null = null;
@@ -6198,7 +6202,7 @@ export class TableScene extends Phaser.Scene {
       this.updateStatus();
       this.layoutStatus();
     }
-    if (left === null || left > 10) {
+    if (left === null || !this.clockBadgeOn()) {
       this.clockBadge?.setVisible(false);
       this.clockShown = -1;
       return;
