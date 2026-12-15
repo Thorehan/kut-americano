@@ -1393,17 +1393,17 @@ export class LobbyScene extends Phaser.Scene {
     const countT = txt(this, GAME_W / 2, y0 + 44, '', 15, UI.cream, 800).setOrigin(0.5);
     c.add(countT);
     // Her satır: solda işaret kutusu, üstte küçük "TUR n", altında el adı — sola hizalı (okunaklı)
-    const rows: { b: Button; box: Phaser.GameObjects.Graphics; mark: Phaser.GameObjects.Image; tur: Phaser.GameObjects.Text; name: Phaser.GameObjects.Text }[] = [];
+    // bx / by: kutunun yeri kurulurken saklanır (popIn pencerenin çocuklarını kaydırır; sonradan b.x okunursa kutu yanlış yere çizilir)
+    const rows: { b: Button; bx: number; by: number; box: Phaser.GameObjects.Graphics; mark: Phaser.GameObjects.Image; tur: Phaser.GameObjects.Text; name: Phaser.GameObjects.Text }[] = [];
     const paint = () => {
       rows.forEach((r, n) => {
         const on = sel.has(FULL_ORDER[n]);
         r.b.setSelected(on, UI.slate);
-        const bx = r.b.x - r.b.width / 2 + 16;
         r.box.clear();
         r.box.fillStyle(0x06191b, on ? 0.35 : 0.6);
-        r.box.fillRoundedRect(bx, r.b.y - 15, 28, 28, 8);
+        r.box.fillRoundedRect(r.bx, r.by, 28, 28, 8);
         r.box.lineStyle(2, on ? 0x5a3300 : 0xa9d2cb, on ? 0.9 : 0.6);
-        r.box.strokeRoundedRect(bx, r.b.y - 15, 28, 28, 8);
+        r.box.strokeRoundedRect(r.bx, r.by, 28, 28, 8);
         r.mark.setVisible(on);
         r.tur.setColor(on ? '#6b4300' : UI.muted);
         r.name.setColor(on ? '#3a2600' : '#ffffff');
@@ -1427,7 +1427,7 @@ export class LobbyScene extends Phaser.Scene {
       const mark = this.add.image(left + 30, b.y - 1, icon('check')).setScale(0.2).setTint(0x3a2600);
       const tur = txt(this, left + 56, b.y - 13, `TUR ${n + 1}`, 11, UI.muted, 900).setOrigin(0, 0.5);
       const name = txt(this, left + 56, b.y + 7, k.name, 16, '#ffffff', 900).setOrigin(0, 0.5);
-      rows.push({ b, box, mark, tur, name });
+      rows.push({ b, bx: left + 16, by: b.y - 15, box, mark, tur, name });
       c.add([b, box, mark, tur, name]);
     });
     const close = () => {
