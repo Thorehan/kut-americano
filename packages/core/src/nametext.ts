@@ -10,6 +10,8 @@ export const NAME_MAX_TESTER = 32;
 
 /** Sunucunun verdiği varsayılan ad ("Oyuncu 48213"); oyuncu bu kalıbı kendisi seçemez. */
 export const DEFAULT_NAME_RE = /^oyuncu\d*$/;
+/** Kayıtta önerilen ad ("kutoyuncu4561"); anahtar biçiminde. */
+export const SUGGESTED_NAME_RE = /^kutoyuncu\d{4,6}$/;
 
 const FOLD: Record<string, string> = { ı: 'i', ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', đ: 'd', ł: 'l' };
 
@@ -231,6 +233,12 @@ export function defaultName(attempt = 0, rnd: () => number = Math.random): strin
   const digits = attempt < 3 ? 5 : 6;
   const lo = 10 ** (digits - 1);
   return `Oyuncu ${lo + Math.floor(rnd() * 9 * lo)}`;
+}
+
+/** İlk ad ekranının önerisi: "kutoyuncu" + 4 hane (denemeler arttıkça 5 ve 6). */
+export function suggestedName(attempt = 0, rnd: () => number = Math.random): string {
+  const lo = 10 ** (attempt < 3 ? 3 : attempt < 6 ? 4 : 5);
+  return `kutoyuncu${lo + Math.floor(rnd() * 9 * lo)}`;
 }
 
 /**

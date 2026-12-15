@@ -1,0 +1,814 @@
+/**
+ * Giriş sistemi Faz 1 (İstişare §57 + e-posta ek raporu). Sunucudan bağımsız saf mantık: Worker
+ * (her hesap bir AccountDO; kullanıcı adı ve e-posta dizini `user:<ad>` / `mail:<HMAC>` adlı küçük
+ * AccountDO kayıtları) ve yerel Node sunucusu aynı işlevleri kullanır.
+ *
+ * - Misafir oyun sürer. "Hesabını Koru" mevcut hesaba kullanıcı adı + e-posta + parola EKLER; kimlik
+ *   değişmez (KP, rozet, test yetkisi, arkadaşlar aynen). E-posta 6 haneli kodla doğrulanınca korunur.
+ * - Parola yalnız sunucuda: PBKDF2-HMAC-SHA256 (100.000) + Worker sırrıyla HMAC ("biber"). Düz parola,
+ *   e-posta adresi ve kodlar hiçbir yere loglanmaz.
+ * - Oturum: her girişte rastgele anahtar; sunucuda yalnız SHA-256 özeti, 180 gün kayan. İlk cihazın
+ *   misafir anahtarı o hesabın ilk oturumu sayılır (geriye uyum).
+ * - Kullanıcı adı / e-posta varlığı sızmaz: girişte tek mesaj, "unuttum" yollarında her durumda aynı yanıt.
+ *
+ * Uç noktalar (JSON). Jetonlu (Authorization: Bearer id.anahtar):
+ *   GET  /v1/auth/me                         → { registered, username?, email?, providers?, nick?, sessions, pending? }
+ *   GET  /v1/auth/nick                       → { name: "kutoyuncu4561", right }  (ilk oyun adı önerisi)
+ *   GET  /v1/auth/check?username=…           → { ok, message? }
+ *   POST /v1/auth/protect { username, email, password } → { sent, to, resendIn }
+ *   POST /v1/auth/verify  { code }           → { ok, username, email }
+ *   POST /v1/auth/resend                     → { sent, to, resendIn }
+ *   POST /v1/auth/email   { password, email } → { sent, to, resendIn }  (sonra verify)
+ *   POST /v1/auth/password { old, password } → { ok }  (öbür oturumlar kapanır)
+ *   POST /v1/auth/logout  { all? }           → { ok }
+ * Jetonsuz:
+ *   POST /v1/auth/register { username, email, password } → { id, token, sent, to, resendIn }  (sonra verify)
+ *   POST /v1/auth/login  { username, password, label? } → { id, token, username }
+ *   POST /v1/auth/forgot { username }        → { ok }  (her durumda aynı)
+ *   POST /v1/auth/reset  { username, code, password, label? } → { id, token, username }
+ *   POST /v1/auth/remind { email }           → { ok }  (her durumda aynı)
+ */
+import { SESSION_MS, authFail, isRegistered, newAccountCredentials, nickRight, sameHash, sha256Hex, type AccountRecord, type AccountStore, type ApiResult } from './account';
+import { RateWindow, suggestNick } from './names';
+import { isBadName, isReservedName } from './nametext';
+import type { SocialEnv } from './social';
+
+export const AUTH_LIMITS = {
+  /** Aynı e-posta adresine (hangi hesaptan olursa olsun) saatte en çok bu kadar doğrulama kodu. */
+  mailCodesPerHour: 6,
+  /** PBKDF2 tekrar sayısı (K-7: düşürülmez; Workers'ta üst sınır da budur). */
+  iterations: 100_000,
+  passwordMin: 8,
+  passwordMax: 128,
+  userMin: 3,
+  userMax: 16,
+  /** Doğrulama / sıfırlama kodu: 15 dk, 5 yanlışta geçersiz. */
+  codeMs: 15 * 60_000,
+  codeTries: 5,
+  /** Aynı adrese yeniden gönderme beklemesi; hesap başına saatte 3, günde 10 gönderim. */
+  resendMs: 60_000,
+  sendsPerHour: 3,
+  sendsPerDay: 10,
+  /** IP başına: saatte 10 gönderim, dakikada 10 giriş / sıfırlama denemesi (Worker belleğinde). */
+  ipSendsPerHour: 10,
+  ipLoginsPerMinute: 10,
+  /** Kullanıcı adı canlı denetimi: hesap başına dakikada 30. */
+  checksPerMinute: 30,
+  /** E-posta başına "kullanıcı adımı unuttum": saatte 3 (dizin kaydının belleğinde). */
+  remindsPerHour: 3,
+  /** Yanlış parola: 5'te kilit; 15 dk → 1 sa → 24 sa. Başarılı giriş sıfırlar. */
+  lockAfter: 5,
+  lockSteps: [15 * 60_000, 60 * 60_000, 24 * 60 * 60_000],
+  /** Hesap başına en çok oturum (eskisi düşer). */
+  maxSessions: 10,
+  /** Bir e-posta en çok kaç hesapta (E-4). */
+  mailAccounts: 3,
+  /** Doğrulanmamış bekleyen kayıt (e-posta + parola özeti) en geç bu sürede silinir. */
+  pendingKeepMs: 7 * 24 * 60 * 60_000,
+} as const;
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+// ------------------------------------------------------------------ kayıt
+
+export interface PwHash {
+  /** PBKDF2 tekrar sayısı (ileride girişte sessizce yükseltilebilir). */
+  it: number;
+  salt: string;
+  hash: string;
+}
+
+export interface AuthSession {
+  /** Oturum anahtarının SHA-256 özeti. */
+  h: string;
+  /** Cihaz etiketi ("Android · Chrome"). */
+  label: string;
+  at: number;
+  seen: number;
+}
+
+export interface AuthCode {
+  kind: 'protect' | 'email' | 'reset';
+  /** Kodun HMAC özeti. */
+  h: string;
+  until: number;
+  tries: number;
+  /** Kodun gittiği adres. */
+  to: string;
+  sent: number;
+  /** protect: seçilen kullanıcı adı ve parola özeti (doğrulanınca yazılır). */
+  user?: string;
+  pw?: PwHash;
+}
+
+/** Kimlik sağlayıcılar (Apple / Google). Bağlama işlemleri sonra gelecek; alan şimdiden kayıtta yer tutar. */
+export type AuthProvider = 'apple' | 'google';
+
+export interface ProviderId {
+  p: AuthProvider;
+  /** Sağlayıcının değişmeyen kullanıcı kimliği. */
+  sub: string;
+  at: number;
+}
+
+export interface AuthData {
+  /** Bağlı kimlik sağlayıcılar. */
+  ids?: ProviderId[];
+  /** Kullanıcı adı (küçük harf). Varsa hesap korunmuştur. */
+  user?: string;
+  pw?: PwHash;
+  /** Doğrulanmış e-posta (küçük harf) ve doğrulanma zamanı. */
+  email?: string;
+  emailAt?: number;
+  /** Korunma zamanı. */
+  at?: number;
+  sessions: AuthSession[];
+  /** Bekleyen doğrulama kodu (koruma ya da e-posta değişimi). */
+  code?: AuthCode;
+  /** Bekleyen parola sıfırlama kodu (ayrı: jetonsuz yoldan başlatılır). */
+  reset?: AuthCode;
+  sends: { hour: number; hourSince: number; day: number; daySince: number; last: number; to: string };
+  fails: { count: number; level: number; until: number };
+}
+
+export function emptyAuth(): AuthData {
+  return {
+    sessions: [],
+    sends: { hour: 0, hourSince: 0, day: 0, daySince: 0, last: 0, to: '' },
+    fails: { count: 0, level: 0, until: 0 },
+  };
+}
+
+/** Kayıttaki giriş verisi (eksik alanlar tamamlanmış, süresi geçmiş oturum / kod ayıklanmış). */
+export function authOf(rec: AccountRecord, now: number): AuthData {
+  const a = { ...emptyAuth(), ...rec.auth };
+  a.sessions = (a.sessions ?? []).filter((s) => now - s.seen < SESSION_MS);
+  if (a.code && now - a.code.until > AUTH_LIMITS.pendingKeepMs) a.code = undefined;
+  if (a.reset && now > a.reset.until) a.reset = undefined;
+  return a;
+}
+
+// ------------------------------------------------------------------ ortam
+
+export interface Mail {
+  to: string;
+  subject: string;
+  text: string;
+}
+
+/** Hesap tarafı işlemlerinin dış dünyası (dizinler, e-posta, sır). */
+export interface AuthEnv {
+  /** Worker sırrı ("biber"): parola özeti, kod özeti ve e-posta dizini anahtarı bununla HMAC'lenir. */
+  pepper: string;
+  /** Yalnız testler: PBKDF2 tekrar sayısı (varsayılan AUTH_LIMITS.iterations). */
+  iterations?: number;
+  users: {
+    /** Kullanıcı adını bu hesaba al (başkasındaysa false). */
+    claim(user: string, id: string): Promise<boolean>;
+    lookup(user: string): Promise<string | null>;
+    release(user: string, id: string): Promise<void>;
+  };
+  mails: {
+    /** E-posta dizinine hesabı ekle (sınır doluysa false). */
+    add(key: string, id: string, max: number): Promise<boolean>;
+    list(key: string): Promise<string[]>;
+    remove(key: string, id: string): Promise<void>;
+    /** Bu adrese kod gönderim sayacı (bellekte): saatlik sınır aşıldıysa false. */
+    codeHit(key: string): Promise<boolean>;
+  };
+  /** Ad dizini: ilk oyun adı önerisi için (yoksa denetimsiz önerilir). */
+  names?: SocialEnv['names'];
+  /** E-posta gönder (başarısızsa fırlatır). */
+  send(m: Mail): Promise<void>;
+}
+
+// ------------------------------------------------------------------ şifreleme yardımcıları
+
+const enc = new TextEncoder();
+/** WebCrypto'nun bayt girdisi (tarayıcı, Workers ve Node tiplerinde aynı yazılsın). */
+type Bytes = Parameters<typeof crypto.subtle.digest>[1];
+
+function b64(bytes: Uint8Array): string {
+  let s = '';
+  for (const x of bytes) s += String.fromCharCode(x);
+  return btoa(s);
+}
+
+function unb64(s: string): Uint8Array {
+  const raw = atob(s);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function hmacBytes(key: string, data: Uint8Array): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey('raw', enc.encode(key) as Bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data as Bytes));
+}
+
+async function hmacHex(key: string, data: string): Promise<string> {
+  return Array.from(await hmacBytes(key, enc.encode(data)), (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function pbkdf2(password: string, salt: Uint8Array, it: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFC')) as Bytes, 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as Bytes, iterations: it }, key, 256));
+}
+
+/** Parola özeti: PBKDF2 (16 bayt rastgele tuz) + biberle HMAC. */
+export async function hashPassword(password: string, pepper: string, it: number = AUTH_LIMITS.iterations): Promise<PwHash> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const d = await pbkdf2(password, salt, it);
+  return { it, salt: b64(salt), hash: b64(await hmacBytes(pepper, d)) };
+}
+
+export async function passwordMatches(h: PwHash, password: string, pepper: string): Promise<boolean> {
+  const d = await pbkdf2(password, unb64(h.salt), h.it);
+  return sameHash(h.hash, b64(await hmacBytes(pepper, d)));
+}
+
+/** Olmayan kullanıcı adında da aynı süre harcansın (ad varlığı süreden anlaşılmasın). */
+export async function dummyPasswordWork(password: string, pepper: string, it: number = AUTH_LIMITS.iterations): Promise<void> {
+  await hashPassword(password.slice(0, AUTH_LIMITS.passwordMax) || 'x', pepper, it);
+}
+
+/** 6 haneli kod (eşit dağılımlı). */
+export function newCode(): string {
+  const b = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(b);
+    if (b[0] < 4_294_000_000) return String(b[0] % 1_000_000).padStart(6, '0');
+  }
+}
+
+async function codeHash(pepper: string, id: string, kind: string, code: string): Promise<string> {
+  return hmacHex(pepper, `code:${kind}:${id}:${code}`);
+}
+
+/** E-posta dizini anahtarı: düz adres dizinde tutulmaz. */
+export async function mailKey(pepper: string, email: string): Promise<string> {
+  return hmacHex(pepper, `mail:${email}`);
+}
+
+// ------------------------------------------------------------------ metin kuralları
+
+/** Kullanıcı adı: küçük harf, baştaki / sondaki boşluk yok. */
+export function cleanUser(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+export function checkUserText(user: string): string | null {
+  if (user.length < AUTH_LIMITS.userMin || user.length > AUTH_LIMITS.userMax) return `Kullanıcı adı ${AUTH_LIMITS.userMin}–${AUTH_LIMITS.userMax} karakter olmalı`;
+  if (!/^[a-z0-9_]+$/.test(user)) return 'Yalnız a–z, 0–9 ve _ kullanılabilir (Türkçe harf yok)';
+  if (isReservedName(user)) return 'Bu ad ayrılmış — başka bir ad seç';
+  if (isBadName(user)) return 'Bu ad uygun değil — başka bir ad seç';
+  return null;
+}
+
+export function cleanEmail(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+export function checkEmailText(email: string): string | null {
+  if (email.length > 254 || !/^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return 'Geçerli bir e-posta yaz';
+  return null;
+}
+
+export function checkPasswordText(pw: unknown, user?: string): string | null {
+  if (typeof pw !== 'string' || [...pw].length < AUTH_LIMITS.passwordMin) return `Parola en az ${AUTH_LIMITS.passwordMin} karakter olmalı`;
+  if (pw.length > AUTH_LIMITS.passwordMax) return `Parola en çok ${AUTH_LIMITS.passwordMax} karakter olabilir`;
+  if (user && pw.trim().toLowerCase() === user) return 'Parola kullanıcı adıyla aynı olamaz';
+  return null;
+}
+
+/** "kerem@gmail.com" → "k••••@gmail.com" (Hesap ekranı). */
+export function maskEmail(email: string): string {
+  const at = email.indexOf('@');
+  if (at < 1) return '•••';
+  // sabit sayıda nokta: adın uzunluğu da görünmesin
+  return email[0] + '••••' + email.slice(at);
+}
+
+function cleanLabel(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40) : '';
+  return s || 'Bilinmeyen cihaz';
+}
+
+function waitText(ms: number): string {
+  return ms >= HOUR ? `${Math.ceil(ms / HOUR)} sa` : `${Math.max(1, Math.ceil(ms / 60_000))} dk`;
+}
+
+// ------------------------------------------------------------------ e-posta metinleri
+
+const MAIL_FOOT =
+  '\n\nBu e-posta hesap güvenliği için gönderilen zorunlu bir bildirimdir, reklam değildir.\nAydınlatma metni: oyunda Ayarlar → Hesap → Aydınlatma metni.\n— Küt: Kural Okey';
+
+function codeMail(to: string, code: string, kind: AuthCode['kind']): Mail {
+  const why =
+    kind === 'reset'
+      ? 'Küt: Kural Okey parolanı yenilemek için kodun:'
+      : kind === 'email'
+        ? 'Küt: Kural Okey hesabının yeni e-posta adresini doğrulamak için kodun:'
+        : 'Küt: Kural Okey hesabını korumak için doğrulama kodun:';
+  return {
+    to,
+    subject: kind === 'reset' ? `Parola yenileme kodun: ${code}` : `Doğrulama kodun: ${code}`,
+    text: `${why}\n\n    ${code}\n\nKod 15 dakika geçerli. Kimseyle paylaşma; Küt ekibi kodunu asla sormaz.\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; hesabında bir şey değişmez.${MAIL_FOOT}`,
+  };
+}
+
+function remindMail(to: string, users: string[]): Mail {
+  return {
+    to,
+    subject: 'Kullanıcı adların',
+    text: `Bu e-posta adresine bağlı Küt: Kural Okey kullanıcı adları:\n\n${users.map((u) => `    ${u}`).join('\n')}\n\nGiriş Yap ekranında bu adlardan birini ve parolanı yaz. Parolanı da unuttuysan "Parolamı unuttum".\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin.${MAIL_FOOT}`,
+  };
+}
+
+function emailChangedMail(to: string, user: string): Mail {
+  return {
+    to,
+    subject: 'E-posta adresin değişti',
+    text: `Küt: Kural Okey hesabının (kullanıcı adı: ${user}) e-posta adresi değiştirildi; bu adres artık hesapta kayıtlı değil.\n\nBu değişikliği sen yapmadıysan hesabına gir, parolanı değiştir ve e-postanı geri al.${MAIL_FOOT}`,
+  };
+}
+
+// ------------------------------------------------------------------ ortak adımlar
+
+const err = (status: number, message: string, extra: Record<string, unknown> = {}): ApiResult => ({ status, body: { error: message, ...extra } });
+const ok = (body: Record<string, unknown>): ApiResult => ({ status: 200, body });
+
+/** Gönderim sınırı: aynı adrese 60 sn, hesap başına saatte 3, günde 10. */
+function sendGate(a: AuthData, to: string, now: number): { sends: AuthData['sends'] } | { wait: number } {
+  const s = { ...a.sends };
+  if (now - s.hourSince >= HOUR) Object.assign(s, { hour: 0, hourSince: now });
+  if (now - s.daySince >= DAY) Object.assign(s, { day: 0, daySince: now });
+  if (s.to === to && now - s.last < AUTH_LIMITS.resendMs) return { wait: AUTH_LIMITS.resendMs - (now - s.last) };
+  if (s.day >= AUTH_LIMITS.sendsPerDay) return { wait: s.daySince + DAY - now };
+  if (s.hour >= AUTH_LIMITS.sendsPerHour) return { wait: s.hourSince + HOUR - now };
+  return { sends: { ...s, hour: s.hour + 1, day: s.day + 1, last: now, to } };
+}
+
+function lockLeft(a: AuthData, now: number): number {
+  return a.fails.until > now ? a.fails.until - now : 0;
+}
+
+/** Yanlış parola sayılır; 5'te kilit (15 dk → 1 sa → 24 sa). */
+function failed(a: AuthData, now: number): AuthData {
+  const count = a.fails.count + 1;
+  if (count < AUTH_LIMITS.lockAfter) return { ...a, fails: { ...a.fails, count } };
+  const level = Math.min(a.fails.level + 1, AUTH_LIMITS.lockSteps.length);
+  return { ...a, fails: { count: 0, level, until: now + AUTH_LIMITS.lockSteps[level - 1] } };
+}
+
+const LOCK_TEXT = (ms: number) => `Çok fazla yanlış deneme — ${waitText(ms)} sonra tekrar dene.`;
+const WRONG_LOGIN = 'Kullanıcı adı ya da parola yanlış.';
+
+/** Yeni oturum: anahtar istemciye bir kez gider, sunucuda yalnız özeti kalır. */
+async function newSession(a: AuthData, label: unknown, now: number): Promise<{ auth: AuthData; secret: string }> {
+  const { secret } = newAccountCredentials();
+  const s: AuthSession = { h: await sha256Hex(secret), label: cleanLabel(label), at: now, seen: now };
+  const sessions = [...a.sessions, s].sort((x, y) => y.seen - x.seen).slice(0, AUTH_LIMITS.maxSessions);
+  return { auth: { ...a, sessions }, secret };
+}
+
+/** Bu oturum dışındakiler kapanır (ilk cihaz anahtarı da, bu oturum o değilse). */
+async function keepOnly(rec: AccountRecord, a: AuthData, secret: string | null): Promise<{ rec: AccountRecord; auth: AuthData }> {
+  const h = secret ? await sha256Hex(secret) : '';
+  if (h && sameHash(rec.secretHash, h)) return { rec, auth: { ...a, sessions: [] } };
+  return { rec: { ...rec, secretHash: 'kapali' }, auth: { ...a, sessions: a.sessions.filter((s) => h && s.h === h) } };
+}
+
+async function sendCode(
+  store: AccountStore,
+  rec: AccountRecord,
+  a: AuthData,
+  selfId: string,
+  kind: AuthCode['kind'],
+  to: string,
+  env: AuthEnv,
+  now: number,
+  extra: Partial<AuthCode> = {},
+): Promise<ApiResult> {
+  const g = sendGate(a, to, now);
+  if ('wait' in g) return err(429, `Biraz bekle — ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
+  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi — 1 sa sonra tekrar dene.', { wait: HOUR });
+  const code = newCode();
+  const c: AuthCode = { kind, h: await codeHash(env.pepper, selfId, kind, code), until: now + AUTH_LIMITS.codeMs, tries: 0, to, sent: now, ...extra };
+  const next: AuthData = { ...a, sends: g.sends, ...(kind === 'reset' ? { reset: c } : { code: c }) };
+  await store.save({ ...rec, auth: next });
+  try {
+    await env.send(codeMail(to, code, kind));
+  } catch {
+    return err(503, 'E-posta gönderilemedi — biraz sonra tekrar dene.');
+  }
+  return ok({ sent: true, to, resendIn: AUTH_LIMITS.resendMs });
+}
+
+/** Kod denetimi: doğruysa true; yanlışsa deneme sayılır (kayıt yazılır). */
+async function codeOk(store: AccountStore, rec: AccountRecord, a: AuthData, slot: 'code' | 'reset', selfId: string, raw: unknown, env: AuthEnv, now: number): Promise<ApiResult | true> {
+  const c = a[slot];
+  const generic = slot === 'reset';
+  if (!c || now > c.until) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Kodun süresi doldu — yeniden gönder.');
+  if (c.tries >= AUTH_LIMITS.codeTries) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Çok fazla yanlış deneme — yeni kod iste.');
+  const code = typeof raw === 'string' ? raw.replace(/\D/g, '') : '';
+  if (code.length === 6 && sameHash(c.h, await codeHash(env.pepper, selfId, c.kind, code))) return true;
+  const tries = c.tries + 1;
+  await store.save({ ...rec, auth: { ...a, [slot]: { ...c, tries } } });
+  const left = AUTH_LIMITS.codeTries - tries;
+  if (generic) return err(400, 'Kod yanlış ya da süresi dolmuş.');
+  return left > 0 ? err(400, `Kod yanlış · ${left} hakkın kaldı.`, { left }) : err(410, 'Çok fazla yanlış deneme — yeni kod iste.');
+}
+
+// ------------------------------------------------------------------ jetonlu işlemler (hesabın kendi nesnesinde)
+
+export type AuthTokenOp = 'me' | 'nick' | 'check' | 'protect' | 'verify' | 'resend' | 'email' | 'password' | 'logout';
+export type AuthPublicOp = 'register' | 'login' | 'forgot' | 'reset' | 'remind';
+export type AuthOp = AuthTokenOp | AuthPublicOp;
+
+const TOKEN_OPS: AuthTokenOp[] = ['me', 'nick', 'check', 'protect', 'verify', 'resend', 'email', 'password', 'logout'];
+const PUBLIC_OPS: AuthPublicOp[] = ['register', 'login', 'forgot', 'reset', 'remind'];
+
+/** HTTP yolu → giriş işlemi (yoksa null). */
+export function authOpOf(method: string, path: string): AuthOp | null {
+  const m = /^\/v1\/auth\/([a-z]+)$/.exec(path);
+  if (!m) return null;
+  const op = m[1] as AuthOp;
+  const read = op === 'me' || op === 'nick' || op === 'check';
+  if (method === 'GET') return read ? op : null;
+  if (method !== 'POST' || read) return null;
+  return (TOKEN_OPS as string[]).includes(op) || (PUBLIC_OPS as string[]).includes(op) ? op : null;
+}
+
+export function isPublicAuthOp(op: AuthOp): op is AuthPublicOp {
+  return (PUBLIC_OPS as string[]).includes(op);
+}
+
+/** Jetonlu giriş işlemi (kimlik doğrulanır). */
+export async function authRequest(
+  store: AccountStore,
+  selfId: string,
+  secret: string,
+  op: AuthTokenOp,
+  body: unknown,
+  env: AuthEnv,
+  auth: (rec: AccountRecord, secret: string) => Promise<boolean>,
+  now = Date.now(),
+): Promise<ApiResult> {
+  const rec = await store.load();
+  if (!rec || !(await auth(rec, secret))) return authFail(rec);
+  const a = authOf(rec, now);
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const it = env.iterations ?? AUTH_LIMITS.iterations;
+
+  if (op === 'me') {
+    const h = await sha256Hex(secret);
+    const right = nickRight(rec);
+    const legacy = rec.secretHash.length === 64 ? 1 : 0;
+    const pend = a.code && now <= a.code.until ? { kind: a.code.kind, to: a.code.to, resendIn: Math.max(0, a.sends.last + AUTH_LIMITS.resendMs - now) } : undefined;
+    return ok({
+      registered: isRegistered(rec),
+      ...(a.ids?.length ? { providers: a.ids.map((x) => x.p) } : {}),
+      ...(right ? { nick: right } : {}),
+      ...(a.user ? { username: a.user } : {}),
+      ...(a.email ? { email: maskEmail(a.email), verified: true } : {}),
+      sessions: a.sessions.length + legacy,
+      thisDevice: a.sessions.find((s) => s.h === h)?.label ?? (legacy && sameHash(rec.secretHash, h) ? 'İlk cihaz' : ''),
+      ...(pend ? { pending: pend } : {}),
+    });
+  }
+
+  if (op === 'nick') return ok({ name: await suggestNick({ names: env.names }, selfId, now), right: nickRight(rec) });
+
+  if (op === 'check') {
+    const user = cleanUser(b.username);
+    const bad = checkUserText(user);
+    if (bad) return ok({ ok: false, message: bad });
+    const owner = await env.users.lookup(user);
+    return ok(owner && owner !== selfId ? { ok: false, message: 'Bu kullanıcı adı alınmış' } : { ok: true });
+  }
+
+  if (op === 'protect') {
+    if (a.user) return err(409, 'Hesap zaten korunuyor.');
+    const user = cleanUser(b.username);
+    const email = cleanEmail(b.email);
+    const bad = checkUserText(user) ?? checkEmailText(email) ?? checkPasswordText(b.password, user);
+    if (bad) return err(400, bad);
+    const owner = await env.users.lookup(user);
+    if (owner && owner !== selfId) return err(409, 'Bu kullanıcı adı alınmış', { field: 'username' });
+    // gönderim sınırı parola özetinden önce (CPU boşa harcanmasın)
+    const g = sendGate(a, email, now);
+    if ('wait' in g) return err(429, `Biraz bekle — ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
+    const pw = await hashPassword(b.password as string, env.pepper, it);
+    return sendCode(store, rec, a, selfId, 'protect', email, env, now, { user, pw });
+  }
+
+  if (op === 'resend') {
+    const c = a.code;
+    if (!c) return err(410, 'Bekleyen kod yok — baştan başla.');
+    return sendCode(store, rec, a, selfId, c.kind, c.to, env, now, c.kind === 'protect' ? { user: c.user, pw: c.pw } : {});
+  }
+
+  if (op === 'verify') {
+    const r = await codeOk(store, rec, a, 'code', selfId, b.code, env, now);
+    if (r !== true) return r;
+    const c = a.code!;
+    if (c.kind === 'protect') {
+      if (a.user) return err(409, 'Hesap zaten korunuyor.');
+      if (!c.user || !c.pw) return err(410, 'Bekleyen kayıt yok — baştan başla.');
+      if (!(await env.users.claim(c.user, selfId))) {
+        await store.save({ ...rec, auth: { ...a, code: undefined } });
+        return err(409, 'Bu kullanıcı adı az önce alındı — başka bir ad seç.', { field: 'username' });
+      }
+      // e-posta artık kanıtlandı: sınır dolduysa söylemek adres varlığını yabancıya sızdırmaz
+      const key = await mailKey(env.pepper, c.to);
+      if (!(await env.mails.add(key, selfId, AUTH_LIMITS.mailAccounts))) {
+        await env.users.release(c.user, selfId);
+        await store.save({ ...rec, auth: { ...a, code: undefined } });
+        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir — başka bir adres yaz.`, { field: 'email' });
+      }
+      const next: AuthData = { ...a, user: c.user, pw: c.pw, email: c.to, emailAt: now, at: now, code: undefined, fails: { count: 0, level: 0, until: 0 } };
+      await store.save({ ...rec, auth: next });
+      return ok({ ok: true, username: c.user, email: maskEmail(c.to) });
+    }
+    if (c.kind === 'email') {
+      if (!a.user) return err(409, 'Hesap korunmuyor.');
+      const key = await mailKey(env.pepper, c.to);
+      if (!(await env.mails.add(key, selfId, AUTH_LIMITS.mailAccounts))) {
+        await store.save({ ...rec, auth: { ...a, code: undefined } });
+        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir — başka bir adres yaz.`, { field: 'email' });
+      }
+      const old = a.email;
+      if (old && old !== c.to) await env.mails.remove(await mailKey(env.pepper, old), selfId);
+      await store.save({ ...rec, auth: { ...a, email: c.to, emailAt: now, code: undefined } });
+      if (old && old !== c.to) await env.send(emailChangedMail(old, a.user)).catch(() => {});
+      return ok({ ok: true, username: a.user, email: maskEmail(c.to) });
+    }
+    return err(410, 'Bekleyen kod yok — baştan başla.');
+  }
+
+  // aşağıdakiler korunmuş hesap ister
+  if (!a.user || !a.pw) return err(409, 'Önce hesabını koru.');
+
+  if (op === 'logout') {
+    if (b.all) {
+      const kept = await keepOnly(rec, a, secret);
+      await store.save({ ...kept.rec, auth: kept.auth });
+      return ok({ ok: true });
+    }
+    // yalnız bu cihaz
+    const h = await sha256Hex(secret);
+    const next = sameHash(rec.secretHash, h) ? { ...rec, secretHash: 'kapali', auth: a } : { ...rec, auth: { ...a, sessions: a.sessions.filter((s) => s.h !== h) } };
+    await store.save(next);
+    return ok({ ok: true });
+  }
+
+  // parola isteyenler: kilit ve yanlış sayacı girişle ortak
+  const left = lockLeft(a, now);
+  if (left) return err(429, LOCK_TEXT(left), { wait: left });
+  const pwField = op === 'password' ? b.old : b.password;
+  if (typeof pwField !== 'string' || !(await passwordMatches(a.pw, pwField, env.pepper))) {
+    const f = failed(a, now);
+    await store.save({ ...rec, auth: f });
+    const l = lockLeft(f, now);
+    return l ? err(429, LOCK_TEXT(l), { wait: l }) : err(403, 'Parola yanlış.', { field: 'password' });
+  }
+  const good: AuthData = { ...a, fails: { count: 0, level: 0, until: 0 } };
+
+  if (op === 'password') {
+    const bad = checkPasswordText(b.password, a.user);
+    if (bad) return err(400, bad);
+    const pw = await hashPassword(b.password as string, env.pepper, it);
+    const kept = await keepOnly(rec, { ...good, pw, reset: undefined }, secret);
+    await store.save({ ...kept.rec, auth: kept.auth });
+    return ok({ ok: true });
+  }
+
+  // op === 'email'
+  const email = cleanEmail(b.email);
+  const bad = checkEmailText(email);
+  if (bad) return err(400, bad);
+  if (email === a.email) return err(400, 'Bu zaten kayıtlı e-postan.');
+  return sendCode(store, rec, good, selfId, 'email', email, env, now);
+}
+
+// ------------------------------------------------------------------ jetonsuz işlemler (hesap tarafı)
+
+/** Giriş: kullanıcı adı dizinden bulunmuş hesabın nesnesinde. */
+export async function authLogin(store: AccountStore, selfId: string, user: string, body: unknown, env: AuthEnv, now = Date.now()): Promise<ApiResult> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const rec = await store.load();
+  const password = typeof b.password === 'string' ? b.password : '';
+  if (!rec?.auth?.user || rec.auth.user !== user || !rec.auth.pw) {
+    await dummyPasswordWork(password, env.pepper, env.iterations);
+    return err(401, WRONG_LOGIN);
+  }
+  const a = authOf(rec, now);
+  const left = lockLeft(a, now);
+  if (left) return err(429, LOCK_TEXT(left), { wait: left });
+  if (!(await passwordMatches(a.pw!, password, env.pepper))) {
+    const f = failed(a, now);
+    await store.save({ ...rec, auth: f });
+    const l = lockLeft(f, now);
+    return l ? err(429, LOCK_TEXT(l), { wait: l }) : err(401, WRONG_LOGIN);
+  }
+  const s = await newSession({ ...a, fails: { count: 0, level: 0, until: 0 } }, b.label, now);
+  await store.save({ ...rec, auth: s.auth });
+  return ok({ id: selfId, token: `${selfId}.${s.secret}`, username: a.user });
+}
+
+/** Parolamı unuttum: doğrulanmış e-posta varsa sıfırlama kodu gider. Yanıt her durumda aynı (çağıran verir). */
+export async function authForgot(store: AccountStore, selfId: string, user: string, env: AuthEnv, now = Date.now()): Promise<void> {
+  const rec = await store.load();
+  if (!rec?.auth?.user || rec.auth.user !== user || !rec.auth.email) return;
+  await sendCode(store, rec, authOf(rec, now), selfId, 'reset', rec.auth.email, env, now).catch(() => {});
+}
+
+/** Kodla yeni parola: bütün oturumlar kapanır, bu cihaza yeni oturum açılır. */
+export async function authReset(store: AccountStore, selfId: string, user: string, body: unknown, env: AuthEnv, now = Date.now()): Promise<ApiResult> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const rec = await store.load();
+  if (!rec?.auth?.user || rec.auth.user !== user) return err(400, 'Kod yanlış ya da süresi dolmuş.');
+  const a = authOf(rec, now);
+  const r = await codeOk(store, rec, a, 'reset', selfId, b.code, env, now);
+  if (r !== true) return r;
+  const bad = checkPasswordText(b.password, user);
+  if (bad) return err(400, bad, { field: 'password' });
+  const pw = await hashPassword(b.password as string, env.pepper, env.iterations ?? AUTH_LIMITS.iterations);
+  const s = await newSession({ ...a, pw, reset: undefined, sessions: [], fails: { count: 0, level: 0, until: 0 } }, b.label, now);
+  await store.save({ ...rec, secretHash: 'kapali', auth: s.auth });
+  return ok({ id: selfId, token: `${selfId}.${s.secret}`, username: user });
+}
+
+/** "Kullanıcı adımı unuttum": bu hesabın doğrulanmış e-postası buysa kullanıcı adı. */
+export async function authUserFor(store: AccountStore, email: string): Promise<string | null> {
+  const a = (await store.load())?.auth;
+  return a?.user && a.email === email ? a.user : null;
+}
+
+/** Hesap silinirken: kullanıcı adı ve e-posta dizin kayıtları bırakılır. */
+export async function authCleanup(rec: AccountRecord, selfId: string, env: AuthEnv): Promise<void> {
+  const a = rec.auth;
+  if (!a) return;
+  if (a.user) await env.users.release(a.user, selfId).catch(() => {});
+  if (a.email) await env.mails.remove(await mailKey(env.pepper, a.email), selfId).catch(() => {});
+}
+
+/** Korunmuş hesap parolasız silinmez (eski istemci de silemez; güncelleyince parola sorulur). */
+export async function deleteAllowed(rec: AccountRecord | null, body: unknown, env: AuthEnv | null, now = Date.now()): Promise<ApiResult | null> {
+  if (!rec?.auth?.user || !rec.auth.pw) return null;
+  if (!env) return err(503, 'Giriş sistemi şu an kapalı.');
+  const a = authOf(rec, now);
+  const left = lockLeft(a, now);
+  if (left) return err(429, LOCK_TEXT(left), { wait: left });
+  const pw = (body as { password?: unknown } | null)?.password;
+  if (typeof pw === 'string' && (await passwordMatches(a.pw!, pw, env.pepper))) return null;
+  return err(403, typeof pw === 'string' ? 'Parola yanlış.' : 'Hesabı silmek için parolanı yaz.', { field: 'password' });
+}
+
+// ------------------------------------------------------------------ jetonsuz işlemler (yönlendirici)
+
+/** Jetonsuz işlemlerin dış dünyası: dizinler, hesaba RPC, gönderim. */
+export interface AuthPublicEnv {
+  /** Boş yeni hesap (kayıt). */
+  create(): Promise<{ id: string; token: string }>;
+  pepper: string;
+  iterations?: number;
+  users: {
+    lookup(user: string): Promise<string | null>;
+    /** Olmayan ada yanlış deneme (bellekte): kilitli gibi davranılacaksa kalan süre, değilse 0. */
+    miss(user: string): Promise<number>;
+  };
+  mails: {
+    list(key: string): Promise<string[]>;
+    /** Bu adrese hatırlatma sayacı (bellekte): sınır aşıldıysa false. */
+    hit(key: string): Promise<boolean>;
+  };
+  account(id: string): {
+    /** Yeni açılmış hesapta korumayı başlatır (kod gönderir). */
+    protect(token: string, body: unknown): Promise<ApiResult>;
+    /** Kayıt başlatılamadı: az önce açılmış boş hesap silinir. */
+    discard(): Promise<void>;
+    login(user: string, body: unknown): Promise<ApiResult>;
+    forgot(user: string): Promise<void>;
+    reset(user: string, body: unknown): Promise<ApiResult>;
+    userFor(email: string): Promise<string | null>;
+  };
+  send(m: Mail): Promise<void>;
+}
+
+export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPublicEnv): Promise<ApiResult> {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (op === 'register') {
+    // kayıt = hesap aç + koru, tek adım. Cihazda misafir hesabı varsa istemci bunun yerine `protect` kullanır.
+    const user = cleanUser(b.username);
+    const email = cleanEmail(b.email);
+    const bad = checkUserText(user) ?? checkEmailText(email) ?? checkPasswordText(b.password, user);
+    if (bad) return err(400, bad);
+    if (await env.users.lookup(user)) return err(409, 'Bu kullanıcı adı alınmış', { field: 'username' });
+    const { id, token } = await env.create();
+    const r = await env.account(id).protect(token, { username: user, email, password: b.password });
+    if (r.status !== 200) {
+      await env.account(id).discard().catch(() => {});
+      return r;
+    }
+    return { status: 201, body: { ...(r.body as object), id, token } };
+  }
+  if (op === 'login') {
+    const user = cleanUser(b.username);
+    const id = user && user.length <= AUTH_LIMITS.userMax ? await env.users.lookup(user) : null;
+    if (!id) {
+      await dummyPasswordWork(typeof b.password === 'string' ? b.password : '', env.pepper, env.iterations);
+      const left = await env.users.miss(user);
+      return left ? err(429, LOCK_TEXT(left), { wait: left }) : err(401, WRONG_LOGIN);
+    }
+    return env.account(id).login(user, b);
+  }
+  if (op === 'forgot') {
+    const user = cleanUser(b.username);
+    const id = user.length <= AUTH_LIMITS.userMax ? await env.users.lookup(user) : null;
+    if (id) await env.account(id).forgot(user).catch(() => {});
+    return ok({ ok: true });
+  }
+  if (op === 'reset') {
+    const user = cleanUser(b.username);
+    const bad = checkPasswordText(b.password, user);
+    if (bad) return err(400, bad, { field: 'password' });
+    const id = user.length <= AUTH_LIMITS.userMax ? await env.users.lookup(user) : null;
+    if (!id) return err(400, 'Kod yanlış ya da süresi dolmuş.');
+    return env.account(id).reset(user, b);
+  }
+  // remind
+  const email = cleanEmail(b.email);
+  if (checkEmailText(email)) return err(400, 'Geçerli bir e-posta yaz');
+  const key = await mailKey(env.pepper, email);
+  if (!(await env.mails.hit(key))) return ok({ ok: true });
+  const ids = await env.mails.list(key);
+  const users = (await Promise.all(ids.map((id) => env.account(id).userFor(email).catch(() => null)))).filter((u): u is string => !!u);
+  if (users.length) await env.send(remindMail(email, users)).catch(() => {});
+  return ok({ ok: true });
+}
+
+// ------------------------------------------------------------------ bellekte dizinler (yerel sunucu ve testler)
+
+export function memoryAuthIndex(now: () => number = Date.now) {
+  const users = new Map<string, string>();
+  const mails = new Map<string, string[]>();
+  const misses = new Map<string, { n: number; since: number }>();
+  const reminds = new Map<string, { n: number; since: number }>();
+  const codes = new RateWindow(AUTH_LIMITS.mailCodesPerHour);
+  const outbox: Mail[] = [];
+  return {
+    users: {
+      map: users,
+      claim: async (u: string, id: string) => {
+        const cur = users.get(u);
+        if (cur && cur !== id) return false;
+        users.set(u, id);
+        return true;
+      },
+      lookup: async (u: string) => users.get(u) ?? null,
+      release: async (u: string, id: string) => void (users.get(u) === id && users.delete(u)),
+      /** Olmayan ada yanlış deneme: 15 dk'da 5'ten sonra kilitli gibi. */
+      miss: async (u: string) => {
+        const t = now();
+        let m = misses.get(u);
+        if (!m || t - m.since >= AUTH_LIMITS.lockSteps[0]) m = { n: 0, since: t };
+        m.n++;
+        misses.set(u, m);
+        return m.n >= AUTH_LIMITS.lockAfter ? m.since + AUTH_LIMITS.lockSteps[0] - t : 0;
+      },
+    },
+    mails: {
+      map: mails,
+      add: async (k: string, id: string, max: number) => {
+        const cur = mails.get(k) ?? [];
+        if (cur.includes(id)) return true;
+        if (cur.length >= max) return false;
+        mails.set(k, [...cur, id]);
+        return true;
+      },
+      list: async (k: string) => mails.get(k) ?? [],
+      remove: async (k: string, id: string) => {
+        const rest = (mails.get(k) ?? []).filter((x) => x !== id);
+        if (rest.length) mails.set(k, rest);
+        else mails.delete(k);
+      },
+      codeHit: async (k: string) => codes.hit(k, now()),
+      hit: async (k: string) => {
+        const t = now();
+        let m = reminds.get(k);
+        if (!m || t - m.since >= HOUR) m = { n: 0, since: t };
+        m.n++;
+        reminds.set(k, m);
+        return m.n <= AUTH_LIMITS.remindsPerHour;
+      },
+    },
+    outbox,
+    send: async (m: Mail) => {
+      outbox.push(m);
+      if (outbox.length > 50) outbox.shift();
+    },
+  };
+}

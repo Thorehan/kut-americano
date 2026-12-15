@@ -13,6 +13,7 @@ export * from './surum';
 export * from './room';
 export * from './split';
 export * from './account';
+export * from './auth';
 export * from './match';
 export * from './redeem';
 export * from './spectate';
