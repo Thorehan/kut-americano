@@ -185,6 +185,7 @@ export class MenuScene extends Phaser.Scene {
     // K31: masa zemini menüde çizilmez (ilk açılış); menü kurulduktan sonra boşta çizilir, masaya geçiş gecikmesin
     createTextures(this, { tableBg: false });
     this.time.delayedCall(1800, () => createTextures(this));
+    sfx.loadEmoteVoices(); // K22 emote ön sesleri: tarayıcı boştayken iner (K31 ilk açılış bütçesine girmez)
     holdBanners(this); // oyun sonunda pencere açıkken gösterilemeyen rozet şeritleri burada iner
     menuBackdrop(this, true); // çini deseni çok yavaş kayar (§26 G2)
     this.input.on('pointerdown', () => sfx.unlock());
