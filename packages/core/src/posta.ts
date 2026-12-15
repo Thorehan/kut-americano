@@ -158,11 +158,11 @@ export function closeReceipts(rec: AccountRecord, profile: unknown, now: number)
   const items = rec.mail?.items ?? [];
   const gen = rec.mail?.gen ?? [];
   const hit = (x: { id: string; closed?: unknown }) => !x.closed && done.has(x.id);
-  if (!paid.length && !items.some((x) => x.taken && hit(x)) && !gen.some(hit)) return rec;
+  if (!paid.length && !items.some((x) => x.kp && hit(x)) && !gen.some(hit)) return rec;
   const mail = pruneMail(
     {
       items: [
-        ...items.map((x) => (x.taken && hit(x) ? { ...x, closed: now } : x)),
+        ...items.map((x) => (x.kp && hit(x) ? { ...x, taken: x.taken ?? now, closed: now } : x)),
         // davet ödülü: bekleyenlerden çıkar, kısa süre "alındı" diye görünür
         ...paid.map((g) => ({ id: g.id, k: 'davet' as const, title: DAVET_TITLE, text: g.text, at: g.at, kp: g.kp, taken: g.taken ?? now, closed: now })),
       ],
@@ -188,6 +188,9 @@ export async function postaTake(
 ): Promise<ApiResult> {
   let rec = await store.load();
   if (!rec || !(await auth(rec, secret))) return err(401, 'Hesap bulunamadı.');
+  // anahtar denetimi sırasında başka istek işlenmiş olabilir: kayıt yeniden okunur
+  rec = await store.load();
+  if (!rec) return err(401, 'Hesap bulunamadı.');
   const id = (body as { id?: unknown } | null)?.id;
   if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Geçersiz istek.');
   const give = (kp: number): ApiResult => ({ status: 200, body: { receipt: { id, kp } } });
@@ -251,6 +254,17 @@ export function emptyGeneral(): GeneralData {
 export function generalView(d: GeneralData, now: number): { v: number; list: GeneralMail[] } {
   const list = d.list.filter((m) => !m.off && now < m.until).map(({ key: _key, ...m }) => m);
   return { v: d.v, list: list.sort((a, b) => b.at - a.at) };
+}
+
+/** `?posta=<sürüm>`: istemcideki genel liste sürümü (yoksa 0). Parametre hiç yoksa null = eski istemci. */
+export function postaVersion(q: string | null): number | null {
+  if (q === null) return null;
+  return /^\d{1,9}$/.test(q) ? Number(q) : 0;
+}
+
+/** Profil yanıtına genel liste: yalnız istemcideki sürüm eskiyse (liste okunamadıysa alan gitmez). */
+export function generalFor(d: GeneralData | null, clientV: number, now: number): { genel?: { v: number; list: GeneralMail[] } } {
+  return d && d.v > clientV ? { genel: generalView(d, now) } : {};
 }
 
 /** Düz yazı: denetim karakterleri atılır; gövdede satır sonu kalır (en çok iki tane art arda). */

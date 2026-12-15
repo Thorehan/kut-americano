@@ -803,3 +803,53 @@ describe('sürüm ucu', () => {
     expect(await root.text()).toMatch(/^kut-server ok/);
   });
 });
+
+describe('N23 posta kutusu (/v1/posta/al, /v1/owner/posta)', () => {
+  it('genel mesaj, AL, sürüm, geri çekme; parametresiz profil yanıtı değişmez', async () => {
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    try {
+      const call = async (method: string, path: string, token?: string, body?: unknown) => {
+        const r = await fetch(`http://localhost:${s2.port}${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        return { status: r.status, body: (await r.json()) as Record<string, any> };
+      };
+      const make = async () => (await call('POST', '/v1/account')).body as { id: string; token: string };
+      const owner = await make();
+      const can = await make();
+      owners.push(owner.id);
+      const eski = (await call('GET', '/v1/profile', can.token)).body;
+
+      const M = { title: 'Özür', text: 'Beklettik.', kp: 150 };
+      expect((await call('POST', '/v1/owner/posta', undefined, M)).status).toBe(401);
+      expect((await call('POST', '/v1/owner/posta', can.token, M)).status).toBe(403);
+      expect((await call('GET', '/v1/owner/posta', can.token)).status).toBe(403);
+      expect((await call('POST', '/v1/owner/posta', owner.token, { ...M, kp: 501 })).status).toBe(400);
+      const sent = await call('POST', '/v1/owner/posta', owner.token, M);
+      expect(sent.status).toBe(201);
+      const id = sent.body.mail.id as string;
+      const yeni = await make();
+
+      // eski istemci: yanıt, mesajdan önceki ile aynı
+      expect((await call('GET', '/v1/profile', can.token)).body).toEqual(eski);
+      const p = (await call('GET', '/v1/profile?posta=0', can.token)).body;
+      expect(p.genel).toMatchObject({ v: 1, list: [{ id, kp: 150 }] });
+      expect(p.mail).toMatchObject({ items: [], receipts: [], gen: [] });
+      expect((await call('GET', '/v1/profile?posta=1', can.token)).body).not.toHaveProperty('genel');
+
+      expect((await call('POST', '/v1/posta/al', undefined, { id })).status).toBe(401);
+      for (let i = 0; i < 2; i++) expect((await call('POST', '/v1/posta/al', can.token, { id })).body).toEqual({ receipt: { id, kp: 150 } });
+      expect((await call('GET', '/v1/profile?posta=1', can.token)).body.mail).toMatchObject({ receipts: [{ id, kp: 150 }], gen: [id] });
+      expect((await call('PUT', '/v1/profile', can.token, { profile: { kp: 150, grantsDone: [id] }, baseRev: 0 })).status).toBe(200);
+      expect((await call('GET', '/v1/profile?posta=1', can.token)).body.mail.receipts).toEqual([]);
+      expect((await call('POST', '/v1/posta/al', can.token, { id })).body).toEqual({ already: true });
+      expect((await call('POST', '/v1/posta/al', can.token, { id: 'hosgeldin' })).body).toEqual({ receipt: { id: 'hosgeldin', kp: 100 } });
+
+      expect((await call('POST', '/v1/owner/posta/off', owner.token, { id })).status).toBe(200);
+      expect((await call('POST', '/v1/posta/al', yeni.token, { id })).status).toBe(410);
+      expect((await call('GET', '/v1/profile?posta=1', can.token)).body.genel).toEqual({ v: 2, list: [] });
+      expect((await call('GET', '/v1/owner/posta', owner.token)).body.list).toMatchObject([{ id, off: true }]);
+    } finally {
+      await s2.close();
+    }
+  });
+});

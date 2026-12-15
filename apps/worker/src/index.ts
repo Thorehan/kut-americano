@@ -57,6 +57,19 @@ import {
   nameDroppable,
   ownerAccountRemove,
   ownerPeekOf,
+  ownerPosta,
+  ownerPostaOpOf,
+  createGeneral,
+  emptyGeneral,
+  generalFor,
+  isPostaTake,
+  newGeneralId,
+  offGeneral,
+  postaTake,
+  postaVersion,
+  type GeneralData,
+  type GeneralMail,
+  type OwnerPostaOp,
   ownerWipe,
   type OwnerRemovePreview,
   nameOpOf,
@@ -130,6 +143,7 @@ import { DERLEME } from './derleme';
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
+ *   /v1/posta/al, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma ve yapımcının genel mesajı (core/posta.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
@@ -222,6 +236,24 @@ function allowedOrigins(env: Env): string[] {
     .filter(Boolean);
 }
 
+// Genel posta listesi: oyuncu sayısıyla değil açık Worker kopyası sayısıyla okunsun diye 5 dk bellekte.
+const GENERAL_CACHE_MS = 5 * 60_000;
+let generalCache: { at: number; data: GeneralData } | null = null;
+
+const generalStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('posta:genel'));
+
+/** Okunamazsa eldeki eski kopya, o da yoksa null (profil yanıtı bu yüzden asla bozulmaz). */
+async function generalCached(env: Env): Promise<GeneralData | null> {
+  const now = Date.now();
+  if (generalCache && now - generalCache.at < GENERAL_CACHE_MS) return generalCache.data;
+  try {
+    generalCache = { at: now, data: await generalStub(env).generalRead() };
+  } catch {
+    /* sonraki istek yeniden dener */
+  }
+  return generalCache?.data ?? null;
+}
+
 /** Hesap API'si: CORS, gövde sınırı, hesabın Durable Object'ine yönlendirme. */
 async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
@@ -244,10 +276,12 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const nameOp = nameOpOf(req.method, path);
   const ownerOp = ownerOpOf(req.method, path);
   const ownerRemove = isOwnerRemove(req.method, path);
+  const ownerMail = ownerPostaOpOf(req.method, path);
+  const take = isPostaTake(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
   const authOp = env.GIRIS === '1' ? authOpOf(req.method, path) : null;
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || refOp || passOp || authOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || take || refOp || passOp || authOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -298,6 +332,21 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
   }
+  // N23: ödül alma, hesabın kendi nesnesinde
+  if (take) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).postaTake(tok.secret, body));
+  }
+  // N23: yapımcının genel mesajı. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (ownerMail) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerPosta(ownerMail, tok.id, tok.secret, body);
+    if (ownerMail !== 'list') generalCache = null; // öteki Worker kopyaları en geç 5 dk sonra görür
+    return json(r);
+  }
   // N40: yapımcı hesap siler. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerRemove) {
     const tok = parseToken(req.headers.get('Authorization'));
@@ -322,7 +371,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
+  // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek (eski istemci) eskisi gibi yanıtlanır
+  const posta = isProfile && req.method === 'GET' ? postaVersion(url.searchParams.get('posta')) : null;
+  if (posta !== null) body = { posta: 1 };
   const r = (await stub.request(passOp ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
+  if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
   if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true };
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
@@ -699,6 +752,45 @@ export class AccountDO extends DurableObject<Env> {
       wipe: (target) => acc(target).ownerWipe(target),
       dropName: (key, target) => acc(`name:${key}`).nameDrop(target),
     });
+  }
+
+  /** N23: ödül alma (genel mesaj, tek kayıttan doğrulanır). */
+  async postaTake(secret: string, body: unknown): Promise<ApiResult> {
+    return postaTake(this.store(), secret, body, { general: (mid) => generalStub(this.env).generalFind(mid) });
+  }
+
+  /** N23 yapımcı tarafı: yetki ve işlem kaydı burada, genel kayıt `posta:genel` nesnesinde. */
+  async ownerPosta(op: OwnerPostaOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const g = generalStub(this.env);
+    return ownerPosta(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), op, body, {
+      list: () => g.generalRead(),
+      create: (input) => g.generalCreate(input),
+      off: (mid) => g.generalOff(mid),
+    });
+  }
+
+  // Yalnız `posta:genel` nesnesi: bütün genel mesajlar tek kayıtta.
+  async generalRead(): Promise<GeneralData> {
+    return (await this.ctx.storage.get<GeneralData>('genel')) ?? emptyGeneral();
+  }
+
+  async generalFind(mid: string): Promise<GeneralMail | null> {
+    return (await this.generalRead()).list.find((m) => m.id === mid) ?? null;
+  }
+
+  async generalCreate(input: unknown): Promise<ApiResult> {
+    const now = Date.now();
+    const cur = await this.generalRead();
+    const r = createGeneral(cur, input, newGeneralId(now), now);
+    if (r.data !== cur) await this.ctx.storage.put('genel', r.data);
+    return r.result;
+  }
+
+  async generalOff(mid: unknown): Promise<ApiResult> {
+    const cur = await this.generalRead();
+    const r = offGeneral(cur, mid);
+    if (r.data !== cur) await this.ctx.storage.put('genel', r.data);
+    return r.result;
   }
 
   /** N40 hedef tarafı (özet): yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır. */

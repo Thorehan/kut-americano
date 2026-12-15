@@ -18,6 +18,13 @@ import {
   roomCreateRules,
   makeCode,
   memoryAccounts,
+  memoryGeneral,
+  generalFor,
+  isPostaTake,
+  ownerPosta,
+  ownerPostaOpOf,
+  postaTake,
+  postaVersion,
   normalizeCode,
   parseToken,
   routeAccountApi,
@@ -141,6 +148,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   // Hesap / bulut profil: yerel geliştirmede bellekte (Cloudflare'de her hesap bir Durable Object)
   const accounts = memoryAccounts();
+  const general = memoryGeneral();
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
@@ -268,6 +276,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        // N23 posta kutusu: ödül alma ve yapımcının genel mesajı (Worker ile aynı çekirdek)
+        const ownerMail = ownerPostaOpOf(req.method ?? 'GET', path);
+        if (ownerMail || isPostaTake(req.method ?? 'GET', path)) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : ownerMail
+              ? await ownerPosta(accounts.store(t.id), t.id, t.secret, ownerIds, ownerMail, body, general)
+              : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find });
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         // N40: yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
         if (isOwnerRemove(req.method ?? 'GET', path)) {
           const t = parseToken(req.headers.authorization ?? null);
@@ -352,10 +373,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek eskisi gibi yanıtlanır
+        const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
+        if (posta !== null) body = { posta: 1 };
         const r = (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id))) ?? {
           status: 404,
           body: { error: 'Bulunamadı.' },
         };
+        if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
         if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), login: true };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
