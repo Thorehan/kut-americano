@@ -66,6 +66,8 @@ export interface PostaOpts {
   /** KP değişti: menüdeki sayaç yenilensin. */
   onKp: () => void;
   onClose?: () => void;
+  /** Bu mesajla açıl (yeni düşen hediye); liste henüz gelmediyse gelince okunur. */
+  select?: string;
 }
 
 interface AskButton {
@@ -368,13 +370,16 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     }
   };
 
-  const off = onPosta(() => render());
+  const off = onPosta(() => {
+    const m = opts.select && sel === opts.select ? postaList().find((r) => r.id === sel) : null;
+    if (m && !m.read) return readMail(m.id); // okundu sayılınca buraya yeniden gelir ve çizer
+    render();
+  });
   s.events.once('shutdown', off);
-  const first = postaList()[0];
-  if (first) {
-    sel = first.id;
-    readMail(first.id);
-  }
+  const rows0 = postaList();
+  const first = rows0.find((m) => m.id === opts.select) ?? (opts.select ? null : rows0[0]);
+  sel = first?.id ?? opts.select ?? null;
+  if (first) readMail(first.id);
   render();
   popIn(s, root);
   return { c: root, close };

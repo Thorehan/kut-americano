@@ -827,12 +827,17 @@ export class MenuScene extends Phaser.Scene {
     saveProfile();
     sfx.win();
     // menü yeniden çizilir (profil çipinde işaret), sonuç açılışta gösterilir
+    if (r.mail) this.registry.set('giftMail', r.mail);
     this.registry.set('giftResult', r.already ? { ...r.reward, kp: 0, label: `${r.reward.label} (zaten kullanılmış — geri yüklendi)` } : r.reward);
     this.scene.restart();
   }
 
   /** Kod sonucu: test oyuncusu penceresi ya da kısa bildirim. */
   private showGiftResult(reward: { label: string; tester?: boolean; kp?: number }) {
+    const mail = this.registry.get('giftMail') as string | undefined;
+    this.registry.remove('giftMail');
+    if (mail && !reward.tester) return this.showGiftInMail(reward.label, mail);
+    if (mail) this.time.delayedCall(400, () => showNotice(this, 'success', 'Kodun KP hediyesi posta kutunda'));
     if (!reward.tester) {
       if (reward.kp) showGain(this, { kp: reward.kp, xp: 0, badges: [] });
       showNotice(this, 'success', `Kod kullanıldı: ${reward.label}`);
@@ -862,6 +867,24 @@ export class MenuScene extends Phaser.Scene {
       ).setOrigin(0.5, 0),
     );
     c.add(new Button(this, GAME_W / 2, y0 + H - 53, 220, 58, 'Harika!', () => popOut(this, c), UI.green, 20).setIcon(icon('check'), 24));
+    popIn(this, c);
+  }
+
+  /** KP'li kod: hediye posta kutusuna düştü (N23); oradan "Al" ile alınır. */
+  private showGiftInMail(label: string, mail: string) {
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const W = 600;
+    const H = 320;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.gold, 1);
+    c.add([g, header(this, GAME_W / 2, y0, 'KOD KULLANILDI'), zarfCiz(this, GAME_W / 2, y0 + 82, 70)]);
+    c.add(txt(this, GAME_W / 2, y0 + 126, 'Hediyen posta kutunda', 24, '#ffffff', 900).setOrigin(0.5, 0));
+    c.add(txt(this, GAME_W / 2, y0 + 166, label, 18, UI.goldHex, 900, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5, 0));
+    c.add(new Button(this, GAME_W / 2 - 140, y0 + H - 61, 256, 58, 'Sonra', () => popOut(this, c), UI.slate, 19));
+    c.add(new Button(this, GAME_W / 2 + 140, y0 + H - 61, 256, 58, 'Posta kutusunu aç', () => popOut(this, c, () => this.openMail(mail)), UI.green, 19));
     popIn(this, c);
   }
 
@@ -1700,19 +1723,7 @@ export class MenuScene extends Phaser.Scene {
   private buildPosta() {
     const x = 989;
     const y = 149;
-    const open = () => {
-      if (this.modalOpen()) return;
-      sfx.select();
-      openPosta(this, {
-        onKp: () => this.setKp(profile().kp),
-        onLink: (l) => {
-          if (l === 'kurallar') this.showHowTo();
-          else if (l === 'ogretici') this.startTutorial();
-          else this.scene.start('profile', { tab: l === 'magaza' ? PROFILE_TAB.magaza : PROFILE_TAB.gorevler });
-        },
-      });
-    };
-    new Button(this, x, y, 64, 58, '', open, UI.slate).setHitSize(88, 92).add(zarfCiz(this, 0, -3, 34));
+    new Button(this, x, y, 64, 58, '', () => this.openMail(), UI.slate).setHitSize(88, 92).add(zarfCiz(this, 0, -3, 34));
     txt(this, x, y + 45, 'Posta', 16, UI.cream, 900).setOrigin(0.5).setStroke('#06191b', 4);
     let dot: Phaser.GameObjects.Container | null = null;
     const paint = () => {
@@ -1721,6 +1732,21 @@ export class MenuScene extends Phaser.Scene {
     };
     paint();
     this.events.once('shutdown', onPosta(paint));
+  }
+
+  /** Posta kutusunu aç; `select`: doğrudan bu mesajla. */
+  private openMail(select?: string) {
+    if (this.modalOpen()) return;
+    sfx.select();
+    openPosta(this, {
+      select,
+      onKp: () => this.setKp(profile().kp),
+      onLink: (l) => {
+        if (l === 'kurallar') this.showHowTo();
+        else if (l === 'ogretici') this.startTutorial();
+        else this.scene.start('profile', { tab: l === 'magaza' ? PROFILE_TAB.magaza : PROFILE_TAB.gorevler });
+      },
+    });
   }
 
   private buildSideCards() {
