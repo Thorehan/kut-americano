@@ -1,5 +1,6 @@
 import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
+import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, profilePath } from './posta';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
@@ -637,6 +638,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
         keepalive,
       });
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.status < 500) reportNet(true);
       // hangi çağrı olursa olsun: bu anahtarın oturumu kapandıysa giriş istenir
       if (res.status === 401 && json.reason === 'signedOut' && sent && acc?.token === sent) markSignedOut();
       return { status: res.status, body: json };
@@ -646,6 +648,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
       clearTimeout(t);
     }
   }
+  reportNet(false);
   return null;
 }
 
@@ -889,6 +892,8 @@ export function publicCard() {
 }
 
 bindPassApi((m, p, b) => accountApi(m, p, b));
+// bağlantı yokken (yalnız bu bilgi kullanılıyorsa) olağan eşitleme denenir; oturum düşmüşse yalnız ulaşılıyor mu bakılır
+bindProbe(() => (halted() ? api('GET', '/v1/profile') : sync()));
 bindPosta({
   id: () => (acc && !halted() ? acc.id : null),
   api: (m, p, b) => accountApi(m, p, b),

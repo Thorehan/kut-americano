@@ -1,3 +1,4 @@
+import { reportNet } from './online';
 import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TableId } from '@kut/core';
 import { SERVER_URLS, withAccount } from './connection';
 
@@ -78,6 +79,7 @@ export class MatchQueue {
     }, OPEN_TIMEOUT_MS);
     let opened = false;
     ws.onopen = () => {
+      reportNet(true);
       opened = true;
       this.everOpened = true;
       this.retries = 0;

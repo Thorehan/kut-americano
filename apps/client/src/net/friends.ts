@@ -1,3 +1,4 @@
+import { reportNet } from './online';
 import type { InviteRoom, PresenceServerMsg, PublicCard, SocialView, Where } from '@kut/core';
 import { PRESENCE_PING } from '@kut/core';
 import { accountApi, accountToken, publicCard } from '../account';
@@ -261,6 +262,7 @@ function open(i = 0) {
   ws = sock;
   let opened = false;
   sock.onopen = () => {
+    reportNet(true);
     opened = true;
     sock.send(JSON.stringify({ t: 'hello', token, where, card: publicCard() }));
     if (pingTimer) clearInterval(pingTimer);
