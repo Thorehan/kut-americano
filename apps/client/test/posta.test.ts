@@ -275,3 +275,54 @@ it('balonlar: eski oyuncuda hiçbiri yanmaz; yenilik noktası görülünce söne
   expect(B.balon('kurallar')).toBe(0);
   expect((JSON.parse(mem.get('kut-profile')!) as { seen: unknown }).seen).toEqual(P.profile().seen);
 });
+
+it('yepyeni hesap: kutu ilk açılışta gelir, tek ek okuma; sonraki yedeklerde ve açılışlarda ek istek yok', async () => {
+  const count = (x: string) => calls.filter((c) => c === x).length;
+  /** `device` gibi, ama elle ikinci okuma yapmadan (gerçek ilk açılış). */
+  const open = async (store?: Map<string, string>) => {
+    mem.clear();
+    for (const [k, v] of store ?? []) mem.set(k, v);
+    vi.resetModules();
+    calls = [];
+    const A = await import('../src/account');
+    const M = await import('../src/posta');
+    const P = await import('../src/profile');
+    M.enablePosta();
+    const seen = vi.fn();
+    M.onPosta(seen);
+    A.initAccount();
+    return { A, M, P, seen };
+  };
+  const d = await open();
+  await vi.waitFor(() => expect(d.M.postaActive()).toBe(true), { timeout: 5000 });
+  await synced(d.A);
+  expect(d.seen).toHaveBeenCalled(); // açık ekran haberdar olur
+  expect(d.M.postaList()).toMatchObject([{ id: 'hosgeldin', reward: 'al', kp: 100 }]);
+  expect(d.M.postaList()[0].at).toBeGreaterThan(0);
+  expect(await d.M.takeMail('hosgeldin')).toMatchObject({ ok: true, kp: 100 });
+  await vi.waitFor(() => expect(count('PUT /v1/profile')).toBe(2), { timeout: 8000 });
+  await synced(d.A);
+  await new Promise((r) => setTimeout(r, 300));
+  expect([count('POST /v1/account'), count('GET /v1/profile')]).toEqual([1, 1]);
+
+  const again = await open(new Map(mem));
+  await vi.waitFor(() => expect(again.A.syncState()).toBe('synced'), { timeout: 8000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect([count('POST /v1/account'), count('GET /v1/profile')]).toEqual([0, 1]); // bugünkü tek okuma
+});
+
+it('yepyeni hesap, ilk yedek gitmedi: kutu yedek gidince okunur', async () => {
+  mem.clear();
+  vi.resetModules();
+  const A = await import('../src/account');
+  const M = await import('../src/posta');
+  M.enablePosta();
+  net.lose = '/v1/profile';
+  A.initAccount();
+  await vi.waitFor(() => expect(calls).toContain('PUT /v1/profile'), { timeout: 5000 });
+  await vi.waitFor(() => expect(A.syncState()).toBe('offline'));
+  expect(M.postaActive()).toBe(false);
+  net.lose = undefined;
+  await A.refreshAccount();
+  await vi.waitFor(() => expect(M.postaActive()).toBe(true), { timeout: 5000 });
+});
