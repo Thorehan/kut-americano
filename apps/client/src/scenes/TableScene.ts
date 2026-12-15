@@ -47,7 +47,7 @@ import {
   dealerOf,
 } from '@kut/core';
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
-import { GameController, LocalController } from '../controller';
+import { GameController, LocalController, OnlineController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { isWinter, winterImage } from '../ui/kisCiz';
@@ -105,6 +105,7 @@ import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/not
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
+import { nextRoundView } from '../view/nextRound';
 import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
@@ -5185,21 +5186,27 @@ export class TableScene extends Phaser.Scene {
     }
     const nextBtn = new Button(this, cx, by, 280, 64, last ? 'Sonuçlar' : 'Sonraki El', () => {
       if (last) this.showFinal();
-      else this.humanAct({ type: 'nextRound' });
+      else if (this.ctrl instanceof OnlineController && this.ctrl.nextReady) {
+        sfx.select();
+        this.ctrl.setNextReady(!this.ctrl.nextReady[0]);
+      } else this.humanAct({ type: 'nextRound' });
     }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30);
     c.add(nextBtn);
     // K8 N18 A: online el sonunda yeni el sunucuda kendiliğinden başlar; düğmede kalan saniye, son 5 sn amber
-    const nextAt = (this.ctrl as { nextAt?: { round: number; at: number } | null }).nextAt;
-    if (!last && this.ctrl.online && nextAt && nextAt.round === s.roundIndex) {
-      let amber = false;
+    // Sonraki el bağlı herkes hazır verince 3-2-1 ile başlar (hazır veren yeniden basıp vazgeçebilir);
+    // maçta süre de işler, kurulan odada hazır vermeyen eli istediği kadar inceler.
+    const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
+    if (!last && oc && (oc.nextReady || oc.nextAt)) {
+      let label = '';
+      let color = -1;
+      let info = '';
       const tick = () => {
-        if (!nextBtn.active) return;
-        const sec = Math.max(0, Math.ceil((nextAt.at - Date.now()) / 1000));
-        nextBtn.setLabel(`Sonraki El · ${sec}`);
-        if (sec <= 5 && !amber) {
-          amber = true;
-          nextBtn.setColor(0xf59e0b);
-        }
+        if (!nextBtn.active || oc.game.state.phase !== 'roundOver') return;
+        const v = nextRoundView(oc.nextReady, oc.nextGo, oc.presence, oc.game.state.players, oc.nextAt ? oc.nextAt.at - Date.now() : null);
+        if (v.label !== label) nextBtn.setLabel((label = v.label));
+        const col = v.tone === 'wait' ? UI.slate : v.tone === 'amber' ? 0xf59e0b : UI.green;
+        if (col !== color) nextBtn.setColor((color = col));
+        if (v.info !== info) noteT.setText((info = v.info) || note).setColor(v.info ? UI.goldHex : UI.muted);
       };
       tick();
       const ev = this.time.addEvent({ delay: 250, loop: true, callback: tick });

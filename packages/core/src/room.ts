@@ -261,6 +261,10 @@ export class Room {
   private turnClock: { key: string; at: number } | null = null;
   /** K8 N18: el sonunda yeni elin kendiliğinden başlayacağı an (el başına bir kez kurulur). */
   private nextClock: { round: number; at: number } | null = null;
+  /** El sonunda sonraki ele hazır diyen koltuklar; bağlı herkes hazır olunca geri sayım (goAt), sonra yeni el. */
+  private roundReady = new Set<number>();
+  /** Hazır geri sayımının bittiği an (0: sayım yok). */
+  private goAt = 0;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
   /** Hazır ifadeler (§54 K9): koltuk başına hız sınırı, botların bu oyundaki ifade sayısı, bekleyen bot ifadeleri. Kayda yazılmaz. */
@@ -596,6 +600,7 @@ export class Room {
         this.answerSwap(client, seat, msg.from, msg.accept === true);
         return;
       case 'ready': {
+        if (this.game?.state.phase === 'roundOver') return this.setRoundReady(seat, msg.ready === true);
         if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
         if (msg.ready) this.ready.add(seat);
         else this.ready.delete(seat);
@@ -612,6 +617,8 @@ export class Room {
         this.start();
         return;
       case 'act':
+        // sonraki el tek kişinin basmasıyla başlamaz: basmak "hazırım" demektir
+        if (msg.action?.type === 'nextRound' && this.game?.state.phase === 'roundOver') return this.setRoundReady(seat, true);
         this.act(seat, msg.action, client);
         return;
       case 'rack': {
@@ -909,6 +916,32 @@ export class Room {
     }
   }
 
+  /** Bağlı insan koltukları. */
+  private connectedHumans(): number[] {
+    return this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
+  }
+
+  /** El sonunda bağlı herkes sonraki ele hazır mı (geri yüklenen odada dönüş payı bitmeden eksikler beklenir). */
+  private allRoundReady(): boolean {
+    if (Date.now() < this.graceUntil && this.seats.some((s) => s?.human && !s.client)) return false;
+    const h = this.connectedHumans();
+    return h.length > 0 && h.every((i) => this.roundReady.has(i));
+  }
+
+  /** Yeni el süreyle kendiliğinden başlar mı: yalnız maçta ya da masada bağlı kimse yokken. */
+  private nextAuto(): boolean {
+    return this.isMatch || this.connectedHumans().length === 0;
+  }
+
+  /** Oyuncu el sonunda hazır verdi ya da geri aldı. Masada tek insan varsa beklenecek kimse yok: hemen geçer. */
+  private setRoundReady(seat: number, on: boolean) {
+    if (on) this.roundReady.add(seat);
+    else this.roundReady.delete(seat);
+    if (on && this.seats.filter((s) => s?.human).length === 1) return this.act(seat, { type: 'nextRound' }, null);
+    this.schedule();
+    this.broadcast([]);
+  }
+
   private act(seat: number, action: Action, client: Client | null) {
     const g = this.game;
     if (!g) return;
@@ -971,6 +1004,12 @@ export class Room {
     const s = g.state;
     const sc = this.timing.scale;
     this.checkpoint();
+    // el sonu bitti: hazırlar ve süre sonraki el sonuna (ya da odanın sonraki oyununa) taşınmaz
+    if (s.phase !== 'roundOver') {
+      this.roundReady.clear();
+      this.goAt = 0;
+      this.nextClock = null;
+    }
 
     if (s.phase === 'gameOver') return;
     const now = Date.now();
@@ -992,9 +1031,27 @@ export class Room {
     const seat = this.turnSeat();
     if (s.phase === 'roundOver') {
       kind = 'nextRound';
-      // K8 N18: yeni elin başlama anı el sonunda bir kez kurulur; birinin bağlanıp kopması süreyi baştan başlatmaz
-      if (this.nextClock?.round !== s.roundIndex) this.nextClock = { round: s.roundIndex, at: now + this.timing.nextRoundMs * sc };
-      delay = Math.max(0, this.nextClock.at - now);
+      // kayıttan dönen odada süre kayıttaki andan sürer
+      if (this.pinned?.key === this.turnKey()) this.nextClock = { round: s.roundIndex, at: this.pinned.at };
+      this.pinned = null;
+      const had = this.goAt;
+      // bağlı herkes hazır: 3-2-1; biri vazgeçer ya da biri geri dönerse sayım iptal
+      if (!this.allRoundReady()) this.goAt = 0;
+      else if (!this.goAt) this.goAt = now + READY_COUNTDOWN_MS * sc;
+      // K8 N18: maçta yeni elin başlama anı el sonunda bir kez kurulur; birinin bağlanıp kopması süreyi baştan başlatmaz
+      if (!this.nextAuto()) this.nextClock = null;
+      else if (this.nextClock?.round !== s.roundIndex) this.nextClock = { round: s.roundIndex, at: now + this.timing.nextRoundMs * sc };
+      const at = Math.min(this.goAt || Infinity, this.nextClock?.at ?? Infinity);
+      // kurulan odada herkes hazır olana kadar beklenir (isteyen eli inceler)
+      if (at !== Infinity) {
+        this.timerKind = kind;
+        this.timerSeat = seat;
+        this.timerKey = '';
+        this.deadline = at;
+        this.timer = setTimeout(() => this.act(0, { type: 'nextRound' }, null), Math.max(0, at - now));
+      }
+      if (had !== this.goAt) this.broadcast([]);
+      return;
     } else {
       const human = this.seats[seat]?.human && this.seats[seat]?.client;
       const away = this.seats[seat]?.human && !this.seats[seat]?.client;
@@ -1014,7 +1071,7 @@ export class Room {
     }
     // insan sırası: bitiş anı sıra başında bir kez kurulur; kopup dönmek süreyi baştan başlatmaz (§29 karar 5)
     const key = this.turnKey();
-    const humanTurn = s.phase !== 'roundOver' && !!this.seats[seat]?.human;
+    const humanTurn = !!this.seats[seat]?.human;
     if (humanTurn && this.turnClock?.key !== key) {
       const hold = Math.max(0, this.holdUntil - now);
       this.turnClock = { key, at: now + hold + (s.phase === 'claim' ? this.timing.claimMs : this.timing.turnMs) * sc };
@@ -1030,9 +1087,9 @@ export class Room {
     }
     this.timerKind = kind;
     this.timerSeat = seat;
-    this.timerKey = kind === 'nextRound' ? '' : this.turnKey();
+    this.timerKey = this.turnKey();
     this.deadline = now + delay;
-    this.timer = setTimeout(() => (kind === 'nextRound' ? this.act(0, { type: 'nextRound' }, null) : this.autoPlay(seat)), delay);
+    this.timer = setTimeout(() => this.autoPlay(seat), delay);
   }
 
   /** Sırası olan koltuk (istek sorusunda sorulan; el sonunda -1). */
@@ -1136,6 +1193,7 @@ export class Room {
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
       turnLeft: this.turnLeftMs(),
       nextLeft: this.nextLeftMs(),
+      ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
     });
   }
@@ -1160,6 +1218,7 @@ export class Room {
   private nextLeftMs(): number | undefined {
     if (this.game?.state.phase !== 'roundOver') return undefined;
     if (this.timerKind === 'nextRound') return Math.max(0, this.deadline - Date.now());
+    if (!this.nextAuto()) return undefined;
     const round = this.game.state.roundIndex;
     return this.nextClock?.round === round ? Math.max(0, this.nextClock.at - Date.now()) : this.timing.nextRoundMs * this.timing.scale;
   }

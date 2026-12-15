@@ -150,6 +150,7 @@ describe('oyun', () => {
         if (m.t !== 'state') return;
         hiddenOk(m.view);
         const s = m.view;
+        if (s.phase === 'roundOver' && !m.nextReady?.[0]) c.send({ t: 'act', action: { type: 'nextRound' } });
         const mine =
           (s.phase === 'claim' && s.claim!.queue[0] === 0) || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0);
         if (mine) {
@@ -650,6 +651,7 @@ describe('§61 Faz B davet ödülü', () => {
       c.onMsg = (m) => {
         if (m.t !== 'state') return;
         const s = m.view;
+        if (s.phase === 'roundOver' && !m.nextReady?.[0]) c.send({ t: 'act', action: { type: 'nextRound' } });
         const mine = (s.phase === 'claim' && s.claim!.queue[0] === 0) || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0);
         if (mine) setTimeout(() => c.send({ t: 'act', action: decideBotAction(Game.fromState(s), 0) }), 1);
       };

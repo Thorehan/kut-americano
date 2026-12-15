@@ -408,7 +408,11 @@ describe('kalıcı oda: ne zaman yazılır (yazma kotası)', () => {
     for (let i = 0; i < 200_000 && g.state.phase !== 'gameOver' && g.state.history.length < hands; i++) {
       const s = g.state;
       const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
-      if (seat < 2 && s.phase !== 'roundOver') {
+      if (s.phase === 'roundOver') {
+        // yeni el, bağlı herkes hazır verince başlar
+        for (const c of clients) room.handle(c, { t: 'act', action: { type: 'nextRound' } });
+        await vi.advanceTimersToNextTimerAsync();
+      } else if (seat < 2) {
         const wait = holdEnd(room) - Date.now();
         if (wait > 0) await vi.advanceTimersByTimeAsync(wait);
         const c = clients[seat];
