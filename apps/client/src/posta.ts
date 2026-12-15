@@ -80,6 +80,11 @@ export function enablePosta(on = true) {
   screen = on;
 }
 
+/** Kutu ekranı var mı (kutu henüz okunmamış olabilir). */
+export function postaScreen(): boolean {
+  return screen;
+}
+
 /** Kutu ekranı açık ve sunucu destekliyor (hediye kodu buna göre istenir). */
 export function postaActive(): boolean {
   return screen && view() !== null;
