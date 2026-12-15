@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_W } from '../layout';
+import { NoticeStack } from './noticeStack';
 import { txt } from './text';
 import { motionReduced } from './tokens';
 
@@ -15,6 +16,10 @@ import { motionReduced } from './tokens';
  *   aynı anda tek uyarı (yenisi eskisinin yerini alır, ama eskisi en az MIN_MS görünür: hiçbiri kaybolmaz);
  *   aynı uyarı yinelenirse süre uzar. Azaltılmış animasyonda yalnız belirme/solma.
  * Ses ve titreşim çağıranda kalır (bugünkü gibi).
+ *
+ * Ana menü (`stackNotices`): tek kart yerine yığın. En eski üstte, yeni gelen beklemeden altına çıkar (en çok 3);
+ * üstteki sönünce alttakiler bir basamak yukarı kayar. Yeri: alt yazı ile alt çubuk arasındaki boş bant (logoya,
+ * düğmelere binmez); pencere açıkken ekranın en üstü (pencerenin düğmelerini örtmesin).
  *
  * §66 masa uyarıları (`place: 'table'`): kart yerine ince şerit, yönlendirme şeridinin yerinde
  * (docs/ui-cila/uyarilar-66/PLAN.md, aday A):
@@ -124,6 +129,8 @@ export function showNotice(scene: Phaser.Scene, kind: NoticeKind, text: string, 
   const key = `${kind}|${opts.amount ?? ''}|${text}`;
   const now = scene.time.now;
   if (opts.place === 'table' && !opts.at) return showStrip(scene, slot, { kind, text, opts }, key);
+  const pile = piles.get(scene);
+  if (pile && !opts.at) return pile.push({ kind, text, opts }, key);
   // aynı uyarı yineleniyor: yenisini açma, süreyi uzat (uyarı/cezada yine hafifçe sallan)
   if (slot.c?.active && slot.key === key && !slot.queue.length) {
     slot.timer?.remove(false);
@@ -186,6 +193,8 @@ export function hideNotice(scene: Phaser.Scene): void {
  * (kullanıcı dokunup kapattı ya da başka uyarı yerini aldı) null.
  */
 export function takeNotice(scene: Phaser.Scene, text: string): { c: Phaser.GameObjects.Container; w: number; h: number } | null {
+  const pile = piles.get(scene);
+  if (pile) return pile.take(text);
   const slot = slots.get(scene)?.main;
   const c = slot?.c;
   if (!slot || !c?.active || !slot.key.endsWith(`|${text}`)) return null;
@@ -402,6 +411,175 @@ function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
   const c = scene.add.container(cx, cy, parts).setDepth(opts.depth ?? depth);
   c.setData('hit', hit).setData('x0', cx);
   return c;
+}
+
+// ---------------------------------------------------------------- ana menü yığını
+
+/** Boş bant: alt yazının altı (479) ile alt çubuğun üstü (600) arası. Üç kart 34 + 4 + 34 + 4 + 34 = 110. */
+const PILE_TOP = 485;
+/** Pencere açıkken: ekranın en üstü (kararmış üst çubuğun önü; pencere başlığı ve düğmeleri açıkta kalır). */
+const PILE_TOP_MODAL = 6;
+const PILE_MAX_H = 112;
+const PILE_H = 34;
+/** İki yan kartın arası (x 245–1035). */
+const PILE_MAX_W = 790;
+const PILE_SLIDE_MS = 240;
+const TAKE_GRACE_MS = 100;
+
+const piles = new WeakMap<Phaser.Scene, Pile>();
+
+/** Bu sahnede uyarılar yığın olur (yalnız ana menü). `modalOpen`: ekranı karartan pencere açık mı. */
+export function stackNotices(scene: Phaser.Scene, modalOpen: () => boolean): void {
+  piles.set(scene, new Pile(scene, modalOpen));
+  scene.events.once('shutdown', () => piles.delete(scene));
+}
+
+class Pile {
+  private readonly stack = new NoticeStack<{ c: Phaser.GameObjects.Container; item: Item }>(MIN_MS, PILE_MAX_H);
+  private timer: Phaser.Time.TimerEvent | null = null;
+  private watch: Phaser.Time.TimerEvent | null = null;
+  private top = PILE_TOP;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly modalOpen: () => boolean,
+  ) {}
+
+  push(item: Item, key: string) {
+    const ms = noticeMs(item.text);
+    const old = this.stack.repeat(key, ms, this.scene.time.now);
+    if (old) {
+      if (old !== 'queued' && !motionReduced() && loud(item)) shake(this.scene, old.data.c);
+      return this.arm();
+    }
+    const c = buildPiled(this.scene, item);
+    c.setVisible(false);
+    (c.getData('hit') as Phaser.GameObjects.Zone).on('pointerdown', () => {
+      const e = this.stack.remove((x) => x.data.c === c);
+      if (e) this.fade(c);
+      this.run();
+    });
+    this.stack.add(key, ms, c.getData('h') as number, { c, item });
+    this.run();
+  }
+
+  /** §46: kartı devret (kart → kalıcı sayaç); alttakiler yukarı kayar. */
+  take(text: string): { c: Phaser.GameObjects.Container; w: number; h: number } | null {
+    const e = this.stack.remove((x) => x.data.item.text === text);
+    if (!e) return null;
+    const { c } = e.data;
+    const shown = c.visible && c.active;
+    if (shown) this.freeze(c);
+    else c.destroy();
+    this.run();
+    return shown ? { c, w: c.getData('w') as number, h: c.getData('h') as number } : null;
+  }
+
+  private freeze(c: Phaser.GameObjects.Container) {
+    this.scene.tweens.killTweensOf(c);
+    c.each((o: Phaser.GameObjects.GameObject) => o.input && o.disableInteractive());
+  }
+
+  private fade(c: Phaser.GameObjects.Container) {
+    this.freeze(c);
+    this.scene.tweens.add({ targets: c, alpha: 0, duration: 180, onComplete: () => c.destroy() });
+  }
+
+  /** Süresi dolanları söndür, sıradakini al, kalanları yerine kaydır. */
+  private run() {
+    const { out, in: enter } = this.stack.step(this.scene.time.now);
+    for (const e of out) this.fade(e.data.c);
+    if (!this.watch) this.top = this.modalOpen() ? PILE_TOP_MODAL : PILE_TOP;
+    this.place(new Set(enter.map((e) => e.data.c)));
+    this.arm();
+  }
+
+  private place(fresh = new Set<Phaser.GameObjects.Container>(), jump = false) {
+    const tops = this.stack.tops();
+    const reduced = motionReduced();
+    this.stack.shown.forEach((e, i) => {
+      const { c, item } = e.data;
+      const y = this.top + tops[i] + e.h / 2;
+      if (fresh.has(c)) {
+        c.setVisible(true).setAlpha(0).setY(reduced ? y : y + 14);
+        c.setData('y', y);
+        this.scene.tweens.add({ targets: c, alpha: 1, duration: reduced ? 120 : 200 });
+        if (reduced) return;
+        this.scene.tweens.add({ targets: c, y, duration: PILE_SLIDE_MS, ease: 'Cubic.easeOut' });
+        if (loud(item)) this.scene.time.delayedCall(220, () => c.active && shake(this.scene, c));
+        return;
+      }
+      if (c.getData('y') === y) return;
+      c.setData('y', y);
+      if (reduced || jump) {
+        // kayma yok: yerinde belirir (solma)
+        this.scene.tweens.killTweensOf(c);
+        c.setPosition(c.getData('x0') as number, y).setAlpha(0);
+        this.scene.tweens.add({ targets: c, alpha: 1, duration: 120 });
+      } else this.scene.tweens.add({ targets: c, y, duration: PILE_SLIDE_MS, ease: 'Cubic.easeInOut' });
+    });
+  }
+
+  private arm() {
+    this.timer?.remove(false);
+    const at = this.stack.nextAt();
+    // dolma anından biraz sonra bakılır: §46 devralması (timedStrip, aynı sürede) kart daha ekrandayken yetişsin
+    const wait = at === null ? 0 : Math.max(at - this.scene.time.now, 0) + (this.stack.queue.length ? 0 : TAKE_GRACE_MS);
+    this.timer = at === null ? null : this.scene.time.delayedCall(wait, () => this.run());
+    // kart görünürken pencere açılır/kapanırsa yığın yer değiştirir (pencerenin düğmelerini örtmesin)
+    if (at === null) {
+      this.watch?.remove(false);
+      this.watch = null;
+    } else this.watch ??= this.scene.time.addEvent({ delay: 60, loop: true, callback: () => this.follow() });
+  }
+
+  private follow() {
+    const top = this.modalOpen() ? PILE_TOP_MODAL : PILE_TOP;
+    if (top === this.top) return;
+    this.top = top;
+    this.place(undefined, true);
+  }
+}
+
+const loud = (i: Item) => i.kind === 'warn' || i.kind === 'penalty';
+
+/** Yığın kartı: aynı görünümün küçüğü. Yazı tek satıra sığana dek 20'den 16'ya iner, sığmazsa iki satır. */
+function buildPiled(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
+  const { kind, text, opts } = item;
+  const k = KIND[kind];
+  const r = 12;
+  const pad = 10;
+  const gap = 9;
+  const amount = opts.amount ? txt(scene, 0, 0, opts.amount, 22, hex(k.color), 900).setOrigin(0, 0.5) : null;
+  const left = pad + r * 2 + gap + (amount ? amount.width + gap : 0);
+  const room = PILE_MAX_W - left - pad - 6;
+  const t = txt(scene, 0, 0, text, 20, '#ffffff', 800).setOrigin(0, 0.5);
+  for (let fs = 19; t.width > room && fs >= 16; fs--) t.setFontSize(fs);
+  // iki satır dengeli bölünür (son satırda tek kelime kalmasın)
+  if (t.width > room) t.setLineSpacing(-3).setWordWrapWidth(Math.min(room, t.width / 2 + 70), true);
+  const w = Math.ceil(left + t.width + pad + 6);
+  const h = Math.max(PILE_H, Math.ceil(t.height) + 8);
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.35);
+  g.fillRoundedRect(-w / 2, -h / 2 + 2, w, h, 12);
+  g.fillStyle(BG, 0.97);
+  g.fillRoundedRect(-w / 2, -h / 2, w, h, 12);
+  g.lineStyle(2.5, k.color, 1);
+  g.strokeRoundedRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2, 11);
+  const icx = -w / 2 + pad + r;
+  g.fillStyle(k.color, 1);
+  g.fillCircle(icx, 0, r);
+  const ic = txt(scene, icx, -1, k.icon, 17, '#ffffff', 900).setOrigin(0.5);
+  let x = icx + r + gap;
+  if (amount) {
+    amount.setPosition(x, -1);
+    x += amount.width + gap;
+  }
+  t.setPosition(x, 0);
+  // dokunma alanı yalnız kartın kendisi (aradaki boşluk ve kartın dışı alttakine geçer)
+  const hit = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
+  const c = scene.add.container(GAME_W / 2, 0, [g, ic, t, hit, ...(amount ? [amount] : [])]).setDepth(opts.depth ?? 4500);
+  return c.setData('hit', hit).setData('x0', GAME_W / 2).setData('w', w).setData('h', h).setData('notice', true);
 }
 
 function hex(n: number) {

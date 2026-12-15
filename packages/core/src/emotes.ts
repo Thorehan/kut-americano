@@ -14,6 +14,8 @@ export const EMOTES: readonly Emote[] = [
   { id: 'smile', text: '😄', kind: 'emoji' },
   { id: 'laugh', text: '😂', kind: 'emoji' },
   { id: 'wow', text: '😮', kind: 'emoji' },
+  // K22: düşünme (çizimli tepside 'think'; eski sunucu bilinmeyen kimliği yok sayar, eski istemci göstermez)
+  { id: 'think', text: '🤔', kind: 'emoji' },
   { id: 'sad', text: '😢', kind: 'emoji' },
   { id: 'huff', text: '😤', kind: 'emoji' },
   { id: 'tea', text: '🍵', kind: 'emoji' },

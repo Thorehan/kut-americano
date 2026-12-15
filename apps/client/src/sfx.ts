@@ -1,3 +1,5 @@
+import { VOICE_DELAY, VoiceLoader, emoteBackGain, peakOf, voiceGain } from './emoteVoice';
+
 /**
  * Dosyasız, WebAudio ile üretilen ses efektleri + titreşim.
  *
@@ -15,8 +17,12 @@ class Sfx {
   private wet: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   muted = false;
+  /** K22 ön ses dosyaları: indirme + çözülmüş sesler (anahtar → ses, kazanç). */
+  private voices = new VoiceLoader();
+  private voice = new Map<string, { buf: AudioBuffer; gain: number }>();
 
   constructor() {
+    this.voices.onBytes = () => this.decodeVoices();
     try {
       this.muted = localStorage.getItem('kut-muted') === '1';
     } catch {
@@ -66,6 +72,7 @@ class Sfx {
       this.noise = c.createBuffer(1, len, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.decodeVoices();
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
@@ -91,6 +98,7 @@ class Sfx {
 
   setMuted(m: boolean) {
     this.muted = m;
+    if (!m) this.voices.unmuted();
     try {
       localStorage.setItem('kut-muted', m ? '1' : '0');
     } catch {
@@ -324,7 +332,214 @@ class Sfx {
     this.thump(0.8, 0, 70);
     this.clack(0.6, 0, 0.62);
   }
+
+  // ------------------------------------------------------------ K22 emote ön sesi (dosyadan)
+
+  /** Menü kurulunca çağrılır: ön ses dosyaları boşta indirilir; sessiz kipte indirilmez (bkz. emoteVoice.ts). */
+  loadEmoteVoices() {
+    this.voices.start(this.muted);
+  }
+
+  /** İndirilen baytları çözer (ses bağlamı ilk dokunuşta kurulur; ondan önce gelenler bekler). */
+  private decodeVoices() {
+    const c = this.ctx;
+    if (!c) return;
+    for (const [key, bytes] of this.voices.take())
+      try {
+        // geri çağrılı biçim: eski Safari'de söz (Promise) dönmez
+        void c.decodeAudioData(
+          bytes,
+          (buf) => this.voice.set(key, { buf, gain: voiceGain(peakOf(buf.getChannelData(0))) }),
+          () => {
+            /* bozuk / çözülemeyen dosya: yalnız arka ses çalar */
+          },
+        );
+      } catch {
+        /* çözülemedi */
+      }
+  }
+
+  /**
+   * K22 tek kaynak: emote'un ön sesi (gerçek kayıt). Dosyası yoksa ya da henüz inmediyse çalmaz, false döner;
+   * o zaman yalnız arka ses duyulur. Çalarsa arka sesten VOICE_DELAY sonra, dosyanın düzeyinden bağımsız VOICE_PEAK tepesinde.
+   */
+  emoteVoice(key: string): boolean {
+    const c = this.ready();
+    const v = this.voice.get(key);
+    if (!c || !v || v.gain <= 0) return false;
+    const src = c.createBufferSource();
+    src.buffer = v.buf;
+    const g = c.createGain();
+    g.gain.value = v.gain;
+    src.connect(g);
+    this.route(g, 0.12);
+    src.start(c.currentTime + VOICE_DELAY);
+    return true;
+  }
+
+  // ------------------------------------------------------------ K22 emote sesleri
+  // Aynı fiziksel dil: masaya vuruş, taş tıkı, el, çay bardağı. Hepsi kısa (≤ 0,8 sn), oyun seslerinden kısık.
+  // Her emote için iki aday (a / b); kullanıcı dinleyip seçene kadar EMOTE_SOUND geçerli.
+
+  /**
+   * Çizimli emote'un sesi (key: emoteArt anahtarı): ön ses (emoteVoice, dosya varsa) + arka ses (fiziksel aday,
+   * ön ses varsa EMOTE_BG, yoksa tam düzeyde). Ayarlar'daki ses düğmesine uyar (ready).
+   */
+  emote(key: string, v: EmoteSound = EMOTE_SOUND) {
+    const c = this.ready();
+    if (!c) return;
+    // arka ses: aynı fiziksel sesler, düzeyi ayarlı bir ara yoldan (kuru + yankı oranı korunur)
+    const out = this.out!;
+    const wet = this.wet;
+    const level = emoteBackGain((this.voice.get(key)?.gain ?? 0) > 0);
+    const bg = c.createGain();
+    bg.gain.value = level;
+    bg.connect(out);
+    let bgWet: GainNode | null = null;
+    if (wet) {
+      bgWet = c.createGain();
+      bgWet.gain.value = level;
+      bgWet.connect(wet);
+    }
+    this.out = bg;
+    this.wet = bgWet;
+    try {
+      this.emoteBack(key, v);
+    } finally {
+      this.out = out;
+      this.wet = wet;
+    }
+    this.emoteVoice(key);
+  }
+
+  /** Arka katman: bugünkü fiziksel emote sesi (adaylar a / b). */
+  private emoteBack(key: string, v: EmoteSound) {
+    const k = 0.8;
+    switch (`${key}:${v}`) {
+      // Selam: masaya iki hafif parmak vuruşu | taş keçede kayar, tık
+      case 'selam:a':
+        this.tap(1.1 * k, 0, 1.25);
+        this.tap(0.9 * k, 0.12, 1.4);
+        break;
+      case 'selam:b':
+        this.burst(0, 0.12, 0.03 * k, 'bandpass', 1900, 0.9, 0.1);
+        this.tap(1.2 * k, 0.11, 1.3);
+        break;
+      // Gülme: "hı hı hı" ritminde yükselen üç taş tıkı | kıkırdayan küçük taşlar
+      case 'gul:a':
+        [0, 0.11, 0.22].forEach((t, i) => this.tap((1.2 - i * 0.15) * k, t, 1.2 + i * 0.12));
+        break;
+      case 'gul:b':
+        this.rattle(5, 0, 0.13 * k, 0.07);
+        break;
+      // Düşünme: masada ağır ağır parmak trampet | iki tok, aralıklı vuruş
+      case 'dusun:a':
+        [0, 0.17, 0.34].forEach((t, i) => this.tap((0.9 - i * 0.1) * k, t, 0.7 - i * 0.03));
+        break;
+      case 'dusun:b':
+        this.thump(0.16 * k, 0, 150);
+        this.tap(0.8 * k, 0, 0.75);
+        this.thump(0.14 * k, 0.45, 150);
+        this.tap(0.7 * k, 0.45, 0.72);
+        break;
+      // Şaşırma: kısa hava "fıs"ı + sıçrayış tıkı | taş zıplar, iner
+      case 'vay:a':
+        this.whoosh(0, 0.22, 0.05 * k, 900, 2600);
+        this.tap(1.2 * k, 0.2, 1.35);
+        break;
+      case 'vay:b':
+        this.tap(0.9 * k, 0, 1.1);
+        this.clack(0.25 * k, 0.3, 1.2);
+        break;
+      // Sinir "Of be!": yumruk masaya (çizimdeki çarpma anı, döngünün 0,55'i) | iki kez, ikincisi ağır
+      case 'sinir:a':
+        this.thump(0.3 * k, 0.66, 88);
+        this.clack(0.25 * k, 0.66, 0.7);
+        this.rattle(3, 0.7, 0.09 * k);
+        break;
+      case 'sinir:b':
+        this.thump(0.22 * k, 0.3, 100);
+        this.thump(0.45 * k, 0.66, 84);
+        this.rattle(4, 0.7, 0.08 * k);
+        break;
+      // Çay: kaşık bardakta üç kez döner + tabağa konur | tek şıngırtı + yudum
+      case 'cay:a':
+        [0, 0.12, 0.24].forEach((t, i) => this.glass(0.05 * k * (1 - i * 0.15), t, 1 + i * 0.02));
+        this.tap(0.9 * k, 0.5, 1.15);
+        break;
+      case 'cay:b':
+        this.glass(0.09 * k, 0, 1);
+        this.burst(0.72, 0.22, 0.04 * k, 'bandpass', 2400, 1.6, 0.08);
+        break;
+      // Alkış: dört el çırpma (çizimde ellerin birleştiği anlar) | alkış + konfeti tıkırtısı
+      case 'bravo:a':
+        [0, 0.225, 0.45, 0.675].forEach((t) => this.clap(0.6 * k, t));
+        break;
+      case 'bravo:b':
+        [0, 0.225, 0.45].forEach((t) => this.clap(0.5 * k, t));
+        this.coins(0.2, 5);
+        break;
+      // Eyvah: taşlar devrilir, iner | tek taş düşer, sallanıp durur
+      case 'eyvah:a':
+        for (let i = 0; i < 5; i++) this.clack(0.16 * k * (1 - i * 0.12), i * 0.06 + Math.random() * 0.015, 1.1 - i * 0.08);
+        break;
+      case 'eyvah:b':
+        [0, 0.13, 0.22, 0.28, 0.32].forEach((t, i) => this.tap((1.3 - i * 0.22) * k, t, 1.1));
+        break;
+      // Üzülme "Ah be…": omuz düşer (boğuk tok) + iç çekiş | taş usulca, ağır konur
+      case 'ahbe:a':
+        this.thump(0.55 * k, 0, 72);
+        this.burst(0.05, 0.45, 0.035 * k, 'lowpass', 700, 0.6, 0.15);
+        break;
+      case 'ahbe:b':
+        this.burst(0, 0.2, 0.025 * k, 'bandpass', 1100, 0.8, 0.1);
+        this.tap(1.1 * k, 0.2, 0.6);
+        break;
+    }
+  }
+
+  /** Hava "fıs"ı: frekansı yükselen kısa gürültü. */
+  private whoosh(when: number, dur: number, gain: number, from: number, to: number) {
+    const c = this.ready();
+    if (!c || !this.noise) return;
+    const t = c.currentTime + when;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.2;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g);
+    this.route(g, 0.15);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
+  /** El çırpma: geniş bantlı kısa gürültü + avucun boğuk gövdesi. */
+  private clap(gain: number, when: number) {
+    const j = 1 + (Math.random() - 0.5) * 0.15;
+    this.burst(when, 0.05, 0.32 * gain, 'bandpass', 1250 * j, 0.9, 0.25);
+    this.burst(when + 0.004, 0.03, 0.18 * gain, 'highpass', 2600 * j, 0.7, 0.2);
+    this.partial(420 * j, when, 0.04, 0.05 * gain, 0.1, 0.001);
+  }
+
+  /** İnce belli çay bardağına kaşık: kısa, tiz cam tınısı (uyumsuz kısmi sesler; nota değil). */
+  private glass(gain: number, when: number, pitch = 1) {
+    const j = pitch * (1 + (Math.random() - 0.5) * 0.04);
+    this.partial(2630 * j, when, 0.32, gain, 0.35, 0.001);
+    this.partial(4170 * j, when, 0.18, gain * 0.55, 0.35, 0.001);
+    this.partial(6290 * j, when, 0.09, gain * 0.3, 0.3, 0.001);
+    this.burst(when, 0.01, gain * 1.6, 'highpass', 5000, 0.8, 0.05);
+  }
 }
+
+export type EmoteSound = 'a' | 'b';
+/** K22: kullanıcı seçene kadar emote sesi adayı (dinletme: ses-adaylari/dinle.html). */
+export const EMOTE_SOUND: EmoteSound = 'a';
 
 export const sfx = new Sfx();
 
