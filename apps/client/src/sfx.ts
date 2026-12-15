@@ -1,4 +1,4 @@
-import { EMOTE_BG, VOICE_DELAY, VoiceLoader, peakOf, voiceGain } from './emoteVoice';
+import { VOICE_DELAY, VoiceLoader, emoteBackGain, peakOf, voiceGain } from './emoteVoice';
 
 /**
  * Dosyasız, WebAudio ile üretilen ses efektleri + titreşim.
@@ -383,21 +383,22 @@ class Sfx {
 
   /**
    * Çizimli emote'un sesi (key: emoteArt anahtarı): ön ses (emoteVoice, dosya varsa) + arka ses (fiziksel aday,
-   * EMOTE_BG düzeyinde). Ayarlar'daki ses düğmesine uyar (ready).
+   * ön ses varsa EMOTE_BG, yoksa tam düzeyde). Ayarlar'daki ses düğmesine uyar (ready).
    */
   emote(key: string, v: EmoteSound = EMOTE_SOUND) {
     const c = this.ready();
     if (!c) return;
-    // arka ses: aynı fiziksel sesler, EMOTE_BG kazançlı bir ara yoldan (kuru + yankı oranı korunur)
+    // arka ses: aynı fiziksel sesler, düzeyi ayarlı bir ara yoldan (kuru + yankı oranı korunur)
     const out = this.out!;
     const wet = this.wet;
+    const level = emoteBackGain((this.voice.get(key)?.gain ?? 0) > 0);
     const bg = c.createGain();
-    bg.gain.value = EMOTE_BG;
+    bg.gain.value = level;
     bg.connect(out);
     let bgWet: GainNode | null = null;
     if (wet) {
       bgWet = c.createGain();
-      bgWet.gain.value = EMOTE_BG;
+      bgWet.gain.value = level;
       bgWet.connect(wet);
     }
     this.out = bg;

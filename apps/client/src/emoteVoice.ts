@@ -1,17 +1,21 @@
 /**
- * K22 emote sesi: ön ses (gerçek insan kaydı, dosyadan) + arka ses (bugünkü fiziksel 'a' adayı, ×0,4).
+ * K22 emote sesi: ön ses (gerçek insan kaydı, dosyadan) + arka ses (fiziksel 'a' adayı; ön ses çalıyorsa ×0,4).
  *
  * Dosyalar `src/assets/emote-ses/<anahtar>.m4a` (emote başına tek mono AAC dosyası; anahtar emoteArt'taki
  * çizim adı: selam, gul, dusun, vay, sinir, cay, bravo, eyvah, ahbe). Klasöre dosya eklemek yeterli; kod değişmez:
  * Vite dosyaları derlemede bulur ve adlarına içerik özeti ekler (önbellek kendiliğinden kırılır).
- * Dosyası olmayan emote için istek gitmez; yalnız arka ses çalar.
+ * Dosyası olmayan emote için istek gitmez; yalnız arka ses, TAM düzeyde çalar (bkz. emoteBackGain).
  *
  * Yükleme ilk açılış bütçesine (K31) girmez: menü kurulduktan sonra tarayıcı boştayken indirilir.
  * Sessiz kipte hiç indirilmez; ses açılınca indirilir. Gelmeyen dosyada hata gösterilmez.
  */
 
-/** Arka katmanın düzeyi (bugünkü fiziksel emote sesine göre). */
+/** Ön ses çalarken arka katmanın düzeyi (fiziksel emote sesine göre). */
 export const EMOTE_BG = 0.4;
+/** Arka katmanın düzeyi: ön ses varsa kısılır, yoksa tek ses odur ve tam düzeyde çalar. */
+export function emoteBackGain(hasVoice: boolean): number {
+  return hasVoice ? EMOTE_BG : 1;
+}
 /** Ön sesin oyundaki tepe düzeyi (bitiş sesi kadar); dosyanın kendi düzeyinden bağımsız. */
 export const VOICE_PEAK = 0.18;
 /** Ön ses, arka sesten bu kadar sonra başlar (sn). */

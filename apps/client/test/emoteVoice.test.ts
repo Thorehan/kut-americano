@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMOTE_BG,
+  emoteBackGain,
   VOICE_MAX_GAIN,
   VOICE_PEAK,
   VoiceLoader,
@@ -42,8 +43,10 @@ describe("K22 emote ön sesi", () => {
     expect(peakOf(new Float32Array([0.1, -0.5, 0.3]))).toBe(0.5);
   });
 
-  it("arka ses bugünkünün %40ı", () => {
+  it("arka ses: ön ses varsa %40, yoksa tam düzey", () => {
     expect(EMOTE_BG).toBe(0.4);
+    expect(emoteBackGain(true)).toBe(0.4);
+    expect(emoteBackGain(false)).toBe(1);
   });
 
   it("dosya yoksa hiç istek gitmez", () => {
