@@ -170,16 +170,26 @@ describe('oyun', () => {
   });
 
   it('kopan oyuncu jetonla geri döner ve kaldığı yerden görür', async () => {
+    // Hız katsayısı kopma payını da 300 ms'ye indiriyordu: dönüş gecikirse bot onun yerine oynuyordu (el açıp 11 taş).
+    // Burada pay 60 sn: oyuncu geç dönse de eli ve sırası aynen durmalı.
+    await srv.close();
+    srv = await startServer({
+      port: 0,
+      timing: { scale: 0.02, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500, disconnectGraceMs: 3_000_000 },
+      roomTtlMs: 50,
+    });
     const { a, b, code, tokenA } = await twoPlayerRoom();
     a.send({ t: 'start' });
-    await a.wait('state');
+    const before = (await a.wait('state')).view;
     a.close();
     await b.wait('state', (m) => m.online[3] === false);
     const a2 = await client();
     a2.send({ t: 'rejoin', code, token: tokenA });
     const st = await a2.wait('state');
     expect(st.view.players[0].name).toBe('Ali');
-    expect(st.view.players[0].hand.length).toBeGreaterThanOrEqual(14);
+    expect(st.view.players[0].hand).toHaveLength(15);
+    expect(st.view.players[0].hand).toEqual(before.players[0].hand);
+    expect(st.view.current).toBe(0);
     a2.close();
     b.close();
   });
@@ -246,7 +256,8 @@ describe('maç bulma (WebSocket /mm)', () => {
     await srv.close();
     srv = await startServer({
       port: 0,
-      timing: { scale: 0.02, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500 },
+      // scale 1: maça giriş payı (20 sn) kısalmasın; 0.02 ile 400 ms'de gelmeyen oyuncunun yerine bot oturuyordu
+      timing: { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500 },
       roomTtlMs: 50,
       // kabul süresi 5 sn idi: yük altında iki istemcinin kabulü yetişmeyebiliyordu
       matchTiming: { acceptMs: 30_000, botFillMs: 50, minHumans: 2, tickMs: 20 },
