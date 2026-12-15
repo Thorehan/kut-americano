@@ -49,7 +49,7 @@ import {
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
-import { SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -72,6 +72,7 @@ import {
   RAIL_LIFT,
   RENDER_SCALE,
   RULE_CARD,
+  RULE_OPEN,
   RULE_PILL,
   RULE_DESC_W,
   SEAT_ANCHOR,
@@ -1390,7 +1391,7 @@ export class TableScene extends Phaser.Scene {
       grip.fillRoundedRect(w / 2 - 26, h - 16, 52, 6, 3);
       c.add(grip);
     }
-    this.ruleCard = c;
+    this.ruleCard = c.setScale(this.ruleScale);
     // küçük şerit: aşağı çek ya da dokun → kart geri açılır
     // §30 B3: sekme gibi okunur — altın ince çerçeve, solda el no + kural adı, sağda altın ▾ düğmesi
     const PW = RULE_PILL.w;
@@ -1505,6 +1506,10 @@ export class TableScene extends Phaser.Scene {
   }
 
   private ruleCard!: Phaser.GameObjects.Container;
+  /** Açık kural kartının ölçeği (öğreticide kart hep açık: büyümez). */
+  private get ruleScale() {
+    return this.mode.tutorial ? 1 : RULE_OPEN;
+  }
   private rulePill!: Phaser.GameObjects.Container;
   private rulePillT!: Phaser.GameObjects.Text;
   private rulePulse!: Phaser.GameObjects.Graphics;
@@ -1618,9 +1623,10 @@ export class TableScene extends Phaser.Scene {
     const reduced = motionReduced();
     const card = this.ruleCard;
     const { x, y, w, h } = RULE_CARD;
+    const rs = this.ruleScale;
     this.tweens.killTweensOf(card);
     const land = () => {
-      card.setDepth(60).setScale(1).setPosition(x, y).setAlpha(1);
+      card.setDepth(60).setScale(rs).setPosition(x, y).setAlpha(1);
       // sürdürmede bekleyen taş isteme kartı şimdi açılır
       this.updateOverlays();
       if (this.ruleCloseBtn) {
@@ -1631,7 +1637,7 @@ export class TableScene extends Phaser.Scene {
         // "burada bir şey var": kartın çevresinde iki kez altın parıltı
         const glow = this.add.graphics().setDepth(59);
         glow.fillStyle(UI.gold, 1);
-        glow.fillRoundedRect(x - 8, y - 8, w + 16, h + 16, 24);
+        glow.fillRoundedRect(x - 8, y - 8, w * rs + 16, h * rs + 16, 18 * rs + 6);
         glow.setAlpha(0);
         this.tweens.add({ targets: glow, alpha: 0.9, duration: 240, yoyo: true, hold: 80, repeat: 1, ease: 'Sine.easeInOut', onComplete: () => glow.destroy() });
       }
@@ -1653,7 +1659,7 @@ export class TableScene extends Phaser.Scene {
       return;
     }
     this.tweens.add({ targets: rest, alpha: 0, duration: 260, onComplete: () => rest.forEach((o) => o.destroy()) });
-    this.tweens.add({ targets: card, x, y, scale: 1, duration: 450, ease: 'Cubic.easeInOut', onComplete: land });
+    this.tweens.add({ targets: card, x, y, scale: rs, duration: 450, ease: 'Cubic.easeInOut', onComplete: land });
   }
 
   /** §30 B4: kart ilk kez kapatılınca şeridin altında bir kez küçük ipucu balonu (yerel kayıt). */
@@ -1702,7 +1708,8 @@ export class TableScene extends Phaser.Scene {
     if (this.ruleCollapsed === on) return;
     this.ruleCollapsed = on;
     if (!on) this.ruleKeepOpen = true; // §40 R6: elle açılan kart bu el kendiliğinden kapanmaz
-    const { y, h } = RULE_CARD;
+    const { y } = RULE_CARD;
+    const h = RULE_CARD.h * this.ruleScale;
     this.tweens.killTweensOf([this.ruleCard, this.rulePill]);
     if (on) {
       this.rulePill.setVisible(true).setAlpha(animate ? 0 : 1);
@@ -1849,7 +1856,8 @@ export class TableScene extends Phaser.Scene {
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
-      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '😊', () => this.toggleEmoteTray(), UI.slate, 28).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn.add(makeEmote(this, EMOTE_ART.gul, 0, -2, 0.4, { t: 0.3, word: false })); // K13: klavye emojisi değil, oyunun taşçığı
       this.time.addEvent({ delay: 500, loop: true, callback: () => this.emoteBtn?.setAlpha(this.emoteLimit.waitMs(0, Date.now()) > 0 ? 0.55 : 1) });
       if (!this.ctrl.online) this.time.delayedCall(2400, () => this.botGreeting());
     }
@@ -1891,7 +1899,7 @@ export class TableScene extends Phaser.Scene {
     if (!emotesOn() || this.mutedSeats.has(seat)) return;
     const art = emoteArt(id);
     if (art) return this.showArtEmote(seat, art);
-    const text = SAY_LABEL[id] ?? emoteText(id);
+    const text = emoteText(id);
     // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
     if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
   }
