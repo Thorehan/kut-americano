@@ -10,6 +10,7 @@ import { sfx } from '../sfx';
 import { Button } from './Button';
 import { groove } from './hud';
 import { icon } from './icons';
+import { WINTER_NAME, winterImage } from './kisCiz';
 import { showNotice } from './notice';
 import { balon, sawBalon } from '../balon';
 import { balonCiz } from './balonCiz';
@@ -69,8 +70,10 @@ function drawSet(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number
   }
 }
 
-const emoteChar = (id: string) => EMOTES.find((e) => e.id === id)?.text ?? '';
-const EMOTE_NAME: Record<string, string> = { kardan: 'Kardan adam', kartanesi: 'Kar tanesi' };
+/** Ay tepkisi: çizimi (K13); henüz çizimi olmayan tepki emojisiyle. h: yükseklik. */
+function emotePic(scene: Phaser.Scene, id: string, x: number, y: number, h: number): Phaser.GameObjects.Image | Phaser.GameObjects.Text {
+  return winterImage(scene, id, x, y, h) ?? txt(scene, x, y, EMOTES.find((e) => e.id === id)?.text ?? '', Math.round(h * 0.6), '#ffffff', 900).setOrigin(0.5);
+}
 
 type CellState = 'claimed' | 'claim' | 'reached' | 'future';
 
@@ -95,8 +98,8 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     c.add(scene.add.image(cx, ay, 'coin').setScale(0.62));
     title = `${fmt(r.kp)} KP`;
   } else if (r.kind === 'emote') {
-    c.add(txt(scene, cx, ay, emoteChar(r.emote), 46, '#fff', 900).setOrigin(0.5));
-    title = EMOTE_NAME[r.emote] ?? 'Ay tepkisi';
+    c.add(emotePic(scene, r.emote, cx, ay - 2, 78));
+    title = WINTER_NAME[r.emote] ?? 'Ay tepkisi';
     sub = 'Ay tepkisi';
   } else if (r.kind === 'item') {
     drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot]);
@@ -194,8 +197,8 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     kind = 'Oyun parası';
     use = 'KP: mağazada görünüm almak için kullanılan oyun parası.';
   } else if (r.kind === 'emote') {
-    c.add(txt(scene, cx, ay, emoteChar(r.emote), 84, '#fff', 900).setOrigin(0.5));
-    name = EMOTE_NAME[r.emote] ?? 'Ay tepkisi';
+    c.add(emotePic(scene, r.emote, cx, ay, 150));
+    name = WINTER_NAME[r.emote] ?? 'Ay tepkisi';
     kind = 'Ay tepkisi';
     use = 'Masada tepki olarak gönderebilirsin.';
   } else if (r.kind === 'item') {
@@ -324,7 +327,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     const eg = scene.add.graphics();
     groove(eg, x - 80, 534, 160, 44, 22, 0.85);
     c.add(eg);
-    c.add(txt(scene, x - 50, 556, emoteChar(id), 22, '#ffffff', 800).setOrigin(0.5));
+    c.add(emotePic(scene, id, x - 52, 555, 40));
     c.add(fitText(txt(scene, x - 30, 556, '', 15, UI.goldHex, 900).setOrigin(0, 0.5), `Kademe ${emoteTiers[i] ?? ''}`, 100, 15, 12));
   });
 
@@ -553,7 +556,7 @@ function build(
 function celebrate(scene: Phaser.Scene, r: PassReward, tier: number, v: PassView) {
   if (r.kind === 'item' && tier === PASS.tiers) showPassSetWon(scene, v);
   else if (r.kind === 'item') showPassPieceWon(scene, tier, v);
-  else if (r.kind === 'emote') showNotice(scene, 'success', `Ay tepkisi ${emoteChar(r.emote)} senin · masada ifade tepsinde`);
+  else if (r.kind === 'emote') showNotice(scene, 'success', `${WINTER_NAME[r.emote] ?? 'Ay tepkisi'} senin · masada ifade tepsinde`, { pic: (s, x, y, h) => emotePic(s, r.emote, x, y, h) });
 }
 
 /** Pass puanı kaynakları. */

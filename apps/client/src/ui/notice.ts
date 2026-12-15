@@ -43,6 +43,8 @@ export interface NoticeOpts {
   depth?: number;
   /** 'top' yerleşimde kartın merkez y'si (varsayılan: üst çubuğun altı). Logoya binmemesi gereken haberler için. */
   y?: number;
+  /** Kart (menü): renkli ✓ dairesi yerine h yüksekliğinde çizim (ör. kazanılan ay tepkisi). */
+  pic?: (scene: Phaser.Scene, x: number, y: number, h: number) => Phaser.GameObjects.GameObject;
 }
 
 const KIND: Record<NoticeKind, { color: number; icon: string }> = {
@@ -355,7 +357,7 @@ function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
   const k = KIND[kind];
   const small = !!opts.at;
   const fs = small ? 20 : 25;
-  const r = small ? 15 : 20;
+  const r = small ? 15 : opts.pic ? 22 : 20;
   const pad = small ? 12 : 16;
   const maxW = small ? 520 : 780;
   const minH = small ? 48 : 62;
@@ -379,9 +381,8 @@ function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
   g.lineStyle(3, k.color, 1);
   g.strokeRoundedRect(-w / 2, -h / 2, w, h, 16);
   const icx = -w / 2 + pad + r;
-  g.fillStyle(k.color, 1);
-  g.fillCircle(icx, 0, r);
-  const ic = txt(scene, icx, -1, k.icon, small ? 20 : 26, '#ffffff', 900).setOrigin(0.5);
+  if (!opts.pic) g.fillStyle(k.color, 1).fillCircle(icx, 0, r);
+  const ic = opts.pic?.(scene, icx, 0, r * 2.1) ?? txt(scene, icx, -1, k.icon, small ? 20 : 26, '#ffffff', 900).setOrigin(0.5);
   let x = icx + r + gap;
   if (amount) {
     amount.setPosition(x, -1);
@@ -547,7 +548,7 @@ const loud = (i: Item) => i.kind === 'warn' || i.kind === 'penalty';
 function buildPiled(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
   const { kind, text, opts } = item;
   const k = KIND[kind];
-  const r = 12;
+  const r = opts.pic ? 17 : 12;
   const pad = 10;
   const gap = 9;
   const amount = opts.amount ? txt(scene, 0, 0, opts.amount, 22, hex(k.color), 900).setOrigin(0, 0.5) : null;
@@ -567,9 +568,8 @@ function buildPiled(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Contain
   g.lineStyle(2.5, k.color, 1);
   g.strokeRoundedRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2, 11);
   const icx = -w / 2 + pad + r;
-  g.fillStyle(k.color, 1);
-  g.fillCircle(icx, 0, r);
-  const ic = txt(scene, icx, -1, k.icon, 17, '#ffffff', 900).setOrigin(0.5);
+  if (!opts.pic) g.fillStyle(k.color, 1).fillCircle(icx, 0, r);
+  const ic = opts.pic?.(scene, icx, 0, r * 1.8) ?? txt(scene, icx, -1, k.icon, 17, '#ffffff', 900).setOrigin(0.5);
   let x = icx + r + gap;
   if (amount) {
     amount.setPosition(x, -1);

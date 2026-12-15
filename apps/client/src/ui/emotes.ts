@@ -6,6 +6,7 @@ import { UI } from '../layout';
 import { profile } from '../profile';
 import { dur, EASE } from './tokens';
 import { sfx } from '../sfx';
+import { WINTER_SHORT, winterImage } from './kisCiz';
 import { TRAY_ART_IDS, emoteArt, makeEmote, type EmoteArt } from './emoteArt';
 
 /** Masada hazır ifadeler (§54 K9): Ayarlar'daki "İfadeler" kapalıysa düğme gizlenir, gelenler gösterilmez. */
@@ -123,9 +124,9 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
       art.push(makeEmote(scene, e.art, cx, cy - 8 * k, 0.72 * k, { t: e.art.trayT ?? 0.3, word: false }).setMask(mask));
       art.push(txt(scene, cx, cy + 37 * k, e.art.name, 14, UI.cream, 900).setOrigin(0.5));
     } else {
-      // Küt Pass kış tepkileri: aynı dille çizilecek (K13 ile); şimdilik emoji, adı "Pass"
-      art.push(txt(scene, cx, cy - 6 * k, e.text, Math.round(30 * k), '#ffffff', 900).setOrigin(0.5));
-      art.push(txt(scene, cx, cy + 37 * k, 'Pass', 14, UI.goldHex, 900).setOrigin(0.5));
+      // Küt Pass ay tepkileri (K13): çizim; çizimi olmayan (yeni ay) emojisiyle. Adı altın: pass'ten
+      art.push(winterImage(scene, e.id, cx, cy - 8 * k, 68 * k) ?? txt(scene, cx, cy - 6 * k, e.text, Math.round(30 * k), '#ffffff', 900).setOrigin(0.5));
+      art.push(txt(scene, cx, cy + 37 * k, WINTER_SHORT[e.id] ?? 'Pass', 14, UI.goldHex, 900).setOrigin(0.5));
     }
   });
   pages.ifade.add(art);

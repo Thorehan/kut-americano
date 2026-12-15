@@ -50,6 +50,7 @@ import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { isWinter, winterImage } from '../ui/kisCiz';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -396,6 +397,8 @@ const HELD_READ_MS = 1600;
 const MY_BUBBLE_Y = 382;
 /** K22: masadaki çizimli emote'un ölçeği (kutu 80 × 106, söz ≈ 17,6 px). */
 const EMOTE_SCALE = 0.8;
+/** K13: hareketsiz kış tepkisi bu kadar görünür (taşçıkların iki döngüsü kadar). */
+const WINTER_MS = 2800;
 /**
  * §71 deste sayısının üst kenarı: altın halkanın (r 58, kalınlık 4) altında. "İSTEK YOK" aynı satırda
  * sağında durur (altına konsa kendi per alanının taşlarına biner; ray açıkken per alanı 350'den başlar).
@@ -1892,13 +1895,14 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Gelen ifade. K22: çizimli olanlar (Selam, Gülme, Sinir…) taşçık olarak koltuğun yanındaki boş çuhada
-   * oynar (emoteSpot); öteki sözler ve Pass tepkileri gönderenin koltuk balonunda (krem), oyun balonuyla
+   * oynar (emoteSpot); Pass kış tepkileri aynı yerde hareketsiz (K13); öteki sözler gönderenin koltuk balonunda (krem), oyun balonuyla
    * aynı sıra kuralı, üst üste binmez. Hazır sözler emojisiz (K22).
    */
   private showEmote(seat: number, id: string) {
     if (!emotesOn() || this.mutedSeats.has(seat)) return;
     const art = emoteArt(id);
     if (art) return this.showArtEmote(seat, art);
+    if (isWinter(id)) return this.showWinterEmote(seat, id);
     const text = emoteText(id);
     // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
     if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
@@ -1907,19 +1911,32 @@ export class TableScene extends Phaser.Scene {
   /** K22: masadaki çizimli emote'lar (koltuk başına tek; yenisi eskisini söndürür). */
   private artEmotes: (Phaser.GameObjects.Container | null)[] = [null, null, null, null];
 
+  /** K13 kış tepkisi: taşçıklarla aynı yer, boy, geliş ve sönüş; hareketsiz ve sessiz (öncesinde de sesi yoktu). */
+  private showWinterEmote(seat: number, id: string) {
+    const p = this.emoteSpot(seat);
+    const pic = winterImage(this, id, 0, 0, 118 * EMOTE_SCALE)!;
+    const c = this.add.container(p.x, p.y - 8 * EMOTE_SCALE, [pic]).setScale(0.6);
+    this.playEmote(seat, c, 1, WINTER_MS);
+  }
+
   /** Çizimli emote: kısa büyüyerek gelir, iki döngü oynar, 200 ms'de söner; kendi kısa sesi çalar. */
   private showArtEmote(seat: number, art: EmoteArt) {
+    const p = this.emoteSpot(seat);
+    this.playEmote(seat, makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6), EMOTE_SCALE, 2 * art.ms);
+    sfx.emote(art.key);
+  }
+
+  /** Emote'u koltuğun öncekinin yerine koyar: büyüyerek gelir, `hold` ms durur, söner. */
+  private playEmote(seat: number, c: Phaser.GameObjects.Container, scale: number, hold: number) {
     const prev = this.artEmotes[seat];
     if (prev?.active) {
       this.tweens.killTweensOf(prev);
       this.tweens.add({ targets: prev, alpha: 0, duration: dur(120), onComplete: () => prev.destroy() });
     }
-    this.artEmotes[seat] = null;
-    const p = this.emoteSpot(seat);
-    const c = makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6).setDepth(3000).setAlpha(0);
+    c.setDepth(3000).setAlpha(0);
     this.artEmotes[seat] = c;
-    this.tweens.add({ targets: c, alpha: 1, scale: EMOTE_SCALE, duration: dur(180), ease: 'Back.easeOut' });
-    this.time.delayedCall(2 * art.ms, () => {
+    this.tweens.add({ targets: c, alpha: 1, scale, duration: dur(180), ease: 'Back.easeOut' });
+    this.time.delayedCall(hold, () => {
       if (!c.active) return;
       this.tweens.add({
         targets: c,
@@ -1931,7 +1948,6 @@ export class TableScene extends Phaser.Scene {
         },
       });
     });
-    sfx.emote(art.key);
   }
 
   /**
