@@ -49,7 +49,7 @@ import {
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
-import { SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { EMOTE_ART, SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -1849,7 +1849,8 @@ export class TableScene extends Phaser.Scene {
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
-      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '😊', () => this.toggleEmoteTray(), UI.slate, 28).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn.add(makeEmote(this, EMOTE_ART.gul, 0, -2, 0.4, { t: 0.3, word: false })); // K13: klavye emojisi değil, oyunun taşçığı
       this.time.addEvent({ delay: 500, loop: true, callback: () => this.emoteBtn?.setAlpha(this.emoteLimit.waitMs(0, Date.now()) > 0 ? 0.55 : 1) });
       if (!this.ctrl.online) this.time.delayedCall(2400, () => this.botGreeting());
     }
