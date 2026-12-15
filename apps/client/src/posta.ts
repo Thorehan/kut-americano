@@ -168,7 +168,7 @@ export interface PostaRow {
 }
 
 /** Hoş geldin mesajı (metin istemcide; hediyeyi sunucu herkese bir kez verir). */
-export const WELCOME_TEXT = { title: 'Hoş geldin!', text: 'Masaya hoş geldin. İlk oyunların için küçük bir hediyemiz var.' };
+export const WELCOME_TEXT = { title: "Küt'e hoş geldin!", text: `Yenilikler, hediyeler ve davet ödüllerin artık burada. İlk hediyen: ${POSTA.welcome.kp} KP.` };
 
 /** Kutudaki mesajlar, yeniden eskiye. Bağlantı gerekmez (son kopya). */
 export function postaList(now = Date.now()): PostaRow[] {
