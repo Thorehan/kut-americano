@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, RENDER_SCALE, TEXT_RES } from '../layout';
 import { haptic, sfx } from '../sfx';
+import { sallanma } from './sallan';
 import { EASE, HAPTIC, dur } from './tokens';
 
 /**
@@ -194,6 +195,8 @@ export class Button extends Phaser.GameObjects.Container {
   private pulseTween: Phaser.Tweens.Tween | null = null;
   /** Basış bu butonda başladı mı (eylem parmak kalkınca). */
   private pressed = false;
+  /** Kapalı düğme sallanması sürüyor. */
+  private shaking = false;
   /** Yazının dinlenme konumu (basılıyken drop kadar aşağı iner). */
   private labelY = 0;
   private labelColorFixed: string | null = null;
@@ -245,7 +248,7 @@ export class Button extends Phaser.GameObjects.Container {
       if (!this.enabled) {
         sfx.error();
         haptic(HAPTIC.error);
-        this.scene.tweens.add({ targets: this, x: this.x + 4, duration: dur(40), yoyo: true, repeat: 1 });
+        this.shake();
         return;
       }
       this.pressed = true;
@@ -278,6 +281,30 @@ export class Button extends Phaser.GameObjects.Container {
     const r = Math.min(18, this.bh * 0.34);
     const drop = this.pressed && this.enabled ? this.drop() : 0;
     return { x: -this.bw / 2 + 1.5, y: -this.bh / 2 + 1.5 + drop, w: this.bw - 3, h: this.bh - lip - 1.5, r: Math.max(2, r - 1.5) };
+  }
+
+  /**
+   * Kapalı düğmeye basış: kısa sallanma. Sürerken yeniden başlamaz ve x'i ayrı bir sayaçtan yürür: hızlı basışlar
+   * düğmeyi kaydırmaz, düğmenin kendi tween'leri öldürülse de yerine döner.
+   */
+  private shake() {
+    const d = dur(40);
+    if (this.shaking || !d) return;
+    this.shaking = true;
+    const place = sallanma(this);
+    const st = { v: 0 };
+    this.scene.tweens.add({
+      targets: st,
+      v: 4,
+      duration: d,
+      yoyo: true,
+      repeat: 1,
+      onUpdate: () => this.scene && place(st.v),
+      onComplete: () => {
+        this.shaking = false;
+        if (this.scene) place(0);
+      },
+    });
   }
 
   /** Basılıyken yüzün indiği mesafe (px). */
