@@ -82,7 +82,7 @@ import {
   UI,
   Zone,
 } from '../layout';
-import { insertBlock } from '../rackBlock';
+import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
@@ -3058,11 +3058,12 @@ export class TableScene extends Phaser.Scene {
     const onMeld = this.meldHits.some((h) => h.rect.contains(x, y));
     if (slot !== null) {
       const from = this.slots.indexOf(id);
+      const before = this.shownSlots();
       this.moveToSlot(id, slot);
       this.saveManual();
       if (from !== slot) this.rackMoveCount++;
       else this.tutorial?.note('sameSlot');
-      sfx.tok();
+      if (rackMoved(before, this.shownSlots())) sfx.tok();
     } else if (
       this.doubleOkeyReady() &&
       dropped?.joker &&
@@ -3115,10 +3116,11 @@ export class TableScene extends Phaser.Scene {
     // kendi alanında bir perin üstüne denk geldi ama o pere uymuyorsa: yeni per olarak hazırla
     if (hit && this.isStageDrop(x, y) && !this.groupAddOrder(tiles, hit.id).order.length) hit = undefined;
     if (slot !== null) {
+      const before = this.shownSlots();
       this.placeBlock(ids, slot, lead);
       this.saveManual();
       this.tutorial?.note('groupMove');
-      sfx.tok();
+      if (rackMoved(before, this.shownSlots())) sfx.tok();
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
       else this.showError('Sıranı bekle.', { seat: this.s.current });
@@ -3684,8 +3686,9 @@ export class TableScene extends Phaser.Scene {
   private autoSort(by: 'seri' | 'kut') {
     this.sortCounts[by]++;
     this.sortBy = by;
+    const before = this.shownSlots();
     this.arrange(by);
-    sfx.shuffle();
+    if (rackMoved(before, this.shownSlots())) sfx.shuffle();
     this.sync();
   }
 
@@ -3693,10 +3696,17 @@ export class TableScene extends Phaser.Scene {
   private restoreManual() {
     if (!this.manualSlots) return;
     const ids = new Set(this.me.hand.map((t) => t.id));
+    const before = this.shownSlots();
     this.slots = this.manualSlots.map((id) => (id !== null && ids.has(id) ? id : null));
     this.syncSlots();
-    sfx.shuffle();
+    if (rackMoved(before, this.shownSlots())) sfx.shuffle();
     this.sync();
+  }
+
+  /** Istakada görünen yerleşim (kopya): hazırlanan taşlar ıstakada çizilmez, yuvaları boş sayılır. */
+  private shownSlots(): (number | null)[] {
+    const staged = new Set(this.staged.flat());
+    return this.slots.map((id) => (id !== null && staged.has(id) ? null : id));
   }
 
   /** Oyuncu ıstakada elle bir düzen yaptı: "Kendi dizilimim" olarak sakla. */
@@ -3760,9 +3770,10 @@ export class TableScene extends Phaser.Scene {
       // yere dizme yok: elin bölünüşünü ıstakada gruplar halinde göster
       const r = this.eldenPartition();
       if (!r) return this.showError('Elin henüz tek seferde bitmiyor · biraz daha taş topla.');
+      const before = this.shownSlots();
       this.arrange('seri', [...r.melds, ...(r.leftover ? [[r.leftover]] : [])]);
       this.saveManual();
-      sfx.shuffle();
+      if (rackMoved(before, this.shownSlots())) sfx.shuffle();
       this.setStatus('Elin hazır! "Elden Bit"e bas' + (r.leftover ? ` · ${tileName(r.leftover)} atılacak` : ''), 'turn');
       this.sync();
       return;

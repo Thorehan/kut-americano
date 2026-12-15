@@ -68,3 +68,12 @@ export function insertBlock(slots: (number | null)[], rows: number[][], row: num
   overflow.forEach((id) => put(id, fromLeft));
   extra.forEach((id) => put(id, true));
 }
+
+/**
+ * Istakada en az bir taş yer değiştirdi mi? (Yerleşim aynı kaldıysa dizme / yerleştirme sesi çalınmaz.)
+ * Dizilerin sonundaki boş yuvalar sayılmaz: sütun sayısı değişince dizinin boyu da değişir.
+ */
+export function rackMoved(before: readonly (number | null)[], after: readonly (number | null)[]): boolean {
+  for (let i = 0; i < Math.max(before.length, after.length); i++) if ((before[i] ?? null) !== (after[i] ?? null)) return true;
+  return false;
+}
