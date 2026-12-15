@@ -1,5 +1,5 @@
 import type { OwnerTestersReply, RoomSummary } from '@kut/core';
-import { SERVER_URLS } from './net/connection';
+import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
@@ -26,13 +26,19 @@ interface StoredAccount {
   rev: number;
   /** Buluta gönderilmemiş değişiklik var mı. */
   dirty: boolean;
+  /** Giriş sistemi: hesap kayıtlı (ad + e-posta + parola ya da Apple / Google); user: giriş adı. */
+  registered?: boolean;
+  user?: string;
+  /** Kayıtlı hesabın bu cihazdaki oturumu kapandı (başka cihazdan çıkış / yeni parola). */
+  signedOut?: boolean;
 }
 
+/** signedOut: kayıtlı hesabın oturumu kapandı, giriş istenir (yalnız giriş sistemi açıkken olur). */
 /** dropped (N40): sunucu bu cihazdaki hesabı tanımadı (401). Yeni hesap SESSİZCE açılmaz; oyuncu karar verir. */
-export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline' | 'dropped';
+export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline' | 'dropped' | 'signedOut';
 
 let acc: StoredAccount | null = load();
-let state: SyncState = acc ? (acc.dirty ? 'pending' : 'synced') : 'none';
+let state: SyncState = acc ? (acc.signedOut ? 'signedOut' : acc.dirty ? 'pending' : 'synced') : 'none';
 let timer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let busy: Promise<void> | null = null;
@@ -213,6 +219,263 @@ export async function claimReferral(code: string): Promise<{ name: string; need:
   return { name: String(r.body.name ?? ''), need: Number(r.body.need ?? 3), you: Number(kp.you ?? 100), them: Number(kp.them ?? 200) };
 }
 
+// ------------------------------------------------------------ giriş sistemi (sunucuda GIRIS bayrağı)
+
+/** Sunucuda giriş sistemi açık mı (profil yanıtındaki `login`). Kapalıyken aşağıdaki her şey etkisizdir. */
+let loginOn = false;
+/** Ücretsiz oyun adı hakkı: 'needed' ilk ad sorulmalı · 'gift' öneriyi değiştirmeden geçti, bir hak duruyor. */
+let nick: 'needed' | 'gift' | null = null;
+const authListeners = new Set<() => void>();
+
+const OFFLINE = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+
+export type AuthStatus =
+  /** Giriş sistemi yok / kapalı: bugünkü oyun. */
+  | 'off'
+  /** Hesabını tamamla: çevrimiçi oynamak için kayıt gerekir (botlarla oyun serbest). */
+  | 'guest'
+  | 'registered'
+  /** Bu cihazdaki oturum kapandı: yeniden giriş. */
+  | 'signedOut';
+
+export function authStatus(): AuthStatus {
+  if (acc?.signedOut) return 'signedOut';
+  if (!loginOn) return 'off';
+  return acc?.registered ? 'registered' : 'guest';
+}
+
+/** Çevrimiçi oyuna girilebilir mi (sunucu da ayrıca denetler). */
+export function canPlayOnline(): boolean {
+  const s = authStatus();
+  return s === 'off' || s === 'registered';
+}
+
+/** Giriş adı (oyun içi ad değil); kayıtlı değilse null. */
+export function loginName(): string | null {
+  return acc?.user ?? null;
+}
+
+export function nickRight(): 'needed' | 'gift' | null {
+  return authStatus() === 'registered' ? nick : null;
+}
+
+/** Giriş durumu, ad hakkı ya da oturum değişti; dönen işlev dinlemeyi bırakır. */
+export function onAuthState(fn: () => void): () => void {
+  authListeners.add(fn);
+  return () => void authListeners.delete(fn);
+}
+
+function authChanged() {
+  for (const l of [...authListeners]) l();
+}
+
+/** Profil yanıtı: `full` GET'tir (kayıt durumu ve ad hakkı yalnız orada gelir). */
+function applyAuthReply(body: Record<string, unknown>, full: boolean) {
+  const before = JSON.stringify([loginOn, nick, acc?.registered]);
+  loginOn = body.login === true;
+  if (full && loginOn && acc) {
+    nick = body.nick === 'needed' || body.nick === 'gift' ? body.nick : null;
+    if (!!acc.registered !== (body.registered === true)) {
+      if (body.registered === true) acc.registered = true;
+      else {
+        delete acc.registered;
+        delete acc.user;
+      }
+      store();
+    }
+  }
+  if (before !== JSON.stringify([loginOn, nick, acc?.registered])) authChanged();
+}
+
+/** Kayıtlı hesapta 401 { reason: 'signedOut' }: yeni hesap açılmaz, jeton ve ilerleme cihazda kalır. */
+function markSignedOut() {
+  if (!acc || acc.signedOut) return;
+  acc.signedOut = true;
+  store();
+  if (timer) clearTimeout(timer);
+  timer = null;
+  state = 'signedOut';
+  authChanged();
+}
+
+/** Eşitleme duruyor mu: oturum düştü ya da kapandı (karar oyuncunun). */
+function halted(): boolean {
+  return state === 'dropped' || state === 'signedOut';
+}
+
+function unauthorized(body: Record<string, unknown>) {
+  if (body.reason === 'signedOut') markSignedOut();
+  else markDropped();
+}
+
+/** Sunucudaki kayıt durumunu ve ad hakkını tazele. */
+export async function refreshAccount(): Promise<void> {
+  if (busy) await busy;
+  await sync();
+}
+
+export type AuthResult<T = object> = ({ ok: true } & T) | { ok: false; status: number; message: string };
+
+/** Giriş uçlarına çağrı. token=false: giriş, parola sıfırlama, hatırlatma (hesap anahtarı gönderilmez). */
+async function auth(method: string, op: string, body?: unknown, token = true): Promise<AuthResult<{ body: Record<string, unknown> }>> {
+  if (token && !acc) await sync();
+  const r = token && !acc ? null : await api(method, `/v1/auth/${op}`, body, false, token);
+  if (!r) return { ok: false, status: 0, message: OFFLINE };
+  if (r.status < 200 || r.status > 299) return { ok: false, status: r.status, message: String(r.body.error ?? 'İşlem yapılamadı.') };
+  return { ok: true, body: r.body };
+}
+
+const sentReply = (r: AuthResult<{ body: Record<string, unknown> }>): AuthResult<{ to: string; resendIn: number }> =>
+  r.ok ? { ok: true, to: String(r.body.to ?? ''), resendIn: Number(r.body.resendIn ?? 0) } : r;
+
+/** Giriş adı uygun mu (yazarken). */
+export async function checkLoginName(username: string): Promise<AuthResult> {
+  const r = await auth('GET', `check?username=${encodeURIComponent(username)}`);
+  if (!r.ok) return r;
+  return r.body.ok === true ? { ok: true } : { ok: false, status: 200, message: String(r.body.message ?? 'Bu ad olmaz') };
+}
+
+/**
+ * Kayıt / "hesabını tamamla" (aynı işlem): bu cihazdaki hesaba giriş adı + e-posta + parola eklenir, kimlik ve
+ * ilerleme aynı kalır. Adrese 6 haneli kod gider; `confirmCode` ile biter.
+ */
+export async function completeAccount(username: string, email: string, password: string): Promise<AuthResult<{ to: string; resendIn: number }>> {
+  return sentReply(await auth('POST', 'protect', { username, email, password }));
+}
+
+export async function resendCode(): Promise<AuthResult<{ to: string; resendIn: number }>> {
+  return sentReply(await auth('POST', 'resend', {}));
+}
+
+/** E-postadaki kod: kayıt (ya da adres değişikliği) tamamlanır. */
+export async function confirmCode(code: string): Promise<AuthResult> {
+  const r = await auth('POST', 'verify', { code });
+  if (!r.ok) return r;
+  if (acc) {
+    acc.registered = true;
+    if (typeof r.body.username === 'string') acc.user = r.body.username;
+    store();
+  }
+  await refreshAccount(); // ad hakkı gelsin
+  authChanged();
+  return { ok: true };
+}
+
+/** İlk oyun adı önerisi (kutoyuncu4561). Seçim names.ts claimName(ad, false, true) ile yapılır. */
+export async function suggestedNick(): Promise<string | null> {
+  const r = await auth('GET', 'nick');
+  return r.ok && typeof r.body.name === 'string' ? r.body.name : null;
+}
+
+/**
+ * Giriş: bu cihaz o hesaba geçer, buluttaki ilerleme iner. Cihazdaki misafir ilerleme BİRLEŞTİRİLMEZ (ekran
+ * önceden uyarır); misafir hesabın anahtarı `kut-account-eski`de kalır. Başarılıysa ekran oyunu yeniden yükler.
+ */
+export async function signIn(username: string, password: string, label?: string): Promise<AuthResult> {
+  return adoptLogin(await auth('POST', 'login', { username, password, label }, false));
+}
+
+/** Parolamı unuttum: adres varlığı sızmasın diye yanıt her durumda aynıdır. */
+export async function forgotPassword(username: string): Promise<AuthResult> {
+  const r = await auth('POST', 'forgot', { username }, false);
+  return r.ok ? { ok: true } : r;
+}
+
+/** Koddan sonra yeni parola; giriş de yapılmış olur (signIn gibi). */
+export async function resetPassword(username: string, code: string, password: string, label?: string): Promise<AuthResult> {
+  return adoptLogin(await auth('POST', 'reset', { username, code, password, label }, false));
+}
+
+/** Giriş adımı unuttum: ad(lar) adrese gönderilir. */
+export async function remindLoginName(email: string): Promise<AuthResult> {
+  const r = await auth('POST', 'remind', { email }, false);
+  return r.ok ? { ok: true } : r;
+}
+
+export async function changePassword(old: string, password: string): Promise<AuthResult> {
+  const r = await auth('POST', 'password', { old, password });
+  return r.ok ? { ok: true } : r;
+}
+
+export async function changeEmail(password: string, email: string): Promise<AuthResult<{ to: string; resendIn: number }>> {
+  return sentReply(await auth('POST', 'email', { password, email }));
+}
+
+async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Promise<AuthResult> {
+  if (!r.ok) return r;
+  const id = String(r.body.id);
+  const token = String(r.body.token);
+  if (busy) await busy; // süren eşitleme eski hesabındır
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const prev = acc;
+  const prevState = state;
+  acc = { id, token, rev: 0, dirty: false, registered: true, ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
+  const p = await api('GET', '/v1/profile');
+  if (!p || p.status !== 200) {
+    acc = prev;
+    state = prevState;
+    return { ok: false, status: p?.status ?? 0, message: p ? 'Hesap açılamadı, tekrar dene.' : OFFLINE };
+  }
+  const rev = Number(p.body.rev ?? 0);
+  // aynı hesaba yeniden giriş ve bulut o günden beri değişmemiş: cihazda biriken ilerleme korunur
+  const keep = prev?.id === id && prev.dirty && prev.rev === rev;
+  if (prev && prev.id !== id) backupDropped(prev);
+  if (!keep) {
+    resetProfile();
+    if (p.body.profile) adoptProfile(p.body.profile);
+  }
+  acc.rev = rev;
+  acc.dirty = keep || !p.body.profile;
+  store();
+  state = acc.dirty ? 'pending' : 'synced';
+  applyNameReply(p.body);
+  setOwnerFlag(p.body.owner === true);
+  applyTesterReply(p.body);
+  applyGrants(p.body.grants);
+  applyPassView(p.body.pass);
+  applyAuthReply(p.body, true);
+  if (acc.dirty) await push();
+  if (prevState === 'dropped') dropListeners.forEach((fn) => fn());
+  authChanged();
+  return { ok: true };
+}
+
+/**
+ * Bu cihazdan çık (all: bütün cihazlardan). Bekleyen yedek önce gönderilir; gönderilemezse çıkılmaz (ilerleme
+ * kaybolmasın). Sonra cihaz boş misafir olur; hesap ve ilerleme sunucuda durur.
+ */
+export async function signOut(all = false): Promise<AuthResult> {
+  if (acc && !acc.signedOut) {
+    if (acc.dirty) await push();
+    if (acc.dirty) return { ok: false, status: 0, message: OFFLINE };
+    const r = await auth('POST', 'logout', all ? { all: true } : {});
+    if (!r.ok && r.status !== 401) return r;
+  }
+  forgetAccount();
+  // önceki hesabın işaretleri bu cihazda kalmaz
+  testerTruth = null;
+  owner = null;
+  ownerAsked = false;
+  setOwnerFlag(false);
+  authChanged();
+  return { ok: true };
+}
+
+/** Cihazdaki hesap ve ilerleme silinir (çıkış / hesap silme sonrası). */
+function forgetAccount() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  acc = null;
+  store();
+  state = 'none';
+  nick = null;
+  resetProfile();
+}
+
+// kayıtsız hesapta alan hiç gitmez (giriş sistemi kapalıyken iletiler bugünkünün aynısı)
+bindAccountKey(() => (acc?.registered && !acc.signedOut ? acc.token : null));
+
 // ------------------------------------------------------------ N40: oturum düştü
 
 const dropListeners = new Set<() => void>();
@@ -345,6 +608,7 @@ export interface Reply {
 
 /** İsteği sırayla adreslere dener (asıl adres engelliyse yedek). Hiçbirine ulaşılamazsa null. */
 async function api(method: string, path: string, body?: unknown, keepalive = false, auth = true): Promise<Reply | null> {
+  const sent = auth ? acc?.token : undefined;
   for (const base of API_URLS) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -360,6 +624,8 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
         keepalive,
       });
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      // hangi çağrı olursa olsun: bu anahtarın oturumu kapandıysa giriş istenir
+      if (res.status === 401 && json.reason === 'signedOut' && sent && acc?.token === sent) markSignedOut();
       return { status: res.status, body: json };
     } catch {
       /* sıradaki adres */
@@ -391,13 +657,13 @@ export function initAccount() {
     if (!acc) return;
     acc.dirty = true;
     store();
-    if (state === 'dropped') return; // N40: düşen oturumda yedek gönderilmez (ilerleme cihazda birikir)
+    if (halted()) return; // N40: düşen oturumda yedek gönderilmez (ilerleme cihazda birikir)
     state = 'pending';
     schedulePush();
   });
   // uygulama arka plana alınırken bekleyen yedeği hemen gönder
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && acc?.dirty && state !== 'dropped') void push(true);
+    if (document.visibilityState === 'hidden' && acc?.dirty && !halted()) void push(true);
   });
   void requestPersistentStorage();
   void sync();
@@ -414,13 +680,13 @@ function schedulePush(delay = PUSH_DELAY_MS) {
 /** Sunucuya ulaşılamadı: bir dakika sonra tekrar dene (oyun etkilenmez). */
 function goOffline() {
   state = 'offline';
-  setTimeout(() => void (state === 'dropped' ? undefined : sync()), 60_000);
+  setTimeout(() => void (halted() ? undefined : sync()), 60_000);
 }
 
 /** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
 async function sync(): Promise<void> {
   if (busy) return busy;
-  if (state === 'dropped') return; // N40: oyuncu karar verene kadar ne yeni hesap ne yedek
+  if (halted()) return; // N40: oyuncu karar verene kadar ne yeni hesap ne yedek
   busy = (async () => {
     state = 'syncing';
     if (acc) {
@@ -432,7 +698,7 @@ async function sync(): Promise<void> {
       if (r.status === 401) {
         // N40: sunucu hesabı tanımıyor. Jeton SİLİNMEZ, yeni hesap sessizce AÇILMAZ:
         // yedeklenir, durum 'dropped' olur; uyarıyı ekran gösterir, kararı oyuncu verir.
-        markDropped();
+        unauthorized(r.body);
         return;
       } else {
         const rev = Number(r.body.rev ?? 0);
@@ -446,6 +712,7 @@ async function sync(): Promise<void> {
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
         applyGrants(r.body.grants);
+        applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
     }
@@ -463,11 +730,11 @@ async function sync(): Promise<void> {
     busy = null;
   });
   await busy;
-  if (acc?.dirty && !sessionDropped()) await push();
+  if (acc?.dirty && !halted()) await push();
 }
 
 async function push(keepalive = false): Promise<void> {
-  if (!acc || !acc.dirty || state === 'dropped') return;
+  if (!acc || !acc.dirty || halted()) return;
   const sent = JSON.parse(JSON.stringify(profile())) as unknown;
   // §54 K8: herkese açık özet (arkadaş listesinde görünür); eski sunucu yok sayar
   // §61 nameApi: ad /v1/name ile değişir; profil yolu adı değiştirmez, sunucu kayıtlı adı döner
@@ -485,6 +752,7 @@ async function push(keepalive = false): Promise<void> {
     state = 'synced';
     store();
     applyNameReply(r.body);
+    applyAuthReply(r.body, false);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
   } else if (r.status === 409) {
@@ -495,7 +763,7 @@ async function push(keepalive = false): Promise<void> {
     acc.dirty = false;
     state = 'synced';
   } else if (r.status === 401) {
-    markDropped(); // N40: jeton kalır, yeni hesap açılmaz
+    unauthorized(r.body); // N40: jeton kalır, yeni hesap açılmaz
     return;
   } else {
     state = 'offline';
@@ -508,18 +776,22 @@ async function push(keepalive = false): Promise<void> {
  * hiçbir şey silinmez ve false döner (yarım silme olmasın).
  */
 export async function deleteAccount(): Promise<boolean> {
+  return (await deleteAccountWith()).ok;
+}
+
+/** Aynı silme; kayıtlı hesap parola ister (sunucu denetler), ret nedeni `message`dadır. */
+export async function deleteAccountWith(password?: string): Promise<AuthResult> {
   if (timer) clearTimeout(timer);
   if (acc) {
-    const r = await api('DELETE', '/v1/account');
-    if (!r || (r.status !== 200 && r.status !== 401)) return false;
+    const r = await api('DELETE', '/v1/account', password !== undefined ? { password } : undefined);
+    if (!r) return { ok: false, status: 0, message: OFFLINE };
+    // oturumu kapanmış kayıtlı hesap silinmiş sayılmaz: önce giriş
+    if (r.status !== 200 && (r.status !== 401 || r.body.reason === 'signedOut')) return { ok: false, status: r.status, message: String(r.body.error ?? 'Hesap silinemedi.') };
   }
   const wasDropped = state === 'dropped';
-  acc = null;
-  store();
-  state = 'none';
+  forgetAccount();
   if (wasDropped) dropListeners.forEach((fn) => fn());
-  resetProfile();
-  return true;
+  return { ok: true };
 }
 
 /**
