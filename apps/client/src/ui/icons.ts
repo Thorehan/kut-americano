@@ -32,6 +32,7 @@ export type IconName =
   | 'lock'
   | 'gift'
   | 'home'
+  | 'download'
   // rozetler (§26 G5: emoji yerine çizim)
   | 'teamStar'
   | 'stopwatch'
@@ -363,6 +364,25 @@ const ICONS: Record<IconName, Draw> = {
     c.closePath();
     c.fill();
     c.restore();
+  },
+  // K34 "Uygulamayı yükle": aşağı ok + tepsi
+  download: (c) => {
+    c.lineWidth = 12;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(48, 14);
+    c.lineTo(48, 58);
+    c.moveTo(28, 40);
+    c.lineTo(48, 60);
+    c.lineTo(68, 40);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(16, 64);
+    c.lineTo(16, 80);
+    c.lineTo(80, 80);
+    c.lineTo(80, 64);
+    c.stroke();
   },
   check: (c) => {
     c.lineWidth = 14;

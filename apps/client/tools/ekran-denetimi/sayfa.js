@@ -51,7 +51,32 @@
     for (const o of [...m.sys.displayList.list]) if (o.depth >= 900) o.destroy();
   }
 
+  // K34: sahte kurulum istemi. Gerçek istem başsız tarayıcıda her zaman gelmez; kart ölçülsün diye olay elle atılır.
+  // (iOS'ta ve yerel uygulamada gerçekte hiç gelmez: iOS cihazlarındaki bulgu yalnız yerleşim içindir.)
+  function yuklemeIstemi(ac) {
+    if (!ac) return void window.dispatchEvent(new Event('appinstalled')); // saklanan istemi bırakır: kart kalkar
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = async () => {};
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    window.dispatchEvent(e);
+  }
+
+  async function menuYukle() {
+    await menu();
+    const m = S('menu');
+    // × (Sonra) kaydı ve güncelleme kartı yükleme kartını gizler: ikisi de kaldırılır
+    for (const k of Object.keys(localStorage)) if (k.endsWith('kut-install-later')) localStorage.removeItem(k);
+    m.updateCard?.destroy();
+    m.updateCard = null;
+    yuklemeIstemi(true);
+    if (!(await kadar(() => m.installCard?.active, 4000))) throw new Error('yükleme kartı görünmedi (canInstall / installCard)');
+    await bekle(500);
+    sar();
+    await bekle(200);
+  }
+
   async function menu() {
+    yuklemeIstemi(false); // 'menu-yukle' durumundan kalan kart öbür durumlara taşmasın
     if (!S('menu').sys.isActive()) await sahne('menu');
     await bekle(1500); // whenFree ile gelen pencereler önce açılsın, sonra kapatılsın
     menuTemizle();
@@ -87,6 +112,7 @@
       sar();
     },
     menu: menu,
+    'menu-yukle': menuYukle,
     'menu-ayarlar': async () => (await menu(), S('menu').showSettings(), await bekle(500), sar()),
     'menu-online': async () => (await menu(), S('menu').showOnlinePicker(), await bekle(500), sar()),
     'menu-botlar': async () => (await menu(), S('menu').showBotSheet(), await bekle(500), sar()),
