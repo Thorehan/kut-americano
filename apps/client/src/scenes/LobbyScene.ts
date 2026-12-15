@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, normalizeCode } from '@kut/core';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, contractAt, customName, normalizeCode } from '@kut/core';
 import { OnlineController } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
@@ -19,7 +19,10 @@ import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
 import { TEAMS } from '../ui/team';
-import { SHORT_NAMES, estimateMinutes, handsBrief, handsSummary, roomHands } from '../ui/roomRules';
+import { HANDS_MAX, customHandsOn, customKey, myHands, packCustoms, withMine } from '../customHands';
+import { openCustomEditor } from '../ui/customEditor';
+import { openCustomList } from '../ui/customList';
+import { estimateMinutes, handsBrief, handsSummary, roomHands, shortOf } from '../ui/roomRules';
 import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
 import { friendsAvailable, setWhere } from '../net/friends';
@@ -67,6 +70,10 @@ export class LobbyScene extends Phaser.Scene {
   private createOrder: RuleOrder = 'classic';
   /** Oda kurarken seçilen eller (null = tüm eller). */
   private createRules: number[] | null = null;
+  /** createRules içindeki CUSTOM_BASE + i numaralarının tanımları (§82). */
+  private createCustoms: CustomContract[] = [];
+  /** Odaya özel el yollandı, sunucunun yankısı bekleniyor (eski sunucu alanı yok sayar). */
+  private customSent = false;
   private picker: Phaser.GameObjects.Container | null = null;
   private leaving = false;
   /** "Odaya giriliyor…" açılır penceresi ve zaman aşımı. */
@@ -84,7 +91,7 @@ export class LobbyScene extends Phaser.Scene {
   private sheetGuard: Phaser.GameObjects.Zone | null = null;
   private sheetOpen = false;
   /** Panelde değiştirilen, sunucudan henüz dönmemiş gelişmiş sıra (null = kapat). */
-  private draft: { order: number[] | null; at: number } | null = null;
+  private draft: { order: number[] | null; customs: CustomContract[]; at: number } | null = null;
   /** Test oyuncusunun az önce değiştirdiği el sınırı (sunucudan dönene dek; art arda dokunuşlar üst üste eklensin). */
   private limitDraft: { max: number; at: number } | null = null;
   /** Şeritte kutucuk sürükleniyor: gelen lobi bırakınca çizilir. */
@@ -211,6 +218,10 @@ export class LobbyScene extends Phaser.Scene {
     if (m.t === 'lobby' || m.t === 'state' || m.t === 'error' || m.t === 'left') this.hideBusy();
     if (m.t === 'lobby') {
       this.lobby = m.lobby;
+      if (this.customSent) {
+        this.customSent = false;
+        if (!m.lobby.custom) showNotice(this, 'warn', 'Sunucu özel eli henüz desteklemiyor');
+      }
       // panelde az önce yapılan değişiklik sunucudan döndüyse (ya da çok beklendiyse) taslak biter
       const d = this.draft;
       if (d && (sameList(m.lobby.order?.length ? m.lobby.order : null, d.order) || Date.now() - d.at > 1500)) this.draft = null;
@@ -441,7 +452,7 @@ export class LobbyScene extends Phaser.Scene {
     const random = new Button(this, 480, rows[1], 208, 50, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
     c.add(txt(this, 140, rows[2] - 46, 'ELLER', 13, UI.muted, 900));
     const all = new Button(this, 260, rows[2], 208, 50, 'Tüm eller', () => setRules(null), UI.slate, 17).setIcon(icon('star'), 22);
-    const pick = new Button(this, 480, rows[2], 208, 50, '', () => this.pickRules(this.createRules, (r) => setRules(r)), UI.slate, 17).setIcon(icon('check'), 22);
+    const pick = new Button(this, 480, rows[2], 208, 50, '', () => this.pickRules(this.createRules, this.createCustoms, (r, customs) => setRules(r, customs)), UI.slate, 17).setIcon(icon('check'), 22);
     const setMode = (m: GameMode) => {
       this.createMode = m;
       solo.setSelected(m === 'solo', UI.slate);
@@ -457,8 +468,9 @@ export class LobbyScene extends Phaser.Scene {
       classic.setSelected(o === 'classic', UI.slate);
       random.setSelected(o === 'random', UI.slate);
     };
-    const setRules = (r: number[] | null) => {
+    const setRules = (r: number[] | null, customs: CustomContract[] = []) => {
       this.createRules = r;
+      this.createCustoms = customs;
       all.setSelected(!r, UI.slate);
       pick.setSelected(!!r, UI.slate).setLabel(r ? `Seçili · ${r.length} el` : 'Elleri seç');
       if (r) setOrder('classic');
@@ -466,7 +478,7 @@ export class LobbyScene extends Phaser.Scene {
     };
     setMode(this.createMode);
     setOrder(this.createOrder);
-    setRules(this.createRules);
+    setRules(this.createRules, this.createCustoms);
     c.add([solo, team, classic, random, all, pick]);
     c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.createRoom(), UI.green, 22).setIcon(icon('plus'), 26));
 
@@ -485,7 +497,8 @@ export class LobbyScene extends Phaser.Scene {
     this.setStatus('Oda kuruluyor…');
     const go = () => {
       connection.openNew();
-      connection.send({ t: 'create', name: playerName(), mode: this.createMode, ruleOrder: this.createOrder, rules: this.createRules, ...look() });
+      connection.send({ t: 'create', name: playerName(), mode: this.createMode, ruleOrder: this.createOrder, rules: this.createRules, ...(this.createCustoms.length ? { custom: this.createCustoms } : {}), ...look() });
+      this.customSent = this.createCustoms.length > 0;
     };
     this.showBusy('Oda kuruluyor…', go);
     go();
@@ -638,6 +651,14 @@ export class LobbyScene extends Phaser.Scene {
       c.once('destroy', () => ev.remove(false));
     }
     c.add(new Button(this, 110, 600, 170, 56, 'Odadan Çık', () => this.leaveRoom(), UI.red, 16));
+    if (l.custom?.length) {
+      // §82: herkes baştan bilsin (Hazırım'ın sağındaki boş köşe)
+      const cg = this.add.graphics();
+      panel(cg, GAME_W - 300, 584, 276, 64, 16, 0x143a5c, 0.95, 0x6fb4ff, 1);
+      c.add(cg);
+      c.add(txt(this, GAME_W - 162, 604, 'ÖZEL ELLİ ODA', 18, '#cfe6ff', 900).setOrigin(0.5));
+      c.add(txt(this, GAME_W - 162, 628, 'İstatistik ve rozete sayılmaz', 15, UI.cream, 800).setOrigin(0.5));
+    }
     this.setStatus('');
 
     // açık ayar paneli güncel lobiyle yeniden çizilir (kurucu değilse kapanır)
@@ -931,11 +952,18 @@ export class LobbyScene extends Phaser.Scene {
   // ---------------------------------------------------------------- ayarlar paneli (§28 B, E1)
 
   /** Kurucunun ayarları: lobideki her şey + panelde henüz sunucudan dönmemiş gelişmiş sıra. */
-  private sendSettings(patch: { mode?: GameMode; ruleOrder?: RuleOrder; rules?: number[] | null; length?: 'full' | 'short'; order?: number[] | null; maxRounds?: number }) {
+  private sendSettings(patch: { mode?: GameMode; ruleOrder?: RuleOrder; rules?: number[] | null; length?: 'full' | 'short'; order?: number[] | null; maxRounds?: number; custom?: CustomContract[] }) {
     const l = this.lobby;
     if (!l) return;
     const h = roomHands(l);
-    connection.send({ t: 'settings', mode: l.mode, ruleOrder: l.ruleOrder, rules: h.picked, length: h.length, order: this.currentOrder(), maxRounds: this.limitDraft?.max ?? h.max, ...patch });
+    const msg = { t: 'settings' as const, mode: l.mode, ruleOrder: l.ruleOrder, rules: h.picked, length: h.length, order: this.currentOrder(), maxRounds: this.limitDraft?.max ?? h.max, ...patch };
+    const customs = patch.custom ?? this.currentCustoms();
+    // §82: kullanılmayan tanım odada kalmasın (yoksa hazır ellerle oynanan oda da özel elli sayılır)
+    if (customs.length || l.custom?.length) {
+      const p = packCustoms(msg.rules, msg.order, customs);
+      connection.send({ ...msg, rules: p.rules, order: p.order, custom: p.customs });
+      this.customSent = p.customs.length > 0;
+    } else connection.send(msg);
   }
 
   /** Gelişmiş sıra: panelde az önce değiştirilen (sunucudan dönmemiş) ya da lobideki. */
@@ -944,9 +972,15 @@ export class LobbyScene extends Phaser.Scene {
     return this.lobby?.order?.length ? this.lobby.order : null;
   }
 
-  private setOrder(order: number[] | null) {
-    this.draft = { order, at: Date.now() };
-    this.sendSettings({ order });
+  private currentCustoms(): CustomContract[] {
+    return this.draft?.customs ?? this.lobby?.custom ?? [];
+  }
+
+  private setOrder(order: number[] | null, customs: CustomContract[] = this.currentCustoms()) {
+    const rules = this.lobby ? roomHands(this.lobby).picked : null;
+    const p = packCustoms(rules, order, customs);
+    this.draft = { order: p.order, customs: p.customs, at: Date.now() };
+    this.sendSettings({ rules: p.rules, order: p.order, custom: p.customs });
     this.renderSheet(false);
   }
 
@@ -1053,7 +1087,7 @@ export class LobbyScene extends Phaser.Scene {
     const pick = new Button(this, e2, by, bw, 46, h.picked ? `Seçili · ${h.picked.length}` : 'Seç…', () => {
       if (adv) return why(e2, by, ADV_MSG);
       // seçili eller kendi sayısıyla, sırayla oynanır (uzunluk Tam'a döner)
-      this.pickRules(h.picked, (r) => this.sendSettings({ rules: r, ruleOrder: 'classic', length: 'full' }));
+      this.pickRules(h.picked, h.customs, (r, customs) => this.sendSettings({ rules: r, custom: customs, ruleOrder: 'classic', length: 'full' }));
     }, UI.slate, 15);
     all.setSelected(!h.picked, UI.slate).setAlpha(adv ? 0.5 : 1);
     pick.setSelected(!!h.picked, UI.slate).setAlpha(adv ? 0.5 : 1);
@@ -1079,6 +1113,8 @@ export class LobbyScene extends Phaser.Scene {
     // Tamam 1050'de başlar, üstteki ELLER düğmeleri ay−35'te biter; değer, binmez
     c.add(infoBadge(this, x0 + W - 250, ay, 18, () => this.showSheetInfo(), 8));
     if (order) this.renderAdvanced(c, order, max, !!l.testerHost, x0, W, top + 188);
+    // §82: Gelişmiş satırında sınır düğmeleri (…843) ile "i" alanı (957…) arasındaki boşluk
+    if (order && customHandsOn()) c.add(new Button(this, 900, ay, 104, 50, '+ Özel', () => this.openAdvancedCustoms(max), UI.blue, 18).setHitSize(104, 86, 9));
 
     // karartma yerinde belirir, yalnız panel alttan çıkar (§48)
     if (animate) sheetIn(this, c);
@@ -1092,7 +1128,7 @@ export class LobbyScene extends Phaser.Scene {
     return this.pageHeader ? [...c.list.filter((o) => !(o instanceof Phaser.GameObjects.Rectangle && o.width >= GAME_W)), this.pageHeader] : c;
   }
 
-  private openHandsInfo(on: 'home' | 'sheet', o: { title: string; list: readonly number[] | null; rounds: number }, under: Under) {
+  private openHandsInfo(on: 'home' | 'sheet', o: { title: string; list: readonly number[] | null; rounds: number; customs?: readonly CustomContract[] }, under: Under) {
     this.closeHandsInfo();
     const h = showHandsInfo(this, {
       ...o,
@@ -1126,7 +1162,7 @@ export class LobbyScene extends Phaser.Scene {
     const under: Phaser.GameObjects.GameObject[] = [];
     if (this.view) under.push(this.view);
     if (this.pageHeader) under.push(this.pageHeader);
-    this.openHandsInfo('home', { title, list: random ? null : list, rounds: list.length }, under);
+    this.openHandsInfo('home', { title, list: random ? null : list, rounds: list.length, customs: this.createCustoms }, under);
   }
 
   /** Oda Ayarları: panelde görünen ayara göre (Gelişmiş açıksa elle kurulan sıra). */
@@ -1138,7 +1174,7 @@ export class LobbyScene extends Phaser.Scene {
     const len = h.length === 'short' ? 'Kısa' : 'Tam';
     const list = order ?? h.list;
     const title = order ? 'Gelişmiş' : h.kind === 'picked' ? 'Seçili Eller' : h.kind === 'random' ? `${len} · Rastgele` : `${len} · Sıralı`;
-    this.openHandsInfo('sheet', { title, list, rounds: list?.length ?? h.count }, this.sheetUnder(this.sheet));
+    this.openHandsInfo('sheet', { title, list, rounds: list?.length ?? h.count, customs: order ? this.currentCustoms() : h.customs }, this.sheetUnder(this.sheet));
   }
 
   /**
@@ -1263,14 +1299,21 @@ export class LobbyScene extends Phaser.Scene {
       const p = slot(k);
       const t = this.add.container(p.x, p.y);
       const tg = this.add.graphics();
-      const special = CONTRACTS[ci].mode !== 'normal';
+      const own = ci >= CUSTOM_BASE; // özel el: mavi kutucuk
+      const special = !own && CONTRACTS[ci].mode !== 'normal';
       tg.fillStyle(0x06191b, 1);
       tg.fillRoundedRect(-tw / 2 - 1, -th / 2 - 1, tw + 2, th + 2, 10);
-      tg.fillStyle(special ? 0xc58a0c : 0xcdb98e, 1);
+      tg.fillStyle(own ? 0x5f8fc4 : special ? 0xc58a0c : 0xcdb98e, 1);
       tg.fillRoundedRect(-tw / 2, -th / 2, tw, th, 9);
-      tg.fillStyle(special ? 0xffd76a : 0xfff8ea, 1);
+      tg.fillStyle(own ? 0xcfe6ff : special ? 0xffd76a : 0xfff8ea, 1);
       tg.fillRoundedRect(-tw / 2, -th / 2, tw, th - 5, 9);
-      const label = txt(this, 0, -3, SHORT_NAMES[ci] ?? '?', 16, '#3a2600', 900).setOrigin(0.5);
+      const label = txt(this, 0, -3, shortOf(ci, this.currentCustoms()), 16, '#3a2600', 900).setOrigin(0.5);
+      if (own && label.width > tw - 6) {
+        // özel el kısa adı uzun olabilir: okunur kalsın diye iki satır ("1Ç+3K" / "+4K+5S")
+        const parts = label.text.split('+');
+        const cut = Math.ceil(parts.length / 2);
+        if (parts.length > 1) label.setText(`${parts.slice(0, cut).join('+')}\n+${parts.slice(cut).join('+')}`).setAlign('center').setLineSpacing(-4).setFontSize(13);
+      }
       if (label.width > tw - 6) label.setScale((tw - 6) / label.width);
       t.add([tg, label]);
       t.setSize(tw, th);
@@ -1361,7 +1404,7 @@ export class LobbyScene extends Phaser.Scene {
       list.forEach((ci, k) => {
         const col = Math.floor(k / rows);
         const row = k % rows;
-        const t = txt(this, x0 + 40 + col * colW, ly + row * pitch, `${k + 1}. ${CONTRACTS[ci]?.name ?? '?'}`, 21, UI.cream, 800).setOrigin(0, 0.5);
+        const t = txt(this, x0 + 40 + col * colW, ly + row * pitch, `${k + 1}. ${contractAt(ci, l.custom)?.name ?? '?'}`, 21, UI.cream, 800).setOrigin(0, 0.5);
         if (t.width > colW - 16) t.setScale((colW - 16) / t.width);
         c.add(t);
       });
@@ -1376,9 +1419,12 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   /** Oynanacak elleri seç: 15 kural, dokunarak işaretle; en az 1 el. */
-  private pickRules(current: number[] | null, onDone: (r: number[] | null) => void) {
+  private pickRules(current: number[] | null, customs: readonly CustomContract[], onDone: (r: number[] | null, customs: CustomContract[]) => void) {
     this.picker?.destroy();
-    const sel = new Set(current ?? FULL_ORDER);
+    const sel = new Set((current ?? FULL_ORDER).filter((i) => i < CUSTOM_BASE));
+    // §82: seçili özel eller (tanımın kendisi; numara Tamam'da verilir)
+    let own = (current ?? []).flatMap((i) => (i >= CUSTOM_BASE && customs[i - CUSTOM_BASE] ? [customs[i - CUSTOM_BASE]] : []));
+    const total = () => sel.size + own.length;
     const c = this.add.container(0, 0).setDepth(4000);
     this.picker = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
@@ -1408,7 +1454,12 @@ export class LobbyScene extends Phaser.Scene {
         r.tur.setColor(on ? '#6b4300' : UI.muted);
         r.name.setColor(on ? '#3a2600' : '#ffffff');
       });
-      countT.setText(`${sel.size} el seçili · seçilenler tur sırasıyla oynanır`);
+      countT.setText(`${total()} el seçili · seçilenler tur sırasıyla oynanır${own.length ? ' · özel eller sona gelir' : ''}`);
+    };
+    const full = () => {
+      if (total() < HANDS_MAX) return false;
+      showNotice(this, 'warn', `${HANDS_MAX} el dolu: önce bir elin işaretini kaldır`);
+      return true;
     };
     // kutucuklar tam oyunun oynanış sırasıyla (§28 C1: 14. Çift Eli, 15. Elden Bitme); i = kural numarası, n = tur
     FULL_ORDER.forEach((i, n) => {
@@ -1417,9 +1468,10 @@ export class LobbyScene extends Phaser.Scene {
       const row = Math.floor(n / 3);
       const b = new Button(this, x0 + 175 + col * 325, y0 + 96 + row * 72, 305, 58, '', () => {
         if (sel.has(i)) {
-          if (sel.size > 1) sel.delete(i);
+          if (total() > 1) sel.delete(i);
           else showNotice(this, 'warn', 'En az bir el seçili olmalı');
-        } else sel.add(i);
+        } else if (full()) return;
+        else sel.add(i);
         paint();
       }, UI.slate, 15);
       const left = b.x - b.width / 2;
@@ -1430,22 +1482,165 @@ export class LobbyScene extends Phaser.Scene {
       rows.push({ b, bx: left + 16, by: b.y - 15, box, mark, tur, name });
       c.add([b, box, mark, tur, name]);
     });
+    if (customHandsOn()) this.pickerCustoms(c, x0, y0 + 96 + 5 * 72, {
+      list: () => own,
+      toggle: (def) => {
+        if (own.some((d) => customKey(d) === customKey(def))) {
+          if (total() <= 1) {
+            showNotice(this, 'warn', 'En az bir el seçili olmalı');
+            return false;
+          }
+          own = own.filter((d) => customKey(d) !== customKey(def));
+        } else if (full()) return false;
+        else own = [...own, def];
+        paint();
+        return true;
+      },
+      replace: (old, next) => {
+        own = own.flatMap((d) => (customKey(d) !== customKey(old) ? [d] : next ? [next] : []));
+        if (!total()) FULL_ORDER.forEach((i) => sel.add(i));
+        paint();
+      },
+      only: () => {
+        sel.clear();
+        paint();
+      },
+    });
     const close = () => {
       popOut(this, c);
       this.picker = null;
     };
     c.add(new Button(this, x0 + 150, y0 + H - 52, 200, 52, 'Tümünü seç', () => {
-      CONTRACTS.forEach((_, i) => sel.add(i));
+      if (own.length) showNotice(this, 'info', `Önce özel elleri bırak: hazır ellerle birlikte en fazla ${HANDS_MAX} el`);
+      else CONTRACTS.forEach((_, i) => sel.add(i));
       paint();
     }, UI.slate, 16));
     c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 52, 200, 56, 'Tamam', () => {
       const list = FULL_ORDER.filter((i) => sel.has(i));
       close();
-      onDone(list.length === CONTRACTS.length ? null : list);
+      if (own.length) onDone([...list, ...own.map((_, i) => CUSTOM_BASE + i)], own);
+      else onDone(list.length === CONTRACTS.length ? null : list, []);
     }, UI.green, 20).setIcon(icon('check'), 22));
     c.add(new Button(this, GAME_W / 2 - 80, y0 + H - 52, 160, 52, 'Vazgeç', close, UI.slate, 16));
     paint();
     popIn(this, c);
+  }
+
+  /**
+   * "Elleri seç" altındaki özel el satırı (§82): hazır ellerin ızgarasındaki boş 6. sıra. İlk iki yuva son
+   * seçili / kayıtlı özel eller (aynı işaret kutusu, "ÖZEL" etiketi), üçüncüsü "Özel ellerim". Hiç yoksa
+   * ilk yuva "+ Özel el oluştur". Hazır ellerin hiçbiri yer değiştirmez.
+   */
+  private pickerCustoms(
+    c: Phaser.GameObjects.Container,
+    x0: number,
+    y: number,
+    s: { list: () => CustomContract[]; toggle: (d: CustomContract) => boolean; replace: (old: CustomContract, next?: CustomContract) => void; only: () => void },
+  ) {
+    const row = this.add.container(0, 0);
+    c.add(row);
+    const on = (d: CustomContract) => s.list().some((x) => customKey(x) === customKey(d));
+    const slot = (k: number) => x0 + 175 + k * 325;
+    const draw = () => {
+      if (!row.active) return;
+      row.removeAll(true);
+      const all = withMine(s.list());
+      if (!all.length) {
+        row.add(
+          new Button(this, slot(0), y, 305, 58, 'Özel el oluştur', () => {
+            openCustomEditor(this, {
+              depth: 4050,
+              onSaved: (def) => {
+                // kaydedilen el hemen seçilir; 15 el doluysa uyarı çıkar, el yine de kayıtlıdır
+                s.toggle(def);
+                draw();
+              },
+            });
+          }, UI.blue, 18).setIcon(icon('plus'), 22),
+        );
+        row.add(txt(this, slot(1) - 152, y - 11, 'Çift, küt ve seriyi karıştırıp kendi kuralını kur', 17, UI.cream, 800).setOrigin(0, 0.5));
+        row.add(txt(this, slot(1) - 152, y + 12, 'Özel elli oyun istatistik, rozet ve sıralamaya sayılmaz', 15, UI.muted, 800).setOrigin(0, 0.5));
+        return;
+      }
+      const shown = [...all.filter(on), ...all.filter((d) => !on(d))].slice(0, 2);
+      shown.forEach((d, k) => {
+        const sel = on(d);
+        const b = new Button(this, slot(k), y, 305, 58, '', () => {
+          if (s.toggle(d)) draw();
+        }, UI.slate, 15);
+        b.setSelected(sel, UI.slate);
+        const left = b.x - b.width / 2;
+        const box = this.add.graphics();
+        box.fillStyle(0x06191b, sel ? 0.35 : 0.6).fillRoundedRect(left + 16, y - 15, 28, 28, 8);
+        box.lineStyle(2, sel ? 0x5a3300 : 0xa9d2cb, sel ? 0.9 : 0.6).strokeRoundedRect(left + 16, y - 15, 28, 28, 8);
+        row.add([b, box]);
+        if (sel) row.add(this.add.image(left + 30, y - 1, icon('check')).setScale(0.2).setTint(0x3a2600));
+        row.add(txt(this, left + 56, y - 13, 'ÖZEL', 11, sel ? '#6b4300' : '#9fd0ff', 900).setOrigin(0, 0.5));
+        row.add(fitW(txt(this, left + 56, y + 7, customName(d), 16, sel ? '#3a2600' : '#ffffff', 900).setOrigin(0, 0.5), 305 - 56 - 14));
+      });
+      const bx = all.length > 1 ? slot(2) : slot(1);
+      row.add(
+        new Button(this, bx, y, 305, 58, `Özel ellerim · ${myHands().length}`, () => {
+          openCustomList(this, {
+            depth: 4050,
+            mode: 'sec',
+            used: s.list,
+            count: (d) => (on(d) ? 1 : 0),
+            change: (d) => s.toggle(d),
+            replaced: s.replace,
+            onlyCustom: s.only,
+            onClose: draw,
+          });
+        }, UI.blue, 18).setIcon(icon('list'), 22),
+      );
+    };
+    draw();
+  }
+
+  /** Gelişmiş sıraya özel el ekleme (§82): adetli liste; + sona ekler, − o elin son kutucuğunu siler. */
+  private openAdvancedCustoms(max: number) {
+    const order = () => this.currentOrder() ?? [];
+    const customs = () => this.currentCustoms();
+    const no = (d: CustomContract) => {
+      const i = customs().findIndex((x) => customKey(x) === customKey(d));
+      return i < 0 ? -1 : CUSTOM_BASE + i;
+    };
+    openCustomList(this, {
+      depth: 4050,
+      mode: 'adet',
+      used: customs,
+      count: (d) => order().filter((i) => i === no(d)).length,
+      change: (d, by) => {
+        const o = order();
+        const n = no(d);
+        if (by > 0) {
+          if (o.length >= max) {
+            showNotice(this, 'warn', `En fazla ${max} el: önce bir eli azalt`);
+            return false;
+          }
+          if (n >= 0) this.setOrder([...o, n]);
+          else this.setOrder([...o, CUSTOM_BASE + customs().length], [...customs(), d]);
+          return true;
+        }
+        const k = o.lastIndexOf(n);
+        if (k < 0) return false;
+        if (o.length <= 1) {
+          showNotice(this, 'warn', 'En az 1 el oynanır');
+          return false;
+        }
+        this.setOrder(o.filter((_, i) => i !== k));
+        return true;
+      },
+      replaced: (old, next) => {
+        const n = no(old);
+        if (n < 0) return;
+        if (next) this.setOrder(order(), customs().map((d, i) => (i === n - CUSTOM_BASE ? next : d)));
+        else {
+          const rest = order().filter((i) => i !== n);
+          this.setOrder(rest.length ? rest : [...FULL_ORDER]);
+        }
+      },
+    });
   }
 
   private leaveRoom() {

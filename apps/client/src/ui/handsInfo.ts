@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS } from '@kut/core';
+import { CONTRACTS, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, contractAt, type CustomContract } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { Button } from './Button';
 import { BACKDROP_OUT_MS, isBackdrop } from './backdrop';
@@ -21,6 +21,8 @@ export interface HandsInfoOpts {
   title: string;
   /** Oynanacak eller sırasıyla; null = rastgele (her el oranlarla çekilir). */
   list: readonly number[] | null;
+  /** Listedeki özel ellerin tanımları (§82). */
+  customs?: readonly CustomContract[];
   /** Oynanacak el sayısı (rastgelede gerekli; sıralıda list uzunluğu). */
   rounds?: number;
   /** Tahmini süre yazısı ("~15 dk"). */
@@ -93,7 +95,7 @@ export function showHandsInfo(scene: Phaser.Scene, o: HandsInfoOpts): HandsInfo 
   const GAP = 7;
   // satırlar (yükseklik açıklamanın satır sayısına göre)
   const rows = list.map((ci, n) => {
-    const k = CONTRACTS[ci];
+    const k = contractAt(ci, o.customs) ?? CONTRACTS[0];
     const special = k.mode !== 'normal';
     const name = txt(scene, X0 + 116, 0, k.name, 22, special ? UI.goldHex : '#ffffff', 900).setOrigin(0, 0);
     const desc = txt(scene, X0 + 116, 0, k.description, 18, UI.cream, 700, { wordWrap: { width: W - 180 } }).setOrigin(0, 0);

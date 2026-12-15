@@ -1215,7 +1215,15 @@ async function showRoomList(scene: Phaser.Scene, depth = 1300) {
       g.fillStyle(waiting ? UI.gold : UI.green, 1);
       g.fillRoundedRect(x0 + 140, y + 17, bw, 28, 14);
       body.add(txt(scene, x0 + 140 + bw / 2, y + 31, waiting ? 'Bekliyor' : 'Oynanıyor', 14, waiting ? '#3a2600' : '#fff', 900).setOrigin(0.5));
-      body.add(txt(scene, x0 + 260, y + 9, roomDetail(rm), 16, '#fff', 900));
+      const dt = txt(scene, x0 + 260, y + 9, roomDetail(rm), 16, '#fff', 900);
+      body.add(dt);
+      if (rm.custom) {
+        // §82: "özel elli oda" rozeti, ayrıntının hemen sağında
+        const ct = txt(scene, dt.x + dt.width + 24, y + 19, 'Özel elli', 14, '#0b2740', 900).setOrigin(0, 0.5);
+        g.fillStyle(0x9fd0ff, 1);
+        g.fillRoundedRect(ct.x - 10, y + 8, ct.width + 20, 22, 11);
+        body.add(ct);
+      }
       body.add(txt(scene, x0 + 260, y + 35, roomPlayers(rm), 14, UI.muted, 800));
       const z = scene.add.zone(x0 + W / 2, y + 31, W - 60, 62).setInteractive({ useHandCursor: true });
       body.add(z);
@@ -1249,7 +1257,7 @@ async function showRoomList(scene: Phaser.Scene, depth = 1300) {
 function roomDetail(rm: RoomSummary): string {
   const kind = rm.match ? `Maç${rm.table ? ` · ${rm.table}` : ''}` : rm.mode === 'team' ? 'Takım' : 'Tekli';
   if (rm.status !== 'waiting') return `${kind} · El ${rm.round}/${rm.total} · ${rm.contract}`;
-  const hands = rm.rules ? `Seçili ${rm.rules.length} el` : rm.ruleOrder === 'random' ? 'Rastgele kurallar' : `${rm.total} el`;
+  const hands = rm.custom ? `${rm.total} el` : rm.rules ? `Seçili ${rm.rules.length} el` : rm.ruleOrder === 'random' ? 'Rastgele kurallar' : `${rm.total} el`;
   const seated = rm.players.filter((p) => p.human).length;
   return `${kind} · ${hands} · ${seated}/4 oyuncu`;
 }

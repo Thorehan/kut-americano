@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { CONTRACTS, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
@@ -1626,7 +1626,7 @@ export class MenuScene extends Phaser.Scene {
     };
     const round = state.roundIndex - state.firstRound + 1;
     const total = state.lastRound - state.firstRound + 1;
-    const rule = CONTRACTS[state.contractOrder[state.roundIndex]]?.name ?? '';
+    const rule = contractOf(state, state.roundIndex).name;
     const me = state.players[0];
     const place = state.players.filter((p) => p.score < me.score).length + 1;
     const mins = Math.max(1, Math.round((Date.now() - at) / 60000));
