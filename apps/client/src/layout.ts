@@ -131,8 +131,13 @@ export const STRIP = { x: 238, y: 388, w: 796, h: 74 };
 /** Şerit açıkken kendi perlerin: destenin altında, iki yandaki rakip alanlarının arasında. */
 export const MELD_ZONE_UP: Zone = { x0: 476, x1: 804, y0: 336, y1: 384 };
 
-/** Sol üstteki kural kartı. */
+/** Sol üstteki kural kartı (kendi ölçüsü; oyunda açık hâli RULE_OPEN katı görünür). */
 export const RULE_CARD = { x: 10, y: 6, w: 466, h: 82 };
+/**
+ * Açık kartın büyütmesi (K13): kısa süre bakılıp kapatılır, üstteki oyuncuyu geçici örter. 699 × 123 px olur:
+ * sağda ifade düğmesine, altta desteye, duruma ve ıstakaya değmez. Öğreticide kart hep açık durduğu için 1.
+ */
+export const RULE_OPEN = 1.5;
 /** Kural kartında açıklamanın satır genişliği. */
 export const RULE_DESC_W = 296; // K9: 302 → 296, "fazlalık" ile arası ≥ 9 px (en uzun satır 293)
 /** Kural kartı kapalıyken kalan sekme (§30 B3). hitH: dokunma alanı yüksekliği (ekran üstünden; kart kadar). */
