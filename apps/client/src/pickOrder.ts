@@ -1,0 +1,53 @@
+import { asCift, asKut, asSeri, colorIndex, uniqueMeldSplit, type Tile } from '@kut/core';
+
+/**
+ * Tek tek seçilen taşların birlikte taşınırken alacağı sıra (kullanıcı: "1 3 2 4 seçtim, 1 2 3 4 yapsın";
+ * kütte kırmızı, sarı, mavi, siyah).
+ * - Geçerli per: sırayı çekirdek verir (okey serideki boşlukta, kütte sonda). Tek ve kesin biçimde birden çok
+ *   pere bölünüyorsa per per.
+ * - Yarım per (2 taş bile): aynı renk küçükten büyüğe, aynı sayı renk sırasıyla; okey en dar boşluğa, boşluk
+ *   yoksa sona.
+ * - Çiftler yan yana.
+ * - Hiçbiri değilse verilen sıra (ıstakadaki soldan sağa sıra) korunur.
+ *
+ * Saf işlev; yalnız sıra değişir, taş eklenmez/çıkmaz. pairs: Çift Eli'nde açılmamış el (uniqueMeldSplit ile aynı).
+ */
+export function pickOrder(tiles: readonly Tile[], pairs = false): Tile[] {
+  const reals = tiles.filter((t) => !t.joker);
+  const jokers = tiles.filter((t) => t.joker);
+  if (tiles.length < 2 || !reals.length) return [...tiles];
+  const oneColor = reals.every((t) => t.color === reals[0].color);
+
+  if (pairs) {
+    const two = asCift(tiles)?.tiles ?? uniqueMeldSplit(tiles, true)?.flat();
+    if (two) return two;
+  }
+  const meld = asSeri(tiles) ?? asKut(tiles);
+  if (meld) return meld.tiles;
+  const split = uniqueMeldSplit(tiles);
+  if (split) {
+    const low = (g: Tile[]) => Math.min(...g.filter((t) => !t.joker).map((t) => t.value));
+    return (oneColor ? [...split].sort((a, b) => low(a) - low(b)) : split).flat();
+  }
+  if (reals.every((t) => t.value === reals[0].value)) return [...[...reals].sort((a, b) => colorIndex(a.color) - colorIndex(b.color)), ...jokers];
+  if (oneColor) return fillGaps([...reals].sort((a, b) => a.value - b.value), jokers);
+
+  // çiftler: eş taş, ilk kopyasının yanına gelir (Çift Eli dışında yalnız hepsi çiftse)
+  const twins = new Map<string, Tile[]>();
+  for (const t of reals) twins.set(`${t.color}${t.value}`, [...(twins.get(`${t.color}${t.value}`) ?? []), t]);
+  if (pairs || (!jokers.length && [...twins.values()].every((g) => g.length === 2))) return [...[...twins.values()].flat(), ...jokers];
+  return [...tiles];
+}
+
+/** Aynı renkten artan taşların arasına okeyler: en dar boşluktan başlayarak, her eksik sayıya bir okey; artanı sona. */
+function fillGaps(sorted: Tile[], jokers: readonly Tile[]): Tile[] {
+  const left = [...jokers];
+  const gaps = sorted
+    .slice(1)
+    .map((t, i) => ({ i, miss: t.value - sorted[i].value - 1 }))
+    .filter((g) => g.miss > 0)
+    .sort((a, b) => a.miss - b.miss || a.i - b.i);
+  const after = new Map<number, Tile[]>();
+  for (const g of gaps) after.set(g.i, left.splice(0, g.miss));
+  return [...sorted.flatMap((t, i) => [t, ...(after.get(i) ?? [])]), ...left];
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertBlock } from '../src/rackBlock';
+import { insertBlock, rackMoved } from '../src/rackBlock';
 
 // 2 sıra × 6 sütun küçük ıstaka: yuva i → sıra floor(i/6)
 const C = 6;
@@ -73,6 +73,32 @@ describe('N13 — seçili blok bırakılan yere girer (A: araya girsin)', () => 
       expect(p).toBeGreaterThanOrEqual(0);
       expect(at.slice(p, p + n)).toEqual(block);
       expect(p).toBe(Math.max(0, Math.min(col - lead, C - n)));
+    }
+  });
+});
+
+describe('ıstaka sesi — yalnız taş yer değiştirdiyse', () => {
+  it('aynı yerleşim: oynamadı', () => {
+    expect(rackMoved(rack('ab.c'), rack('ab.c'))).toBe(false);
+  });
+
+  it('sondaki boş yuvalar farkı hareket sayılmaz', () => {
+    expect(rackMoved([1, null, 2], [1, null, 2, null, null])).toBe(false);
+    expect(rackMoved([1, null, 2, null], [1, null, 2])).toBe(false);
+  });
+
+  it('taş kaydı, iki taş yer değiştirdi, taş eklendi: oynadı', () => {
+    expect(rackMoved(rack('ab.c'), rack('abc.'))).toBe(true);
+    expect(rackMoved(rack('ab'), rack('ba'))).toBe(true);
+    expect(rackMoved([1, 2], [1, 2, null, 3])).toBe(true);
+  });
+
+  it('blok kendi yerine bırakıldı: oynamadı; bir sütun yana: oynadı', () => {
+    for (const [col, moved] of [[1, false], [2, true]] as const) {
+      const before = rack('aXYb..');
+      const slots = before.map((x) => (x !== null && ids('XY').includes(x) ? null : x));
+      insertBlock(slots, rows, 0, col, 0, ids('XY'));
+      expect(rackMoved(before, slots)).toBe(moved);
     }
   });
 });
