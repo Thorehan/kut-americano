@@ -10,7 +10,7 @@ export function setPromptInputGuard(fn: (open: boolean) => void) {
 }
 
 /** HTML katmanındaki dokunma/fare olaylarının oyuna (window dinleyicilerine) ulaşmasını engeller. */
-function shield(el: HTMLElement) {
+export function shield(el: HTMLElement) {
   for (const type of ['touchstart', 'touchend', 'touchmove', 'touchcancel', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel']) {
     el.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
   }
@@ -24,22 +24,22 @@ export function promptOpen(): boolean {
   return openCount > 0;
 }
 
-function unshield() {
+export function unshield() {
   openCount = Math.max(0, openCount - 1);
   if (!openCount) inputGuard(false);
 }
 
 // K20: pencere oyunun diliyle giydirilir — panel() + header() (ui/text.ts) ve Button FINISHES (ui/Button.ts) değerleri.
-const FONT = 'Nunito,"Segoe UI",Arial,sans-serif';
+export const FONT = 'Nunito,"Segoe UI",Arial,sans-serif';
 type Finish = { top: string; bottom: string; lip: string };
-const FIN: Record<'green' | 'slate' | 'red', Finish> = {
+export const FIN: Record<'green' | 'slate' | 'red', Finish> = {
   green: { top: '#5fe08a', bottom: '#21a957', lip: '#11743a' },
   slate: { top: '#3d8f94', bottom: '#256a70', lip: '#123f43' },
   red: { top: '#ff8a7a', bottom: '#e8483c', lip: '#a52a22' },
 };
 
 /** Oyunun 8 köşeli çini yıldızı, CSS arka planı olarak. */
-function star(color: string, place: string): string {
+export function star(color: string, place: string): string {
   let d = '';
   for (let i = 0; i < 16; i++) {
     const a = (i * Math.PI) / 8 - Math.PI / 2;
@@ -51,7 +51,7 @@ function star(color: string, place: string): string {
 }
 
 /** Oyun düğmesi: üst-alt degrade, parlaklık bandı, köşe yıldızı, 5 px dudak. */
-function buttonCss(f: Finish, h: number, size: number): string {
+export function buttonCss(f: Finish, h: number, size: number): string {
   return (
     `height:${h}px;min-width:0;box-sizing:border-box;font:900 ${size}px ${FONT};line-height:${h}px;color:#fff;border:0;border-radius:16px;padding:0 10px;` +
     `background:${star('rgba(255,255,255,0.16)', 'right 10px top 9px / 18px 18px')},linear-gradient(180deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.06) 40%,rgba(255,255,255,0) 41%),linear-gradient(180deg,${f.top},${f.bottom});` +
@@ -68,7 +68,7 @@ function buttonCss(f: Finish, h: number, size: number): string {
 const LABEL_INK_PAD = 4;
 
 /** Yazı tek satırlık bir etikete (span) konur; ortalaması kutunun yüzüne göre ölçülüp ayarlanır (centerInk). */
-function label(text: string): HTMLSpanElement {
+export function label(text: string): HTMLSpanElement {
   const s = document.createElement('span');
   s.textContent = text;
   s.style.cssText =
@@ -92,7 +92,7 @@ let measureCtx: CanvasRenderingContext2D | null = null;
  * paylaşır → dikeyde büyük harf yüksekliğine (cap) göre ortalanır; kuyruk (p, y, g) ve Türkçe işaretler sayılmaz.
  * Tek başına duran yazıda (başlık şeridi) mürekkep ortası (ink) geçerli.
  */
-function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = face.clientHeight, mode: 'cap' | 'ink' = 'cap') {
+export function centerInk(el: HTMLSpanElement, face: HTMLElement, faceTop = 0, faceH = face.clientHeight, mode: 'cap' | 'ink' = 'cap') {
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx || !el.isConnected) return;
   el.style.top = '0px';

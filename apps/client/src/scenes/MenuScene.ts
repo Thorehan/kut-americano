@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, canPlayOnline, onAuthState, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -30,7 +30,9 @@ import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '.
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
+import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
+import { accountAsked, firstGate, firstGateDue, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
@@ -291,6 +293,7 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
 
+    this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
@@ -668,6 +671,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
+    if (formBack()) return true;
     if (this.prefInfo?.active) {
       if (this.prefInfoClose) this.prefInfoClose();
       else popOut(this, this.prefInfo);
@@ -1047,6 +1051,33 @@ export class MenuScene extends Phaser.Scene {
   private onlinePulse: Phaser.Tweens.Tween | null = null;
   private matchBox: Phaser.GameObjects.Container | null = null;
 
+  /**
+   * Giriş sistemi açıksa çevrimiçi işten önce hesap ister; hazır olunca `go` sürer. Kapalıyken (bugün) ve kayıtlı
+   * oyuncuda hiçbir şey yapmaz: false döner, çağıran yoluna devam eder.
+   */
+  private askAccount(go: () => void): boolean {
+    if (canPlayOnline()) return false;
+    void requireAccount(this).then((ok) => ok && this.sys.isActive() && go());
+    return true;
+  }
+
+  /** Açılış penceresi (hoş geldin / hesabını tamamla): bu cihazda bir kez, öbür açılış pencereleriyle sırayla. */
+  private watchLogin() {
+    const ask = () => {
+      if (!firstGateDue() || this.gateQueued) return;
+      this.gateQueued = true;
+      this.whenFree(500, () => {
+        this.gateQueued = false;
+        void firstGate(this);
+      });
+    };
+    this.gateQueued = false;
+    ask();
+    const off = onAuthState(() => this.sys.isActive() && ask());
+    this.events.once('shutdown', off);
+  }
+  private gateQueued = false;
+
   private onlineTap() {
     if (!connection.available) {
       showNotice(this, 'info', 'Online sunucu henüz yayında değil');
@@ -1064,6 +1095,7 @@ export class MenuScene extends Phaser.Scene {
     } else {
       // güncelleme varken yeni maç eski sürümle aranmaz: önce güncellenir (§36 B5)
       if (this.updateFirst()) return;
+      if (this.askAccount(() => this.onlineTap())) return;
       // önce ne oynamak istediğini seç, sonra ara
       return this.showOnlinePicker();
     }
@@ -1307,7 +1339,9 @@ export class MenuScene extends Phaser.Scene {
     if (e.t === 'match') this.showMatchFound(e.seats, e.you, e.msLeft);
     else if (e.t === 'matchFailed') {
       this.closeMatchBox();
-      showNotice(this, e.requeued ? 'info' : 'warn', e.message);
+      // sunucu kayıt istedi (durum burada henüz bilinmiyorken basıldı): uyarı yerine "hesabını tamamla"
+      if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
+      else showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
     } else if (e.t === 'matchReady') {
       matchQueue.stop();
@@ -1701,7 +1735,8 @@ export class MenuScene extends Phaser.Scene {
         return;
       }
       if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
-      this.scene.start('lobby', {});
+      const go = () => this.scene.start('lobby', {});
+      if (!this.askAccount(go)) go();
     });
     const done = load('kut-tutorial-done') === '1';
     this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.updateFirst() || this.showTutorialChoice(), done ? undefined : 'YENİ');
@@ -1904,7 +1939,8 @@ export class MenuScene extends Phaser.Scene {
       (code) => {
         dismissInvite(inv.ref);
         sfx.select();
-        this.scene.start('lobby', { join: code });
+        const go = () => this.scene.start('lobby', { join: code });
+        if (!this.askAccount(go)) go();
       },
       () => dismissInvite(inv.ref),
     );
