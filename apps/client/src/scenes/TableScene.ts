@@ -90,7 +90,7 @@ import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitText, fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { bakedImage } from '../ui/bake';
 import { CETELE, HAND_FONT, HAND_PAD, handFontReady, onBase, handLine, hatch, loadHandFont, paper, penOval, tally, wobble, baseOf } from '../ui/cetele';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
@@ -114,13 +114,10 @@ import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
   Badge,
-  Gain,
   KP,
-  PLACE_KP,
-  PLACE_XP,
-  ROUND_WIN_KP,
   ROUND_WIN_OKEY_KP,
   award,
+  gameReward,
   grant,
   firstHandLeaveFree,
   leavePenalty,
@@ -595,7 +592,20 @@ export class TableScene extends Phaser.Scene {
   /** n42-balon: bu el sonunda elinde okey kalan koltuklar (tebrik ifadesi göndermez, balonu ezilmez). */
   private heldSeats = new Set<number>();
   /** Oyun sonu ödülü (video ile 2 katlanabilir). */
-  private finalGain: { kp: number; xp: number; doubled: boolean } | null = null;
+  private finalGain: {
+    /** Derece KP'si ("2 Kat" yalnız bunu katlar). */
+    kp: number;
+    xp: number;
+    /** Okeyle bitirdiğim el sayısı ve KP'si. */
+    okeys: number;
+    okeyKp: number;
+    /** Bu oyunla atlanan seviye ve ödülü (yoksa 0). */
+    level: number;
+    levelKp: number;
+    doubled: boolean;
+    /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
+    shown: boolean;
+  } | null = null;
   /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
   private finalAnimated = false;
 
@@ -5667,7 +5677,6 @@ export class TableScene extends Phaser.Scene {
       const cs = contractStat(contract.name);
       cs.played++;
       tasks.push(...record('roundPlayed'));
-      let g: Gain;
       if (won) {
         st.roundsWon++;
         cs.won++;
@@ -5693,15 +5702,12 @@ export class TableScene extends Phaser.Scene {
           badges.push(award('ciftEli'));
           tasks.push(...record('ciftEliWin'));
         }
-        g = grant(okey ? ROUND_WIN_OKEY_KP : ROUND_WIN_KP, 40);
         badges.push(award('roundWin'));
         if (okey) badges.push(award('okeyFinish'));
-      } else {
-        g = grant(0, 10);
       }
+      // el arasında KP ve XP verilmez: hepsi oyun bitince, tek seferde (gameEnd → gameReward)
       // §72 B: bot oyununda el pass puanı (çevrimiçinde sunucu sayar)
       if (!this.ctrl.online) passBotPoints(PASS.hand + (okey ? PASS.okey : 0));
-      this.time.delayedCall(okey ? 3600 : 400, () => showGain(this, g, GAME_W / 2, 200));
     } else if (e.type === 'open' && e.seat === 0) {
       contractStat(contract.name).opened++;
       tasks.push(...record('opened'));
@@ -5740,9 +5746,11 @@ export class TableScene extends Phaser.Scene {
         st.onlineGames++;
         badges.push(award('online'));
       }
-      grant(PLACE_KP[place], PLACE_XP[place]);
+      // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
+      const r = gameReward(s.history, place);
+      const g = grant(r.kp + r.okeyKp, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
-      this.finalGain = { kp: PLACE_KP[place], xp: PLACE_XP[place], doubled: false };
+      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false };
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -5957,7 +5965,13 @@ export class TableScene extends Phaser.Scene {
       rg.strokeRoundedRect(cx - 330, ry - 30, 660, 60, 26);
       c.add(rg);
       c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
-      const rt = txt(this, cx - 270, ry, `+${fmt(fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+      // okeyle biten ellerin (ve seviyenin) ödülü derecenin altında ayrı kısa satır
+      const more = [
+        fg.okeys ? `Okeyle bitiş ${fg.okeys} × ${ROUND_WIN_OKEY_KP} ${KP}` : '',
+        fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '',
+      ].filter(Boolean).join(' · ');
+      if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
+      const rt = txt(this, cx - 270, more ? ry - 11 : ry, `+${fmt(fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
       const dbl = new Button(this, cx + 200, ry, 230, 50, `2 Kat · +${fmt(fg.kp)}`, async () => {
         if (fg.doubled) return;
@@ -5970,6 +5984,11 @@ export class TableScene extends Phaser.Scene {
       }, UI.green, 18);
       dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled).setPulse(!fg.doubled);
       c.add(dbl);
+      if (!fg.shown) {
+        fg.shown = true;
+        // tek kutlama: jetonlar ödül şeridinden uçar (XP şeritte yazar)
+        this.time.delayedCall(500, () => showGain(this, { kp: fg.kp + fg.okeyKp + fg.levelKp, xp: 0, levelUp: fg.level || undefined, badges: [] }, cx - 298, ry));
+      }
     }
 
     if (isCustomGame(s)) {

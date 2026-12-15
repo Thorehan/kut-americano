@@ -1,4 +1,4 @@
-import type { PlayerCard, RackId } from '@kut/core';
+import type { PlayerCard, RackId, RoundResult } from '@kut/core';
 import { DEFAULT_RACK, cleanFrameId, cleanRackId } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
 import { FACES } from './ui/yuzler';
@@ -354,10 +354,28 @@ export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 500];
 export const VIDEO_REWARDS = [100, 120, 150, 180, 220];
 export const VIDEO_REWARD = VIDEO_REWARDS[0];
 export const VIDEO_DAILY_LIMIT = VIDEO_REWARDS.length;
-export const ROUND_WIN_KP = 25;
+/** Okeyle (ya da çift okeyle) bitirilen her el için, oyun sonunda verilir. Düz biten elin KP'si yok. */
 export const ROUND_WIN_OKEY_KP = 50;
+export const ROUND_WIN_XP = 40;
+export const ROUND_LOSS_XP = 10;
 export const PLACE_KP = [300, 150, 75, 25];
 export const PLACE_XP = [100, 50, 25, 10];
+
+/**
+ * Oyun bitince verilecek toplam ödül. El arasında KP/XP verilmez; eller oyunun geçmişinden sayılır,
+ * bu yüzden kayıttan dönülen oyunda da doğru çıkar. Özel eller (§82) sayılmaz.
+ */
+export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 'custom'>[], place: number, seat = 0): { kp: number; okeys: number; okeyKp: number; xp: number } {
+  const rounds = history.filter((h) => !h.custom);
+  const won = rounds.filter((h) => h.winner === seat);
+  const okeys = won.filter((h) => h.finishType === 'okey' || h.finishType === 'ciftOkey').length;
+  return {
+    kp: PLACE_KP[place] ?? 0,
+    okeys,
+    okeyKp: okeys * ROUND_WIN_OKEY_KP,
+    xp: (PLACE_XP[place] ?? 0) + won.length * ROUND_WIN_XP + (rounds.length - won.length) * ROUND_LOSS_XP,
+  };
+}
 
 const KEY = 'kut-profile';
 
