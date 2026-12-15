@@ -38,7 +38,7 @@ import { showNotice, stackNotices } from '../ui/notice';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges } from '../progress';
-import { type Balon, balon } from '../balon';
+import { type Balon, balon, sawBalon } from '../balon';
 import { onPosta, postaBalon } from '../posta';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { openPosta } from '../ui/postaWin';
@@ -410,6 +410,8 @@ export class MenuScene extends Phaser.Scene {
   // ------------------------------------------------------------ üst çubuk
 
   private kpText!: Phaser.GameObjects.Text;
+  /** Kurallar düğmesindeki "yeni" noktası; kurallar açılınca söner. */
+  private rulesDot: Phaser.GameObjects.Container | null = null;
   private setKp: (v: number) => void = () => {};
   private videoBtn!: Button;
   private videoBadge!: Phaser.GameObjects.Container;
@@ -1988,7 +1990,7 @@ export class MenuScene extends Phaser.Scene {
       { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: balon('gorevler') },
       { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler), badge: balon('rozetler') },
       { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza), badge: balon('magaza') },
-      { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo() },
+      { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo(), badge: balon('kurallar') },
     ];
     const step = 128;
     const w = step * items.length + 24;
@@ -2006,7 +2008,8 @@ export class MenuScene extends Phaser.Scene {
       new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
       txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
-      balonCiz(this, cx + 28, y - 36, it.badge ?? 0); // alınacak ödül sayısı ya da "yeni" noktası (N8)
+      const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
+      if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }
 
@@ -2178,6 +2181,9 @@ export class MenuScene extends Phaser.Scene {
 
   private showHowTo(page = 0) {
     save('kut-seen-howto', '1');
+    sawBalon('kurallar');
+    this.rulesDot?.destroy();
+    this.rulesDot = null;
     this.overlay?.destroy();
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;

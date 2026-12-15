@@ -11,6 +11,8 @@ import { Button } from './Button';
 import { groove } from './hud';
 import { icon } from './icons';
 import { showNotice } from './notice';
+import { balon, sawBalon } from '../balon';
+import { balonCiz } from './balonCiz';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 
@@ -258,6 +260,7 @@ function startFor(v: PassView): number {
 
 /** Pass ekranı (tam ekran katman). `onClose`: menü kartı tazelensin. */
 export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.GameObjects.Container {
+  sawBalon('pass');
   const root = scene.add.container(0, 0).setDepth(2500);
   // ilk çocuk tam ekran dokunmatik dikdörtgen: menünün açılış pencereleri (günlük ödül…) bunu açık pencere sayar, üstüne açılmaz
   root.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x061a2e, 1).setOrigin(0).setInteractive());
@@ -791,6 +794,10 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
     d.fillStyle(0x06191b, 1).fillCircle(w / 2 - 6, -h / 2 + 6, 14);
     d.fillStyle(0xe8483c, 1).fillCircle(w / 2 - 6, -h / 2 + 6, 12);
     c.add([d, txt(scene, w / 2 - 6, -h / 2 + 6, String(claim), 14, '#fff', 900).setOrigin(0.5)]);
+  } else {
+    // yeni ay başladı, ekran henüz açılmadı (N8)
+    const dot = balonCiz(scene, w / 2 - 6, -h / 2 + 6, balon('pass'));
+    if (dot) c.add(dot);
   }
   c.setSize(w, h).setInteractive({ useHandCursor: true });
   onTap(c, open);
