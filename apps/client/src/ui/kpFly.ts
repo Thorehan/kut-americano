@@ -142,8 +142,8 @@ function finish(scene: Phaser.Scene, f: Flight) {
   else scene.time.delayedCall(1200, end);
 }
 
-/** (x, y): kazancın çıktığı nokta. KP çağırandan ÖNCE profile yazılmış olmalı (grant). */
-export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number) {
+/** (x, y): kazancın çıktığı nokta. KP çağırandan ÖNCE profile yazılmış olmalı (grant). `labelDy`: "+N KP" yazısı balonun ne kadar altında. */
+export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number, labelDy = 36) {
   if (kp <= 0) return;
   let f = flights.get(scene);
   if (!f) {
@@ -153,7 +153,7 @@ export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number) {
     let temp: Phaser.GameObjects.Container | null = null;
     if (!own?.coin.active || over) ({ target, c: temp } = tempPill(scene, Math.max(0, profile().kp - kp), over));
     const { coin, text } = target!;
-    const label = temp ? txt(scene, text.x - 36 + PILL_W - 12, text.y, '', 14, UI.goldHex, 900).setOrigin(1, 0.5) : txt(scene, coin.x + 30, coin.y + 36, '', 18, UI.goldHex, 900).setOrigin(0, 0.5).setStroke('#06191b', 5).setDepth(DEPTH);
+    const label = temp ? txt(scene, text.x - 36 + PILL_W - 12, text.y, '', 14, UI.goldHex, 900).setOrigin(1, 0.5) : txt(scene, coin.x + 30, coin.y + labelDy, '', 18, UI.goldHex, 900).setOrigin(0, 0.5).setStroke('#06191b', 5).setDepth(DEPTH);
     temp?.add(label);
     f = { target: target!, left: 0, sum: 0, label, temp };
     flights.set(scene, f);

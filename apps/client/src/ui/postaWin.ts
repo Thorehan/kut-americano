@@ -6,6 +6,7 @@ import { sfx } from '../sfx';
 import { Button } from './Button';
 import { balonCiz, zarfCiz } from './balonCiz';
 import { type IconName, icon } from './icons';
+import { flyKp } from './kpFly';
 import { showNotice } from './notice';
 import { fitText, header, onTap, panel, popIn, popOut, txt } from './text';
 
@@ -127,7 +128,8 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     render();
   };
 
-  const take = async (ids: string[]) => {
+  /** (x, y): basılan düğme; alınan KP jeton olarak oradan KP balonuna uçar (K38), miktar balonun altında yazar. */
+  const take = async (ids: string[], x = GAME_W / 2, y = GAME_H / 2) => {
     if (busy || !ids.length) return;
     busy = true;
     render();
@@ -147,11 +149,11 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     if (s.sys.isActive()) {
       if (kp) {
         sfx.win();
+        flyKp(s, kp, x, y, 48); // 48: yazı pencerenin üst çizgisine değmez; balon eski sayıdan başlar; onKp'den önce
         opts.onKp();
       }
       if (error) showNotice(s, 'warn', kp ? `+${kp} KP alındı, kalanı alınamadı: ${error}` : error);
-      else if (kp) showNotice(s, 'success', `+${kp} KP hesabında`);
-      else if (already) showNotice(s, 'info', 'Bu ödül daha önce alınmış');
+      else if (!kp && already) showNotice(s, 'info', 'Bu ödül daha önce alınmış');
     }
     if (alive()) render();
   };
@@ -292,7 +294,7 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     tool(1, 'Okunanları sil', () => removeMany(done.map((m) => m.id)), done.length > 0);
     if (sum.length) {
       const kp = sum.reduce((n, m) => n + (m.kp ?? 0), 0);
-      body!.add(new Button(s, LX + LW / 2, MAIN_Y, LW, 56, busy ? 'Alınıyor…' : `Hepsini al · +${kp} KP`, () => void take(sum.map((m) => m.id)), UI.green, 19).setEnabled(!busy));
+      body!.add(new Button(s, LX + LW / 2, MAIN_Y, LW, 56, busy ? 'Alınıyor…' : `Hepsini al · +${kp} KP`, () => void take(sum.map((m) => m.id), LX + LW / 2, MAIN_Y), UI.green, 19).setEnabled(!busy));
     } else body!.add(txt(s, LX + LW / 2, MAIN_Y, 'Bekleyen hediye yok', 15, UI.muted, 800).setOrigin(0.5));
   };
 
@@ -324,7 +326,7 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
       body!.add(s.add.image(RX + 72, hy + 46, 'coin').setDisplaySize(52, 52));
       body!.add(txt(s, RX + 112, hy + 18, `+${m.kp} KP`, 24, UI.goldHex, 900));
       body!.add(txt(s, RX + 112, hy + 54, m.reward === 'al' ? 'Bir kez alınır' : 'Hesabına eklendi', 15, UI.muted, 800));
-      if (m.reward === 'al') body!.add(new Button(s, RX + RW - 24 - 16 - 85, hy + 45, 170, 60, busy ? '…' : 'Al', () => void take([m.id]), UI.green, 22).setEnabled(!busy));
+      if (m.reward === 'al') body!.add(new Button(s, RX + RW - 24 - 16 - 85, hy + 45, 170, 60, busy ? '…' : 'Al', () => void take([m.id], RX + RW - 24 - 16 - 85, hy + 45), UI.green, 22).setEnabled(!busy));
       else body!.add(txt(s, RX + RW - 48, hy + 46, 'Alındı ✓', 18, UI.greenHex, 900).setOrigin(1, 0.5));
       end = hy - 18;
     }
