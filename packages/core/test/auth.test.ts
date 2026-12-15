@@ -114,7 +114,7 @@ describe('giriş sistemi', () => {
     expect(h2.salt).not.toBe(h.salt);
   });
 
-  it('kullanıcı adı kuralları ve uç yolları', () => {
+  it('giriş adı kuralları ve uç yolları', () => {
     expect(checkUserText('kerem_07')).toBeNull();
     expect(checkUserText('ke')).toMatch(/3–16/);
     expect(checkUserText('kerem çay')).toMatch(/a–z/);
@@ -126,7 +126,7 @@ describe('giriş sistemi', () => {
     expect(authOpOf('POST', '/v1/auth/hack')).toBeNull();
   });
 
-  it('Hesabını Koru: kod doğrulanınca korunur; kimlik, profil ve misafir anahtarı aynen', async () => {
+  it('Hesabını tamamla: kod doğrulanınca korunur; kimlik, profil ve misafir anahtarı aynen', async () => {
     const w = world();
     const g = await w.guest();
     const r1 = await w.op(g, 'protect', { username: 'Kerem_07', email: ' Kerem@Example.com ', password: 'gizli-parola-1' });
@@ -174,12 +174,12 @@ describe('giriş sistemi', () => {
     expect((await w.op(g, 'verify', { code: w.lastCode() })).status).toBe(200);
   });
 
-  it('alınmış kullanıcı adı; bir e-posta en çok 3 hesapta (kod kanıtlanınca söylenir)', async () => {
+  it('alınmış giriş adı; bir e-posta en çok 3 hesapta (kod kanıtlanınca söylenir)', async () => {
     const w = world();
     const a = await w.guest();
     await w.protect(a, 'kerem_07', 'aile@example.com');
     const b = await w.guest();
-    expect((await w.op(b, 'check', { username: 'KEREM_07' })).body).toMatchObject({ ok: false, message: 'Bu kullanıcı adı alınmış' });
+    expect((await w.op(b, 'check', { username: 'KEREM_07' })).body).toMatchObject({ ok: false, message: 'Bu giriş adı alınmış' });
     expect((await w.op(b, 'protect', { username: 'kerem_07', email: 'b@example.com', password: 'gizli-parola-1' })).status).toBe(409);
     await w.protect(b, 'ikinci', 'aile@example.com');
     const c = await w.guest();
@@ -312,7 +312,7 @@ describe('giriş sistemi', () => {
     expect((await authPublic('reset', { username: 'kerem_07', code, password: 'baska-parola-33' }, w.pub)).status).toBe(400);
   });
 
-  it('kullanıcı adımı unuttum: adres kayıtlıysa adlar gider, yanıt aynı; saatte 3', async () => {
+  it('giriş adımı unuttum: adres kayıtlıysa adlar gider, yanıt aynı; saatte 3', async () => {
     const w = world();
     const a = await w.guest();
     await w.protect(a, 'birinci', 'aile@example.com');
