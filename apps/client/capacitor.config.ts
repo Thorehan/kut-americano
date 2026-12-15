@@ -13,6 +13,8 @@ const config: CapacitorConfig = {
   // Android WebView'in kökeni https://localhost (sunucu ALLOWED_ORIGINS'te var)
   android: {
     backgroundColor: '#0a2a2e',
+    // K30: daha eski Android System WebView'de oyun çalışmaz (ES2020+, WebGL2); kullanıcıya güncelleme sayfası gösterilir
+    minWebViewVersion: 87,
   },
   ios: {
     backgroundColor: '#0a2a2e',

@@ -1,5 +1,6 @@
 import {
   Action,
+  CustomContract,
   DealInfo,
   DealState,
   Game,
@@ -85,6 +86,9 @@ export interface ControllerOptions {
   speed?: number;
   /** Kısa (5 el) / tam (15 el). */
   length?: GameLength;
+  /** Özel elli yerel oyun (§82): el sırası (tekrar edebilir) ve tanımlar. */
+  customOrder?: number[];
+  customContracts?: CustomContract[];
   /** Kayıttan sürdürülecek oyun (kaldığın yerden devam). */
   restore?: GameState;
 }
@@ -140,7 +144,7 @@ export class LocalController implements GameController {
       this.game = new Game({ mode: 'solo', names, seed: 11, startRound: r, endRound: r, profiles });
       setupPreviewGame(this.game, opts.preview);
     } else {
-      this.game = new Game({ mode: opts.mode, names, seed: opts.seed, startRound: opts.startRound, ruleOrder: opts.ruleOrder, length: opts.length, profiles });
+      this.game = new Game({ mode: opts.mode, names, seed: opts.seed, startRound: opts.startRound, ruleOrder: opts.ruleOrder, length: opts.length, fixedOrder: opts.customOrder, customContracts: opts.customContracts, profiles });
       this.autosave = true;
       writeSave(this.game.state); // yeni oyun eski yarım oyunun yerine geçer
     }

@@ -93,7 +93,7 @@ export class SeatView {
       this.badgeBg = scene.add.graphics();
       this.badgeT = txt(scene, w / 2 - 52, 17, '', 14, '#fff', 900).setOrigin(0.5);
     }
-    this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setStroke('#06191b', 4);
+    this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setAlign('center').setLineSpacing(-3).setStroke('#06191b', 4);
     this.clock = scene.add.graphics();
     this.root.add([this.ring, this.bg, av, this.clock, initial, face, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
     scene.events.once('shutdown', () => this.clockEvt?.remove());
@@ -171,7 +171,8 @@ export class SeatView {
     }
     this.ownerMark?.setVisible(!!p.owner);
     this.countT.setText(`${p.hand.length}`);
-    this.thinkT.setText(thinking);
+    // yan kartlarda uzun durum iki satır: tek satırda ekranın kenarından taşıyordu
+    this.thinkT.setText(this.vertical ? thinking.replace(' · ', '\n') : thinking);
 
     const opened = p.opened;
     this.badgeT.setText(opened ? 'AÇTI ✓' : 'AÇMADI');

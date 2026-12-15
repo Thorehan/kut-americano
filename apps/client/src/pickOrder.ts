@@ -10,21 +10,23 @@ import { asCift, asKut, asSeri, colorIndex, uniqueMeldSplit, type Tile } from '@
  * - Çiftler yan yana.
  * - Hiçbiri değilse verilen sıra (ıstakadaki soldan sağa sıra) korunur.
  *
- * Saf işlev; yalnız sıra değişir, taş eklenmez/çıkmaz. pairs: Çift Eli'nde açılmamış el (uniqueMeldSplit ile aynı).
+ * Saf işlev; yalnız sıra değişir, taş eklenmez/çıkmaz. pairs: Çift Eli'nde açılmamış el; 'karma'
+ * (§82): çift de isteyen özel el, çiftler küt ve serilerle birlikte aranır (uniqueMeldSplit ile aynı).
  */
-export function pickOrder(tiles: readonly Tile[], pairs = false): Tile[] {
+export function pickOrder(tiles: readonly Tile[], pairs: boolean | 'karma' = false): Tile[] {
   const reals = tiles.filter((t) => !t.joker);
   const jokers = tiles.filter((t) => t.joker);
   if (tiles.length < 2 || !reals.length) return [...tiles];
   const oneColor = reals.every((t) => t.color === reals[0].color);
 
-  if (pairs) {
+  const mixed = pairs === 'karma';
+  if (pairs === true) {
     const two = asCift(tiles)?.tiles ?? uniqueMeldSplit(tiles, true)?.flat();
     if (two) return two;
   }
   const meld = asSeri(tiles) ?? asKut(tiles);
   if (meld) return meld.tiles;
-  const split = uniqueMeldSplit(tiles);
+  const split = uniqueMeldSplit(tiles, mixed && 'karma');
   if (split) {
     const low = (g: Tile[]) => Math.min(...g.filter((t) => !t.joker).map((t) => t.value));
     return (oneColor ? [...split].sort((a, b) => low(a) - low(b)) : split).flat();
@@ -32,10 +34,11 @@ export function pickOrder(tiles: readonly Tile[], pairs = false): Tile[] {
   if (reals.every((t) => t.value === reals[0].value)) return [...[...reals].sort((a, b) => colorIndex(a.color) - colorIndex(b.color)), ...jokers];
   if (oneColor) return fillGaps([...reals].sort((a, b) => a.value - b.value), jokers);
 
-  // çiftler: eş taş, ilk kopyasının yanına gelir (Çift Eli dışında yalnız hepsi çiftse)
+  // çiftler: eş taş, ilk kopyasının yanına gelir (çift istemeyen elde yalnız hepsi çiftse)
   const twins = new Map<string, Tile[]>();
   for (const t of reals) twins.set(`${t.color}${t.value}`, [...(twins.get(`${t.color}${t.value}`) ?? []), t]);
-  if (pairs || (!jokers.length && [...twins.values()].every((g) => g.length === 2))) return [...[...twins.values()].flat(), ...jokers];
+  const groups = [...twins.values()];
+  if (pairs === true || (mixed && groups.some((g) => g.length === 2)) || (!jokers.length && groups.every((g) => g.length === 2))) return [...groups.flat(), ...jokers];
   return [...tiles];
 }
 

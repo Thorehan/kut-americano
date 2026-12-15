@@ -11,13 +11,16 @@
     "ekran-denetimi": "node tools/ekran-denetimi/index.mjs"
   },
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
     "@capacitor/android": "^8.6.2",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.2",
     "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "8.6.2",
     "@fontsource/fraunces": "^5.3.0",
     "@fontsource/nunito": "^5.3.0",
     "@kut/core": "*",
+    "@revenuecat/purchases-capacitor": "15.2.0",
     "phaser": "^3.90.0"
   },
   "devDependencies": {

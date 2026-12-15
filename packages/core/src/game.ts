@@ -2,7 +2,7 @@ import { CONTRACTS, CUSTOM_BASE, Contract, CustomContract, FULL_ORDER, GameLengt
 import { cleanCustomContracts, contractAt } from './custom';
 import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
-import { mulberry32, shuffle } from './rng';
+import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
 import { possessive } from './nametext';
@@ -230,6 +230,8 @@ export interface GameOptions {
   /** Koltuk başına avatar/renk (görünüm). */
   profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean }[];
   seed?: number;
+  /** Online oda: karma ve kural sırası kriptografik rastgelelik kullanır (`seed` yok sayılır). */
+  secure?: boolean;
   jokerCount?: number;
   /** İlk oynanacak el (0 tabanlı) — deneme için ör. 9 = Elden Bitme. */
   startRound?: number;
@@ -315,7 +317,7 @@ export const LAYOFF_LIMIT_ERROR = `Bu serinin bu ucuna bu sırada ${LAYOFF_END_L
 
 export class Game {
   state: GameState;
-  private rand: () => number;
+  private rand: Rand;
   private nextMeldId = 1;
 
   /**
@@ -330,19 +332,21 @@ export class Game {
 
   /**
    * Kaydedilmiş bir yerel oyunu sürdürür (uygulama kapanıp açılınca). Süren el aynen devam eder
-   * (deste durumda kayıtlı); sonraki ellerin dağıtımı yeni bir tohumla yapılır.
+   * (deste durumda kayıtlı); sonraki ellerin dağıtımı yeni bir tohumla, online odada (`secure`)
+   * kriptografik rastgelelikle yapılır.
    */
-  static restore(state: GameState): Game {
+  static restore(state: GameState, secure = false): Game {
     const g = Object.create(Game.prototype) as Game;
     g.state = state;
-    g.rand = mulberry32(Math.floor(Math.random() * 2 ** 31));
+    g.rand = secure ? secureRand : mulberry32(Math.floor(Math.random() * 2 ** 31));
     g.nextMeldId = state.melds.reduce((m, x) => Math.max(m, x.id), 0) + 1;
     return g;
   }
 
   constructor(opts: GameOptions = {}) {
-    const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
-    this.rand = mulberry32(seed);
+    // online: `seed` yalnız bot kararlarının zarıdır, dağıtımla ilgisi yoktur
+    const seed = opts.secure ? secureInt(2 ** 31) : (opts.seed ?? Math.floor(Math.random() * 2 ** 31));
+    this.rand = opts.secure ? secureRand : mulberry32(seed);
     const names = opts.names ?? ['Sen', 'Bot 1', 'Bot 2', 'Bot 3'];
     const bots = opts.bots ?? [false, true, true, true];
     const short = opts.length === 'short';

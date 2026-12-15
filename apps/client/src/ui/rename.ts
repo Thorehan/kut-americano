@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { NAME_MAX, NAME_MAX_TESTER, checkNameText, nameKey, tidyName } from '@kut/core';
 import { nameChangeCost, profile, saveProfile } from '../profile';
-import { clearNameLost, isOwnerAccount } from '../account';
+import { clearNameLost, isOwnerAccount, nickRight } from '../account';
 import { checkName, claimName } from '../net/names';
 import { showNotice } from './notice';
 import { promptText } from './htmlPrompt';
@@ -13,12 +13,14 @@ import { playRewardedVideo } from './videoAd';
  * §61: ad sunucuda benzersiz. Yazarken canlı denetim ("uygun ✓" / "alınmış ✗" + boş öneriler);
  * ad 7 günde bir değişir. Sunucu eskiyse (uç yok) ad bugünkü gibi yalnız cihazda değişir.
  * free: ad daha eski bir hesaba geçti (YENİ AD SEÇ) — video yok, değiştirme hakkından düşmez.
+ * gift: kayıtlı hesabın bir kerelik ücretsiz hakkı (ilk öneriyi değiştirmeden geçti) — video yok, sayılmaz.
  * İsim değiştiyse true döner.
  */
 export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y: number }, o: { free?: boolean } = {}): Promise<boolean> {
   void bubbleAt;
   const p = profile();
-  const cost = o.free ? 0 : nameChangeCost();
+  const gift = !o.free && nickRight() !== null;
+  const cost = o.free || gift ? 0 : nameChangeCost();
   let server = true;
   const v = await promptText({
     title: o.free ? 'YENİ ADIN' : 'Oyuncu adın',
@@ -27,6 +29,8 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
     okLabel: cost ? `${cost} video izle · Kaydet` : 'Kaydet',
     note: o.free
       ? 'Yeni adını ücretsiz seç (video yok).'
+      : gift
+        ? 'Bu kez ücretsiz: adını bir kez videosuz değiştirebilirsin.'
       : cost
         ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).`
         : p.tester
@@ -41,7 +45,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
       if (nameKey(t.name) === nameKey(p.name) && !o.free) {
         return t.name === p.name ? { ok: false, text: 'Şu anki adın', muted: true } : { ok: true, text: 'Yazılışı değişir ✓' };
       }
-      const r = await checkName(t.name, o.free);
+      const r = await checkName(t.name, o.free, gift);
       if (r.kind === 'unsupported') {
         server = false;
         return { ok: true, text: '' };
@@ -63,14 +67,14 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   }
   let finalName = name;
   if (server) {
-    const r = await claimName(name, o.free);
+    const r = await claimName(name, o.free, gift);
     if (!r.ok && r.status !== 404) {
       showNotice(scene, 'warn', r.message);
       return false;
     }
     if (r.ok) finalName = r.name;
   }
-  if (p.nameSet && !o.free) p.nameChanges++;
+  if (p.nameSet && !o.free && !gift) p.nameChanges++;
   p.nameSet = true;
   p.name = finalName;
   saveProfile();

@@ -8,10 +8,11 @@ import { haptic, sfx } from '../sfx';
 import { Button } from './Button';
 import { icon } from './icons';
 import { txt } from './text';
+import { nativeAds } from '../ads';
 
 /**
- * Simüle ödüllü video. Mobil sürümde (Faz 4) burası AdMob "rewarded ad" çağrısıyla
- * değiştirilir; geri dönüş aynıdır: video sonuna kadar izlendiyse true.
+ * Ödüllü video. Web'de simülasyon; mobilde reklam bayrağı açıksa AdMob ödüllü reklamı (ads.ts).
+ * Geri dönüş ikisinde de aynıdır: ödül kazanıldıysa true.
  */
 export const VIDEO_SECONDS = 15;
 
@@ -19,6 +20,15 @@ export const VIDEO_SECONDS = 15;
  * Ödüllü video. countDaily=false: günlük KP video hakkından düşmez (ör. isim değiştirme videoları).
  */
 export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, countDaily = true): Promise<boolean> {
+  const native = nativeAds();
+  if (native)
+    return native
+      .then((ads) => ads.showRewarded({ reason: countDaily ? 'kp' : 'isim' }))
+      .catch(() => false)
+      .then((ok) => {
+        if (ok) videoWatched(scene, countDaily);
+        return ok;
+      });
   return new Promise((resolve) => {
     const c = scene.add.container(0, 0).setDepth(9000);
     const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.92).setOrigin(0).setInteractive();
@@ -71,12 +81,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
     const finish = (ok: boolean) => {
       timer.remove();
       scene.tweens.add({ targets: c, alpha: 0, duration: 180, onComplete: () => c.destroy() });
-      if (ok) {
-        if (countDaily) countVideo();
-        record('video');
-        const b = award('video');
-        if (b) scene.time.delayedCall(1600, () => showBadge(scene, b));
-      }
+      if (ok) videoWatched(scene, countDaily);
       resolve(ok);
     };
 
@@ -111,4 +116,12 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
     c.setAlpha(0);
     scene.tweens.add({ targets: c, alpha: 1, duration: 200 });
   });
+}
+
+/** İzlenen video: günlük hak, görev sayacı, rozet (simülasyon ve gerçek reklam ortak). */
+function videoWatched(scene: Phaser.Scene, countDaily: boolean) {
+  if (countDaily) countVideo();
+  record('video');
+  const b = award('video');
+  if (b) scene.time.delayedCall(1600, () => showBadge(scene, b));
 }
