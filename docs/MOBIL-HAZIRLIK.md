@@ -1,6 +1,6 @@
-# Mobil hazırlık (K30 adım 0)
+# Mobil hazırlık (K30 adım 0 + adım 1)
 
-Durum: 14.12.2026. Kod okunarak ve resmî sayfalardan derlendi. **Kod değişikliği yok**: bu belge yalnız durum ve yol haritasıdır.
+Durum: 14.12.2026. Kod okunarak ve resmî sayfalardan derlendi. Adım 0 yalnız durum ve yol haritasıydı. Adım 1'in kod değişiklikleri hemen aşağıdaki bölümde; bayraklar kapalı olduğu için web davranışı değişmez.
 
 Kurallar:
 - Her mağaza/kural iddiasının yanında kaynak bağlantısı var.
@@ -19,6 +19,98 @@ Site bağımlılığı: sitedeki "indirmeye gerek yok" düğmesi mağaza bağlan
 
 ---
 
+## K30 adım 1: yapılanlar (dal `mobil-k30-adim1`)
+
+Hiçbir hesap, anahtar ya da Cloudflare ayarı yok. Deploy yok. Gerçek kimliklerin hepsi derleme anındaki ortamdan (GitHub Variables/Secrets) gelir, depoda yok.
+
+### Paketler
+
+npm kayıt defterinden, tam sürümle kuruldu:
+
+| Paket | Sürüm | Boyut (açılmış) | Not |
+|---|---|---|---|
+| `@capacitor/ios` | 8.6.2 | 410 628 B | Bizdeki `@capacitor/core` 8.6.2. 8 dalının sonu 8.7.1, ama o core ^8.7.0 istiyor; core'a dokunmamak için 8.6.2 seçildi. |
+| `@capacitor-community/admob` | 8.5.1 | 1 023 930 B | Capacitor 8.5+ ister. Google Mobile Ads Android 25.4, iOS 13.11, UMP 4.0. |
+| `@revenuecat/purchases-capacitor` | 15.2.0 | 666 402 B | Peer `@capacitor/core >=8.0.0`. Web'i desteklemez: yalnız mobilde yüklenir. |
+
+Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 satır).
+
+### iOS projesi: Mac'siz
+
+- `npx cap add ios` **Windows'ta çalıştı**. Proje SPM ile üretildi (CocoaPods yok); 4 eklenti `CapApp-SPM/Package.swift`'te. Proje `apps/client/ios` altında depoda.
+- Info.plist:
+  - yalnız yatay (iPhone + iPad), Android'deki `sensorLandscape` gibi; iPad'de `UIRequiresFullScreen`;
+  - `GADApplicationIdentifier = $(ADMOB_APP_ID)`: varsayılan Google'ın örnek kimliği, gerçeği iş akışında `KUT_ADMOB_APP_ID_IOS`'tan;
+  - `SKAdNetworkItems`'ta yalnız Google'ın kendisi (`cstr6suwn9`). Diğer ağlar aracılık (mediation) açılırsa eklenir;
+  - `ITSAppUsesNonExemptEncryption = false`: yalnız HTTPS/WSS kullanılır, her yüklemede ihracat sorusu çıkmaz (yorum).
+- Derleme: `.github/workflows/ios.yml` (aşağıda b).
+
+### Reklam: `apps/client/src/ads.ts`
+
+- Tek arayüz `RewardedAds`: `ready`, `showRewarded`, `privacyOptionsRequired`, `showPrivacyOptions`.
+- Web, ya da `VITE_ADS` boş: bugünkü simülasyon (`ui/videoAd.ts`) aynen. Web paketinde AdMob kodu hiç yok (derlemede ölü dal olarak atılıyor; denetlendi).
+- Mobil + `VITE_ADS=admob`:
+  1. `initialize`;
+  2. UMP `requestConsentInfo`;
+  3. gerekiyorsa `showConsentForm`;
+  4. iOS'ta ardından ATT: durum `notDetermined` ise `requestTrackingAuthorization` (istişare kararı: UMP'den sonra). Info.plist'te `NSUserTrackingUsageDescription` var;
+  5. `canRequestAds` değilse reklam istenmez;
+  6. `prepareRewardVideoAd` → `showRewardVideoAd`; ödül `Rewarded` olayıyla, kapanış `Dismissed`/`FailedToShow` ile beklenir.
+- Birim kimliği `VITE_ADMOB_REWARDED_ANDROID` / `VITE_ADMOB_REWARDED_IOS`'tan gelir. Yoksa Google'ın TEST birimi kullanılır ve istek test olarak işaretlenir.
+- SSV: istekte `ssv.userId` = hesap kimliği, `ssv.customData` = `neden:nonce`.
+- AdMob panelinde kumar reklamı kategorisi kapatılır (kullanıcı kararı: simüle kumar dürüstçe beyan edilir). Bu bir hesap ayarı; kodda yok.
+- Gizlilik seçenekleri düğmesi (AB): arayüze henüz bağlı değil. Ayarlar'a eklenmesi bir tasarım işidir.
+
+### SSV ucu (Worker): `apps/worker/src/ssv.ts`
+
+- `GET /ssv/admob`. `ADMOB_SSV=on` olmadıkça 404 döner.
+- Gizli anahtar gerekmez: Google'ın açık anahtarları (`verifier-keys.json`, 12 sa önbellek) kullanılır.
+- İmzalanan bayt: ham sorgu, `&signature=` öncesine kadar. ECDSA P-256 / SHA-256, DER → WebCrypto'nun r‖s biçimine çevrilir.
+- Ayrıca denetlenir: zaman (1 sa), işlem kimliği biçimi, `signature`/`key_id` sonda mı.
+- Google 200 bekler: geçersiz istek de 200 alır, ödül yazılmaz.
+- **Ödül yazma bağlı değil** (adım 2): `user_id` hesabına, `transaction_id` tek kullanımlık, miktar sunucuda nedenden. Reklamın `reward_amount`'una güvenilmez.
+- Deneme `apps/worker/test-local-ssv.ts`: geçici anahtarla 11/11 geçti. Google'ın gerçek anahtar dosyaları (canlı 1 anahtar, test 2 anahtar) da içe aktarıldı.
+- `wrangler.jsonc` değişmedi; yeni DO yok.
+
+### Satın alma: `apps/client/src/store.ts` (iskelet)
+
+- Arayüz `Store`: `products`, `buy`, `entitlements`, `restore`.
+- Web: hiçbir şey yok.
+- Mobil + `VITE_STORE=revenuecat` + `VITE_RC_KEY_ANDROID`/`VITE_RC_KEY_IOS`: RevenueCat. `appUserID` = hesap kimliği (hak hesapla gelir).
+- Hiçbir ekrana bağlı değil. Mağaza ekranı ayrı bir tasarım işi.
+
+Ürün önerisi. Kimlikler taslak; **fiyatlar kullanıcının kararı**:
+
+| Ürün | Kimlik (taslak) | Tür | Hak | Not |
+|---|---|---|---|---|
+| ~~Reklamsız~~ | ~~`kut_reklamsiz`~~ | — | — | **ÇIKARILDI** (kullanıcının ürün seçimi: Küt Pass'in ücretli yolu + kozmetik paketleri). `store.ts` iskeletinden de kaldırıldı. |
+| Kozmetik paket 1 | `kut_paket_1` | tüketilmeyen | `paket_1` | taş arkası + çerçeve |
+| Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
+| Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Sezonluk/aylık. Abonelik olup olmayacağı karar. |
+
+KP satılmaz (e).
+
+### Bağlantı ve sürüm
+
+- `capacitor.config.ts`: `android.minWebViewVersion = 87`.
+- App `resume` olayı → `connection.resumeCheck()`:
+  - soket yoksa bekleme atlanıp hemen bağlanılır;
+  - varsa ping gider, 4 sn'de yanıt yoksa ölü sayılıp kapatılır;
+  - yeniden bağlanınca jetonla `rejoin`, sunucu masayı yeniden yollar.
+- Sürüm adı iş akışından gelir: `KUT_VERSION_PREFIX` (varsayılan `0.6`) + `.` + çalıştırma no. Android'de `KUT_VERSION_NAME`, iOS'ta `MARKETING_VERSION`.
+- AdMob uygulama kimliği:
+  - Android: `manifestPlaceholders.admobAppId`, CI'da `KUT_ADMOB_APP_ID_ANDROID`; yoksa örnek kimlik. Eklenti kuruluyken kimlik eksikse uygulama açılışta çöker.
+  - iOS: `ADMOB_APP_ID` derleme ayarı.
+- `android.yml` artık `mobil-*` dallarında da çalışır: dal push'lanınca deneme APK'sı üretilir.
+
+### Denenmeyenler
+
+- **Android deneme APK'sı: denenmedi.** Bu bilgisayarda Android SDK ve Java yok. Push olmadığı için `android.yml` de çalışmadı. Dal push'lanınca `mobil-*` tetiği APK'yı üretir.
+- **iOS derlemesi: denenmedi.** Mac yok, push yok. Gizli değişken yokken `ios.yml` imzasız simülatör derlemesi yapar: ilk push'ta "derleniyor mu" görülür.
+- Gerçek cihazda reklam/izin formu: denenmedi.
+
+---
+
 ## (a) §13'ün 8 adımı: koddaki gerçek durum
 
 ### Android paketi
@@ -34,8 +126,8 @@ Site bağımlılığı: sitedeki "indirmeye gerek yok" düğmesi mağaza bağlan
 
 ### minWebViewVersion 87
 
-Durum: **açık karar.**
-- `capacitor.config.ts`'te `android.minWebViewVersion` yok. Capacitor'ın varsayılanı geçerli: daha eski WebView'de uyarı ekranı çıkar. Varsayılanın sayısı bu belgede doğrulanmadı.
+Durum: **✓ adım 1'de yazıldı** (`android.minWebViewVersion: 87`). Önceki durum:
+- `capacitor.config.ts`'te `android.minWebViewVersion` yoktu. Capacitor'ın varsayılanı geçerli: daha eski WebView'de uyarı ekranı çıkar. Varsayılanın sayısı bu belgede doğrulanmadı.
 - Ekran denetiminin uyum taraması Chrome 87'ye göre yapılıyor (`tools/ekran-denetimi/uyum.mjs`).
 - Öneri: `minWebViewVersion: 87` yazılsın. Böylece taranan alt sınır ile uygulamanın kabul ettiği alt sınır aynı olur.
 
@@ -44,7 +136,7 @@ Durum: **açık karar.**
 | Konu | Durum | Nerede / not |
 |---|---|---|
 | İkon / açılış ekranı | ✓ | `res/mipmap-*` (Çini KÜT taşı, uyarlanabilir ikon + tek renk), `res/drawable/splash.png` (üç taş). `@capacitor/splash-screen` eklentisi yok: açılış ekranı sistemin statik açılış görselidir. `store/icon-512.png` ve `icon-1024.png` var. |
-| Yatay kilit | ✓ (Android) | `AndroidManifest.xml` `screenOrientation="sensorLandscape"`. iOS projesi yok. |
+| Yatay kilit | ✓ | Android: `AndroidManifest.xml` `screenOrientation="sensorLandscape"`. iOS (adım 1): Info.plist yalnız yatay. |
 | Güvenli alan | ✓ | `index.html` `viewport-fit=cover` + `env(safe-area-inset-*)`, `src/viewportFit.ts`. Kullanıcı gerçek iPhone'da denedi (K24). |
 | Geri tuşu | ✓ | `src/native.ts`: açık sahnenin `onBack()`'i; kimse karşılamazsa `App.minimizeApp()` |
 
@@ -55,7 +147,7 @@ Durum: **açık karar.**
 - N38'in dersi: masa görünümü olaydan değil durumdan uzlaşmalı.
   - El başı/el sonu uzlaştırmasının ilk düzeltmesi yayında (ebe0f73).
   - Aynı sınıfın taraması ayrı dalda yapıldı (K29 devamı).
-- Öneri: `App` `resume` olayında bağlantı hemen yoklansın (ping; cevap yoksa yeniden bağlan). Böylece işletim sisteminin sessizce kestiği bağlantı, ilk dokunuşu beklemeden yenilenir.
+- ✓ Adım 1: `App` `resume` olayında bağlantı hemen yoklanıyor (`connection.resumeCheck()`: ping; cevap yoksa yeniden bağlan). Böylece işletim sisteminin sessizce kestiği bağlantı, ilk dokunuşu beklemeden yenilenir.
 - iOS'ta `resume` / `pause` sırası Android'den farklıdır. iOS projesi kurulunca ayrıca denenmeli.
 
 ### Bağlantı, çevrimdışı ve güncelleme
@@ -81,79 +173,43 @@ Durum: **açık karar.**
 
 ---
 
-## (b) iOS: GitHub Actions macOS iş akışı taslağı
+## (b) iOS: GitHub Actions macOS iş akışı (`.github/workflows/ios.yml`)
 
 Apple'ın asgarisi:
 - 28.04.2026'dan beri yüklemeler **Xcode 26+ / iOS 26 SDK** ile yapılmalı.
-- 09.09.2026'dan beri en düşük hedef iOS 13.
+- 09.09.2026'dan beri en düşük hedef iOS 13. Bizde 15 (Capacitor 8).
 - Kaynak: [Apple upcoming requirements](https://developer.apple.com/news/upcoming-requirements/).
 
 Mac makineleri:
-- `macos-latest` = `macos-26` (arm64): Xcode 26.0.1–26.6, varsayılan 26.6 ([imaj](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)).
+- `macos-26` (arm64): Xcode 26.0.1–26.6, varsayılan 26.6 ([imaj](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)).
 - `macos-15`'in varsayılanı Xcode 16.4'tür, asgariyi karşılamaz.
-- Açık depoda GitHub barındırmalı makineler ücretsizdir ([GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Ücretsizlik koşulu bu belgede ayrıca doğrulanmadı.
+- Açık depoda GitHub barındırmalı makineler ücretsizdir ([GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
 
-Ön koşullar (henüz yok):
-- `npx cap add ios`: `apps/client/ios` projesi; `@capacitor/ios@8` paketi gerekir (bkz. paket listesi).
-- Info.plist'e yatay kilit (`UISupportedInterfaceOrientations` = landscape) ve `NSUserTrackingUsageDescription` (bkz. d).
+İş akışı (adım 1'de depoya kondu; tetik: `mobil-*` dallarına push ve elle):
+1. `npm ci` → web derlemesi → `npx cap sync ios`. Web derlemesi `KUT_HEDEF=native` ile yapılır (Android ve iOS iş akışlarında tanımlı; elle derlerken de verilmeli): yüklenebilir web uygulamasının (K34) manifesti ve simgeleri yerel uygulama paketine girmez.
+2. Gizli değişken yoksa: `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build`. İmzasız, yalnız derleme denetimi.
+3. App Store Connect API anahtarı varsa: `xcodebuild archive -allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`. Sertifika ve profil Apple'da kendiliğinden oluşur/yenilenir; .p12 ve profil dosyası taşınmaz. Sonra `-exportArchive`: `.ipa` çıktı, ya da elle çalıştırmada "upload" seçilirse doğrudan TestFlight.
+4. Anahtar dosyası iş sonunda silinir.
 
-**Taslak** (depoya henüz konmadı; anahtarlar gelince `.github/workflows/ios.yml` olur):
-
-```yaml
-name: iOS derlemesi
-on:
-  workflow_dispatch:
-jobs:
-  ios:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-        env: { VITE_SERVER_URL: '${{ vars.VITE_SERVER_URL }}' }
-      - working-directory: apps/client
-        run: npx cap sync ios
-      - name: Sertifika ve profil (GitHub'ın resmî örneği)
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          # geçici anahtarlık oluştur, .p12'yi içe aktar, profili ~/Library/MobileDevice/Provisioning Profiles'a kopyala
-          # (adımlar: docs.github.com … sign-xcode-applications)
-      - name: Arşiv + ipa
-        working-directory: apps/client/ios/App
-        run: |
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
-            -archivePath "$RUNNER_TEMP/Kut.xcarchive" archive CURRENT_PROJECT_VERSION=${{ github.run_number }}
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kut.xcarchive" \
-            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/ipa"
-      - name: TestFlight'a yükle (App Store Connect API anahtarı)
-        env:
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
-        run: |
-          # .p8'i ~/.appstoreconnect/private_keys/AuthKey_$APP_STORE_CONNECT_API_KEY_ID.p8 olarak yaz,
-          # xcrun altool --upload-app -f "$RUNNER_TEMP/ipa/App.ipa" -t ios --apiKey … --apiIssuer …
-```
+İmza yolu, öncelik sırasıyla:
+- **A (seçilen):** xcodebuild + API anahtarı. Ek araç yok.
+  - Takım anahtarı (Team key) gerekir; bireysel anahtar bu iş için yetmez (yorum).
+  - Anahtarın rolü Admin olmalı (geliştirici forumu; resmî belgede DOĞRULANMADI).
+- **B (yedek):** fastlane `match` + `api_key`. Sertifikalar ayrı bir özel git deposunda şifreli tutulur; ilk çalıştırma `readonly:false`.
+- Uygulama kimliği (App ID, `com.kuralokey.app`) ve App Store Connect'teki uygulama kaydı tarayıcıdan **elle** açılır: API anahtarıyla oluşturulamıyor.
 
 Gizli değişken **adları** (değerler hiçbir zaman depoya yazılmaz):
 
-| Ad | Ne | Kaynak |
+| Ad | Tür | Ne |
 |---|---|---|
-| `BUILD_CERTIFICATE_BASE64` | Apple Distribution sertifikası (.p12), base64 | [GitHub resmî örneği](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) |
-| `P12_PASSWORD` | .p12 şifresi | aynı |
-| `BUILD_PROVISION_PROFILE_BASE64` | App Store dağıtım profili, base64 | aynı |
-| `KEYCHAIN_PASSWORD` | geçici anahtarlık şifresi (rastgele) | aynı |
-| `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8` | yükleme için API anahtarı | Adlar topluluk geleneği. Anahtar yalnız **bir kez** indirilir ve Account Holder/Admin ister ([ASC API](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api)). Key ID / Issuer ID / .p8 yapısı DOĞRULANMADI. |
+| `APP_STORE_CONNECT_API_KEY_ID` | Secret | API anahtarının Key ID'si |
+| `APP_STORE_CONNECT_API_ISSUER_ID` | Secret | Issuer ID |
+| `APP_STORE_CONNECT_API_KEY_P8_BASE64` | Secret | `AuthKey_….p8` dosyasının base64 hali. Anahtar yalnız **bir kez** indirilir ([ASC API](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api)). |
+| `APPLE_TEAM_ID` | Secret | 10 karakterlik takım kimliği |
+| `MATCH_PASSWORD`, `MATCH_GIT_URL`, `MATCH_GIT_BASIC_AUTHORIZATION` | Secret | yalnız yol B |
+| `KUT_ADMOB_APP_ID_IOS`, `VITE_ADMOB_REWARDED_IOS`, `VITE_RC_KEY_IOS`, `VITE_ADS`, `VITE_STORE`, `KUT_VERSION_PREFIX` | Variable | gizli değil, ama depoda tutulmaz |
 
-Paket listesi (onaya gelir; kurulmadı):
-- `@capacitor/ios@8` (iOS projesi için zorunlu).
-- Boyut ve tam sürüm burada ölçülmedi. `@capacitor/core`'un 8 dalındaki son sürüm 8.7.1 ([npm dist-tags](https://registry.npmjs.org/-/package/@capacitor/core/dist-tags)). `latest` artık 9.2.0: kurulurken mutlaka `@8` yazılmalı.
+Android karşılıkları (Variables): `KUT_ADMOB_APP_ID_ANDROID`, `VITE_ADMOB_REWARDED_ANDROID`, `VITE_RC_KEY_ANDROID`. Yükleme anahtarının 4 Secret'ı `android.yml`'de.
 
 ---
 
@@ -368,6 +424,8 @@ Ek kural notları:
 
 ## (j) Kullanıcının hesap adımları: önerilen sıra
 
+> **Önce şu: Play hesabı doğrulaması gerçek bir Android cihaz ister.** Doğrulama Play Console mobil uygulamasıyla, gerçek bir Android telefonda yapılır ([13628312](https://support.google.com/googleplay/android-developer/answer/13628312)). Cihaz yoksa ödünç bulunmalı. Bu adım bütün sırayı bekletir.
+
 En uzun bekleyen önce:
 - Play kimlik doğrulaması (birkaç gün);
 - 14 günlük kapalı test;
@@ -416,6 +474,27 @@ Kaynaklar (14.12.2026'da bakıldı):
 5. Mağaza ödeme profillerine (Play, App Store, AdMob) **bu hesap** girilir.
 6. Dövizle gelen tutarlarda TL karşılığı aktarım günündeki **döviz alış kuru** ile bulunur (K2 §6; K4).
 
+### Bağ-Kur (4/b): 20/B belgesi sigortalılık doğurur mu?
+
+**Kısa yanıt: büyük olasılıkla evet.** Ama bunu 20/B için açıkça söyleyen bir SGK/GİB metni bulunamadı: **DOĞRULANMADI**. Başvurmadan önce mali müşavirden ya da SGK'dan yazılı görüş alınmalı.
+
+Resmî metinlerden zincir:
+
+| Adım | Metin | Kaynak |
+|---|---|---|
+| Belge, mükellefiyet açıldıktan sonra verilir | Mükellefiyeti olmayan, belgeyi "mükellefiyet tesisinin ardından" alır (md. 4/4-b). İstisnadan yalnız gelir vergisi mükellefleri yararlanır (md. 16; GİB rehberi). | [GVGT 318, RG 12.01.2022](https://www.resmigazete.gov.tr/eskiler/2022/01/20220112-4.htm); GİB "Sosyal İçerik Üreticiliği… Kazanç İstisnası" rehberi, yayın 543, Şubat 2025 |
+| Bu gelir ticari kazançtır | Uygulama mağazası geliri "ticari kazanç kapsamında vergilendirilmekte", şartlar varsa istisnadır (md. 6/2). | GVGT 318 |
+| Ticari kazanç mükellefi 4/b sigortalıdır | 5510 md. 4/1-b-(1): "Ticarî kazanç veya serbest meslek kazancı nedeniyle gerçek veya basit usûlde gelir vergisi mükellefi olanlar". Kanunda 20/B istisnası yok. | [5510, mevzuat.gov.tr](https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf) |
+| Başlangıç ve bildirim | Sigortalılık vergi mükellefiyetinin başladığı tarihte başlar (md. 7/b). Vergi dairesi işe giriş bildirgesini SGK'ya kendisi verir (md. 8): ayrıca başvurmak gerekmez, borç kendiliğinden doğar. | 5510 |
+| İstisnalar | Aynı anda 4/a (işçi) olan 4/a sayılır (md. 53). 18 yaş altı 4/b sigortalı olmaz (md. 6/1-h). | 5510 |
+
+Açık kalanlar:
+- 20/B için açılan mükellefiyetin "gerçek usul" sayılıp sayılmadığını söyleyen bir SGK genelgesi ya da GİB özelgesi bulunamadı.
+- GVGT 318 ve GİB rehberi SGK'dan hiç söz etmiyor.
+- Hukuk bürosu ve meslek yayınları (resmî değil) 4/b'nin doğduğunu yazıyor. İstisnanın prim yükümlülüğünü kaldırmadığını söylüyorlar.
+
+(yorum) Kullanıcı bir işte 4/a sigortalıysa ek prim çıkmaması beklenir (md. 53). Değilse aylık Bağ-Kur primi gelir hesabına gider olarak yazılmalı.
+
 ### Kapsam
 
 - **Kapsamda:** "elektronik uygulama paylaşım ve satış platformları" üzerinden elde edilen kazanç: ücretli uygulama satışı, uygulama içi satış, abonelik, reklam geliri, sponsorluk (K1; K4 §17; K2 §11). App Store ve Google Play satışları ile uygulama içi satın almalar bu kapsamdadır.
@@ -458,9 +537,342 @@ Kaynaklar (14.12.2026'da bakıldı):
 1. **Yaş derecelendirmesi / simüle kumar:** online masalardaki KP giriş ücreti + pot "bahis" sayılırsa Apple 13+/18+, Play 12+/Teen olur. Seçenekler:
    - (A) olduğu gibi beyan edilir;
    - (B) mağaza sürümünde online masa ücreti/potu kaldırılır ya da değiştirilir (ör. sabit katılım ödülü). Bu oyun tasarımı kararıdır.
-2. **minWebViewVersion:** 87 yazılsın mı?
+2. ~~**minWebViewVersion:** 87 yazılsın mı?~~ Adım 1'de yazıldı.
 3. **Webde ödüllü video yerleri:** gizlensin mi, ödülsüz simülasyon mu kalsın?
 4. **Yerel bildirim** (4.2'ye katkı): ilk sürüme girsin mi?
-5. **ATT:** kişiselleştirilmiş reklam için ATT istemi gösterilsin mi (öneri: evet, UMP'den sonra)? Gösterilmezse iOS'ta yalnız kişiselleştirilmemiş reklam.
-6. **Paket onayı:** `@capacitor/ios@8`, `@capacitor-community/admob@8.5.1`, `@revenuecat/purchases-capacitor@15.2.0` (tam boyutlar kurulumdan önce `npm view` ile yeniden okunur).
+5. ~~**ATT**~~ Karar: UMP'den sonra gösterilir (adım 1'de kodda).
+6. ~~**Paket onayı**~~ Adım 1'de kuruldu (boyutlar yukarıda). `@capacitor/ios` 8.6.2: 8.7.1 için bütün Capacitor paketleri (core/android/cli) 8.7'ye birlikte yükseltilmeli. Ayrı bir iş mi olsun?
 7. **AdMob ve 20/B:** mali müşavir / özelge.
+8. **Reklamsız ne kaldırır:** bugün zorunlu reklam (geçiş reklamı/afiş) yok; ödüllü video zaten isteğe bağlı. Ürün ya geçiş reklamı eklenirse anlam kazanır ya da "videosuz ödül" (videoyu atlayıp ödülü alma) olarak tanımlanır.
+9. **Küt Pass:** yenilenmeyen satın alma mı, abonelik mi? Abonelik Apple'da ayrı inceleme ve iptal ekranı gerektirir.
+10. **Fiyatlar** (tablo yukarıda): kullanıcının kararı.
+
+---
+
+## K30 adım 2: PLAN (kod yok)
+
+Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `mobil-k30-adim1` (eadcaf3).
+"(bilgimden)" işaretli satırlar belgeden yeniden okunmadı: kodlamadan önce resmi sayfadan doğrulanacak.
+
+### 0. Önce bilinmesi gereken: KP bugün istemcinin yazdığı veride
+
+- Profil (KP, rozetler, temalar, günlük video sayacı) tek bir veri bloğu; istemci `PUT /v1/profile` ile yazar, sunucu içine bakmaz (`core/account.ts`).
+- Sunucunun kendi yazdığı alanlar ayrıdır: `pass`, `passItems`, `referral.grants`, `nameReg`, `social`.
+- Sunucudan ödül vermenin çalışan yolu zaten var: **ödül kuyruğu** (`referral.grants` → `GET /v1/profile` yanıtında `grants` → istemci `applyGrants` bir kez uygular, kimliği profilde `grantsDone`'a yazar → `POST /v1/referral/ack`).
+- Sonuç: SSV "reklam izlenmeden ödül verilmesini" dürüst istemcide engeller ve günlük sınırı sunucuya taşır. **Değiştirilmiş istemci yine de profiline istediği KP'yi yazabilir.** Bunu kapatmanın yolu KP bakiyesini sunucuda tutmaktır (KP defteri): ayrı ve büyük bir iş (kestirim 4–6 gün, bütün kazanç/harcama yerleri). Adım 2'ye dahil DEĞİL; karar: aşağıda soru 1.
+
+### 1. Ödül yazmanın SSV'ye bağlanması
+
+**Akış**
+
+1. İstemci reklamdan ÖNCE niyet bildirir: `POST /v1/ads/intent { reason, ctx? }`.
+   - Sunucu hakkı denetler (günlük sınır, nedenin koşulu) ve miktarı KENDİ tablosundan belirler.
+   - Yanıt: `{ nonce, amount }`. Hesap kaydına `ads.intents` (en çok 5 bekleyen, 10 dk ömür) yazılır.
+   - Hak yoksa 409 + neden; reklam hiç gösterilmez.
+2. Reklam `ssv: { userId: <hesap kimliği>, customData: "<reason>:<nonce>" }` ile istenir (`ads.ts` bunu bugün de yapıyor; nonce sunucudan gelene çevrilir).
+3. Google `GET /ssv/admob?...` atar (`apps/worker/src/ssv.ts`, imza doğrulaması adım 1'de yazıldı, 11/11).
+4. `grant(reward)`: `user_id` → o hesabın `AccountDO`'su → `ssvGrant`:
+   - `transaction_id` **tek kullanımlık**: hesap kaydında son 50 işlem kimliği (`ads.tx`); varsa hiçbir şey yazılmaz.
+   - `custom_data` içindeki nonce bekleyen niyetle eşleşmeli; eşleşmezse yazılmaz (200 döner, Google yeniden denemez).
+   - **Miktar niyetteki sunucu değeridir**; reklamın `reward_amount` / `reward_item` alanlarına bakılmaz.
+   - Ödül kuyruğa eklenir (`grants`: `{ id: "ad:<transaction_id>", kp, text }`), niyet silinir, günlük sayaç artar.
+5. İstemci reklam kapanınca `GET /v1/profile`'ı kısa aralıklarla yoklar (1 sn × 10); `grants` gelince bugünkü kart gösterilir. 10 sn'de gelmezse "Ödülün birazdan hesabına gelecek" denir; ödül sonraki eşitlemede düşer. (Google geri çağrısı reklamdan birkaç saniye sonra gelebilir — bilgimden.)
+
+**Neden ve miktar tablosu** (bugün `ui/videoAd.ts`'in 6 çağrı yeri; tablo `packages/core`'a taşınır)
+
+| `reason` | Bugün | Sunucuda miktar | Sunucuda koşul |
+|---|---|---|---|
+| `kp` | Menü + Profil "İzle" (`VIDEO_REWARDS` 100/120/150/180/220) | günün kaçıncı videosuysa o | günde 5 (İstanbul günü; sayaç `ads.day/count`) |
+| `giris2x` | Günlük giriş ödülü 2 Kat | günlük ödül tablosundan (tablo core'a taşınır) | günde 1; o günün ödülü alınmış olmalı |
+| `oyun2x` | Oyun sonu 2 Kat | **istemcinin bildirdiği kazanç, üst sınırla** | oyun başına 1; yerel oyunu sunucu görmez → üst sınır şart (soru 2) |
+| `iade` | Online kayıpta ücretin yarısı | masa ücretinin yarısı (masa tablosu core'da) | sunucu o hesabın son online kaybını bilir (`onGameOver` → hesaba `lastLoss` yazılır); oyun başına 1 |
+| `isim` | N video = ad değişikliği | KP yok; `ads.renameVideos` sayacı | `/v1/name` bugünkü `free` yolu bu sayaca bakar |
+
+**Ayrıntılar**
+
+- Yeni DO yok, `wrangler.jsonc` değişmez (hesap kaydına alan eklenir).
+- Bayraklar: `ADMOB_SSV=on` (uç), `ADMOB_SSV_KEYS=test` (geliştirme), istemcide `VITE_ADS=admob`. Bayrak kapalıyken her şey bugünkü gibi (istemci ödülü kendisi yazar).
+- Geçiş: SSV açıkken istemci ödülü KENDİSİ YAZMAZ. İki yol aynı anda açık kalırsa çift ödül olur → istemci derleme bayrağına göre tek yolu kullanır; sunucu `nameApi` benzeri bir işaretle (`adsApi: 1`) hangi istemcinin SSV beklediğini bilir.
+- Web: reklam yok. Video yerleri gizlenir ya da ödülsüz kalır (açık karar 3, kullanıcıda).
+- `applyGrants` bugün tek ödülü 1000 KP ile sınırlıyor: `oyun2x` / `iade` bunu aşabiliyorsa sınır ya da üst sınır kararı birlikte verilir.
+- Yerel sunucu (`apps/server`): niyet ucu aynı çekirdek işleviyle; SSV geri çağrısı yerelde sahte anahtarla denenir (`test-local-ssv.ts` genişletilir).
+- AdMob panelinde SSV adresi (`https://api.kuralokey.com/ssv/admob`) ve "Verify URL" denemesi **kullanıcının adımı**.
+
+**Testler:** aynı `transaction_id` iki kez → tek ödül; bilinmeyen/eskimiş nonce → ödül yok; başka hesabın nonce'u → ödül yok; günlük 6. video → niyet reddi; `reward_amount` değiştirilmiş (imzalı) istek → miktar yine sunucudan; bayrak kapalı → 404; yerel workerd'de uçtan uca.
+
+**Emek:** çekirdek + worker + yerel sunucu + `ads.ts` / `account.ts` ≈ 2–3 gün. Ekran tarafı (6 çağrı yerinin "ödülü bekle" akışı, `ui/videoAd.ts` ve sahneler) oyun ekranı sohbetinin işi ≈ 1 gün.
+
+### 2. RevenueCat webhook → sunucuda hak yazma
+
+**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK. KP satılmaz.**
+- `store.ts` iskeletinde `reklamsiz` ürünü ve hakkı duruyor → kodlamada kaldırılır.
+
+**Uç:** `POST /rc/webhook` (Worker; yerel sunucuda aynı çekirdek işlevi). Bayrak `RC_WEBHOOK=on` olmadıkça 404.
+
+- Kimlik: RevenueCat panelinde tanımlanan `Authorization` başlığı değeri Worker gizli değişkeni `RC_WEBHOOK_AUTH` ile sabit zamanlı karşılaştırılır. Değeri **kullanıcı** üretir ve `wrangler secret put` ile girer; depoya, sohbete yazılmaz.
+- `event.app_user_id` = bizim hesap kimliğimiz (`store.ts` zaten `appUserID` = hesap kimliği veriyor). Kimlik biçimi tutmuyorsa (anonim RevenueCat kimliği) olay yazılmaz, 200 dönülür.
+- Tekrar güvenliği: `event.id` hesap kaydında son 100 olayda varsa atlanır (`shop.events`).
+- Ortam: `environment: SANDBOX` yalnız `RC_SANDBOX=on` iken işlenir (canlıda deneme satın alması hak yazmasın).
+- Yanıt: işlenen ve bilerek atlanan her olay 200; kimlik hatası 401; geçici hata 500 (RevenueCat yeniden dener: 5 deneme — belgede yazan, adım 0 tablosu).
+
+**Olay → işlem** (olay adları bilgimden; kodlamadan önce webhook sayfasından doğrulanacak)
+
+| Olay | İşlem |
+|---|---|
+| `NON_RENEWING_PURCHASE`, `INITIAL_PURCHASE` | ürün kimliğine göre hak yazılır |
+| `CANCELLATION` (iade nedeniyle) / iade olayları | hak geri alınır (aşağıda) |
+| `TRANSFER` | hak eski hesaptan yeni hesaba taşınır (iki hesap kaydı) |
+| `TEST` | 200, hiçbir şey yazılmaz |
+| diğerleri (yenileme, süre dolumu…) | yenilenen ürün yok: yok sayılır, 200 |
+
+**Hak nereye yazılır:** hesap kaydında yeni, yalnız sunucunun yazdığı alan (profilin DIŞINDA, `pass` gibi):
+
+```
+shop: {
+  items: string[]                 // paketten gelen kozmetik kimlikleri (kalıcı)
+  passPaid: { m: 'YYYY-AA', tx }[] // ücretli pass yolu hangi ay(lar) için açık
+  tx: { id, product, at, store }[] // son 50 işlem (iade eşlemesi ve destek için)
+  events: string[]                // son 100 olay kimliği
+}
+```
+
+- Kozmetik: paket → eşya kimlikleri tablosu `packages/core`'da (sunucu verir, istemci uyduramaz). `GET /v1/profile` yanıtına `shop` görünümü eklenir; istemci `passItems`'ta olduğu gibi sahipliğe ekler.
+- Pass: `claimPass` bugün ücretli yolu "Pass yolu yakında" diye reddediyor (`pass.ts:384`). `passPaid` o ayı içeriyorsa `lane: 'paid'` açılır; ödüller bugünkü gibi sunucuda verilir.
+- İstemci satın almadan sonra hakkı KENDİSİ yazmaz: `store.buy()` başarılıysa `GET /v1/profile`'ı yoklar; hak webhook'la gelir.
+- Kaçan webhook için: `POST /v1/shop/sync` → Worker, RevenueCat REST'inden o hesabın satın almalarını okur ve aynı yazma işlevini çalıştırır ("Satın alımları geri yükle" düğmesi de bunu çağırır). RevenueCat **gizli API anahtarı** Worker gizli değişkeni olur (kullanıcı girer). Bu olmadan da çalışır; öneri: olsun.
+
+**İade:** kozmetik sahiplikten çıkar (takılıysa varsayılana döner); pass yolu o ay kapanır. Ücretli yoldan ALINMIŞ ödüller geri alınmaz (öneri; soru 5).
+
+**Testler:** yanlış / eksik Authorization → 401; aynı `event.id` iki kez → tek yazım; bilinmeyen ürün → yazım yok; SANDBOX bayrak kapalıyken yazılmaz; iade → hak düşer; pass ayı sınırı; `/v1/shop/sync` webhook'suz geri yükleme; yerel workerd'de uçtan uca (sahte olay gövdeleriyle).
+
+**Emek:** çekirdek + worker + yerel sunucu + `store.ts` ≈ 2 gün. Mağaza ekranı (ürün kartları, fiyat, "geri yükle", satın alma sonrası bekleme) oyun ekranı sohbetinin işi; tasarımı önce görüntüyle gelir.
+
+**Kullanıcının adımları (bende değil):** RevenueCat hesabı, ürünlerin App Store Connect / Play Console'da açılması ve RevenueCat'e bağlanması, webhook adresi + Authorization değeri, iki gizli değişkenin girilmesi, fiyatlar.
+
+### 3. Giriş sistemi (§57): "mağazadan önce Faz 1" değerlendirmesi
+
+**Bugünkü durum**
+
+- Canlıda hesap anonim: kimlik = cihazdaki tek jeton. Jeton giderse hesaba dönüş yok (N40).
+- `giris` dalı: 4 commit (çekirdek `auth.ts` 762 satır + 351 satır test, Worker/yerel sunucu `/v1/auth` uçları, istemci ekranları, görüntüler). origin/main'in **201 commit gerisinde**.
+  - İçerik: "Hesabını Koru" (kullanıcı adı + e-posta + parola mevcut hesaba EKLENİR, kimlik değişmez), e-posta kodu, Giriş Yap, çoklu oturum (hesap başına 10), parolamı / kullanıcı adımı unuttum.
+  - E-posta gönderimi dalda **sahte posta kutusu**: gerçek sağlayıcı seçilmedi.
+
+**Neden mağazadan önce gerekli**
+
+| Gerekçe | Açıklama |
+|---|---|
+| Satın alma kaybolmamalı | Hak bizim hesap kimliğimize yazılıyor (bölüm 2). Telefon değişince / uygulama silinince anonim jeton gider → satın alınan pass ve kozmetik de gider. |
+| Apple, yenilenmeyen satın almada geri yüklemeyi geliştiriciden bekler | Yenilenmeyen ürünleri mağaza kendiliğinden geri yüklemez; cihazlar arası geri yükleme hesapla yapılır (bilgimden; Guideline 3.1 ve "non-renewing subscription" sayfasından doğrulanacak). `kut_pass_ay` tam bu türde. |
+| Web → uygulama taşıma | Bugün web'de oynayan oyuncunun (KP, rozet, arkadaş, test yetkisi) uygulamaya geçmesinin tek yolu giriş. |
+| N40 sınıfı kayıp | Uygulamada depolama webden dayanıklıdır ama uygulamayı silmek her şeyi götürür. |
+
+**Web hesabı → uygulama taşıma yolu**
+
+| Yol | Nasıl | Artı | Eksi |
+|---|---|---|---|
+| A. Giriş Faz 1 (öneri) | Web'de "Hesabını Koru" → uygulamada "Giriş Yap" | Kimlik aynı kalır: her şey kendiliğinden gelir; kalıcı kurtarma da çözülür | E-posta sağlayıcısı + ekranlar gerekir |
+| B. Tek kullanımlık taşıma kodu | Web'de Ayarlar → "Uygulamaya taşı" 8 haneli kod (10 dk) → uygulamada kod girilir → sunucu AYNI hesap için yeni oturum verir | E-posta gerekmez; hızlı | Çoklu oturum altyapısı yine gerekir (bugün hesap = tek jeton özeti); kalıcı kurtarma çözülmez; iki cihaz aynı anda yanında olmalı |
+| C. Jetonu bağlantıyla taşıma | Web jetonu derin bağlantıyla uygulamaya verir | En az iş | Jeton adres çubuğuna / geçmişe düşer: **önerilmez** |
+
+- Öneri: **A**; B, A'nın oturum altyapısı üstüne yarım günlük ek olarak "e-postasız hızlı taşıma" diye eklenebilir.
+- Uygulamada ilk açılış: "Hesabın var mı? Giriş Yap" + "Misafir devam et" (bugünkü anonim hesap). Misafir sonradan korursa kimlik değişmez.
+- Aynı cihazda hem misafir ilerlemesi hem giriş yapılan hesap varsa: giriş yapılan hesap geçerli olur, misafir hesabın jetonu N40'taki `kut-account-eski` yedeğine yazılır (birleştirme yok; soru 7).
+
+**Emek kestirimi** (dalın güncel main'e taşınması; satır sayıları daldaki fark)
+
+| İş | Kim | Gün |
+|---|---|---|
+| `core/auth.ts` + testler: güncel `account.ts` üstüne taşıma (pass, davet, N40 `ownerLog` / silme temizliği ile birleştirme) | çekirdek | 1 |
+| Worker + yerel sunucu `/v1/auth` uçları, dizin kayıtları, hız sınırları | çekirdek | 1 |
+| Gerçek e-posta sağlayıcısı bağlama + gönderim testleri | çekirdek (+ kullanıcı: hesap, DNS kayıtları) | 0,5–1 |
+| İstemci `account.ts` (oturum, giriş/çıkış, `dropped` durumu ile birleşme) | çekirdek | 0,5 |
+| Ekranlar: Hesabını Koru, Giriş Yap, unuttum, Hesap; ilk açılış sorusu; "oturum düştü" uyarısı | oyun ekranı | 2 |
+| Web hesap silme sayfası (Play şartı; adım 0 tablosunda ✗) | site | 0,5 |
+| Uçtan uca deneme (web → uygulama taşıma, iki cihaz) | hepsi | 0,5 |
+| **Toplam** | | **≈ 6–6,5 gün** (ekran ve site dahil) |
+
+Yalnız "B" (oturumlar + taşıma kodu, e-postasız): ≈ 2 gün çekirdek + 0,5 gün ekran. Kalıcı kurtarma sağlamaz.
+
+**Riskler**
+
+1. **Birleştirme:** 201 commit geride; `core/account.ts`, `worker/index.ts`, `server.ts`, istemci `account.ts` ve Menü sahnesi kesin çakışır. Öneri: dalı birleştirmek yerine güncel main üstünde parça parça yeniden uygulamak (önce çekirdek + testler).
+2. **Workers Free CPU sınırı:** parola özeti PBKDF2 100.000 tekrar (dalda "düşürülmez" notu var). Free planda istek başına CPU sınırı dar; giriş/kayıt istekleri sınırı aşabilir. Canlıda ölçülmedi → Paid plana geçiş (bellek notu: uygulama çıkışında planlı) girişten ÖNCE olmalı ya da yerel workerd'de süre ölçülmeli.
+3. **E-posta:** sağlayıcı seçimi, alan adı doğrulaması (SPF/DKIM — Cloudflare DNS ayarı, kullanıcının adımı), spam'e düşme, günlük gönderim sınırı, maliyet. Seçenekler ve fiyatlar bu planda DOĞRULANMADI.
+4. **Kişisel veri:** e-posta adresi ilk kez saklanacak → aydınlatma metni ve gizlilik politikası güncellenir (`docs/hukuk`), mağaza "veri güvenliği" beyanları değişir.
+5. **Mağaza kuralı:** yalnız kendi girişimiz olduğu için Apple 4.8 (Apple ile giriş) zorunlu değil (adım 0 tablosu). Google/Facebook girişi eklenirse zorunlu olur.
+6. **Destek yükü:** "parolamı unuttum", yanlış e-posta, kilitlenen hesap.
+7. **N40 ile etkileşim:** oturum kapanınca gelen 401, N40'ın `dropped` durumuyla aynı yere düşer; uyarı metni "oturum kapandı, giriş yap" ile "hesap bulunamadı" ayrımını yapmalı (sunucu yanıtına neden kodu eklenir).
+
+**Öneri (sıra)**
+
+1. N40 istemci düzeltmesi + uyarı ekranı (hazır: `n40-sunucu`).
+2. Giriş Faz 1 (A yolu) — **satın alma (bölüm 2) açılmadan önce şart.**
+3. SSV ödül yazma (bölüm 1).
+4. RevenueCat webhook (bölüm 2).
+
+Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikleriyle) girişsiz yapılabilir; **ücretli ürün canlıya çıkmadan** giriş bitmiş olmalı.
+
+### Adım 2 açık soruları (istişareye)
+
+1. **KP defteri:** KP bakiyesi sunucuya taşınsın mı (4–6 gün)? Taşınmazsa SSV yalnız dürüst istemcide korur.
+2. **`oyun2x` üst sınırı:** yerel oyunun kazancını sunucu bilmiyor; iki katı için üst sınır kaç KP?
+3. **Pass ayı:** `kut_pass_ay` ayın 28'inde alınırsa: (a) yalnız o takvim ayı, (b) son N günde alınırsa sonraki ay da, (c) ayın son günlerinde satış kapalı?
+4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): "KP satılmaz" kararıyla çelişir mi? (Dolaylı KP satışı sayılabilir; kademeler başka ödülle değiştirilebilir.)
+5. **İade:** ücretli yoldan alınmış ödüller geri alınsın mı (öneri: hayır)?
+6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
+7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
+8. **Sıra:** giriş Faz 1 satın almadan önce (öneri) mi, mağaza ilk yüklemesinden de önce mi?
+
+---
+
+## K30 adım 2 EK: GİRİŞ VE HESAP KAYDI (mağaza öncesi kesin) — PLAN, kod yok
+
+Karar (kullanıcı, 2026-12-14): **"oyuna girişte hesap kaydı olacak"**. Bu bölüm yukarıdaki "3. Giriş sistemi" değerlendirmesinin yerine geçer; oradaki B ve C yolları düştü, yol A (tam giriş) kesinleşti. Sıra: **önce giriş → KP sunucu defteri → SSV → RevenueCat.**
+
+Bu planda hesap açılmadı, sağlayıcıya kaydolunmadı, kod yazılmadı. "Doğrulanmadı" yazan her satır koda geçmeden önce resmi sayfadan yeniden okunmalı.
+
+### (a) `giris` dalının durumu ve ne kurtarılır
+
+- Dal: `giris`, 4 commit. origin/main'in **207 commit gerisinde** (2026-12-14 ölçümü). Deneme birleştirmesi 6 dosyada çakışıyor: `core/account.ts`, `worker/index.ts`, `server/server.ts`, `server.test.ts`, `MenuScene.ts`, `htmlPrompt.ts`.
+- Dalın yaptığı: misafir hesap sürer; **"Hesabını Koru"** mevcut hesaba kullanıcı adı + e-posta + parola EKLER (kimlik değişmez); e-posta 6 haneli kodla doğrulanır; Giriş Yap; hesap başına 10 oturum (180 gün); parolamı / kullanıcı adımı unuttum; yanlış parolada kademeli kilit; gönderim hız sınırları. E-posta gönderimi **sahte posta kutusu** (gerçek sağlayıcı yok).
+
+| Parça | Satır | Kurtarılır mı |
+|---|---|---|
+| `core/auth.ts` + `auth.test.ts` | 762 + 351 | **Evet, neredeyse aynen.** Saf mantık; `account.ts` ile temas noktası küçük (56 satır fark). Güncel `account.ts`'e (pass, davet, N40 silme/`ownerLog`) uyarlanır. |
+| Worker + yerel sunucu `/v1/auth` uçları | 233 + 93 | **Yeniden uygulanır.** İki dosya main'de çok değişti; dal örnek alınır, satır satır taşınmaz. |
+| İstemci `account.ts` | 168 | **Yeniden uygulanır**, N40'ın "oturum düştü" durumu üstüne. |
+| Ekranlar (`authScreens.ts` 562, `htmlSheet.ts` 273, Menü) | ≈ 930 | Ekran sohbetinin işi. Akış değişiyor (aşağıda): "Ayarlar'da isteğe bağlı koruma" yerine **girişte kayıt**. Bileşenler örnek alınır. |
+| `docs/hukuk/giris-aydinlatma-ve-sorular.md` | — | **Evet**, ama "isteğe bağlı" varsayımıyla yazılmış; zorunlu kayda göre güncellenir. |
+| Görüntüler (`docs/ui-cila/giris-faz1`) | 19 dosya | Yalnız başvuru. |
+
+Dalın kararının değişen yeri: dal "misafir oynar, isterse korur" diyordu. Yeni karar "girişte kayıt". Çekirdek mantık ikisini de karşılar (kayıt = hesap aç + hemen koru); değişen ekran akışı ve mağaza kuralı riskidir (b).
+
+### (b) Yöntem seçenekleri ve mağaza kuralları
+
+**Seçenekler** (kullanıcıya sorulacak; sade özet)
+
+| Seçenek | Oyuncu ne yapar | Artı | Eksi |
+|---|---|---|---|
+| **1. Kendi girişimiz: kullanıcı adı + e-posta + parola** (daldaki) | Ad, e-posta, parola yazar; e-postasına gelen 6 haneli kodu girer | Kod büyük ölçüde hazır; üçüncü tarafa bağımlılık yok; "Apple ile Giriş" zorunlu olmaz | En uzun kayıt (3 alan + kod); parola unutma desteği; e-posta gönderim maliyeti |
+| **2. Parolasız: e-posta + kod** | E-posta yazar, gelen kodu girer; parola yok | Daha kısa kayıt; unutulan parola yok | Her yeni cihazda e-posta gerekir (daha çok gönderim); daldaki parola mantığı atılır, yeniden yazım |
+| **3. Google / Apple ile giriş** | Tek dokunuş | En kısa kayıt | Apple kuralı: Google girişi varsa "Apple ile Giriş" de ZORUNLU; iki sağlayıcı kurulumu (Apple geliştirici hesabı, Google Cloud projesi); web + Android + iOS üç ayrı bağlama; yeni paket gerekir |
+| **4. Karma: 1 + 3** | İkisinden biri | Seçim oyuncuda | En çok iş ve en çok ekran |
+
+Öneri: **1** (hazır mantık, en az dış bağımlılık). 3 sonradan eklenebilir; kimlik hesapta ayrı alan olduğu için eklemek yeniden yazım gerektirmez.
+
+**Mağaza kuralları** (kaynak: [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 2026-12-14 okundu)
+
+| Kural | Ne diyor | Bize etkisi |
+|---|---|---|
+| Apple 4.8 Login Services | Üçüncü taraf / sosyal giriş (Google, Facebook…) kullanılıyorsa eşdeğer gizlilik korumalı bir seçenek de sunulmalı. İstisna: uygulama **yalnız kendi hesap sistemini** kullanıyorsa gerekmez. | Seçenek 1 ve 2'de "Apple ile Giriş" **zorunlu değil**. Seçenek 3/4'te zorunlu. |
+| Apple 5.1.1(v) Account Sign-In | Hesaba dayalı önemli özellik yoksa uygulama girişsiz kullanılabilmeli; çekirdek işlevle ilgisiz kişisel veri istenmemeli. | **RİSK.** Tek kişilik (botlara karşı, çevrimdışı çalışan) oyun da kayıt duvarının arkasında kalırsa ret gerekçesi olabilir. Çevrimiçi oyun, satın alma ve cihazlar arası ilerleme hesap özelliğidir; ama duvarın kabulü inceleyenin takdiri (doğrulanamaz). Azaltma seçenekleri aşağıda. |
+| Apple hesap silme | Hesap açılabilen uygulamada silme **uygulama içinden başlatılabilmeli**; tam silme (dondurma değil); "destek e-postası atın" yetmez. [Kaynak](https://developer.apple.com/support/offering-account-deletion-in-your-app/) | **Var** ("Hesabı Sil"). Girişle birlikte: e-posta, kullanıcı adı dizini, oturumlar da silinmeli (dalda var; N40 silme temizliğiyle birleşecek). |
+| Apple 3.1.1 geri yükleme | Geri yüklenebilir satın almalar için geri yükleme yolu olmalı. Yenilenmeyen aboneliğin cihazlar arası taşınmasının geliştiricide olduğu bilgisi yalnız arama özetinden: **doğrulanmadı**. | `kut_pass_ay` hesaba yazılacağı için giriş bunu karşılar. |
+| Google Play hesap silme | Uygulama içi silme yolu **ve çalışan bir web bağlantısı** (Data safety formuna yazılır); ilişkili veri de silinir; saklanan varsa beyan edilir. [Kaynak](https://support.google.com/googleplay/android-developer/answer/13327111) | Uygulama içi var. **Web silme sayfası YOK** → site işi (0,5 gün). Girişsiz web silme sayfası kimliği nasıl doğrular: giriş + parola ile (giriş bunu da çözer). |
+| Google Play Data safety | E-posta: Kişisel bilgi → E-posta adresi, amaç "Hesap yönetimi", "zorunlu". Barındırma / e-posta gönderen işleyici "paylaşım" sayılmaz. [Kaynak](https://support.google.com/googleplay/android-developer/answer/10787469) | Form doldurulurken. |
+
+**"Girişte kayıt" kararını 5.1.1(v) ile bağdaştırma** (kullanıcıya sorulacak; karar onun)
+
+| Yol | Nasıl | Mağaza riski |
+|---|---|---|
+| K1. Tam duvar | Uygulama açılır açılmaz kayıt; kayıtsız hiçbir şey oynanmaz | En yüksek (tek kişilik oyun da kilitli) |
+| K2. Kayıt + "sonra" yok, ama deneme eli | İlk açılışta öğretici / tek deneme eli kayıtsız; sonra kayıt şart | Orta |
+| K3. Çevrimiçi ve satın alma için şart, botlara karşı oyun kayıtsız | Açılışta kayıt ekranı gelir, altında küçük "kayıtsız dene (yalnız botlara karşı)" | En düşük; Apple metnine en yakın |
+
+Teknik olarak üçü de aynı çekirdek mantıkla yapılır; fark yalnız ekran akışında.
+
+**Mevcut anonim hesapların ilerlemesinin korunması**
+
+- Bugün web'de oynayan herkesin cihazında anonim jeton var (`kut-account`). Yeni sürüm ilk açılışta: jeton varsa "Hesabını tamamla" ekranı → kullanıcı adı + e-posta + parola **aynı hesaba** eklenir. Kimlik değişmez: KP, rozet, arkadaş, test yetkisi, kayıtlı oyun adı aynen kalır. Yeni hesap AÇILMAZ.
+- Jeton yoksa (yeni cihaz / temiz kurulum): "Kayıt ol" (yeni hesap + koruma tek adımda) ya da "Giriş yap".
+- Aynı cihazda anonim ilerleme varken başka hesaba giriş yapılırsa: giriş yapılan hesap geçerli olur; anonim jeton N40'taki `kut-account-eski` yedeğine yazılır, silinmez. **Birleştirme yok** (iki hesabın KP'sini toplamak kötüye kullanıma açık). Ekranda açık uyarı: "Bu cihazdaki misafir ilerlemesi yerine X hesabı açılacak".
+- Jetonu kaybolmuş eski anonim hesaplar (N40 türü) kurtarılamaz; bu değişmiyor.
+- Geçiş süresi: eski istemciler (kayıt ekranı olmayan sürüm) çalışmaya devam eder; sunucu anonim hesabı reddetmez. "Kayıtsız hesap şu tarihten sonra çevrimiçi oynayamaz" gibi bir kesme istenirse ayrı karar.
+- Kayıtlı oyun adı (görünen ad) ile kullanıcı adı (giriş için, gizli) ayrı kalır (dalda böyle). Tek ada indirmek istenirse karar gerekir.
+
+### (c) Web / Android / iOS için tek akış
+
+- **Tek sunucu, tek uç kümesi** (`/v1/auth/*`), üç yüzde aynı ekranlar (oyun tek kod tabanı; Capacitor aynı web kodunu çalıştırır). Platforma özel kod gerekmez (seçenek 1 ve 2'de).
+- Oturum anahtarı saklama: web'de `localStorage` (bugünkü gibi). Uygulamada da `localStorage` çalışır; daha dayanıklısı için Capacitor Preferences / güvenli depolama **yeni paket** gerektirir (ad, kaynak ve boyut ayrıca yazılır; bu planda eklenmedi).
+- Akış (her yüzde aynı):
+  1. Açılış → jeton var ve hesap korunmuş → doğrudan menü.
+  2. Jeton var, korunmamış (eski misafir) → "Hesabını tamamla".
+  3. Jeton yok → "Kayıt ol" / "Giriş yap" (+ K3 seçilirse "kayıtsız dene").
+  4. E-posta kodu ekranı (15 dk geçerli, 60 sn'de yeniden gönder).
+  5. Oturum düşerse (401) → N40'ın "oturum düştü" uyarısı → "Giriş yap".
+- Web → uygulama geçişi: web'de kayıtlı oyuncu uygulamada "Giriş yap" der; her şey gelir. Ayrı taşıma kodu gerekmez.
+- Kurulu web uygulaması (K34) sekmeyle aynı depolamayı kullanır (Chrome/Edge); iOS ana ekran ayrı depolamadır → giriş orada da çözümdür.
+- Uygulama içi tarayıcı / otomatik doldurma: giriş alanlarına doğru `autocomplete` (username, current-password, new-password, one-time-code) yazılırsa parola yöneticileri ve iOS kod önerisi çalışır (ekran işi).
+- Seçenek 3 seçilirse tek akış BOZULUR: web'de Google Identity, Android'de yerel Google girişi, iOS'ta Apple girişi; üç ayrı bağlama ve yeni paketler.
+
+### (d) KVKK / gizlilik: yalnız TEKNİK liste (hukuki görüş değildir; hukukçu bakmalı)
+
+Kaynak: [6698 sayılı Kanun, KVKK çevirisi](https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law).
+
+- **Aydınlatma metni (madde 10) şunları içermeli:** veri sorumlusunun (ve varsa temsilcisinin) kimliği · işleme amacı · verinin kime, hangi amaçla aktarılabileceği · toplama yöntemi ve hukuki sebebi · madde 11'deki haklar. Taslak var: `docs/hukuk/giris-aydinlatma-ve-sorular.md` (yer tutucular boş: veri sorumlusu adı, başvuru e-postası).
+- **Zorunlu kayıtla değişen:** taslak "isteğe bağlı koruma" diyor; e-posta artık herkesten alınacak → metin, hukuki sebep ve "neden gerekli" anlatımı güncellenir. Kayıt ekranında metne bağlantı + okundu bilgisi (onay kutusu gerekip gerekmediği hukukçuya).
+- **Yurt dışına aktarım (madde 9, 2024 değişikliği):** aktarım için madde 5/6 şartı + yeterlilik kararı ya da uygun güvence gerekir; güvencelerden biri Kurul'un standart sözleşmesi (imzadan sonra 5 iş günü içinde Kurum'a bildirim). Kanun metninde barındırma için istisna yok; Cloudflare ve e-posta sağlayıcısında veri tutmanın "aktarım" sayılıp sayılmadığına dair Kurul rehberi **okunmadı** → hukukçuya ilk soru.
+- **VERBİS:** 50'den az çalışanı ve 100 milyon TL altı bilançosu olan, ana faaliyeti özel nitelikli veri işlemek olmayan veri sorumluları kayıttan muaf (Kurul kararı 2023/1154; ikincil kaynaktan, karar metni **okunmadı**). Muafiyet yalnız kayıt içindir; diğer yükümlülükler sürer.
+- **Sakladığımız kişisel veri (girişle birlikte):** e-posta adresi (düz metin; gönderim için gerekli) + dizin için HMAC özeti · kullanıcı adı · parola özeti (PBKDF2 + sunucu sırrı; düz parola hiçbir yerde tutulmaz, loglanmaz) · oturum özeti ve cihaz etiketi · IP adresi (yalnız bellekte hız sınırı; kalıcı yazılmıyor — koda geçerken yeniden doğrulanacak).
+- **Silme:** "Hesabı Sil" e-postayı, kullanıcı adı / e-posta dizin kayıtlarını, oturumları ve doğrulanmamış bekleyen kaydı (en geç 7 gün) siler. Sağlayıcının kendi gönderim kayıtlarının saklama süresi sağlayıcıya göre değişir → metne yazılmalı.
+- **Çocuklar:** yaş sorusu / ebeveyn onayı gerekip gerekmediği hukukçuya (mağaza yaş derecelendirmesiyle birlikte).
+- **Gizlilik politikası** (mağaza şartı, yukarıda (f)): e-posta toplama + sağlayıcı adı + reklam (AdMob) + satın alma (RevenueCat) tek metinde. **Mağaza beyanları:** Play Data safety ve App Store gizlilik etiketlerine "e-posta adresi, hesap yönetimi, kullanıcıya bağlı" eklenir.
+- **E-posta içeriği:** yalnız işlem iletisi (kod, sıfırlama, güvenlik). Reklam iletisi gönderilmez → ticari ileti izni (İYS) konusu doğmaz varsayımı hukukçuya teyit ettirilmeli.
+
+### (e) Maliyet
+
+**E-posta gönderimi** (fiyatlar 2026-12-14'te sağlayıcıların kendi sayfalarından; kur ve vergi hariç)
+
+| Sağlayıcı | Ücretsiz | İlk ücretli | Not |
+|---|---|---|---|
+| Resend | günde 100, ayda 3.000 | 20 $/ay (50.000) | [fiyat](https://resend.com/pricing) |
+| Mailgun | günde 100 | 15 $/ay (10.000) | [fiyat](https://www.mailgun.com/pricing/) |
+| MailerSend | ayda 500, günde 100 istek | 7 $/ay (5.000) | [fiyat](https://www.mailersend.com/pricing) |
+| Postmark | ayda 100 | 15 $/ay (10.000) | [fiyat](https://postmarkapp.com/pricing) |
+| Amazon SES | sabit ücretsiz hak yok (yeni hesap kredisi) | 1.000 ileti 0,10 $ | En ucuz; AWS hesabı ve üretim erişimi başvurusu gerekir (adım doğrulanmadı). [fiyat](https://aws.amazon.com/ses/pricing/) |
+| Brevo | günde 300 (**doğrulanmadı**) | ≈ 9 $/ay (**doğrulanmadı**) | Resmi fiyat sayfası açılmadı |
+| Cloudflare Email Sending | Workers Free'de yalnız doğrulanmış kendi adreslerine | Workers Paid'de ayda 3.000 dahil, sonra 1.000 ileti 0,35 $ | Açık beta. Alan adı Cloudflare DNS'te olmalı (bizde öyle). Ayrı hesap gerekmez; ama Workers Paid şart. [fiyat](https://developers.cloudflare.com/email-service/platform/pricing/) |
+
+- MailChannels'ın Workers için ücretsiz gönderimi kapalı (31.08.2024'te bitti).
+- **Kaç ileti gider:** oyuncu başına kayıt 1 kod (+ yeniden gönderme), ara sıra sıfırlama. Kaba kestirim: yeni kayıt başına 1,3 ileti. Günde 75 yeni kayıta kadar "günde 100" ücretsiz katmanlar yeter; ayda 3.000 sınırı ≈ ayda 2.300 yeni kayıt. Tanıtım günlerinde aşılır → sınır dolunca kayıt ekranı "biraz sonra dene" demeli ve ücretli katmana geçiş hazır olmalı.
+- Her sağlayıcı alan adı doğrulaması ister (SPF / DKIM DNS kayıtları; kullanıcının Cloudflare'de yapacağı adım). Sağlayıcıya özel ayrıntılar doğrulanmadı.
+- Öneri sırası (karar kullanıcıda): **Workers Paid zaten yayında alınacaksa Cloudflare Email Sending** (tek hesap, ek abonelik yok; beta riski var) · beta istenmiyorsa **Resend** (ücretsiz katman geniş, Workers'tan düz HTTP) · en ucuz büyük hacim **Amazon SES**.
+
+**Cloudflare Workers** ([sınırlar](https://developers.cloudflare.com/workers/platform/limits/))
+
+- Free: istek başına **10 ms CPU**. Paid: 30 sn (5 dk'ya ayarlanabilir).
+- Parola özeti PBKDF2 100.000 tekrar. Yerel ölçüm (bu makine, Node WebCrypto, 7 koşu): **medyan ≈ 82 ms, en az ≈ 76 ms** → Free sınırının ≈ 8 katı. Canlı Free planda ölçülmedi (yayın yasak); PBKDF2 süresinin CPU'ya sayıldığı belgede açık yazmıyor (çıkarım), Durable Object içinde Free sınırının farklı olup olmadığı da **doğrulanmadı**.
+- Sonuç: **giriş, Workers Paid'den ÖNCE canlıya güvenle çıkmaz.** Alternatifler:
+  1. Girişi Workers Paid ile aynı gün aç (öneri; karar zaten "uygulama yayınında Paid").
+  2. Seçenek 2 (parolasız, e-posta kodu): PBKDF2 hiç yok; kod özeti tek SHA-256 → Free'ye sığar. Bedeli: daldaki parola mantığı atılır, her yeni cihazda e-posta gider.
+  3. Tekrar sayısını düşürmek: **önerilmez** (dalda "düşürülmez" kararı; güvenliği zayıflatır).
+  4. Yayından önce bir kez ölçmek için istişarenin yapacağı tek seferlik deneme yayını (ayrı ad, gerçek veri yok) — karar istişarede.
+- Workers'ta PBKDF2 üst sınırı 100.000 tekrar (belgede yok; Cloudflare mühendislerinin [workerd #1346](https://github.com/cloudflare/workerd/issues/1346) açıklaması). Daha güçlü özet istenirse Workers içinde yapılamaz.
+- Workers Paid: aylık sabit ücret (bellek notu: uygulama yayınında alınacak); tutar bu planda yeniden doğrulanmadı.
+
+**Emek** (güncel main üstünde yeniden uygulama; ekran ve site dahil)
+
+| İş | Kim | Gün |
+|---|---|---|
+| `core/auth.ts` + testleri güncel `account.ts`'e taşıma; kayıt = aç + koru tek adım; silme temizliği (N40 ile) | çekirdek | 1–1,5 |
+| Worker + yerel sunucu `/v1/auth` uçları, dizin kayıtları, hız sınırları, yerel workerd denemesi | çekirdek | 1–1,5 |
+| E-posta sağlayıcısı bağlama (tek HTTP çağrısı + hata / sınır yolu) | çekirdek (+ kullanıcı: hesap, DNS) | 0,5–1 |
+| İstemci `account.ts`: oturum, giriş / çıkış, "oturum düştü" ile birleşme, eski misafir → "hesabını tamamla" | çekirdek | 1 |
+| Ekranlar: kayıt, giriş, kod, unuttum, hesap, hesabını tamamla, misafir uyarısı | oyun ekranı | 2,5–3 |
+| Web hesap silme sayfası (Play şartı) | site | 0,5 |
+| Aydınlatma metni + gizlilik politikası güncellemesi | belge (+ hukukçu) | 0,5 + bekleme |
+| Uçtan uca: web misafir → tamamla → uygulamada giriş; iki cihaz; silme | hepsi | 1 |
+| **Toplam** | | **≈ 8–10 gün** (hukukçu ve mağaza incelemesi hariç) |
+
+Önceki kestirim 6–6,5 gündü; fark: zorunlu kayıt akışı, eski misafirlerin taşınması ve yerel workerd denemesi eklendi.
+
+### Kullanıcıya sorulacaklar (istişare soracak)
+
+1. **Yöntem:** kullanıcı adı + e-posta + parola (öneri) · parolasız e-posta kodu · Google/Apple ile giriş · karma.
+2. **Duvar:** tam duvar (K1) · deneme eli sonra kayıt (K2) · botlara karşı oyun kayıtsız (K3; mağaza riski en düşük).
+3. **E-posta sağlayıcısı:** Cloudflare (Workers Paid ile; beta) · Resend · Amazon SES.
+4. **Zamanlama:** giriş Workers Paid ile aynı gün mü açılsın (öneri), yoksa parolasız yöntemle Free'de daha erken mi?
+5. **Eski misafirler:** kayıt tamamlamayanlar çevrimiçi oynamaya devam etsin mi, bir tarihten sonra kesilsin mi?
+6. **Tek ad mı iki ad mı:** görünen oyun adı ile giriş kullanıcı adı ayrı kalsın mı (dalda ayrı)?
+7. **Hukukçu:** aydınlatma metni ve yurt dışı aktarım sorusu için görüş alınacak mı, kimden?

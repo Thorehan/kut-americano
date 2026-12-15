@@ -80,8 +80,8 @@ describe('odada ifade (§54 K9)', () => {
   });
 
   it('oyun başında botlardan biri selam verir; bot başına oyunda en çok 2', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
     const { room, cs } = roomWith(1);
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => (new Uint8Array(a!.buffer).fill(0), a));
     room.handle(cs[0], { t: 'start' });
     expect(cs[0].emotes()).toHaveLength(0);
     vi.advanceTimersByTime(3200);
@@ -94,8 +94,8 @@ describe('odada ifade (§54 K9)', () => {
   });
 
   it('biri eli bitirince bitirmeyen bir bot tebrik eder; sınır dolunca susar', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
     const { room, cs } = roomWith(1);
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => (new Uint8Array(a!.buffer).fill(0), a));
     room.handle(cs[0], { t: 'start' });
     vi.advanceTimersByTime(3200); // selam: bot 1'in 1. ifadesi
     const end = (seat: number) => (room as unknown as { broadcast(e: unknown[]): void }).broadcast([{ type: 'roundEnd', seat, text: '' }]);

@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import { CONTRACTS, teamOf, type GameState, type RoundResult, type Tile } from '@kut/core';
+import { contractOf, teamOf, type GameState, type RoundResult, type Tile } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { TILE_H, TILE_W, tileKey } from '../textures';
 import { discardNote, finishLine, flowGroups, seatPoints, stripFit } from '../view/finishPlan';
 import { Button } from './Button';
 import { icon } from './icons';
 import { rackImage } from './rackArt';
+import { resultName } from './roomRules';
 import { TEAMS } from './team';
 import { baselineY, fitName, header, inkCenterY, onTap, panel, setBaseline, txt } from './text';
 
@@ -54,7 +55,7 @@ export function showFinishView(scene: Phaser.Scene, d: FinishViewData): Phaser.G
   const r = d.result;
   const team = st.mode === 'team';
   const teamIx = (i: number) => (team ? teamOf(i) : null);
-  const mode = CONTRACTS[st.contractOrder[st.roundIndex]]?.mode ?? 'normal';
+  const mode = contractOf(st, st.roundIndex).mode;
   const w = r.winner;
   const H = finishViewHeight(w !== null);
   const cx = GAME_W / 2;
@@ -69,7 +70,7 @@ export function showFinishView(scene: Phaser.Scene, d: FinishViewData): Phaser.G
   c.add(header(scene, cx, top, 'BİTEN EL'));
   const who =
     w === null ? 'Ortada taş kalmadı' : team ? `${st.players[w].name} bitirdi (${TEAMS[teamOf(w)].name})` : `${st.players[w].name} bitirdi`;
-  const sub = txt(scene, cx, 0, `${d.roundNo}. el · ${r.contractName} · ${who} · destede ${st.deck.length} taş`, 15, UI.muted, 800).setOrigin(0.5);
+  const sub = txt(scene, cx, 0, `${d.roundNo}. el · ${resultName(st, r, d.roundNo - 1)} · ${who} · destede ${st.deck.length} taş`, 15, UI.muted, 800).setOrigin(0.5);
   c.add(fitName(sub, sub.text, W - 60, 15, 13));
   inkCenterY(sub, top + 48);
 

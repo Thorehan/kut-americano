@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -30,11 +30,17 @@ import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '.
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
+import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
+import { accountPanel } from '../ui/accountPanel';
+import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
 import { showNotice, stackNotices } from '../ui/notice';
+import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
+import { openCustomList } from '../ui/customList';
+import { estimateMinutes } from '../ui/roomRules';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
@@ -81,6 +87,9 @@ export interface TableData {
   ruleOrder?: RuleOrder;
   /** Kısa (5 el) / tam (15 el). */
   length?: GameLength;
+  /** Özel elli yerel oyun (§82). */
+  customOrder?: number[];
+  customContracts?: CustomContract[];
   /** Kayıttan devam edilecek yerel oyun. */
   resume?: GameState;
   /** Maç bulmayla kurulan online maç (ilk elden çıkış kuralı için). */
@@ -133,6 +142,8 @@ function save(key: string, v: string) {
 
 /** Menüdeki sürüm yazısı: derlemeye gömülü kimlikten (§36 A1). */
 const VERSION = VERSION_LABEL;
+/** Botlu oyunda oyuncunun kendi kurduğu eller (§82): "Özel Eller" uzunluğuyla karışmasın diye odadakinden ayrı ad. */
+const OWN_HANDS_NAME = 'Kendi ellerim';
 
 /** Güncelleme kartı: üst çubukta KP hapı ile video düğmesi arasındaki boşluk (§36 B3, GORSEL). */
 const UPDATE_CARD = { x: 546, y: 8, w: 460, h: 72 };
@@ -153,6 +164,8 @@ let persistAsked = false;
 
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
+  /** Botlarla oynanacak özel eller (§82; sırayla, tekrar edebilir). Boşsa uzunluk seçimi geçerli. */
+  private ownHands: CustomContract[] = [];
   private lastMode: GameMode = 'solo';
   private segClassic: Button | null = null;
   private segRandom: Button | null = null;
@@ -182,6 +195,7 @@ export class MenuScene extends Phaser.Scene {
     this.overlay = null;
     this.clearSheetRefs();
 
+    this.ownHands = [];
     this.ruleOrder = urlRuleOrder() ?? (load('kut-rule-order') === 'random' ? 'random' : 'classic');
     this.lastMode = load('kut-last-mode') === 'team' ? 'team' : 'solo';
     const len = load('kut-last-length');
@@ -293,6 +307,7 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
 
+    this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
@@ -313,7 +328,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Ekranı karartan bir pencere açık mı (kapanmakta olan sayılmaz). */
   private modalOpen(): boolean {
-    if (promptOpen()) return true;
+    if (promptOpen() || loginBusy()) return true;
     return this.children.list.some((o) => {
       if (!(o instanceof Phaser.GameObjects.Container) || !o.active || o.getData('closing')) return false;
       const dim = o.list[0];
@@ -405,6 +420,8 @@ export class MenuScene extends Phaser.Scene {
   // ------------------------------------------------------------ üst çubuk
 
   private kpText!: Phaser.GameObjects.Text;
+  /** Profil çipindeki ad (kayıtta oyun adı seçilince yerinde yenilenir). */
+  private paintName: () => void = () => {};
   private setKp: (v: number) => void = () => {};
   private videoBtn!: Button;
   private videoBadge!: Phaser.GameObjects.Container;
@@ -433,7 +450,8 @@ export class MenuScene extends Phaser.Scene {
     txt(this, 72, 65, String(lvl), lvl >= 100 ? 12 : 14, '#5a3300', 900).setOrigin(0.5);
     const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
     // §60: uzun ad kutuda kalır (TEST rozeti varsa onun solunda): önce küçülür, sonra "…"
-    fitText(nameT, p.name, p.tester ? 154 : 198, 20, 15);
+    this.paintName = () => nameT.active && fitText(nameT, profile().name, p.tester ? 154 : 198, 20, 15);
+    this.paintName();
     if (p.tester) {
       // test oyuncusu işareti
       const tx = Math.min(92 + nameT.width + 8, 254);
@@ -670,6 +688,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
+    if (formBack()) return true;
     if (this.prefInfo?.active) {
       if (this.prefInfoClose) this.prefInfoClose();
       else popOut(this, this.prefInfo);
@@ -725,7 +744,8 @@ export class MenuScene extends Phaser.Scene {
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
-    const dropLine = droppedSyncLine();
+    const loggedOut = authStatus() === 'signedOut';
+    const dropLine = loggedOut ? 'Oturum kapandı · yeniden giriş yap ›' : droppedSyncLine();
     const line = dropLine ??
       (st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…');
     const lineT = txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, dropLine ? UI.goldHex : st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5);
@@ -734,6 +754,7 @@ export class MenuScene extends Phaser.Scene {
     if (dropLine) {
       const z = this.add.zone(GAME_W / 2, y0 + 402 + dy, Math.max(320, lineT.width + 24), 40).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
+        if (loggedOut) return void requireAccount(this);
         if (this.droppedC?.active) return;
         this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
       });
@@ -765,6 +786,9 @@ export class MenuScene extends Phaser.Scene {
     };
     paint();
     c.add([sound, motion]);
+    // giriş sistemi açıksa yanında "Hesabım" (kapalıyken yok; buradaki hiçbir şey oynamaz)
+    const mine = accountPanel(this);
+    if (mine) c.add(mine.c);
     c.add(new Button(this, GAME_W / 2, y0 + 166, 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
     c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
@@ -862,6 +886,12 @@ export class MenuScene extends Phaser.Scene {
 
   /** Hesabı silme onayı: geri alınamaz, ne silineceği açıkça yazar. */
   private confirmDeleteAccount() {
+    // oturumu kapanmış hesap silinemez: önce giriş
+    if (authStatus() === 'signedOut') {
+      showNotice(this, 'info', 'Hesabı silmek için önce yeniden giriş yap');
+      void requireAccount(this);
+      return;
+    }
     const c = this.add.container(0, 0).setDepth(1100);
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
     const W = 600;
@@ -890,6 +920,14 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
         if (working) return;
+        // kayıtlı hesap: ad yerine parola (sunucu denetler)
+        if (authStatus() === 'registered') {
+          working = true;
+          const gone = await deleteWithPassword();
+          working = false;
+          if (gone) location.reload();
+          return;
+        }
         // ikinci onay: oyuncu adını aynen yazmadan silinmez
         const name = profile().name;
         const typed = await promptText({
@@ -1049,6 +1087,42 @@ export class MenuScene extends Phaser.Scene {
   private onlinePulse: Phaser.Tweens.Tween | null = null;
   private matchBox: Phaser.GameObjects.Container | null = null;
 
+  /**
+   * Giriş sistemi açıksa çevrimiçi işten önce hesap ister; hazır olunca `go` sürer. Kapalıyken (bugün) ve kayıtlı
+   * oyuncuda hiçbir şey yapmaz: false döner, çağıran yoluna devam eder.
+   */
+  private askAccount(go: () => void): boolean {
+    if (canPlayOnline()) return false;
+    void requireAccount(this).then((ok) => {
+      if (!this.sys.isActive()) return;
+      this.paintName();
+      if (ok) go();
+    });
+    return true;
+  }
+
+  /** Açılış penceresi (hoş geldin / hesabını tamamla): bu cihazda bir kez, öbür açılış pencereleriyle sırayla. */
+  private watchLogin() {
+    const nickDue = () => nickRight() === 'needed' && !this.registry.get('nickAsked');
+    const ask = () => {
+      this.paintName();
+      if (!(firstGateDue() || nickDue()) || this.gateQueued) return;
+      this.gateQueued = true;
+      this.whenFree(500, () => {
+        this.gateQueued = false;
+        if (firstGateDue()) return void firstGate(this).then(() => this.sys.isActive() && this.paintName());
+        if (!nickDue()) return;
+        this.registry.set('nickAsked', true);
+        void firstNick().then(() => this.sys.isActive() && this.paintName());
+      });
+    };
+    this.gateQueued = false;
+    ask();
+    const off = onAuthState(() => this.sys.isActive() && ask());
+    this.events.once('shutdown', off);
+  }
+  private gateQueued = false;
+
   private onlineTap() {
     if (!connection.available) {
       showNotice(this, 'info', 'Online sunucu henüz yayında değil');
@@ -1066,6 +1140,7 @@ export class MenuScene extends Phaser.Scene {
     } else {
       // güncelleme varken yeni maç eski sürümle aranmaz: önce güncellenir (§36 B5)
       if (this.updateFirst()) return;
+      if (this.askAccount(() => this.onlineTap())) return;
       // önce ne oynamak istediğini seç, sonra ara
       return this.showOnlinePicker();
     }
@@ -1178,7 +1253,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** Ortak "oynanacak eller" penceresi açık seçim penceresinin (online / botlar) üstünde (§54 K2). */
-  private openHandsInfo(o: { title: string; list: readonly number[] | null; rounds?: number; time: string }) {
+  private openHandsInfo(o: { title: string; list: readonly number[] | null; customs?: readonly CustomContract[]; rounds?: number; time: string }) {
     popOut(this, this.prefInfo);
     const h = showHandsInfo(this, {
       ...o,
@@ -1197,6 +1272,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** Botlarla Oyna "i" (§54 K2): seçili uzunluk ve sıraya göre eller; rastgelede çekilme oranları. */
   private showBotHandsInfo() {
+    const own = this.ownOrder();
+    if (own.customOrder) return this.openHandsInfo({ title: OWN_HANDS_NAME, list: own.customOrder, customs: own.customContracts, time: `~${estimateMinutes(own.customOrder.length)} dk` });
     const len = this.lastLength;
     const random = this.ruleOrder === 'random' && len === 'short';
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
@@ -1309,7 +1386,9 @@ export class MenuScene extends Phaser.Scene {
     if (e.t === 'match') this.showMatchFound(e.seats, e.you, e.msLeft);
     else if (e.t === 'matchFailed') {
       this.closeMatchBox();
-      showNotice(this, e.requeued ? 'info' : 'warn', e.message);
+      // sunucu kayıt istedi (durum burada henüz bilinmiyorken basıldı): uyarı yerine "hesabını tamamla"
+      if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
+      else showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
     } else if (e.t === 'matchReady') {
       matchQueue.stop();
@@ -1504,6 +1583,8 @@ export class MenuScene extends Phaser.Scene {
         30,
       ).setIcon(icon('play'), 34),
     );
+    // §82: BAŞLA'nın solundaki boşlukta özel eller
+    if (customHandsOn()) c.add(new Button(this, x0 + 36 + 98, y0 + H - 70, 196, 58, OWN_HANDS_NAME, () => this.pickOwnHands(), UI.blue, 18).setIcon(icon('edit'), 22).setHitSize(196, 86));
     this.renderOrder();
     // karartma yerinde belirir, yalnız pencere aşağıdan süzülür (§48)
     sheetIn(this, c, 60);
@@ -1515,7 +1596,40 @@ export class MenuScene extends Phaser.Scene {
     this.segHint = null;
   }
 
+  /** Özel ellerden botlu oyun (§82): adetle seçilir, listedeki sırayla oynanır. Uzunluk seçilince bırakılır. */
+  private pickOwnHands() {
+    openCustomList(this, {
+      depth: 1100,
+      mode: 'adet',
+      name: OWN_HANDS_NAME,
+      used: () => this.ownHands.filter((d, i, l) => l.findIndex((x) => customKey(x) === customKey(d)) === i),
+      count: (d) => this.ownHands.filter((x) => customKey(x) === customKey(d)).length,
+      change: (d, by) => {
+        if (by > 0) {
+          if (this.ownHands.length >= HANDS_MAX) {
+            showNotice(this, 'warn', `En fazla ${HANDS_MAX} el: önce bir eli azalt`);
+            return false;
+          }
+          this.ownHands = [...this.ownHands, d];
+          return true;
+        }
+        const k = this.ownHands.map(customKey).lastIndexOf(customKey(d));
+        if (k < 0) return false;
+        this.ownHands = this.ownHands.filter((_, i) => i !== k);
+        return true;
+      },
+      replaced: (old, next) => {
+        this.ownHands = this.ownHands.flatMap((d) => (customKey(d) !== customKey(old) ? [d] : next ? [next] : []));
+      },
+      onClose: () => this.renderOrder(),
+    });
+  }
+
   private setLength(l: GameLength) {
+    if (this.ownHands.length) {
+      this.ownHands = [];
+      if (this.lastLength === l) return this.renderOrder();
+    }
     if (this.lastLength === l) return;
     this.lastLength = l;
     save('kut-last-length', l);
@@ -1535,6 +1649,10 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private setOrder(o: RuleOrder) {
+    if (this.ownHands.length) {
+      if (o === 'random') showNotice(this, 'info', 'Özel eller sırayla oynanır');
+      return;
+    }
     if (o === 'random' && this.lastLength !== 'short') {
       sfx.error();
       const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz — Kısa'yı seç" : 'Özel eller sırayla oynanır';
@@ -1554,18 +1672,22 @@ export class MenuScene extends Phaser.Scene {
     const rounds = roundsFor(len);
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
     const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
-    this.quickSub.setText(`${team ? "2'ye 2 takım" : '1 kişi + 3 bot'} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
+    const own = this.ownHands;
+    const who = team ? "2'ye 2 takım" : '1 kişi + 3 bot';
+    this.quickSub.setText(own.length ? `${who} · ${OWN_HANDS_NAME} · ${own.length} el` : `${who} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
     if (!this.segSolo) return;
     this.segSolo.setSelected(!team, UI.slate);
     this.segTeam!.setSelected(team, UI.slate);
-    this.segClassic!.setSelected(!random, UI.slate);
-    this.segRandom!.setSelected(random, UI.slate);
+    this.segClassic!.setSelected(!random || !!own.length, UI.slate);
+    this.segRandom!.setSelected(random && !own.length, UI.slate);
     this.segRandom!.setAlpha(len === 'short' ? 1 : 0.5).setIcon(icon(len === 'short' ? 'dice' : 'lock'), 22);
-    this.segShort!.setSelected(len === 'short', UI.slate);
-    this.segFull!.setSelected(len === 'full', UI.slate);
-    this.segSpecial!.setSelected(len === 'special', UI.slate);
+    this.segShort!.setSelected(len === 'short' && !own.length, UI.slate);
+    this.segFull!.setSelected(len === 'full' && !own.length, UI.slate);
+    this.segSpecial!.setSelected(len === 'special' && !own.length, UI.slate);
     this.segHint!.setText(
-      len === 'special'
+      own.length
+        ? `${OWN_HANDS_NAME} · ${own.length} el · istatistik ve rozete sayılmaz`
+        : len === 'special'
         ? 'Özel eller: Çift Eli → Elden Bitme → Çift Eli → Elden Bitme'
         : random
           ? 'Rastgele: her elin kuralı oranlarla çekilir'
@@ -1628,7 +1750,7 @@ export class MenuScene extends Phaser.Scene {
     };
     const round = state.roundIndex - state.firstRound + 1;
     const total = state.lastRound - state.firstRound + 1;
-    const rule = CONTRACTS[state.contractOrder[state.roundIndex]]?.name ?? '';
+    const rule = contractOf(state, state.roundIndex).name;
     const me = state.players[0];
     const place = state.players.filter((p) => p.score < me.score).length + 1;
     const mins = Math.max(1, Math.round((Date.now() - at) / 60000));
@@ -1639,7 +1761,9 @@ export class MenuScene extends Phaser.Scene {
       `Puanın ${me.score} · ${state.mode === 'team' ? '' : `${place}. sıradasın · `}${ago}`,
     ];
     c.add(txt(this, GAME_W / 2, y0 + 66, lines[0], 19, UI.muted, 900).setOrigin(0.5));
-    c.add(txt(this, GAME_W / 2, y0 + 110, lines[1], 26, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 5));
+    const ruleT = txt(this, GAME_W / 2, y0 + 110, lines[1], 26, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 5);
+    if (ruleT.width > W - 56) ruleT.setFontSize(Math.floor((26 * (W - 56)) / ruleT.width)); // uzun özel el adı (§82)
+    c.add(ruleT);
     c.add(txt(this, GAME_W / 2, y0 + 152, lines[2], 18, UI.cream, 800).setOrigin(0.5));
     c.add(
       new Button(this, GAME_W / 2, y0 + 228, 320, 68, 'Devam Et', () => {
@@ -1703,7 +1827,8 @@ export class MenuScene extends Phaser.Scene {
         return;
       }
       if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
-      this.scene.start('lobby', {});
+      const go = () => this.scene.start('lobby', {});
+      if (!this.askAccount(go)) go();
     });
     const done = load('kut-tutorial-done') === '1';
     this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.updateFirst() || this.showTutorialChoice(), done ? undefined : 'YENİ');
@@ -1906,7 +2031,8 @@ export class MenuScene extends Phaser.Scene {
       (code) => {
         dismissInvite(inv.ref);
         sfx.select();
-        this.scene.start('lobby', { join: code });
+        const go = () => this.scene.start('lobby', { join: code });
+        if (!this.askAccount(go)) go();
       },
       () => dismissInvite(inv.ref),
     );
@@ -2114,13 +2240,19 @@ export class MenuScene extends Phaser.Scene {
     popIn(this, c);
   }
 
+  private ownOrder(): Pick<TableData, 'customOrder' | 'customContracts'> {
+    if (!this.ownHands.length) return {};
+    const keys = [...new Set(this.ownHands.map(customKey))];
+    return { customOrder: this.ownHands.map((d) => CUSTOM_BASE + keys.indexOf(customKey(d))), customContracts: keys.map((k) => this.ownHands.find((d) => customKey(d) === k)!) };
+  }
+
   private start(mode: GameMode) {
     save('kut-last-mode', mode);
     if (this.updateFirst()) return; // §36 B5: yeni oyun hep güncel sürümle başlar
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>
-      this.scene.start('table', { mode, ruleOrder: this.ruleOrder, length: this.lastLength, ...urlOptions() } satisfies TableData),
+      this.scene.start('table', { mode, ruleOrder: this.ruleOrder, length: this.lastLength, ...this.ownOrder(), ...urlOptions() } satisfies TableData),
     );
   }
 

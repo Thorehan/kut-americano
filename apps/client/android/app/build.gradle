@@ -10,6 +10,9 @@ android {
         // Mağaza her yüklemede daha büyük versionCode ister: CI'da GitHub çalıştırma numarası kullanılır.
         versionCode((System.getenv("KUT_VERSION_CODE") ?: "1") as Integer)
         versionName System.getenv("KUT_VERSION_NAME") ?: "0.6.0"
+        // AdMob uygulama kimliği: gerçeği CI'da KUT_ADMOB_APP_ID'den; yoksa Google'ın herkese açık örnek kimliği
+        // (eklenti kuruluyken kimlik eksikse uygulama açılışta çöker).
+        manifestPlaceholders = [admobAppId: System.getenv("KUT_ADMOB_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -15,6 +15,7 @@ import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal 
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
+import { secureRand } from './rng';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -806,13 +807,13 @@ export class Room {
     const profiles = this.seats.map((s, i) =>
       s?.human
         ? { avatar: s.avatar, color: s.color, card: s.card, owner: s.owner }
-        : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(Math.random()) } },
+        : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(secureRand()) } },
     );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
     const fixedOrder = this.fixedOrder ?? this.order ?? undefined;
     const length = this.order && !this.fixedOrder ? 'full' : this.length;
     this.dropSwaps();
-    this.game = new Game({ mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
+    this.game = new Game({ secure: true, mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
     this.counted = false;
     this.checkpointKey = '';
     this.pinned = null;
@@ -824,7 +825,7 @@ export class Room {
     // §54 K9: online odadaki botlardan biri oyun başında selam verir (seyrek; bot başına oyunda en çok 2)
     this.botEmotes.clear();
     const botSeats = this.seats.map((s, i) => (s?.human ? -1 : i)).filter((i) => i >= 0);
-    if (botSeats.length && this.humans > 0) this.botEmote(botSeats[Math.floor(Math.random() * botSeats.length)], 'hi', 1800 + Math.random() * 1200);
+    if (botSeats.length && this.humans > 0) this.botEmote(botSeats[Math.floor(secureRand() * botSeats.length)], 'hi', 1800 + secureRand() * 1200);
   }
 
   // ---------------------------------------------------------------- hazır ifadeler (§54 K9)
@@ -858,11 +859,11 @@ export class Room {
 
   /** Biri eli bitirdi: bitirmeyen botlardan biri ara sıra (yarı yarıya) tebrik eder. */
   private botCongrats(winner: number) {
-    if (this.humans === 0 || Math.random() >= 0.5) return;
+    if (this.humans === 0 || secureRand() >= 0.5) return;
     const bots = this.seats
       .map((s, i) => (s?.human || i === winner || (this.botEmotes.get(i) ?? 0) >= BOT_EMOTE_MAX ? -1 : i))
       .filter((i) => i >= 0);
-    if (bots.length) this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats', 1200 + Math.random() * 800);
+    if (bots.length) this.botEmote(bots[Math.floor(secureRand() * bots.length)], 'congrats', 1200 + secureRand() * 800);
   }
 
   /**
@@ -1397,7 +1398,7 @@ export class Room {
     room.racks = snap.racks;
     room.lastActive = snap.lastActive;
     room.holdUntil = snap.holdUntil;
-    room.game = snap.game ? Game.restore(snap.game) : null;
+    room.game = snap.game ? Game.restore(snap.game, true) : null;
     room.resume(snap, now);
     return room;
   }
