@@ -19,6 +19,7 @@ import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } f
 import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
+import { addMail, closeReceipts, mailView, type MailData } from './posta';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
 import { DEFAULT_NAME_RE } from './nametext';
@@ -57,7 +58,9 @@ export interface AccountRecord {
   pass?: PassData;
   /** §72 B: pass'ten kazanılmış eşyalar (kalıcı; istemci açılışta sahipliğe ekler). */
   passItems?: string[];
-  /** N40: yapımcının yaptığı hesap silmelerinin kaydı (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
+  /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */
+  mail?: MailData;
+  /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
   ownerLog?: OwnerLogEntry[];
   /** Giriş sistemi: kullanıcı adı, parola özeti, e-posta, oturumlar, bekleyen kodlar (bayrak kapalıyken hiç oluşmaz). */
   auth?: AuthData;
@@ -68,9 +71,10 @@ export interface AccountRecord {
 /** Yapımcı işlem kaydı satırı (N40). */
 export interface OwnerLogEntry {
   at: number;
-  op: 'accountRemove';
+  op: 'accountRemove' | 'posta' | 'postaOff';
+  /** Silinen hesabın adı / mesajın başlığı. */
   name: string;
-  /** Kısa kimlik (K-XXXX). */
+  /** Kısa kimlik (K-XXXX) / mesajdaki KP. */
   short: string;
 }
 
@@ -216,7 +220,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...(rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), pass: passViewOf(rec, now) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), pass: passViewOf(rec, now) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
@@ -247,7 +251,14 @@ export async function accountRequest(
     if (entry.reward.tester && rec.testerRevoked) return err(403, TESTER_REVOKED_TEXT);
     // zaten kullanılmış: ödül yeniden bildirilir (istemci yalnız kalıcı işaretleri geri yükler, KP tekrar verilmez)
     if (rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
-    await store.save({ ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined });
+    const used: AccountRecord = { ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined };
+    // posta kutusunu bilen istemci: KP kutuya düşer (yanıt kaybolsa da ödül durur); eski istemci KP'yi kendisi ekler
+    if (entry.reward.kp && (body as { posta?: unknown }).posta) {
+      const id = `k:${hash.slice(0, 16)}`;
+      await store.save(addMail(used, { id, k: 'kod', title: 'Hediye kodu', text: entry.reward.label, kp: entry.reward.kp, at: now }, now));
+      return { status: 200, body: { reward: entry.reward, mail: id } };
+    }
+    await store.save(used);
     return { status: 200, body: { reward: entry.reward } };
   }
   const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown; passEvents?: PassEvents } | null;
@@ -260,7 +271,8 @@ export async function accountRequest(
   const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
-  const next: AccountRecord = { ...rec, profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
+  // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)
+  const next: AccountRecord = { ...closeReceipts(rec, b.profile, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
   return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), pass: passViewOf(next, now) } };

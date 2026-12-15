@@ -1,6 +1,6 @@
 # Posta kutusu (N23) ve "yeni" balonu (N8): teknik plan
 
-Kod yok. Taban: origin/main 16eace5. Ekran yerleşimi (zarf simgesi sağ üstte) oyun ekranı sohbetinin tasarımıdır; burada veri, sunucu ve akış var.
+Plan: origin/main 16eace5. Kod: `posta-cekirdek` dalı (adım 1–2). Ekran yerleşimi (zarf simgesi sağ üstte) oyun ekranı sohbetinin tasarımıdır; burada veri, sunucu ve akış var.
 
 ## 1. Bugün ne var, ne eksik
 
@@ -78,6 +78,7 @@ Dürüst not: KP cihazda tutulduğu için bu düzen ödül **yinelemesini ve kay
 | Genel | `until` gelince (S2); kalan gün mesajda yazar |
 | Özel, ödüllü, alınmamış | Kalkmaz, silinemez |
 | Özel, alınmış | 7 gün sonra |
+| Özel, ödülsüz | 60 gün sonra |
 | Hoş geldin | Oyuncu silene kadar |
 
 - Oyuncu ödülü alınmış ya da ödülsüz mesajı silebilir (profilde gizlenen kimlik listesi, son 50).
@@ -85,7 +86,7 @@ Dürüst not: KP cihazda tutulduğu için bu düzen ödül **yinelemesini ve kay
 
 ## 7. Yapımcı genel mesajı nereden gönderir
 
-TEST ARAÇLARI içindeki yapımcı bölümünden (S3): başlık, metin, KP, süre → önizleme → onay. Yeni yayın gerekmez.
+TEST ARAÇLARI içindeki yapımcı bölümünden (S3): başlık, metin, KP (en çok 500), süre (varsayılan ve en çok 30 gün) → önizleme → onay. Yeni yayın gerekmez.
 
 - `POST /v1/owner/posta { title, text, kp?, days, link? }` ve `POST /v1/owner/posta/off { id }`. Yetki sunucuda (`OWNER_IDS` + oturum), yapımcı silmesindeki kalıp.
 - Sunucu sınırı: mesaj başına KP tavanı, 20 canlı mesaj, günde 5 gönderim. Gönderim `ownerLog`'a yazılır.
@@ -147,9 +148,9 @@ Genel mesaj 5 dakikaya kadar gecikmeli görünür. Bildirim (push) bu işin par�
 - `seen`: alanı olmayan oyuncuda balon yanmaz; iki cihaz; görev yenilenmesi Türkiye saatiyle.
 - Yerel workerd'de uçtan uca deneme.
 
-## 12. Kullanıcıya sorulacaklar
+## 12. Kararlar (kullanıcı, 2026-12-15: dördünde de öneri seçildi)
 
-| | Soru | Öneri | Neden |
+| | Soru | Karar | Neden |
 |---|---|---|---|
 | S1 | Hoş geldin mesajında hediye olsun mu? | Evet, herkese bir kez 100 KP | Kutunun nasıl kullanıldığını ilk AL ile öğretir; bir video ödülü kadar |
 | S2 | Genel mesaj ve içindeki hediye ne kadar kalsın? | 30 gün | Ara veren oyuncu da yetişir, kutu dolmaz |
