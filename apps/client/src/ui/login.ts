@@ -12,7 +12,11 @@ import {
   loginName,
   nickRight,
   refreshAccount,
+  forgotPassword,
+  remindLoginName,
   resendCode,
+  resetPassword,
+  signIn,
   suggestedNick,
 } from '../account';
 import { checkName, claimName } from '../net/names';
@@ -184,9 +188,10 @@ export function codeWindow(title: string, s: Sent, editLabel: string): Promise<'
 }
 
 /** Kayıt → kod → oyun adı. false: geri dönüldü. */
-async function registerFlow(): Promise<boolean> {
+async function registerFlow(pending: Promise<Sent | null>): Promise<boolean> {
   const keep = { user: '', email: '' };
-  let sent = await pendingCode();
+  // seçim penceresi açıkken sorulmuştu; yavaş bağlantıda ekran boş kalmasın diye en çok 1,5 sn beklenir
+  let sent = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
   for (;;) {
     sent ??= await registerWindow(keep);
     if (!sent) return false;
@@ -195,6 +200,165 @@ async function registerFlow(): Promise<boolean> {
   }
   await nickFlow();
   return true;
+}
+
+// ------------------------------------------------------------ giriş
+
+/** Oturum listesinde görünen kısa cihaz adı. */
+function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Tarayıcı';
+}
+
+/** Cihaz başka hesaba geçti: oyun o hesabın ilerlemesiyle baştan açılır. */
+function reloadGame() {
+  write(ASKED_KEY, '1');
+  location.reload();
+}
+
+/** Misafir ilerlemesi varken başka hesaba geçmeden önce: birleşmediği açıkça söylenir. */
+function warnWindow(had: string[]): Promise<'login' | 'register' | 'back'> {
+  return formWindow<'login' | 'register' | 'back'>('Bu cihazdaki ilerleme', { d: 600, t: 620 }, (w) => {
+    w.text(['Başka bir hesaba girersen buradaki misafir ilerlemesi o hesaba ', { t: 'eklenmez', tone: 'al', b: true }, '.']);
+    w.cards([
+      [{ t: 'Bu cihazda şimdi', b: true }, { t: had.join(' · ') }, { t: 'Bu cihazdan kalkar', tone: 'er' }],
+      [{ t: 'Girdiğin hesap', b: true }, { t: 'Kendi ilerlemesi iner' }, { t: 'Orada hiçbir şey silinmez', tone: 'ok' }],
+    ]);
+    w.buttons(w.button('Yine de giriş yap', 'slate', () => w.done('login')), w.button('Bu ilerlemeyle kayıt ol', 'green', () => w.done('register')));
+    w.links(w.link('Vazgeç', () => w.back()));
+    w.onBack = () => w.done('back');
+  });
+}
+
+const userField = (value: string, hint = 'oyun adın değil') => ({
+  name: 'username',
+  label: 'Giriş adı',
+  hint,
+  value,
+  autocomplete: 'username',
+  max: 40,
+  valid: (v: string) => (v ? null : 'Giriş adını yaz'),
+});
+
+type LoginEnd = 'ok' | 'back' | 'forgot' | 'remind';
+
+function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd> {
+  return formWindow<LoginEnd>(closed ? 'Yeniden giriş yap' : 'Giriş yap', { d: 460, t: 520 }, (w) => {
+    if (closed) w.text(['Bu cihazdaki oturumun kapandı. Hesabın ve ilerlemen duruyor.']);
+    const user = w.field(userField(keep.user));
+    const pass = w.field({ name: 'password', label: 'Parola', type: 'password', autocomplete: 'current-password', max: AUTH_LIMITS.passwordMax, valid: (v) => (v ? null : 'Parolanı yaz') });
+    w.messageRow();
+    w.onBack = () => w.done('back');
+    const leave = (to: LoginEnd) => () => {
+      keep.user = cleanUser(user.value());
+      w.done(to);
+    };
+    w.buttons(
+      w.button(closed ? 'Vazgeç' : 'Geri', 'slate', () => w.back(), 110),
+      w.submitButton('Giriş yap', async () => {
+        keep.user = cleanUser(user.value());
+        const r = await signIn(keep.user, pass.value(), deviceLabel());
+        if (r.ok) return w.done('ok');
+        // yanlış parolada alan boşalmaz: "Göster" ile düzeltilebilsin
+        w.fail(r.message, r.status === 0 ? undefined : pass);
+      }),
+    );
+    w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')));
+    return keep.user ? pass : user;
+  });
+}
+
+/** Parolamı unuttum: giriş adı → e-postadaki kod + yeni parola. true: yeni parolayla giriş yapıldı. */
+async function forgotFlow(keep: { user: string }): Promise<boolean> {
+  for (;;) {
+    const user = await formWindow<string | null>('Parolamı unuttum', { d: 460, t: 520 }, (w) => {
+      w.text(['Giriş adını yaz; kayıtlı e-postana 6 haneli kod gönderelim.']);
+      const f = w.field(userField(keep.user));
+      w.messageRow();
+      w.onBack = () => w.done(null);
+      w.buttons(
+        w.button('Geri', 'slate', () => w.back(), 110),
+        w.submitButton('Kod gönder', async () => {
+          const u = cleanUser(f.value());
+          const r = await forgotPassword(u);
+          if (r.ok) w.done(u);
+          else w.fail(r.message);
+        }),
+      );
+      return f;
+    });
+    if (!user) return false;
+    keep.user = user;
+    if (await resetWindow(user)) return true;
+  }
+}
+
+function resetWindow(user: string): Promise<boolean> {
+  return formWindow<boolean>('Yeni parola', { d: 520, t: 600 }, (w) => {
+    w.hiddenUser(user);
+    w.text(['Bu giriş adına kayıtlı bir hesap varsa e-postasına kod gönderdik.']);
+    const code = w.field({
+      name: 'code',
+      label: 'E-postadaki kod',
+      hint: innerHeight < 500 ? '' : `${AUTH_LIMITS.codeMs / 60_000} dk geçerli`,
+      autocomplete: 'one-time-code',
+      max: 12,
+      valid: (v) => (v.replace(/\D/g, '').length === 6 ? null : '6 haneli kodu yaz'),
+    });
+    code.input.inputMode = 'numeric';
+    const pass = w.field({ name: 'new-password', label: 'Yeni parola', hint: PASS_HINT, type: 'password', autocomplete: 'new-password', max: AUTH_LIMITS.passwordMax, valid: passwordValid(() => user) });
+    w.pairOnPhone();
+    w.messageRow();
+    w.onBack = () => w.done(false);
+    w.buttons(
+      w.button('Geri', 'slate', () => w.back(), 110),
+      w.submitButton('Kaydet ve gir', async () => {
+        const r = await resetPassword(user, code.value().replace(/\D/g, ''), pass.value(), deviceLabel());
+        if (r.ok) w.done(true);
+        else w.fail(r.message, /kod/i.test(r.message) ? code : /parola/i.test(r.message) ? pass : undefined);
+      }),
+    );
+    w.text(['Yeni parola öbür cihazlardaki oturumları kapatır.'], true);
+    return code;
+  });
+}
+
+/** Giriş adımı unuttum: yanıt, adres kayıtlı olsa da olmasa da aynıdır. */
+function remindWindow(): Promise<void> {
+  return formWindow<void>('Giriş adımı unuttum', { d: 460, t: 520 }, (w) => {
+    w.text(['Kayıtlı e-postanı yaz; giriş adını oraya gönderelim.']);
+    const f = w.field({ name: 'email', label: 'E-posta', type: 'email', autocomplete: 'email', max: 254, valid: checkEmailText });
+    w.messageRow();
+    w.onBack = () => w.done();
+    w.buttons(
+      w.button('Geri', 'slate', () => w.back(), 110),
+      w.submitButton('Gönder', async () => {
+        const r = await remindLoginName(f.value());
+        if (r.ok) w.message('Bu adrese kayıtlı bir hesap varsa giriş adını gönderdik.', 'ok');
+        else w.fail(r.message);
+      }),
+    );
+    return f;
+  });
+}
+
+/** Giriş akışı. 'ok' olunca oyun yeniden yüklenir; 'back': önceki ekrana · 'register': kayıt seçildi. */
+async function loginFlow(closed = false): Promise<'ok' | 'back' | 'register'> {
+  const had = closed ? null : guestProgress();
+  if (had) {
+    const c = await warnWindow(had);
+    if (c !== 'login') return c;
+  }
+  const keep = { user: closed ? (loginName() ?? '') : '' };
+  for (;;) {
+    const e = await loginWindow(keep, closed);
+    if (e === 'back') return 'back';
+    if (e === 'remind') await remindWindow();
+    else if (e === 'ok' || (await forgotFlow(keep))) {
+      reloadGame();
+      return 'ok';
+    }
+  }
 }
 
 // ------------------------------------------------------------ oyun adı
@@ -267,10 +431,15 @@ export function loginBusy(): boolean {
 /** Seçimden sonuna dek akış; hesap tamamlandıysa true. */
 async function gate(scene: Phaser.Scene, online: boolean): Promise<boolean> {
   for (;;) {
+    const pending = pendingCode();
     const c = await gateWindow(online);
     if (c === 'guest') return false;
-    if (c === 'login') return false;
-    if (await registerFlow()) {
+    if (c === 'login') {
+      const r = await loginFlow();
+      if (r === 'ok') return false; // oyun yeniden yükleniyor
+      if (r === 'back') continue;
+    }
+    if (await registerFlow(pending)) {
       showNotice(scene, 'success', 'Hesabın hazır · online masalar açık');
       return true;
     }
@@ -322,6 +491,10 @@ export async function requireAccount(scene: Phaser.Scene): Promise<boolean> {
   if (running) return false;
   running = true;
   try {
+    if (authStatus() === 'signedOut') {
+      await loginFlow(true);
+      return false;
+    }
     const ok = await gate(scene, true);
     write(ASKED_KEY, '1');
     return ok && canPlayOnline();
