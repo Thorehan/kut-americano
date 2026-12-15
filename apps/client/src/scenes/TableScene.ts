@@ -393,6 +393,8 @@ const DEAL_TAG_AT = [
 const BUBBLE_MIN_MS = 700;
 /** n42-balon: "elinde okey kaldı" balonu el sonu penceresi açılmadan en az bu kadar okunur. */
 const HELD_READ_MS = 1600;
+/** Süre rozeti varken durum yazısının sağ sınırı: rozetin (merkez x 896, son 5 sn'de yarıçap 36, vuruşta ≈48) solu. */
+const STATUS_CLOCK_MAX_X = 844;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
 /** K22: masadaki çizimli emote'un ölçeği (kutu 80 × 106, söz ≈ 17,6 px). */
@@ -2765,7 +2767,9 @@ export class TableScene extends Phaser.Scene {
     let h = 40;
     t.setFontSize(fs);
     let w = Math.max(240, t.width + 40);
-    const maxX = RAIL.x + RAIL.w - 4;
+    // son 10 saniye: ıstakanın sağ üstündeki süre rozetinin soluna kadar (rozet yerinde kalır)
+    const badge = this.clockBadgeOn();
+    const maxX = badge ? STATUS_CLOCK_MAX_X : RAIL.x + RAIL.w - 4;
     if (right >= 0 && right + w > maxX) {
       const spot = this.thinStatusSpot();
       ({ x, y, fs, w } = spot);
@@ -2773,8 +2777,8 @@ export class TableScene extends Phaser.Scene {
       t.setFontSize(fs);
     } else if (right >= 0) {
       x = Math.min(Math.max(STATUS.x, right + w / 2), maxX - w / 2);
-    }
-    this.statusBox.setPosition(x, y);
+    } else if (badge) x = Math.min(STATUS.x, maxX - w / 2);
+    this.placeStatus(x, y, badge);
     const tone = this.statusTone;
     const fill = tone === 'turn' ? UI.gold : UI.panel;
     t.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
@@ -2788,6 +2792,23 @@ export class TableScene extends Phaser.Scene {
     g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
     // ray açılıp kapanınca uyarı şeridi de durum yazısıyla aynı kurala göre yer değiştirir
     if (this.noticeOn) relayoutNotice(this);
+  }
+
+  private statusTween: Phaser.Tweens.Tween | null = null;
+  private statusToX = 0;
+  private statusBadge = false;
+
+  /** Durum yazısını koyar. Yalnız süre rozeti gelip giderken kısa kayar; kayma sürerken aynı yere gelen çağrı onu bölmez. */
+  private placeStatus(x: number, y: number, badge: boolean) {
+    const b = this.statusBox;
+    const turned = badge !== this.statusBadge;
+    this.statusBadge = badge;
+    if (this.statusTween?.isPlaying() && x === this.statusToX && y === b.y) return;
+    this.statusTween?.remove();
+    this.statusTween = null;
+    this.statusToX = x;
+    if (turned && b.visible && y === b.y && x !== b.x && !motionReduced()) this.statusTween = this.tweens.add({ targets: b, x, duration: 180, ease: 'Sine.easeInOut' });
+    else b.setPosition(x, y);
   }
 
   /**
@@ -2841,6 +2862,8 @@ export class TableScene extends Phaser.Scene {
       avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
     }
     avoid.push(new Phaser.Geom.Rectangle(DECK.x - 62, DECK.y - 62, 124, 124));
+    // süre rozeti ve üstündeki "ACELE ET!"
+    if (this.clockBadgeOn()) avoid.push(new Phaser.Geom.Rectangle(STATUS_CLOCK_MAX_X, RACK.board.y - 66, 100, 110));
     const measure =
       width ??
       ((fs: number) => {
@@ -6129,6 +6152,12 @@ export class TableScene extends Phaser.Scene {
     return Math.max(Date.now(), this.roundHoldUntil);
   }
 
+  /** Süre rozeti görünür mü (son 10 saniye). */
+  private clockBadgeOn(): boolean {
+    const left = this.turnLeft();
+    return left !== null && left <= 10;
+  }
+
   private clockBadge: Phaser.GameObjects.Container | null = null;
   private clockShown = -1;
 
@@ -6138,6 +6167,11 @@ export class TableScene extends Phaser.Scene {
    */
   private updateClockBadge() {
     const left = this.turnLeft();
+    // yazı da ("· 11 sn" düşer) aynı anda yenilenir: şerit tek kez kayar
+    if (this.statusBadge !== this.clockBadgeOn()) {
+      this.updateStatus();
+      this.layoutStatus();
+    }
     if (left === null || left > 10) {
       this.clockBadge?.setVisible(false);
       this.clockShown = -1;
