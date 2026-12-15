@@ -82,6 +82,7 @@ import {
   UI,
   Zone,
 } from '../layout';
+import { pickOrder } from '../pickOrder';
 import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
@@ -855,7 +856,7 @@ export class TableScene extends Phaser.Scene {
       this.dragging = true;
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
-      // seçili birden çok taştan biri sürüklenirse hepsi birlikte gider (ıstakadaki sırasıyla)
+      // seçili birden çok taştan biri sürüklenirse hepsi birlikte, sıralı gider (pickOrder)
       this.groupDrag = null;
       if (this.pressGroup?.includes(id)) {
         // basılı tutup kaldırılan per birlikte taşınır
@@ -867,7 +868,7 @@ export class TableScene extends Phaser.Scene {
         // yüklenme sürerken 8 px kaydı: basılı tutma iptal, normal sürükleme (odak hemen gider)
         if (this.press || this.pressFocus) this.cancelPress();
         if (this.selected.has(id) && this.selected.size >= 2) {
-          const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
+          const order = this.selectedInOrder();
           this.groupDrag = { ids: order, lead: order.indexOf(id) };
         }
       }
@@ -3278,10 +3279,18 @@ export class TableScene extends Phaser.Scene {
     if (ok) this.layStaged();
   }
 
+  /** Seçili taşlar birlikte taşınırken / hazırlanırken: seri küçükten büyüğe, küt renk sırasıyla (pickOrder). */
+  private selectedInOrder(): number[] {
+    const tiles = this.slots.filter((x): x is number => x !== null && this.selected.has(x)).map((id) => this.tileById(id));
+    return pickOrder(
+      tiles.filter((t): t is Tile => !!t),
+      this.ctrl.game.contract.mode === 'ciftEli' && !this.me.opened,
+    ).map((t) => t.id);
+  }
+
   private stageSelected() {
     if (this.selected.size < 1 || this.ctrl.game.contract.mode === 'eldenBitme') return;
-    const order = this.slots.filter((x): x is number => x !== null && this.selected.has(x));
-    this.stageGroup(order);
+    this.stageGroup(this.selectedInOrder());
     this.selected.clear();
     this.sync();
   }
