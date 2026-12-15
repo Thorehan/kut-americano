@@ -1575,7 +1575,7 @@ export class LobbyScene extends Phaser.Scene {
         box.lineStyle(2, sel ? 0x5a3300 : 0xa9d2cb, sel ? 0.9 : 0.6).strokeRoundedRect(left + 16, y - 15, 28, 28, 8);
         row.add([b, box]);
         if (sel) row.add(this.add.image(left + 30, y - 1, icon('check')).setScale(0.2).setTint(0x3a2600));
-        row.add(txt(this, left + 56, y - 13, 'ÖZEL', 11, sel ? '#6b4300' : '#9fd0ff', 900).setOrigin(0, 0.5));
+        row.add(txt(this, left + 56, y - 13, 'ÖZEL', 13, sel ? '#6b4300' : '#9fd0ff', 900).setOrigin(0, 0.5));
         row.add(fitW(txt(this, left + 56, y + 7, customName(d), 16, sel ? '#3a2600' : '#ffffff', 900).setOrigin(0, 0.5), 305 - 56 - 14));
       });
       const bx = all.length > 1 ? slot(2) : slot(1);

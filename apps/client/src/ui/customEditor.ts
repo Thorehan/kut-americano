@@ -326,8 +326,8 @@ export function openCustomEditor(
     const pg = scene.add.graphics();
     panel(pg, px, ry, pw, PH, 14, 0x0b2a2e, 0.95);
     add(pg);
-    const ix = px + 18;
-    const iw = pw - 36;
+    const ix = px + 26;
+    const iw = pw - 52;
     const name = txt(
       scene,
       px + pw / 2,
@@ -339,12 +339,13 @@ export function openCustomEditor(
       { align: "center", wordWrap: { width: Math.floor(pw * 0.8) } },
     ).setOrigin(0.5);
     if (name.height > 60) name.setFontSize(18);
+    name.setY(ry + Math.max(42, 24 + name.height / 2));
     add(name);
     const k = 0.27;
     const tw = 104 * k;
     const th = 144 * k;
     let gx = ix;
-    let gy = ry + 80;
+    let gy = ry + 86;
     for (const grp of sampleTiles(check.ok ? check.def : def)) {
       const gw = grp.length * (tw + 2) - 2;
       if (gx + gw > ix + iw) {
@@ -362,13 +363,13 @@ export function openCustomEditor(
       gx += gw + 12;
     }
     add(
-      txt(scene, ix, ry + 238, "Açılış", 17, UI.muted, 800).setOrigin(0, 0.5),
+      txt(scene, ix, ry + 233, "Açılış", 17, UI.muted, 800).setOrigin(0, 0.5),
     );
     add(
       txt(
         scene,
         ix + iw,
-        ry + 238,
+        ry + 233,
         `${total} / ${CUSTOM_MAX_TILES} taş`,
         20,
         over ? UI.redHex : UI.cream,
@@ -376,32 +377,32 @@ export function openCustomEditor(
       ).setOrigin(1, 0.5),
     );
     const bar = scene.add.graphics();
-    bar.fillStyle(0x06191b, 1).fillRoundedRect(ix, ry + 254, iw, 12, 6);
+    bar.fillStyle(0x06191b, 1).fillRoundedRect(ix, ry + 247, iw, 12, 6);
     if (total)
       bar
         .fillStyle(over ? UI.red : UI.green, 1)
         .fillRoundedRect(
           ix,
-          ry + 254,
+          ry + 247,
           Math.max(12, Math.min(1, total / CUSTOM_MAX_TILES) * iw),
           12,
           6,
         );
     add(bar);
     add(
-      txt(scene, ix, ry + 293, "Zorluk", 17, UI.muted, 800).setOrigin(0, 0.5),
+      txt(scene, ix, ry + 283, "Zorluk", 17, UI.muted, 800).setOrigin(0, 0.5),
     );
     const chip = scene.add.graphics();
     const level = txt(
       scene,
       ix + iw - 60,
-      ry + 293,
+      ry + 283,
       "",
       17,
       "#ffffff",
       900,
     ).setOrigin(0.5);
-    const rate = txt(scene, ix, ry + 325, "", 15, UI.muted, 800).setOrigin(
+    const rate = txt(scene, ix, ry + 313, "", 15, UI.muted, 800).setOrigin(
       0,
       0.5,
     );
@@ -413,7 +414,7 @@ export function openCustomEditor(
       if (d)
         chip
           .fillStyle(LEVEL_COLORS[d.level], 1)
-          .fillRoundedRect(ix + iw - 120, ry + 277, 120, 32, 16);
+          .fillRoundedRect(ix + iw - 120, ry + 267, 120, 32, 16);
       rate.setText(
         d
           ? `10 çekişte açılabilme ≈ ${percentText(d.percent)}`
