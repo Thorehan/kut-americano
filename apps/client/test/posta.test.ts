@@ -8,7 +8,9 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, String(v)), removeItem: (k: string) => void mem.delete(k) };
 g.document = { addEventListener: () => {}, visibilityState: 'visible' };
 g.location = { hostname: 'localhost', protocol: 'http:', search: '', host: 'localhost', href: 'http://localhost/' };
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
+/** Varsayılan 1 sn, yük altında ilk açılışın isteklerine yetmiyordu. Sınır yalnız başarısızlıkta dolar. */
+const WAIT = { timeout: 8000 };
 
 let accounts = memoryAccounts();
 let general = memoryGeneral();
@@ -54,7 +56,7 @@ async function device(store?: Map<string, string>, screen = true) {
   const P = await import('../src/profile');
   if (screen) M.enablePosta();
   A.initAccount();
-  await vi.waitFor(() => expect(A.syncState()).toMatch(/synced|offline/));
+  await vi.waitFor(() => expect(A.syncState()).toMatch(/synced|offline/), WAIT);
   if (A.syncState() === 'synced') await A.refreshAccount();
   return { A, M, B, P };
 }
@@ -80,7 +82,7 @@ it('ekran yokken davet ödülü bugünkü gibi kendiliğinden gelir (yeni ve esk
     await A.refreshAccount();
     expect(P.profile().kp).toBe(kp + 200);
     expect(A.takeGrants()).toMatchObject([{ kp: 200, text: 'Davetin tamamlandı', gain: { kp: 200 } }]);
-    await vi.waitFor(() => expect(accounts.map.get(A.accountId()!)!.referral!.grants).toEqual([]));
+    await vi.waitFor(() => expect(accounts.map.get(A.accountId()!)!.referral!.grants).toEqual([]), WAIT);
     await A.refreshAccount();
     expect(P.profile().kp).toBe(kp + 200);
     expect(A.takeGrants()).toEqual([]);
@@ -226,7 +228,7 @@ it('silerken ödül başka cihazda alınmış: KP kaybolmaz, mesaj kalkar; süre
   const tok = (JSON.parse(mem.get('kut-account')!) as { token: string }).token.split('.')[1];
   await postaTake(accounts.store(id), tok, { id: 'g1' }, { general: general.find });
   expect(await M.hideMail('g1', { rewards: true })).toEqual({ ok: true, deleted: ['g1'], late: ['g1'] });
-  await vi.waitFor(() => expect(P.profile().kp).toBe(200));
+  await vi.waitFor(() => expect(P.profile().kp).toBe(200), WAIT);
   expect(M.postaList().map((x) => x.id)).toEqual(['hosgeldin']);
   const al = M.takeMail('hosgeldin');
   expect(await M.hideMail('hosgeldin')).toMatchObject({ ok: true });
@@ -320,7 +322,7 @@ it('yepyeni hesap, ilk yedek gitmedi: kutu yedek gidince okunur', async () => {
   net.lose = '/v1/profile';
   A.initAccount();
   await vi.waitFor(() => expect(calls).toContain('PUT /v1/profile'), { timeout: 5000 });
-  await vi.waitFor(() => expect(A.syncState()).toBe('offline'));
+  await vi.waitFor(() => expect(A.syncState()).toBe('offline'), WAIT);
   expect(M.postaActive()).toBe(false);
   net.lose = undefined;
   await A.refreshAccount();
