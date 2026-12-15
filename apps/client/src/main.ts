@@ -80,8 +80,8 @@ void loadFonts().then(() => {
   initFriends();
   // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
   initEconomy();
-  // §82 Faz 3: özel el ekranları yalnız yerel denemede açılır (yayında yetenek tasarım onayına kadar bildirilmez)
-  if ((import.meta.env.DEV || import.meta.env.VITE_E2E) && localStorage.getItem('kut-e2e-ozel') === '1') enableClientCap(CAP_CUSTOM);
+  // §82 Faz 3: özel eller açık; yetenek ilk bağlantıdan önce bildirilir. Kapatmak için bu satırı kaldırmak yeter.
+  enableClientCap(CAP_CUSTOM);
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).
   if (import.meta.env.DEV || import.meta.env.VITE_E2E) {
     (window as unknown as { __game: Phaser.Game }).__game = game;
