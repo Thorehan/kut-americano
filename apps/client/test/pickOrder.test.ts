@@ -1,13 +1,14 @@
-import type { Tile } from '@kut/core';
+import { CONTRACTS, type Tile } from '@kut/core';
 import { describe, expect, it } from 'vitest';
 import { pickOrder } from '../src/pickOrder';
+import { stagePairs } from '../src/view/layRules';
 
 // "r5" kırmızı 5 · y sarı · b mavi · k siyah · J okey
 const COLOR = { r: 'red', y: 'yellow', b: 'blue', k: 'black' } as const;
 const tiles = (s: string): Tile[] =>
   s.split(' ').map((x, id) => (x === 'J' ? { id, color: null, value: 0, joker: true } : { id, color: COLOR[x[0] as 'r'], value: Number(x.slice(1)), joker: false }) as Tile);
 const show = (l: Tile[]) => l.map((t) => (t.joker ? 'J' : (t.color === 'black' ? 'k' : t.color![0]) + t.value)).join(' ');
-const sira = (s: string, pairs = false) => show(pickOrder(tiles(s), pairs));
+const sira = (s: string, pairs: boolean | 'karma' = false) => show(pickOrder(tiles(s), pairs));
 
 describe('seçilen taşların sırası', () => {
   it('seri küçükten büyüğe (1-3-2-4 → 1-2-3-4)', () => {
@@ -54,13 +55,34 @@ describe('seçilen taşların sırası', () => {
     expect(sira('J r5', true)).toBe('r5 J');
   });
 
+  it('çift isteyen özel el (karma): çift, küt ve seri birlikte, her biri kendi sırasında', () => {
+    expect(sira('r3 b9 r1 b9 r2', 'karma')).toBe('r1 r2 r3 b9 b9');
+    expect(sira('k8 r5 b8 r5 r8', 'karma')).toBe('r8 b8 k8 r5 r5');
+    expect(sira('r5 b9 J r5', 'karma')).toBe('r5 r5 b9 J');
+    expect(sira('r9 r3 r9 r1 r2', 'karma')).toBe('r1 r2 r3 r9 r9');
+    // çiftsiz seçimler öteki ellerle aynı
+    for (const s of ['r1 r3 r2 r4', 'k8 b8 r8 y8', 'r9 r8', 'J r7 r5', 'r5 b2 k9', 'b2 J r5 r4']) expect(sira(s, 'karma')).toBe(sira(s));
+    // bölünemeyen seçimde eş taşlar yine yan yana
+    expect(sira('r5 b9 k2 r5', 'karma')).toBe('r5 r5 b9 k2');
+  });
+
+  it('el türüne göre: Çift Eli yalnız açılmadan önce çift, çift isteyen özel el hep karma', () => {
+    const cift = CONTRACTS.find((c) => c.mode === 'ciftEli')!;
+    expect(stagePairs(cift, false)).toBe(true);
+    expect(stagePairs(cift, true)).toBe(false);
+    const ozel = { ...CONTRACTS[0], reqs: [{ kind: 'cift', size: 2, count: 2 }] } as typeof cift;
+    expect(stagePairs(ozel, false)).toBe('karma');
+    expect(stagePairs(ozel, true)).toBe('karma');
+    expect(stagePairs(CONTRACTS[0], false)).toBe(false);
+  });
+
   it('taş kaybolmaz, girdi değişmez; sıralı seçim aynı kalır', () => {
-    for (const s of ['k8 r3 b8 r1 r8 r2', 'J J r5', 'r5 b2 k9 J', 'J J', 'r5']) {
+    for (const mod of [false, true, 'karma'] as const) for (const s of ['k8 r3 b8 r1 r8 r2', 'J J r5', 'r5 b2 k9 J', 'J J', 'r5', 'r5 b9 r5 k1 k2 k3']) {
       const t = tiles(s);
-      const o = pickOrder(t);
+      const o = pickOrder(t, mod);
       expect(show(t)).toBe(s);
       expect(o.map((x) => x.id).sort()).toEqual(t.map((x) => x.id).sort());
-      expect(pickOrder(o)).toEqual(o);
+      expect(pickOrder(o, mod)).toEqual(o);
     }
   });
 });

@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { CONTRACTS, GameState, LobbyInfo, RackLayout, ServerMsg, dealerOf } from '@kut/core';
+import { GameState, LobbyInfo, RackLayout, ServerMsg, contractOf, dealerOf } from '@kut/core';
 import { rackRows } from './TableScene';
 import { accountToken } from '../account';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { DUR, EASE, applyMotion, motionReduced } from '../ui/tokens';
-import { SERVER_URLS } from '../net/connection';
+import { SERVER_URLS, clientCaps } from '../net/connection';
 import { TILE_H, TILE_W, createTextures, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { icon } from '../ui/icons';
@@ -87,7 +87,7 @@ export class SpectateScene extends Phaser.Scene {
     const ws = new WebSocket(`${base}/ws?code=${encodeURIComponent(this.code)}`);
     this.ws = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'spectate', code: this.code, token, pass }));
+      ws.send(JSON.stringify({ t: 'spectate', code: this.code, token, pass, ...(clientCaps().length ? { caps: clientCaps() } : {}) }));
       this.ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: 'ping' })), 25_000);
     };
     ws.onmessage = (e) => {
@@ -115,8 +115,7 @@ export class SpectateScene extends Phaser.Scene {
    * "Animasyon: az"da kart yerinde belirir ve yerinde söner.
    */
   private showRuleCard(s: GameState, round: number, total: number, head: Phaser.GameObjects.Text) {
-    const k = CONTRACTS[s.contractOrder[s.roundIndex]];
-    if (!k) return;
+    const k = contractOf(s, s.roundIndex);
     this.ruleCard?.destroy();
     const W = 600;
     const len = s.length === 'short' ? 'KISA' : s.length === 'special' ? 'ÖZEL ELLER' : total === 15 ? 'TAM' : '';
@@ -124,6 +123,7 @@ export class SpectateScene extends Phaser.Scene {
     const name = (i: number) => s.players[i]?.name ?? `Koltuk ${i + 1}`;
     const t1 = txt(this, 0, 0, top, 18, '#ffe9a8', 900).setOrigin(0.5, 0);
     const t2 = txt(this, 0, 0, k.name, 40, k.mode !== 'normal' ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0);
+    if (t2.width > W - 60) t2.setFontSize(Math.floor((40 * (W - 60)) / t2.width)); // dört istekli özel el adı (§82)
     const t3 = txt(this, 0, 0, k.description, 18, UI.cream, 700, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
     const t4 = txt(this, 0, 0, `${name(dealerOf(s.starter))} dağıttı · ilk sıra ${name(s.starter)}`, 16, '#9fd6c2', 800).setOrigin(0.5, 0);
     const H = 28 + t1.height + 14 + t2.height + 12 + t3.height + 18 + t4.height + 26;
@@ -169,11 +169,11 @@ export class SpectateScene extends Phaser.Scene {
   private render(s: GameState, racks: (RackLayout | null)[], online: boolean[]) {
     this.status.setVisible(false);
     this.body.removeAll(true);
-    const c = CONTRACTS[s.contractOrder[s.roundIndex]];
+    const c = contractOf(s, s.roundIndex);
     const round = s.roundIndex - s.firstRound + 1;
     const total = s.lastRound - s.firstRound + 1;
     this.body.add(txt(this, 24, 18, `GİZLİ İZLEME · ${this.code}`, 20, '#c9a6ff', 900));
-    const head = txt(this, 24, 46, `El ${round}/${total} · ${c?.name ?? ''} · ortada ${s.deck.length} taş`, 16, UI.cream, 800);
+    const head = txt(this, 24, 46, `El ${round}/${total} · ${c.name} · ortada ${s.deck.length} taş`, 16, UI.cream, 800);
     this.body.add(head);
     if (s.roundIndex !== this.seenRound) {
       this.seenRound = s.roundIndex;
