@@ -69,7 +69,7 @@ export interface GeneralData {
   sent: number[];
 }
 
-export type MailKind = 'davet' | 'kod' | 'sira' | 'bilgi' | 'internetsiz';
+export type MailKind = 'davet' | 'kod' | 'sira' | 'bilgi';
 
 export interface MailItem {
   id: string;
@@ -203,7 +203,8 @@ export interface OfflineReply {
 /**
  * Cihazın bildirdiği gün toplamlarından daha önce yazılmamış kısmı kutuya ekler. Beyan doğrulanamaz: koruma
  * günlük sınırdır. Toplam geldiği için aynı paketin tekrarı bir şey eklemez; iki cihazda günün büyük toplamı geçerlidir.
- * Alınmamış internetsiz ödül mesajı varsa tutar ona eklenir. `id`: yeni mesaj açılırsa kimliği.
+ * Alınmamış internetsiz ödül mesajı varsa tutar ona eklenir. `id`: yeni mesaj açılırsa kimliği (`i:` ile başlar; tür
+ * `bilgi`dir: yayındaki kutu ekranı tanımadığı türü çizemez).
  */
 export function applyOffline(rec: AccountRecord, raw: unknown, id: string, now: number): { rec: AccountRecord; reply: OfflineReply } | null {
   if (!Array.isArray(raw)) return null;
@@ -234,9 +235,9 @@ export function applyOffline(rec: AccountRecord, raw: unknown, id: string, now: 
   if (!added) return { rec, reply };
   const items = rec.mail?.items ?? [];
   const max = OFFLINE_KP.day * OFFLINE_KP.days;
-  const open = items.find((x) => x.k === 'internetsiz' && !x.taken && !x.closed && x.kp! + added <= max);
+  const open = items.find((x) => x.id.startsWith('i:') && !x.taken && !x.closed && x.kp! + added <= max);
   const kp = added + (open?.kp ?? 0);
-  const mail: MailItem = { id: open?.id ?? id, k: 'internetsiz', title: 'İnternetsiz oyun ödülü', text: `İnternetsiz oynadığın bot oyunundan ${kp} KP kazandın.`, at: now, kp };
+  const mail: MailItem = { id: open?.id ?? id, k: 'bilgi', title: 'İnternetsiz oyun ödülü', text: `İnternetsiz oynadığın bot oyunundan ${kp} KP kazandın.`, at: now, kp };
   return {
     rec: { ...rec, offline: [...paid].map(([d, n]) => ({ d, kp: n })), mail: pruneMail({ ...rec.mail, items: [...items.filter((x) => x !== open), mail] }, now) },
     reply,

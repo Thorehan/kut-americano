@@ -82,7 +82,7 @@ async function link(d: Dev, up: boolean) {
   d.O.reportNet(up);
   await vi.waitFor(() => expect(d.O.isOffline()).toBe(!up), { timeout: 6000 });
 }
-const boxKp = (d: Dev) => d.M.postaList().filter((x) => x.kind === 'internetsiz').map((x) => x.kp);
+const boxKp = (d: Dev) => d.M.postaList().filter((x) => x.id.startsWith('i:')).map((x) => x.kp);
 const day = () => trDayNum(Date.now());
 
 it('bağlıyken tutar aynen döner, kayıt ve ek alan yok', async () => {
@@ -117,7 +117,7 @@ it('kopukken birikir, bağlanınca kutuya bir kez düşer; AL ile KP gelir; yan�
   await vi.waitFor(() => expect(d.K.pendingOfflineKp()).toBe(0), { timeout: 8000 });
   await d.A.refreshAccount();
   await vi.waitFor(() => expect(boxKp(d)).toEqual([300]));
-  const row = d.M.postaList().find((x) => x.kind === 'internetsiz')!;
+  const row = d.M.postaList().find((x) => x.id.startsWith('i:'))!;
   expect(await d.M.takeMail(row.id)).toMatchObject({ ok: true, kp: 300 });
   expect(d.P.profile().kp).toBe(kp0 + 300);
   d.P.saveProfile();

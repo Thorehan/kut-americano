@@ -43,7 +43,11 @@ import { openCustomList } from '../ui/customList';
 import { estimateMinutes } from '../ui/roomRules';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
-import { checkBadges, claimableCount } from '../progress';
+import { checkBadges } from '../progress';
+import { type Balon, balon, sawBalon } from '../balon';
+import { onPosta, postaBalon } from '../posta';
+import { balonCiz, zarfCiz } from '../ui/balonCiz';
+import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { inviteCard, openFriends } from '../ui/friends';
@@ -211,6 +215,7 @@ export class MenuScene extends Phaser.Scene {
     const play = this.grab(() => this.buildPlayArea());
     this.buildSideCards();
     this.buildPassCard();
+    this.buildPosta();
     const dock = this.grab(() => this.buildDock());
     this.enter(top, 0, -16);
     this.enter(play, 600, 16);
@@ -424,6 +429,8 @@ export class MenuScene extends Phaser.Scene {
   // ------------------------------------------------------------ üst çubuk
 
   private kpText!: Phaser.GameObjects.Text;
+  /** Kurallar düğmesindeki "yeni" noktası; kurallar açılınca söner. */
+  private rulesDot: Phaser.GameObjects.Container | null = null;
   /** Profil çipindeki ad (kayıtta oyun adı seçilince yerinde yenilenir). */
   private paintName: () => void = () => {};
   private setKp: (v: number) => void = () => {};
@@ -850,12 +857,17 @@ export class MenuScene extends Phaser.Scene {
     saveProfile();
     sfx.win();
     // menü yeniden çizilir (profil çipinde işaret), sonuç açılışta gösterilir
+    if (r.mail) this.registry.set('giftMail', r.mail);
     this.registry.set('giftResult', r.already ? { ...r.reward, kp: 0, label: `${r.reward.label} (zaten kullanılmış — geri yüklendi)` } : r.reward);
     this.scene.restart();
   }
 
   /** Kod sonucu: test oyuncusu penceresi ya da kısa bildirim. */
   private showGiftResult(reward: { label: string; tester?: boolean; kp?: number }) {
+    const mail = this.registry.get('giftMail') as string | undefined;
+    this.registry.remove('giftMail');
+    if (mail && !reward.tester) return this.showGiftInMail(reward.label, mail);
+    if (mail) this.time.delayedCall(400, () => showNotice(this, 'success', 'Kodun KP hediyesi posta kutunda'));
     if (!reward.tester) {
       if (reward.kp) {
         releaseKp(this, reward.kp);
@@ -888,6 +900,24 @@ export class MenuScene extends Phaser.Scene {
       ).setOrigin(0.5, 0),
     );
     c.add(new Button(this, GAME_W / 2, y0 + H - 53, 220, 58, 'Harika!', () => popOut(this, c), UI.green, 20).setIcon(icon('check'), 24));
+    popIn(this, c);
+  }
+
+  /** KP'li kod: hediye posta kutusuna düştü (N23); oradan "Al" ile alınır. */
+  private showGiftInMail(label: string, mail: string) {
+    const c = this.add.container(0, 0).setDepth(1200);
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    const W = 600;
+    const H = 320;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.gold, 1);
+    c.add([g, header(this, GAME_W / 2, y0, 'KOD KULLANILDI'), zarfCiz(this, GAME_W / 2, y0 + 82, 70)]);
+    c.add(txt(this, GAME_W / 2, y0 + 126, 'Hediyen posta kutunda', 24, '#ffffff', 900).setOrigin(0.5, 0));
+    c.add(txt(this, GAME_W / 2, y0 + 166, label, 18, UI.goldHex, 900, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5, 0));
+    c.add(new Button(this, GAME_W / 2 - 140, y0 + H - 61, 256, 58, 'Sonra', () => popOut(this, c), UI.slate, 19));
+    c.add(new Button(this, GAME_W / 2 + 140, y0 + H - 61, 256, 58, 'Posta kutusunu aç', () => popOut(this, c, () => this.openMail(mail)), UI.green, 19));
     popIn(this, c);
   }
 
@@ -1822,6 +1852,36 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
   }
 
+  /** Posta kutusu (N23): zarf, Küt Pass kartının solunda, üst kenarı kartla aynı hizada. */
+  private buildPosta() {
+    const x = 989;
+    const y = 149;
+    new Button(this, x, y, 64, 58, '', () => this.openMail(), UI.slate).setHitSize(88, 92).add(zarfCiz(this, 0, -3, 34));
+    txt(this, x, y + 45, 'Posta', 16, UI.cream, 900).setOrigin(0.5).setStroke('#06191b', 4);
+    let dot: Phaser.GameObjects.Container | null = null;
+    const paint = () => {
+      dot?.destroy();
+      dot = balonCiz(this, x + 28, y - 28, postaBalon());
+    };
+    paint();
+    this.events.once('shutdown', onPosta(paint));
+  }
+
+  /** Posta kutusunu aç; `select`: doğrudan bu mesajla. */
+  private openMail(select?: string) {
+    if (this.modalOpen()) return;
+    sfx.select();
+    openPosta(this, {
+      select,
+      onKp: () => this.setKp(profile().kp),
+      onLink: (l) => {
+        if (l === 'kurallar') this.showHowTo();
+        else if (l === 'ogretici') this.startTutorial();
+        else this.scene.start('profile', { tab: l === 'magaza' ? PROFILE_TAB.magaza : PROFILE_TAB.gorevler });
+      },
+    });
+  }
+
   private buildSideCards() {
     const online = connection.available;
     this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
@@ -2056,14 +2116,14 @@ export class MenuScene extends Phaser.Scene {
 
   private buildDock() {
     const open = (tab: number) => () => this.scene.start('profile', { tab });
-    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: number; friends?: boolean }[] = [
+    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: Balon; friends?: boolean }[] = [
       { label: 'Profil', ic: 'user', color: UI.blue, onTap: open(PROFILE_TAB.profil) },
       // §54 K8: 6. sekme ikinci sırada (taslaktaki gibi); diğer beşinin sırası aynı
       { label: 'Arkadaşlar', ic: 'team', color: 0x1f8a8a, onTap: () => this.openFriendsWin(), friends: true },
-      { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: claimableCount() },
-      { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler) },
-      { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza) },
-      { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo() },
+      { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: balon('gorevler') },
+      { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler), badge: balon('rozetler') },
+      { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza), badge: balon('magaza') },
+      { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo(), badge: balon('kurallar') },
     ];
     const step = 128;
     const w = step * items.length + 24;
@@ -2081,15 +2141,8 @@ export class MenuScene extends Phaser.Scene {
       new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
       txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
-      if (it.badge) {
-        // alınacak ödül sayısı
-        const bg = this.add.graphics().setDepth(5);
-        bg.fillStyle(0x06191b, 1);
-        bg.fillCircle(cx + 28, y - 36, 13);
-        bg.fillStyle(0xe8483c, 1);
-        bg.fillCircle(cx + 28, y - 36, 11);
-        txt(this, cx + 28, y - 35.5, String(it.badge), 12, '#fff', 900).setOrigin(0.5).setDepth(6);
-      }
+      const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
+      if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }
 
@@ -2267,6 +2320,9 @@ export class MenuScene extends Phaser.Scene {
 
   private showHowTo(page = 0) {
     save('kut-seen-howto', '1');
+    sawBalon('kurallar');
+    this.rulesDot?.destroy();
+    this.rulesDot = null;
     this.overlay?.destroy();
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;

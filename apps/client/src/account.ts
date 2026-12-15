@@ -2,7 +2,7 @@ import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
-import { applyMailReply, bindPosta, forgetPosta, postaActive, profilePath } from './posta';
+import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
 import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
@@ -702,6 +702,9 @@ function goOffline() {
   setTimeout(() => void (halted() ? undefined : sync()), 60_000);
 }
 
+/** Hesap bu açılışta kuruldu ve posta kutusu henüz okunmadı: ilk yedekten sonra bir kez okunur. */
+let unread = false;
+
 /** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
 async function sync(): Promise<void> {
   if (busy) return busy;
@@ -720,6 +723,7 @@ async function sync(): Promise<void> {
         unauthorized(r.body);
         return;
       } else {
+        unread = false;
         const rev = Number(r.body.rev ?? 0);
         if (rev > acc.rev && r.body.profile) {
           adoptProfile(r.body.profile);
@@ -742,6 +746,7 @@ async function sync(): Promise<void> {
         return;
       }
       acc = { id: String(r.body.id), token: String(r.body.token), rev: 0, dirty: true };
+      unread = true;
       store();
     }
     if (pendingOfflineKp() > 0) acc.dirty = true; // K36: bekleyen internetsiz ödül profil yazmasıyla gider
@@ -802,6 +807,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin
+    if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
     const had = (sent as { grantsDone?: string[] }).grantsDone ?? [];

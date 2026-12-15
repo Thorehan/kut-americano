@@ -1,3 +1,4 @@
+import { enablePosta } from './posta';
 import Phaser from 'phaser';
 import { CAP_CUSTOM } from '@kut/core';
 import '@fontsource/nunito/700.css';
@@ -75,6 +76,7 @@ void loadFonts().then(() => {
     game.input.enabled = !open;
   });
   // anonim hesap + bulut yedeği (sessizce; bağlantı yoksa oyun aynen çalışır)
+  enablePosta(); // posta kutusu ekranı var: davet ödülü ve KP'li kod kutuya düşer (N23)
   initAccount();
   // arkadaşlar: liste + çevrimiçi durum (§54 K8; eski sunucuda kendiliğinden kapalı kalır)
   initFriends();

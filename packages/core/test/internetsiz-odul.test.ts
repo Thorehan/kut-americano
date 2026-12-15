@@ -18,7 +18,7 @@ async function world(ageDays = 30) {
     return { status: r.status, body: r.body as Record<string, unknown>, off: (r.body as { offlineKp?: OfflineReply }).offlineKp };
   };
   const mail = async () => ((await accountRequest(st, 'get', secret, { posta: 1 }, w.now)).body as { mail: MailView }).mail;
-  const kps = async () => (await mail()).items.filter((x) => x.k === 'internetsiz').map((x) => x.kp);
+  const kps = async () => (await mail()).items.filter((x) => x.id.startsWith('i:')).map((x) => x.kp);
   const take = (mid: string) => postaTake(st, secret, { id: mid }, { general: async () => null }, w.now);
   const drop = (mid: string) => postaDrop(st, secret, { ids: [mid] }, { generals: async () => [] }, w.now);
   return Object.assign(w, { st, put, mail, kps, take, drop, today: () => trDayNum(w.now), setProfile: (p: Record<string, unknown>) => void (profile = p) });
@@ -34,6 +34,7 @@ it('aynı paket iki kez: bir kez yazılır; toplam büyüyünce yalnız fark ekl
   expect(await w.kps()).toEqual([175]); // tek mesaj
   const m = (await w.mail()).items[0];
   expect(m.text).toContain('175 KP');
+  expect(m.k).toBe('bilgi'); // yayındaki kutu ekranının bildiği tür
   expect(m.taken).toBeUndefined();
 });
 
@@ -86,7 +87,7 @@ it('AL ve fiş: bir kez; alındıktan ya da silindikten sonra gelen kısım yeni
   await w.put([{ d, kp: 160 }]);
   expect((await w.mail()).receipts).toEqual([]);
   expect((await w.take(a.id)).body).toEqual({ already: true });
-  const b = (await w.mail()).items.find((x) => x.k === 'internetsiz' && !x.taken)!;
+  const b = (await w.mail()).items.find((x) => x.id.startsWith('i:') && !x.taken)!;
   await w.drop(b.id);
   expect((await w.put([{ d, kp: 160 }])).off!.added).toBe(0); // silinen geri gelmez
   expect((await w.put([{ d, kp: 200 }])).off!.added).toBe(40);
