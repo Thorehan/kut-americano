@@ -24,11 +24,13 @@ function roomWith(n: number) {
 }
 
 describe('hazır ifade listesi', () => {
-  it('6 emoji + 6 söz (+ §72 B iki pass tepkisi), kimlikler benzersiz', () => {
-    expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(6);
+  it('7 emoji + 6 söz (+ §72 B iki pass tepkisi), kimlikler benzersiz', () => {
+    expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(7);
     expect(EMOTES.filter((e) => e.kind === 'say')).toHaveLength(6);
     expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi']);
-    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(14);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(15);
+    expect(isEmoteId('think')).toBe(true);
+    expect(emoteText('think')).toBe('🤔');
     expect(emoteText('congrats')).toBe('Tebrikler! 👏');
     expect(isEmoteId('hi')).toBe(true);
     expect(isEmoteId('küfür')).toBe(false);
