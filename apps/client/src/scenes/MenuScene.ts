@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -32,7 +32,8 @@ import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
-import { accountAsked, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
+import { accountPanel } from '../ui/accountPanel';
+import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
@@ -730,7 +731,8 @@ export class MenuScene extends Phaser.Scene {
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
-    const dropLine = droppedSyncLine();
+    const loggedOut = authStatus() === 'signedOut';
+    const dropLine = loggedOut ? 'Oturum kapandı · yeniden giriş yap ›' : droppedSyncLine();
     const line = dropLine ??
       (st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…');
     const lineT = txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, dropLine ? UI.goldHex : st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5);
@@ -739,6 +741,7 @@ export class MenuScene extends Phaser.Scene {
     if (dropLine) {
       const z = this.add.zone(GAME_W / 2, y0 + 402 + dy, Math.max(320, lineT.width + 24), 40).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
+        if (loggedOut) return void requireAccount(this);
         if (this.droppedC?.active) return;
         this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
       });
@@ -770,6 +773,9 @@ export class MenuScene extends Phaser.Scene {
     };
     paint();
     c.add([sound, motion]);
+    // giriş sistemi açıksa yanında "Hesabım" (kapalıyken yok; buradaki hiçbir şey oynamaz)
+    const mine = accountPanel(this);
+    if (mine) c.add(mine.c);
     c.add(new Button(this, GAME_W / 2, y0 + 166, 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
     c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
@@ -867,6 +873,12 @@ export class MenuScene extends Phaser.Scene {
 
   /** Hesabı silme onayı: geri alınamaz, ne silineceği açıkça yazar. */
   private confirmDeleteAccount() {
+    // oturumu kapanmış hesap silinemez: önce giriş
+    if (authStatus() === 'signedOut') {
+      showNotice(this, 'info', 'Hesabı silmek için önce yeniden giriş yap');
+      void requireAccount(this);
+      return;
+    }
     const c = this.add.container(0, 0).setDepth(1100);
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
     const W = 600;
@@ -895,6 +907,14 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
         if (working) return;
+        // kayıtlı hesap: ad yerine parola (sunucu denetler)
+        if (authStatus() === 'registered') {
+          working = true;
+          const gone = await deleteWithPassword();
+          working = false;
+          if (gone) location.reload();
+          return;
+        }
         // ikinci onay: oyuncu adını aynen yazmadan silinmez
         const name = profile().name;
         const typed = await promptText({

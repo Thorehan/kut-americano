@@ -4,10 +4,13 @@ import {
   accountApi,
   authStatus,
   canPlayOnline,
+  changeEmail,
+  changePassword,
   checkLoginName,
   clearNameLost,
   completeAccount,
   confirmCode,
+  deleteAccountWith,
   isOwnerAccount,
   loginName,
   nickRight,
@@ -17,6 +20,7 @@ import {
   resendCode,
   resetPassword,
   signIn,
+  signOut,
   suggestedNick,
 } from '../account';
 import { checkName, claimName } from '../net/names';
@@ -117,11 +121,29 @@ interface Sent {
   resendIn: number;
 }
 
+export interface AccountInfo {
+  username?: string;
+  /** Maskeli adres (k••••@…). */
+  email?: string;
+  pending?: Sent & { kind: string };
+}
+
+/** Hesabın sunucudaki özeti; ulaşılamazsa null. */
+export async function accountInfo(): Promise<AccountInfo | null> {
+  const r = await accountApi('GET', '/v1/auth/me');
+  if (r?.status !== 200) return null;
+  const p = r.body.pending as { kind?: string; to?: string; resendIn?: number } | undefined;
+  return {
+    ...(typeof r.body.username === 'string' ? { username: r.body.username } : {}),
+    ...(typeof r.body.email === 'string' ? { email: r.body.email } : {}),
+    ...(p?.kind && p.to ? { pending: { kind: p.kind, to: p.to, resendIn: Number(p.resendIn ?? 0) } } : {}),
+  };
+}
+
 /** Yarım kalan kayıt: kod gönderilmiş, henüz yazılmamış (uygulama o arada kapandıysa kod ekranından sürer). */
 async function pendingCode(): Promise<Sent | null> {
-  const r = await accountApi('GET', '/v1/auth/me');
-  const p = r?.status === 200 ? (r.body.pending as { kind?: string; to?: string; resendIn?: number } | undefined) : undefined;
-  return p?.kind === 'protect' && p.to ? { to: p.to, resendIn: Number(p.resendIn ?? 0) } : null;
+  const p = (await accountInfo())?.pending;
+  return p?.kind === 'protect' ? p : null;
 }
 
 /** Kayıt formu; `keep`: kod ekranından geri dönülünce ad ve e-posta yazılı gelir (parola saklanmaz). */
@@ -418,6 +440,152 @@ export async function nickFlow(): Promise<void> {
     const skip = w.links(w.link("Sonra seç (Profil'den)", () => w.done()));
     skip.style.display = 'none';
     return ad;
+  });
+}
+
+// ------------------------------------------------------------ Hesabım (Ayarlar)
+
+/** Aynı anda tek akış; sürerken yeni basış yok sayılır. */
+async function alone(fn: () => Promise<void>): Promise<void> {
+  if (running) return;
+  running = true;
+  try {
+    await fn();
+  } finally {
+    running = false;
+  }
+}
+
+/** Oturumu kapanmış hesapta doğrudan "Parolamı unuttum". */
+export function forgotNow(): Promise<void> {
+  return alone(async () => {
+    if (await forgotFlow({ user: loginName() ?? '' })) reloadGame();
+  });
+}
+
+const oldPassword = (label: string) => ({
+  name: 'password',
+  label,
+  type: 'password' as const,
+  autocomplete: 'current-password',
+  max: AUTH_LIMITS.passwordMax,
+  valid: (v: string) => (v ? null : 'Parolanı yaz'),
+});
+
+export function changePasswordFlow(scene: Phaser.Scene): Promise<void> {
+  return alone(async () => {
+    const ok = await formWindow<boolean>('Parola değiştir', { d: 480, t: 560 }, (w) => {
+      w.hiddenUser(loginName() ?? '');
+      const old = w.field(oldPassword('Şimdiki parola'));
+      const pass = w.field({
+        name: 'new-password',
+        label: 'Yeni parola',
+        hint: PASS_HINT,
+        type: 'password',
+        autocomplete: 'new-password',
+        max: AUTH_LIMITS.passwordMax,
+        valid: (v) => checkPasswordText(v, loginName() ?? undefined) ?? (v === old.value() ? 'Eskisiyle aynı olmasın' : null),
+      });
+      w.messageRow();
+      w.onBack = () => w.done(false);
+      w.buttons(
+        w.button('Vazgeç', 'slate', () => w.back(), 120),
+        w.submitButton('Kaydet', async () => {
+          const r = await changePassword(old.value(), pass.value());
+          if (r.ok) w.done(true);
+          else w.fail(r.message, r.status === 403 ? old : undefined);
+        }),
+      );
+      w.text(['Öbür cihazlardaki oturumlar kapanır.'], true);
+      return old;
+    });
+    if (ok) showNotice(scene, 'success', 'Parolan değişti');
+  });
+}
+
+/** Yeni adres + parola → yeni adrese gelen kod. `pending`: yarım kalmış değişiklik, kod ekranından sürer. */
+export function changeEmailFlow(scene: Phaser.Scene, pending?: Sent): Promise<void> {
+  return alone(async () => {
+    let email = '';
+    let sent: Sent | null = pending ?? null;
+    for (;;) {
+      sent ??= await formWindow<Sent | null>('E-posta değiştir', { d: 480, t: 560 }, (w) => {
+        const f = w.field({ name: 'email', label: 'Yeni e-posta', hint: 'kod göndereceğiz', type: 'email', value: email, autocomplete: 'email', max: 254, valid: checkEmailText });
+        const pass = w.field(oldPassword('Parola'));
+        w.messageRow();
+        w.onBack = () => w.done(null);
+        w.buttons(
+          w.button('Vazgeç', 'slate', () => w.back(), 120),
+          w.submitButton('Kod gönder', async () => {
+            email = f.value();
+            const r = await changeEmail(pass.value(), email);
+            if (r.ok) w.done({ to: r.to, resendIn: r.resendIn });
+            else w.fail(r.message, r.status === 403 ? pass : undefined);
+          }),
+        );
+        w.text(['Kodu yazana kadar eski adresin geçerli kalır.'], true);
+        return f;
+      });
+      if (!sent) return;
+      if ((await codeWindow('E-postanı doğrula', sent, 'Adresi düzelt')) === 'ok') break;
+      sent = null;
+    }
+    showNotice(scene, 'success', 'E-posta adresin değişti');
+  });
+}
+
+/** Çıkış onayı. İlerleme önce yedeklenir; yedeklenemezse çıkılmaz (signOut söyler). */
+export function signOutFlow(all: boolean): Promise<void> {
+  return alone(async () => {
+    const out = await formWindow<boolean>(all ? 'Bütün cihazlardan çık' : 'Bu cihazdan çık', { d: 480, t: 560 }, (w) => {
+      w.text([
+        all ? 'Bu cihaz dahil bütün oturumların kapanır.' : 'Bu cihazdaki oturumun kapanır.',
+        '\n',
+        'İlerlemen hesabında durur. Yeniden girmek için',
+        '\n',
+        'giriş adın (',
+        { t: loginName() ?? '', b: true },
+        ') ve parolan gerekir.',
+      ]);
+      w.messageRow();
+      w.onBack = () => w.done(false);
+      w.buttons(
+        w.button('Vazgeç', 'slate', () => w.back()),
+        w.submitButton('Çık', async () => {
+          const r = await signOut(all);
+          if (r.ok) w.done(true);
+          else w.fail(r.message);
+        }, 'red'),
+      );
+    });
+    if (!out) return;
+    // cihaz boş misafir oldu: sıradaki kişi açılış penceresini görsün
+    try {
+      localStorage.removeItem(ASKED_KEY);
+    } catch {
+      /* depolama yok */
+    }
+    location.reload();
+  });
+}
+
+/** Kayıtlı hesabı silmenin son adımı: parola. true: silindi (çağıran oyunu yeniden yükler). */
+export function deleteWithPassword(): Promise<boolean> {
+  return formWindow<boolean>('Son onay', { d: 480, t: 560 }, (w) => {
+    w.hiddenUser(loginName() ?? '');
+    w.text(['Hesabın, giriş adın ve bütün ilerlemen ', { t: 'kalıcı olarak', tone: 'er', b: true }, ' silinir.', '\n', 'Silmek için parolanı yaz.']);
+    const pass = w.field(oldPassword('Parola'));
+    w.messageRow();
+    w.onBack = () => w.done(false);
+    w.buttons(
+      w.button('Vazgeç', 'slate', () => w.back()),
+      w.submitButton('Hesabı Sil', async () => {
+        const r = await deleteAccountWith(pass.value());
+        if (r.ok) w.done(true);
+        else w.fail(r.message, r.status === 403 ? pass : undefined);
+      }, 'red'),
+    );
+    return pass;
   });
 }
 
