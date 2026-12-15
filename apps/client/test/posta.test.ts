@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { REDEEM_CODES, generalFor, memoryAccounts, memoryGeneral, parseToken, postaTake, postaVersion, ownerPosta, ownerPostaOpOf, routeAccountApi, sha256Hex } from '@kut/core';
+import { REDEEM_CODES, generalFor, memoryAccounts, memoryGeneral, parseToken, postaDrop, postaTake, postaVersion, ownerPosta, ownerPostaOpOf, routeAccountApi, sha256Hex } from '@kut/core';
 
 // Posta kutusu ve balonlar, istemci mantığı: sunucunun kullandığı çekirdeğe karşı (bellekte, ağ yok).
 
@@ -26,6 +26,8 @@ g.fetch = async (url: string, init: RequestInit) => {
   const v = net.old || m !== 'GET' || u.pathname !== '/v1/profile' ? null : postaVersion(u.searchParams.get('posta'));
   let r = net.old
     ? null
+    : u.pathname === '/v1/posta/sil'
+      ? await postaDrop(accounts.store(t!.id), t!.secret, body, { generals: async () => (await general.list()).list })
     : u.pathname === '/v1/posta/al'
       ? await postaTake(accounts.store(t!.id), t!.secret, body, { general: general.find })
       : op
@@ -98,10 +100,9 @@ it('AL: çift dokunma, tekrar, çevrimdışı kopya, ağ yok', async () => {
   expect(b).toBe(a);
   expect(await M.takeMail('g1')).toEqual({ ok: true, already: true });
   expect(P.profile().kp).toBe(200);
-  expect(M.postaList().find((x) => x.id === 'g1')).toMatchObject({ reward: 'alindi', read: true, canHide: true });
+  expect(M.postaList().find((x) => x.id === 'g1')).toMatchObject({ reward: 'alindi', read: true });
   expect(M.postaBalon()).toBe(1);
-  expect(M.hideMail('hosgeldin')).toBe(false);
-  expect(M.hideMail('g1')).toBe(true);
+  expect(await M.hideMail('g1')).toEqual({ ok: true, deleted: ['g1'], late: [] });
   await synced(A);
 
   net.down = true;
@@ -166,7 +167,7 @@ it('genel mesaj: önce açılmış hesap alır, sonra açılan ödülsüz görü
   const id = (sent as { mail: { id: string } }).mail.id;
   await A.refreshAccount();
   const row = () => M.postaList().find((x) => x.id === id);
-  expect(row()).toMatchObject({ kind: 'genel', kp: 150, reward: 'al', daysLeft: 30, link: 'magaza', canHide: false });
+  expect(row()).toMatchObject({ kind: 'genel', kp: 150, reward: 'al', daysLeft: 30, link: 'magaza' });
   expect(await M.takeMail(id)).toMatchObject({ ok: true, kp: 150 });
   expect(P.profile().kp).toBe(150);
   await synced(A);
@@ -174,16 +175,64 @@ it('genel mesaj: önce açılmış hesap alır, sonra açılan ödülsüz görü
   const second = await device(new Map([...mem].filter(([k]) => k === 'kut-posta'))); // başka hesabın kopyası gösterilmez
   await new Promise((r) => setTimeout(r, 5));
   const r2 = second.M.postaList().find((x) => x.id === id)!;
-  expect(r2).toMatchObject({ reward: 'yok', read: false, canHide: true });
+  expect(r2).toMatchObject({ reward: 'yok', read: false });
   expect(r2).not.toHaveProperty('kp');
   await second.M.takeMail('hosgeldin');
   expect(second.M.postaBalon()).toBe('nokta');
   second.M.readMail(id);
   expect(second.M.postaBalon()).toBe(0);
-  second.M.hideMail(id);
+  await second.M.hideMail(id);
   expect(second.M.postaList().map((x) => x.id)).toEqual(['hosgeldin']);
   expect(await second.M.offOwnerMail(id)).toEqual({ ok: true });
   expect(await second.M.ownerMails()).toMatchObject({ ok: true, list: [{ id, off: true }] });
+});
+
+it('silme: tek, toplu, onay, çevrimdışı; ödüllü silinen ikinci cihazda da gelmez', async () => {
+  const { A, M, P } = await device();
+  const id = A.accountId()!;
+  await new Promise((r) => setTimeout(r, 5));
+  await general.create({ title: 'a', text: 'b', kp: 50 });
+  await general.create({ title: 'bilgi', text: 'b' });
+  grant(id, 'g1');
+  await A.refreshAccount();
+  const ids = M.postaList().map((x) => x.id);
+  const info = M.postaList().find((x) => x.title === 'bilgi')!.id;
+  expect(ids).toHaveLength(4);
+  // onaysız: hiçbiri silinmez, ekrana sayı döner
+  expect(await M.hideMail(ids)).toEqual({ ok: false, confirm: { count: 3, kp: 350 } });
+  expect(M.postaList()).toHaveLength(4);
+  // çevrimdışı: ödüllü silinmez, ödülsüz silinir
+  net = { down: true };
+  expect(await M.hideMail(ids, { rewards: true })).toMatchObject({ ok: false, message: expect.stringContaining('Bağlantı gerekli') });
+  expect(M.postaList()).toHaveLength(4);
+  expect(await M.hideMail(info)).toMatchObject({ ok: true, deleted: [info] });
+  net = {};
+  expect(await M.hideMail(ids, { rewards: true })).toMatchObject({ ok: true, late: [], deleted: expect.arrayContaining(['g1', 'hosgeldin']) });
+  expect(M.postaList()).toEqual([]);
+  expect(M.postaBalon()).toBe(0);
+  const acc = JSON.parse(mem.get('kut-account')!) as object;
+  const two = await device(new Map([['kut-account', JSON.stringify({ ...acc, rev: 0, dirty: false })]]));
+  expect(two.M.postaList().map((x) => x.id).filter((x) => x !== info)).toEqual([]);
+  expect([P.profile().kp, two.P.profile().kp]).toEqual([0, 0]);
+  expect(await two.M.takeMail('hosgeldin')).toMatchObject({ ok: false });
+  await two.A.refreshAccount(); // arkada süren okuma sonraki teste taşmasın
+});
+
+it('silerken ödül başka cihazda alınmış: KP kaybolmaz, mesaj kalkar; süren AL beklenir', async () => {
+  const { A, M, P } = await device();
+  const id = A.accountId()!;
+  grant(id, 'g1');
+  await A.refreshAccount();
+  const tok = (JSON.parse(mem.get('kut-account')!) as { token: string }).token.split('.')[1];
+  await postaTake(accounts.store(id), tok, { id: 'g1' }, { general: general.find });
+  expect(await M.hideMail('g1', { rewards: true })).toEqual({ ok: true, deleted: ['g1'], late: ['g1'] });
+  await vi.waitFor(() => expect(P.profile().kp).toBe(200));
+  expect(M.postaList().map((x) => x.id)).toEqual(['hosgeldin']);
+  const al = M.takeMail('hosgeldin');
+  expect(await M.hideMail('hosgeldin')).toMatchObject({ ok: true });
+  expect(await al).toMatchObject({ ok: true, kp: 100 });
+  expect(P.profile().kp).toBe(300);
+  expect(M.postaList()).toEqual([]);
 });
 
 it("KP'li hediye kodu: ekran açıkken kutuya, yokken eskisi gibi", async () => {

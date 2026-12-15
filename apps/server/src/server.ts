@@ -20,7 +20,8 @@ import {
   memoryAccounts,
   memoryGeneral,
   generalFor,
-  isPostaTake,
+  postaDrop,
+  postaOpOf,
   ownerPosta,
   ownerPostaOpOf,
   postaTake,
@@ -276,15 +277,18 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
-        // N23 posta kutusu: ödül alma ve yapımcının genel mesajı (Worker ile aynı çekirdek)
+        // N23 posta kutusu: ödül alma, silme ve yapımcının genel mesajı (Worker ile aynı çekirdek)
         const ownerMail = ownerPostaOpOf(req.method ?? 'GET', path);
-        if (ownerMail || isPostaTake(req.method ?? 'GET', path)) {
+        const postaOp = postaOpOf(req.method ?? 'GET', path);
+        if (ownerMail || postaOp) {
           const t = parseToken(req.headers.authorization ?? null);
           const out = !t
             ? { status: 401, body: { error: 'Giriş gerekli.' } }
             : ownerMail
               ? await ownerPosta(accounts.store(t.id), t.id, t.secret, ownerIds, ownerMail, body, general)
-              : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find });
+              : postaOp === 'sil'
+                ? await postaDrop(accounts.store(t.id), t.secret, body, { generals: async () => (await general.list()).list })
+                : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find });
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;

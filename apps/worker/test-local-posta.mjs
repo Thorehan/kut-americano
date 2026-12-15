@@ -35,6 +35,11 @@ if (step === 'hazirla') {
   ok((await call('PUT', '/v1/profile', can.token, { profile: { kp: 150, grantsDone: [id] }, baseRev: 0 })).s === 200 && (await call('POST', '/v1/posta/al', can.token, { id })).b.already === true, 'profil yazılınca fiş kapandı');
   ok((await call('POST', '/v1/posta/al', can.token, { id: 'hosgeldin' })).b.receipt?.kp === 100, 'hoş geldin 100 KP');
   ok((await call('POST', '/v1/posta/al', yeni.token, { id })).s === 403, 'mesajdan sonra açılan hesap ödülü alamaz');
+  const cak = await Promise.all([call('POST', '/v1/posta/al', yeni.token, { id: 'hosgeldin' }), call('POST', '/v1/posta/sil', yeni.token, { ids: ['hosgeldin'] })]);
+  ok((cak[0].s === 200) === (cak[1].b.taken?.length === 1), `aynı anda AL ve SİL: tek sonuç (${cak[0].s === 200 ? 'AL' : 'SİL'} önce)`);
+  ok((await call('POST', '/v1/posta/sil', owner.token, { ids: ['hosgeldin', id] })).b.deleted?.length === 2, 'hoş geldin ve genel ödül silindi');
+  const gone = (await call('GET', '/v1/profile?posta=1', owner.token)).b.mail.gone;
+  ok(gone.length === 2 && (await call('POST', '/v1/posta/al', owner.token, { id })).s === 410 && (await call('POST', '/v1/posta/al', owner.token, { id: 'hosgeldin' })).s === 410, 'silinen ödül bir daha alınamaz');
   ok((await call('POST', '/v1/owner/posta/off', owner.token, { id })).s === 200 && (await call('POST', '/v1/posta/al', yeni.token, { id })).s === 410, 'geri çekilen mesaj 410');
   const son = (await call('GET', '/v1/profile?posta=1', can.token)).b.genel;
   ok(son?.v === 2 && son.list.length === 0, 'geri çekilince liste boşaldı');

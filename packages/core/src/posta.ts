@@ -11,6 +11,8 @@
  *
  * Uç noktalar (JSON, Authorization: Bearer id.anahtar):
  *   POST /v1/posta/al { id }          → { receipt: { id, kp } } · { already: true } (kapanmış)
+ *   POST /v1/posta/sil { ids }        → { deleted, taken }  ödüllü mesajları ödülüyle birlikte kalıcı siler;
+ *                                       taken: AL daha önce işlendi, KP verilir
  *   GET  /v1/owner/posta              → { v, list }                    (yalnız yapımcı)
  *   POST /v1/owner/posta { title, text, kp?, days?, link?, key? } → 201 { mail }
  *   POST /v1/owner/posta/off { id }   → { ok }
@@ -87,6 +89,8 @@ export interface GenTaken {
   at: number;
   until?: number;
   closed?: true;
+  /** Oyuncu ödülü almadan sildi: KP verilmez, mesaj hiçbir cihazda görünmez (`closed` ile birlikte yazılır). */
+  gone?: true;
 }
 
 export interface MailData {
@@ -105,6 +109,8 @@ export interface MailView {
   receipts: Receipt[];
   /** Alınmış genel ödüllerin kimlikleri. */
   gen: string[];
+  /** Ödülü alınmadan silinmiş genel mesajlar ve hoş geldin: listede gösterilmez. */
+  gone: string[];
   /** Hesabın açılışı: genel ödülü yalnız mesajdan önce açılmış hesap alır. */
   since: number;
 }
@@ -136,7 +142,7 @@ export function mailView(rec: AccountRecord, now: number): MailView {
   const m = pruneMail(rec.mail ?? {}, now);
   const davet = (rec.referral?.grants ?? []).map((g) => ({ id: g.id, k: 'davet' as const, title: DAVET_TITLE, text: g.text, at: g.at, kp: g.kp, ...(g.taken ? { taken: true as const } : {}) }));
   const own = m.items!.map(({ taken, closed, ...x }) => ({ ...x, ...(taken || closed ? { taken: true as const } : {}) }));
-  return { items: [...davet, ...own].sort((a, b) => b.at - a.at), receipts: openReceipts(rec), gen: m.gen!.map((g) => g.id), since: rec.createdAt };
+  return { items: [...davet, ...own].sort((a, b) => b.at - a.at), receipts: openReceipts(rec), gen: m.gen!.filter((g) => !g.gone).map((g) => g.id), gone: m.gen!.filter((g) => g.gone).map((g) => g.id), since: rec.createdAt };
 }
 
 /** Hesaba özel mesaj ekler (aynı kimlik ikinci kez eklenmez). */
@@ -173,8 +179,9 @@ export function closeReceipts(rec: AccountRecord, profile: unknown, now: number)
   return { ...rec, mail, ...(paid.length ? { referral: { ...rec.referral!, grants: grants.filter((g) => !done.has(g.id)) } } : {}) };
 }
 
-export function isPostaTake(method: string, path: string): boolean {
-  return method === 'POST' && path === '/v1/posta/al';
+export function postaOpOf(method: string, path: string): 'al' | 'sil' | null {
+  if (method !== 'POST') return null;
+  return path === '/v1/posta/al' ? 'al' : path === '/v1/posta/sil' ? 'sil' : null;
 }
 
 /** AL: özel mesajın, davet ödülünün, genel mesajın ya da hoş geldin hediyesinin ödülü. Tekrarı aynı fişi verir. */
@@ -218,7 +225,7 @@ export async function postaTake(
   // daha önce alınmış genel ödül: mesaj bu arada bitmiş olsa da fiş geçerlidir
   const had = (r: AccountRecord) => {
     const g = r.mail?.gen?.find((x) => x.id === id);
-    return g ? (g.closed ? already : give(g.kp)) : null;
+    return g ? (g.gone ? err(410, 'Bu mesaj silindi.', { reason: 'gone' }) : g.closed ? already : give(g.kp)) : null;
   };
   const before = had(rec);
   if (before) return before;
@@ -242,6 +249,52 @@ export async function postaTake(
   if (stop) return stop;
   await store.save({ ...rec, mail: pruneMail({ ...rec.mail, gen: [...(rec.mail?.gen ?? []), { id, kp, at: now, ...(until ? { until } : {}) }] }, now) });
   return give(kp);
+}
+
+/**
+ * SİL: ödülü alınmamış mesajlar ödülleriyle birlikte kalıcı silinir (onayı ekran sorar). AL ile çakışırsa önce
+ * işlenen geçerlidir: alınmış ödülün fişi durur ve kimliği `taken`da döner. Tekrarı zararsızdır.
+ */
+export async function postaDrop(
+  store: AccountStore,
+  secret: string,
+  body: unknown,
+  env: { generals(): Promise<GeneralMail[]> },
+  now = Date.now(),
+): Promise<ApiResult> {
+  const first = await store.load();
+  if (!first || !(await secretMatches(first, secret, now))) return err(401, 'Hesap bulunamadı.');
+  const raw = (body as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(raw) || !raw.length || raw.length > 100 || raw.some((x) => typeof x !== 'string' || !x || x.length > 60)) return err(400, 'Geçersiz istek.');
+  const ids = new Set(raw as string[]);
+  const own = new Set([POSTA.welcome.id, ...(first.referral?.grants ?? []).map((g) => g.id), ...(first.mail?.items ?? []).map((x) => x.id), ...(first.mail?.gen ?? []).map((g) => g.id)]);
+  const list = [...ids].some((id) => !own.has(id)) ? await env.generals() : [];
+  // arada başka istek (AL) işlenmiş olabilir: kayıt yeniden okunur, buradan sonrası kesintisizdir
+  const rec = await store.load();
+  if (!rec) return err(401, 'Hesap bulunamadı.');
+  const grants = rec.referral?.grants ?? [];
+  const items = rec.mail?.items ?? [];
+  const gen = rec.mail?.gen ?? [];
+  const taken = new Set([
+    ...grants.filter((g) => g.taken).map((g) => g.id),
+    ...items.filter((x) => x.kp && (x.taken || x.closed)).map((x) => x.id),
+    ...gen.filter((g) => !g.gone).map((g) => g.id),
+  ]);
+  const drop = (id: string) => ids.has(id) && !taken.has(id);
+  const gone: GenTaken[] = [];
+  const add = (id: string, kp: number, until?: number) => {
+    if (drop(id) && !gen.some((g) => g.id === id)) gone.push({ id, kp, at: now, ...(until ? { until } : {}), closed: true, gone: true });
+  };
+  add(POSTA.welcome.id, POSTA.welcome.kp);
+  for (const g of list) if (g.kp && !g.off && now < g.until && rec.createdAt <= g.at) add(g.id, g.kp, g.until);
+  const changed = gone.length > 0 || grants.some((g) => drop(g.id)) || items.some((x) => drop(x.id));
+  if (changed)
+    await store.save({
+      ...rec,
+      mail: pruneMail({ items: items.filter((x) => !drop(x.id)), gen: [...gen, ...gone] }, now),
+      ...(grants.length ? { referral: { ...rec.referral!, grants: grants.filter((g) => !drop(g.id)) } } : {}),
+    });
+  return { status: 200, body: { deleted: [...ids].filter((id) => !taken.has(id)), taken: [...ids].filter((id) => taken.has(id)) } };
 }
 
 // ------------------------------------------------------------------ genel mesajlar

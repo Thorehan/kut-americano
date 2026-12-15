@@ -844,6 +844,10 @@ describe('N23 posta kutusu (/v1/posta/al, /v1/owner/posta)', () => {
       expect((await call('POST', '/v1/posta/al', can.token, { id })).body).toEqual({ already: true });
       expect((await call('POST', '/v1/posta/al', can.token, { id: 'hosgeldin' })).body).toEqual({ receipt: { id: 'hosgeldin', kp: 100 } });
 
+      expect((await call('POST', '/v1/posta/sil', undefined, { ids: ['hosgeldin'] })).status).toBe(401);
+      expect((await call('POST', '/v1/posta/sil', yeni.token, { ids: ['hosgeldin'] })).body).toEqual({ deleted: ['hosgeldin'], taken: [] });
+      expect((await call('POST', '/v1/posta/al', yeni.token, { id: 'hosgeldin' })).status).toBe(410);
+
       expect((await call('POST', '/v1/owner/posta/off', owner.token, { id })).status).toBe(200);
       expect((await call('POST', '/v1/posta/al', yeni.token, { id })).status).toBe(410);
       expect((await call('GET', '/v1/profile?posta=1', can.token)).body.genel).toEqual({ v: 2, list: [] });

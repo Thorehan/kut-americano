@@ -40,6 +40,8 @@ let box: Cached = load();
 let screen = false;
 /** Bu oturumda kartı gösterilmiş ödüller (profil çakışmasından sonra yeniden uygulanırsa kart ikinci kez çıkmaz). */
 const shown = new Set<string>();
+/** Bu oturumda silinen ödüllü mesajlar (`hesap:mesaj`): yolda olan eski bir okuma onları geri getirmesin. */
+const dropped = new Set<string>();
 const listeners = new Set<() => void>();
 
 function load(): Cached {
@@ -163,8 +165,6 @@ export interface PostaRow {
   /** Genel mesajın kalan günü (en az 1). */
   daysLeft?: number;
   link?: PostaLink;
-  /** Ödülü alınmış ya da ödülsüz: oyuncu silebilir. */
-  canHide: boolean;
 }
 
 /** Hoş geldin mesajı (metin istemcide; hediyeyi sunucu herkese bir kez verir). */
@@ -183,7 +183,6 @@ export function postaList(now = Date.now()): PostaRow[] {
     ...(x.kp ? { kp: x.kp } : {}),
     reward: !x.kp ? 'yok' : taken ? 'alindi' : 'al',
     read: s.mail.includes(x.id),
-    canHide: !x.kp || taken,
     ...more,
   });
   const rows: PostaRow[] = (m?.items ?? []).map((x) => row(x, x.k, !!x.taken || isDone(x.id)));
@@ -195,7 +194,9 @@ export function postaList(now = Date.now()): PostaRow[] {
   }
   const w = POSTA.welcome;
   rows.push(row({ id: w.id, ...WELCOME_TEXT, at: m?.since ?? 0, kp: w.kp }, 'hosgeldin', !!m?.gen.includes(w.id) || isDone(w.id)));
-  return rows.filter((r) => !(r.canHide && s.hide.includes(r.id))).sort((a, b) => b.at - a.at);
+  // alınmamış ödül yalnız sunucuda silinince gizlenir (cihazdaki gizleme listesi yetmez)
+  const gone = (id: string) => !!m?.gone?.includes(id) || dropped.has(`${net?.id()}:${id}`);
+  return rows.filter((r) => (r.reward === 'al' ? !gone(r.id) : !s.hide.includes(r.id))).sort((a, b) => b.at - a.at);
 }
 
 /** Posta balonu: alınacak ödül sayısı, yoksa okunmamış mesaj varsa nokta. */
@@ -219,12 +220,48 @@ export function readMail(id: string) {
   mark('mail', [id]);
 }
 
-/** Mesajı listeden kaldırır; ödülü alınmamışsa kaldırılmaz (false). */
-export function hideMail(id: string): boolean {
-  const r = postaList().find((x) => x.id === id);
-  if (!r?.canHide) return false;
-  mark('hide', [id]);
-  return true;
+export type HideResult =
+  /** Silindi. late: ödülü silmeden hemen önce alınmış olanlar (KP'si hesaba geçer). */
+  | { ok: true; deleted: string[]; late: string[] }
+  /** Hiçbir şey silinmedi: içinde alınmamış ödül var; ekran sorar, sonra `{ rewards: true }` ile yeniden çağırır. */
+  | { ok: false; confirm: { count: number; kp: number } }
+  | { ok: false; message: string };
+
+/** Silinecekler arasındaki alınmamış ödüller (onay sorusu için): kaç mesaj, toplam kaç KP. */
+export function unclaimedIn(ids: string | string[]): { count: number; kp: number } {
+  const set = new Set([ids].flat());
+  const rows = postaList().filter((r) => set.has(r.id) && r.reward === 'al');
+  return { count: rows.length, kp: rows.reduce((n, r) => n + (r.kp ?? 0), 0) };
+}
+
+/**
+ * Mesaj(lar)ı siler. Alınmamış ödül varsa `rewards: true` olmadan hiçbir şey silinmez. Ödüllü silme sunucuda
+ * kalıcıdır (öbür cihazlarda da gider, KP verilmez) ve bağlantı ister; ötekiler çevrimdışı da silinir.
+ */
+export async function hideMail(ids: string | string[], o: { rewards?: boolean } = {}): Promise<HideResult> {
+  const all = [...new Set([ids].flat())];
+  await Promise.all(all.map((id) => taking.get(id))); // süren AL önce bitsin
+  const rows = postaList().filter((r) => all.includes(r.id));
+  const loss = rows.filter((r) => r.reward === 'al').map((r) => r.id);
+  if (loss.length && !o.rewards) return { ok: false, confirm: unclaimedIn(loss) };
+  const late: string[] = [];
+  if (loss.length) {
+    const off = { ok: false as const, message: 'Bağlantı gerekli — ödüllü mesaj internet olmadan silinemez.' };
+    if (!net) return off;
+    if (!net.id()) await net.refresh(); // hesap henüz yok: önce açılır
+    const me = net.id();
+    const r = me ? await net.api('POST', '/v1/posta/sil', { ids: loss }) : null;
+    if (!r || net.id() !== me) return off;
+    if (r.status === 404) return { ok: false, message: 'Sunucu bunu henüz desteklemiyor.' };
+    if (r.status !== 200 || !Array.isArray(r.body.taken)) return { ok: false, message: String(r.body.error ?? 'Mesaj silinemedi.') };
+    late.push(...loss.filter((id) => (r.body.taken as unknown[]).includes(id)));
+    for (const id of loss) if (!late.includes(id)) dropped.add(`${me}:${id}`);
+    if (late.length) void net.refresh(); // başka cihazda alınan KP buraya da insin
+  }
+  // sunucuda silinenler gizleme listesine yazılmaz (ek profil yazması yok)
+  mark('hide', rows.map((r) => r.id).filter((id) => late.includes(id) || !loss.includes(id)));
+  changed();
+  return { ok: true, deleted: rows.map((r) => r.id), late };
 }
 
 export type TakeResult =

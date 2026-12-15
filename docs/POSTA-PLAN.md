@@ -76,12 +76,15 @@ Dürüst not: KP cihazda tutulduğu için bu düzen ödül **yinelemesini ve kay
 | Mesaj | Ne zaman kalkar |
 |---|---|
 | Genel | `until` gelince (S2); kalan gün mesajda yazar |
-| Özel, ödüllü, alınmamış | Kalkmaz, silinemez |
+| Özel, ödüllü, alınmamış | Kendiliğinden kalkmaz; oyuncu iki onayla silerse ödülüyle gider |
 | Özel, alınmış | 7 gün sonra |
 | Özel, ödülsüz | 60 gün sonra |
 | Hoş geldin | Oyuncu silene kadar |
 
-- Oyuncu ödülü alınmış ya da ödülsüz mesajı silebilir (profilde gizlenen kimlik listesi, son 50).
+- Oyuncu mesajları tek tek ya da toplu silebilir (kullanıcı kararı, 2026-12-15).
+  - Ödülü alınmış ya da ödülsüz mesaj: profildeki gizleme listesiyle, çevrimdışı da.
+  - Alınmamış ödüllü mesaj: ekran hesap silmedeki gibi iki kez sorar (kaç mesaj, toplam kaç KP), sonra `POST /v1/posta/sil { ids }`. Sunucuda kalıcıdır: hiçbir cihazda geri gelmez, KP verilmez (davet ödülü, hoş geldin ve genel mesaj dahil). Bağlantı ister.
+  - AL ile çakışırsa önce işlenen geçerlidir: AL önceyse KP verilir ve mesaj yine listeden kalkar.
 - **Hesap silme:** özel mesajlar hesap kaydının içinde olduğu için oyuncunun silmesinde de yapımcının silmesinde (N40) de birlikte gider; ek temizlik yok. Genel kayıtta kişi bilgisi yok. Silme onayına "alınmamış ödüllerin de silinir" eklenir.
 
 ## 7. Yapımcı genel mesajı nereden gönderir

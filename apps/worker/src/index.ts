@@ -62,7 +62,8 @@ import {
   createGeneral,
   emptyGeneral,
   generalFor,
-  isPostaTake,
+  postaDrop,
+  postaOpOf,
   newGeneralId,
   offGeneral,
   postaTake,
@@ -143,7 +144,7 @@ import { DERLEME } from './derleme';
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
- *   /v1/posta/al, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma ve yapımcının genel mesajı (core/posta.ts)
+ *   /v1/posta/al, /v1/posta/sil, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma, silme ve yapımcının genel mesajı (core/posta.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
@@ -277,11 +278,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const ownerOp = ownerOpOf(req.method, path);
   const ownerRemove = isOwnerRemove(req.method, path);
   const ownerMail = ownerPostaOpOf(req.method, path);
-  const take = isPostaTake(req.method, path);
+  const postaOp = postaOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
   const authOp = env.GIRIS === '1' ? authOpOf(req.method, path) : null;
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || take || refOp || passOp || authOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -332,11 +333,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
   }
-  // N23: ödül alma, hesabın kendi nesnesinde
-  if (take) {
+  // N23: ödül alma ve silme, hesabın kendi nesnesinde
+  if (postaOp) {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
-    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).postaTake(tok.secret, body));
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).posta(postaOp, tok.secret, body));
   }
   // N23: yapımcının genel mesajı. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerMail) {
@@ -754,8 +755,9 @@ export class AccountDO extends DurableObject<Env> {
     });
   }
 
-  /** N23: ödül alma (genel mesaj, tek kayıttan doğrulanır). */
-  async postaTake(secret: string, body: unknown): Promise<ApiResult> {
+  /** N23: ödül alma / ödüllü mesajı silme (genel mesaj, tek kayıttan doğrulanır). */
+  async posta(op: 'al' | 'sil', secret: string, body: unknown): Promise<ApiResult> {
+    if (op === 'sil') return postaDrop(this.store(), secret, body, { generals: async () => (await generalStub(this.env).generalRead()).list });
     return postaTake(this.store(), secret, body, { general: (mid) => generalStub(this.env).generalFind(mid) });
   }
 

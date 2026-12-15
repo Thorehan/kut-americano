@@ -15,6 +15,7 @@ import {
   ownerPostaOpOf,
   ownerWipe,
   generalView,
+  postaDrop,
   postaTake,
   referralRequest,
   secretMatches,
@@ -261,6 +262,66 @@ describe('posta: genel mesaj ve hoş geldin', () => {
     w.tick(DAY);
     expect((await send(MSG)).status).toBe(409);
     expect(ownerPostaOpOf('DELETE', '/v1/owner/posta')).toBeNull();
+  });
+});
+
+describe('posta: ödüllü mesajı silme', () => {
+  const setup = async () => {
+    const w = await world();
+    w.tick(1000);
+    const gen = ((await w.general.create({ title: 'a', text: 'b', kp: 50 })).body as { mail: { id: string } }).mail.id;
+    await w.grant('g1');
+    await w.patch((r) => addMail(r, { id: 'k1', k: 'kod', title: 'x', text: 'y', kp: 5, at: w.now() }, w.now()));
+    const drop = (ids: unknown, secret = w.secret) => postaDrop(w.st, secret, { ids }, { generals: async () => (await w.general.list()).list }, w.now());
+    return { w, gen, drop, ids: ['g1', 'k1', gen, 'hosgeldin'] };
+  };
+
+  it('dört tür de kalıcı gider: hiçbir okumada gelmez, AL vermez, eski istemciye de gitmez', async () => {
+    const { w, gen, drop, ids } = await setup();
+    expect((await drop(ids)).body).toEqual({ deleted: ids, taken: [] });
+    expect((await drop(ids)).body).toEqual({ deleted: ids, taken: [] }); // tekrar zararsız
+    expect(await w.view()).toMatchObject({ items: [], receipts: [], gen: [], gone: ['hosgeldin', gen] });
+    for (const id of ids) expect((await w.take(id)).status).toBe(410);
+    expect((await accountRequest(w.st, 'get', w.secret, null, w.now())).body).not.toHaveProperty('grants');
+    w.tick(1000 * DAY);
+    expect((await w.take('hosgeldin')).status).toBe(410);
+    const d = w.device();
+    await d.sync();
+    expect(d.kp()).toBe(0);
+  });
+
+  it('aynı anda AL ve SİL: tek sonuç; alınmış ödülün fişi silinmez', async () => {
+    for (const alFirst of [true, false]) {
+      const { w, drop, ids } = await setup();
+      const d = w.device();
+      const del = () => drop(ids).then((r) => r.body as { deleted: string[]; taken: string[] });
+      const al = () => Promise.all(ids.map((id) => w.take(id)));
+      const [a, s] = alFirst ? await Promise.all([al(), del()]) : await Promise.all([del(), al()]).then(([x, y]) => [y, x] as const);
+      await d.sync();
+      const won = ids.filter((_, i) => a[i].status === 200);
+      expect([...s.taken].sort()).toEqual([...won].sort());
+      expect(s.deleted).toHaveLength(ids.length - won.length);
+      const kp: Record<string, number> = { g1: 200, k1: 5, hosgeldin: 100 };
+      expect(d.kp()).toBe(won.reduce((n, id) => n + (kp[id] ?? 50), 0));
+      // sıra kesin olduğunda
+      await w.grant('g2');
+      await w.take('g2');
+      expect((await drop(['g2'])).body).toEqual({ deleted: [], taken: ['g2'] });
+      await d.sync();
+      expect((await w.view()).receipts.some((x) => x.id === 'g2')).toBe(true);
+    }
+  });
+
+  it('yetki ve geçersiz istek; başka mesajlara dokunulmaz', async () => {
+    const { w, drop } = await setup();
+    expect((await drop(['g1'], 'yanlis')).status).toBe(401);
+    for (const bad of [undefined, [], 'g1', [5], [''], Array(101).fill('x')]) expect((await drop(bad)).status).toBe(400);
+    const before = await w.st.load();
+    expect((await drop(['yok'])).body).toEqual({ deleted: ['yok'], taken: [] });
+    expect(await w.st.load()).toBe(before);
+    await drop(['g1']);
+    expect((await w.view()).items.map((x) => x.id)).toEqual(['k1']);
+    expect((await w.take('hosgeldin')).status).toBe(200);
   });
 });
 
