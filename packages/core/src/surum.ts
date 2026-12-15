@@ -6,6 +6,9 @@ import { CAP_CUSTOM } from './protocol';
  */
 export const SERVER_CAPS: readonly string[] = [CAP_CUSTOM];
 
+/** Giriş sistemi açıksa (GIRIS bayrağı) protokol listesine eklenir. */
+export const CAP_LOGIN = 'giris';
+
 /** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
 export const BUILD_UNKNOWN = 'yerel';
 
@@ -26,8 +29,8 @@ export function buildCode(raw: unknown): string {
  * `GET /v1/surum` yanıtı: yetki gerektirmez, yalnız bu iki alan. Gizli hiçbir şey taşımaz
  * (köken listesi, yapımcı kimlikleri, oda / hesap sayısı YOK); worker ve yerel sunucu aynısını döndürür.
  */
-export function versionInfo(raw: unknown): VersionInfo {
-  return { derleme: buildCode(raw), protokol: [...SERVER_CAPS] };
+export function versionInfo(raw: unknown, extra: readonly string[] = []): VersionInfo {
+  return { derleme: buildCode(raw), protokol: [...SERVER_CAPS, ...extra] };
 }
 
 /** Sürüm ucunun yolu. */

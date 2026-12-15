@@ -445,6 +445,11 @@ export function isPublicAuthOp(op: AuthOp): op is AuthPublicOp {
   return (PUBLIC_OPS as string[]).includes(op);
 }
 
+/** E-posta gönderen işlemler: IP sayacı gönderim sınırına göre işler. */
+export function authSends(op: AuthOp): boolean {
+  return op === 'register' || op === 'protect' || op === 'resend' || op === 'email' || op === 'forgot' || op === 'remind';
+}
+
 /** Jetonlu giriş işlemi (kimlik doğrulanır). */
 export async function authRequest(
   store: AccountStore,

@@ -64,8 +64,28 @@ import {
   memoryNameAudit,
   nameAuditRows,
   syncNameAudit,
+  AUTH_LIMITS,
+  CAP_LOGIN,
+  type AuthEnv,
+  type AuthPublicEnv,
+  type AuthTokenOp,
+  memoryAuthIndex,
+  authCleanup,
+  authForgot,
+  authLogin,
+  authOpOf,
+  authPublic,
+  authRequest,
+  authReset,
+  authSends,
+  authUserFor,
+  deleteAllowed,
+  isPublicAuthOp,
   VERSION_PATH,
   versionInfo,
+  type ApiResult,
+  createAccount,
+  newAccountCredentials,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -79,6 +99,11 @@ export interface ServerOptions {
   matchTiming?: MatchTiming;
   /** Sahip hesap kimlikleri (K10; Worker'daki OWNER_IDS gizli değişkeninin eşi). */
   ownerIds?: string[];
+  /**
+   * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
+   * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
+   */
+  login?: { pepper: string; /** Yalnız testler. */ iterations?: number };
 }
 
 export interface RunningServer {
@@ -141,12 +166,59 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
   const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
+  // giriş sistemi: dizinler ve posta kutusu bellekte
+  const authIdx = memoryAuthIndex();
+  const authEnv: AuthEnv | null = opts.login ? { ...opts.login, users: authIdx.users, mails: authIdx.mails, names, send: authIdx.send } : null;
+  const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
+  const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
+  const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
+  const authApi = async (env: AuthEnv, op: NonNullable<ReturnType<typeof authOpOf>>, auth: string | null, ip: string, body: unknown): Promise<ApiResult> => {
+    const slow = { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+    if (isPublicAuthOp(op)) {
+      if (!(authSends(op) ? ipSends : ipLogins).hit(ip)) return slow;
+      const pub: AuthPublicEnv = {
+        pepper: env.pepper,
+        iterations: env.iterations,
+        users: authIdx.users,
+        mails: authIdx.mails,
+        send: env.send,
+        create: async () => {
+          const { id, secret } = newAccountCredentials();
+          await createAccount(accounts.store(id), id, secret);
+          return { id, token: `${id}.${secret}` };
+        },
+        account: (id) => {
+          const st = accounts.store(id);
+          return {
+            protect: (token, b) => authRequest(st, id, parseToken(`Bearer ${token}`)!.secret, 'protect', b, env, secretMatches),
+            discard: () => st.wipe(),
+            login: (u, b) => authLogin(st, id, u, b, env),
+            forgot: (u) => authForgot(st, id, u, env),
+            reset: async (u, b) => {
+              const r = await authReset(st, id, u, b, env);
+              if (r.status === 200) presence.kick(id);
+              return r;
+            },
+            userFor: (e) => authUserFor(st, e),
+          };
+        },
+      };
+      return authPublic(op, body, pub);
+    }
+    const t = parseToken(auth);
+    if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
+    if (authSends(op) && !ipSends.hit(ip)) return slow;
+    if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches);
+    if (r.status === 200 && (op === 'logout' || op === 'password')) presence.kick(t.id);
+    return r;
+  };
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME)));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, authEnv ? [CAP_LOGIN] : [])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -171,6 +243,18 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           body = raw ? JSON.parse(raw) : null;
         } catch {
           body = null;
+        }
+        // giriş sistemi (kapalıyken bu yollar yok: aşağıda 404)
+        const authOp = authEnv ? authOpOf(req.method ?? 'GET', path) : null;
+        const outbox = authEnv && path === '/v1/dev/outbox' && req.method === 'GET';
+        if (authEnv && (authOp || outbox)) {
+          const q = new URL(req.url ?? '/', 'http://x').searchParams;
+          const out = authOp
+            ? await authApi(authEnv, authOp, req.headers.authorization ?? null, req.socket.remoteAddress ?? 'yerel', authOp === 'check' ? { username: q.get('username') ?? '' } : body)
+            : { status: 200, body: { mails: authIdx.outbox.filter((m) => !q.get('to') || m.to === q.get('to')) } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
         }
         // test oyuncusu: süren odaların listesi (hesap + şifre)
         if (path === '/v1/rooms' && req.method === 'POST') {
@@ -197,6 +281,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                     await dropRevoked(rec, target, revoked).catch(() => {});
                     await dropNameAudit(rec, target, audits).catch(() => {});
                     await socialCleanup(rec, target, social);
+                    if (authEnv) await authCleanup(rec, target, authEnv);
                   }),
                 dropName: (key, target) => names.drop(key, target),
               });
@@ -248,15 +333,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                 : nameOp === 'check' && !nameChecks.hit(tok.id)
                   ? { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } }
                   : nameOp
-                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1' } : body, envFor(tok.id), secretMatches)
+                    ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
                       ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
-                      : await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
+                      : ((await deleteStop(tok.id, tok.secret, body)) ??
+                        (await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
                           await dropRevoked(rec, tok.id, revoked).catch(() => {});
                           await dropNameAudit(rec, tok.id, audits).catch(() => {});
                           await socialCleanup(rec, tok.id, social);
-                        });
+                          if (authEnv) await authCleanup(rec, tok.id, authEnv);
+                        })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
@@ -283,6 +370,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
     res.end(`kut-server ok · ${rooms.size} oda\n`);
   });
+
+  /** Kayıtlı hesap parolasız silinmez; engel yoksa null. */
+  async function deleteStop(id: string, secret: string, body: unknown): Promise<ApiResult | null> {
+    const rec = await accounts.store(id).load();
+    return rec && (await secretMatches(rec, secret)) ? deleteAllowed(rec, body, authEnv) : null;
+  }
 
   /** Test oyuncusu mu: hesap anahtarı (sunucuda kayıtlı test kodu) + şifre. */
   async function isTester(auth: string | null, pass: unknown): Promise<boolean> {

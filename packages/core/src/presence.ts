@@ -234,6 +234,14 @@ export class PresenceHub {
     }
   }
 
+  /**
+   * Hesabın oturumları değişti (çıkış / yeni parola): bütün bağlantıları kapanır. Geçerli oturumlu
+   * cihazlar kendiliğinden yeniden bağlanır; kapatılmış oturumun `hello`su reddedilir.
+   */
+  kick(id: string) {
+    for (const s of this.socketsOf(id)) s.close(4002, 'resync');
+  }
+
   /** Bağlantı kapandı: o hesabın başka bağlantısı yoksa arkadaşlara çevrimdışı. */
   close(sock: PresenceSocket, remaining: Iterable<PresenceSocket> = this.deps.sockets()) {
     const att = sock.att();
