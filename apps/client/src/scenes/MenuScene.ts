@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
@@ -35,6 +35,9 @@ import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
 import { showNotice } from '../ui/notice';
+import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
+import { openCustomList } from '../ui/customList';
+import { estimateMinutes } from '../ui/roomRules';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges, claimableCount } from '../progress';
@@ -81,6 +84,9 @@ export interface TableData {
   ruleOrder?: RuleOrder;
   /** Kısa (5 el) / tam (15 el). */
   length?: GameLength;
+  /** Özel elli yerel oyun (§82). */
+  customOrder?: number[];
+  customContracts?: CustomContract[];
   /** Kayıttan devam edilecek yerel oyun. */
   resume?: GameState;
   /** Maç bulmayla kurulan online maç (ilk elden çıkış kuralı için). */
@@ -153,6 +159,8 @@ let persistAsked = false;
 
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
+  /** Botlarla oynanacak özel eller (§82; sırayla, tekrar edebilir). Boşsa uzunluk seçimi geçerli. */
+  private ownHands: CustomContract[] = [];
   private lastMode: GameMode = 'solo';
   private segClassic: Button | null = null;
   private segRandom: Button | null = null;
@@ -181,6 +189,7 @@ export class MenuScene extends Phaser.Scene {
     this.overlay = null;
     this.clearSheetRefs();
 
+    this.ownHands = [];
     this.ruleOrder = urlRuleOrder() ?? (load('kut-rule-order') === 'random' ? 'random' : 'classic');
     this.lastMode = load('kut-last-mode') === 'team' ? 'team' : 'solo';
     const len = load('kut-last-length');
@@ -1176,7 +1185,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** Ortak "oynanacak eller" penceresi açık seçim penceresinin (online / botlar) üstünde (§54 K2). */
-  private openHandsInfo(o: { title: string; list: readonly number[] | null; rounds?: number; time: string }) {
+  private openHandsInfo(o: { title: string; list: readonly number[] | null; customs?: readonly CustomContract[]; rounds?: number; time: string }) {
     popOut(this, this.prefInfo);
     const h = showHandsInfo(this, {
       ...o,
@@ -1195,6 +1204,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** Botlarla Oyna "i" (§54 K2): seçili uzunluk ve sıraya göre eller; rastgelede çekilme oranları. */
   private showBotHandsInfo() {
+    const own = this.ownOrder();
+    if (own.customOrder) return this.openHandsInfo({ title: 'Özel ellerim', list: own.customOrder, customs: own.customContracts, time: `~${estimateMinutes(own.customOrder.length)} dk` });
     const len = this.lastLength;
     const random = this.ruleOrder === 'random' && len === 'short';
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
@@ -1502,6 +1513,8 @@ export class MenuScene extends Phaser.Scene {
         30,
       ).setIcon(icon('play'), 34),
     );
+    // §82: BAŞLA'nın solundaki boşlukta özel eller
+    if (customHandsOn()) c.add(new Button(this, x0 + 36 + 98, y0 + H - 70, 196, 58, 'Özel ellerim', () => this.pickOwnHands(), UI.blue, 18).setIcon(icon('edit'), 22).setHitSize(196, 86));
     this.renderOrder();
     // karartma yerinde belirir, yalnız pencere aşağıdan süzülür (§48)
     sheetIn(this, c, 60);
@@ -1513,7 +1526,39 @@ export class MenuScene extends Phaser.Scene {
     this.segHint = null;
   }
 
+  /** Özel ellerden botlu oyun (§82): adetle seçilir, listedeki sırayla oynanır. Uzunluk seçilince bırakılır. */
+  private pickOwnHands() {
+    openCustomList(this, {
+      depth: 1100,
+      mode: 'adet',
+      used: () => this.ownHands.filter((d, i, l) => l.findIndex((x) => customKey(x) === customKey(d)) === i),
+      count: (d) => this.ownHands.filter((x) => customKey(x) === customKey(d)).length,
+      change: (d, by) => {
+        if (by > 0) {
+          if (this.ownHands.length >= HANDS_MAX) {
+            showNotice(this, 'warn', `En fazla ${HANDS_MAX} el: önce bir eli azalt`);
+            return false;
+          }
+          this.ownHands = [...this.ownHands, d];
+          return true;
+        }
+        const k = this.ownHands.map(customKey).lastIndexOf(customKey(d));
+        if (k < 0) return false;
+        this.ownHands = this.ownHands.filter((_, i) => i !== k);
+        return true;
+      },
+      replaced: (old, next) => {
+        this.ownHands = this.ownHands.flatMap((d) => (customKey(d) !== customKey(old) ? [d] : next ? [next] : []));
+      },
+      onClose: () => this.renderOrder(),
+    });
+  }
+
   private setLength(l: GameLength) {
+    if (this.ownHands.length) {
+      this.ownHands = [];
+      if (this.lastLength === l) return this.renderOrder();
+    }
     if (this.lastLength === l) return;
     this.lastLength = l;
     save('kut-last-length', l);
@@ -1533,6 +1578,10 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private setOrder(o: RuleOrder) {
+    if (this.ownHands.length) {
+      if (o === 'random') showNotice(this, 'info', 'Özel eller sırayla oynanır');
+      return;
+    }
     if (o === 'random' && this.lastLength !== 'short') {
       sfx.error();
       const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz — Kısa'yı seç" : 'Özel eller sırayla oynanır';
@@ -1552,18 +1601,22 @@ export class MenuScene extends Phaser.Scene {
     const rounds = roundsFor(len);
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
     const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
-    this.quickSub.setText(`${team ? "2'ye 2 takım" : '1 kişi + 3 bot'} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
+    const own = this.ownHands;
+    const who = team ? "2'ye 2 takım" : '1 kişi + 3 bot';
+    this.quickSub.setText(own.length ? `${who} · Özel ellerim · ${own.length} el` : `${who} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
     if (!this.segSolo) return;
     this.segSolo.setSelected(!team, UI.slate);
     this.segTeam!.setSelected(team, UI.slate);
-    this.segClassic!.setSelected(!random, UI.slate);
-    this.segRandom!.setSelected(random, UI.slate);
+    this.segClassic!.setSelected(!random || !!own.length, UI.slate);
+    this.segRandom!.setSelected(random && !own.length, UI.slate);
     this.segRandom!.setAlpha(len === 'short' ? 1 : 0.5).setIcon(icon(len === 'short' ? 'dice' : 'lock'), 22);
-    this.segShort!.setSelected(len === 'short', UI.slate);
-    this.segFull!.setSelected(len === 'full', UI.slate);
-    this.segSpecial!.setSelected(len === 'special', UI.slate);
+    this.segShort!.setSelected(len === 'short' && !own.length, UI.slate);
+    this.segFull!.setSelected(len === 'full' && !own.length, UI.slate);
+    this.segSpecial!.setSelected(len === 'special' && !own.length, UI.slate);
     this.segHint!.setText(
-      len === 'special'
+      own.length
+        ? `Özel ellerim · ${own.length} el · istatistik ve rozete sayılmaz`
+        : len === 'special'
         ? 'Özel eller: Çift Eli → Elden Bitme → Çift Eli → Elden Bitme'
         : random
           ? 'Rastgele: her elin kuralı oranlarla çekilir'
@@ -1637,7 +1690,9 @@ export class MenuScene extends Phaser.Scene {
       `Puanın ${me.score} · ${state.mode === 'team' ? '' : `${place}. sıradasın · `}${ago}`,
     ];
     c.add(txt(this, GAME_W / 2, y0 + 66, lines[0], 19, UI.muted, 900).setOrigin(0.5));
-    c.add(txt(this, GAME_W / 2, y0 + 110, lines[1], 26, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 5));
+    const ruleT = txt(this, GAME_W / 2, y0 + 110, lines[1], 26, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 5);
+    if (ruleT.width > W - 56) ruleT.setFontSize(Math.floor((26 * (W - 56)) / ruleT.width)); // uzun özel el adı (§82)
+    c.add(ruleT);
     c.add(txt(this, GAME_W / 2, y0 + 152, lines[2], 18, UI.cream, 800).setOrigin(0.5));
     c.add(
       new Button(this, GAME_W / 2, y0 + 228, 320, 68, 'Devam Et', () => {
@@ -2112,13 +2167,19 @@ export class MenuScene extends Phaser.Scene {
     popIn(this, c);
   }
 
+  private ownOrder(): Pick<TableData, 'customOrder' | 'customContracts'> {
+    if (!this.ownHands.length) return {};
+    const keys = [...new Set(this.ownHands.map(customKey))];
+    return { customOrder: this.ownHands.map((d) => CUSTOM_BASE + keys.indexOf(customKey(d))), customContracts: keys.map((k) => this.ownHands.find((d) => customKey(d) === k)!) };
+  }
+
   private start(mode: GameMode) {
     save('kut-last-mode', mode);
     if (this.updateFirst()) return; // §36 B5: yeni oyun hep güncel sürümle başlar
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
     this.cameras.main.once('camerafadeoutcomplete', () =>
-      this.scene.start('table', { mode, ruleOrder: this.ruleOrder, length: this.lastLength, ...urlOptions() } satisfies TableData),
+      this.scene.start('table', { mode, ruleOrder: this.ruleOrder, length: this.lastLength, ...this.ownOrder(), ...urlOptions() } satisfies TableData),
     );
   }
 

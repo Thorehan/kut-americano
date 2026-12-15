@@ -705,6 +705,8 @@ export class TableScene extends Phaser.Scene {
         preview: this.mode.preview,
         vitrin: !!this.mode.vitrin,
         length: this.mode.length,
+        customOrder: this.mode.customOrder,
+        customContracts: this.mode.customContracts,
         restore: this.mode.resume,
       });
     if (this.mode.tutorial) {
@@ -5841,7 +5843,7 @@ export class TableScene extends Phaser.Scene {
       c.add(new Button(this, cx - 190, by, 250, 62, 'Lobiye Dön', () => this.scene.start('lobby', {}), UI.green, 21).setIcon(icon('globe'), 28));
     } else {
       c.add(
-        new Button(this, cx - 190, by, 250, 62, 'Yeni Oyun', () => this.scene.restart({ mode: this.s.mode, ruleOrder: this.s.ruleOrder, length: this.s.length ?? 'full' } satisfies TableData), UI.green, 21).setIcon(
+        new Button(this, cx - 190, by, 250, 62, 'Yeni Oyun', () => this.scene.restart({ mode: this.s.mode, ruleOrder: this.s.ruleOrder, length: this.s.length ?? 'full', ...(isCustomGame(this.s) ? { customOrder: this.s.contractOrder, customContracts: this.s.customContracts } : {}) } satisfies TableData), UI.green, 21).setIcon(
           icon('play'),
           28,
         ),
