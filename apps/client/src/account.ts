@@ -1,6 +1,7 @@
 import type { OwnerTestersReply, RoomSummary } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
+import { applyMailReply, bindPosta, forgetPosta, postaActive, profilePath } from './posta';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
 /**
@@ -157,6 +158,8 @@ function applyNameReply(body: Record<string, unknown>) {
 /** Uygulanmış, ekranda gösterilmeyi bekleyen ödül (menü gösterir). */
 export interface ShownGrant {
   kp: number;
+  /** Posta kutusundan gelen ödülün başlığı (eski sunucuda yok). */
+  title?: string;
   text: string;
   gain: Gain;
 }
@@ -197,6 +200,15 @@ function applyGrants(raw: unknown) {
   }
   if (fresh) for (const l of [...grantListeners]) l();
   if (ids.length) void api('POST', '/v1/referral/ack', { ids });
+}
+
+/** Profil yanıtındaki posta kutusu (bkz. posta.ts); sunucu eskiyse bekleyen ödüller eski yoldan uygulanır. */
+function applyMail(body: Record<string, unknown>) {
+  const got = acc && applyMailReply(acc.id, body);
+  if (!got) return applyGrants(body.grants);
+  if (!got.length) return;
+  grantQueue.push(...got.map(({ kp, title, text, gain }) => ({ kp, title, text, gain })));
+  for (const l of [...grantListeners]) l();
 }
 
 /** Menüye dönüldü (ör. online oyundan sonra): bekleyen ödül var mı bak. */
@@ -411,7 +423,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   const prev = acc;
   const prevState = state;
   acc = { id, token, rev: 0, dirty: false, registered: true, ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
-  const p = await api('GET', '/v1/profile');
+  const p = await api('GET', profilePath());
   if (!p || p.status !== 200) {
     acc = prev;
     state = prevState;
@@ -432,7 +444,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   applyNameReply(p.body);
   setOwnerFlag(p.body.owner === true);
   applyTesterReply(p.body);
-  applyGrants(p.body.grants);
+  applyMail(p.body);
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
   if (acc.dirty) await push();
@@ -471,6 +483,7 @@ function forgetAccount() {
   state = 'none';
   nick = null;
   resetProfile();
+  forgetPosta();
 }
 
 // kayıtsız hesapta alan hiç gitmez (giriş sistemi kapalıyken iletiler bugünkünün aynısı)
@@ -690,7 +703,7 @@ async function sync(): Promise<void> {
   busy = (async () => {
     state = 'syncing';
     if (acc) {
-      const r = await api('GET', '/v1/profile');
+      const r = await api('GET', profilePath());
       if (!r) {
         goOffline();
         return;
@@ -711,7 +724,7 @@ async function sync(): Promise<void> {
         applyNameReply(r.body);
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
-        applyGrants(r.body.grants);
+        applyMail(r.body);
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
@@ -757,7 +770,10 @@ async function push(keepalive = false): Promise<void> {
     applyPassView(r.body.pass);
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
+    const had = (sent as { grantsDone?: string[] }).grantsDone ?? [];
     if (r.body.profile) adoptProfile(r.body.profile);
+    // az önce alınan ödülün KP'si bu profille gitti ama fişi açık: hemen yeniden okunur ve eklenir
+    if (had.some((id) => !profile().grantsDone?.includes(id))) setTimeout(() => void sync(), 0);
     mergePassItems(); // buluttaki profil pass eşyası olmadan yazılmış olabilir (eski istemci)
     acc.rev = Number(r.body.rev ?? acc.rev);
     acc.dirty = false;
@@ -821,14 +837,19 @@ export async function wipeProgressForTest(): Promise<boolean> {
  */
 export async function redeemCode(
   code: string,
-): Promise<{ ok: true; already: boolean; reward: { label: string; tester?: boolean; kp?: number } } | { ok: false; message: string }> {
+): Promise<{ ok: true; already: boolean; reward: { label: string; tester?: boolean; kp?: number }; mail?: string } | { ok: false; message: string }> {
   if (!acc) await sync();
   if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
-  const r = await api('POST', '/v1/redeem', { code });
+  // kutu ekranı açıksa KP'li kod kutuya düşer (yanıt kaybolsa da ödül durur)
+  const r = await api('POST', '/v1/redeem', { code, ...(postaActive() ? { posta: 1 } : {}) });
   if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
   const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
   if (reward.tester) testerTruth = true; // sunucu kodu az önce doğruladı (§64 R2: hediye hemen verilir)
+  if (typeof r.body.mail === 'string') {
+    void sync();
+    return { ok: true, already: false, reward: { ...reward, kp: undefined }, mail: r.body.mail }; // KP, kutudaki AL ile
+  }
   return { ok: true, already: !!r.body.already, reward };
 }
 
@@ -839,6 +860,16 @@ export function publicCard() {
 }
 
 bindPassApi((m, p, b) => accountApi(m, p, b));
+bindPosta({
+  id: () => (acc && !halted() ? acc.id : null),
+  api: (m, p, b) => accountApi(m, p, b),
+  flush: async () => {
+    if (!acc) return;
+    acc.dirty = true;
+    await push();
+  },
+  refresh: () => sync(),
+});
 
 /** Kimliği doğrulanmış API çağrısı (hesap yoksa önce açılır). Ulaşılamazsa null. */
 export async function accountApi(method: string, path: string, body?: unknown): Promise<Reply | null> {

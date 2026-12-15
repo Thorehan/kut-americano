@@ -1,6 +1,6 @@
 # Posta kutusu (N23) ve "yeni" balonu (N8): teknik plan
 
-Plan: origin/main 16eace5. Kod: `posta-cekirdek` dalı (adım 1–2). Ekran yerleşimi (zarf simgesi sağ üstte) oyun ekranı sohbetinin tasarımıdır; burada veri, sunucu ve akış var.
+Plan: origin/main 16eace5. Kod: `posta-cekirdek` dalı (adım 1–3; istemci mantığı `apps/client/src/posta.ts` ve `balon.ts`). Ekran yerleşimi (zarf simgesi sağ üstte) oyun ekranı sohbetinin tasarımıdır; burada veri, sunucu ve akış var.
 
 ## 1. Bugün ne var, ne eksik
 
