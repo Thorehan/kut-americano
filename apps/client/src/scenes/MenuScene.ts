@@ -139,6 +139,8 @@ function save(key: string, v: string) {
 
 /** Menüdeki sürüm yazısı: derlemeye gömülü kimlikten (§36 A1). */
 const VERSION = VERSION_LABEL;
+/** Botlu oyunda oyuncunun kendi kurduğu eller (§82): "Özel Eller" uzunluğuyla karışmasın diye odadakinden ayrı ad. */
+const OWN_HANDS_NAME = 'Kendi ellerim';
 
 /** Güncelleme kartı: üst çubukta KP hapı ile video düğmesi arasındaki boşluk (§36 B3, GORSEL). */
 const UPDATE_CARD = { x: 546, y: 8, w: 460, h: 72 };
@@ -1205,7 +1207,7 @@ export class MenuScene extends Phaser.Scene {
   /** Botlarla Oyna "i" (§54 K2): seçili uzunluk ve sıraya göre eller; rastgelede çekilme oranları. */
   private showBotHandsInfo() {
     const own = this.ownOrder();
-    if (own.customOrder) return this.openHandsInfo({ title: 'Özel ellerim', list: own.customOrder, customs: own.customContracts, time: `~${estimateMinutes(own.customOrder.length)} dk` });
+    if (own.customOrder) return this.openHandsInfo({ title: OWN_HANDS_NAME, list: own.customOrder, customs: own.customContracts, time: `~${estimateMinutes(own.customOrder.length)} dk` });
     const len = this.lastLength;
     const random = this.ruleOrder === 'random' && len === 'short';
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
@@ -1514,7 +1516,7 @@ export class MenuScene extends Phaser.Scene {
       ).setIcon(icon('play'), 34),
     );
     // §82: BAŞLA'nın solundaki boşlukta özel eller
-    if (customHandsOn()) c.add(new Button(this, x0 + 36 + 98, y0 + H - 70, 196, 58, 'Özel ellerim', () => this.pickOwnHands(), UI.blue, 18).setIcon(icon('edit'), 22).setHitSize(196, 86));
+    if (customHandsOn()) c.add(new Button(this, x0 + 36 + 98, y0 + H - 70, 196, 58, OWN_HANDS_NAME, () => this.pickOwnHands(), UI.blue, 18).setIcon(icon('edit'), 22).setHitSize(196, 86));
     this.renderOrder();
     // karartma yerinde belirir, yalnız pencere aşağıdan süzülür (§48)
     sheetIn(this, c, 60);
@@ -1531,6 +1533,7 @@ export class MenuScene extends Phaser.Scene {
     openCustomList(this, {
       depth: 1100,
       mode: 'adet',
+      name: OWN_HANDS_NAME,
       used: () => this.ownHands.filter((d, i, l) => l.findIndex((x) => customKey(x) === customKey(d)) === i),
       count: (d) => this.ownHands.filter((x) => customKey(x) === customKey(d)).length,
       change: (d, by) => {
@@ -1603,7 +1606,7 @@ export class MenuScene extends Phaser.Scene {
     const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
     const own = this.ownHands;
     const who = team ? "2'ye 2 takım" : '1 kişi + 3 bot';
-    this.quickSub.setText(own.length ? `${who} · Özel ellerim · ${own.length} el` : `${who} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
+    this.quickSub.setText(own.length ? `${who} · ${OWN_HANDS_NAME} · ${own.length} el` : `${who} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
     if (!this.segSolo) return;
     this.segSolo.setSelected(!team, UI.slate);
     this.segTeam!.setSelected(team, UI.slate);
@@ -1615,7 +1618,7 @@ export class MenuScene extends Phaser.Scene {
     this.segSpecial!.setSelected(len === 'special' && !own.length, UI.slate);
     this.segHint!.setText(
       own.length
-        ? `Özel ellerim · ${own.length} el · istatistik ve rozete sayılmaz`
+        ? `${OWN_HANDS_NAME} · ${own.length} el · istatistik ve rozete sayılmaz`
         : len === 'special'
         ? 'Özel eller: Çift Eli → Elden Bitme → Çift Eli → Elden Bitme'
         : random

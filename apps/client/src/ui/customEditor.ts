@@ -30,6 +30,8 @@ import { header, panel, popIn, popOut, txt } from "./text";
  * Dokunma alanları 86×86 dünya px (812×375'te ≈ 44,8 CSS px), birbirine binmez.
  */
 export interface CustomEditorOpts {
+  /** Uyarılarda geçen liste adı (verilmezse "Özel ellerim"). */
+  listName?: string;
   depth: number;
   /** Düzenlenecek kayıtlı el (yoksa yeni). */
   edit?: CustomContract;
@@ -100,6 +102,7 @@ export function openCustomEditor(
   scene: Phaser.Scene,
   o: CustomEditorOpts,
 ): Phaser.GameObjects.Container {
+  const listName = o.listName ?? "Özel ellerim";
   const rows: CustomRow[] = o.edit
     ? customRows(o.edit).map((r) => ({ ...r }))
     : [
@@ -520,13 +523,13 @@ export function openCustomEditor(
             return showNotice(
               scene,
               "warn",
-              "Bu el zaten Özel ellerim listesinde",
+              `Bu el zaten ${listName} listesinde`,
             );
           if (r === "dolu")
             return showNotice(
               scene,
               "warn",
-              "Özel ellerim dolu (en çok 10): önce birini sil",
+              `${listName} dolu (en çok 10): önce birini sil`,
             );
           if (r === "hata")
             showNotice(

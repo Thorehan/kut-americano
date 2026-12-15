@@ -24,6 +24,8 @@ import { fitText, header, panel, popIn, popOut, pressable, txt } from "./text";
 export interface CustomListOpts {
   depth: number;
   mode: "sec" | "adet";
+  /** Listenin ekrandaki adı: odada "Özel ellerim" (verilmezse), botlu oyunda "Kendi ellerim". */
+  name?: string;
   /** Odada / seçimde kullanılan tanımlar (cihazda olmayan da listelenir). */
   used: () => readonly CustomContract[];
   /** Bu elin seçili adedi ('sec' kipinde 0 / 1). */
@@ -41,6 +43,7 @@ export function openCustomList(
   scene: Phaser.Scene,
   o: CustomListOpts,
 ): Phaser.GameObjects.Container {
+  const name = o.name ?? "Özel ellerim";
   const c = scene.add.container(0, 0).setDepth(o.depth);
   c.add(
     scene.add
@@ -55,7 +58,7 @@ export function openCustomList(
   const g = scene.add.graphics();
   panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
   c.add(g);
-  c.add(header(scene, GAME_W / 2, y0, "ÖZEL ELLERİM"));
+  c.add(header(scene, GAME_W / 2, y0, name.toLocaleUpperCase("tr")));
   const body = scene.add.container(0, 0);
   c.add(body);
   let closed = false;
@@ -70,10 +73,11 @@ export function openCustomList(
       return showNotice(
         scene,
         "warn",
-        `Özel ellerim dolu (en çok ${MY_HANDS_MAX}): önce birini sil`,
+        `${name} dolu (en çok ${MY_HANDS_MAX}): önce birini sil`,
       );
     openCustomEditor(scene, {
       depth: o.depth + 10,
+      listName: name,
       edit: def,
       onSaved: (next, old) => {
         if (old) o.replaced(old, next);
