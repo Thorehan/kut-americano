@@ -100,7 +100,7 @@ import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/not
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
-import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS } from '../view/claimTiming';
+import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
@@ -386,6 +386,8 @@ const DEAL_TAG_AT = [
 ];
 /** Koltuk balonu en az bu kadar görünür; sonra aynı koltuğun yeni balonu yerini alır. */
 const BUBBLE_MIN_MS = 700;
+/** n42-balon: "elinde okey kaldı" balonu el sonu penceresi açılmadan en az bu kadar okunur. */
+const HELD_READ_MS = 1600;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
 /** K22: masadaki çizimli emote'un ölçeği (kutu 80 × 106, söz ≈ 17,6 px). */
@@ -579,6 +581,10 @@ export class TableScene extends Phaser.Scene {
   private spinning = false;
   /** El sonu ekranının gecikmesi (okeyle bitişte kutlama bitene kadar). */
   private resultDelay = 1100;
+  /** n42-balon: bu elin sonunda okeyle mi bitildi (kutlama masayı örter; ceza balonu ondan sonra çıkar). */
+  private endByOkey = false;
+  /** n42-balon: bu el sonunda elinde okey kalan koltuklar (tebrik ifadesi göndermez, balonu ezilmez). */
+  private heldSeats = new Set<number>();
   /** Oyun sonu ödülü (video ile 2 katlanabilir). */
   private finalGain: { kp: number; xp: number; doubled: boolean } | null = null;
   /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
@@ -1610,6 +1616,8 @@ export class TableScene extends Phaser.Scene {
     this.tweens.killTweensOf(card);
     const land = () => {
       card.setDepth(60).setScale(1).setPosition(x, y).setAlpha(1);
+      // sürdürmede bekleyen taş isteme kartı şimdi açılır
+      this.updateOverlays();
       if (this.ruleCloseBtn) {
         if (reduced) this.ruleCloseBtn.setAlpha(1);
         else this.tweens.add({ targets: this.ruleCloseBtn, alpha: 1, duration: 160 });
@@ -1967,8 +1975,13 @@ export class TableScene extends Phaser.Scene {
   /** Bot masası: biri eli bitirince bitirmeyen botlardan biri ara sıra tebrik eder. */
   private botCongrats(winner: number) {
     if (this.ctrl.online || this.mode.tutorial || this.mode.preview || Math.random() >= 0.5) return;
-    const bots = [1, 2, 3].filter((i) => i !== winner && this.s.players[i]?.isBot && (this.botEmotes.get(i) ?? 0) < 2);
-    if (bots.length) this.time.delayedCall(1200 + Math.random() * 800, () => this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats'));
+    const pick = () => [1, 2, 3].filter((i) => i !== winner && this.s.players[i]?.isBot && (this.botEmotes.get(i) ?? 0) < 2 && !this.heldSeats.has(i));
+    if (!pick().length) return;
+    // n42-balon: elinde okey kalan tebrik etmez (seçim zamanında: ceza olayları el sonu olayından sonra gelir)
+    this.time.delayedCall(1200 + Math.random() * 800, () => {
+      const bots = pick();
+      if (bots.length) this.botEmote(bots[Math.floor(Math.random() * bots.length)], 'congrats');
+    });
   }
 
   private botEmote(seat: number, id: string) {
@@ -2121,10 +2134,15 @@ export class TableScene extends Phaser.Scene {
         case 'okeyHeld': {
           // N42: ceza okey başına (iki okey +100); tutar olaydan
           const held = okeyHeldPenalty(e.text, this.s.players[e.seat].hand.filter((t) => t.joker).length);
-          this.time.delayedCall(700, () =>
+          // n42-balon: duyuru el sonu penceresinin (ve okey kutlamasının) altında kalmaz: kutlama varsa ondan
+          // sonra çıkar, pencere de duyuru okunana dek bekler. Balon oyuncunun kartına (adına) binmez.
+          const at = this.endByOkey ? Math.max(700, this.resultDelay - 250) : 700;
+          this.resultDelay = Math.max(this.resultDelay, at + HELD_READ_MS);
+          this.heldSeats.add(e.seat);
+          this.time.delayedCall(at, () =>
             e.seat === 0
               ? showNotice(this, 'penalty', held.label, { place: 'table', amount: `+${held.amount}` })
-              : this.bubble(e.seat, `${held.label}! +${held.amount}`, UI.red, false),
+              : this.penaltyBubble(e.seat, `${held.label}! +${held.amount}`),
           );
           break;
         }
@@ -2151,6 +2169,8 @@ export class TableScene extends Phaser.Scene {
           if (winner >= 0) this.botCongrats(winner);
           const h = this.s.history[this.s.history.length - 1];
           const okey = winner >= 0 && !!h && (h.finishType === 'okey' || h.finishType === 'ciftOkey');
+          this.endByOkey = okey;
+          this.heldSeats.clear();
           if (okey) {
             const dbl = h!.finishType === 'ciftOkey';
             this.resultDelay = 250 + this.celebrationMs(dbl, !!h!.ciftEli);
@@ -2162,7 +2182,8 @@ export class TableScene extends Phaser.Scene {
             if (winner >= 0) sfx.finish(mine);
             else sfx.lose();
           }
-          if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold);
+          // el bitti: balon kartın dışında (ceza balonuyla aynı kural), kazananın adı / puanı örtülmez
+          if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold, true, 17, true);
           // §34 A: ıstakalar devrilir, taşlar ortaya dökülür (okey kutlaması varsa ondan sonra)
           if (!this.tutorial && !this.mode.preview) this.time.delayedCall(okey ? Math.max(0, this.resultDelay - 900) : 250, () => this.spillHands());
           break;
@@ -2274,7 +2295,8 @@ export class TableScene extends Phaser.Scene {
    * (arka arkaya gelen "Yan taşı almadı" + "Per dizdi" üst üste binmesin). Eskisi BUBBLE_MIN_MS'den
    * kısa göründüyse yenisi o süre dolunca çıkar; hiçbir balon kaybolmaz.
    */
-  private bubble(seat: number, text: string, color: number, dark = true, size = 17) {
+  /** outside: el bittiğinde (BİTTİ!) balon perlere bakmadan kartın dış tarafında çıkar (outsideSpot). */
+  private bubble(seat: number, text: string, color: number, dark = true, size = 17, outside = false) {
     if (seat < 0) return;
     const slot = this.seatBubbles[seat];
     const wait = slot.c?.active ? slot.shownAt + BUBBLE_MIN_MS - this.time.now : 0;
@@ -2286,11 +2308,37 @@ export class TableScene extends Phaser.Scene {
         this.tweens.killTweensOf(prev);
         this.tweens.add({ targets: prev, alpha: 0, scale: 0.85, duration: dur(120), onComplete: () => prev.destroy() });
       }
-      slot.c = seat === 0 ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size) : this.seats[seat].bubble(text, color, dark, size, (w, def) => this.seatBubbleSpot(seat, w, size + 15, def));
+      slot.c =
+        seat === 0
+          ? showBubble(this, DECK.x, MY_BUBBLE_Y, text, color, dark, (w) => this.myBubbleSpot(w), size)
+          : this.seats[seat].bubble(text, color, dark, size, (w, def) => (outside ? this.outsideSpot(w, def) : this.seatBubbleSpot(seat, w, size + 15, def)));
       slot.shownAt = this.time.now;
     };
     if (at > 0) this.time.delayedCall(at, show);
     else show();
+  }
+
+  /**
+   * n42-balon: ceza duyurusu balonu. El bitti; masadaki perler artık önemsiz, ama oyuncunun kartı (adı, puanı)
+   * örtülmez: balon kartın dış tarafındaki olağan yerinde (yandakilerde kartın üstü, üsttekinde altı) çıkar ve
+   * ekranın içinde kalacak kadar yana kayar (8 px pay).
+   */
+  private penaltyBubble(seat: number, text: string) {
+    const slot = this.seatBubbles[seat];
+    if (!slot) return;
+    const prev = slot.c;
+    if (prev?.active) {
+      this.tweens.killTweensOf(prev);
+      prev.destroy();
+    }
+    slot.c = this.seats[seat].bubble(text, UI.red, false, 17, (w, def) => this.outsideSpot(w, def));
+    slot.shownAt = this.time.now;
+    slot.nextAt = this.time.now + HELD_READ_MS;
+  }
+
+  /** El sonu balonları (BİTTİ!, ceza): kartın dış tarafındaki olağan yer, ekranın içinde kalacak kadar yana kayar (8 px pay). */
+  private outsideSpot(w: number, def: { x: number; y: number }): { x: number; y: number } {
+    return { x: Phaser.Math.Clamp(def.x, w / 2 + 8, GAME_W - w / 2 - 8), y: def.y };
   }
 
   /**
@@ -4675,6 +4723,8 @@ export class TableScene extends Phaser.Scene {
   private updateOverlays() {
     const s = this.s;
     if (s.phase === 'claim' && s.claim!.queue[0] === 0) {
+      // sürdürme: kural kartı ortadayken bekler, kart yerine inince açılır (slideRuleIntro)
+      if (claimPromptWaits(this.introPhase, this.ctrl.online)) return;
       // yokken istek çözülüp başka taş için yenisi açıldıysa pencere eski taşı göstermesin (K29 devamı)
       if (this.overlayKind !== 'claim' || this.claimShown !== claimKey(s)) this.showClaimPrompt();
     } else if (this.overlayKind === 'claim') {
@@ -4817,6 +4867,14 @@ export class TableScene extends Phaser.Scene {
   }
 
   private showRoundResult() {
+    // n42-balon: masadaki konuşma balonları pencerenin altında kalmasın: pencere açılırken söner
+    for (const b of this.seatBubbles) {
+      const c = b.c;
+      if (!c?.active) continue;
+      this.tweens.killTweensOf(c);
+      this.tweens.add({ targets: c, alpha: 0, duration: dur(140), onComplete: () => c.destroy() });
+      b.c = null;
+    }
     const s = this.s;
     const r = s.history[s.history.length - 1];
     if (!r) return;
@@ -5030,7 +5088,7 @@ export class TableScene extends Phaser.Scene {
 
     const note =
       (team ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
-      'En düşük toplam kazanır · "+50": işlek / okey cezası (çarpılmaz)';
+      'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
     const noteT = txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';

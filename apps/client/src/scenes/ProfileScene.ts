@@ -193,6 +193,10 @@ export class ProfileScene extends Phaser.Scene {
   private shopPage = 0;
   /** K33: kaydırmayla sayfa değişti: yeni şerit bu yönden kayarak gelir (0: animasyon yok). */
   private shopEnter = 0;
+  /** n42-balon: rozet sayfası için aynısı. */
+  private badgeEnter = 0;
+  /** Açık rozet ayrıntı penceresi (açıkken kaydırma başlamaz). */
+  private badgeInfo: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('profile');
@@ -691,6 +695,16 @@ export class ProfileScene extends Phaser.Scene {
 
     const cards = badgeCards();
     const list = cards.slice(this.badgePage * BADGES_PER_PAGE, (this.badgePage + 1) * BADGES_PER_PAGE);
+    // n42-balon (K33 yöntemi): kartlar kendi kabında; parmakla yana kaydırılınca birlikte kayar
+    const outer = c;
+    c = this.add.container(0, 0);
+    outer.add(c);
+    const strip = c;
+    if (this.badgeEnter) {
+      strip.setX(this.badgeEnter * SHOP_SLIDE).setAlpha(0);
+      this.tweens.add({ targets: strip, x: 0, alpha: 1, duration: 200, ease: 'Cubic.easeOut' });
+      this.badgeEnter = 0;
+    }
     list.forEach((card, i) => {
       const w = 272;
       const h = 236;
@@ -772,6 +786,7 @@ export class ProfileScene extends Phaser.Scene {
       pressable(hit, () => this.showBadgeInfo(card), 16);
       c.add(hit);
     });
+    c = outer;
 
     // sayfalar: oklar + noktalar + yana kaydırma
     if (pages > 1) {
@@ -794,15 +809,11 @@ export class ProfileScene extends Phaser.Scene {
         dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.badgePage ? 8 : 6);
       }
       c.add(dots);
-      // yana kaydırma hareketi
-      const swipe = this.add.zone(GAME_W / 2, 400, 1200, 520).setInteractive();
-      let sx = 0;
-      swipe.on('pointerdown', (pt: Phaser.Input.Pointer) => (sx = pt.worldX));
-      swipe.on('pointerup', (pt: Phaser.Input.Pointer) => {
-        const dx = pt.worldX - sx;
-        if (Math.abs(dx) > 70) go(dx < 0 ? 1 : -1);
+      // yana kaydırma: mağaza şeridiyle aynı (K33) — kartın üstünden başlayan sürükleme de sayılır
+      this.pageSwipe(strip, () => this.badgePage, pages, 140, 650, (d) => {
+        this.badgeEnter = d;
+        go(d);
       });
-      c.addAt(swipe, 0);
     }
   }
 
@@ -878,6 +889,8 @@ export class ProfileScene extends Phaser.Scene {
     const p0 = profile();
     const view = this.badgeView(card);
     const c = this.add.container(0, 0).setDepth(2500);
+    this.badgeInfo = c;
+    c.once('destroy', () => this.badgeInfo === c && (this.badgeInfo = null));
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
     onTap(dim, () => popOut(this, c));
     c.add(dim);
@@ -1058,7 +1071,7 @@ export class ProfileScene extends Phaser.Scene {
         dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.shopPage ? 8 : 6);
       }
       c.add(dots);
-      this.shopSwipe(strip, pages, (d) => {
+      this.pageSwipe(strip, () => this.shopPage, pages, 270, 664, (d) => {
         this.shopEnter = d;
         go(d);
       });
@@ -1070,10 +1083,9 @@ export class ProfileScene extends Phaser.Scene {
    * Kartın üstünden başlayan sürükleme de sayılır (sahne düzeyinde dinlenir). Yatay hareket 14 birimi
    * geçince sürükleme başlar ve kartlardaki basış iptal olur (bırakınca satın alma / önizleme açılmaz).
    * Yeterince çekilirse (150 birim ya da hızlı fiske) sayfa döner, yoksa yerine yaylanır; uçlarda direnç.
+   * n42-balon: rozet sayfaları da aynı yöntemle kayar (page: şu anki sayfa; TOP/BOTTOM: dikey bant).
    */
-  private shopSwipe(strip: Phaser.GameObjects.Container, pages: number, turn: (d: number) => void) {
-    const TOP = 270;
-    const BOTTOM = 664;
+  private pageSwipe(strip: Phaser.GameObjects.Container, page: () => number, pages: number, TOP: number, BOTTOM: number, turn: (d: number) => void) {
     // son 100 ms'nin örnekleri: tutup sonra fiskelemek de sayılır
     let st: { id: number; x0: number; y0: number; drag: boolean; samples: { x: number; t: number }[] } | null = null;
     const cancelTaps = () => {
@@ -1084,7 +1096,7 @@ export class ProfileScene extends Phaser.Scene {
       strip.list.forEach(walk);
     };
     const down = (p: Phaser.Input.Pointer) => {
-      if (st || this.pv || this.sheet || !strip.active || p.worldY < TOP || p.worldY > BOTTOM) return;
+      if (st || this.pv || this.sheet || this.badgeInfo?.active || !strip.active || p.worldY < TOP || p.worldY > BOTTOM) return;
       this.tweens.killTweensOf(strip);
       strip.setX(0).setAlpha(1);
       st = { id: p.id, x0: p.worldX, y0: p.worldY, drag: false, samples: [{ x: p.worldX, t: performance.now() }] };
@@ -1101,7 +1113,7 @@ export class ProfileScene extends Phaser.Scene {
         st.drag = true;
         cancelTaps();
       }
-      const edge = (dx > 0 && this.shopPage === 0) || (dx < 0 && this.shopPage === pages - 1);
+      const edge = (dx > 0 && page() === 0) || (dx < 0 && page() === pages - 1);
       strip.setX(edge ? dx * 0.25 : dx);
     };
     const up = (p: Phaser.Input.Pointer) => {
@@ -1113,7 +1125,7 @@ export class ProfileScene extends Phaser.Scene {
       const first = s.samples[0];
       const v = (p.worldX - first.x) / Math.max(16, performance.now() - first.t); // birim / ms, son ~100 ms
       const d = Math.abs(dx) > 150 || (Math.abs(dx) > 40 && Math.abs(v) > 0.45) ? (dx < 0 ? 1 : -1) : 0;
-      const n = this.shopPage + d;
+      const n = page() + d;
       if (d && n >= 0 && n < pages) this.tweens.add({ targets: strip, x: -d * SHOP_SLIDE, alpha: 0, duration: 140, ease: 'Cubic.easeIn', onComplete: () => turn(d) });
       else this.tweens.add({ targets: strip, x: 0, duration: 220, ease: 'Back.easeOut' });
     };

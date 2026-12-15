@@ -47,6 +47,21 @@ const SESSION_KEY = 'kut-session';
  */
 export type Target = { kind: 'new' } | { kind: 'code'; code: string };
 
+/**
+ * İstemci yetenekleri (§82 Faz 2): sunucu, özel el tanımlı odaya yalnız CAP_CUSTOM ('ozelEl') bildiren
+ * istemciyi alır. Liste ŞİMDİLİK BOŞ: özel eli çizen ekranlar (Faz 3) gelmeden bildirilirse istemci
+ * tanımadığı el numarasında bozulur. Faz 3 ekranları hazır olunca `enableClientCap(CAP_CUSTOM)` çağrılır
+ * (ilk bağlantıdan önce, ör. açılışta). Gizli izleme (SpectateScene) kendi soketini açar: oradaki
+ * `spectate` iletisine `caps: clientCaps()` ayrıca eklenmelidir.
+ */
+const CAPS = new Set<string>();
+export function enableClientCap(cap: string) {
+  CAPS.add(cap);
+}
+export function clientCaps(): string[] {
+  return [...CAPS];
+}
+
 /** Tek WebSocket bağlantısı; kopunca kendiliğinden yeniden bağlanır ve odaya geri döner. */
 export class Connection {
   private target: Target | null = null;
@@ -222,7 +237,11 @@ export class Connection {
   }
 
   private rawSend(m: ClientMsg) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    // §82: odaya giriş iletileri istemci yeteneklerini taşır (liste boşken alan hiç gitmez)
+    const caps = clientCaps();
+    const out = caps.length && (m.t === 'create' || m.t === 'join' || m.t === 'rejoin' || m.t === 'spectate') ? { ...m, caps } : m;
+    this.ws.send(JSON.stringify(out));
   }
 
   /** Bağlantı açık değilse mesaj sıraya alınır ve açılınca gönderilir. */

@@ -1,5 +1,5 @@
 import { Action, GameEvent, GameMode, GameState, PlayerCard } from './game';
-import { GameLength, RuleOrder } from './contracts';
+import { CustomContract, GameLength, RuleOrder } from './contracts';
 import type { RackLayout } from './spectate';
 import type { DealInfo } from './deal';
 
@@ -50,6 +50,19 @@ export interface LobbyInfo {
   swaps?: LobbySwap[];
   /** Bu oyuncu için kilitli koltuklar: oradaki kişi isteğini iki kez reddetti (§28 D4). */
   locks?: number[];
+  /**
+   * Özel el tanımları (§82): sunucunun kabul ettikleri (yankı). rules / picked / order içindeki
+   * CUSTOM_BASE + i numaraları bu dizinin i. tanımıdır. Yalnız doluyken gelir; istemci tanım yolladığı
+   * halde alan gelmiyorsa sunucu özel eli bilmiyordur.
+   */
+  custom?: CustomContract[];
+}
+
+/** İstemci yeteneği (§82): özel elleri bilir. Yollamayan (eski) istemci özel el tanımlı odaya alınmaz. */
+export const CAP_CUSTOM = 'ozelEl';
+
+export function hasCap(caps: unknown, cap: string): boolean {
+  return Array.isArray(caps) && caps.includes(cap);
 }
 
 /** Bekleyen yer değiştirme isteği: `from` koltuğundaki oyuncu `to` koltuğundakiyle yer değişmek istiyor. */
@@ -60,16 +73,18 @@ export interface LobbySwap {
 }
 
 export type ClientMsg =
-  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null }
+  /** custom / caps (§82): özel el tanımları ve istemci yetenekleri; eski sunucu yok sayar. */
+  | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null; custom?: CustomContract[]; caps?: string[] }
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
-  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string }
-  | { t: 'rejoin'; code: string; token: string }
+  | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string; caps?: string[] }
+  | { t: 'rejoin'; code: string; token: string; caps?: string[] }
   /**
    * Kurucunun oda ayarları. length / order / maxRounds yeni istemciden gelir (§28 B): order bir dizi ise
    * gelişmiş el seçimi açıktır (serbest sıra, tekrarlı); yoksa kapalıdır. maxRounds yalnız test oyuncusu
    * kurucudan kabul edilir (15–30), diğerlerinde sıra 15'te kesilir.
    */
-  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null; length?: GameLength; order?: number[] | null; maxRounds?: number }
+  /** custom (§82): özel el tanımlarının tamamı ([] = hiç yok); gelmezse odadaki tanımlar değişmez. */
+  | { t: 'settings'; mode: GameMode; ruleOrder: RuleOrder; rules?: number[] | null; length?: GameLength; order?: number[] | null; maxRounds?: number; custom?: CustomContract[] }
   /** Bekleme odasında boş koltuğa geç (§28 D2). */
   | { t: 'seat'; seat: number }
   /** Dolu koltuktaki oyuncudan yer iste (§28 D3; 15 sn içinde cevap gelmezse ret sayılır). */
@@ -85,7 +100,7 @@ export type ClientMsg =
   /** step: ıstaka eklentisi (§39 A, arka ray); opsiyonel, eski sunucu yok sayar. */
   | { t: 'rack'; cols: number; slots: (number | null)[]; step?: (number | null)[] }
   /** Test oyuncusu: odayı gizlice izle (hesap anahtarı + şifre sunucuda doğrulanır). */
-  | { t: 'spectate'; code: string; token: string; pass: string }
+  | { t: 'spectate'; code: string; token: string; pass: string; caps?: string[] }
   | { t: 'leave' }
   /**
    * Dağıtma (§34, §44): dealPref yeni istemcinin bildirimi ("Taşları ben dağıtayım" ayarı). Gelmezse

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { SERVER_CAPS, buildCode } from '@kut/core';
 import { Action, CONTRACTS, ClientMsg, Game, GameState, ServerMsg, decideBotAction } from '@kut/core';
 import { RunningServer, startServer } from '../src/server';
 
@@ -43,7 +44,8 @@ class TestClient {
   send(m: ClientMsg) {
     this.ws.send(JSON.stringify(m));
   }
-  wait<T extends ServerMsg['t']>(t: T, pred: (m: Extract<ServerMsg, { t: T }>) => boolean = () => true, ms = 10_000) {
+  // Bekleme sınırı yalnız BAŞARISIZLIKTA dolar; makine yüklüyken (başka test koşuları) 10 sn yetmiyordu.
+  wait<T extends ServerMsg['t']>(t: T, pred: (m: Extract<ServerMsg, { t: T }>) => boolean = () => true, ms = 30_000) {
     const found = this.msgs.find((m) => m.t === t && pred(m as Extract<ServerMsg, { t: T }>));
     if (found) return Promise.resolve(found as Extract<ServerMsg, { t: T }>);
     return new Promise<Extract<ServerMsg, { t: T }>>((resolve, reject) => {
@@ -75,10 +77,10 @@ async function client() {
   return c;
 }
 
-/** İki insan oyunculu oda kurar ve başlatır. */
-async function twoPlayerRoom() {
+/** İki insan oyunculu oda kurar ve başlatır. rules: kurucunun seçtiği eller (yoksa tam oyun). */
+async function twoPlayerRoom(rules?: number[]) {
   const a = await client();
-  a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic' });
+  a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', ...(rules ? { rules } : {}) });
   const joined = await a.wait('joined');
   const b = await client();
   b.send({ t: 'join', code: joined.code.toLowerCase(), name: 'Banu' });
@@ -137,8 +139,11 @@ describe('oda ve lobi', () => {
 });
 
 describe('oyun', () => {
-  it('iki insan + iki bot oyunu sonuna kadar oynar; hiçbir mesajda gizli el sızmaz', { timeout: 180_000 }, async () => {
-    const { a, b } = await twoPlayerRoom();
+  // Kırılganlık: 15 elli tam oyun boş makinede bile ~2 dk işlemci istiyordu (sınır 3 dk); yük altında düşüyordu.
+  // Ağ yolu için her kipten birer el yeter (normal · birleşik · Elden Bitme · Çift Eli); tam oyun çekirdek testlerinde.
+  const HANDS = [0, 5, CONTRACTS.findIndex((c) => c.mode === 'eldenBitme'), CONTRACTS.findIndex((c) => c.mode === 'ciftEli')].sort((x, y) => x - y);
+  it('iki insan + iki bot oyunu sonuna kadar oynar; hiçbir mesajda gizli el sızmaz', { timeout: 240_000 }, async () => {
+    const { a, b } = await twoPlayerRoom(HANDS);
     // Her istemci sırası gelince kendi görünümünden bot mantığıyla oynar.
     for (const c of [a, b]) {
       c.onMsg = (m) => {
@@ -154,8 +159,9 @@ describe('oyun', () => {
       };
     }
     a.send({ t: 'start' });
-    const end = await a.wait('state', (m) => m.view.phase === 'gameOver', 170_000);
-    expect(end.view.history).toHaveLength(CONTRACTS.length);
+    const end = await a.wait('state', (m) => m.view.phase === 'gameOver', 230_000);
+    expect(end.view.history).toHaveLength(HANDS.length);
+    expect(end.view.history.map((h) => h.contractName).sort()).toEqual(HANDS.map((i) => CONTRACTS[i].name).sort());
     // iki tarafın gördüğü toplam puanlar aynı (koltuk döndürülmüş olarak)
     const endB = await b.wait('state', (m) => m.view.phase === 'gameOver');
     expect(endB.view.players[3].score).toBe(end.view.players[0].score);
@@ -196,7 +202,9 @@ describe('kopma süresi', () => {
     await srv.close();
     srv = await startServer({
       port: 0,
-      timing: { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 60_000, roundHoldMs: 0, disconnectGraceMs: 1_500 },
+      // Kopma payı 1,5 sn idi: yük altında yeniden bağlanma bu süreyi aşınca bot oynuyor, test düşüyordu.
+      // Sınanan şey "pay içinde dönen sırasını korur"; pay geniş tutulur, "bot hemen oynamaz" 500 ms beklemeyle ölçülür.
+      timing: { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 60_000, roundHoldMs: 0, disconnectGraceMs: 30_000 },
       roomTtlMs: 50,
     });
     const { a, b, code, tokenA } = await twoPlayerRoom();
@@ -240,7 +248,8 @@ describe('maç bulma (WebSocket /mm)', () => {
       port: 0,
       timing: { scale: 0.02, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 2_000, roundHoldMs: 500 },
       roomTtlMs: 50,
-      matchTiming: { acceptMs: 5000, botFillMs: 50, minHumans: 2, tickMs: 20 },
+      // kabul süresi 5 sn idi: yük altında iki istemcinin kabulü yetişmeyebiliyordu
+      matchTiming: { acceptMs: 30_000, botFillMs: 50, minHumans: 2, tickMs: 20 },
     });
     const mm = async (name: string) => {
       const ws = new WebSocket(`ws://localhost:${srv.port}/mm`);
@@ -249,7 +258,7 @@ describe('maç bulma (WebSocket /mm)', () => {
       await new Promise<void>((r) => ws.once('open', () => r()));
       ws.send(JSON.stringify({ t: 'queue', name }));
       const until = async (t: string) => {
-        for (let i = 0; i < 300; i++) {
+        for (let i = 0; i < 1500; i++) {
           const m = msgs.find((x) => x.t === t);
           if (m) return m;
           await new Promise((r) => setTimeout(r, 20));
@@ -650,5 +659,147 @@ describe('§61 Faz B davet ödülü', () => {
     expect((await post(banu, '/v1/referral/ack', { ids: [] })).status).toBe(200);
     a.close();
     b.close();
+  });
+});
+
+describe('N40 yapımcı hesap silme (/v1/owner/account/remove)', () => {
+  it('yalnız yapımcı; ad tam eşleşir; önizleme siler değil; onay adı ister; yapımcı silinemez; ad boşa çıkar; kayıt tutulur', async () => {
+    const owners: string[] = [];
+    const s2 = await startServer({ port: 0, ownerIds: owners });
+    const seen: string[] = [];
+    try {
+      const base = `http://localhost:${s2.port}`;
+      const call = async (method: string, path: string, u?: { auth: Record<string, string> }, body?: unknown) => {
+        const r = await fetch(`${base}${path}`, { method, headers: u?.auth, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        const text = await r.text();
+        seen.push(text);
+        return { status: r.status, body: JSON.parse(text) as Record<string, unknown> };
+      };
+      const make = async (name: string) => {
+        const c = (await (await fetch(`${base}/v1/account`, { method: 'POST' })).json()) as { id: string; token: string };
+        const auth = { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' };
+        const put = await fetch(`${base}/v1/profile`, { method: 'PUT', headers: auth, body: JSON.stringify({ profile: { name, kp: 500 }, baseRev: 0, card: { name, level: 2, badges: 0, games: 7, wins: 1 } }) });
+        expect(put.status).toBe(200);
+        return { ...c, auth };
+      };
+      const P = '/v1/owner/account/remove';
+      const owner = await make('Sahip Hesap');
+      const eski = await make('Eski Hesap');
+      const can = await make('Can Deneme');
+      owners.push(owner.id);
+      expect((await call('GET', '/v1/profile', eski)).body.name).toBe('Eski Hesap');
+      // arkadaşlık: silinince karşı listeden düşmeli
+      const code = ((await call('POST', '/v1/friends/code', can, {})).body as { code?: string }).code;
+      if (code) await call('POST', '/v1/friends/request', eski, { code });
+
+      // yetki: oturumsuz 401, sıradan hesap 403 (kendi adını bile silemez)
+      expect((await call('POST', P, undefined, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(401);
+      expect((await call('POST', P, can, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(403);
+      expect((await call('POST', P, can, { name: 'Can Deneme', confirm: 'Can Deneme' })).status).toBe(403);
+      expect((await call('GET', P, owner)).status).toBe(404);
+
+      // geçersiz istekler
+      expect((await call('POST', P, owner, {})).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 5 })).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Olmayan Biri', confirm: 'Olmayan Biri' })).status).toBe(404);
+      // ad tam eşleşmeli: büyük/küçük harf farkı silmez, kayıtlı yazılışı söyler
+      const yakin = await call('POST', P, owner, { name: 'eski hesap', confirm: 'eski hesap' });
+      expect(yakin.status).toBe(404);
+      expect(yakin.body.display).toBe('Eski Hesap');
+      // yapımcı kendi hesabını silemez
+      expect((await call('POST', P, owner, { name: 'Sahip Hesap', confirm: 'Sahip Hesap' })).status).toBe(403);
+
+      // silmeden önce ad dolu
+      expect((await call('GET', `/v1/name/check?name=${encodeURIComponent('Eski Hesap')}`, can)).body).toMatchObject({ ok: false, reason: 'taken' });
+      // önizleme: hiçbir şey silinmez
+      const pre = await call('POST', P, owner, { name: 'Eski Hesap' });
+      expect(pre.status).toBe(200);
+      expect(pre.body.preview).toMatchObject({ name: 'Eski Hesap', short: `K-${eski.id.slice(1, 5).toUpperCase()}`, games: 7, tester: false });
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(200);
+      // onay adı aynen tekrar etmeli
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski' })).status).toBe(400);
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'eski hesap' })).status).toBe(400);
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(200);
+
+      // sil
+      const del = await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski Hesap' });
+      expect(del.status).toBe(200);
+      expect(del.body).toMatchObject({ ok: true, removed: { name: 'Eski Hesap' } });
+      expect((await call('GET', '/v1/profile', eski)).status).toBe(401);
+      // diğer hesaplar duruyor
+      expect((await call('GET', '/v1/profile', can)).status).toBe(200);
+      expect((await call('GET', '/v1/profile', owner)).status).toBe(200);
+      // ikinci kez: artık yok
+      expect((await call('POST', P, owner, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(404);
+      // ad hemen boşta: yapımcı kendi adını ona çevirebilir
+      const check = await call('GET', `/v1/name/check?name=${encodeURIComponent('Eski Hesap')}`, can);
+      expect(check.status).toBe(200);
+      expect(check.body).toMatchObject({ ok: true });
+
+      // sızma denetimi: yanıtlarda başka hesabın tam kimliği ya da gizli anahtarı yok
+      for (const t of seen) for (const u of [eski, can]) {
+        if (t.includes(u.id)) throw new Error('tam kimlik sızdı');
+        expect(t).not.toContain(u.token.split('.')[1]);
+      }
+    } finally {
+      await s2.close();
+    }
+  });
+});
+
+describe('§82 Faz 2: özel elli oda (ağ)', () => {
+  const ozel = { reqs: [{ kind: 'cift', size: 2 }, { kind: 'kut', size: 3 }] };
+  it('yeni istemci özel elli oda kurar; eski istemci alınmaz, yenisi girer', async () => {
+    const a = await client();
+    a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', rules: [0, 100], custom: [ozel], caps: ['ozelEl'] } as never);
+    const joined = await a.wait('joined');
+    const lobby = await a.wait('lobby', (m) => !!m.lobby.custom);
+    expect(lobby.lobby.custom).toEqual([ozel]);
+    expect(lobby.lobby.picked).toEqual([0, 100]);
+    const eski = await client();
+    eski.send({ t: 'join', code: joined.code, name: 'Eski' });
+    expect((await eski.wait('error')).message).toMatch(/özel el/);
+    const yeni = await client();
+    yeni.send({ t: 'join', code: joined.code, name: 'Yeni', caps: ['ozelEl'] } as never);
+    await yeni.wait('joined');
+    // eski istemci jetonu bilse de dönemez
+    const donen = await client();
+    donen.send({ t: 'rejoin', code: joined.code, token: joined.token });
+    expect((await donen.wait('error')).message).toMatch(/özel el/);
+    for (const c of [a, eski, yeni, donen]) c.close();
+  });
+  it('caps bildirmeyen ya da geçersiz tanım yollayan oda kuramaz; eski istemci bugünkü gibi kurar', async () => {
+    const a = await client();
+    a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', custom: [ozel] } as never);
+    expect((await a.wait('error')).message).toMatch(/özel el/);
+    const b = await client();
+    b.send({ t: 'create', name: 'Banu', mode: 'solo', ruleOrder: 'classic', custom: [{ reqs: [] }], caps: ['ozelEl'] } as never);
+    expect((await b.wait('error')).message).toMatch(/geçersiz/);
+    const c = await client();
+    c.send({ t: 'create', name: 'Cem', mode: 'solo', ruleOrder: 'classic', rules: [1, 100] });
+    await c.wait('joined');
+    const l = await c.wait('lobby');
+    expect(l.lobby.picked).toEqual([1]);
+    expect(l.lobby.custom).toBeUndefined();
+    for (const x of [a, b, c]) x.close();
+  });
+});
+
+describe('sürüm ucu', () => {
+  it('GET /v1/surum: yetkisiz, yalnız derleme + protokol; kök yanıt değişmedi', async () => {
+    const base = `http://localhost:${srv.port}`;
+    const r = await fetch(`${base}/v1/surum`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('application/json');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['derleme', 'protokol']);
+    expect(body.derleme).toBe(buildCode(process.env.KUT_DERLEME));
+    expect(body.protokol).toEqual([...SERVER_CAPS]);
+    // yetki başlığı gerekmez; başka yöntem bu uca düşmez (hesap API'sinin yanıtını alır)
+    const post = await fetch(`${base}/v1/surum`, { method: 'POST' });
+    expect(post.status).not.toBe(200);
+    const root = await fetch(`${base}/`);
+    expect(await root.text()).toMatch(/^kut-server ok/);
   });
 });

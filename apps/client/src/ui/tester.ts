@@ -46,6 +46,7 @@ import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 import { avatar } from './hud';
 import { showNotice } from './notice';
+import { showOwnerRemove } from './ownerRemove';
 
 /**
  * Test oyuncusu araçları (Ayarlar'daki gizli düğme; yalnız test oyuncularına görünür, şifreli).
@@ -986,6 +987,10 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     if (tab.custom) {
       // alt yazı görünüme göre renderOwner'da (yüklenirken sekmenin notu)
       foot.setText(tab.note ?? '');
+      // N40: cihazından düşmüş hesabı adıyla silme (yalnız yapımcı); alt başlık satırının sağında, sekme içeriğine binmez
+      body.add(
+        new Button(scene, x0 + W - 170, y0 + 36, 200, 40, 'Eski hesabı sil ›', () => showOwnerRemove(scene, depth + 100, () => ((ownView = null), (ownState = 'idle'), render())), UI.red, 16).setHitSize(220, 60),
+      );
       renderOwner();
       return;
     }
@@ -1283,3 +1288,12 @@ function pill(scene: Phaser.Scene, x: number, y: number, label: string) {
   return cc;
 }
 
+
+// ekran denetimi / tasarım görüntüsü için (yalnız geliştirme ve VITE_E2E derlemesi; __game ile aynı koşul)
+if (import.meta.env.DEV || import.meta.env.VITE_E2E)
+  Object.assign(((window as unknown as { __kutN40?: Record<string, unknown> }).__kutN40 ??= {}), {
+    showTesterTools,
+    showOwnerRemove,
+    fetchOwnerTesters,
+    setTesterTab: (k: string) => (lastTab = k),
+  });

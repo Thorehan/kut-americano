@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onTesterState, ownerNewTesters, redeemCode, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -41,10 +41,12 @@ import { checkBadges, claimableCount } from '../progress';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
+import { droppedSyncLine, showSessionDropped } from '../ui/sessionDropped';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
 import { passMenuCard, showPass } from '../ui/pass';
+import { canInstall, onInstallChange, promptInstall } from '../pwa/install';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
 /** §70 vitrin: masanın mağaza penceresinde nerede, nasıl çizileceği (dünya birimi, 1280×720). */
@@ -135,7 +137,20 @@ const VERSION = VERSION_LABEL;
 /** Güncelleme kartı: üst çubukta KP hapı ile video düğmesi arasındaki boşluk (§36 B3, GORSEL). */
 const UPDATE_CARD = { x: 546, y: 8, w: 460, h: 72 };
 
+/** K34: × (Sonra) yükleme kartını bu kadar gizler. */
+const INSTALL_SNOOZE_MS = 7 * 24 * 3600 * 1000;
+function installSnoozed(): boolean {
+  const t = Number(load('kut-install-later') ?? 0);
+  return t > 0 && Date.now() - t < INSTALL_SNOOZE_MS;
+}
+function snoozeInstall() {
+  save('kut-install-later', String(Date.now()));
+}
+
 /** Ana ekran: telefon için büyük dokunma alanları, tek bakışta oyun seçimi. */
+/** N40: kalıcı depolama isteği oturumda bir kez. */
+let persistAsked = false;
+
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
   private lastMode: GameMode = 'solo';
@@ -187,6 +202,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 13, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
+    this.watchInstall(); // K34 "Uygulamayı yükle": aynı yerde, güncelleme kartı yokken
     this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
 
     this.renderOrder();
@@ -477,6 +493,7 @@ export class MenuScene extends Phaser.Scene {
   /** "Yeni sürüm hazır" + Güncelle + × (Sonra). Kartın gövdesi de Güncelle'dir (telefonda geniş hedef). */
   private showUpdateCard(animate: boolean) {
     if (this.updateCard?.active || this.updateDismissed) return;
+    this.hideInstallCard(); // güncelleme önce gelir: yükleme kartı aynı yeri bırakır
     const { x, y, w, h } = UPDATE_CARD;
     const cy = y + h / 2;
     const c = this.add.container(0, 0).setDepth(6);
@@ -510,6 +527,7 @@ export class MenuScene extends Phaser.Scene {
       haptic(HAPTIC.light);
       this.updateDismissed = true;
       this.hideUpdateCard();
+      this.syncInstallCard();
     });
     c.add(close);
     c.add(this.add.image(xx, cy, icon('close')).setScale(0.46).setAlpha(0.85));
@@ -518,6 +536,94 @@ export class MenuScene extends Phaser.Scene {
       c.setAlpha(0).setY(-16);
       this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
     }
+  }
+
+  // ------------------------------------------------------------ "Uygulamayı yükle" kartı (K34)
+
+  private installCard: Phaser.GameObjects.Container | null = null;
+
+  /**
+   * Tarayıcı kurulum istemi hazırsa (canInstall: Chrome / Edge; iOS'ta ve yerel uygulamada hiç) güncelleme kartının
+   * yerinde, aynı görünümde kart. Kurulunca / istem kullanılınca kalkar. × (Sonra) 7 gün göstermez.
+   */
+  private watchInstall() {
+    this.installCard = null;
+    const off = onInstallChange(() => this.syncInstallCard());
+    this.events.once('shutdown', off);
+    this.syncInstallCard();
+  }
+
+  private syncInstallCard() {
+    const want = canInstall() && !this.updateCard?.active && !installSnoozed();
+    if (want && !this.installCard?.active) this.showInstallCard();
+    else if (!want) this.hideInstallCard();
+  }
+
+  private showInstallCard() {
+    const { x, y, w, h } = UPDATE_CARD;
+    const cy = y + h / 2;
+    const c = this.add.container(0, 0).setDepth(6);
+    this.installCard = c;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.3);
+    g.fillRoundedRect(x, y + 5, w, h, 20);
+    g.fillStyle(0x0b3a3c, 1);
+    g.fillRoundedRect(x, y, w, h, 20);
+    g.lineStyle(3, UI.gold, 1);
+    g.strokeRoundedRect(x, y, w, h, 20);
+    g.fillStyle(UI.gold, 1);
+    g.fillCircle(x + 32, cy, 19);
+    c.add(g);
+    c.add(this.add.image(x + 32, cy + 1, icon('download')).setScale(24 / 96).setTint(0x06191b));
+    // Yükle + × güncelleme kartıyla aynı ölçüde ve yerde (dokunma alanları aynı)
+    const bw = 116;
+    const closeLeft = x + w + 6 - 84;
+    const bx = closeLeft - 4 - bw / 2;
+    const textL = x + 60;
+    const textMax = bx - bw / 2 - 10 - textL;
+    // güncelleme kartıyla aynı dil: tek satır ad + yeşil eylem ("Yeni sürüm hazır" · Güncelle)
+    const title = txt(this, textL, cy, 'Küt uygulaması', 24, UI.cream, 900).setOrigin(0, 0.5);
+    while (title.width > textMax && Number.parseFloat(String(title.style.fontSize)) > 18) title.setFontSize(Number.parseFloat(String(title.style.fontSize)) - 1);
+    c.add(title);
+    const install = () => {
+      haptic(HAPTIC.light);
+      // istem tek kullanımlık: kart hemen kalkar (onInstallChange), kabul / ret sonrası yeniden çıkmaz
+      void promptInstall().then((r) => {
+        if (r === 'accepted') showNotice(this, 'success', 'Yükleniyor… Simgesi masaüstünde / ana ekranda olacak.');
+      });
+    };
+    // dokunma alanları en küçük telefonda (640×360, 1 birim = 0,5 CSS px) ≥ 48 CSS px: ≥ 96 birim (görünüm aynı)
+    const body = this.add.zone(x, 0, bx - bw / 2 - x, 100).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(body, install);
+    c.add(body);
+    // × alanı 96×100: video düğmesine taşmaz; Yükle'nin sağ kenarındaki 8 birimin (yuvarlak köşe) üstüne biner
+    const closeW = 96;
+    const close = this.add.zone(x + w + 6 - closeW, 0, closeW, 100).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(close, () => {
+      sfx.select();
+      haptic(HAPTIC.light);
+      snoozeInstall();
+      this.hideInstallCard();
+    });
+    c.add(close);
+    c.add(this.add.image(x + w - 24, cy, icon('close')).setScale(0.46).setAlpha(0.85));
+    const yukle = new Button(this, bx, cy, bw, 54, 'Yükle', install, UI.green, 21);
+    // Yükle'nin dokunma alanı: sol kenarından × alanının başladığı yere dek (108 birim), 104 yüksek
+    const yukleHit = yukle.input?.hitArea as Phaser.Geom.Rectangle | undefined;
+    yukleHit?.setTo(0, (54 - 104) / 2, x + w + 6 - closeW - (bx - bw / 2), 104);
+    c.add(yukle);
+    if (decorative()) {
+      c.setAlpha(0).setY(-16);
+      this.tweens.add({ targets: c, alpha: 1, y: 0, duration: DUR.slow, ease: EASE.out });
+    }
+  }
+
+  private hideInstallCard() {
+    const c = this.installCard;
+    this.installCard = null;
+    if (!c?.active) return;
+    c.each((o: Phaser.GameObjects.GameObject) => o.disableInteractive());
+    this.tweens.add({ targets: c, alpha: 0, y: -12, duration: dur(DUR.base), ease: EASE.out, onComplete: () => c.destroy() });
   }
 
   private hideUpdateCard() {
@@ -618,9 +724,20 @@ export class MenuScene extends Phaser.Scene {
     c.add(sep);
     const st = syncState();
     const id = shortAccountId();
-    const line =
-      st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…';
-    c.add(txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+    const dropLine = droppedSyncLine();
+    const line = dropLine ??
+      (st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…');
+    const lineT = txt(this, GAME_W / 2, y0 + 402 + dy, line, 15, dropLine ? UI.goldHex : st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5);
+    c.add(lineT);
+    // N40: düşmüş oturumda satıra dokununca uyarı yeniden açılır
+    if (dropLine) {
+      const z = this.add.zone(GAME_W / 2, y0 + 402 + dy, Math.max(320, lineT.width + 24), 40).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        if (this.droppedC?.active) return;
+        this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
+      });
+      c.add(z);
+    }
     c.add(
       new Button(this, GAME_W / 2, y0 + 456 + dy, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
     );
@@ -1729,9 +1846,27 @@ export class MenuScene extends Phaser.Scene {
     const offName = onNameState(lost);
     this.events.once('shutdown', offName);
     lost();
+    // N40 OTURUM DÜŞTÜ: sunucu bu cihazdaki hesabı tanımadı (401; çevrimdışıda değil). Menüde engellemeyen
+    // uyarı: başka pencere açıksa kapanmasını bekler; kapatılırsa bu menü ziyaretinde yeniden çıkmaz,
+    // durum sürdükçe menüye her dönüşte çıkar. Masada çıkmaz (yalnız menü dinler).
+    const dropped = () => {
+      if (!sessionDropped() || this.droppedC?.active) return;
+      this.whenFree(900, () => {
+        if (sessionDropped() && !this.droppedC?.active && !this.nameLostC?.active && this.scene.isActive()) this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
+      });
+    };
+    const offDrop = onSessionDropped(dropped);
+    this.events.once('shutdown', offDrop);
+    dropped();
+    // N40: tarayıcıdan kalıcı depolama iste (jeton site verisiyle silinmesin); oturumda bir kez, sessiz
+    if (!persistAsked) {
+      persistAsked = true;
+      void requestPersistentStorage();
+    }
   }
 
   private nameLostC: Phaser.GameObjects.Container | null = null;
+  private droppedC: Phaser.GameObjects.Container | null = null;
 
   private openFriendsWin(tab?: 'list' | 'requests' | 'add', prefill?: string) {
     if (this.friendsWin?.c.active) return;

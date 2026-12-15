@@ -16,6 +16,7 @@
  */
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
+import { nameDroppable } from './ownerRemove';
 import { DEFAULT_NAME_RE, checkNameText, defaultName, nameCandidates, nameKey } from './nametext';
 import { SOCIAL_LIMITS, pruneSocial, socialOf, type NameClaim, type NameIndexRec, type PublicCard, type SocialData, type SocialEnv } from './social';
 
@@ -85,6 +86,9 @@ export function memoryNames(now: () => number = Date.now) {
     release: async (key: string, id: string) => {
       const next = indexRelease(map.get(key) ?? null, id, now());
       if (next) map.set(key, next);
+    },
+    drop: async (key: string, id: string) => {
+      if (nameDroppable(map.get(key) ?? null, id)) map.delete(key);
     },
   };
 }

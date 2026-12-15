@@ -9,7 +9,9 @@
   // WRANGLER_CI_OVERRIDE_NAME ile verir; başka bir Worker (ör. kök dizini boş bırakılmış kut-site) bu dosyayı dağıtmaya
   // kalkarsa bu komut yükleme başlamadan durdurur. Yerelde ve kut-americano akışında etkisiz. Dosya yolu kullanmaz:
   // wrangler dev apps/worker içinden de çalışır.
-  "build": { "command": "node -e \"const n=(process.env.WRANGLER_CI_OVERRIDE_NAME||'').trim();if(['','kut-americano'].indexOf(n)<0){console.error('K19 DAGITIM DURDURULDU: kokteki wrangler.jsonc yalniz kut-americano icin, bu derleme '+n+' icin. kut-site ise panelde Root directory = apps/site olmali. Hicbir sey yuklenmedi.');process.exit(1)}\"" },
+  // Aynı komut, Workers Builds derlemesinde (WORKERS_CI=1) yayınlanan commit kodunu apps/worker/src/derleme.ts'e yazar
+  // (GET /v1/surum bunu döndürür). Yerelde dosyaya dokunmaz; yazamazsa yayını durdurmaz, kod "yerel" kalır.
+  "build": { "command": "node -e \"const n=(process.env.WRANGLER_CI_OVERRIDE_NAME||'').trim();if(['','kut-americano'].indexOf(n)<0){console.error('K19 DAGITIM DURDURULDU: kokteki wrangler.jsonc yalniz kut-americano icin, bu derleme '+n+' icin. kut-site ise panelde Root directory = apps/site olmali. Hicbir sey yuklenmedi.');process.exit(1)};try{if(process.env.WORKERS_CI==='1'){const fs=require('fs');let h=(process.env.WORKERS_CI_COMMIT_SHA||'').trim().toLowerCase();if(!/^[0-9a-f]{7,40}$/.test(h)){try{h=String(require('child_process').execSync('git rev-parse HEAD',{stdio:['ignore','pipe','ignore']})).trim().toLowerCase()}catch(e){h=''}}if(/^[0-9a-f]{7,40}$/.test(h)){const f=['apps/worker/src/derleme.ts','src/derleme.ts'].find(function(p){return fs.existsSync(p)});if(f){fs.writeFileSync(f,'export const DERLEME = \\''+h.slice(0,7)+'\\';\\n');console.log('derleme kodu: '+h.slice(0,7))}}}}catch(e){console.error('derleme kodu yazilamadi (yayin surer): '+e.message)}\"" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomDO" },

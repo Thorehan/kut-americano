@@ -15,7 +15,7 @@ import {
   Room,
   RoomTiming,
   ServerMsg,
-  cleanContractList,
+  roomCreateRules,
   makeCode,
   memoryAccounts,
   normalizeCode,
@@ -51,6 +51,10 @@ import {
   dropTesterDir,
   memoryRevoked,
   ownerTesterAction,
+  ownerAccountRemove,
+  ownerPeekOf,
+  ownerWipe,
+  isOwnerRemove,
   revokeTester,
   memoryTesters,
   ownerOpOf,
@@ -60,6 +64,8 @@ import {
   memoryNameAudit,
   nameAuditRows,
   syncNameAudit,
+  VERSION_PATH,
+  versionInfo,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -137,6 +143,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const http = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
+    // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
+    if (path === VERSION_PATH && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME)));
+      return;
+    }
     if (path.startsWith('/v1/')) {
       const cors = {
         'access-control-allow-origin': req.headers.origin ?? '*',
@@ -166,6 +178,28 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const out = ok
             ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
             : { status: 403, body: { error: 'Yetki yok.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        // N40: yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
+        if (isOwnerRemove(req.method ?? 'GET', path)) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : await ownerAccountRemove(accounts.store(t.id), t.id, t.secret, body, {
+                ownerIds,
+                lookup: (key) => names.lookup(key),
+                peek: async (target) => ownerPeekOf(await accounts.store(target).load(), target),
+                wipe: (target) =>
+                  ownerWipe(accounts.store(target), async (rec) => {
+                    await dropTesterDir(rec, target, testers).catch(() => {});
+                    await dropRevoked(rec, target, revoked).catch(() => {});
+                    await dropNameAudit(rec, target, audits).catch(() => {});
+                    await socialCleanup(rec, target, social);
+                  }),
+                dropName: (key, target) => names.drop(key, target),
+              });
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -390,11 +424,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'create': {
         if (client.room) client.room.leave(client);
         if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra dene.', fatal: true });
+        const cr = roomCreateRules(msg);
+        if ('error' in cr) return client.send({ t: 'error', message: cr.error, fatal: true });
         const code = makeCode((c) => rooms.has(c));
         const room = wireRoom(new Room(code, msg.mode === 'team' ? 'team' : 'solo', msg.ruleOrder === 'random' ? 'random' : 'classic', timing, removeRoom));
         rooms.set(code, room);
         client.room = room;
-        room.rules = cleanContractList(msg.rules);
+        room.customs = cr.customs;
+        room.rules = cr.rules;
         if (room.rules) room.ruleOrder = 'classic';
         room.join(client, msg.name, msg);
         return;
@@ -413,7 +450,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         void isTester(`Bearer ${String(msg.token ?? '')}`, msg.pass).then((ok) => {
           if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
-          const err = room.spectate(client);
+          const err = room.spectate(client, msg.caps);
           if (err) return client.send({ t: 'error', message: err, fatal: true });
           client.room = room;
         });
@@ -428,7 +465,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       case 'rejoin': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
-        const seat = room?.rejoin(client, String(msg.token ?? ''));
+        const seat = room?.rejoin(client, String(msg.token ?? ''), msg.caps);
+        if (typeof seat === 'string') return client.send({ t: 'error', message: seat, fatal: true });
         if (!room || seat === null || seat === undefined) return client.send({ t: 'error', message: 'Oda bulunamadı ya da süresi doldu.', fatal: true });
         client.room = room;
         return;
