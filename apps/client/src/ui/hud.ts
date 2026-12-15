@@ -6,6 +6,7 @@ import { icon } from './icons';
 import { botFace } from './badgeIcons';
 import { fitText, txt } from './text';
 import { fmt } from './rewards';
+import { type KpTarget, registerKp } from './kpFly';
 import { EASE, decorative } from './tokens';
 
 /**
@@ -38,7 +39,23 @@ export function kpCounter(scene: Phaser.Scene, text: Phaser.GameObjects.Text, co
   let shown = start;
   const baseScale = coin.scale;
   const state = { v: start };
+  // K38: kazanılan KP jetonları buraya uçar; uçuş boyunca sayıyı onlar artırır
+  const target: KpTarget = {
+    coin,
+    text,
+    held: false,
+    reserve: 0,
+    shown: () => shown,
+    write: (v) => {
+      scene.tweens.killTweensOf(state);
+      shown = v;
+      state.v = v;
+      show(v);
+    },
+  };
+  registerKp(scene, target);
   return (to: number) => {
+    if (target.held) return; // son jeton gerçek KP'yi yazar
     scene.tweens.killTweensOf(state);
     if (to <= shown || !decorative() || !text.active) {
       shown = to;
