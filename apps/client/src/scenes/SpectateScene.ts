@@ -123,6 +123,7 @@ export class SpectateScene extends Phaser.Scene {
     const name = (i: number) => s.players[i]?.name ?? `Koltuk ${i + 1}`;
     const t1 = txt(this, 0, 0, top, 18, '#ffe9a8', 900).setOrigin(0.5, 0);
     const t2 = txt(this, 0, 0, k.name, 40, k.mode !== 'normal' ? UI.goldHex : '#ffffff', 900).setOrigin(0.5, 0);
+    if (t2.width > W - 60) t2.setFontSize(Math.floor((40 * (W - 60)) / t2.width)); // dört istekli özel el adı (§82)
     const t3 = txt(this, 0, 0, k.description, 18, UI.cream, 700, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
     const t4 = txt(this, 0, 0, `${name(dealerOf(s.starter))} dağıttı · ilk sıra ${name(s.starter)}`, 16, '#9fd6c2', 800).setOrigin(0.5, 0);
     const H = 28 + t1.height + 14 + t2.height + 12 + t3.height + 18 + t4.height + 26;
