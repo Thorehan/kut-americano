@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { type Client, Room, type ServerMsg } from '@kut/core';
+import { FACES, FACE_ROWS, faceIndex, isOldFace, newFace } from '../src/ui/yuzler';
+
+// K13 profil resimleri: saklanan değer, eski 16 resmin karşılığı, sunucu ve eski sürüm uyumu.
+
+const mem = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => void mem.set(k, String(v)),
+  removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(),
+  key: () => null,
+  length: 0,
+} as Storage;
+const P = await import('../src/profile');
+
+/** Yayındaki eski liste (main 1929c03): sıra ve değerler değişmez. */
+const OLD = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
+
+describe('profil resimleri (K13)', () => {
+  it('8 karakterin her birinin çizimi var; değerler benzersiz', () => {
+    expect(new Set(FACES).size).toBe(8);
+    expect(FACE_ROWS).toHaveLength(8);
+    for (const f of FACES) expect(FACE_ROWS[faceIndex(f)!].length).toBeGreaterThan(5);
+  });
+
+  it('eski 16 resmin hepsi bir karaktere çizilir, hepsi yeni değere geçer', () => {
+    for (const o of OLD) {
+      expect(isOldFace(o)).toBe(true);
+      expect(FACES).toContain(newFace(o));
+      expect(faceIndex(o)).toBe(faceIndex(newFace(o)));
+    }
+    for (const f of FACES) expect([isOldFace(f), newFace(f)]).toEqual([false, f]);
+  });
+
+  it('bot yüzü, harf ve boş değer karakter sayılmaz (bugünkü çizimiyle kalır)', () => {
+    for (const x of ['🤖', '👾', '🎲', '🎮', '🤝', 'A', '', 'toString', undefined]) expect([faceIndex(x), isOldFace(x)]).toEqual([null, false]);
+  });
+
+  it('yeni oyuncu sekizden biriyle başlar; kayıtlı eski resim kendiliğinden değişmez', () => {
+    mem.clear();
+    P.resetProfile();
+    expect(FACES).toContain(P.profile().avatar);
+    P.resetProfile();
+    mem.clear();
+    mem.set('kut-profile', JSON.stringify({ badgeVersion: 2, avatar: '🦉' }));
+    expect(P.profile().avatar).toBe('🦉');
+  });
+
+  it('bugünkü sunucu yeni değerleri aynen iletir (8 karakter sınırı)', () => {
+    for (const f of FACES) {
+      const msgs: ServerMsg[] = [];
+      const c: Client = { send: (m) => void msgs.push(m), close: () => {} };
+      const room = new Room('YUZL', 'solo', 'classic', { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000, restoreGraceMs: 20_000 });
+      room.join(c, 'Ali', { avatar: f, color: 1 });
+      expect(JSON.stringify(msgs)).toContain(`"avatar":${JSON.stringify(f)}`);
+      room.dispose();
+    }
+  });
+});

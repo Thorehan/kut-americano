@@ -8,6 +8,7 @@ import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
 import { rackImage } from '../ui/rackArt';
+import { faceTexture } from '../ui/yuzCiz';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -156,10 +157,12 @@ export class SeatView {
 
     const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toLocaleUpperCase('tr'));
     const bot = botFace(look);
-    (this.root.getData('initial') as Phaser.GameObjects.Text).setText(bot ? '' : look);
+    const person = faceTexture(this.scene, look, 21); // K13 profil resmi: dairenin (r 21) içi
+    (this.root.getData('initial') as Phaser.GameObjects.Text).setText(bot || person ? '' : look);
     const face = this.root.getData('face') as Phaser.GameObjects.Image;
-    face.setVisible(!!bot);
-    if (bot) face.setTexture(icon(bot));
+    face.setVisible(!!bot || !!person);
+    if (bot) face.setTexture(icon(bot)).setScale(30 / 96);
+    else if (person) face.setTexture(person).setScale(1 / RENDER_SCALE);
     if (p.color !== undefined) this.paintAvatar(p.color);
     fitName(this.nameT, p.name, this.nameMaxW);
     // §64: yapımcı mührü avatarın sol üstünde (yalnız sunucunun yazdığı işaretle)

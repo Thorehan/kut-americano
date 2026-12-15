@@ -5,7 +5,6 @@ import { CONTRACTS, FREE_SET_TIERS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
-  AVATARS,
   AVATAR_COLORS,
   BADGES,
   BadgeCard,
@@ -59,6 +58,7 @@ import { infoBadge } from '../ui/handsInfo';
 import { setThemePreview } from '../themePreview';
 import { backdropIn, backdropOut } from '../ui/backdrop';
 import { rackPreview } from '../ui/rackArt';
+import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
@@ -492,24 +492,26 @@ export class ProfileScene extends Phaser.Scene {
   private renderLooks(c: Phaser.GameObjects.Container) {
     const p = profile();
     c.add(sectionTitle(this, 494, 200, 'AVATAR'));
-    AVATARS.forEach((a, i) => {
-      const x = 534 + (i % 8) * 86;
-      const y = 256 + Math.floor(i / 8) * 82;
-      const sel = a === p.avatar;
+    // K13: 8 karakter, oyuncunun kendi renginde (eski resmi duruyorsa karşılığı seçili görünür)
+    FACES.forEach((a, i) => {
+      const x = 534 + (i % 4) * 172 + 86 / 2;
+      const y = 264 + Math.floor(i / 4) * 94;
+      const sel = a === newFace(p.avatar);
       const bg = this.add.graphics();
       bg.fillStyle(0x06191b, 1);
-      bg.fillRoundedRect(x - 35, y - 35, 70, 70, 18);
+      bg.fillRoundedRect(x - 78, y - 42, 156, 84, 18);
       bg.fillStyle(sel ? UI.gold : 0x1c5158, 1);
-      bg.fillRoundedRect(x - 32, y - 32, 64, 64, 16);
+      bg.fillRoundedRect(x - 75, y - 39, 150, 78, 16);
       if (sel) {
         bg.fillStyle(0xffffff, 0.35);
-        bg.fillRoundedRect(x - 26, y - 28, 52, 12, 6);
+        bg.fillRoundedRect(x - 69, y - 35, 138, 12, 6);
       }
       c.add(bg);
-      c.add(txt(this, x, y + 1, a, 34, '#fff', 900).setOrigin(0.5));
+      const disc = this.add.graphics();
+      c.add([disc, avatar(this, disc, x, y, 32, p.color, a)]);
       c.add(
         this.add
-          .zone(x, y, 70, 70)
+          .zone(x, y, 164, 90)
           .setInteractive({ useHandCursor: true })
           .on('pointerdown', () => {
             if (sel) return;

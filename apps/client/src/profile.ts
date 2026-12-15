@@ -1,6 +1,7 @@
 import type { PlayerCard, RackId } from '@kut/core';
 import { DEFAULT_RACK, cleanFrameId, cleanRackId } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
+import { FACES } from './ui/yuzler';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
  * temalar, günlük ödül ve video sınırları. Şimdilik cihazda (localStorage) saklanır.
@@ -116,7 +117,6 @@ export interface SeenState {
 export type Experience = 'new' | 'okey' | 'kut';
 export const EXPERIENCE_LABELS: Record<Experience, string> = { new: 'Tamamen yeniyim', okey: 'Okey biliyorum', kut: 'Küt biliyorum' };
 
-export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
 export const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a, 0x2e9a5c, 0x1fb5b0, 0xe05d9a, 0x5b6b7a];
 
 export type ThemeKind = 'tile' | 'felt' | 'back' | 'frame' | 'rack';
@@ -386,7 +386,7 @@ function defaults(): Profile {
   }
   return {
     name,
-    avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+    avatar: FACES[Math.floor(Math.random() * FACES.length)],
     color: AVATAR_COLORS[0],
     kp: 0,
     xp: 0,

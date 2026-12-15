@@ -52,6 +52,9 @@ import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
+import { faceTexture } from '../ui/yuzCiz';
+import { isOldFace } from '../ui/yuzler';
+import { needsFacePick, showFacePick } from '../ui/yuzSec';
 import { droppedSyncLine, showSessionDropped } from '../ui/sessionDropped';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
@@ -316,6 +319,14 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
 
+    // K13: eski profil resmi olana bir kez yeni resmini seçtir; yarım oyun ve günlük ödül önce, üst üste binmez
+    if (isOldFace(profile().avatar)) {
+      this.whenFree(1500, () => {
+        if (this.cameras.main.fadeEffect.isRunning) return; // masaya geçiliyor: sonraki menüde
+        if (needsFacePick()) showFacePick(this, () => this.repaintFace());
+        else this.repaintFace();
+      });
+    }
     this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
@@ -438,6 +449,14 @@ export class MenuScene extends Phaser.Scene {
   private videoBadge!: Phaser.GameObjects.Container;
   private videoBadgeT!: Phaser.GameObjects.Text;
 
+  /** Üst çubuktaki profil resmi (yeni resim seçilince yerinde değişir). */
+  private topFace: Phaser.GameObjects.Text | Phaser.GameObjects.Image | null = null;
+
+  private repaintFace() {
+    const key = faceTexture(this, profile().avatar, 22);
+    if (key && this.topFace?.active && this.topFace instanceof Phaser.GameObjects.Image) this.topFace.setTexture(key);
+  }
+
   private buildTopBar() {
     const p = profile();
     const lvl = levelOf(p.xp);
@@ -445,7 +464,7 @@ export class MenuScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, 16, 14, 292, 60, 30, UI.panel, 0.92, UI.stroke, 1);
     const av = this.add.graphics();
-    avatar(this, av, 50, 44, 22, p.color, p.avatar, p.frame);
+    this.topFace = avatar(this, av, 50, 44, 22, p.color, p.avatar, p.frame);
     // §64: yapımcı mührü avatarın sol üstünde (sunucu doğruladıysa; yanıt gelince görünür/kaybolur)
     const seal = ownerSeal(this, 31, 27, 10).setVisible(isOwnerAccount());
     const offOwner = onOwnerState(() => {
@@ -2032,7 +2051,7 @@ export class MenuScene extends Phaser.Scene {
     // §61 YENİ AD SEÇ: ad daha eski bir hesaba geçtiyse (sunucu söyler) menüde bir kez, seçilene kadar
     const lost = () => {
       if (!nameLostFlag() || this.nameLostC?.active) return;
-      this.time.delayedCall(900, () => {
+      this.whenFree(900, () => {
         if (nameLostFlag() && !this.nameLostC?.active && this.scene.isActive()) this.nameLostC = showNameLost(this, () => (this.nameLostC = null));
       });
     };
