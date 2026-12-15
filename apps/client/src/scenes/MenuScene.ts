@@ -49,6 +49,7 @@ import { onPosta, postaBalon } from '../posta';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
+import { holdKp, releaseKp } from '../ui/kpFly';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
 import { droppedSyncLine, showSessionDropped } from '../ui/sessionDropped';
@@ -281,10 +282,12 @@ export class MenuScene extends Phaser.Scene {
     // çay parası: KP 100'ün altına düştüyse günde bir kez destek (Çaylak masasına dönebilsin)
     const tea = claimTeaMoney();
     if (tea) {
+      holdKp(this, tea); // jetonlar uçana dek balon eski sayıda bekler (K38)
       // açılıştaki pencereler (günlük ödül, devam et, nasıl oynanır) kapanınca göster — üst üste binmesin
       const showTea = () => {
         const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500 && !o.getData('notice'));
         if (modalOpen) return void this.time.delayedCall(400, showTea);
+        releaseKp(this, tea);
         showGain(this, { kp: tea, xp: 0, badges: [] });
         showNotice(this, 'success', `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`);
         this.refreshVideo();
@@ -308,6 +311,7 @@ export class MenuScene extends Phaser.Scene {
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');
+      if (gift.kp && !gift.tester) holdKp(this, gift.kp);
       this.time.delayedCall(300, () => this.showGiftResult(gift));
       return;
     }
@@ -865,7 +869,10 @@ export class MenuScene extends Phaser.Scene {
     if (mail && !reward.tester) return this.showGiftInMail(reward.label, mail);
     if (mail) this.time.delayedCall(400, () => showNotice(this, 'success', 'Kodun KP hediyesi posta kutunda'));
     if (!reward.tester) {
-      if (reward.kp) showGain(this, { kp: reward.kp, xp: 0, badges: [] });
+      if (reward.kp) {
+        releaseKp(this, reward.kp);
+        showGain(this, { kp: reward.kp, xp: 0, badges: [] });
+      }
       showNotice(this, 'success', `Kod kullanıldı: ${reward.label}`);
       return;
     }

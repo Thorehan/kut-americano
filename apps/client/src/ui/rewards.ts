@@ -7,21 +7,35 @@ import { Button } from './Button';
 import { header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
+import { flyKp, xpSpot } from './kpFly';
 import { playRewardedVideo } from './videoAd';
 
 export function fmt(n: number): string {
   return n.toLocaleString('tr-TR');
 }
 
-/** Uçuşan "+100 KP" yazısı; seviye ve rozet varsa ardından gösterir. */
-export function showGain(scene: Phaser.Scene, g: Gain | null, x = GAME_W / 2, y = GAME_H / 2) {
+/** Kazancın çıktığı yer: az önce basılan düğme; yoksa ekran ortası. */
+function gainFrom(scene: Phaser.Scene): { x: number; y: number } {
+  const p = scene.input?.activePointer;
+  if (p && p.upTime > 0 && performance.now() - p.upTime < 700) return { x: p.worldX, y: p.worldY };
+  return { x: GAME_W / 2, y: GAME_H / 2 };
+}
+
+/** Kazanç: KP, jeton olarak KP balonuna uçar (K38); XP kısa yazıyla, seviye ve rozet ardından şeritle gösterilir. */
+export function showGain(scene: Phaser.Scene, g: Gain | null, x?: number, y?: number) {
   if (!g) return;
-  if (g.kp > 0 || g.xp > 0) {
-    const parts = [g.kp > 0 ? `+${fmt(g.kp)} ${KP}` : '', g.xp > 0 ? `+${g.xp} XP` : ''].filter(Boolean).join('   ');
-    const t = txt(scene, x, y, parts, 30, UI.goldHex, 900).setOrigin(0.5).setDepth(9500).setShadow(0, 3, 'rgba(0,0,0,0.6)', 6);
+  const at = gainFrom(scene);
+  if (g.kp > 0) flyKp(scene, g.kp, x ?? at.x, y ?? at.y);
+  if (g.kp > 0 && g.xp <= 0) sfx.pop();
+  if (g.xp > 0) {
+    // masada balonun altında durur: taşları ve el sonu tablosunu örtmez
+    const spot = xpSpot(scene);
+    const tx = spot?.x ?? x ?? GAME_W / 2;
+    const ty = spot?.y ?? y ?? GAME_H / 2;
+    const t = txt(scene, tx, ty, `+${g.xp} XP`, spot ? 16 : 24, UI.goldHex, 900).setOrigin(0.5).setDepth(9500).setShadow(0, 3, 'rgba(0,0,0,0.6)', 6);
     t.setScale(0.5);
     scene.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
-    scene.tweens.add({ targets: t, y: y - 60, alpha: 0, delay: 1200, duration: 600, onComplete: () => t.destroy() });
+    scene.tweens.add({ targets: t, y: ty - (spot ? 0 : 40), alpha: 0, delay: 1200, duration: 600, onComplete: () => t.destroy() });
     sfx.pop();
   }
   if (g.levelUp) scene.time.delayedCall(700, () => banner(scene, `SEVİYE ${g.levelUp}!`, `Seviye ödülü dahil`, 'star'));
