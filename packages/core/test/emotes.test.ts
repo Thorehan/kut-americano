@@ -26,12 +26,14 @@ function roomWith(n: number) {
 describe('hazır ifade listesi', () => {
   it('7 emoji + 6 söz (+ §72 B iki pass tepkisi), kimlikler benzersiz', () => {
     expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(7);
-    expect(EMOTES.filter((e) => e.kind === 'say')).toHaveLength(6);
+    expect(EMOTES.filter((e) => e.kind === 'say')).toHaveLength(16);
+    // sözlerde klavye emojisi yok
+    expect(EMOTES.filter((e) => e.kind === 'say' && /\p{Extended_Pictographic}/u.test(e.text))).toEqual([]);
     expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi']);
-    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(15);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(25);
     expect(isEmoteId('think')).toBe(true);
     expect(emoteText('think')).toBe('🤔');
-    expect(emoteText('congrats')).toBe('Tebrikler! 👏');
+    expect(emoteText('congrats')).toBe('Tebrikler!');
     expect(isEmoteId('hi')).toBe(true);
     expect(isEmoteId('küfür')).toBe(false);
     expect(isEmoteId(7)).toBe(false);
@@ -67,6 +69,16 @@ describe('odada ifade (§54 K9)', () => {
     room.handle(cs[0], { t: 'emote', id: 'merhaba dünya' });
     room.handle(cs[0], { t: 'emote', id: undefined as unknown as string });
     expect(cs[1].emotes()).toHaveLength(0);
+  });
+
+  it('yeni söz yayılır; bilinmeyen (daha yeni) kimlik hata vermez, metni boştur', () => {
+    const { room, cs } = roomWith(2);
+    room.handle(cs[0], { t: 'emote', id: 'itsok' });
+    expect(cs[1].emotes()).toEqual([{ t: 'emote', seat: expect.any(Number), id: 'itsok' }]);
+    room.handle(cs[0], { t: 'emote', id: 'ileride-eklenen' });
+    expect(cs[1].emotes()).toHaveLength(1);
+    expect(cs[0].msgs.some((m) => m.t === 'error')).toBe(false);
+    expect(emoteText('ileride-eklenen')).toBe(''); // istemci boş metni göstermez
   });
 
   it('koltuk başına 10 sn\'de 3; fazlası sessizce düşer', () => {

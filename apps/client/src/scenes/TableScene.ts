@@ -49,7 +49,7 @@ import {
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
-import { EMOTE_ART, SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -1892,7 +1892,7 @@ export class TableScene extends Phaser.Scene {
     if (!emotesOn() || this.mutedSeats.has(seat)) return;
     const art = emoteArt(id);
     if (art) return this.showArtEmote(seat, art);
-    const text = SAY_LABEL[id] ?? emoteText(id);
+    const text = emoteText(id);
     // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
     if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
   }

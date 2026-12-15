@@ -520,9 +520,6 @@ export const ART_OF_ID: Record<string, keyof typeof EMOTE_ART> = {
 /** Tepside çizimli hücrelerin sırası (smile tepside yok: Selam ikisini birden karşılar). */
 export const TRAY_ART_IDS = ['hi', 'laugh', 'think', 'wow', 'huff', 'tea', 'congrats', 'oops', 'sad'];
 
-/** Hazır sözlerin emojisiz hâli (K22 kararı: söz kalır, emoji süsü kalkar). */
-export const SAY_LABEL: Record<string, string> = { luck: 'Bol şans', nice: 'Güzel hamle', hurry: 'Hadi ama!' };
-
 export function emoteArt(id: string): EmoteArt | null {
   const k = ART_OF_ID[id];
   return k ? EMOTE_ART[k] : null;
