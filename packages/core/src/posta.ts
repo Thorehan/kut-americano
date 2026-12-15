@@ -19,6 +19,7 @@
  *   GET  /v1/profile?posta=<sürüm>    → … mail: MailView, genel?: { v, list }  (parametresiz istek eskisi gibi)
  */
 import { type AccountRecord, type AccountStore, type ApiResult, secretMatches } from './account';
+import { trDayNum } from './pass';
 
 const DAY = 86_400_000;
 
@@ -68,7 +69,7 @@ export interface GeneralData {
   sent: number[];
 }
 
-export type MailKind = 'davet' | 'kod' | 'sira' | 'bilgi';
+export type MailKind = 'davet' | 'kod' | 'sira' | 'bilgi' | 'internetsiz';
 
 export interface MailItem {
   id: string;
@@ -177,6 +178,69 @@ export function closeReceipts(rec: AccountRecord, profile: unknown, now: number)
     now,
   );
   return { ...rec, mail, ...(paid.length ? { referral: { ...rec.referral!, grants: grants.filter((g) => !done.has(g.id)) } } : {}) };
+}
+
+// ------------------------------------------------------------------ internetsiz bot oyunu (K36; POSTA-PLAN §13)
+
+/** Günde en çok KP ve geriye dönük gün sayısı, bugün dahil (kullanıcı kararı). */
+export const OFFLINE_KP = { day: 300, days: 7 } as const;
+
+/** Bir günün toplamı. d: İstanbul takvim günü (`trDayNum`). */
+export interface OfflineDay {
+  d: number;
+  kp: number;
+}
+
+export interface OfflineReply {
+  /** Günün şimdiye dek kutuya yazılan tutarı. */
+  days: OfflineDay[];
+  /** Artık değişmeyecek günler (bitmiş ya da sayılmayan): cihaz siler. */
+  done: number[];
+  /** Bu yazmada kutuya eklenen KP. */
+  added: number;
+}
+
+/**
+ * Cihazın bildirdiği gün toplamlarından daha önce yazılmamış kısmı kutuya ekler. Beyan doğrulanamaz: koruma
+ * günlük sınırdır. Toplam geldiği için aynı paketin tekrarı bir şey eklemez; iki cihazda günün büyük toplamı geçerlidir.
+ * Alınmamış internetsiz ödül mesajı varsa tutar ona eklenir. `id`: yeni mesaj açılırsa kimliği.
+ */
+export function applyOffline(rec: AccountRecord, raw: unknown, id: string, now: number): { rec: AccountRecord; reply: OfflineReply } | null {
+  if (!Array.isArray(raw)) return null;
+  const today = trDayNum(now);
+  const first = Math.max(today - OFFLINE_KP.days + 1, trDayNum(rec.createdAt));
+  const paid = new Map((rec.offline ?? []).filter((x) => x.d >= first).map((x) => [x.d, x.kp]));
+  const seen = new Set<number>();
+  const done = new Set<number>();
+  let added = 0;
+  for (const x of raw.slice(0, 40) as (Partial<OfflineDay> | null)[]) {
+    if (!x || !Number.isSafeInteger(x.d) || typeof x.kp !== 'number' || !Number.isFinite(x.kp)) continue;
+    const d = x.d!;
+    // yarın: cihaz saati biraz ileride olabilir, günü gelince sayılır; daha ilerisi hiç sayılmaz
+    if (d === today + 1) continue;
+    if (d < today) done.add(d);
+    if (d < first || d > today) {
+      done.add(d);
+      continue;
+    }
+    seen.add(d);
+    const had = paid.get(d) ?? 0;
+    const total = Math.min(OFFLINE_KP.day, Math.floor(x.kp));
+    if (total <= had) continue;
+    paid.set(d, total);
+    added += total - had;
+  }
+  const reply: OfflineReply = { days: [...seen].map((d) => ({ d, kp: paid.get(d) ?? 0 })), done: [...done], added };
+  if (!added) return { rec, reply };
+  const items = rec.mail?.items ?? [];
+  const max = OFFLINE_KP.day * OFFLINE_KP.days;
+  const open = items.find((x) => x.k === 'internetsiz' && !x.taken && !x.closed && x.kp! + added <= max);
+  const kp = added + (open?.kp ?? 0);
+  const mail: MailItem = { id: open?.id ?? id, k: 'internetsiz', title: 'İnternetsiz oyun ödülü', text: `İnternetsiz oynadığın bot oyunundan ${kp} KP kazandın.`, at: now, kp };
+  return {
+    rec: { ...rec, offline: [...paid].map(([d, n]) => ({ d, kp: n })), mail: pruneMail({ ...rec.mail, items: [...items.filter((x) => x !== open), mail] }, now) },
+    reply,
+  };
 }
 
 export function postaOpOf(method: string, path: string): 'al' | 'sil' | null {
