@@ -1,4 +1,5 @@
-import { sawBalon } from '../balon';
+import { balon, sawBalon } from '../balon';
+import { balonCiz } from '../ui/balonCiz';
 import Phaser from 'phaser';
 import { CONTRACTS, FREE_SET_TIERS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
@@ -302,7 +303,7 @@ export class ProfileScene extends Phaser.Scene {
   }
 
   /** Koyu oluk içinde alt sekmeler (segmentli seçici). */
-  private subTabs<T extends string>(c: Phaser.GameObjects.Container, cx: number, y: number, items: { key: T; label: string }[], cur: T, onPick: (k: T) => void, bw = 150) {
+  private subTabs<T extends string>(c: Phaser.GameObjects.Container, cx: number, y: number, items: { key: T; label: string; yeni?: boolean }[], cur: T, onPick: (k: T) => void, bw = 150) {
     const g = this.add.graphics();
     const w = items.length * (bw + 6) + 14;
     groove(g, cx - w / 2, y - 30, w, 60, 22);
@@ -311,6 +312,9 @@ export class ProfileScene extends Phaser.Scene {
       const b = new Button(this, cx - w / 2 + 7 + bw / 2 + i * (bw + 6) + 3, y, bw, 46, it.label, () => onPick(it.key), UI.slate, 17);
       b.setSelected(it.key === cur, UI.slate);
       c.add(b);
+      // görülmemiş yeni içerik (N8); açık sekmenin noktası söner
+      const dot = it.yeni && it.key !== cur ? balonCiz(this, b.x + bw / 2 - 6, y - 19, 'nokta') : null;
+      if (dot) c.add(dot);
     });
   }
 
@@ -1013,7 +1017,8 @@ export class ProfileScene extends Phaser.Scene {
     c.add(vb);
 
     // §72 A (Y1): "Setler" 6. alt sekme
-    const tabs: { key: string; label: string }[] = SHOP_KINDS.map((k) => ({ key: k.kind as string, label: k.label }));
+    // Istaka'da "YENİ" etiketi dururken ayrıca nokta çizilmez
+    const tabs: { key: string; label: string; yeni?: boolean }[] = SHOP_KINDS.map((k) => ({ key: k.kind as string, label: k.label, yeni: balon(k.kind) !== 0 && !(k.kind === 'rack' && rackTabIsNew()) }));
     tabs.push({ key: 'set', label: 'Setler' });
     this.subTabs(
       c,
