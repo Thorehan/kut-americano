@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { SERVER_CAPS, buildCode } from '@kut/core';
 import { Action, CONTRACTS, ClientMsg, Game, GameState, ServerMsg, decideBotAction } from '@kut/core';
 import { RunningServer, startServer } from '../src/server';
 
@@ -696,5 +697,24 @@ describe('§82 Faz 2: özel elli oda (ağ)', () => {
     expect(l.lobby.picked).toEqual([1]);
     expect(l.lobby.custom).toBeUndefined();
     for (const x of [a, b, c]) x.close();
+  });
+});
+
+describe('sürüm ucu', () => {
+  it('GET /v1/surum: yetkisiz, yalnız derleme + protokol; kök yanıt değişmedi', async () => {
+    const base = `http://localhost:${srv.port}`;
+    const r = await fetch(`${base}/v1/surum`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('application/json');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['derleme', 'protokol']);
+    expect(body.derleme).toBe(buildCode(process.env.KUT_DERLEME));
+    expect(body.protokol).toEqual([...SERVER_CAPS]);
+    // yetki başlığı gerekmez; başka yöntem bu uca düşmez (hesap API'sinin yanıtını alır)
+    const post = await fetch(`${base}/v1/surum`, { method: 'POST' });
+    expect(post.status).not.toBe(200);
+    const root = await fetch(`${base}/`);
+    expect(await root.text()).toMatch(/^kut-server ok/);
   });
 });

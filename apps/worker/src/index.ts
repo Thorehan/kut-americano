@@ -86,7 +86,10 @@ import {
   type AccountOp,
   referralRequest,
   type ReferralOp,
+  VERSION_PATH,
+  versionInfo,
 } from '@kut/core';
+import { DERLEME } from './derleme';
 
 /**
  * Cloudflare Worker: bağlantıyı doğru odaya (Durable Object) yönlendirir.
@@ -245,9 +248,18 @@ function newCode(): string {
   return Array.from(b, (x) => CODE_ALPHABET[x % CODE_ALPHABET.length]).join('');
 }
 
+/** `GET /v1/surum`: derleme kodu + protokol yetenekleri. Köken denetimi yok, gizli bilgi yok, önbelleğe alınmaz. */
+export function versionResponse(): Response {
+  return new Response(JSON.stringify(versionInfo(DERLEME)), {
+    headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+  });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse();
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });

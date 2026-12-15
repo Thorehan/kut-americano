@@ -9,6 +9,7 @@ export * from './bot';
 export * from './rng';
 export * from './view';
 export * from './protocol';
+export * from './surum';
 export * from './room';
 export * from './split';
 export * from './account';

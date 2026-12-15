@@ -1,0 +1,34 @@
+import { CAP_CUSTOM } from './protocol';
+
+/**
+ * Sunucunun bildiği protokol yetenekleri (istemci `caps` adlarıyla aynı). Yeni bir protokol yeteneği
+ * eklenince buraya da eklenir: yayından sonra `GET /v1/surum` ile canlı sunucunun onu aldığı görülür.
+ */
+export const SERVER_CAPS: readonly string[] = [CAP_CUSTOM];
+
+/** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
+export const BUILD_UNKNOWN = 'yerel';
+
+export interface VersionInfo {
+  /** Yayınlanan commit'in kısa kodu (7 onaltılık hane) ya da "yerel". */
+  derleme: string;
+  /** Sunucunun bildiği protokol yetenekleri. */
+  protokol: string[];
+}
+
+/** Ham derleme değerinden güvenli kısa kod: yalnız onaltılık commit kodu geçer, gerisi "yerel". */
+export function buildCode(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return /^[0-9a-f]{7,40}$/.test(s) ? s.slice(0, 7) : BUILD_UNKNOWN;
+}
+
+/**
+ * `GET /v1/surum` yanıtı: yetki gerektirmez, yalnız bu iki alan. Gizli hiçbir şey taşımaz
+ * (köken listesi, yapımcı kimlikleri, oda / hesap sayısı YOK); worker ve yerel sunucu aynısını döndürür.
+ */
+export function versionInfo(raw: unknown): VersionInfo {
+  return { derleme: buildCode(raw), protokol: [...SERVER_CAPS] };
+}
+
+/** Sürüm ucunun yolu. */
+export const VERSION_PATH = '/v1/surum';
