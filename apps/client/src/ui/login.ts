@@ -318,7 +318,8 @@ async function forgotFlow(keep: { user: string }): Promise<boolean> {
 function resetWindow(user: string): Promise<boolean> {
   return formWindow<boolean>('Yeni parola', { d: 520, t: 600 }, (w) => {
     w.hiddenUser(user);
-    w.text(['Bu giriş adına kayıtlı bir hesap varsa e-postasına kod gönderdik.']);
+    // her durumda aynı yazı: hesabın varlığı ve gönderim sınırı (1 dk) buradan belli olmaz
+    w.text(['Bu giriş adına kayıtlı bir hesap varsa e-postasına kod gönderdik.', '\n', { t: 'Kod gelmediyse 1 dakika sonra yeniden isteyebilirsin.', tone: 'mut' }]);
     const code = w.field({
       name: 'code',
       label: 'E-postadaki kod',
