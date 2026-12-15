@@ -16,6 +16,11 @@ export function groupOk(tiles: readonly Tile[], c: Contract, opened: boolean): b
   return !!(((tiles.length <= MAX_SERI_LAY || asked) && asSeri(tiles)) || asKut(tiles));
 }
 
+/** Seçilen taşlarda çift nasıl aranır: açılmamış Çift Eli yalnız çift · çift isteyen özel el karma · öteki eller yok. */
+export function stagePairs(c: Contract, opened: boolean): boolean | 'karma' {
+  return c.mode === 'ciftEli' ? !opened : hasCift(c) ? 'karma' : false;
+}
+
 /**
  * Birlikte bırakılan taşların perlere bölünüşü (belirsizse null: oyun tahmin etmez).
  * Özel elin açılışında taşlar tam kural kadarsa kuralın kendisi böler (6–7'li seri de ayrılır).
@@ -25,5 +30,5 @@ export function splitStage(tiles: readonly Tile[], c: Contract, opened: boolean)
     const o = findContractOptions(tiles, c.reqs, 1)[0];
     if (o) return o;
   }
-  return uniqueMeldSplit(tiles, c.mode === 'ciftEli' ? !opened : hasCift(c) ? 'karma' : false);
+  return uniqueMeldSplit(tiles, stagePairs(c, opened));
 }

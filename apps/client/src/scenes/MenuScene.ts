@@ -34,7 +34,7 @@ import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
-import { showNotice } from '../ui/notice';
+import { showNotice, stackNotices } from '../ui/notice';
 import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
 import { openCustomList } from '../ui/customList';
 import { estimateMinutes } from '../ui/roomRules';
@@ -200,6 +200,7 @@ export class MenuScene extends Phaser.Scene {
     if (this.lastLength !== 'short') this.ruleOrder = 'classic';
 
     // Açılış tek zamanlamada (§26 G2): üst çubuk → logo → oyna alanı → kartlar (60 ms arayla) → alt çubuk
+    stackNotices(this, () => this.modalOpen()); // bildirimler üst üste yığılır (yalnız ana menü)
     const top = this.grab(() => this.buildTopBar());
     this.buildHero();
     const play = this.grab(() => this.buildPlayArea());
@@ -273,7 +274,7 @@ export class MenuScene extends Phaser.Scene {
     if (tea) {
       // açılıştaki pencereler (günlük ödül, devam et, nasıl oynanır) kapanınca göster — üst üste binmesin
       const showTea = () => {
-        const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500);
+        const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500 && !o.getData('notice'));
         if (modalOpen) return void this.time.delayedCall(400, showTea);
         showGain(this, { kp: tea, xp: 0, badges: [] });
         showNotice(this, 'success', `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`);
