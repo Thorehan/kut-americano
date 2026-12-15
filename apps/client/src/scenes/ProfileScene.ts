@@ -1,3 +1,4 @@
+import { sawBalon } from '../balon';
 import Phaser from 'phaser';
 import { CONTRACTS, FREE_SET_TIERS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
@@ -283,6 +284,10 @@ export class ProfileScene extends Phaser.Scene {
     else if (i === PROFILE_TAB.gorevler) this.renderTasks(this.body);
     else if (i === PROFILE_TAB.rozetler) this.renderBadges(this.body);
     else this.renderShop(this.body);
+    // "yeni" noktası görülünce söner (N8)
+    if (i === PROFILE_TAB.gorevler) sawBalon('gorevler');
+    else if (i === PROFILE_TAB.rozetler) sawBalon('rozetler');
+    else if (i === PROFILE_TAB.magaza && (this.shopKind as string) !== 'set') sawBalon(this.shopKind);
     if (animate) {
       this.body.setAlpha(0).setX(24 * dir);
       this.tweens.add({ targets: this.body, alpha: 1, x: 0, duration: 180, ease: 'Cubic.easeOut' });

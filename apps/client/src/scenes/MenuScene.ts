@@ -37,7 +37,11 @@ import { LONG_SECTIONS } from '../tutorial';
 import { showNotice, stackNotices } from '../ui/notice';
 import { clearSave, loadSave } from '../savegame';
 import { PROFILE_TAB } from './ProfileScene';
-import { checkBadges, claimableCount } from '../progress';
+import { checkBadges } from '../progress';
+import { type Balon, balon } from '../balon';
+import { onPosta, postaBalon } from '../posta';
+import { balonCiz, zarfCiz } from '../ui/balonCiz';
+import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { inviteCard, openFriends } from '../ui/friends';
 import { showNameLost } from '../ui/nameLost';
@@ -196,6 +200,7 @@ export class MenuScene extends Phaser.Scene {
     const play = this.grab(() => this.buildPlayArea());
     this.buildSideCards();
     this.buildPassCard();
+    this.buildPosta();
     const dock = this.grab(() => this.buildDock());
     this.enter(top, 0, -16);
     this.enter(play, 600, 16);
@@ -1691,6 +1696,33 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
   }
 
+  /** Posta kutusu (N23): zarf, Küt Pass kartının solunda, üst kenarı kartla aynı hizada. */
+  private buildPosta() {
+    const x = 989;
+    const y = 149;
+    const open = () => {
+      if (this.modalOpen()) return;
+      sfx.select();
+      openPosta(this, {
+        onKp: () => this.setKp(profile().kp),
+        onLink: (l) => {
+          if (l === 'kurallar') this.showHowTo();
+          else if (l === 'ogretici') this.startTutorial();
+          else this.scene.start('profile', { tab: l === 'magaza' ? PROFILE_TAB.magaza : PROFILE_TAB.gorevler });
+        },
+      });
+    };
+    new Button(this, x, y, 64, 58, '', open, UI.slate).setHitSize(88, 92).add(zarfCiz(this, 0, -3, 34));
+    txt(this, x, y + 45, 'Posta', 16, UI.cream, 900).setOrigin(0.5).setStroke('#06191b', 4);
+    let dot: Phaser.GameObjects.Container | null = null;
+    const paint = () => {
+      dot?.destroy();
+      dot = balonCiz(this, x + 28, y - 28, postaBalon());
+    };
+    paint();
+    this.events.once('shutdown', onPosta(paint));
+  }
+
   private buildSideCards() {
     const online = connection.available;
     this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
@@ -1923,13 +1955,13 @@ export class MenuScene extends Phaser.Scene {
 
   private buildDock() {
     const open = (tab: number) => () => this.scene.start('profile', { tab });
-    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: number; friends?: boolean }[] = [
+    const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: Balon; friends?: boolean }[] = [
       { label: 'Profil', ic: 'user', color: UI.blue, onTap: open(PROFILE_TAB.profil) },
       // §54 K8: 6. sekme ikinci sırada (taslaktaki gibi); diğer beşinin sırası aynı
       { label: 'Arkadaşlar', ic: 'team', color: 0x1f8a8a, onTap: () => this.openFriendsWin(), friends: true },
-      { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: claimableCount() },
-      { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler) },
-      { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza) },
+      { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: balon('gorevler') },
+      { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler), badge: balon('rozetler') },
+      { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza), badge: balon('magaza') },
       { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo() },
     ];
     const step = 128;
@@ -1948,15 +1980,7 @@ export class MenuScene extends Phaser.Scene {
       new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
       txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
-      if (it.badge) {
-        // alınacak ödül sayısı
-        const bg = this.add.graphics().setDepth(5);
-        bg.fillStyle(0x06191b, 1);
-        bg.fillCircle(cx + 28, y - 36, 13);
-        bg.fillStyle(0xe8483c, 1);
-        bg.fillCircle(cx + 28, y - 36, 11);
-        txt(this, cx + 28, y - 35.5, String(it.badge), 12, '#fff', 900).setOrigin(0.5).setDepth(6);
-      }
+      balonCiz(this, cx + 28, y - 36, it.badge ?? 0); // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }
 
