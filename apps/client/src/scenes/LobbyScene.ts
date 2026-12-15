@@ -13,6 +13,8 @@ import { sheetIn, sheetOut } from '../ui/backdrop';
 import { HandsInfo, Under, infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
+import { formBack } from '../ui/formWindow';
+import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
 import { icon } from '../ui/icons';
@@ -146,6 +148,7 @@ export class LobbyScene extends Phaser.Scene {
     this.handsPop = null;
     this.seatPop = null;
     this.prevLobby = null;
+    this.joinCode = '';
     this.createOrder = load('kut-rule-order') === 'random' ? 'random' : 'classic';
     this.createMode = load('kut-last-mode') === 'team' ? 'team' : 'solo';
 
@@ -249,6 +252,16 @@ export class LobbyScene extends Phaser.Scene {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
       this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false, m.turnLeft, m.deal, m.nextLeft);
+    } else if (m.t === 'error' && m.reason === 'kayit') {
+      // giriş sistemi: uyarı yerine "hesabını tamamla"; tamamlanınca davet bağlantısındaki odaya yeniden girilir
+      this.setStatus('');
+      this.showHome();
+      const code = this.joinCode;
+      void accountAsked(this, m.message).then((ok) => {
+        if (!this.sys.isActive()) return;
+        this.fitName();
+        if (ok && code) this.join(code);
+      });
     } else if (m.t === 'error') {
       sfx.error();
       haptic(HAPTIC.strong);
@@ -284,6 +297,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
+    if (formBack()) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();
     else if (this.handsPop) this.closeHandsPop();
@@ -510,11 +524,15 @@ export class LobbyScene extends Phaser.Scene {
     this.join(normalizeCode(v));
   }
 
+  /** Son girilmek istenen oda (kayıt istenirse sonrasında yeniden denenir). */
+  private joinCode = '';
+
   private join(code: string) {
     if (code.length !== 4) {
       showNotice(this, 'warn', 'Oda kodu 4 karakter olmalı');
       return;
     }
+    this.joinCode = code;
     this.setStatus(`${code} odasına katılınıyor…`);
     const go = () => {
       connection.openRoom(code);
