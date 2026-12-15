@@ -208,7 +208,7 @@ export async function accountRequest(
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}) } };
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}) } };
   if (op === 'get') {
     const touched = await touchSession(rec, secret, now);
     if (touched) await store.save((rec = touched));

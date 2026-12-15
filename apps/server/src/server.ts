@@ -66,6 +66,8 @@ import {
   syncNameAudit,
   AUTH_LIMITS,
   CAP_LOGIN,
+  LoginGate,
+  NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
   type AuthTokenOp,
@@ -345,6 +347,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
+          if (isPut && authEnv && out.status === 200) out.body = { ...(out.body as object), login: true };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -353,6 +356,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           status: 404,
           body: { error: 'Bulunamadı.' },
         };
+        if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), login: true };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
@@ -389,13 +393,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
   }
 
   const wss = new WebSocketServer({
@@ -478,11 +482,21 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     if ((req.url ?? '').startsWith('/mm')) {
+      const gate = authEnv
+        ? new LoginGate<MMClientMsg>(
+            async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
+            () => ws.readyState === WebSocket.OPEN,
+            (m) => matchmaker.handle(mmc, m),
+            () => mmc.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
+          )
+        : null;
       const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
       ws.on('message', (data) => {
         try {
           const m = JSON.parse(String(data)) as MMClientMsg;
-          if (m && typeof m === 'object') matchmaker.handle(mmc, m);
+          if (!m || typeof m !== 'object') return;
+          if (gate) void gate.receive(m);
+          else matchmaker.handle(mmc, m);
         } catch {
           /* bozuk mesaj */
         }
@@ -491,6 +505,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws);
+    const gate = authEnv
+      ? new LoginGate<ClientMsg>(
+          async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
+          () => ws.readyState === WebSocket.OPEN,
+          (m) => handle(client, m),
+          () => client.send({ t: 'error', message: NEED_ACCOUNT, fatal: true, reason: 'kayit' }),
+        )
+      : null;
     ws.on('message', (data) => {
       let msg: ClientMsg;
       try {
@@ -500,7 +522,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (!msg || typeof msg !== 'object') return;
       try {
-        handle(client, msg);
+        if (gate) void gate.receive(msg);
+        else handle(client, msg);
       } catch (e) {
         console.error('mesaj hatası', e);
         client.send({ t: 'error', message: 'Sunucu hatası.' });

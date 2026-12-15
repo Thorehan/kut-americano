@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { RunningServer, startServer } from '../src/server';
 
 /** Giriş sistemi uçları (yerel sunucu). Worker aynı çekirdeği kullanır: apps/worker/test-local-giris.mjs. */
@@ -36,6 +37,9 @@ describe('giriş bayrağı KAPALI (varsayılan)', () => {
     const prof = (await call('GET', '/v1/profile', undefined, t)).body;
     expect(Object.keys(prof).sort()).toEqual(['pass', 'profile', 'rev', 'tester', 'updatedAt']);
     expect(await call('GET', '/v1/profile', undefined, t.slice(0, -1) + (t.endsWith('a') ? 'b' : 'a'))).toEqual({ status: 401, body: { error: 'Hesap bulunamadı.' } });
+    // kayıtsız hesap çevrimiçi girer (bugünkü gibi)
+    expect((await ws('/ws?new=1', [{ t: 'create', name: 'A', mode: 'solo', ruleOrder: 'classic' }]))[0]).toMatchObject({ t: 'joined' });
+    expect((await ws('/mm', [{ t: 'queue', name: 'A' }]))[0]).toMatchObject({ t: 'queued' });
     expect(await call('DELETE', '/v1/account', undefined, t)).toEqual({ status: 200, body: { ok: true } });
   });
 });
@@ -80,4 +84,32 @@ describe('giriş bayrağı AÇIK', () => {
     for (let i = 0; i < 10; i++) expect((await call('POST', '/v1/auth/login', { username: `yok_${i}`, password: 'yanlis-parola' })).status).toBe(401);
     expect((await call('POST', '/v1/auth/login', { username: 'yok_x', password: 'yanlis-parola' })).status).toBe(429);
   });
+
+  it('çevrimiçi kapısı: kayıtsız giremez, kayıtlı oda kurar / sıraya girer, anahtar yankılanmaz', async () => {
+    const { call, code } = await open(true);
+    const g = (await call('POST', '/v1/account')).body.token as string;
+    const t = (await call('POST', '/v1/auth/register', REG)).body.token as string;
+    const create = { t: 'create', name: 'A', mode: 'solo', ruleOrder: 'classic' };
+    for (const acc of [undefined, g, t, 'bozuk']) expect(await ws('/ws?new=1', [{ ...create, acc }])).toMatchObject([{ t: 'error', reason: 'kayit', fatal: true }]);
+    await call('POST', '/v1/auth/verify', { code: await code() }, t);
+    const seen = await ws('/ws?new=1', [{ ...create, acc: t }, { t: 'ping' }]);
+    // sıra korunur: odaya giriş denetimi bitmeden gelen ileti öne geçmez
+    expect(seen[0]).toMatchObject({ t: 'joined' });
+    expect(seen.at(-1)).toEqual({ t: 'pong' });
+    expect(JSON.stringify(seen)).not.toContain(t);
+    expect(await ws('/mm', [{ t: 'queue', name: 'A' }])).toMatchObject([{ t: 'matchFailed', reason: 'kayit' }]);
+    expect((await ws('/mm', [{ t: 'queue', name: 'A', acc: t }]))[0]).toMatchObject({ t: 'queued' });
+  });
 });
+
+/** Bağlan, iletileri gönder, kısa süre gelenleri topla. */
+async function ws(path: string, msgs: object[]): Promise<Record<string, unknown>[]> {
+  const s = new WebSocket(`ws://localhost:${srv.port}${path}`);
+  const got: Record<string, unknown>[] = [];
+  s.on('message', (d) => got.push(JSON.parse(String(d))));
+  await new Promise((r) => s.on('open', r));
+  for (const m of msgs) s.send(JSON.stringify(m));
+  await new Promise((r) => setTimeout(r, 400));
+  s.close();
+  return got;
+}

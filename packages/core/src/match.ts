@@ -58,7 +58,7 @@ export function prefGameOptions(pref: MatchPref): { length: 'short' | 'full'; fi
 }
 
 export type MMClientMsg =
-  | { t: 'queue'; name: string; avatar?: string; color?: number; card?: PlayerCard; pref?: MatchPref; table?: TableId }
+  | { t: 'queue'; name: string; avatar?: string; color?: number; card?: PlayerCard; pref?: MatchPref; table?: TableId; /** Bkz. protocol.ts create.acc. */ acc?: string }
   | { t: 'accept' }
   | { t: 'decline' }
   | { t: 'leaveQueue' }
@@ -68,7 +68,7 @@ export type MMServerMsg =
   | { t: 'queued'; waiting: number }
   | { t: 'match'; seats: MatchSeat[]; you: number; msLeft: number }
   | { t: 'matchReady'; code: string; ticket: string }
-  | { t: 'matchFailed'; requeued: boolean; message: string }
+  | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit' }
   | { t: 'pong' };
 
 export interface MMClient {

@@ -445,6 +445,49 @@ export function isPublicAuthOp(op: AuthOp): op is AuthPublicOp {
   return (PUBLIC_OPS as string[]).includes(op);
 }
 
+export const NEED_ACCOUNT = 'Online oynamak için hesabını tamamla.';
+
+/**
+ * Çevrimiçi kapısı (yalnız giriş sistemi açıkken kurulur; bağlantı başına bir tane): odaya / sıraya giriş
+ * iletisi kayıtlı hesap anahtarı ister. Denetim sürerken gelen iletiler sırasını bekler; bağlantı bu arada
+ * kapandıysa hiçbiri işlenmez. Anahtar odaya geçmez (silinir). Koltuğa dönüş (rejoin) oda jetonuyladır, serbest.
+ */
+export class LoginGate<M extends { t: string }> {
+  private chain: Promise<void> | null = null;
+
+  constructor(
+    private registered: (token: string) => Promise<boolean>,
+    private alive: () => boolean,
+    private run: (m: M) => void,
+    private deny: () => void,
+  ) {}
+
+  receive(m: M): Promise<void> {
+    const gated = m.t === 'create' || m.t === 'join' || m.t === 'queue';
+    if (!gated && !this.chain) {
+      this.run(m);
+      return Promise.resolve();
+    }
+    const job = (this.chain ?? Promise.resolve())
+      .then(async () => {
+        if (gated) {
+          const { acc, ...rest } = m as M & { acc?: unknown };
+          const ok = typeof acc === 'string' && !!acc && (await this.registered(acc).catch(() => false));
+          if (!this.alive()) return;
+          if (!ok) return this.deny();
+          return this.run(rest as unknown as M);
+        }
+        if (this.alive()) this.run(m);
+      })
+      .catch((e) => console.error('mesaj hatası', e))
+      .finally(() => {
+        if (this.chain === job) this.chain = null;
+      });
+    this.chain = job;
+    return job;
+  }
+}
+
 /** E-posta gönderen işlemler: IP sayacı gönderim sınırına göre işler. */
 export function authSends(op: AuthOp): boolean {
   return op === 'register' || op === 'protect' || op === 'resend' || op === 'email' || op === 'forgot' || op === 'remind';

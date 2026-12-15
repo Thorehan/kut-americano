@@ -94,6 +94,8 @@ import {
   type ReferralOp,
   AUTH_LIMITS,
   CAP_LOGIN,
+  LoginGate,
+  NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
   type AuthTokenOp,
@@ -162,6 +164,16 @@ type MailSender = (m: Mail) => Promise<void>;
 function mailerFor(env: Env): MailSender | null {
   if (env.DEV_MAIL === '1') return (m) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('dev:outbox')).outboxPut(m);
   return null;
+}
+
+/** Giriş sistemi gerçekten çalışıyor mu (bayrak + sır + gönderici). Eksikse kimse çevrimiçinden men edilmez. */
+function loginOpen(env: Env): boolean {
+  return env.GIRIS === '1' && !!env.AUTH_PEPPER && !!mailerFor(env);
+}
+
+/** Çevrimiçi kapısı: anahtar geçerli ve hesap kayıtlı mı. */
+async function isRegisteredToken(env: Env, token: string): Promise<boolean> {
+  return !!(await accountFacts(env, `Bearer ${token}`))?.registered;
 }
 
 const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
@@ -311,6 +323,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
   const r = (await stub.request(passOp ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
+  // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
+  if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true };
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
   if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
   return json(r);
@@ -331,13 +345,13 @@ async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> 
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
 }
 
 function newCode(): string {
@@ -357,7 +371,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(env.GIRIS === '1');
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(loginOpen(env));
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('kut-server ok (cloudflare)\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
@@ -446,6 +460,15 @@ export class RoomDO extends DurableObject<Env> {
     const [clientSide, serverSide] = Object.values(pair) as [WebSocket, WebSocket];
     serverSide.accept();
     const client = new SocketClient(serverSide);
+    let closed = false;
+    const gate = loginOpen(this.env)
+      ? new LoginGate<ClientMsg>(
+          (t) => isRegisteredToken(this.env, t),
+          () => !closed,
+          (m) => this.onMessage(client, m),
+          () => client.send({ t: 'error', message: NEED_ACCOUNT, fatal: true, reason: 'kayit' }),
+        )
+      : null;
     serverSide.addEventListener('message', (e) => {
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
@@ -456,13 +479,17 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       try {
-        this.onMessage(client, msg);
+        if (gate) void gate.receive(msg);
+        else this.onMessage(client, msg);
       } catch (err) {
         console.error('mesaj hatası', err);
         client.send({ t: 'error', message: 'Sunucu hatası.' });
       }
     });
-    const gone = () => this.room?.disconnect(client);
+    const gone = () => {
+      closed = true;
+      this.room?.disconnect(client);
+    };
     serverSide.addEventListener('close', gone);
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });
@@ -1147,17 +1174,31 @@ export class MatchmakerDO extends DurableObject<Env> {
         }
       },
     };
+    let closed = false;
+    const gate = loginOpen(this.env)
+      ? new LoginGate<MMClientMsg>(
+          (t) => isRegisteredToken(this.env, t),
+          () => !closed,
+          (m) => this.mm.handle(client, m),
+          () => client.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
+        )
+      : null;
     serverSide.addEventListener('message', (e) => {
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
       try {
         const m = JSON.parse(data) as MMClientMsg;
-        if (m && typeof m === 'object') this.mm.handle(client, m);
+        if (!m || typeof m !== 'object') return;
+        if (gate) void gate.receive(m);
+        else this.mm.handle(client, m);
       } catch {
         /* bozuk mesaj */
       }
     });
-    const gone = () => this.mm.disconnect(client);
+    const gone = () => {
+      closed = true;
+      this.mm.disconnect(client);
+    };
     serverSide.addEventListener('close', gone);
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });
