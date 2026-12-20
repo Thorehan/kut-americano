@@ -2779,24 +2779,29 @@ export class TableScene extends Phaser.Scene {
 
   private setStepOpen(open: boolean, animate: boolean) {
     this.stepOpen = open;
-    // tutamaktan çekildiyse ray göründüğü yerden, ıstakanın arkasında devam eder
+    // tutamaktan çekildiyse ray göründüğü yerden devam eder
     const pulled = this.railPull?.moved ? this.railBox.y : null;
-    this.railBox.setDepth(pulled === null ? 159 : -10.5);
     const d = animate ? dur(DUR.slow + 90) : 0;
     const parts = [this.railBox, this.railTag];
     this.tweens.killTweensOf(parts);
     if (open) parts.forEach((o) => o.setVisible(true));
     if (!d) {
-      parts.forEach((o) => o.setAlpha(open ? 1 : 0).setY(0).setVisible(open));
+      parts.forEach((o) => o.setAlpha(1).setY(0).setVisible(open));
+      this.railBox.setDepth(159);
       return;
     }
-    // takılırken ıstakanın arkasından yükselir, sökülürken oraya iner
-    if (pulled !== null) parts.forEach((o) => o.setAlpha(1).setY(pulled));
-    else if (open) parts.forEach((o) => o.setAlpha(0).setY(26));
+    // Katı ahşap parça: saydamlıktan belirmez; ıstakanın arkasından (ıstakanın altındaki derinlikte, üst kenarı
+    // örter) yukarı kayarak çıkar, sökülürken aynı yoldan içeri girer. Gizli yeri: üst kenarı ıstakanın kenarının altında.
+    const hidden = RACK.board.y - RAIL.y + 2;
+    this.railBox.setDepth(-10.5);
+    parts.forEach((o) => o.setAlpha(1).setY(pulled ?? (open ? hidden : o.y)));
+    if (this.railGrip) {
+      this.tweens.killTweensOf(this.railGrip);
+      this.tweens.add({ targets: this.railGrip, y: RAIL_GRIP.y0 - (open ? RAIL_GRIP.travel : 0), duration: d, ease: open ? EASE.out : EASE.inOut });
+    }
     this.tweens.add({
       targets: parts,
-      alpha: open ? 1 : 0,
-      y: open ? 0 : pulled !== null ? RAIL_GRIP.travel : 26,
+      y: open ? 0 : hidden,
       duration: d,
       ease: open ? EASE.out : EASE.inOut,
       onComplete: () => {
@@ -2844,11 +2849,11 @@ export class TableScene extends Phaser.Scene {
     clamp(x + w - 22);
     g.fillStyle(0xc9a050, 1);
     for (const sx of [x + 10, x + w - 10]) g.fillCircle(sx, y + 12, 3);
-    this.railBox = this.add.container(0, 0, [g]).setDepth(159).setVisible(false).setAlpha(0);
+    this.railBox = this.add.container(0, 0, [g]).setDepth(159).setVisible(false);
 
     const t = txt(this, 0, 0, 'EK +0', 17, '#ffe9a8', 900).setOrigin(0.5);
     const tg = this.add.graphics();
-    this.railTag = this.add.container(0, 0, [tg, t]).setDepth(176).setVisible(false).setAlpha(0);
+    this.railTag = this.add.container(0, 0, [tg, t]).setDepth(176).setVisible(false);
     this.railTag.setData('n', -1);
     if (!this.mode.tutorial && !this.mode.vitrin) this.buildGrip();
   }
@@ -2864,6 +2869,7 @@ export class TableScene extends Phaser.Scene {
     this.railGrip = this.add.container(x, y0, [g, zone]).setDepth(165);
     zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.railPull || this.dragging || this.dealing || this.dealBusy) return;
+      if (this.railGrip) this.tweens.killTweensOf(this.railGrip);
       this.railPull = { p: p.id, y0: p.worldY, t: this.stepOpen ? 1 : 0, moved: false };
     });
     const move = (p: Phaser.Input.Pointer) => {
@@ -2904,7 +2910,7 @@ export class TableScene extends Phaser.Scene {
     const on = !this.dealing && !this.dealBusy && !this.stepUsed() && this.stepOpen === this.railHand && this.s.phase !== 'gameOver';
     c.setVisible(on);
     if (!on) return;
-    c.setY(RAIL_GRIP.y0 - (this.stepOpen ? RAIL_GRIP.travel : 0));
+    if (!this.tweens.isTweening(c)) c.setY(RAIL_GRIP.y0 - (this.stepOpen ? RAIL_GRIP.travel : 0)); // ray kayarken onunla gider
     const dir = this.stepOpen ? -1 : 1;
     if (c.getData('dir') === dir) return;
     c.setData('dir', dir);
