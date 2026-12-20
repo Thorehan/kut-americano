@@ -125,6 +125,7 @@ import {
   firstHandLeaveFree,
   leavePenalty,
   penaltyExempt,
+  playerCard,
   profile,
   rackName,
   recordFirstHandLeave,
@@ -1873,6 +1874,11 @@ export class TableScene extends Phaser.Scene {
       menu: new Button(this, 1220, 40, 54, 54, '', () => this.showGameMenu(), UI.slate).setIcon(icon('menu'), 28),
     };
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
+    // kendi oyuncu kartım: ☰'nin hemen altında küçük simge (vitrin ve önizlemede yok). Dokunma alanı 86 birim
+    // (telefonda ≥44 px): üst kenarı ☰'nin altında başlar, alt kenarı sağdaki oyuncunun kartına değmez
+    if (!this.mode.preview && !this.mode.vitrin) {
+      new Button(this, 1220, 104, 46, 46, '', () => this.showPlayerCard(0), UI.slate).setIcon(icon('user'), 24).setHitSize(86, 86, 7).setDepth(80);
+    }
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
       this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);
@@ -6339,7 +6345,7 @@ export class TableScene extends Phaser.Scene {
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
     if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
-    if (this.overlayKind === 'menu' || this.overlayKind === 'scores') this.closeOverlay();
+    if (this.overlayKind === 'menu' || this.overlayKind === 'scores' || this.overlayKind === 'player') this.closeOverlay();
     else if (this.overlayKind === 'none') this.showGameMenu();
     return true;
   }
@@ -6403,7 +6409,7 @@ export class TableScene extends Phaser.Scene {
    * Pencerenin dışına (karartmaya) dokununca kapanır; panelin kendisine dokunmak kapatmaz.
    * Oyun içi menü ve çıkış onayı için (dışarı dokunmak = Vazgeç).
    */
-  /** Oyun içinde oyuncunun profil penceresi (koltuğuna dokununca). Dışarı dokununca ya da "Kapat" ile kapanır. */
+  /** Oyun içinde oyuncunun profil penceresi (koltuğuna dokununca; kendiminki ☰ altındaki simgeden). Dışarı dokununca ya da "Kapat" ile kapanır. */
   private showPlayerCard(seat: number) {
     if (this.overlayKind !== 'none' && this.overlayKind !== 'player') return; // el sonu, istek vb. açıkken açılmaz
     const s = this.s;
@@ -6438,10 +6444,12 @@ export class TableScene extends Phaser.Scene {
       if (nameT.x + nameT.width + 12 + (rb.getData('w') as number) <= cx + W / 2 - 24) c.add(rb);
       else rb.destroy();
     }
-    const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
+    const partner = seat !== 0 && s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
     // botun kartı yalnız ıstakasını taşır (K11): istatistik gösterilmez
-    const human = p.card && !p.isBot ? p.card : undefined;
+    // kendi kartım güncel profilden: oyun başında gönderilen kart eskimiş ya da (eski kayıtta) hiç olmayabilir
+    const card = seat === 0 && !this.mode.vitrin ? playerCard() : p.card;
+    const human = card && !p.isBot ? card : undefined;
     const lvl = human ? `Seviye ${human.level}` : '';
     const sub = txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800);
     c.add(sub);
