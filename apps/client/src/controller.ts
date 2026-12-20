@@ -380,6 +380,9 @@ export class OnlineController implements GameController {
   deal: DealNow | null = null;
   /** K8 N18: sunucunun yeni eli kendiliğinden başlatacağı an (el sonunda); bilinmiyorsa null. */
   nextAt: { round: number; at: number } | null = null;
+  /** El sonunda hazır diyenler (görünüm sırasıyla) ve 3-2-1 sürüyor mu; eski sunucuda null. */
+  nextReady: boolean[] | null = null;
+  nextGo = false;
   dealKnown = false;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
@@ -387,12 +390,14 @@ export class OnlineController implements GameController {
 
   constructor(
     private conn: Connection,
-    initial: { view: GameState; online: boolean[]; turnLeft?: number; nextLeft?: number; deal?: DealInfo },
+    initial: { view: GameState; online: boolean[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo },
   ) {
     this.game = Game.fromState(initial.view);
     this.presence = initial.online;
     this.setClock(initial.view, initial.turnLeft);
     if (typeof initial.nextLeft === 'number' && initial.view.phase === 'roundOver') this.nextAt = { round: initial.view.roundIndex, at: Date.now() + initial.nextLeft };
+    this.nextReady = initial.nextReady ?? null;
+    this.nextGo = initial.nextGo === true;
     this.setDeal(initial.view, initial.deal);
     this.unsub = conn.on((m: ServerMsg) => {
       if (m.t === 'state') {
@@ -400,6 +405,8 @@ export class OnlineController implements GameController {
         this.presence = m.online;
         this.setClock(m.view, m.turnLeft);
         this.nextAt = typeof m.nextLeft === 'number' && m.view.phase === 'roundOver' ? { round: m.view.roundIndex, at: Date.now() + m.nextLeft } : null;
+        this.nextReady = m.nextReady ?? null;
+        this.nextGo = m.nextGo === true;
         this.setDeal(m.view, m.deal);
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
@@ -427,6 +434,10 @@ export class OnlineController implements GameController {
   act(action: Action): string | null {
     this.conn.send({ t: 'act', action });
     return null;
+  }
+  /** El sonunda sonraki ele hazır ver ya da vazgeç. */
+  setNextReady(on: boolean) {
+    this.conn.send(on ? { t: 'act', action: { type: 'nextRound' } } : { t: 'ready', ready: false });
   }
   sendRack(r: RackLayout) {
     // eklenti (§39 A, arka ray) yalnız doluysa gider; eski sunucu bu alanı yok sayar

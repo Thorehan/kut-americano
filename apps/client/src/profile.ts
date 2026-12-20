@@ -1,6 +1,7 @@
-import type { PlayerCard, RackId } from '@kut/core';
+import type { PlayerCard, RackId, RoundResult } from '@kut/core';
 import { DEFAULT_RACK, cleanFrameId, cleanRackId } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
+import { FACES } from './ui/yuzler';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
  * temalar, günlük ödül ve video sınırları. Şimdilik cihazda (localStorage) saklanır.
@@ -90,6 +91,8 @@ export interface Profile {
   dealByHand?: boolean;
   /** Masada hazır ifadeler (Ayarlar, §54 K9). Seçilmediyse açık; kapalıysa düğme gizli, gelenler görünmez. */
   showEmotes?: boolean;
+  /** İfade tepsisinin favori satırı: ifade kimlikleri, sıralı, en çok 5 (bkz. ui/favori.ts). */
+  favEmotes?: string[];
   /** §61 Faz B: uygulanmış sunucu ödülleri (davet ödülü; aynı ödül iki kez verilmesin, cihazlar arası). */
   grantsDone?: string[];
   /** N8 / N23: görülen yeniliklerin ve okunan mesajların işaretleri (bkz. balon.ts, posta.ts). */
@@ -116,7 +119,6 @@ export interface SeenState {
 export type Experience = 'new' | 'okey' | 'kut';
 export const EXPERIENCE_LABELS: Record<Experience, string> = { new: 'Tamamen yeniyim', okey: 'Okey biliyorum', kut: 'Küt biliyorum' };
 
-export const AVATARS = ['🦊', '🐺', '🦁', '🐯', '🐻', '🐼', '🐸', '🦉', '🐙', '🦄', '🐢', '🐝', '😎', '🤠', '👑', '🎩'];
 export const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a, 0x2e9a5c, 0x1fb5b0, 0xe05d9a, 0x5b6b7a];
 
 export type ThemeKind = 'tile' | 'felt' | 'back' | 'frame' | 'rack';
@@ -352,10 +354,28 @@ export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 500];
 export const VIDEO_REWARDS = [100, 120, 150, 180, 220];
 export const VIDEO_REWARD = VIDEO_REWARDS[0];
 export const VIDEO_DAILY_LIMIT = VIDEO_REWARDS.length;
-export const ROUND_WIN_KP = 25;
+/** Okeyle (ya da çift okeyle) bitirilen her el için, oyun sonunda verilir. Düz biten elin KP'si yok. */
 export const ROUND_WIN_OKEY_KP = 50;
+export const ROUND_WIN_XP = 40;
+export const ROUND_LOSS_XP = 10;
 export const PLACE_KP = [300, 150, 75, 25];
 export const PLACE_XP = [100, 50, 25, 10];
+
+/**
+ * Oyun bitince verilecek toplam ödül. El arasında KP/XP verilmez; eller oyunun geçmişinden sayılır,
+ * bu yüzden kayıttan dönülen oyunda da doğru çıkar. Özel eller (§82) sayılmaz.
+ */
+export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 'custom'>[], place: number, seat = 0): { kp: number; okeys: number; okeyKp: number; xp: number } {
+  const rounds = history.filter((h) => !h.custom);
+  const won = rounds.filter((h) => h.winner === seat);
+  const okeys = won.filter((h) => h.finishType === 'okey' || h.finishType === 'ciftOkey').length;
+  return {
+    kp: PLACE_KP[place] ?? 0,
+    okeys,
+    okeyKp: okeys * ROUND_WIN_OKEY_KP,
+    xp: (PLACE_XP[place] ?? 0) + won.length * ROUND_WIN_XP + (rounds.length - won.length) * ROUND_LOSS_XP,
+  };
+}
 
 const KEY = 'kut-profile';
 
@@ -386,7 +406,7 @@ function defaults(): Profile {
   }
   return {
     name,
-    avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+    avatar: FACES[Math.floor(Math.random() * FACES.length)],
     color: AVATAR_COLORS[0],
     kp: 0,
     xp: 0,

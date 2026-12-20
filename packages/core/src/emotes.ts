@@ -22,12 +22,23 @@ export const EMOTES: readonly Emote[] = [
   // §72 B Küt Pass, Kış Masalı (ücretsiz yol 5 ve 15)
   { id: 'kardan', text: '⛄', kind: 'emoji', pass: true },
   { id: 'kartanesi', text: '❄️', kind: 'emoji', pass: true },
-  { id: 'hi', text: 'Selam! 👋', kind: 'say' },
-  { id: 'luck', text: 'Bol şans 🍀', kind: 'say' },
-  { id: 'congrats', text: 'Tebrikler! 👏', kind: 'say' },
-  { id: 'nice', text: 'Güzel hamle 👍', kind: 'say' },
-  { id: 'hurry', text: 'Hadi ama! ⏳', kind: 'say' },
-  { id: 'oops', text: 'Eyvah! 😅', kind: 'say' },
+  { id: 'hi', text: 'Selam!', kind: 'say' },
+  { id: 'luck', text: 'Bol şans', kind: 'say' },
+  { id: 'congrats', text: 'Tebrikler!', kind: 'say' },
+  { id: 'nice', text: 'Güzel hamle', kind: 'say' },
+  { id: 'hurry', text: 'Hadi ama!', kind: 'say' },
+  { id: 'oops', text: 'Eyvah!', kind: 'say' },
+  // K13: 10 yeni söz (eski sunucu bilinmeyen kimliği yok sayar, eski istemci göstermez)
+  { id: 'gg', text: 'İyi oyunlar', kind: 'say' },
+  { id: 'thanks', text: 'Teşekkürler', kind: 'say' },
+  { id: 'hands', text: 'Ellerine sağlık', kind: 'say' },
+  { id: 'respect', text: 'Helal olsun', kind: 'say' },
+  { id: 'nooo', text: 'Yapma ya!', kind: 'say' },
+  { id: 'notiles', text: 'Taş gelmiyor', kind: 'say' },
+  { id: 'itsok', text: 'Olur böyle şeyler', kind: 'say' },
+  { id: 'yourturn', text: 'Sıra sende', kind: 'say' },
+  { id: 'again', text: 'Bir el daha?', kind: 'say' },
+  { id: 'bye', text: 'Görüşürüz', kind: 'say' },
 ];
 
 /** Hız sınırı: koltuk başına EMOTE_WINDOW_MS içinde en çok EMOTE_LIMIT ifade; fazlası sessizce düşer. */

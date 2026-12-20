@@ -14,14 +14,17 @@ import {
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
   type AddPosition,
+  type Requirement,
   withJokerSwapped,
   isCustomGame,
   jokerSlots,
+  layKindChoices,
   tileName,
   withTile,
   seriEnd,
   matchContract,
   Meld,
+  type MeldKind,
   asCift,
   meldProblem,
   asKut,
@@ -47,9 +50,10 @@ import {
   dealerOf,
 } from '@kut/core';
 import { EMOTES, EmoteLimiter, PASS, dative, emoteText, possessive } from '@kut/core';
-import { GameController, LocalController } from '../controller';
+import { GameController, LocalController, OnlineController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
-import { SAY_LABEL, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
+import { isWinter, winterImage } from '../ui/kisCiz';
 import { setWhere } from '../net/friends';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
@@ -72,6 +76,7 @@ import {
   RAIL_LIFT,
   RENDER_SCALE,
   RULE_CARD,
+  RULE_OPEN,
   RULE_PILL,
   RULE_DESC_W,
   SEAT_ANCHOR,
@@ -88,7 +93,7 @@ import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
 import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
 import { Button } from '../ui/Button';
-import { fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
+import { fitText, fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { bakedImage } from '../ui/bake';
 import { CETELE, HAND_FONT, HAND_PAD, handFontReady, onBase, handLine, hatch, loadHandFont, paper, penOval, tally, wobble, baseOf } from '../ui/cetele';
 import { avatar, avatarFace, creamTile } from '../ui/hud';
@@ -99,10 +104,15 @@ import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
+import { shortStatus } from '../view/statusShort';
+import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
+import { layWaitText } from '../view/layHint';
+import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
+import { nextRoundView } from '../view/nextRound';
 import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
@@ -112,17 +122,15 @@ import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
   Badge,
-  Gain,
   KP,
-  PLACE_KP,
-  PLACE_XP,
-  ROUND_WIN_KP,
   ROUND_WIN_OKEY_KP,
   award,
+  gameReward,
   grant,
   firstHandLeaveFree,
   leavePenalty,
   penaltyExempt,
+  playerCard,
   profile,
   rackName,
   recordFirstHandLeave,
@@ -318,9 +326,10 @@ export function rackRows(hand: readonly Tile[], r: RackLayout | null): (number |
   return step.some((x) => x !== null) ? rows : rows.slice(0, 2);
 }
 
-export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
+/** reqs: elin kuralı (el açılmadan Küt diz / Seri diz): kuralın istediği boydaki per önce kurulur, bozulmaz ve başa gelir. */
+export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut', reqs?: readonly Requirement[]): Tile[][] {
   // önce perler (okeysiz; §26 D5): seçilen tür öncelikli, en iyi bölünüş kadar taş kapsıyorsa (N27); kalanlar seçilen düzene göre
-  const best = arrangeMelds(tiles, by);
+  const best = arrangeMelds(tiles, by, undefined, reqs);
   const ordered = best
     .filter((m) => (by === 'seri' ? !!asSeri(m) : !!asKut(m)))
     .concat(best.filter((m) => (by === 'seri' ? !asSeri(m) : !asKut(m))))
@@ -391,10 +400,14 @@ const DEAL_TAG_AT = [
 const BUBBLE_MIN_MS = 700;
 /** n42-balon: "elinde okey kaldı" balonu el sonu penceresi açılmadan en az bu kadar okunur. */
 const HELD_READ_MS = 1600;
+/** Süre rozeti varken durum yazısının sağ sınırı: rozetin (merkez x 896, son 5 sn'de yarıçap 36, vuruşta ≈48) solu. */
+const STATUS_CLOCK_MAX_X = 844;
 /** Kendi balonumun satırı (masada kendi per sıramın ortası). */
 const MY_BUBBLE_Y = 382;
 /** K22: masadaki çizimli emote'un ölçeği (kutu 80 × 106, söz ≈ 17,6 px). */
 const EMOTE_SCALE = 0.8;
+/** K13: hareketsiz kış tepkisi bu kadar görünür (taşçıkların iki döngüsü kadar). */
+const WINTER_MS = 2800;
 /**
  * §71 deste sayısının üst kenarı: altın halkanın (r 58, kalınlık 4) altında. "İSTEK YOK" aynı satırda
  * sağında durur (altına konsa kendi per alanının taşlarına biner; ray açıkken per alanı 350'den başlar).
@@ -447,6 +460,7 @@ export class TableScene extends Phaser.Scene {
   /** Bir önceki çizimde alınabilir olan yan taş (gizli ele giderken uçacağı yeri bulmak için). */
   private lastFresh: { id: number; from: number } | null = null;
   private turnStartedAt = 0;
+  private turnTotal = TURN_MS;
   /** Online: el başı beklemesinin bittiği an (Date.now); sıra süreleri bundan önce işlemez. */
   private roundHoldUntil = 0;
   private mode!: TableData;
@@ -589,7 +603,20 @@ export class TableScene extends Phaser.Scene {
   /** n42-balon: bu el sonunda elinde okey kalan koltuklar (tebrik ifadesi göndermez, balonu ezilmez). */
   private heldSeats = new Set<number>();
   /** Oyun sonu ödülü (video ile 2 katlanabilir). */
-  private finalGain: { kp: number; xp: number; doubled: boolean } | null = null;
+  private finalGain: {
+    /** Derece KP'si ("2 Kat" yalnız bunu katlar). */
+    kp: number;
+    xp: number;
+    /** Okeyle bitirdiğim el sayısı ve KP'si. */
+    okeys: number;
+    okeyKp: number;
+    /** Bu oyunla atlanan seviye ve ödülü (yoksa 0). */
+    level: number;
+    levelKp: number;
+    doubled: boolean;
+    /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
+    shown: boolean;
+  } | null = null;
   /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
   private finalAnimated = false;
 
@@ -1390,7 +1417,7 @@ export class TableScene extends Phaser.Scene {
       grip.fillRoundedRect(w / 2 - 26, h - 16, 52, 6, 3);
       c.add(grip);
     }
-    this.ruleCard = c;
+    this.ruleCard = c.setScale(this.ruleScale);
     // küçük şerit: aşağı çek ya da dokun → kart geri açılır
     // §30 B3: sekme gibi okunur — altın ince çerçeve, solda el no + kural adı, sağda altın ▾ düğmesi
     const PW = RULE_PILL.w;
@@ -1505,6 +1532,10 @@ export class TableScene extends Phaser.Scene {
   }
 
   private ruleCard!: Phaser.GameObjects.Container;
+  /** Açık kural kartının ölçeği (öğreticide kart hep açık: büyümez). */
+  private get ruleScale() {
+    return this.mode.tutorial ? 1 : RULE_OPEN;
+  }
   private rulePill!: Phaser.GameObjects.Container;
   private rulePillT!: Phaser.GameObjects.Text;
   private rulePulse!: Phaser.GameObjects.Graphics;
@@ -1618,9 +1649,10 @@ export class TableScene extends Phaser.Scene {
     const reduced = motionReduced();
     const card = this.ruleCard;
     const { x, y, w, h } = RULE_CARD;
+    const rs = this.ruleScale;
     this.tweens.killTweensOf(card);
     const land = () => {
-      card.setDepth(60).setScale(1).setPosition(x, y).setAlpha(1);
+      card.setDepth(60).setScale(rs).setPosition(x, y).setAlpha(1);
       // sürdürmede bekleyen taş isteme kartı şimdi açılır
       this.updateOverlays();
       if (this.ruleCloseBtn) {
@@ -1631,7 +1663,7 @@ export class TableScene extends Phaser.Scene {
         // "burada bir şey var": kartın çevresinde iki kez altın parıltı
         const glow = this.add.graphics().setDepth(59);
         glow.fillStyle(UI.gold, 1);
-        glow.fillRoundedRect(x - 8, y - 8, w + 16, h + 16, 24);
+        glow.fillRoundedRect(x - 8, y - 8, w * rs + 16, h * rs + 16, 18 * rs + 6);
         glow.setAlpha(0);
         this.tweens.add({ targets: glow, alpha: 0.9, duration: 240, yoyo: true, hold: 80, repeat: 1, ease: 'Sine.easeInOut', onComplete: () => glow.destroy() });
       }
@@ -1653,7 +1685,7 @@ export class TableScene extends Phaser.Scene {
       return;
     }
     this.tweens.add({ targets: rest, alpha: 0, duration: 260, onComplete: () => rest.forEach((o) => o.destroy()) });
-    this.tweens.add({ targets: card, x, y, scale: 1, duration: 450, ease: 'Cubic.easeInOut', onComplete: land });
+    this.tweens.add({ targets: card, x, y, scale: rs, duration: 450, ease: 'Cubic.easeInOut', onComplete: land });
   }
 
   /** §30 B4: kart ilk kez kapatılınca şeridin altında bir kez küçük ipucu balonu (yerel kayıt). */
@@ -1702,7 +1734,8 @@ export class TableScene extends Phaser.Scene {
     if (this.ruleCollapsed === on) return;
     this.ruleCollapsed = on;
     if (!on) this.ruleKeepOpen = true; // §40 R6: elle açılan kart bu el kendiliğinden kapanmaz
-    const { y, h } = RULE_CARD;
+    const { y } = RULE_CARD;
+    const h = RULE_CARD.h * this.ruleScale;
     this.tweens.killTweensOf([this.ruleCard, this.rulePill]);
     if (on) {
       this.rulePill.setVisible(true).setAlpha(animate ? 0 : 1);
@@ -1847,9 +1880,15 @@ export class TableScene extends Phaser.Scene {
       menu: new Button(this, 1220, 40, 54, 54, '', () => this.showGameMenu(), UI.slate).setIcon(icon('menu'), 28),
     };
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
+    // kendi oyuncu kartım: ☰'nin hemen altında küçük simge (vitrin ve önizlemede yok). Dokunma alanı 86 birim
+    // (telefonda ≥44 px): üst kenarı ☰'nin altında başlar, alt kenarı sağdaki oyuncunun kartına değmez
+    if (!this.mode.preview && !this.mode.vitrin) {
+      new Button(this, 1220, 104, 46, 46, '', () => this.showPlayerCard(0), UI.slate).setIcon(icon('user'), 24).setHitSize(86, 86, 7).setDepth(80);
+    }
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
-      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '😊', () => this.toggleEmoteTray(), UI.slate, 28).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);
+      this.emoteBtn.add(makeEmote(this, EMOTE_ART.gul, 0, -2, 0.4, { t: 0.3, word: false })); // K13: klavye emojisi değil, oyunun taşçığı
       this.time.addEvent({ delay: 500, loop: true, callback: () => this.emoteBtn?.setAlpha(this.emoteLimit.waitMs(0, Date.now()) > 0 ? 0.55 : 1) });
       if (!this.ctrl.online) this.time.delayedCall(2400, () => this.botGreeting());
     }
@@ -1868,6 +1907,8 @@ export class TableScene extends Phaser.Scene {
 
   private toggleEmoteTray() {
     if (this.emoteTray?.active && !this.emoteTray.getData('closing')) return this.closeEmoteTray();
+    // geniş tepsi açık kural kartının altını örter: kart toplanır (hapı görünür kalır, dokununca geri açılır)
+    this.setRuleCollapsed(true, false);
     this.emoteTray = openEmoteTray(this, (id) => this.sendEmote(id), () => this.emoteLimit.waitMs(0, Date.now()));
   }
 
@@ -1884,14 +1925,15 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Gelen ifade. K22: çizimli olanlar (Selam, Gülme, Sinir…) taşçık olarak koltuğun yanındaki boş çuhada
-   * oynar (emoteSpot); öteki sözler ve Pass tepkileri gönderenin koltuk balonunda (krem), oyun balonuyla
+   * oynar (emoteSpot); Pass kış tepkileri aynı yerde hareketsiz (K13); öteki sözler gönderenin koltuk balonunda (krem), oyun balonuyla
    * aynı sıra kuralı, üst üste binmez. Hazır sözler emojisiz (K22).
    */
   private showEmote(seat: number, id: string) {
     if (!emotesOn() || this.mutedSeats.has(seat)) return;
     const art = emoteArt(id);
     if (art) return this.showArtEmote(seat, art);
-    const text = SAY_LABEL[id] ?? emoteText(id);
+    if (isWinter(id)) return this.showWinterEmote(seat, id);
+    const text = emoteText(id);
     // tek emoji büyük (28 px) okunur; hazır söz oyun balonlarıyla aynı boyda
     if (text && this.seatBubbles[seat]) this.bubble(seat, text, EMOTE_BUBBLE, true, EMOTES.some((e) => e.id === id && e.kind === 'emoji') ? 28 : 17);
   }
@@ -1899,19 +1941,32 @@ export class TableScene extends Phaser.Scene {
   /** K22: masadaki çizimli emote'lar (koltuk başına tek; yenisi eskisini söndürür). */
   private artEmotes: (Phaser.GameObjects.Container | null)[] = [null, null, null, null];
 
+  /** K13 kış tepkisi: taşçıklarla aynı yer, boy, geliş ve sönüş; hareketsiz ve sessiz (öncesinde de sesi yoktu). */
+  private showWinterEmote(seat: number, id: string) {
+    const p = this.emoteSpot(seat);
+    const pic = winterImage(this, id, 0, 0, 118 * EMOTE_SCALE)!;
+    const c = this.add.container(p.x, p.y - 8 * EMOTE_SCALE, [pic]).setScale(0.6);
+    this.playEmote(seat, c, 1, WINTER_MS);
+  }
+
   /** Çizimli emote: kısa büyüyerek gelir, iki döngü oynar, 200 ms'de söner; kendi kısa sesi çalar. */
   private showArtEmote(seat: number, art: EmoteArt) {
+    const p = this.emoteSpot(seat);
+    this.playEmote(seat, makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6), EMOTE_SCALE, 2 * art.ms);
+    sfx.emote(art.key);
+  }
+
+  /** Emote'u koltuğun öncekinin yerine koyar: büyüyerek gelir, `hold` ms durur, söner. */
+  private playEmote(seat: number, c: Phaser.GameObjects.Container, scale: number, hold: number) {
     const prev = this.artEmotes[seat];
     if (prev?.active) {
       this.tweens.killTweensOf(prev);
       this.tweens.add({ targets: prev, alpha: 0, duration: dur(120), onComplete: () => prev.destroy() });
     }
-    this.artEmotes[seat] = null;
-    const p = this.emoteSpot(seat);
-    const c = makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6).setDepth(3000).setAlpha(0);
+    c.setDepth(3000).setAlpha(0);
     this.artEmotes[seat] = c;
-    this.tweens.add({ targets: c, alpha: 1, scale: EMOTE_SCALE, duration: dur(180), ease: 'Back.easeOut' });
-    this.time.delayedCall(2 * art.ms, () => {
+    this.tweens.add({ targets: c, alpha: 1, scale, duration: dur(180), ease: 'Back.easeOut' });
+    this.time.delayedCall(hold, () => {
       if (!c.active) return;
       this.tweens.add({
         targets: c,
@@ -1923,7 +1978,6 @@ export class TableScene extends Phaser.Scene {
         },
       });
     });
-    sfx.emote(art.key);
   }
 
   /**
@@ -2507,9 +2561,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
-  private arrange(by: 'seri' | 'kut', given?: Tile[][]) {
+  private arrange(by: 'seri' | 'kut', given?: Tile[][], reqs?: readonly Requirement[]) {
     // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
-    const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by);
+    const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by, reqs);
     // önce ıstakanın iki sırası dolar (boşluklar gerekirse azalır); eklentiye yalnız sığmayanlar
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
   }
@@ -2705,6 +2759,8 @@ export class TableScene extends Phaser.Scene {
   }
 
   private statusText = '';
+  /** Ray üstünde uzun yazıya yer kalmazsa denenecek kısa karşılıkları (uzundan kısaya). */
+  private statusShort: string[] = [];
   private statusTone: 'info' | 'turn' = 'info';
   /** Durum yazısının örtmemesi gereken yerler (per alanı ve şerit taşları, etiketler, atma yuvaları); her çizimde. */
   private statusAvoid: Rect[] = [];
@@ -2739,16 +2795,31 @@ export class TableScene extends Phaser.Scene {
     let h = 40;
     t.setFontSize(fs);
     let w = Math.max(240, t.width + 40);
-    const maxX = RAIL.x + RAIL.w - 4;
+    // son 10 saniye: ıstakanın sağ üstündeki süre rozetinin soluna kadar (rozet yerinde kalır)
+    const badge = this.clockBadgeOn();
+    const maxX = badge ? STATUS_CLOCK_MAX_X : RAIL.x + RAIL.w - 4;
     if (right >= 0 && right + w > maxX) {
-      const spot = this.thinStatusSpot();
+      let spot = this.thinStatusSpot();
+      // uzun yazıya yer yok: perleri örtmek yerine aynı işi kısa söyler; o da sığmazsa yazı destenin yanına çıkar
+      for (const short of spot.fit ? [] : this.statusShort) {
+        t.setText(short);
+        const s2 = this.thinStatusSpot(undefined, 32, { minW: 0 });
+        if (!s2.fit) continue;
+        spot = s2;
+        break;
+      }
+      if (!spot.fit) {
+        t.setText(this.statusText);
+        const s3 = this.thinStatusSpot(undefined, 32, { high: true });
+        if (s3.fit) spot = s3;
+      }
       ({ x, y, fs, w } = spot);
       h = 32;
       t.setFontSize(fs);
     } else if (right >= 0) {
       x = Math.min(Math.max(STATUS.x, right + w / 2), maxX - w / 2);
-    }
-    this.statusBox.setPosition(x, y);
+    } else if (badge) x = Math.min(STATUS.x, maxX - w / 2);
+    this.placeStatus(x, y, badge);
     const tone = this.statusTone;
     const fill = tone === 'turn' ? UI.gold : UI.panel;
     t.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
@@ -2762,6 +2833,23 @@ export class TableScene extends Phaser.Scene {
     g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
     // ray açılıp kapanınca uyarı şeridi de durum yazısıyla aynı kurala göre yer değiştirir
     if (this.noticeOn) relayoutNotice(this);
+  }
+
+  private statusTween: Phaser.Tweens.Tween | null = null;
+  private statusToX = 0;
+  private statusBadge = false;
+
+  /** Durum yazısını koyar. Yalnız süre rozeti gelip giderken kısa kayar; kayma sürerken aynı yere gelen çağrı onu bölmez. */
+  private placeStatus(x: number, y: number, badge: boolean) {
+    const b = this.statusBox;
+    const turned = badge !== this.statusBadge;
+    this.statusBadge = badge;
+    if (this.statusTween?.isPlaying() && x === this.statusToX && y === b.y) return;
+    this.statusTween?.remove();
+    this.statusTween = null;
+    this.statusToX = x;
+    if (turned && b.visible && y === b.y && x !== b.x && !motionReduced()) this.statusTween = this.tweens.add({ targets: b, x, duration: 180, ease: 'Sine.easeInOut' });
+    else b.setPosition(x, y);
   }
 
   /**
@@ -2790,7 +2878,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** İnce durum yazısının yeri: ray taşlarının üstünde, örtülmemesi gereken hiçbir şeye değmeyen ilk yer. */
-  private thinStatusSpot(width?: (fs: number) => number, H = 32): { x: number; y: number; fs: number; w: number; fit: boolean } {
+  private thinStatusSpot(width?: (fs: number) => number, H = 32, o: { minW?: number; high?: boolean } = {}): { x: number; y: number; fs: number; w: number; fit: boolean } {
     const railTop = RAIL.rowY - (TILE_H * RACK.scale) / 2;
     const x0 = RACK.x0;
     const x1 = DISCARD_POS[0].x - 36;
@@ -2810,16 +2898,17 @@ export class TableScene extends Phaser.Scene {
       avoid.push(new Phaser.Geom.Rectangle(b.x - 4, b.y, b.width + 8, b.height));
     }
     // rayın "EK +N" etiketi
-    if (this.railTag.visible && (this.railTag.list[1] as Phaser.GameObjects.Text).visible) {
-      const b = (this.railTag.list[1] as Phaser.GameObjects.Text).getBounds();
-      avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
-    }
+    // (ray açılırken etiket henüz kayıyor ya da görünmüyor olabilir: duracağı yer esas alınır)
+    const tag = this.railTag.list[1] as Phaser.GameObjects.Text;
+    if (this.stepOpen && tag.visible) avoid.push(new Phaser.Geom.Rectangle(tag.x - tag.width / 2 - 12, tag.y - tag.height / 2 - 6, tag.width + 24, tag.height + 12));
     avoid.push(new Phaser.Geom.Rectangle(DECK.x - 62, DECK.y - 62, 124, 124));
+    // süre rozeti ve üstündeki "ACELE ET!"
+    if (this.clockBadgeOn()) avoid.push(new Phaser.Geom.Rectangle(STATUS_CLOCK_MAX_X, RACK.board.y - 66, 100, 110));
     const measure =
       width ??
       ((fs: number) => {
         this.statusT.setFontSize(fs);
-        return Math.max(180, this.statusT.width + 32);
+        return Math.max(o.minW ?? 180, this.statusT.width + 32);
       });
     // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
     const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
@@ -2828,6 +2917,8 @@ export class TableScene extends Phaser.Scene {
     const bands: number[] = [];
     for (let yc = railTop - 2 - H / 2; yc > yTop; yc -= 8) bands.push(yc);
     bands.push(yTop);
+    // high: destenin iki yanındaki boş çuha da olur (deste, per ve yuvalar yine engel)
+    if (o.high) for (let yc = yTop - 8; yc > DECK.y - 60; yc -= 8) bands.push(yc);
     for (const yc of bands) {
       const top = yc - H / 2 - 2;
       const bot = yc + H / 2 + 4; // gölge payı
@@ -3173,7 +3264,11 @@ export class TableScene extends Phaser.Scene {
       else this.showError('Taş atmak için sıranı bekle.', { seat: this.s.current });
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
-      if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
+      if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) {
+        // bu sırada dizilen 5'li seriye uyan taş: yerde serinin yanında beklerse işlenmiş sanılır → ıstakada kalır
+        if (this.freshBlocked(hit.id, [dropped])) return this.refuseFresh([id], hit.id);
+        hit = undefined;
+      }
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
       else if (hit) this.showError('İşlemek için sıranı bekle.', { seat: this.s.current }); // çoklu taşla aynı (onGroupDrop)
       // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
@@ -3181,15 +3276,38 @@ export class TableScene extends Phaser.Scene {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
-        if (onGroup) this.staged[onGroup.gi].push(id);
+        if (onGroup) this.addToStaged(onGroup.gi, id);
         else if (this.onNewMeldSlot(x, y)) this.staged.push([id]);
         else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.push(id);
         else this.staged.push([id]);
+        // bu sırada dizilen 5'li serinin devamıysa yeni per sayıldığı söylenir (serinin hemen yanında durur)
+        if (dropped && this.staged[this.staged.length - 1]?.join() === String(id) && this.s.melds.some((m) => this.freshBlocked(m.id, [dropped])))
+          showNotice(this, 'info', `${tileName(dropped)} yeni per için hazırlandı · seriye sonraki sıranda işleyebilirsin`, { place: 'table' });
         this.selected.delete(id);
         this.autoLay();
       } else this.tutorial?.note('wrongDrop');
     }
     this.sync();
+  }
+
+  /** Taşlar bu sırada dizdiğim 5'li seriye uyuyor: o sırada işlenemez (§21). */
+  private freshBlocked(meldId: number, tiles: readonly Tile[]): boolean {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    return !!m && this.myAction && blockedByFresh(m, !!this.s.laidThisTurn?.includes(m.id), tiles);
+  }
+
+  /** Taş ıstakaya döner, neden işlenmediği yazar. */
+  private refuseFresh(ids: number[], meldId: number) {
+    this.showError('Bu seriyi bu sırada dizdin, sonraki sıranda işleyebilirsin.', { tiles: ids, meld: meldId });
+    this.sync();
+  }
+
+  /** Hazırlanan bir gruba taş ekler; grup tek biçimde perlere ayrılıyorsa (ör. 6'lı seri → 3 + 3) ayırır. */
+  private addToStaged(gi: number, id: number) {
+    const ids = [...this.staged[gi], id];
+    const tiles = ids.map((i) => this.tileById(i)).filter((t): t is Tile => !!t);
+    const split = tiles.length >= 6 && asSeri(tiles) && !this.groupValid(tiles) ? splitStage(tiles, this.ctrl.game.contract, this.me.opened) : null;
+    this.staged.splice(gi, 1, ...(split ? split.map((g) => g.map((t) => t.id)) : [ids]));
   }
 
   /** Atma yuvasının dikdörtgeni (52×66) + küçük pay: sadece buraya bırakılan taş atılır. */
@@ -3203,8 +3321,21 @@ export class TableScene extends Phaser.Scene {
     const slot = this.slotAt(x, y);
     let hit = this.meldHits.find((h) => h.rect.contains(x, y));
     const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
-    // kendi alanında bir perin üstüne denk geldi ama o pere uymuyorsa: yeni per olarak hazırla
-    if (hit && this.isStageDrop(x, y) && !this.groupAddOrder(tiles, hit.id).order.length) hit = undefined;
+    let ask = false;
+    if (hit && slot === null) {
+      // taşlar kendi başına per ise (ör. okey-okey-4) kendi alanımda her zaman yeni per olur, işlenmez
+      const fits = this.groupAddOrder(tiles, hit.id).order.length;
+      const todo = meldDropIntent({
+        valid: !this.tutorial && this.groupValid(tiles),
+        mine: this.isStageDrop(x, y),
+        fits,
+        full: !fits && this.freshBlocked(hit.id, tiles),
+        canAdd: this.myAction && this.ctrl.game.canAddToMelds(0),
+      });
+      if (todo === 'dolu') return this.refuseFresh(ids, hit.id);
+      if (todo === 'per') hit = undefined;
+      ask = todo === 'sor';
+    }
     if (slot !== null) {
       const before = this.shownSlots();
       this.placeBlock(ids, slot, lead);
@@ -3214,6 +3345,8 @@ export class TableScene extends Phaser.Scene {
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
       else this.showError('Sıranı bekle.', { seat: this.s.current });
+    } else if (hit && ask) {
+      this.askNewOrAdd(ids, tiles, hit.id);
     } else if (hit) {
       if (this.myAction) this.addGroupToMeld(ids, hit.id);
       else this.showError('İşlemek için sıranı bekle.', { seat: this.s.current });
@@ -3222,15 +3355,41 @@ export class TableScene extends Phaser.Scene {
     } else if (this.isStageDrop(x, y)) {
       // §55 Ö4: sıra dışında da hazırlanır ("Per Ekle" gibi); yere indirme yalnız sırada (autoLay)
       if (!this.dealBusy) {
-        this.stageGroup(ids);
-        this.selected.clear();
-        sfx.tok();
-        this.autoLay();
+        this.stageDropped(ids);
       } else this.showError('Dağıtma bitince dizebilirsin.');
     } else if (this.onDiscardSlot(x, y)) {
       this.showError('Bir seferde tek taş atılır.', { tiles: ids });
     }
     this.sync();
+  }
+
+  /** Bırakılan taşlar yeni per olarak hazırlanır. */
+  private stageDropped(ids: number[]) {
+    this.stageGroup(ids);
+    this.selected.clear();
+    sfx.tok();
+    this.autoLay();
+  }
+
+  /** Kendi başına per olan taşlar başkasının perine bırakıldı: hangisi istendiği sorulur (işlemek geri alınamaz). */
+  private askNewOrAdd(ids: number[], tiles: Tile[], meldId: number) {
+    const { order } = this.groupAddOrder(tiles, meldId);
+    const joker = order.find((t) => t.joker);
+    const lines = [`Bu ${tiles.length} taş kendi başına bir per oluyor.`];
+    if (order.length < tiles.length) lines.push(`Pere işlersen yalnız ${order.length} taş gider, kalanı elinde kalır.`);
+    if (joker) {
+      const info = this.okeyPlacement(meldId, joker);
+      lines.push(info?.name && !info.locked ? `Okey ${info.name} yerine geçer; o taşı olan okeyi alabilir.` : 'Okey orada kilitli kalır: kimse alamaz.');
+      lines.push(...this.okeyFinishNote());
+    }
+    this.askConfirm('YENİ PER Mİ, İŞLEME Mİ?', lines.join('\n'), [
+      { label: 'Yeni per aç', color: UI.green, ic: 'plus', onTap: () => {
+        this.stageDropped(ids);
+        this.sync();
+      } },
+      { label: 'Pere işle', color: UI.amber, ic: 'check', onTap: () => this.addGroupToMeld(ids, meldId, true) },
+      { label: 'Vazgeç', color: UI.slate, ic: 'close', onTap: () => this.sync() },
+    ]);
   }
 
   private isOnTable(x: number, y: number) {
@@ -3464,6 +3623,18 @@ export class TableScene extends Phaser.Scene {
     return groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
   }
 
+  /** Hazırlananlar henüz inemiyor: şeritte yapılacak iş (yanlış yere "Yere Koy'a bas" demesin). */
+  private layWait(): string {
+    const c = this.ctrl.game.contract;
+    return layWaitText({
+      opened: this.me.opened,
+      pairs: c.mode === 'ciftEli' ? CIFT_OPEN_PAIRS : undefined,
+      need: c.reqs.length,
+      ok: this.staged.map((g) => this.groupValid(g.map((id) => this.tileById(id)!))),
+      rule: tightName(c),
+    });
+  }
+
   /**
    * §43 (seçenek A): el açıldıktan sonra hazırlanan perler şeritte değil, doğrudan yerde, kendi per
    * alanında yerdeki perlerin hemen sağında ve aynı boyda bekler; çevrelerinde altın alan olur.
@@ -3482,9 +3653,94 @@ export class TableScene extends Phaser.Scene {
     return !!this.newMeldSlot && Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.newMeldSlot), 8, 8).contains(x, y);
   }
 
-  private layStaged() {
+  /**
+   * Hazırlananları yere indirir. Tek gerçek taş + okeylerden oluşan grup hem küt hem seri olabiliyorsa (ve kural
+   * ikisine de izin veriyorsa) önce sorulur; kinds: şimdiye dek seçilenler. Öğreticide sorulmaz (olağan yorum).
+   */
+  private layStaged(kinds: (MeldKind | null)[] = []) {
     if (!this.staged.length) return;
-    this.humanAct({ type: 'lay', melds: this.staged });
+    const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
+    const gi = this.tutorial ? -1 : layKindChoices(groups, this.ctrl.game.contract, this.me.opened, kinds).findIndex((o) => o.length > 1);
+    if (gi >= 0) {
+      const key = this.staged.flat().join();
+      this.askKind(groups[gi], (k) => {
+        if (this.staged.flat().join() !== key) return this.sync(); // beklerken hazırlık değişti (süre doldu vb.)
+        this.layStaged(groups.map((_, i) => (i === gi ? k : (kinds[i] ?? null))));
+      });
+      return;
+    }
+    this.humanAct({ type: 'lay', melds: this.staged, ...kindsField(groups.length, kinds) });
+  }
+
+  /** "KÜT MÜ, SERİ Mİ?": iki kart, dokunulan tür iner; Vazgeç ya da dışarı dokunmak perleri hazırlıkta bırakır. */
+  private askKind(tiles: Tile[], onPick: (k: MeldKind) => void) {
+    if (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
+    const cx = GAME_W / 2;
+    const W = 680;
+    const H = 350;
+    const top = GAME_H / 2 - H / 2 - 15;
+    const c = this.openOverlay('confirm', W, H, true, top + H / 2);
+    this.closeOnOutside(c, W, H, top + H / 2);
+    c.add(header(this, cx, top, 'KÜT MÜ, SERİ Mİ?'));
+    [asKut(tiles), asSeri(tiles)].forEach((sh, k) => {
+      if (!sh) return;
+      const w = 296;
+      const h = 190;
+      const x = cx + (k ? 160 : -160);
+      const y = top + 50;
+      const g = this.add.graphics();
+      g.fillStyle(0x06191b, 0.75);
+      g.fillRoundedRect(x - w / 2, y, w, h, 18);
+      g.lineStyle(3, UI.gold, 0.9);
+      g.strokeRoundedRect(x - w / 2, y, w, h, 18);
+      c.add(g);
+      const n = sh.tiles.length;
+      const step = n > 3 ? 66 : 78;
+      const sc = n > 3 ? 0.6 : 0.7;
+      sh.tiles.forEach((t, i) => c.add(this.add.image(x + (i - (n - 1) / 2) * step, y + 74, tileKey(t)).setScale(sc)));
+      c.add(txt(this, x, y + 138, kindTitle(sh), 25, UI.goldHex, 900).setOrigin(0.5, 0));
+      const z = this.add.zone(x, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+      pressable(z, () => {
+        sfx.select();
+        this.closeOverlay();
+        onPick(sh.kind);
+      });
+      c.add(z);
+    });
+    c.add(new Button(this, cx, top + H - 52, 200, 56, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19));
+    haptic(HAPTIC.medium);
+  }
+
+  /** Yazısı daha önce görülen perler: yazı, per yerine kayarken değil oturunca belirir (yalnız ilk çizimde). */
+  private notedMelds = new Set<number>();
+
+  /** Belirsiz perin altındaki küçük "seri" / "küt" yazısı (taşların alt dudağına biner, yazılara değmez). */
+  private drawKindNote(m: Meld, pos: { x: number; y: number }[], scale: number) {
+    const note = kindNote(m);
+    if (!note) return;
+    const { font, h, over } = kindNoteSize(scale);
+    const x = (pos[0].x + pos[pos.length - 1].x) / 2;
+    const y = pos[0].y + (TILE_H * scale) / 2 - over + h / 2;
+    const t = txt(this, x, y - 1, note, font, UI.cream, 900).setOrigin(0.5);
+    const w = t.width + 14;
+    const g = this.add.graphics();
+    g.fillStyle(0x0b2a2e, 1);
+    g.fillRoundedRect(x - w / 2, y - h / 2, w, h, h / 2);
+    this.jokerMarks.add([g, t]);
+    if (this.notedMelds.has(m.id)) return;
+    this.notedMelds.add(m.id);
+    for (const o of [g, t]) this.tweens.add({ targets: o.setAlpha(0), alpha: 1, delay: dur(260), duration: dur(160) });
+  }
+
+  /** Belirsiz per olan alanda perler, altlarındaki yazı alandan (bende sarı şeritten) taşmayacak kadar yukarı kayar. */
+  private liftForNotes(lay: { scale: number; pos: { x: number; y: number }[][]; frames: Rect[] }, melds: Meld[], zone: Zone) {
+    const { h, over } = kindNoteSize(lay.scale);
+    const low = Math.max(-Infinity, ...melds.map((m, i) => (kindNote(m) ? lay.pos[i][0].y + (TILE_H * lay.scale) / 2 - over + h : -Infinity)));
+    const limit = zone === MELD_ZONES[0] ? STATUS.y - 25 : zone.y1;
+    const up = Math.min(low - limit, Math.min(...lay.frames.map((f) => f.y)) - zone.y0);
+    if (!(up > 0)) return;
+    lay.pos.forEach((row) => row.forEach((p) => (p.y -= up)));
+    lay.frames.forEach((f) => (f.y -= up));
   }
 
   private discardSelected() {
@@ -3656,14 +3912,18 @@ export class TableScene extends Phaser.Scene {
     const lines = ['Okeyi bu pere işlemek istediğine emin misin?'];
     if (info?.locked) lines.push(info.name ? `Okey ${info.name} yerine kilitli iniyor: iki kopyası da açıkta, kimse alamaz.` : 'Okey bu perde kilitli kalır: kimse alamaz.');
     else if (info?.name) lines.push(`Okey burada ${info.name} yerine geçecek; o taş başka birindeyse okeyi alabilir.\nİstersen okeyi başka bir yere koyabilirsin.`);
-    if (!this.okeyFinishNoted && this.me.hand.filter((t) => t.joker).length === 1) {
-      lines.push('Okeyi işlersen okeyle bitme (×2) ihtimalini kaybedersin.');
-      this.okeyFinishNoted = true;
-    }
+    lines.push(...this.okeyFinishNote());
     this.askConfirm('OKEYİ İŞLE?', lines.join('\n'), [
       { label: 'İşle', color: UI.amber, ic: 'check', onTap: onYes },
       { label: 'Vazgeç', color: UI.slate, ic: 'close', onTap: () => this.sync() },
     ]);
+  }
+
+  /** Elde tek okey varken işlemek okeyle bitme şansını bitirir: oyun başına bir kez söylenir. */
+  private okeyFinishNote(): string[] {
+    if (this.okeyFinishNoted || this.me.hand.filter((t) => t.joker).length !== 1) return [];
+    this.okeyFinishNoted = true;
+    return ['Okeyi işlersen okeyle bitme (×2) ihtimalini kaybedersin.'];
   }
 
   /** İşlek taş atılmadan önce bir kez uyarır (atarsa +50 ceza). */
@@ -3787,7 +4047,8 @@ export class TableScene extends Phaser.Scene {
     this.sortCounts[by]++;
     this.sortBy = by;
     const before = this.shownSlots();
-    this.arrange(by);
+    // el açılana kadar elin kuralına odaklanır (4'lü küt istenirken 4'lü küt 3'lü kütlere bölünmez)
+    this.arrange(by, undefined, this.me.opened ? undefined : this.ctrl.game.contract.reqs);
     if (rackMoved(before, this.shownSlots())) sfx.shuffle();
     this.sync();
   }
@@ -3846,9 +4107,9 @@ export class TableScene extends Phaser.Scene {
       const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
       if (!plans) {
         const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
-        return g.length ? [g] : [];
+        return g.length ? splitLongRuns([g], me.hand) : [];
       }
-      return plans.map((p) => p.melds).filter((m) => m.length);
+      return splitLongRuns(plans.map((p) => p.melds).filter((m) => m.length), me.hand);
     }
     return [];
   }
@@ -4075,6 +4336,7 @@ export class TableScene extends Phaser.Scene {
       const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
       const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : this.meldZone(seat, stripOn);
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
+      this.liftForNotes(layM, melds, zone);
       // yuva, sığıyorsa son perin sağına eklenir. Perler yerinden kaymaz (bırakılan yer gördüğün yer
       // olsun; ıstakada taş düzenlerken de perler oynamasın). Alan doluysa yuva çıkmaz: alanın boş
       // bir yerine bırakmak yine yeni per açar (son grup eksikse ona eklenir, bugünkü kural).
@@ -4099,6 +4361,7 @@ export class TableScene extends Phaser.Scene {
           g.tiles.forEach((t, i) =>
             targets.set(t.id, { tile: t, kind: 'meld', place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y, scale: lay.scale, depth: 100 + i } }),
           );
+          this.drawKindNote(m, lay.pos[li], lay.scale);
           // başkasının işlediği okey: köşede "ceza yazılmaz" işareti
           for (const jid of m.foreignJokers ?? []) {
             const i = g.tiles.findIndex((t) => t.id === jid);
@@ -4182,7 +4445,7 @@ export class TableScene extends Phaser.Scene {
       const th = TILE_H * p.scale;
       avoid.push(new Phaser.Geom.Rectangle(p.x - tw / 2, p.y - th / 2, tw, th));
     }
-    for (const c of [this.stagedTags, this.stripTag])
+    for (const c of [this.stagedTags, this.stripTag, this.jokerMarks])
       c.each((o: Obj) => {
         if (o instanceof Phaser.GameObjects.Text) avoid.push(o.getBounds());
       });
@@ -4561,7 +4824,8 @@ export class TableScene extends Phaser.Scene {
       const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : `t${this.actStamp[seat]}`) : '';
       if (key !== this.ringKey[seat]) {
         this.ringKey[seat] = key;
-        this.seats[seat].setTimer(key ? this.turnClockStart(seat, claimTurn ? CLAIM_MS : TURN_MS) : null, claimTurn ? CLAIM_MS : TURN_MS);
+        const total = s.phase === 'action' ? TURN_MS : CLAIM_MS; // yan taş kararları kısa
+        this.seats[seat].setTimer(key ? this.turnClockStart(seat, total) : null, total);
       }
     }
 
@@ -4589,7 +4853,8 @@ export class TableScene extends Phaser.Scene {
       this.rackGlow.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 22);
     }
     if (myTurn && (!this.wasMyTurn || this.actStamp[0] !== this.myTurnStamp)) {
-      this.turnStartedAt = this.turnClockStart(0, TURN_MS); // sunucu her hamlemden sonra süreyi yeniden kurar
+      this.turnTotal = s.phase === 'draw' ? CLAIM_MS : TURN_MS; // yandan al / ortadan çek kararı kısa
+      this.turnStartedAt = this.turnClockStart(0, this.turnTotal); // sunucu her hamlemden sonra süreyi yeniden kurar
       this.clockShown = -1;
     }
     this.myTurnStamp = this.actStamp[0];
@@ -4616,6 +4881,7 @@ export class TableScene extends Phaser.Scene {
 
   private setStatus(text: string, tone: 'info' | 'turn') {
     this.statusText = text;
+    this.statusShort = shortStatus(text);
     this.statusTone = tone;
     this.layoutStatus();
   }
@@ -4642,7 +4908,8 @@ export class TableScene extends Phaser.Scene {
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
       // §54 K1 (A): hazırlık varken durum (hazır / açılmadı / yere inmedi) şeridin ya da yerdeki alanın etiketinde;
       // burada yalnız yapılacak iş (§47 G9)
-      else if (this.layReady() || (this.staged.length && (!me.opened || (c.mode !== 'eldenBitme' && !me.openedThisTurn)))) t = `"${this.layLabel()}"a bas`;
+      else if (this.layReady()) t = `"${this.layLabel()}"a bas`;
+      else if (this.staged.length && !me.openedThisTurn && c.mode !== 'eldenBitme') t = this.layWait();
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode === 'eldenBitme') t = this.eldenPartition() ? 'Elin hazır! "Elden Bit"e bas' : 'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)';
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
@@ -4675,7 +4942,6 @@ export class TableScene extends Phaser.Scene {
     const b = this.buttons;
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const stagedValid = this.staged.length > 0 && this.staged.every((g) => this.groupValid(g.map((id) => this.tileById(id)!)));
     const elden = c.mode === 'eldenBitme';
     // Elden Bitme'de yere dizme yok: "Per Ekle" / "Geri Al" gizli, "Elden Bit" eli kendisi böler
     b.group.setVisible(!elden);
@@ -4684,12 +4950,17 @@ export class TableScene extends Phaser.Scene {
     b.cancel.setEnabled(this.staged.length > 0);
     if (elden) {
       const ready = this.myAction && this.s.phase === 'action' && !!this.eldenPartition();
-      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.s.phase === 'action');
+      b.lay.setLabel(this.layLabel()).setColor(UI.green).setEnabled(this.myAction && this.s.phase === 'action');
       b.lay.setPulse(ready);
     } else {
       const demo = !!this.tutorial?.stageOnly(); // öğreticinin gösterim bölümü: yere inme yok
-      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
-      b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn && !demo);
+      // hazırlananlar inemiyorsa yeşil ve nabızlı değil, gri: dokununca yine nedenini söyler
+      const ready = this.layReady();
+      b.lay
+        .setLabel(this.layLabel())
+        .setColor(ready || !this.staged.length ? UI.green : UI.slate)
+        .setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
+      b.lay.setPulse(ready);
     }
     const dbl = this.doubleOkeyReady();
     const lastTile = this.me.hand.length === 1 || dbl;
@@ -5126,21 +5397,27 @@ export class TableScene extends Phaser.Scene {
     }
     const nextBtn = new Button(this, cx, by, 280, 64, last ? 'Sonuçlar' : 'Sonraki El', () => {
       if (last) this.showFinal();
-      else this.humanAct({ type: 'nextRound' });
+      else if (this.ctrl instanceof OnlineController && this.ctrl.nextReady) {
+        sfx.select();
+        this.ctrl.setNextReady(!this.ctrl.nextReady[0]);
+      } else this.humanAct({ type: 'nextRound' });
     }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30);
     c.add(nextBtn);
     // K8 N18 A: online el sonunda yeni el sunucuda kendiliğinden başlar; düğmede kalan saniye, son 5 sn amber
-    const nextAt = (this.ctrl as { nextAt?: { round: number; at: number } | null }).nextAt;
-    if (!last && this.ctrl.online && nextAt && nextAt.round === s.roundIndex) {
-      let amber = false;
+    // Sonraki el bağlı herkes hazır verince 3-2-1 ile başlar (hazır veren yeniden basıp vazgeçebilir);
+    // maçta süre de işler, kurulan odada hazır vermeyen eli istediği kadar inceler.
+    const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
+    if (!last && oc && (oc.nextReady || oc.nextAt)) {
+      let label = '';
+      let color = -1;
+      let info = '';
       const tick = () => {
-        if (!nextBtn.active) return;
-        const sec = Math.max(0, Math.ceil((nextAt.at - Date.now()) / 1000));
-        nextBtn.setLabel(`Sonraki El · ${sec}`);
-        if (sec <= 5 && !amber) {
-          amber = true;
-          nextBtn.setColor(0xf59e0b);
-        }
+        if (!nextBtn.active || oc.game.state.phase !== 'roundOver') return;
+        const v = nextRoundView(oc.nextReady, oc.nextGo, oc.presence, oc.game.state.players, oc.nextAt ? oc.nextAt.at - Date.now() : null);
+        if (v.label !== label) nextBtn.setLabel((label = v.label));
+        const col = v.tone === 'wait' ? UI.slate : v.tone === 'amber' ? 0xf59e0b : UI.green;
+        if (col !== color) nextBtn.setColor((color = col));
+        if (v.info !== info) noteT.setText((info = v.info) || note).setColor(v.info ? UI.goldHex : UI.muted);
       };
       tick();
       const ev = this.time.addEvent({ delay: 250, loop: true, callback: tick });
@@ -5618,7 +5895,6 @@ export class TableScene extends Phaser.Scene {
       const cs = contractStat(contract.name);
       cs.played++;
       tasks.push(...record('roundPlayed'));
-      let g: Gain;
       if (won) {
         st.roundsWon++;
         cs.won++;
@@ -5644,15 +5920,12 @@ export class TableScene extends Phaser.Scene {
           badges.push(award('ciftEli'));
           tasks.push(...record('ciftEliWin'));
         }
-        g = grant(okey ? ROUND_WIN_OKEY_KP : ROUND_WIN_KP, 40);
         badges.push(award('roundWin'));
         if (okey) badges.push(award('okeyFinish'));
-      } else {
-        g = grant(0, 10);
       }
+      // el arasında KP ve XP verilmez: hepsi oyun bitince, tek seferde (gameEnd → gameReward)
       // §72 B: bot oyununda el pass puanı (çevrimiçinde sunucu sayar)
       if (!this.ctrl.online) passBotPoints(PASS.hand + (okey ? PASS.okey : 0));
-      this.time.delayedCall(okey ? 3600 : 400, () => showGain(this, g, GAME_W / 2, 200));
     } else if (e.type === 'open' && e.seat === 0) {
       contractStat(contract.name).opened++;
       tasks.push(...record('opened'));
@@ -5691,9 +5964,11 @@ export class TableScene extends Phaser.Scene {
         st.onlineGames++;
         badges.push(award('online'));
       }
-      grant(PLACE_KP[place], PLACE_XP[place]);
+      // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
+      const r = gameReward(s.history, place);
+      const g = grant(r.kp + r.okeyKp, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
-      this.finalGain = { kp: PLACE_KP[place], xp: PLACE_XP[place], doubled: false };
+      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false };
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -5908,7 +6183,13 @@ export class TableScene extends Phaser.Scene {
       rg.strokeRoundedRect(cx - 330, ry - 30, 660, 60, 26);
       c.add(rg);
       c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
-      const rt = txt(this, cx - 270, ry, `+${fmt(fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+      // okeyle biten ellerin (ve seviyenin) ödülü derecenin altında ayrı kısa satır
+      const more = [
+        fg.okeys ? `Okeyle bitiş ${fg.okeys} × ${ROUND_WIN_OKEY_KP} ${KP}` : '',
+        fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '',
+      ].filter(Boolean).join(' · ');
+      if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
+      const rt = txt(this, cx - 270, more ? ry - 11 : ry, `+${fmt(fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
       const dbl = new Button(this, cx + 200, ry, 230, 50, `2 Kat · +${fmt(fg.kp)}`, async () => {
         if (fg.doubled) return;
@@ -5921,6 +6202,11 @@ export class TableScene extends Phaser.Scene {
       }, UI.green, 18);
       dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled).setPulse(!fg.doubled);
       c.add(dbl);
+      if (!fg.shown) {
+        fg.shown = true;
+        // tek kutlama: jetonlar ödül şeridinden uçar (XP şeritte yazar)
+        this.time.delayedCall(500, () => showGain(this, { kp: fg.kp + fg.okeyKp + fg.levelKp, xp: 0, levelUp: fg.level || undefined, badges: [] }, cx - 298, ry));
+      }
     }
 
     if (isCustomGame(s)) {
@@ -6088,7 +6374,8 @@ export class TableScene extends Phaser.Scene {
 
   private turnLeft(): number | null {
     if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn) return null;
-    return Math.min(TURN_MS / 1000, Math.max(0, TURN_MS / 1000 - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
+    const total = this.turnTotal / 1000;
+    return Math.min(total, Math.max(0, total - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
   }
 
   /**
@@ -6103,6 +6390,12 @@ export class TableScene extends Phaser.Scene {
     return Math.max(Date.now(), this.roundHoldUntil);
   }
 
+  /** Süre rozeti görünür mü (son 10 saniye). */
+  private clockBadgeOn(): boolean {
+    const left = this.turnLeft();
+    return left !== null && left <= (this.turnTotal < TURN_MS ? 5 : 10); // kısa kararda rozet yalnız son 5 sn
+  }
+
   private clockBadge: Phaser.GameObjects.Container | null = null;
   private clockShown = -1;
 
@@ -6112,7 +6405,12 @@ export class TableScene extends Phaser.Scene {
    */
   private updateClockBadge() {
     const left = this.turnLeft();
-    if (left === null || left > 10) {
+    // yazı da ("· 11 sn" düşer) aynı anda yenilenir: şerit tek kez kayar
+    if (this.statusBadge !== this.clockBadgeOn()) {
+      this.updateStatus();
+      this.layoutStatus();
+    }
+    if (left === null || !this.clockBadgeOn()) {
       this.clockBadge?.setVisible(false);
       this.clockShown = -1;
       return;
@@ -6122,7 +6420,8 @@ export class TableScene extends Phaser.Scene {
       nb.add([this.add.graphics(), txt(this, 0, 2, '', 26, '#fff', 900).setOrigin(0.5), txt(this, 0, -40, '', 12, '#fff', 900).setOrigin(0.5).setStroke('#06191b', 4)]);
       this.clockBadge = nb;
     }
-    const b = this.clockBadge.setVisible(true);
+    // ifade tepsisi açıkken rozetin "ACELE ET!" yazısı tepsinin alt boşluğuna denk gelir: üstte kalsın
+    const b = this.clockBadge.setVisible(true).setDepth(this.emoteTray?.active ? 3210 : 190);
     if (left === this.clockShown) return;
     this.clockShown = left;
     const urgent = left <= 5;
@@ -6157,7 +6456,7 @@ export class TableScene extends Phaser.Scene {
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
     if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
-    if (this.overlayKind === 'menu' || this.overlayKind === 'scores') this.closeOverlay();
+    if (this.overlayKind === 'menu' || this.overlayKind === 'scores' || this.overlayKind === 'player') this.closeOverlay();
     else if (this.overlayKind === 'none') this.showGameMenu();
     return true;
   }
@@ -6221,7 +6520,7 @@ export class TableScene extends Phaser.Scene {
    * Pencerenin dışına (karartmaya) dokununca kapanır; panelin kendisine dokunmak kapatmaz.
    * Oyun içi menü ve çıkış onayı için (dışarı dokunmak = Vazgeç).
    */
-  /** Oyun içinde oyuncunun profil penceresi (koltuğuna dokununca). Dışarı dokununca ya da "Kapat" ile kapanır. */
+  /** Oyun içinde oyuncunun profil penceresi (koltuğuna dokununca; kendiminki ☰ altındaki simgeden). Dışarı dokununca ya da "Kapat" ile kapanır. */
   private showPlayerCard(seat: number) {
     if (this.overlayKind !== 'none' && this.overlayKind !== 'player') return; // el sonu, istek vb. açıkken açılmaz
     const s = this.s;
@@ -6256,10 +6555,12 @@ export class TableScene extends Phaser.Scene {
       if (nameT.x + nameT.width + 12 + (rb.getData('w') as number) <= cx + W / 2 - 24) c.add(rb);
       else rb.destroy();
     }
-    const partner = s.mode === 'team' && teamOf(seat) === teamOf(0);
+    const partner = seat !== 0 && s.mode === 'team' && teamOf(seat) === teamOf(0);
     const kind = p.isBot ? 'Bot' : partner ? 'Takım arkadaşın' : 'Oyuncu';
     // botun kartı yalnız ıstakasını taşır (K11): istatistik gösterilmez
-    const human = p.card && !p.isBot ? p.card : undefined;
+    // kendi kartım güncel profilden: oyun başında gönderilen kart eskimiş ya da (eski kayıtta) hiç olmayabilir
+    const card = seat === 0 && !this.mode.vitrin ? playerCard() : p.card;
+    const human = card && !p.isBot ? card : undefined;
     const lvl = human ? `Seviye ${human.level}` : '';
     const sub = txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800);
     c.add(sub);

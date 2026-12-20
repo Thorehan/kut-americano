@@ -12,6 +12,15 @@ class FakeClient implements Client {
 // gerçek süreler (ölçek 1): insan 45 sn, bot hamlesi ~1 sn
 const T = { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000 };
 
+/** Koltuk 0 çekme kararındaysa ortadan çeker; yan taş isteğini botlar cevaplar, oynama aşamasına gelinir. */
+function drawIfNeeded(room: Room, a: FakeClient) {
+  const s = room.game!.state;
+  if (s.phase === 'draw') room.handle(a, { t: 'act', action: { type: 'drawDeck' } });
+  for (let i = 0; i < 400 && s.phase === 'claim'; i++) vi.advanceTimersByTime(100);
+  expect(s.current).toBe(0);
+  expect(s.phase).toBe('action');
+}
+
 describe('süre aşımı: turun kalanı hemen oynanır (§29 karar 4)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -29,6 +38,7 @@ describe('süre aşımı: turun kalanı hemen oynanır (§29 karar 4)', () => {
     room.join(a, 'Ali');
     room.start();
     untilMyTurn(room);
+    drawIfNeeded(room, a);
     const s = room.game!.state;
     const discards = s.players[0].discards.length;
     const hand = s.players[0].hand.length;
@@ -67,8 +77,9 @@ describe('süre aşımı: turun kalanı hemen oynanır (§29 karar 4)', () => {
     const s = room.game!.state;
     vi.advanceTimersByTime(T.roundHoldMs);
     if (s.phase === 'draw') {
-      vi.advanceTimersByTime(T.turnMs - 1000);
+      vi.advanceTimersByTime(T.claimMs - 1000);
       room.handle(a, { t: 'act', action: { type: 'drawDeck' } });
+      for (let i = 0; i < 400 && (s.phase as string) === 'claim'; i++) vi.advanceTimersByTime(100);
       expect(s.phase).toBe('action');
       // çektikten sonra yeni 45 sn: eski süre dolsa da sıra hâlâ onda
       vi.advanceTimersByTime(T.turnMs - 1000);
@@ -98,6 +109,7 @@ describe('kopup dönmek süreyi sıfırlamaz (§29 karar 5)', () => {
     room.join(a, 'Ali');
     room.start();
     myTurnStarted(room);
+    drawIfNeeded(room, a);
     const token = (a.msgs.find((m) => m.t === 'joined') as { token: string }).token;
     const at = room.snapshot().timer!.at;
     vi.advanceTimersByTime(10_000);
@@ -130,6 +142,11 @@ describe('kopup dönmek süreyi sıfırlamaz (§29 karar 5)', () => {
     }
     expect(s.current).toBe(0);
     vi.advanceTimersByTime(T.roundHoldMs);
+    if (s.phase === 'draw') room.handle(a, { t: 'act', action: { type: 'drawDeck' } });
+    for (let i = 0; i < 400 && s.phase === 'claim'; i++) {
+      if (s.claim!.queue[0] === 1) room.handle(b, { t: 'act', action: { type: 'claim', want: false } });
+      else vi.advanceTimersByTime(100);
+    }
     const at = room.snapshot().timer!.at;
     vi.advanceTimersByTime(8_000);
     room.disconnect(b);
@@ -146,6 +163,7 @@ describe('kopup dönmek süreyi sıfırlamaz (§29 karar 5)', () => {
     room.join(a, 'Ali');
     room.start();
     myTurnStarted(room);
+    drawIfNeeded(room, a);
     const token = (a.msgs.find((m) => m.t === 'joined') as { token: string }).token;
     const s = room.game!.state;
     const at = room.snapshot().timer!.at;
@@ -163,3 +181,50 @@ describe('kopup dönmek süreyi sıfırlamaz (§29 karar 5)', () => {
   });
 });
 
+describe('yandan al / ortadan çek kararı kısa', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** Koltuk 0'ın yandan alma kararına kadar oynatır (el başı beklemesi geçmiş). */
+  function myDraw() {
+    const room = new Room('CEKM', 'solo', 'classic', T);
+    const a = new FakeClient();
+    room.join(a, 'Ali');
+    room.start();
+    const s = room.game!.state;
+    for (let i = 0; i < 4000 && !(s.current === 0 && s.phase === 'draw' && s.pendingDiscard && s.deck.length > 20); i++) {
+      const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
+      if (s.phase === 'roundOver') room.handle(a, { t: 'act', action: { type: 'nextRound' } });
+      else if (seat === 0 && Date.now() >= (room as unknown as { holdUntil: number }).holdUntil) room.handle(a, { t: 'act', action: decideBotAction(room.game!, 0) });
+      else vi.advanceTimersByTime(50);
+    }
+    expect(s.phase).toBe('draw');
+    return { room, a, s };
+  }
+
+  it('süre dolunca ortadan çekilir, tur oyuncuda kalır; toplam süre 45 sn (eskiden 45 + 45)', () => {
+    const { room, s } = myDraw();
+    expect(room.snapshot().timer!.at - Date.now()).toBeLessThanOrEqual(T.claimMs);
+    const side = s.pendingDiscard!.tile.id;
+    vi.advanceTimersByTime(T.claimMs + 10);
+    expect(s.phase).not.toBe('draw');
+    expect(s.current).toBe(0);
+    for (let i = 0; i < 400 && s.phase === 'claim'; i++) vi.advanceTimersByTime(50);
+    expect(s.phase).toBe('action');
+    expect(s.sideTaken?.seat === 0 && s.sideTaken.tileId === side).toBe(false);
+    const left = room.snapshot().timer!.at - Date.now();
+    expect(left).toBeLessThanOrEqual(T.turnMs - T.claimMs);
+    expect(left).toBeGreaterThan(T.turnMs - T.claimMs - 100);
+    vi.advanceTimersByTime(left + 10);
+    expect(s.current !== 0 || s.phase !== 'action').toBe(true);
+    room.dispose();
+  });
+
+  it('kendisi çeken oyuncu oynamak için tam 45 sn alır', () => {
+    const { room, a, s } = myDraw();
+    drawIfNeeded(room, a);
+    expect(room.snapshot().timer!.at - Date.now()).toBeGreaterThan(T.turnMs - 150);
+    expect(s.current).toBe(0);
+    room.dispose();
+  });
+});

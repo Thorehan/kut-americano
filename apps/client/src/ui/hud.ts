@@ -8,6 +8,7 @@ import { fitText, txt } from './text';
 import { fmt } from './rewards';
 import { type KpTarget, registerKp } from './kpFly';
 import { EASE, decorative } from './tokens';
+import { faceImage } from './yuzCiz';
 
 /**
  * Menü arka planı: düz zemin + üstte çini deseni (tek döşeme katmanı). `drift` ile desen çok yavaş
@@ -142,7 +143,7 @@ function starPts(cx: number, cy: number, r: number, inner = 0.62) {
 
 /**
  * Avatar: renkli daire + seçili çerçeve (kozmetik). Çerçeve dairenin etrafına çizilir;
- * emoji ayrıca eklenir (dönen metin nesnesi).
+ * içindeki resim ayrıca eklenir (dönen nesne).
  */
 export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, emoji: string, frame = 'frame-yok') {
   const w = Math.max(3, r * 0.12);
@@ -386,10 +387,12 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
   return avatarFace(scene, x, y, r, emoji);
 }
 
-/** Avatarın içi: oyuncu emojisi (ya da harfi) yazı; bot ise çizim ikon (§26 G5). */
+/** Avatarın içi: oyuncunun profil resmi (K13) ya da harfi; bot ise çizim ikon (§26 G5). */
 export function avatarFace(scene: Phaser.Scene, x: number, y: number, r: number, look: string): Phaser.GameObjects.Text | Phaser.GameObjects.Image {
   const bot = botFace(look);
   if (bot) return scene.add.image(x, y, icon(bot)).setScale((r * 1.45) / 96);
+  const face = faceImage(scene, x, y, r, look);
+  if (face) return face;
   return txt(scene, x, y + 1, look, Math.round(r * 1.05), '#fff', 900).setOrigin(0.5);
 }
 

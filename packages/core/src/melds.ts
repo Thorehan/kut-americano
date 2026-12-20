@@ -125,6 +125,14 @@ export function asKind(kind: MeldKind, tiles: readonly Tile[]): MeldShape | null
   return kind === 'kut' ? asKut(tiles) : kind === 'seri' ? asSeri(tiles) : asCift(tiles);
 }
 
+/**
+ * Grubun olabileceği türler; ilki, tür söylenmeden dizilirse alacağı türdür. İkisi birden yalnız tek gerçek taş +
+ * okeylerde olur (12 · okey · okey). cift: çiftin de dizildiği elde iki taşlık grup çifttir.
+ */
+export function meldKinds(tiles: readonly Tile[], cift = false): MeldKind[] {
+  return [...(cift && asCift(tiles) ? ['cift' as const] : []), ...(asSeri(tiles) ? ['seri' as const] : []), ...(asKut(tiles) ? ['kut' as const] : [])];
+}
+
 /** Bir grubu (küt ya da seri) olarak yorumlar; ikisi de olabiliyorsa seri önce gelir. */
 export function asAnyMeld(tiles: readonly Tile[]): MeldShape | null {
   return asSeri(tiles) ?? asKut(tiles);

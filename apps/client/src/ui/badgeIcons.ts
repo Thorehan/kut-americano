@@ -3,7 +3,7 @@ import { IconName, icon } from './icons';
 
 /**
  * Rozet ve bot simgeleri (§26 G5): emoji her cihazda farklı çizildiği için hepsi kodla çizilen
- * ikon (ui/icons.ts) ya da oyunun kendi okey taşı. Oyuncu avatarları emoji kalır.
+ * ikon (ui/icons.ts) ya da oyunun kendi okey taşı. Oyuncu resimleri: ui/yuzler.ts.
  */
 export type BadgeIcon = IconName | 'joker' | 'joker2';
 

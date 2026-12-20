@@ -207,6 +207,8 @@ describe('kalıcı oda: geri yüklenen oda sürer', () => {
     const s = room.game!.state;
     // koltuk 0 sırayı aldı (b oynadıktan sonra bot 2, 3 oynar; sıra 0'a geçer)
     playUntil(room, [null as unknown as FakeClient, b], () => s.phase === 'draw' && s.current === 0);
+    room.handle(a, { t: 'act', action: { type: 'drawDeck' } }); // oynama süresi (45 sn) çekince başlar
+    playUntil(room, [null as unknown as FakeClient, b], () => s.phase === 'action' && s.current === 0);
     vi.advanceTimersByTime(holdEnd(room) > Date.now() ? holdEnd(room) - Date.now() : 0);
     const snap0 = room.snapshot();
     expect(snap0.timer?.kind).toBe('turn');
@@ -224,7 +226,7 @@ describe('kalıcı oda: geri yüklenen oda sürer', () => {
     expect(a2.last('state')?.turnLeft).toBe(deadline - Date.now());
     vi.advanceTimersByTime(deadline - Date.now() - 300);
     expect(back.game!.state.current).toBe(0);
-    expect(back.game!.state.phase).toBe('draw');
+    expect(back.game!.state.phase).toBe('action');
     vi.advanceTimersByTime(600);
     // süre doldu: turun kalanı oynandı
     const g = back.game!.state;
@@ -408,7 +410,11 @@ describe('kalıcı oda: ne zaman yazılır (yazma kotası)', () => {
     for (let i = 0; i < 200_000 && g.state.phase !== 'gameOver' && g.state.history.length < hands; i++) {
       const s = g.state;
       const seat = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
-      if (seat < 2 && s.phase !== 'roundOver') {
+      if (s.phase === 'roundOver') {
+        // yeni el, bağlı herkes hazır verince başlar
+        for (const c of clients) room.handle(c, { t: 'act', action: { type: 'nextRound' } });
+        await vi.advanceTimersToNextTimerAsync();
+      } else if (seat < 2) {
         const wait = holdEnd(room) - Date.now();
         if (wait > 0) await vi.advanceTimersByTimeAsync(wait);
         const c = clients[seat];
