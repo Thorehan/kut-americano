@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { GameMode, PlayerState, teamOf } from '@kut/core';
+import { GameMode, PlayerState, ciftOkeyOn, teamOf } from '@kut/core';
 import { RENDER_SCALE, UI } from '../layout';
 import { fitName, fitText, pressable, txt } from '../ui/text';
 import { bakeTexture, panelImage, repaintPanel } from '../ui/bake';
 import { ownerSeal } from '../ui/ownerMark';
+import { ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
@@ -37,6 +38,7 @@ export class SeatView {
   private last = '';
   private teamTag: Phaser.GameObjects.Container | null = null;
   private ownerMark: Phaser.GameObjects.Graphics | null = null;
+  private ciftMark: Phaser.GameObjects.Graphics | null = null;
   /** Online süre halkası (avatarın çevresinde dolar; §26 G3). */
   private clock: Phaser.GameObjects.Graphics;
   private clockEvt: Phaser.Time.TimerEvent | null = null;
@@ -150,7 +152,7 @@ export class SeatView {
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string, score = p.score) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
     const rack = p.card?.rack ?? 'rack-ceviz';
-    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner].join('|');
+    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner, !!ciftOkeyOn(p.ciftOkey)].join('|');
     if (sig === this.last) return;
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
@@ -173,6 +175,14 @@ export class SeatView {
       this.root.add(this.ownerMark);
     }
     this.ownerMark?.setVisible(!!p.owner);
+    // haftalık çift okey rozeti avatarın sol altında (mühür sol üstte, takım rozeti sağ altta)
+    const cift = ciftOkeyOn(p.ciftOkey);
+    if (cift && !this.ciftMark) {
+      const { x, y } = this.root.getData('avPos') as { x: number; y: number };
+      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 18, 9.5);
+      this.root.add(this.ciftMark);
+    }
+    this.ciftMark?.setVisible(!!cift);
     this.countT.setText(`${p.hand.length}`);
     // yan kartlarda uzun durum iki satır: tek satırda ekranın kenarından taşıyordu
     this.thinkT.setText(this.vertical ? thinking.replace(' · ', '\n') : thinking);

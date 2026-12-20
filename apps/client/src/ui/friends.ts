@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
-import { NAME_MAX_TESTER } from '@kut/core';
+import { NAME_MAX_TESTER, ciftOkeyOn } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
 import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
 import { ownerPill, ownerSeal } from './ownerMark';
+import { ciftOkeySeal } from './ciftOkeyRozet';
 import { noticeMs, showNotice } from './notice';
 import { promptText, shareLink } from './htmlPrompt';
 import { KP, profile } from '../profile';
@@ -121,6 +122,9 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     add(avatar(scene, ag, x, y, r, card?.color ?? AV_COLORS[i % 4], look));
     // §64: yapımcı mührü (işareti sunucu kimlikten koyar)
     if (owner) add(ownerSeal(scene, x - r * 0.78, y - r * 0.78, 9));
+    // haftalık çift okey rozeti avatarın sol altında (kartta sunucunun yazdığı bitiş anı)
+    const cift = ciftOkeyOn(card?.ciftOkey);
+    if (cift) add(ciftOkeySeal(scene, x - r * 0.78, y + r * 0.72, 9, cift));
   };
   const rowBg = (y: number, i: number) => {
     const rg = scene.add.graphics();

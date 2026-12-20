@@ -69,30 +69,40 @@ describe('okeyle bitiş ödülünün yolu (endReward)', () => {
   const son = (o: Partial<Parameters<typeof P.endReward>[2]>) => P.endReward(h, 0, { online: true, botOkey: false, ...o });
 
   it('online, okeyMail geldi: KP hemen verilmez, tutar kutuda yazar; çift okeyin ek XP\'si eklenir', () => {
-    const r = son({ okeyMail: 200, ciftOkey: 1 });
-    expect(r).toMatchObject({ kp: 300, okeyKp: 0, mailKp: 200, xp: xp + 80 });
+    const r = son({ okeyMail: 200, okeyXp: 110, ciftOkey: 1 });
+    expect(r).toMatchObject({ kp: 300, okeyKp: 0, mailKp: 200, okeyXp: 110, xp: xp + 110 });
+    expect(r.card).toEqual({ tek: 1, cift: 1, kp: 200, xp: 110, rozet: true, posta: true });
     expect(P.okeyRewardLine(r, 'KP')).toBe('Okeyle bitiş: 200 KP posta kutunda');
     expect(P.okeyRewardLine(r, 'KP', true)).toBe('Okeyle bitiş: 200 KP postada');
   });
 
   it('online, okeyMail 0: ödül yok, satır yok (geçmişte okey olsa da)', () => {
-    const r = son({ okeyMail: 0 });
-    expect(r).toMatchObject({ okeyKp: 0, mailKp: 0, xp });
+    const r = son({ okeyMail: 0, okeyXp: 0 });
+    expect(r).toMatchObject({ okeyKp: 0, mailKp: 0, xp, card: null });
     expect(P.okeyRewardLine(r, 'KP')).toBe('');
   });
 
   it('online, alan hiç yok (eski sunucu, tanınmamış hesap): okey KP\'si bugünkü gibi hemen', () => {
     const r = son({});
-    expect(r).toMatchObject({ okeyKp: 100, mailKp: 0, xp });
+    expect(r).toMatchObject({ okeyKp: 100, mailKp: 0, xp, card: null });
     expect(P.okeyRewardLine(r, 'KP')).toBe('Okeyle bitiş 2 × 50 KP');
   });
 
   it('botlarla: yalnız test oyuncusuna, çift okeyin eki dahil hemen; ötekine ödül ve satır yok', () => {
     const t = son({ online: false, botOkey: true });
-    expect(t).toMatchObject({ okeyKp: 200, mailKp: 0, xp: xp + 80 });
+    expect(t).toMatchObject({ okeyKp: 200, mailKp: 0, xp: xp + 110 });
+    expect(t.card).toEqual({ tek: 1, cift: 1, kp: 200, xp: 110, rozet: false, posta: false }); // botlarla rozet yok
     expect(P.okeyRewardLine(t, 'KP')).toBe('Okeyle bitiş: 200 KP');
     const o = son({ online: false });
-    expect(o).toMatchObject({ kp: 300, okeyKp: 0, mailKp: 0, xp });
+    expect(o).toMatchObject({ kp: 300, okeyKp: 0, mailKp: 0, xp, card: null });
     expect(P.okeyRewardLine(o, 'KP')).toBe('');
+  });
+
+  it('kart adetle katlanır, rozet tek: tek okey ×2, çift okey ×2, ikisi birden; ödülsüze kart yok', () => {
+    expect(son({ okeyMail: 100, okeyXp: 60 }).card).toEqual({ tek: 2, cift: 0, kp: 100, xp: 60, rozet: false, posta: true });
+    expect(son({ okeyMail: 300, okeyXp: 160, ciftOkey: 2 }).card).toEqual({ tek: 0, cift: 2, kp: 300, xp: 160, rozet: true, posta: true });
+    expect(son({ okeyMail: 50, okeyXp: 30 }).card).toEqual({ tek: 1, cift: 0, kp: 50, xp: 30, rozet: false, posta: true });
+    // sunucu saymadıysa (kopukken botun bitirdiği el) geçmişte okey olsa da kart yok
+    expect(son({ okeyMail: 0, okeyXp: 0 }).card).toBeNull();
   });
 });

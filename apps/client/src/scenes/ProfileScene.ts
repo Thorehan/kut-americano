@@ -50,7 +50,8 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { isOwnerAccount } from '../account';
+import { ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
+import { ciftOkeyLabel, ciftOkeyPill, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
 import type { TableData, Vitrin } from './MenuScene';
@@ -220,7 +221,10 @@ export class ProfileScene extends Phaser.Scene {
     this.sheet = null;
     this.pv = null;
     // §70: sahne önizleme açıkken kapanırsa vitrin masası da kapanır, önizlenen görünüm bırakılır
+    // haftalık çift okey rozeti sunucunun profil yanıtıyla gelir: değişince profil sekmesi yeniden çizilir
+    const offCift = onCiftOkey(() => this.sys.isActive() && this.tab === 0 && this.redraw());
     this.events.once('shutdown', () => {
+      offCift();
       if (!this.pv) return;
       this.pv = null;
       this.scene.stop('table');
@@ -354,6 +358,8 @@ export class ProfileScene extends Phaser.Scene {
     // §64: yapımcı (sunucu doğruladıysa) — avatarda taç mührü, isim altında altın hap
     const owner = isOwnerAccount();
     if (owner) c.add(ownerSeal(this, cx - 52, 160, 15, true));
+    const cift = ciftOkeyUntil();
+    if (cift) c.add(ciftOkeySeal(this, cx - 58, 266, 22, cift)); // haftalık çift okey rozeti: avatarın sol altı
     // test oyuncusu ve yapımcı etiketleri isim altında yan yana, ortalı (dokununca açıklama). Yapımcı hapı
     // varsa satır kalem düğmesinin altından taşmasın diye 10 px, alttaki seviye bloğu 18 px aşağı iner.
     const ow = owner ? ownerPillWidth(this, 24, 12) : 0;
@@ -392,11 +398,18 @@ export class ProfileScene extends Phaser.Scene {
     c.add(xb);
     c.add(txt(this, cx, 446 + dy, `Sonraki seviyede +${fmt(100 * (lvl + 1))} ${KP}`, 16, SOFT, 800).setOrigin(0.5, 0));
     // §72 A set şeridi: seviye bloğu ile not kutusu arasındaki boşlukta, ortalı (ad satırı hap/kalemle dolu)
-    if (glowSet) {
-      const rb = setRibbon(this, glowSet, 0, 493 + dy / 2, 14);
-      rb.setX(cx - (rb.getData('w') as number) / 2);
+    // çift okey süre hapı da aynı boşlukta: ikisi varsa yan yana, ortalı
+    const rb = glowSet ? setRibbon(this, glowSet, 0, 493 + dy / 2, 14) : null;
+    const hap = cift ? ciftOkeyPill(this, 0, 493 + dy / 2, ciftOkeyLabel(cift), cift) : null;
+    const rw = rb ? (rb.getData('w') as number) : 0;
+    const hw = hap ? (hap.getData('width') as number) : 0;
+    let rx = cx - (rw + hw + (rb && hap ? 8 : 0)) / 2;
+    if (rb) {
+      rb.setX(rx);
       c.add(rb);
+      rx += rw + 8;
     }
+    if (hap) c.add(hap.setX(rx));
 
     const note = this.add.graphics();
     note.fillStyle(0x123c41, 0.08);

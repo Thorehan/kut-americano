@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, CUSTOM_BASE, type CustomContract, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, contractAt, customName, normalizeCode } from '@kut/core';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, contractAt, customName, normalizeCode, ciftOkeyOn } from '@kut/core';
 import { OnlineController, PauseFields } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
@@ -13,6 +13,7 @@ import { sheetIn, sheetOut } from '../ui/backdrop';
 import { HandsInfo, Under, infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { avatar, groove, menuBackdrop } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
+import { ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { formBack } from '../ui/formWindow';
 import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
@@ -746,6 +747,8 @@ export class LobbyScene extends Phaser.Scene {
         const nameT = txt(this, tx0, y - (team >= 0 ? 28 : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
         fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası
         card.add(nameT);
+        const cift = ciftOkeyOn(s.ciftOkey);
+        if (cift) card.add(ciftOkeySeal(this, ax - 22, y + 21, 10, cift)); // haftalık çift okey rozeti, avatarın sol altı
         if (s.owner) {
           // §64: yapımcı (sunucunun yazdığı işaret) — avatarda mühür, adın yanında hap (yer varsa)
           card.add(ownerSeal(this, ax - 21, y - 21, 9, true));

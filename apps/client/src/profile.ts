@@ -1,5 +1,5 @@
 import type { PlayerCard, RackId, RoundResult } from '@kut/core';
-import { DEFAULT_RACK, OKEY_KP, cleanFrameId, cleanRackId, okeyReward } from '@kut/core';
+import { CIFT_OKEY, DEFAULT_RACK, OKEY_KP, OKEY_XP, cleanFrameId, cleanRackId, okeyReward } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
 import { FACES } from './ui/yuzler';
 /**
@@ -378,9 +378,26 @@ export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 
   };
 }
 
+/** Oyun sonu ödül kartı (yalnız okey ödülünü kazanana): adetler ve adetle katlanmış toplam. Rozet kaç çift okey olursa olsun 1. */
+export interface OkeyCard {
+  tek: number;
+  cift: number;
+  kp: number;
+  xp: number;
+  /** Haftalık çift okey rozeti kazanıldı (yalnız online; botlarla oyunda rozet yok). */
+  rozet: boolean;
+  /** KP posta kutusundan alınır (online); değilse hesaba eklendi. */
+  posta: boolean;
+  /** Çift okeylerin Çift Eli'nde olanları (ayrı, daha gösterişli hâl için; görünümü tasarım onayından sonra). */
+  ciftEli?: number;
+}
+
 export type EndReward = ReturnType<typeof gameReward> & {
   /** Posta kutusuna düşen okey KP'si: hemen eklenmez, kutudan alınır. */
   mailKp: number;
+  /** XP'nin okey payı (xp'ye dahil). */
+  okeyXp: number;
+  card: OkeyCard | null;
 };
 
 /**
@@ -390,17 +407,22 @@ export type EndReward = ReturnType<typeof gameReward> & {
 export function endReward(
   history: Parameters<typeof gameReward>[0],
   place: number,
-  o: { online: boolean; okeyMail?: number; ciftOkey?: number; botOkey: boolean },
+  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; botOkey: boolean },
 ): EndReward {
   const r = gameReward(history, place);
   if (o.online) {
-    if (o.okeyMail === undefined) return { ...r, mailKp: 0 };
-    const n = o.ciftOkey ?? 0;
-    return { ...r, okeyKp: 0, mailKp: o.okeyMail, xp: r.xp + okeyReward(n, n).xp };
+    if (o.okeyMail === undefined) return { ...r, mailKp: 0, okeyXp: 0, card: null };
+    // sayıları sunucu verir (kopukken botun bitirdiği el sayılmaz): XP'den tek okeyli el sayısı çıkar
+    const cift = Math.max(0, o.ciftOkey ?? 0);
+    const ox = Math.max(0, o.okeyXp ?? 0);
+    const tek = Math.max(0, Math.round((ox - cift * CIFT_OKEY.xp) / OKEY_XP));
+    const card = o.okeyMail > 0 || ox > 0 ? { tek, cift, kp: o.okeyMail, xp: ox, rozet: cift > 0, posta: true } : null;
+    return { ...r, okeyKp: 0, mailKp: o.okeyMail, okeyXp: ox, xp: r.xp + ox, card };
   }
-  if (!o.botOkey) return { ...r, okeyKp: 0, mailKp: 0 };
+  if (!o.botOkey) return { ...r, okeyKp: 0, mailKp: 0, okeyXp: 0, card: null };
   const k = okeyReward(r.okeys, r.cifts);
-  return { ...r, okeyKp: k.kp, mailKp: 0, xp: r.xp + k.xp };
+  const card = r.okeys ? { tek: r.okeys - r.cifts, cift: r.cifts, kp: k.kp, xp: k.xp, rozet: false, posta: false } : null;
+  return { ...r, okeyKp: k.kp, mailKp: 0, okeyXp: k.xp, xp: r.xp + k.xp, card };
 }
 
 /** Oyun sonu şeridindeki okey satırı; ödül yoksa boş. `dar`: satırda seviye ödülü de var, en uzun hâli de kesilmeden sığsın. */
