@@ -14,6 +14,7 @@ import {
   OKEY_SWAP_PENALTY,
   jokerSwapIndex,
   type AddPosition,
+  type Requirement,
   withJokerSwapped,
   isCustomGame,
   jokerSlots,
@@ -320,9 +321,10 @@ export function rackRows(hand: readonly Tile[], r: RackLayout | null): (number |
   return step.some((x) => x !== null) ? rows : rows.slice(0, 2);
 }
 
-export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
+/** reqs: elin kuralı (el açılmadan Küt diz / Seri diz): kuralın istediği boydaki per önce kurulur, bozulmaz ve başa gelir. */
+export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut', reqs?: readonly Requirement[]): Tile[][] {
   // önce perler (okeysiz; §26 D5): seçilen tür öncelikli, en iyi bölünüş kadar taş kapsıyorsa (N27); kalanlar seçilen düzene göre
-  const best = arrangeMelds(tiles, by);
+  const best = arrangeMelds(tiles, by, undefined, reqs);
   const ordered = best
     .filter((m) => (by === 'seri' ? !!asSeri(m) : !!asKut(m)))
     .concat(best.filter((m) => (by === 'seri' ? !asSeri(m) : !asKut(m))))
@@ -2549,9 +2551,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
-  private arrange(by: 'seri' | 'kut', given?: Tile[][]) {
+  private arrange(by: 'seri' | 'kut', given?: Tile[][], reqs?: readonly Requirement[]) {
     // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
-    const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by);
+    const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by, reqs);
     // önce ıstakanın iki sırası dolar (boşluklar gerekirse azalır); eklentiye yalnız sığmayanlar
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
   }
@@ -3934,7 +3936,8 @@ export class TableScene extends Phaser.Scene {
     this.sortCounts[by]++;
     this.sortBy = by;
     const before = this.shownSlots();
-    this.arrange(by);
+    // el açılana kadar elin kuralına odaklanır (4'lü küt istenirken 4'lü küt 3'lü kütlere bölünmez)
+    this.arrange(by, undefined, this.me.opened ? undefined : this.ctrl.game.contract.reqs);
     if (rackMoved(before, this.shownSlots())) sfx.shuffle();
     this.sync();
   }
