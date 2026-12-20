@@ -157,8 +157,6 @@ type Obj = Phaser.GameObjects.GameObject;
 type Rect = Phaser.Geom.Rectangle;
 
 const CLAIM_SECONDS = 8;
-/** Aynı anda yan çevrilebilecek taş sayısı (ıstakaya sığma ve okunabilirlik sınırı; bkz. İstişare §15 B4). */
-const MAX_ROTATED = 6;
 /** Istakada per kaldırmak için basılı tutma süresi (ms). */
 /**
  * Yan çevrilmiş taş diğerleriyle aynı boyda kalır (küçülmez) ve ıstaka sırasına oturur: alt kenarı
@@ -3369,8 +3367,8 @@ export class TableScene extends Phaser.Scene {
       if (this.selected.has(id)) this.selected.delete(id);
       else this.selected.add(id);
       if (dbl) {
+        // sınır yok (kullanıcı kararı): istenen kadar taş yan çevrilir
         if (this.rotated.has(id)) this.rotated.delete(id);
-        else if (this.rotated.size >= MAX_ROTATED) this.showError(`En fazla ${MAX_ROTATED} taşı yan çevirebilirsin.`, { tiles: [id] });
         else this.rotated.add(id);
         sfx.tok();
       } else sfx.select();
