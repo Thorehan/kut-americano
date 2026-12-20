@@ -23,6 +23,7 @@ import {
   withTile,
   seriEnd,
   matchContract,
+  type PauseOp,
   Meld,
   type MeldKind,
   asCift,
@@ -105,6 +106,9 @@ import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
+import { pauseMenuRow } from '../view/pauseText';
+import { PauseView } from '../ui/pauseView';
+import { accountToken } from '../account';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
@@ -620,6 +624,10 @@ export class TableScene extends Phaser.Scene {
   /** Oyun sonu kürsüsü bir kez yükseldi mi (Tablo'dan dönünce tekrar oynamaz). */
   private finalAnimated = false;
 
+  /** Online oyunu durdurma ekranı (yalnız online). */
+  private pauseView: PauseView | null = null;
+  private wasPaused = false;
+  private hadVote = false;
   private overlay: Phaser.GameObjects.Container | null = null;
   private overlayKind: OverlayKind = 'none';
   private overlayTimers: (Phaser.Tweens.Tween | Phaser.Time.TimerEvent)[] = [];
@@ -686,6 +694,9 @@ export class TableScene extends Phaser.Scene {
     this.finalGain = null;
     this.finalAnimated = false;
     this.islekConfirm = -1;
+    this.pauseView = null;
+    this.wasPaused = false;
+    this.hadVote = false;
     this.overlay = null;
     this.overlayKind = 'none';
     this.overlayTimers = [];
@@ -788,6 +799,11 @@ export class TableScene extends Phaser.Scene {
       // sıra sayacı ve bağlantı durumu için saniyede bir tazele
       this.time.addEvent({ delay: 1000, loop: true, callback: () => this.updateStatus() });
       this.time.addEvent({ delay: 200, loop: true, callback: () => this.updateClockBadge() });
+      this.pauseView = new PauseView(this, () => this.pauseHost());
+      this.time.addEvent({ delay: 200, loop: true, callback: () => this.pauseTick() });
+      // Online Oyna maçında lobi ekranı yok: tester / yapımcı tanıması burada gider (kurulan odada lobiden gitti)
+      const token = this.mode.match ? accountToken() : null;
+      if (token) connection.send({ t: 'tester', token });
     }
     this.viewRound = this.s.roundIndex;
     // el sonunda açılan masa (yeniden katılma): bugünkü gibi dökülmeden açılır, uzlaştırma ikinci kez dökmez
@@ -2106,6 +2122,7 @@ export class TableScene extends Phaser.Scene {
     // Bu sırada yeni el kendiliğinden başlamışsa roundStart hiç gelmez: el sonu penceresi açık kalır,
     // "Sonraki El" reddedilir, önceki elin taşları masada kalır. El değiştiyse yeni el olayı burada üretilir.
     // Aynı sınıf (K29 devamı): yokken el bittiyse roundEnd de gelmez → ıstakalar sessizce dökülür (kutlama/ses yok).
+    this.pauseChanged();
     const missed = missedEvents(this.s, { round: this.viewRound, ended: this.viewEnded }, events);
     if (missed.start) events = [missed.start, ...events];
     let afterClaim = false;
@@ -2279,8 +2296,77 @@ export class TableScene extends Phaser.Scene {
     this.sync();
   }
 
+  /** Online oyun durdu: hamle yok, süreler donuk; yalnız ıstaka dizilir. */
+  private get paused(): boolean {
+    return this.ctrl instanceof OnlineController && !!this.ctrl.pause;
+  }
+
+  private pauseHost() {
+    const oc = this.ctrl as OnlineController;
+    const s = this.s;
+    return {
+      pause: oc.pause,
+      vote: oc.vote,
+      can: oc.pauseCan,
+      names: s.players.map((p) => p.name),
+      humans: this.humansOn(),
+      look: (seat: number) => {
+        const p = s.players[seat];
+        return { color: p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4], avatar: p.avatar ?? p.name.slice(0, 1).toLocaleUpperCase('tr'), frame: this.frameOf(seat) };
+      },
+      rail: this.stepOpen,
+      ruleOpen: !this.ruleCollapsed && !this.introPhase,
+      overRound: this.overlayKind === 'round',
+      send: (op: PauseOp) => oc.pauseOp(op),
+      menu: () => this.showGameMenu(),
+    };
+  }
+
+  /** Bağlı insanlar (görünüm sırasıyla). */
+  private humansOn(): number[] {
+    return [0, 1, 2, 3].filter((i) => !this.s.players[i].isBot && this.ctrl.presence[i] !== false);
+  }
+
+  /** Durum geldi: durma / sürme ve oylama sonucu önceki hâlle karşılaştırılır (sunucu ayrı "reddedildi" iletisi göndermez). */
+  private pauseChanged() {
+    if (!(this.ctrl instanceof OnlineController)) return;
+    const { pause, vote } = this.ctrl;
+    if (this.hadVote && !vote && !pause && this.s.phase !== 'gameOver') showNotice(this, 'warn', 'Oyun durmadı: yeterli onay çıkmadı', { place: 'table' });
+    this.hadVote = !!vote;
+    if (!!pause !== this.wasPaused) {
+      this.wasPaused = !!pause;
+      // taş isteme penceresi kapanır (süre çubuğu yerelde işler, dolunca PAS derdi); oyun sürünce kalan süreyle yeniden açılır
+      if (pause && this.overlayKind === 'claim') this.closeOverlay();
+      // süre halkaları sunucunun kalan süresiyle yeniden kurulur
+      if (!pause) {
+        this.wasMyTurn = false;
+        this.ringKey = ['', '', '', ''];
+      }
+    }
+    this.pauseTick();
+  }
+
+  private pauseTick() {
+    // durmuş masada el başı kural gösterimi pencerenin altında kalırdı (yeniden bağlanma): kart şeride iner
+    if (this.paused && this.introPhase) {
+      this.clearRuleIntro();
+      this.tweens.killTweensOf(this.ruleCard);
+      this.ruleCard.setDepth(60).setScale(this.ruleScale).setPosition(RULE_CARD.x, RULE_CARD.y).setAlpha(1);
+      this.ruleCloseBtn?.setAlpha(1);
+      this.setRuleCollapsed(true, false);
+    }
+    // ilk oyunların "dokun ya da aşağı çek" balonu oylama şeridiyle aynı yerde
+    this.ruleHint?.setVisible(!(this.ctrl as OnlineController).vote);
+    this.pauseView?.update();
+  }
+
   private humanAct(action: Action, target?: ErrTarget): boolean {
     sfx.unlock();
+    if (this.paused) {
+      sfx.error();
+      this.sync();
+      return false;
+    }
     // öğretici: senaryoyu kilitleyecek hamleyi açıklayarak engelle
     const blocked = this.tutorial?.guard(action);
     if (blocked) {
@@ -3229,6 +3315,7 @@ export class TableScene extends Phaser.Scene {
 
   private onDrop(id: number, x: number, y: number) {
     const slot = this.slotAt(x, y);
+    if (slot === null && this.paused) return void this.sync(); // oyun durdu: yalnız ıstaka dizilir
     // son taş masanın neresine bırakılırsa bırakılsın (per, kendi alanın, orta): ortaya vurulup el biter
     if (slot === null && this.lastTileFinish() && this.isOnTable(x, y)) {
       this.tryDiscard(id);
@@ -3319,6 +3406,7 @@ export class TableScene extends Phaser.Scene {
   /** Seçili birden çok taş birlikte bırakıldı: ıstakada blok halinde taşınır, kendi alanında per olur, pere işlenir. */
   private onGroupDrop(ids: number[], lead: number, x: number, y: number) {
     const slot = this.slotAt(x, y);
+    if (slot === null && this.paused) return void this.sync();
     let hit = this.meldHits.find((h) => h.rect.contains(x, y));
     const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
     let ask = false;
@@ -4820,7 +4908,7 @@ export class TableScene extends Phaser.Scene {
       this.seats[seat].update(s.players[seat], active, s.mode, thinking, liveScore(s, seat));
       // online süre halkası: sırası (ya da yan taş sorusu) gelen bağlı insan rakipte (§26 G3)
       const claimTurn = s.phase === 'claim' && s.claim!.queue[0] === seat;
-      const human = this.ctrl.online && !s.players[seat].isBot && this.ctrl.presence[seat] !== false;
+      const human = this.ctrl.online && !s.players[seat].isBot && this.ctrl.presence[seat] !== false && !this.paused;
       const key = human && (active || claimTurn) ? (claimTurn ? `c${s.claim!.tile.id}` : `t${this.actStamp[seat]}`) : '';
       if (key !== this.ringKey[seat]) {
         this.ringKey[seat] = key;
@@ -4892,6 +4980,12 @@ export class TableScene extends Phaser.Scene {
     if (this.dealBusy) return;
     if (this.time.now < this.noteUntil) return;
     this.statusBox.setDepth(175);
+    if (this.paused) {
+      // durma penceresinin karartması üstünde; rayda taş varken şeridin yeri pencereye denk gelir: gizli
+      this.statusBox.setDepth(3950).setVisible(!this.noticeOn && !this.stepUsed() && this.overlayKind === 'none');
+      this.setStatus('Beklerken ıstakanı dizebilirsin', 'info');
+      return;
+    }
     if (this.spinning) {
       this.setStatus('Bu elin kuralı seçiliyor…', 'info');
       return;
@@ -5018,6 +5112,7 @@ export class TableScene extends Phaser.Scene {
 
   private updateOverlays() {
     const s = this.s;
+    if (s.phase === 'claim' && this.paused) return; // oyun durdu: istek penceresi oyun sürünce açılır
     if (s.phase === 'claim' && s.claim!.queue[0] === 0) {
       // sürdürme: kural kartı ortadayken bekler, kart yerine inince açılır (slideRuleIntro)
       if (claimPromptWaits(this.introPhase, this.ctrl.online)) return;
@@ -6373,7 +6468,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private turnLeft(): number | null {
-    if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn) return null;
+    if (!this.ctrl.online || !this.turnStartedAt || !this.wasMyTurn || this.paused) return null;
     const total = this.turnTotal / 1000;
     return Math.min(total, Math.max(0, total - Math.floor((Date.now() - this.turnStartedAt) / 1000)));
   }
@@ -6474,7 +6569,11 @@ export class TableScene extends Phaser.Scene {
     const top = GAME_H / 2 - H / 2;
     // test oyuncusu: panel yalnız aşağı doğru uzar (üst kenar ve düğmeler yerinde), test düğmesine yer açılır
     const tester = !!profile().tester;
-    const extra = tester ? 20 : 0;
+    // online oyunu durdurma: en altta yeni satır (Durdur / Oyunu Durdur) ve altında açıklaması
+    const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
+    const row = oc ? pauseMenuRow(oc.pauseCan, { paused: !!oc.pause, humans: this.humansOn().length }) : null;
+    if (row) hideNotice(this); // "Oyun durmadı" bildirimi bu satırın üstüne gelirdi
+    const extra = (tester ? 20 : 0) + (row ? (tester ? 110 : 52) : 0);
     const c = this.openOverlay('menu', 420, H + extra, true, GAME_H / 2 + extra / 2);
     this.closeOnOutside(c, 420, H + extra, GAME_H / 2 + extra / 2);
     c.add(header(this, cx, top, 'MENÜ'));
@@ -6499,6 +6598,18 @@ export class TableScene extends Phaser.Scene {
     }
     y += 72;
     c.add(new Button(this, cx, y, 320, 58, 'Maçtan Çık', () => this.confirmExit(), UI.red, 20).setIcon(icon('exit'), 26));
+    if (row && oc) {
+      y += 72;
+      c.add(
+        new Button(this, cx, y, 320, 58, row.label, () => {
+          this.closeOverlay();
+          oc.pauseOp(row.op);
+        }, row.op === 'stop' ? UI.amber : UI.blue, 20)
+          .setIcon(icon('pause'), 26)
+          .setEnabled(row.on),
+      );
+      c.add(txt(this, cx, y + 47, row.note, 16, row.on ? '#cfe3df' : UI.goldHex, 800).setOrigin(0.5));
+    }
     // test oyuncusu (§50): panelin sol alt köşesinde, Maçtan Çık'ın sol kenarı hizasında test araçları; başka
     // hiçbir şey kaymaz. 812'de görünen ≈73×28, dokunma ≈78×48 CSS px (≥44)
     if (tester) {

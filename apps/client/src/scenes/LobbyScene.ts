@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, contractAt, customName, normalizeCode } from '@kut/core';
-import { OnlineController } from '../controller';
+import { OnlineController, PauseFields } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
 import { connection } from '../net/connection';
@@ -251,7 +251,7 @@ export class LobbyScene extends Phaser.Scene {
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
-      this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false, m.turnLeft, m.deal, m.nextLeft, m.nextReady, m.nextGo);
+      this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false, m.turnLeft, m.deal, m.nextLeft, m.nextReady, m.nextGo, m);
     } else if (m.t === 'error' && m.reason === 'kayit') {
       // giriş sistemi: uyarı yerine "hesabını tamamla"; tamamlanınca davet bağlantısındaki odaya yeniden girilir
       this.setStatus('');
@@ -289,8 +289,8 @@ export class LobbyScene extends Phaser.Scene {
     if (l && !l.started && !l.match) this.showRoom(l);
   }
 
-  private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false, turnLeft?: number, deal?: import('@kut/core').DealInfo, nextLeft?: number, nextReady?: boolean[], nextGo?: boolean) {
-    const ctrl = new OnlineController(connection, { view, online, turnLeft, nextLeft, nextReady, nextGo, deal });
+  private goTable(view: import('@kut/core').GameState, online: boolean[], roundStart = false, turnLeft?: number, deal?: import('@kut/core').DealInfo, nextLeft?: number, nextReady?: boolean[], nextGo?: boolean, pf: PauseFields = {}) {
+    const ctrl = new OnlineController(connection, { view, online, turnLeft, nextLeft, nextReady, nextGo, deal, pause: pf.pause, pauseVote: pf.pauseVote, pauseCan: pf.pauseCan });
     // oyun şimdi başladıysa süre halkaları sunucunun el başı beklemesini hesaba katar
     this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match, roundStartAt: roundStart ? Date.now() : undefined });
   }

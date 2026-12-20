@@ -103,11 +103,13 @@ if (STEP === 'hesap') {
   for (const c of [a, b, e]) c.auto(true);
   await a.until((c) => c.st.view.deck.length < d0 - 3, 'birkaç hamle', 60_000);
   for (const c of [a, b, e]) c.auto(false);
-  // sıra bağlı bir insana gelsin: donan süre onun süresi
-  await a.until((c) => c.st.turnLeft !== undefined, 'insan sırası', 60_000);
+  // Sıra bağlı bir insana gelsin: donan süre onun süresi. turnLeft'e bakılmaz: hamleden sonraki yayın süre
+  // kurulmadan gider, kimse oynamazsa alan gelmez. Yoldaki hamle sırayı değiştirmesin diye kısa bekleme.
+  await new Promise((r) => setTimeout(r, 300));
+  await a.until(({ st: { view: v } }) => (v.phase === 'draw' || v.phase === 'action') && !v.players[v.current].isBot, 'insan sırası', 60_000);
   a.send({ t: 'pause', op: 'stop' });
   await b.until((c) => !!c.st.pause, 'yapımcı durdurması');
-  ok(b.st.pause!.staff && b.st.pause!.left === undefined, 'yapımcı süresiz durdurdu', `donan sıra ${b.st.pause!.turn} ms`);
+  ok(b.st.pause!.staff && b.st.pause!.left === undefined && b.st.pause!.turn! > 0, 'yapımcı süresiz durdurdu, insanın süresi dondu', `donan sıra ${b.st.pause!.turn} ms`);
   const v = b.st.view;
   writeFileSync(FILE, JSON.stringify({ acc, code, ta: joined(a).token, tb: joined(b).token, turn: b.st.pause!.turn, view: JSON.stringify([v.phase, v.current, v.deck.length, v.melds, v.players.map((p) => [p.hand.length, p.discards])]) }));
   await new Promise((r) => setTimeout(r, 500)); // kaydın yazılması
