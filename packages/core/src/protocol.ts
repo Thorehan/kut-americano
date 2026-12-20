@@ -139,9 +139,10 @@ export type ServerMsg =
    * Duran oyunda turnLeft ve nextLeft gelmez. Oylama bitip pause gelmediyse istek reddedilmiştir.
    * okeyMail: yalnız oyun bitince, yalnız CAP_OKEY_MAIL bildirene: okeyle bitirdiği eller için posta kutusuna düşen KP
    * (0: ödül yok). Gelmediyse ödülü posta kutusu vermez (hesap doğrulanmamış, özel elli oyun ya da eski sunucu).
-   * ciftOkey: okeyMail ile gelir; bu oyunda sayılan çift okeyli el sayısı (ek XP'yi istemci ekler: okeyReward).
+   * okeyXp: hep okeyMail ile birlikte gelir; aynı ellerin XP'si (0: yok). Kutuya düşmez, istemci oyun sonu XP'sine ekler.
+   * ciftOkey: okeyMail ile gelir; bu oyunda sayılan çift okeyli el sayısı, yalnız varsa (oyuncu haftalık rozeti kazandı).
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; ciftOkey?: number }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[]; pause?: PauseInfo }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */

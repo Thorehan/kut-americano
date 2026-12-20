@@ -51,6 +51,7 @@ describe('okeyle bitiş ödülü: oda', () => {
     expect(c[0].state()).not.toHaveProperty('okeyMail');
     endGame(room);
     expect(c.map((x) => x.state().okeyMail)).toEqual([2 * OKEY_KP + CIFT_OKEY.kp, undefined, undefined]);
+    expect(c.map((x) => x.state().okeyXp)).toEqual([110, undefined, undefined]);
     const [a, b] = calls[0];
     expect(a).toMatchObject({ id: ids[0], okeys: 2, hands: 6 });
     expect(a.mail).toEqual({ id: expect.stringMatching(/^o:.{8,}/), okeys: 2, cifts: 1 });
@@ -62,11 +63,13 @@ describe('okeyle bitiş ödülü: oda', () => {
   it('okeyle bitiş yoksa alan 0, mesaj yok; yeni oyunda sıfırdan sayılır', () => {
     const { room, c, calls } = setup();
     endGame(room, [[0, 'normal'], [1, 'okey']]);
-    expect(c[0].state().okeyMail).toBe(0);
+    expect(c[0].state()).toMatchObject({ okeyMail: 0, okeyXp: 0 });
+    expect(c[0].state()).not.toHaveProperty('ciftOkey');
     expect(calls[0][0]).not.toHaveProperty('mail');
     room.start();
     endGame(room, [[0, 'okey']]);
-    expect(c[0].state().okeyMail).toBe(OKEY_KP);
+    expect(c[0].state()).toMatchObject({ okeyMail: 50, okeyXp: 30 });
+    expect(c[0].state()).not.toHaveProperty('ciftOkey');
     expect(calls[1][0].mail).toBeTruthy();
     room.dispose();
   });

@@ -8,7 +8,10 @@
 /** Okeyle (ya da çift okeyle) bitirilen her el için KP. */
 export const OKEY_KP = 50;
 
-/** Çift okeyle bitirilen her elin EK ödülü (OKEY_KP'nin üstüne) ve rozetin gün sayısı. */
+/** Tek okeyle bitirilen her el için XP. Çift okeyli ele eklenmez (onun XP'si CIFT_OKEY.xp). */
+export const OKEY_XP = 30;
+
+/** Çift okeyle bitirilen her el: kp OKEY_KP'nin ÜSTÜNE eklenir (toplam 150), xp elin TOPLAM okey XP'sidir; days rozetin gün sayısı. */
 export const CIFT_OKEY = { kp: 100, xp: 80, days: 7 } as const;
 
 const int = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(20, Math.floor(n))) : 0);
@@ -17,7 +20,7 @@ const int = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n)
 export function okeyReward(okeys: number, cifts = 0): { kp: number; xp: number } {
   const o = int(okeys);
   const c = Math.min(o, int(cifts));
-  return { kp: Math.min(1000, o * OKEY_KP + c * CIFT_OKEY.kp), xp: c * CIFT_OKEY.xp };
+  return { kp: Math.min(1000, o * OKEY_KP + c * CIFT_OKEY.kp), xp: (o - c) * OKEY_XP + c * CIFT_OKEY.xp };
 }
 
 /** Şimdi kazanılan rozetin bitiş anı (yeniden kazanınca süre buradan yeniden başlar). */

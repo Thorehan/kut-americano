@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAP_OKEY_MAIL, CIFT_OKEY, CUSTOM_BASE, type Client, type GameOverResult, OKEY_KP, Room, type RoomSnapshot, type ServerMsg, accountRequest, ciftOkeyCard, ciftOkeyEnd, ciftOkeyOn, memoryAccounts, newAccountCredentials, okeyReward, onlineGameDone, presenceInfo, regCard, routeAccountApi } from '../src';
+import { CAP_OKEY_MAIL, CIFT_OKEY, CUSTOM_BASE, type Client, type GameOverResult, OKEY_KP, OKEY_XP, Room, type RoomSnapshot, type ServerMsg, accountRequest, ciftOkeyCard, ciftOkeyEnd, ciftOkeyOn, memoryAccounts, newAccountCredentials, okeyReward, onlineGameDone, presenceInfo, regCard, routeAccountApi } from '../src';
 
 /** Çift okeyle bitiş: ek KP/XP ve sunucunun verdiği haftalık rozet. */
 
@@ -47,10 +47,12 @@ function endGame(room: Room, wins: Win[], custom = false) {
 const marks = (c: FakeClient) => c.last('state').view.players.map((p) => !!p.ciftOkey);
 
 describe('çift okey: tutar ve süre', () => {
-  it('ek KP ve XP el başına, tek okey ödülünün üstüne; tek ödül tavanı 1000', () => {
-    expect(okeyReward(1, 0)).toEqual({ kp: OKEY_KP, xp: 0 });
+  it('tek okey 50 KP + 30 XP; çift okey toplam 150 KP + 80 XP (30 üstüne binmez); tek ödül tavanı 1000', () => {
+    expect(okeyReward(0, 0)).toEqual({ kp: 0, xp: 0 });
+    expect(okeyReward(1, 0)).toEqual({ kp: 50, xp: 30 });
+    expect(okeyReward(2, 1)).toEqual({ kp: 200, xp: 110 });
     expect(okeyReward(1, 1)).toEqual({ kp: 150, xp: 80 });
-    expect(okeyReward(3, 2)).toEqual({ kp: 3 * OKEY_KP + 2 * CIFT_OKEY.kp, xp: 2 * CIFT_OKEY.xp });
+    expect(okeyReward(3, 2)).toEqual({ kp: 3 * OKEY_KP + 2 * CIFT_OKEY.kp, xp: OKEY_XP + 2 * CIFT_OKEY.xp });
     expect(okeyReward(1, 5)).toEqual(okeyReward(1, 1)); // çift okey, okeyden çok olamaz
     expect(okeyReward(20, 20).kp).toBe(1000);
   });
@@ -73,7 +75,7 @@ describe('çift okey: oda', () => {
     room.start();
     expect(marks(c[0])).toEqual([false, false, false, false]);
     endGame(room, [[0, 'ciftOkey'], [0, 'ciftOkey'], [0, 'okey'], [1, 'okey'], [2, 'ciftOkey'], [3, 'ciftOkey']]);
-    expect(c[0].last('state')).toMatchObject({ okeyMail: okeyReward(3, 2).kp, ciftOkey: 2 });
+    expect(c[0].last('state')).toMatchObject({ okeyMail: 350, okeyXp: 190, ciftOkey: 2 });
     expect(marks(c[0])).toEqual([true, false, false, false]);
     expect(calls).toHaveLength(1);
     expect(calls[0].map((r) => [r.id, r.cifts])).toEqual([[ids[0], 2], [ids[1], undefined]]);
@@ -88,6 +90,7 @@ describe('çift okey: oda', () => {
     expect(calls[0][1]).toMatchObject({ cifts: 1 });
     expect(calls[0][1]).not.toHaveProperty('mail');
     expect(c[1].last('state')).not.toHaveProperty('ciftOkey');
+    expect(c[1].last('state')).not.toHaveProperty('okeyXp');
     expect(c[0].last('state').okeyMail).toBe(0);
     expect(c[0].last('state')).not.toHaveProperty('ciftOkey');
     room.dispose();
@@ -133,7 +136,7 @@ describe('çift okey: oda', () => {
     back.onGameOver = (rs) => again.push(rs);
     const a = new FakeClient();
     back.rejoin(a, token, [CAP_OKEY_MAIL]);
-    expect(a.last('state')).toMatchObject({ okeyMail: okeyReward(1, 1).kp, ciftOkey: 1 });
+    expect(a.last('state')).toMatchObject({ okeyMail: 150, okeyXp: 80, ciftOkey: 1 });
     expect(marks(a)[0]).toBe(true);
     (back as unknown as Inner).payOut();
     expect(again).toEqual([]);
