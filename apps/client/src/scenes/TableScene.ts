@@ -101,6 +101,7 @@ import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
+import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -3594,6 +3595,18 @@ export class TableScene extends Phaser.Scene {
     return groups.length === c.reqs.length && !!matchContract(groups, c.reqs);
   }
 
+  /** Hazırlananlar henüz inemiyor: şeritte yapılacak iş (yanlış yere "Yere Koy'a bas" demesin). */
+  private layWait(): string {
+    const c = this.ctrl.game.contract;
+    return layWaitText({
+      opened: this.me.opened,
+      pairs: c.mode === 'ciftEli' ? CIFT_OPEN_PAIRS : undefined,
+      need: c.reqs.length,
+      ok: this.staged.map((g) => this.groupValid(g.map((id) => this.tileById(id)!))),
+      rule: tightName(c),
+    });
+  }
+
   /**
    * §43 (seçenek A): el açıldıktan sonra hazırlanan perler şeritte değil, doğrudan yerde, kendi per
    * alanında yerdeki perlerin hemen sağında ve aynı boyda bekler; çevrelerinde altın alan olur.
@@ -4778,7 +4791,8 @@ export class TableScene extends Phaser.Scene {
       else if (this.tutorial?.stageOnly()) t = this.staged.length ? 'Perin kendi alanında · bu bölümde yere indirmiyoruz' : 'Işıklı taşları seç, kendi alanına sürükle';
       // §54 K1 (A): hazırlık varken durum (hazır / açılmadı / yere inmedi) şeridin ya da yerdeki alanın etiketinde;
       // burada yalnız yapılacak iş (§47 G9)
-      else if (this.layReady() || (this.staged.length && (!me.opened || (c.mode !== 'eldenBitme' && !me.openedThisTurn)))) t = `"${this.layLabel()}"a bas`;
+      else if (this.layReady()) t = `"${this.layLabel()}"a bas`;
+      else if (this.staged.length && !me.openedThisTurn && c.mode !== 'eldenBitme') t = this.layWait();
       else if (c.mode === 'ciftEli') t = me.opened ? (me.openedThisTurn ? 'Çiftler açıldı! Diğer perler sonraki sırada · bir taş at' : 'Çift, seri, küt diz · işle · taş at') : `Tam ${CIFT_OPEN_PAIRS} çiftle aç ("Öner") ya da taş at`;
       else if (c.mode === 'eldenBitme') t = this.eldenPartition() ? 'Elin hazır! "Elden Bit"e bas' : 'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)';
       else if (c.mode !== 'normal') t = 'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at';
@@ -4811,7 +4825,6 @@ export class TableScene extends Phaser.Scene {
     const b = this.buttons;
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const stagedValid = this.staged.length > 0 && this.staged.every((g) => this.groupValid(g.map((id) => this.tileById(id)!)));
     const elden = c.mode === 'eldenBitme';
     // Elden Bitme'de yere dizme yok: "Per Ekle" / "Geri Al" gizli, "Elden Bit" eli kendisi böler
     b.group.setVisible(!elden);
@@ -4820,12 +4833,17 @@ export class TableScene extends Phaser.Scene {
     b.cancel.setEnabled(this.staged.length > 0);
     if (elden) {
       const ready = this.myAction && this.s.phase === 'action' && !!this.eldenPartition();
-      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.s.phase === 'action');
+      b.lay.setLabel(this.layLabel()).setColor(UI.green).setEnabled(this.myAction && this.s.phase === 'action');
       b.lay.setPulse(ready);
     } else {
       const demo = !!this.tutorial?.stageOnly(); // öğreticinin gösterim bölümü: yere inme yok
-      b.lay.setLabel(this.layLabel()).setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
-      b.lay.setPulse(this.myAction && stagedValid && !me.openedThisTurn && !demo);
+      // hazırlananlar inemiyorsa yeşil ve nabızlı değil, gri: dokununca yine nedenini söyler
+      const ready = this.layReady();
+      b.lay
+        .setLabel(this.layLabel())
+        .setColor(ready || !this.staged.length ? UI.green : UI.slate)
+        .setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
+      b.lay.setPulse(ready);
     }
     const dbl = this.doubleOkeyReady();
     const lastTile = this.me.hand.length === 1 || dbl;
