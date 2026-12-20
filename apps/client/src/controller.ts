@@ -8,6 +8,10 @@ import {
   GameLength,
   GameMode,
   GameState,
+  PauseCan,
+  PauseInfo,
+  PauseOp,
+  PauseVoteInfo,
   RackLayout,
   RuleOrder,
   ServerMsg,
@@ -39,6 +43,31 @@ export interface DealNow {
   step: number;
   auto: boolean;
   endsAt: number;
+}
+
+/** Duran oyun; süreler bitiş anına çevrilir (Date.now). endsAt null: süresiz · goAt: 3-2-1 sonu, sayım yoksa null. */
+export interface PauseNow {
+  by: number;
+  staff: boolean;
+  endsAt: number | null;
+  goAt: number | null;
+  ready: boolean[];
+}
+
+/** Süren durdurma oylaması. */
+export interface VoteNow {
+  by: number;
+  endsAt: number;
+  yes: boolean[];
+  no: boolean[];
+  need: number;
+}
+
+/** `state` iletisinin durdurma alanları. */
+export interface PauseFields {
+  pause?: PauseInfo;
+  pauseVote?: PauseVoteInfo;
+  pauseCan?: PauseCan;
 }
 
 /** Yerelde dağıtma bitince botlar bu kadar daha bekler (el başı kural sekansı; sahne ayrıca uzatır). */
@@ -384,13 +413,17 @@ export class OnlineController implements GameController {
   nextReady: boolean[] | null = null;
   nextGo = false;
   dealKnown = false;
+  /** Oyunu durdurma: duran oyun, süren oylama, haklarım (eski sunucuda hep null). */
+  pause: PauseNow | null = null;
+  vote: VoteNow | null = null;
+  pauseCan: PauseCan | null = null;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
 
   constructor(
     private conn: Connection,
-    initial: { view: GameState; online: boolean[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo },
+    initial: { view: GameState; online: boolean[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo } & PauseFields,
   ) {
     this.game = Game.fromState(initial.view);
     this.presence = initial.online;
@@ -399,6 +432,7 @@ export class OnlineController implements GameController {
     this.nextReady = initial.nextReady ?? null;
     this.nextGo = initial.nextGo === true;
     this.setDeal(initial.view, initial.deal);
+    this.setPause(initial);
     this.unsub = conn.on((m: ServerMsg) => {
       if (m.t === 'state') {
         this.game.state = m.view;
@@ -408,12 +442,25 @@ export class OnlineController implements GameController {
         this.nextReady = m.nextReady ?? null;
         this.nextGo = m.nextGo === true;
         this.setDeal(m.view, m.deal);
+        this.setPause(m);
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
         for (const l of this.errorListeners) l(m.message);
       }
     });
+  }
+
+  private setPause({ pause: p, pauseVote: v, pauseCan }: PauseFields) {
+    const now = Date.now();
+    const at = (left: number | undefined) => (typeof left === 'number' ? now + left : null);
+    this.pause = p ? { by: p.by, staff: p.staff, endsAt: at(p.left), goAt: at(p.go), ready: p.ready } : null;
+    this.vote = v ? { by: v.by, endsAt: now + v.left, yes: v.yes, no: v.no, need: v.need } : null;
+    this.pauseCan = pauseCan ?? null;
+  }
+
+  pauseOp(op: PauseOp) {
+    this.conn.send({ t: 'pause', op });
   }
 
   private setClock(v: GameState, left: number | undefined) {

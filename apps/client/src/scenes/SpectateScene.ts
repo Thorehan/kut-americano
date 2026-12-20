@@ -97,7 +97,7 @@ export class SpectateScene extends Phaser.Scene {
       } catch {
         return;
       }
-      if (m.t === 'spectate') this.render(m.view, m.racks, m.online);
+      if (m.t === 'spectate') this.render(m.view, m.racks, m.online, !!m.pause);
       else if (m.t === 'spectateLobby') this.renderLobby(m.lobby);
       else if (m.t === 'error') this.status.setText(m.message).setVisible(true);
     };
@@ -166,14 +166,14 @@ export class SpectateScene extends Phaser.Scene {
     this.time.delayedCall(2500, away);
   }
 
-  private render(s: GameState, racks: (RackLayout | null)[], online: boolean[]) {
+  private render(s: GameState, racks: (RackLayout | null)[], online: boolean[], paused = false) {
     this.status.setVisible(false);
     this.body.removeAll(true);
     const c = contractOf(s, s.roundIndex);
     const round = s.roundIndex - s.firstRound + 1;
     const total = s.lastRound - s.firstRound + 1;
     this.body.add(txt(this, 24, 18, `GİZLİ İZLEME · ${this.code}`, 20, '#c9a6ff', 900));
-    const head = txt(this, 24, 46, `El ${round}/${total} · ${c.name} · ortada ${s.deck.length} taş`, 16, UI.cream, 800);
+    const head = txt(this, 24, 46, `El ${round}/${total} · ${c.name} · ortada ${s.deck.length} taş${paused ? ' · OYUN DURDU' : ''}`, 16, UI.cream, 800);
     this.body.add(head);
     if (s.roundIndex !== this.seenRound) {
       this.seenRound = s.roundIndex;
