@@ -1015,6 +1015,14 @@ export class Room {
     });
   }
 
+  /** Oyun sonu durumunda okey ödülünün alanları; ödülden posta kutusu sorumlu değilse hiçbiri gelmez. */
+  private okeyFields(seat: number): { okeyMail?: number; okeyXp?: number; ciftOkey?: number } {
+    const okeyMail = this.okeyMailNow()[seat] ?? -1;
+    if (okeyMail < 0) return {};
+    const { okeys, cifts } = this.ownOkeys(seat);
+    return { okeyMail, okeyXp: okeyReward(okeys, cifts).xp, ...(cifts ? { ciftOkey: cifts } : {}) };
+  }
+
   /** Koltuğun kendi okeyle bitirdiği eller (kopukken yerine botun bitirdikleri hariç); cifts, okeys'e dahil. */
   private ownOkeys(seat: number): { okeys: number; cifts: number } {
     const own = this.game!.state.history.filter((_, n) => !this.awayWins.includes(n));
@@ -1558,7 +1566,7 @@ export class Room {
       nextLeft: this.nextLeftMs(),
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
-      ...(ph === 'gameOver' && s.okeyPosta && (this.okeyMailNow()[seat] ?? -1) >= 0 ? { okeyMail: this.okeyMailNow()[seat], ...(this.ownOkeys(seat).cifts ? { ciftOkey: this.ownOkeys(seat).cifts } : {}) } : {}),
+      ...(ph === 'gameOver' && s.okeyPosta ? this.okeyFields(seat) : {}),
       ...this.pauseFields(seat),
     });
   }
