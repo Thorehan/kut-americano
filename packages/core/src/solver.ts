@@ -366,8 +366,14 @@ export function findMeldPlans(hand: readonly Tile[], maxJokers = 0, keep = 1, li
  * Istaka dizme (Seri diz / Küt diz) için perler (N27). Önce seçilen türün en iyi perleri, kalan taşlardan
  * en iyi bölünüş; bu, en iyi bölünüş (§26 D5) kadar taşı pere koyuyorsa o seçilir. Ör. seri dizerken
  * mavi-sarı-kırmızı 13 ile sarı 11-12 varsa sarı 11-12-13 serisi (13'lü küt yerine). Okey kullanılmaz.
+ *
+ * `reqs` (elin kuralı; el açılana kadar verilir): kuralın seçilen türden istediği boydaki perler elde varsa önce
+ * onlar kurulur, dizilimin başına gelir ve başka perler için bozulmaz; kalan taşlar yukarıdaki gibi dizilir. Kural o
+ * türü istemiyorsa ya da elde yoksa sonuç `reqs` verilmemiş gibidir.
  */
-export function arrangeMelds(tiles: readonly Tile[], by: 'seri' | 'kut', limit = 8000): Tile[][] {
+export function arrangeMelds(tiles: readonly Tile[], by: 'seri' | 'kut', limit = 8000, reqs?: readonly Requirement[]): Tile[][] {
+  const focus = reqs?.some((r) => r.kind === by) ? focusMelds(tiles, by, reqs, limit) : null;
+  if (focus) return focus;
   const best = findMeldPlans(tiles, 0, 1, limit)?.[0]?.melds ?? [];
   const first = findMeldPlans(tiles, 0, 1, limit, by)?.[0]?.melds ?? [];
   const used = new Set(first.flat().map((t) => t.id));
@@ -375,6 +381,62 @@ export function arrangeMelds(tiles: readonly Tile[], by: 'seri' | 'kut', limit =
   const pref = [...first, ...second];
   const count = (m: Tile[][]) => m.reduce((n, g) => n + g.length, 0);
   return count(pref) >= count(best) ? pref : best;
+}
+
+/** Kuralın istediği peri karşılayan okeysiz adaylar (uzun seri / küt istenen boyu içerir; uzun olan bölünmez). */
+function reqCandidates(pool: readonly Tile[], r: Requirement): Tile[][] {
+  const out: Tile[][] = [];
+  for (let n = Math.max(r.size, r.kind === 'kut' ? 4 : MAX_SERI_LAY); n >= r.size; n--) out.push(...(r.kind === 'kut' ? kutCandidates(pool, n, 0) : seriCandidates(pool, n, 0)));
+  return out;
+}
+
+/** İsteklerin en çoğunu karşılayan seçimler (en çok `keep` farklı seçim; arama sınırlıdır). */
+function reqPicks(tiles: readonly Tile[], reqs: readonly Requirement[], keep: number): Tile[][][] {
+  let best = 1;
+  let picks: Tile[][][] = [];
+  const seen = new Set<string>();
+  let nodes = 0;
+  const rec = (pool: readonly Tile[], i: number, got: Tile[][]) => {
+    if (got.length + reqs.length - i < best || ++nodes > 2000) return;
+    if (i === reqs.length) {
+      if (got.length > best) picks = [];
+      best = got.length;
+      const key = got.map(meldSig).sort().join('|');
+      if (picks.length < keep && !seen.has(key)) {
+        seen.add(key);
+        picks.push(got);
+      }
+      return;
+    }
+    for (const c of reqCandidates(pool, reqs[i])) rec(without(pool, c), i + 1, [...got, c]);
+    rec(pool, i + 1, got);
+  };
+  rec(tiles, 0, []);
+  return picks;
+}
+
+/**
+ * Elin kuralına odaklı dizme: kuralın `by` türünden istediği perler + kalanların olağan dizilimi. Birden çok seçim
+ * varsa kuralın öbür türdeki isteğine taş bırakan, sonra en çok taşı pere koyan seçilir. Elde hiçbiri yoksa null.
+ */
+function focusMelds(tiles: readonly Tile[], by: 'seri' | 'kut', reqs: readonly Requirement[], limit: number): Tile[][] | null {
+  const bySize = (a: Requirement, b: Requirement) => b.size - a.size;
+  const mine = reqs.filter((r) => r.kind === by).sort(bySize);
+  const others = reqs.filter((r) => r.kind !== by && r.kind !== 'cift').sort(bySize);
+  const picks = reqPicks(tiles, mine, 60).map((melds) => {
+    const used = melds.flat();
+    const rest = without(tiles, used);
+    return { melds, rest, other: others.length ? (reqPicks(rest, others, 1)[0]?.length ?? 0) : 0 };
+  });
+  const top = Math.max(...picks.map((x) => x.other));
+  let best: { melds: Tile[][]; n: number; points: number } | null = null;
+  for (const x of picks.filter((y) => y.other === top).slice(0, 12)) {
+    const melds = [...x.melds, ...arrangeMelds(x.rest, by, limit)];
+    const laid = melds.flat();
+    const points = laid.reduce((n, t) => n + tilePoints(t), 0);
+    if (!best || laid.length > best.n || (laid.length === best.n && points > best.points)) best = { melds, n: laid.length, points };
+  }
+  return best?.melds ?? null;
 }
 
 export interface Partition {
