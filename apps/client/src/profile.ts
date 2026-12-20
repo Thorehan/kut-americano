@@ -1,5 +1,5 @@
 import type { PlayerCard, RackId, RoundResult } from '@kut/core';
-import { DEFAULT_RACK, cleanFrameId, cleanRackId } from '@kut/core';
+import { DEFAULT_RACK, OKEY_KP, cleanFrameId, cleanRackId, okeyReward } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
 import { FACES } from './ui/yuzler';
 /**
@@ -355,7 +355,7 @@ export const VIDEO_REWARDS = [100, 120, 150, 180, 220];
 export const VIDEO_REWARD = VIDEO_REWARDS[0];
 export const VIDEO_DAILY_LIMIT = VIDEO_REWARDS.length;
 /** Okeyle (ya da çift okeyle) bitirilen her el için, oyun sonunda verilir. Düz biten elin KP'si yok. */
-export const ROUND_WIN_OKEY_KP = 50;
+export const ROUND_WIN_OKEY_KP = OKEY_KP;
 export const ROUND_WIN_XP = 40;
 export const ROUND_LOSS_XP = 10;
 export const PLACE_KP = [300, 150, 75, 25];
@@ -365,16 +365,50 @@ export const PLACE_XP = [100, 50, 25, 10];
  * Oyun bitince verilecek toplam ödül. El arasında KP/XP verilmez; eller oyunun geçmişinden sayılır,
  * bu yüzden kayıttan dönülen oyunda da doğru çıkar. Özel eller (§82) sayılmaz.
  */
-export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 'custom'>[], place: number, seat = 0): { kp: number; okeys: number; okeyKp: number; xp: number } {
+export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 'custom'>[], place: number, seat = 0): { kp: number; okeys: number; cifts: number; okeyKp: number; xp: number } {
   const rounds = history.filter((h) => !h.custom);
   const won = rounds.filter((h) => h.winner === seat);
   const okeys = won.filter((h) => h.finishType === 'okey' || h.finishType === 'ciftOkey').length;
   return {
     kp: PLACE_KP[place] ?? 0,
     okeys,
+    cifts: won.filter((h) => h.finishType === 'ciftOkey').length,
     okeyKp: okeys * ROUND_WIN_OKEY_KP,
     xp: (PLACE_XP[place] ?? 0) + won.length * ROUND_WIN_XP + (rounds.length - won.length) * ROUND_LOSS_XP,
   };
+}
+
+export type EndReward = ReturnType<typeof gameReward> & {
+  /** Posta kutusuna düşen okey KP'si: hemen eklenmez, kutudan alınır. */
+  mailKp: number;
+};
+
+/**
+ * Okeyle bitiş ödülünün yolu. Online'da sunucu `okeyMail` gönderdiyse (0 dahil) ödülden posta kutusu sorumludur, KP burada
+ * verilmez; göndermediyse (eski sunucu, tanınmamış hesap) okey KP'si hemen verilir. Botlarla oyunda yalnız `botOkey` hesabına.
+ */
+export function endReward(
+  history: Parameters<typeof gameReward>[0],
+  place: number,
+  o: { online: boolean; okeyMail?: number; ciftOkey?: number; botOkey: boolean },
+): EndReward {
+  const r = gameReward(history, place);
+  if (o.online) {
+    if (o.okeyMail === undefined) return { ...r, mailKp: 0 };
+    const n = o.ciftOkey ?? 0;
+    return { ...r, okeyKp: 0, mailKp: o.okeyMail, xp: r.xp + okeyReward(n, n).xp };
+  }
+  if (!o.botOkey) return { ...r, okeyKp: 0, mailKp: 0 };
+  const k = okeyReward(r.okeys, r.cifts);
+  return { ...r, okeyKp: k.kp, mailKp: 0, xp: r.xp + k.xp };
+}
+
+/** Oyun sonu şeridindeki okey satırı; ödül yoksa boş. `dar`: satırda seviye ödülü de var, en uzun hâli de kesilmeden sığsın. */
+export function okeyRewardLine(r: Pick<EndReward, 'okeys' | 'okeyKp' | 'mailKp'>, kp: string, dar = false): string {
+  const f = (n: number) => n.toLocaleString('tr-TR');
+  if (r.mailKp) return `Okeyle bitiş: ${f(r.mailKp)} ${kp} ${dar ? 'postada' : 'posta kutunda'}`;
+  if (!r.okeyKp) return '';
+  return r.okeyKp === r.okeys * OKEY_KP ? `Okeyle bitiş ${r.okeys} × ${OKEY_KP} ${kp}` : `Okeyle bitiş: ${f(r.okeyKp)} ${kp}`;
 }
 
 const KEY = 'kut-profile';

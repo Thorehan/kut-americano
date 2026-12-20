@@ -109,7 +109,7 @@ import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
 import { pauseMenuRow } from '../view/pauseText';
 import { PauseView } from '../ui/pauseView';
-import { accountToken } from '../account';
+import { accountToken, botOkeyReward } from '../account';
 import { keepRail } from '../view/railKeep';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
@@ -129,9 +129,9 @@ import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
   Badge,
   KP,
-  ROUND_WIN_OKEY_KP,
   award,
-  gameReward,
+  endReward,
+  okeyRewardLine,
   grant,
   firstHandLeaveFree,
   leavePenalty,
@@ -621,9 +621,10 @@ export class TableScene extends Phaser.Scene {
     /** Derece KP'si ("2 Kat" yalnız bunu katlar). */
     kp: number;
     xp: number;
-    /** Okeyle bitirdiğim el sayısı ve KP'si. */
+    /** Okeyle bitirdiğim el sayısı, hemen verilen KP'si ve posta kutusuna düşen KP'si. */
     okeys: number;
     okeyKp: number;
+    mailKp: number;
     /** Bu oyunla atlanan seviye ve ödülü (yoksa 0). */
     level: number;
     levelKp: number;
@@ -6193,7 +6194,8 @@ export class TableScene extends Phaser.Scene {
         badges.push(award('online'));
       }
       // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
-      const r = gameReward(s.history, place);
+      const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
+      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, ciftOkey: oc?.ciftOkey, botOkey: botOkeyReward() });
       const g = grant(r.kp + r.okeyKp, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
       this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false };
@@ -6413,7 +6415,7 @@ export class TableScene extends Phaser.Scene {
       c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
       // okeyle biten ellerin (ve seviyenin) ödülü derecenin altında ayrı kısa satır
       const more = [
-        fg.okeys ? `Okeyle bitiş ${fg.okeys} × ${ROUND_WIN_OKEY_KP} ${KP}` : '',
+        okeyRewardLine(fg, KP, fg.levelKp > 0),
         fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '',
       ].filter(Boolean).join(' · ');
       if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));

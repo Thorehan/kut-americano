@@ -417,6 +417,9 @@ export class OnlineController implements GameController {
   pause: PauseNow | null = null;
   vote: VoteNow | null = null;
   pauseCan: PauseCan | null = null;
+  /** Oyun bitince: okey ödülünden posta kutusuna düşen KP (0: ödül yok; undefined: ödülü kutu vermiyor) ve çift okeyli el sayısı. */
+  okeyMail: number | undefined;
+  ciftOkey: number | undefined;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -443,6 +446,8 @@ export class OnlineController implements GameController {
         this.nextGo = m.nextGo === true;
         this.setDeal(m.view, m.deal);
         this.setPause(m);
+        this.okeyMail = m.okeyMail;
+        this.ciftOkey = m.ciftOkey;
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
