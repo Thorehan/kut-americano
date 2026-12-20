@@ -19,6 +19,7 @@
  *   GET  /v1/profile?posta=<sürüm>    → … mail: MailView, genel?: { v, list }  (parametresiz istek eskisi gibi)
  */
 import { type AccountRecord, type AccountStore, type ApiResult, secretMatches } from './account';
+import { okeyReward } from './ciftOkey';
 
 const DAY = 86_400_000;
 
@@ -153,16 +154,19 @@ export function addMail(rec: AccountRecord, item: Omit<MailItem, 'taken' | 'clos
 
 // ------------------------------------------------------------------ okeyle bitiş ödülü (online)
 
-/** Okeyle (ya da çift okeyle) bitirilen her el için KP; oyun bitince posta kutusuna tek mesaj. */
-export const OKEY_KP = 50;
-
-/** Oyunun okey ödülü (günlük sınır yok; istemcinin tek ödül tavanı 1000 KP). */
-export const okeyMailKp = (okeys: number): number => Math.max(0, Math.min(20, Math.floor(okeys))) * OKEY_KP || 0;
+/** Odanın bildirdiği okey ödülü: mesajın kimliği ve sayılan eller (cifts, okeys'e dahil). */
+export interface OkeyMail {
+  id: string;
+  okeys: number;
+  cifts?: number;
+}
 
 /** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
-export function addOkeyMail(rec: AccountRecord, { id, kp }: { id: string; kp: number }, now: number): AccountRecord {
-  if (!(kp > 0)) return rec;
-  return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${kp / OKEY_KP} eli okeyle bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
+export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0 }: OkeyMail, now: number): AccountRecord {
+  const { kp } = okeyReward(okeys, cifts);
+  if (!kp) return rec;
+  const n = [okeys > cifts ? `${okeys - cifts} eli okeyle` : '', cifts ? `${cifts} eli çift okeyle` : ''].filter(Boolean).join(', ');
+  return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${n} bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
 }
 
 /**

@@ -16,7 +16,8 @@ import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, P
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
-import { okeyMailKp } from './posta';
+import type { OkeyMail } from './posta';
+import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import { secureRand } from './rng';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
@@ -49,6 +50,8 @@ interface Seat {
   ozelEl?: boolean;
   /** İstemcisi okeyle bitiş ödülünü posta kutusundan alıyor (CAP_OKEY_MAIL). */
   okeyPosta?: boolean;
+  /** Çift okey rozetinin bittiği an (hesap doğrulandı ya da bu odada kazanıldı). */
+  ciftOkey?: number;
   /** İstemcisi oyunu durdurmayı biliyor (CAP_PAUSE). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   durdur?: boolean;
 }
@@ -139,6 +142,10 @@ export interface SeatSnapshot {
   acct?: string;
   /** İstemcisi özel elleri biliyor (§82; eski kayıtlarda yok). */
   ozelEl?: boolean;
+  /** İstemcisi okey ödülünü posta kutusundan alıyor. */
+  okeyPosta?: boolean;
+  /** Çift okey rozetinin bittiği an. */
+  ciftOkey?: number;
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -722,7 +729,7 @@ export class Room {
    * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
    * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
    */
-  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string }) {
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
     if (!s) return;
@@ -734,6 +741,10 @@ export class Room {
     let changed = false;
     if (facts.tester && !s.tester) changed = s.tester = true;
     if (facts.owner && !s.owner) changed = s.owner = true;
+    if ((facts.ciftOkey ?? 0) > (s.ciftOkey ?? 0)) {
+      s.ciftOkey = facts.ciftOkey;
+      changed = true;
+    }
     const name = facts.name ? cleanName(facts.name, seat, true) : null;
     if (name && name !== s.name) {
       s.name = name;
@@ -744,6 +755,7 @@ export class Room {
     if (p) {
       p.name = s.name;
       if (s.owner) p.owner = true;
+      if (s.ciftOkey) p.ciftOkey = s.ciftOkey;
       if (this.pause) this.schedule(); // tester geri geldi: bekleme durur
       this.broadcast([]);
     } else if (!this.playing) this.broadcastLobby();
@@ -865,7 +877,7 @@ export class Room {
     // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
     const profiles = this.seats.map((s, i) =>
       s?.human
-        ? { avatar: s.avatar, color: s.color, card: s.card, owner: s.owner }
+        ? { avatar: s.avatar, color: s.color, card: s.card, owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey) }
         : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(secureRand()) } },
     );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
@@ -967,9 +979,15 @@ export class Room {
       g.state.players.map((p) => p.score),
       this.seats.map((s) => (s?.human && s.acct ? s.acct : null)),
     );
-    this.okeyMail.forEach((kp, i) => {
-      const r = kp > 0 ? results.find((x) => x.id === this.seats[i]?.acct) : undefined;
-      if (r) r.mail = { id: `o:${newToken()}`, kp };
+    this.seats.forEach((s, i) => {
+      const r = s?.human && s.acct ? results.find((x) => x.id === s.acct && !x.mail && !x.cifts) : undefined;
+      if (!r || this.seats.findIndex((x) => x?.human && x.acct === s!.acct) !== i) return;
+      const { okeys, cifts } = this.ownOkeys(i);
+      if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts };
+      if (!cifts) return;
+      // çift okey rozeti: hesaba yazılır, masada hemen görünür
+      r.cifts = cifts;
+      s!.ciftOkey = g.state.players[i].ciftOkey = ciftOkeyEnd(Date.now());
     });
     if (results.length) {
       try {
@@ -990,8 +1008,17 @@ export class Room {
     const g = this.game;
     if (!g || g.state.phase !== 'gameOver' || isCustomGame(g.state)) return [];
     const accts = this.seats.map((s) => (s?.human && s.acct ? s.acct : null));
-    const own = g.state.history.filter((_, n) => !this.awayWins.includes(n));
-    return this.seats.map((s, i) => (s?.okeyPosta && accts[i] && accts.indexOf(accts[i]) === i ? okeyMailKp(okeyWins(own, i)) : -1));
+    return this.seats.map((s, i) => {
+      if (!s?.okeyPosta || !accts[i] || accts.indexOf(accts[i]) !== i) return -1;
+      const { okeys, cifts } = this.ownOkeys(i);
+      return okeyReward(okeys, cifts).kp;
+    });
+  }
+
+  /** Koltuğun kendi okeyle bitirdiği eller (kopukken yerine botun bitirdikleri hariç); cifts, okeys'e dahil. */
+  private ownOkeys(seat: number): { okeys: number; cifts: number } {
+    const own = this.game!.state.history.filter((_, n) => !this.awayWins.includes(n));
+    return { okeys: okeyWins(own, seat), cifts: own.filter((r) => r.winner === seat && r.finishType === 'ciftOkey').length };
   }
 
   /** Bağlı insan koltukları. */
@@ -1531,7 +1558,7 @@ export class Room {
       nextLeft: this.nextLeftMs(),
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
-      ...(ph === 'gameOver' && s.okeyPosta && (this.okeyMailNow()[seat] ?? -1) >= 0 ? { okeyMail: this.okeyMailNow()[seat] } : {}),
+      ...(ph === 'gameOver' && s.okeyPosta && (this.okeyMailNow()[seat] ?? -1) >= 0 ? { okeyMail: this.okeyMailNow()[seat], ...(this.ownOkeys(seat).cifts ? { ciftOkey: this.ownOkeys(seat).cifts } : {}) } : {}),
       ...this.pauseFields(seat),
     });
   }
@@ -1569,6 +1596,7 @@ export class Room {
   }
 
   private broadcast(events: GameEvent[]) {
+    this.countGame(); // biten oyunda yeni rozet aynı yayınla görünsün
     for (const e of events) if (e.type === 'roundEnd' && e.seat >= 0) this.botCongrats(e.seat);
     for (let seat = 0; seat < SEATS; seat++) this.sendState(seat, events);
     for (const c of this.spectators) this.sendSpectator(c, events);
@@ -1598,6 +1626,7 @@ export class Room {
         you: i === seat,
         ready: this.ready.has(i),
         ...(s?.human && s.owner ? { owner: true } : {}),
+        ...(s?.human && ciftOkeyOn(s.ciftOkey) ? { ciftOkey: s.ciftOkey } : {}),
       })),
       hostSeat: this.hostSeat,
       yourSeat: seat,
@@ -1730,7 +1759,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -1888,7 +1917,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -2020,7 +2049,9 @@ export interface GameOverResult {
   /** Okeyle (ya da çift okeyle) bitirdiği el sayısı. */
   okeys: number;
   /** Okeyle bitiş ödülü posta kutusuna yazılacaksa mesajın kimliği (aynı bildirim iki kez gelirse ikinci kez sayılmaz). */
-  mail?: { id: string; kp: number };
+  mail?: OkeyMail;
+  /** Kendi çift okeyle bitirdiği el sayısı (yalnız varsa): hesaba haftalık rozet yazılır. */
+  cifts?: number;
 }
 
 /**

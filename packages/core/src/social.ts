@@ -38,6 +38,8 @@ export interface PublicCard {
   badges: number;
   games: number;
   wins: number;
+  /** Çift okey rozetinin bittiği an; yalnız sunucu yazar. Eski kopyada kalmış olabilir: geçtiyse gösterilmez. */
+  ciftOkey?: number;
 }
 
 export interface FriendEntry {

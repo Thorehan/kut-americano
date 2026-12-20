@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAP_OKEY_MAIL, type Client, type GameOverResult, OKEY_KP, Room, type RoomSnapshot, type ServerMsg, accountRequest, memoryAccounts, newAccountCredentials, onlineGameDone, okeyMailKp, postaTake, routeAccountApi } from '../src';
+import { CAP_OKEY_MAIL, CIFT_OKEY, type Client, type GameOverResult, OKEY_KP, Room, type RoomSnapshot, type ServerMsg, accountRequest, memoryAccounts, newAccountCredentials, onlineGameDone, okeyReward, postaTake, routeAccountApi } from '../src';
 
 /** Okeyle bitiş ödülü: online oyun bitince, okeyle bitirilen el başına 50 KP, posta kutusuna tek mesaj. */
 
@@ -50,10 +50,10 @@ describe('okeyle bitiş ödülü: oda', () => {
     const { room, c, ids, calls } = setup();
     expect(c[0].state()).not.toHaveProperty('okeyMail');
     endGame(room);
-    expect(c.map((x) => x.state().okeyMail)).toEqual([2 * OKEY_KP, undefined, undefined]);
+    expect(c.map((x) => x.state().okeyMail)).toEqual([2 * OKEY_KP + CIFT_OKEY.kp, undefined, undefined]);
     const [a, b] = calls[0];
     expect(a).toMatchObject({ id: ids[0], okeys: 2, hands: 6 });
-    expect(a.mail).toEqual({ id: expect.stringMatching(/^o:.{8,}/), kp: 100 });
+    expect(a.mail).toEqual({ id: expect.stringMatching(/^o:.{8,}/), okeys: 2, cifts: 1 });
     expect(b).toMatchObject({ id: ids[1], okeys: 1 });
     expect(b).not.toHaveProperty('mail');
     room.dispose();
@@ -82,7 +82,7 @@ describe('okeyle bitiş ödülü: oda', () => {
     back.onGameOver = (rs) => again.push(rs);
     const a = new FakeClient();
     back.rejoin(a, token, [CAP_OKEY_MAIL]);
-    expect(a.state().okeyMail).toBe(100);
+    expect(a.state().okeyMail).toBe(150);
     (back as unknown as Inner).payOut();
     expect(again).toEqual([]);
     room.dispose();
@@ -104,7 +104,7 @@ describe('okeyle bitiş ödülü: oda', () => {
     const { room, c, ids, calls } = setup();
     room.markAccount(c[2], { id: ids[0] });
     endGame(room);
-    expect(c.map((x) => x.state().okeyMail)).toEqual([100, undefined, undefined]);
+    expect(c.map((x) => x.state().okeyMail)).toEqual([150, undefined, undefined]);
     expect(calls[0].filter((r) => r.mail).length).toBe(1);
     room.start();
     room.leave(c[0]);
@@ -166,7 +166,7 @@ describe('okeyle bitiş ödülü: kopan oyuncu', () => {
       else room.handle(c[0], { t: 'act', action: { type: 'discard', tileId: joker.id } });
       room.disconnect(c[0]);
       finish(room);
-      expect(calls[0][0].mail?.kp).toBe(50);
+      expect(calls[0][0].mail?.okeys).toBe(1);
       room.dispose();
     }
   });
@@ -182,12 +182,12 @@ describe('okeyle bitiş ödülü: hesap', () => {
   }
 
   it('tutar: el başına 50, bozuk sayı 0', () => {
-    expect([0, 2, 15, -1, NaN, 99].map(okeyMailKp)).toEqual([0, 100, 750, 0, 0, 1000]);
+    expect([0, 2, 15, -1, NaN, 99].map((n) => okeyReward(n).kp)).toEqual([0, 100, 750, 0, 0, 1000]);
   });
 
   it('tek mesaj yazılır; aynı bildirim ikinci kez gelirse ne ödül ne oyun sayılır', async () => {
     const { store, id } = await account();
-    const game = { hands: 5, place: 1, okeys: 2, mail: { id: 'o:abc', kp: 100 } };
+    const game = { hands: 5, place: 1, okeys: 2, mail: { id: 'o:abc', okeys: 2 } };
     await onlineGameDone(store, id, env, Date.now(), game);
     await onlineGameDone(store, id, env, Date.now(), game);
     const rec = (await store.load())!;
@@ -201,7 +201,7 @@ describe('okeyle bitiş ödülü: hesap', () => {
 
   it('ödül bir kez alınır: fiş, KP buluta yazılınca kapanır', async () => {
     const { store, id, secret } = await account();
-    await onlineGameDone(store, id, env, Date.now(), { hands: 5, place: 2, okeys: 1, mail: { id: 'o:x', kp: 50 } });
+    await onlineGameDone(store, id, env, Date.now(), { hands: 5, place: 2, okeys: 1, mail: { id: 'o:x', okeys: 1 } });
     const deps = { general: async () => null };
     expect((await postaTake(store, secret, { id: 'o:x' }, deps)).body).toEqual({ receipt: { id: 'o:x', kp: 50 } });
     const put = await accountRequest(store, 'put', secret, { profile: { kp: 50, grantsDone: ['o:x'] }, baseRev: (await store.load())!.rev });

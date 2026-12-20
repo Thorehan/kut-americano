@@ -27,5 +27,9 @@ const al = await Promise.all([1, 2, 3].map(() => call('POST', '/v1/posta/al', to
 ok(al.every((r) => r.b.receipt?.kp === 100) && (await box()).mail.receipts.length === 1, 'aynı anda 3 AL: tek fiş');
 ok((await call('PUT', '/v1/profile', token, { profile: { kp: 100, grantsDone: ['o:a'] }, baseRev: (await box()).rev })).s === 200, 'profil yazıldı');
 ok((await call('POST', '/v1/posta/al', token, { id: 'o:a' })).b.already === true && (await box()).mail.receipts.length === 0, 'fiş kapandı, ikinci kez alınamaz');
+ok((await box()).ciftOkey === undefined, 'tek okeyle rozet yok');
+await done('hands=5&place=1&okeys=1&cifts=1&mail=o:c');
+const c = await box();
+ok(c.mail.items[0].kp === 100 && Math.abs(c.ciftOkey - Date.now() - 7 * 86_400_000) < 60_000, `çift okey: ${c.mail.items[0]?.text} Rozet 7 gün`);
 console.log(bad ? `${bad} HATA` : 'hepsi geçti');
 process.exitCode = bad ? 1 : 0;

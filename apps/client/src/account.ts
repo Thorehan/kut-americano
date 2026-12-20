@@ -1,4 +1,4 @@
-import type { OwnerTestersReply, RoomSummary } from '@kut/core';
+import { type OwnerTestersReply, type RoomSummary, ciftOkeyOn } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
@@ -96,6 +96,41 @@ const testerListeners = new Set<() => void>();
 export function testerConfirmed(): boolean {
   if (testerTruth !== null) return testerTruth;
   return legacyTesterServer && !!profile().tester;
+}
+
+/**
+ * Çift okey rozetim: sunucunun profil yanıtındaki bitiş anı. Son bilinen değer hesap kimliğiyle saklanır (açılışta ve
+ * internetsizken görünsün); başka hesaba geçince kendiliğinden düşer.
+ */
+const CIFT_KEY = 'kut-cift-okey';
+const ciftListeners = new Set<() => void>();
+
+/** Rozetin bittiği an (ms); yoksa ya da süresi geçtiyse null. */
+export function ciftOkeyUntil(now = Date.now()): number | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CIFT_KEY) ?? 'null') as { id?: unknown; until?: unknown } | null;
+    return acc && c?.id === acc.id ? (ciftOkeyOn(c.until, now) ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Rozet değişti (sunucu yanıtı geldi); sahne kapanınca çıkar. */
+export function onCiftOkey(fn: () => void): () => void {
+  ciftListeners.add(fn);
+  return () => ciftListeners.delete(fn);
+}
+
+function applyCiftOkey(raw: unknown) {
+  const until = ciftOkeyOn(raw) ?? null;
+  if (until === ciftOkeyUntil()) return;
+  try {
+    if (until && acc) localStorage.setItem(CIFT_KEY, JSON.stringify({ id: acc.id, until }));
+    else localStorage.removeItem(CIFT_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+  for (const l of [...ciftListeners]) l();
 }
 
 /**
@@ -452,6 +487,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   applyNameReply(p.body);
   setOwnerFlag(p.body.owner === true);
   applyTesterReply(p.body);
+  applyCiftOkey(p.body.ciftOkey);
   applyMail(p.body);
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
@@ -737,6 +773,7 @@ async function sync(): Promise<void> {
         applyNameReply(r.body);
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
+        applyCiftOkey(r.body.ciftOkey);
         applyMail(r.body);
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
@@ -805,6 +842,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     store();
     applyNameReply(r.body);
     applyAuthReply(r.body, false);
+    applyCiftOkey(r.body.ciftOkey);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin

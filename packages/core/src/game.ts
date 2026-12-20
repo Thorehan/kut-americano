@@ -70,6 +70,8 @@ export interface PlayerState {
   card?: PlayerCard;
   /** Oyunun yapımcısı (§64): yalnız sunucu yazar (hesap OWNER_IDS ile doğrulandı). */
   owner?: boolean;
+  /** Çift okey rozetinin bittiği an (yalnız sunucu yazar); geçtiyse gösterilmez. Botlarla oyunda yok. */
+  ciftOkey?: number;
   hand: Tile[];
   /** Bu elin kuralı açıldı mı (kural kilidi). */
   opened: boolean;
@@ -232,7 +234,7 @@ export interface GameOptions {
   names?: string[];
   bots?: boolean[];
   /** Koltuk başına avatar/renk (görünüm). */
-  profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean }[];
+  profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean; ciftOkey?: number }[];
   seed?: number;
   /** Online oda: karma ve kural sırası kriptografik rastgelelik kullanır (`seed` yok sayılır). */
   secure?: boolean;
@@ -410,6 +412,7 @@ export class Game {
         color: opts.profiles?.[seat]?.color,
         card: opts.profiles?.[seat]?.card,
         ...(opts.profiles?.[seat]?.owner ? { owner: true } : {}),
+        ...(opts.profiles?.[seat]?.ciftOkey ? { ciftOkey: opts.profiles[seat].ciftOkey } : {}),
         hand: [],
         opened: false,
         openedThisTurn: false,
