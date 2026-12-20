@@ -3474,9 +3474,9 @@ export class TableScene extends Phaser.Scene {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
-        if (onGroup) this.addToStaged(onGroup.gi, id);
+        if (onGroup) this.addToStaged(onGroup.gi, id, x);
         else if (this.onNewMeldSlot(x, y)) this.staged.push([id]);
-        else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.push(id);
+        else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.splice(this.leftOfStaged(this.staged.length - 1, id, x) ? 0 : last.length, 0, id);
         else this.staged.push([id]);
         // bu sırada dizilen 5'li serinin devamıysa yeni per sayıldığı söylenir (serinin hemen yanında durur)
         if (dropped && this.staged[this.staged.length - 1]?.join() === String(id) && this.s.melds.some((m) => this.freshBlocked(m.id, [dropped])))
@@ -3501,11 +3501,22 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Hazırlanan bir gruba taş ekler; grup tek biçimde perlere ayrılıyorsa (ör. 6'lı seri → 3 + 3) ayırır. */
-  private addToStaged(gi: number, id: number) {
-    const ids = [...this.staged[gi], id];
+  private addToStaged(gi: number, id: number, x: number) {
+    const ids = this.leftOfStaged(gi, id, x) ? [id, ...this.staged[gi]] : [...this.staged[gi], id];
     const tiles = ids.map((i) => this.tileById(i)).filter((t): t is Tile => !!t);
     const split = tiles.length >= 6 && asSeri(tiles) && !this.groupValid(tiles) ? splitStage(tiles, this.ctrl.game.contract, this.me.opened) : null;
-    this.staged.splice(gi, 1, ...(split ? split.map((g) => g.map((t) => t.id)) : [ids]));
+    this.staged.splice(gi, 1, ...(split ? split.map((g) => this.solverOrder(g)) : [ids]));
+  }
+
+  /** Okey, hazırlanan grubun sol yarısına mı bırakıldı (öyleyse başa eklenir: okey · 9 · 10 = 8-9-10). */
+  private leftOfStaged(gi: number, id: number, x: number): boolean {
+    const rect = this.stagedHits.find((h) => h.gi === gi)?.rect;
+    return !!rect && !!this.tileById(id)?.joker && x < rect.centerX;
+  }
+
+  /** Oyunun kendi bulduğu grup (Öner, otomatik bölme): okey oyuncunun koyduğu yerde değil, her zamanki yerinde (uçtaysa sonda). */
+  private solverOrder(g: Tile[]): number[] {
+    return displayOrder(g, ciftHand(this.ctrl.game.contract)).map((t) => t.id);
   }
 
   /** Atma yuvasının dikdörtgeni (52×66) + küçük pay: sadece buraya bırakılan taş atılır. */
@@ -3752,7 +3763,7 @@ export class TableScene extends Phaser.Scene {
       const c = this.ctrl.game.contract;
       const split = splitStage(tiles, c, this.me.opened);
       if (split) {
-        for (const g of split) this.staged.push(g.map((t) => t.id));
+        for (const g of split) this.staged.push(this.solverOrder(g));
         return;
       }
       if (c.custom && !this.me.opened && asSeri(tiles)) this.showError(`Kuralda ${tiles.length} taşlık seri yok: ${tightName(c)}.`);
@@ -3868,7 +3879,8 @@ export class TableScene extends Phaser.Scene {
       });
       return;
     }
-    this.humanAct({ type: 'lay', melds: this.staged, ...kindsField(groups.length, kinds) });
+    // placed: okey oyuncunun koyduğu yanda kalır; stagedShown da aynı bayrakla çizer (görünen = inen)
+    this.humanAct({ type: 'lay', melds: this.staged, placed: true, ...kindsField(groups.length, kinds) });
   }
 
   /** "KÜT MÜ, SERİ Mİ?": iki kart, dokunulan tür iner; Vazgeç ya da dışarı dokunmak perleri hazırlıkta bırakır. */
@@ -3881,7 +3893,7 @@ export class TableScene extends Phaser.Scene {
     const c = this.openOverlay('confirm', W, H, true, top + H / 2);
     this.closeOnOutside(c, W, H, top + H / 2);
     c.add(header(this, cx, top, 'KÜT MÜ, SERİ Mİ?'));
-    [asKut(tiles), asSeri(tiles)].forEach((sh, k) => {
+    [asKut(tiles), asSeri(tiles, true)].forEach((sh, k) => {
       if (!sh) return;
       const w = 296;
       const h = 190;
@@ -4377,7 +4389,7 @@ export class TableScene extends Phaser.Scene {
     }
     this.selected.clear();
     // bitiş son taşı ortaya vurarak olur: hazırlanan perler elin tamamını kapsamasın
-    this.staged = keepOneTile(me.hand, melds.map((m) => m.map((t) => t.id)));
+    this.staged = keepOneTile(me.hand, melds.map((m) => m.map((t) => t.id))).map((g) => this.solverOrder(g.map((id) => this.tileById(id)!)));
     if (!this.staged.length) {
       this.showError('Elinin hepsini yere indiremezsin: bitmek için bir taşı ortaya vurmalısın.');
       return;
@@ -4404,11 +4416,11 @@ export class TableScene extends Phaser.Scene {
     const groups = this.staged.map((g) => g.map((id) => byId.get(id)!).filter(Boolean));
     const c = this.ctrl.game.contract;
     if (c.mode === 'normal' && !this.me.opened && groups.length === c.reqs.length) {
-      const m = matchContract(groups, c.reqs);
+      const m = matchContract(groups, c.reqs, undefined, true);
       if (m) return m.map((sh) => sh.tiles);
     }
     const cift = ciftHand(c);
-    return groups.map((g) => displayOrder(g, cift));
+    return groups.map((g) => displayOrder(g, cift, true));
   }
 
   private layLabel() {

@@ -55,10 +55,24 @@ export function asKut(tiles: readonly Tile[]): MeldShape | null {
 }
 
 /**
+ * Oyuncunun dizdiği sıraya göre serinin başına gidecek okey sayısı. Boşluğu dolduran okeyler önce gerçek taşların
+ * arasındakilerden, yetmezse hangi yandaysa oradan alınır; artanlardan solda kalanlar başa, ötekiler sona gider.
+ */
+function jokersBefore(tiles: readonly Tile[], gaps: number): number {
+  const firstReal = tiles.findIndex((t) => !t.joker);
+  const between = tiles.slice(firstReal, tiles.length - [...tiles].reverse().findIndex((t) => !t.joker)).filter((t) => t.joker).length;
+  const jokers = tiles.filter((t) => t.joker).length;
+  const after = jokers - firstReal - between + Math.max(0, between - gaps);
+  return Math.max(0, jokers - gaps - after);
+}
+
+/**
  * En az 3 taş, aynı renk, ardışık. Başa sarma yok: 1..13.
  * Boşlukları okey doldurur; fazla okey önce sona, sona yer yoksa başa eklenir.
+ * placed: taşlar oyuncunun dizdiği sırada; gerçek taşların soluna konan fazla okey başa gider (okey · 9 · 10 =
+ * 8-9-10), sağına konan sona. O uçta yer yoksa öbür uca.
  */
-export function asSeri(tiles: readonly Tile[]): MeldShape | null {
+export function asSeri(tiles: readonly Tile[], placed = false): MeldShape | null {
   const len = tiles.length;
   if (len < 3 || len > MAX_VALUE) return null;
   const { reals, jokers } = split(tiles);
@@ -73,7 +87,8 @@ export function asSeri(tiles: readonly Tile[]): MeldShape | null {
   const min = values[0];
   const max = values[values.length - 1];
   if (max - min + 1 > len) return null;
-  const start = Math.min(min, MAX_VALUE - len + 1);
+  const before = placed ? jokersBefore(tiles, max - min + 1 - reals.length) : 0;
+  const start = Math.min(Math.max(1, min - before), MAX_VALUE - len + 1);
   const ordered: Tile[] = [];
   let j = 0;
   for (let v = start; v < start + len; v++) ordered.push(byValue.get(v) ?? jokers[j++]);
@@ -121,8 +136,8 @@ export function meldProblem(tiles: readonly Tile[], cift = false): { short: stri
   return { short: 'Per olmadı', text: 'Küt: aynı sayı, farklı renkler. Seri: aynı renk, ardışık sayılar.' };
 }
 
-export function asKind(kind: MeldKind, tiles: readonly Tile[]): MeldShape | null {
-  return kind === 'kut' ? asKut(tiles) : kind === 'seri' ? asSeri(tiles) : asCift(tiles);
+export function asKind(kind: MeldKind, tiles: readonly Tile[], placed = false): MeldShape | null {
+  return kind === 'kut' ? asKut(tiles) : kind === 'seri' ? asSeri(tiles, placed) : asCift(tiles);
 }
 
 /**
@@ -143,10 +158,11 @@ export function asAnyMeld(tiles: readonly Tile[]): MeldShape | null {
  * ekranda gösterim sırası: yere indiğinde alacağı sıra (§51). Seride okey yerine geçtiği sayının
  * yerinde durur (5 · okey · 7); boşluk yoksa üst uca, üst uç yoksa alt uca gider. Kütte ve çiftte
  * okey sondadır. Per değilse (eksik/yanlış grup) sıra olduğu gibi kalır.
- * cift: Çift Eli'nde iki taşlık grup önce çift olarak yorumlanır.
+ * cift: Çift Eli'nde iki taşlık grup önce çift olarak yorumlanır. placed: bkz. asSeri; `lay`ın `placed`ı ile aynı
+ * verilmeli ki ekrandaki sıra yere inenle aynı olsun.
  */
-export function displayOrder(tiles: readonly Tile[], cift = false): Tile[] {
-  const sh = (cift ? asCift(tiles) : null) ?? asSeri(tiles) ?? asKut(tiles);
+export function displayOrder(tiles: readonly Tile[], cift = false, placed = false): Tile[] {
+  const sh = (cift ? asCift(tiles) : null) ?? asSeri(tiles, placed) ?? asKut(tiles);
   return sh ? sh.tiles : [...tiles];
 }
 
