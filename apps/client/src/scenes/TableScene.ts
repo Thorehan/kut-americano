@@ -18,11 +18,13 @@ import {
   withJokerSwapped,
   isCustomGame,
   jokerSlots,
+  layKindChoices,
   tileName,
   withTile,
   seriEnd,
   matchContract,
   Meld,
+  type MeldKind,
   asCift,
   meldProblem,
   asKut,
@@ -102,6 +104,7 @@ import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
+import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
@@ -3633,9 +3636,94 @@ export class TableScene extends Phaser.Scene {
     return !!this.newMeldSlot && Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.newMeldSlot), 8, 8).contains(x, y);
   }
 
-  private layStaged() {
+  /**
+   * Hazırlananları yere indirir. Tek gerçek taş + okeylerden oluşan grup hem küt hem seri olabiliyorsa (ve kural
+   * ikisine de izin veriyorsa) önce sorulur; kinds: şimdiye dek seçilenler. Öğreticide sorulmaz (olağan yorum).
+   */
+  private layStaged(kinds: (MeldKind | null)[] = []) {
     if (!this.staged.length) return;
-    this.humanAct({ type: 'lay', melds: this.staged });
+    const groups = this.staged.map((g) => g.map((id) => this.tileById(id)).filter((t): t is Tile => !!t));
+    const gi = this.tutorial ? -1 : layKindChoices(groups, this.ctrl.game.contract, this.me.opened, kinds).findIndex((o) => o.length > 1);
+    if (gi >= 0) {
+      const key = this.staged.flat().join();
+      this.askKind(groups[gi], (k) => {
+        if (this.staged.flat().join() !== key) return this.sync(); // beklerken hazırlık değişti (süre doldu vb.)
+        this.layStaged(groups.map((_, i) => (i === gi ? k : (kinds[i] ?? null))));
+      });
+      return;
+    }
+    this.humanAct({ type: 'lay', melds: this.staged, ...kindsField(groups.length, kinds) });
+  }
+
+  /** "KÜT MÜ, SERİ Mİ?": iki kart, dokunulan tür iner; Vazgeç ya da dışarı dokunmak perleri hazırlıkta bırakır. */
+  private askKind(tiles: Tile[], onPick: (k: MeldKind) => void) {
+    if (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
+    const cx = GAME_W / 2;
+    const W = 680;
+    const H = 350;
+    const top = GAME_H / 2 - H / 2 - 15;
+    const c = this.openOverlay('confirm', W, H, true, top + H / 2);
+    this.closeOnOutside(c, W, H, top + H / 2);
+    c.add(header(this, cx, top, 'KÜT MÜ, SERİ Mİ?'));
+    [asKut(tiles), asSeri(tiles)].forEach((sh, k) => {
+      if (!sh) return;
+      const w = 296;
+      const h = 190;
+      const x = cx + (k ? 160 : -160);
+      const y = top + 50;
+      const g = this.add.graphics();
+      g.fillStyle(0x06191b, 0.75);
+      g.fillRoundedRect(x - w / 2, y, w, h, 18);
+      g.lineStyle(3, UI.gold, 0.9);
+      g.strokeRoundedRect(x - w / 2, y, w, h, 18);
+      c.add(g);
+      const n = sh.tiles.length;
+      const step = n > 3 ? 66 : 78;
+      const sc = n > 3 ? 0.6 : 0.7;
+      sh.tiles.forEach((t, i) => c.add(this.add.image(x + (i - (n - 1) / 2) * step, y + 74, tileKey(t)).setScale(sc)));
+      c.add(txt(this, x, y + 138, kindTitle(sh), 25, UI.goldHex, 900).setOrigin(0.5, 0));
+      const z = this.add.zone(x, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+      pressable(z, () => {
+        sfx.select();
+        this.closeOverlay();
+        onPick(sh.kind);
+      });
+      c.add(z);
+    });
+    c.add(new Button(this, cx, top + H - 52, 200, 56, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19));
+    haptic(HAPTIC.medium);
+  }
+
+  /** Yazısı daha önce görülen perler: yazı, per yerine kayarken değil oturunca belirir (yalnız ilk çizimde). */
+  private notedMelds = new Set<number>();
+
+  /** Belirsiz perin altındaki küçük "seri" / "küt" yazısı (taşların alt dudağına biner, yazılara değmez). */
+  private drawKindNote(m: Meld, pos: { x: number; y: number }[], scale: number) {
+    const note = kindNote(m);
+    if (!note) return;
+    const { font, h, over } = kindNoteSize(scale);
+    const x = (pos[0].x + pos[pos.length - 1].x) / 2;
+    const y = pos[0].y + (TILE_H * scale) / 2 - over + h / 2;
+    const t = txt(this, x, y - 1, note, font, UI.cream, 900).setOrigin(0.5);
+    const w = t.width + 14;
+    const g = this.add.graphics();
+    g.fillStyle(0x0b2a2e, 1);
+    g.fillRoundedRect(x - w / 2, y - h / 2, w, h, h / 2);
+    this.jokerMarks.add([g, t]);
+    if (this.notedMelds.has(m.id)) return;
+    this.notedMelds.add(m.id);
+    for (const o of [g, t]) this.tweens.add({ targets: o.setAlpha(0), alpha: 1, delay: dur(260), duration: dur(160) });
+  }
+
+  /** Belirsiz per olan alanda perler, altlarındaki yazı alandan (bende sarı şeritten) taşmayacak kadar yukarı kayar. */
+  private liftForNotes(lay: { scale: number; pos: { x: number; y: number }[][]; frames: Rect[] }, melds: Meld[], zone: Zone) {
+    const { h, over } = kindNoteSize(lay.scale);
+    const low = Math.max(-Infinity, ...melds.map((m, i) => (kindNote(m) ? lay.pos[i][0].y + (TILE_H * lay.scale) / 2 - over + h : -Infinity)));
+    const limit = zone === MELD_ZONES[0] ? STATUS.y - 25 : zone.y1;
+    const up = Math.min(low - limit, Math.min(...lay.frames.map((f) => f.y)) - zone.y0);
+    if (!(up > 0)) return;
+    lay.pos.forEach((row) => row.forEach((p) => (p.y -= up)));
+    lay.frames.forEach((f) => (f.y -= up));
   }
 
   private discardSelected() {
@@ -4231,6 +4319,7 @@ export class TableScene extends Phaser.Scene {
       const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
       const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : this.meldZone(seat, stripOn);
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
+      this.liftForNotes(layM, melds, zone);
       // yuva, sığıyorsa son perin sağına eklenir. Perler yerinden kaymaz (bırakılan yer gördüğün yer
       // olsun; ıstakada taş düzenlerken de perler oynamasın). Alan doluysa yuva çıkmaz: alanın boş
       // bir yerine bırakmak yine yeni per açar (son grup eksikse ona eklenir, bugünkü kural).
@@ -4255,6 +4344,7 @@ export class TableScene extends Phaser.Scene {
           g.tiles.forEach((t, i) =>
             targets.set(t.id, { tile: t, kind: 'meld', place: { x: lay.pos[li][i].x, y: lay.pos[li][i].y, scale: lay.scale, depth: 100 + i } }),
           );
+          this.drawKindNote(m, lay.pos[li], lay.scale);
           // başkasının işlediği okey: köşede "ceza yazılmaz" işareti
           for (const jid of m.foreignJokers ?? []) {
             const i = g.tiles.findIndex((t) => t.id === jid);
@@ -4338,7 +4428,7 @@ export class TableScene extends Phaser.Scene {
       const th = TILE_H * p.scale;
       avoid.push(new Phaser.Geom.Rectangle(p.x - tw / 2, p.y - th / 2, tw, th));
     }
-    for (const c of [this.stagedTags, this.stripTag])
+    for (const c of [this.stagedTags, this.stripTag, this.jokerMarks])
       c.each((o: Obj) => {
         if (o instanceof Phaser.GameObjects.Text) avoid.push(o.getBounds());
       });
