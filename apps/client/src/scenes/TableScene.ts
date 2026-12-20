@@ -104,6 +104,7 @@ import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
+import { shortStatus } from '../view/statusShort';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
@@ -2758,6 +2759,8 @@ export class TableScene extends Phaser.Scene {
   }
 
   private statusText = '';
+  /** Ray üstünde uzun yazıya yer kalmazsa denenecek kısa karşılıkları (uzundan kısaya). */
+  private statusShort: string[] = [];
   private statusTone: 'info' | 'turn' = 'info';
   /** Durum yazısının örtmemesi gereken yerler (per alanı ve şerit taşları, etiketler, atma yuvaları); her çizimde. */
   private statusAvoid: Rect[] = [];
@@ -2796,7 +2799,20 @@ export class TableScene extends Phaser.Scene {
     const badge = this.clockBadgeOn();
     const maxX = badge ? STATUS_CLOCK_MAX_X : RAIL.x + RAIL.w - 4;
     if (right >= 0 && right + w > maxX) {
-      const spot = this.thinStatusSpot();
+      let spot = this.thinStatusSpot();
+      // uzun yazıya yer yok: perleri örtmek yerine aynı işi kısa söyler; o da sığmazsa yazı destenin yanına çıkar
+      for (const short of spot.fit ? [] : this.statusShort) {
+        t.setText(short);
+        const s2 = this.thinStatusSpot(undefined, 32, { minW: 0 });
+        if (!s2.fit) continue;
+        spot = s2;
+        break;
+      }
+      if (!spot.fit) {
+        t.setText(this.statusText);
+        const s3 = this.thinStatusSpot(undefined, 32, { high: true });
+        if (s3.fit) spot = s3;
+      }
       ({ x, y, fs, w } = spot);
       h = 32;
       t.setFontSize(fs);
@@ -2862,7 +2878,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** İnce durum yazısının yeri: ray taşlarının üstünde, örtülmemesi gereken hiçbir şeye değmeyen ilk yer. */
-  private thinStatusSpot(width?: (fs: number) => number, H = 32): { x: number; y: number; fs: number; w: number; fit: boolean } {
+  private thinStatusSpot(width?: (fs: number) => number, H = 32, o: { minW?: number; high?: boolean } = {}): { x: number; y: number; fs: number; w: number; fit: boolean } {
     const railTop = RAIL.rowY - (TILE_H * RACK.scale) / 2;
     const x0 = RACK.x0;
     const x1 = DISCARD_POS[0].x - 36;
@@ -2882,10 +2898,9 @@ export class TableScene extends Phaser.Scene {
       avoid.push(new Phaser.Geom.Rectangle(b.x - 4, b.y, b.width + 8, b.height));
     }
     // rayın "EK +N" etiketi
-    if (this.railTag.visible && (this.railTag.list[1] as Phaser.GameObjects.Text).visible) {
-      const b = (this.railTag.list[1] as Phaser.GameObjects.Text).getBounds();
-      avoid.push(new Phaser.Geom.Rectangle(b.x - 12, b.y - 6, b.width + 24, b.height + 12));
-    }
+    // (ray açılırken etiket henüz kayıyor ya da görünmüyor olabilir: duracağı yer esas alınır)
+    const tag = this.railTag.list[1] as Phaser.GameObjects.Text;
+    if (this.stepOpen && tag.visible) avoid.push(new Phaser.Geom.Rectangle(tag.x - tag.width / 2 - 12, tag.y - tag.height / 2 - 6, tag.width + 24, tag.height + 12));
     avoid.push(new Phaser.Geom.Rectangle(DECK.x - 62, DECK.y - 62, 124, 124));
     // süre rozeti ve üstündeki "ACELE ET!"
     if (this.clockBadgeOn()) avoid.push(new Phaser.Geom.Rectangle(STATUS_CLOCK_MAX_X, RACK.board.y - 66, 100, 110));
@@ -2893,7 +2908,7 @@ export class TableScene extends Phaser.Scene {
       width ??
       ((fs: number) => {
         this.statusT.setFontSize(fs);
-        return Math.max(180, this.statusT.width + 32);
+        return Math.max(o.minW ?? 180, this.statusT.width + 32);
       });
     // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
     const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
@@ -2902,6 +2917,8 @@ export class TableScene extends Phaser.Scene {
     const bands: number[] = [];
     for (let yc = railTop - 2 - H / 2; yc > yTop; yc -= 8) bands.push(yc);
     bands.push(yTop);
+    // high: destenin iki yanındaki boş çuha da olur (deste, per ve yuvalar yine engel)
+    if (o.high) for (let yc = yTop - 8; yc > DECK.y - 60; yc -= 8) bands.push(yc);
     for (const yc of bands) {
       const top = yc - H / 2 - 2;
       const bot = yc + H / 2 + 4; // gölge payı
@@ -4864,6 +4881,7 @@ export class TableScene extends Phaser.Scene {
 
   private setStatus(text: string, tone: 'info' | 'turn') {
     this.statusText = text;
+    this.statusShort = shortStatus(text);
     this.statusTone = tone;
     this.layoutStatus();
   }
