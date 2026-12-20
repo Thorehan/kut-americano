@@ -1,7 +1,7 @@
 import { CONTRACTS, CUSTOM_BASE, Contract, CustomContract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, hasCift, playRank, randomContractOrder, validContractIndex } from './contracts';
 import { cleanCustomContracts, contractAt } from './custom';
 import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
-import { AddPosition, MAX_SERI_LAY, Meld, MeldShape, addPosition, asCift, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldProblem } from './melds';
+import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
@@ -181,7 +181,11 @@ export type Action =
   | { type: 'drawDeck' }
   | { type: 'takeDiscard' }
   | { type: 'claim'; want: boolean }
-  | { type: 'lay'; melds: number[][] }
+  /**
+   * kinds: grup başına oyuncunun seçtiği tür (okeyli per hem küt hem seri olabiliyorsa); null / yoksa olağan yorum:
+   * açılışta kuralın istediği, sonra önce seri. Tür dizilince sabittir.
+   */
+  | { type: 'lay'; melds: number[][]; kinds?: (MeldKind | null)[] }
   /** at: okey serinin iki ucuna da gidebiliyorsa hangi uca (başa/sona). */
   | { type: 'addToMeld'; tileId: number; meldId: number; at?: 'start' | 'end' }
   /** Yerdeki perde okeyin tuttuğu taşı koyup okeyi almak. */
@@ -272,9 +276,9 @@ export function contractOf(s: Pick<GameState, 'contractOrder' | 'customContracts
   return contractAt(s.contractOrder[roundIndex], s.customContracts) ?? CONTRACTS[0];
 }
 
-/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. İki taşlık grup çift olarak okunur. */
-export function matchContract(groups: Tile[][], reqs: readonly Requirement[]): MeldShape[] | null {
-  const options = groups.map((g) => [asKut(g), asSeri(g), asCift(g)].filter((x): x is MeldShape => x !== null));
+/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. İki taşlık grup çift olarak okunur. kinds: grup başına istenen tür. */
+export function matchContract(groups: Tile[][], reqs: readonly Requirement[], kinds?: readonly (MeldKind | null | undefined)[]): MeldShape[] | null {
+  const options = groups.map((g, i) => [asKut(g), asSeri(g), asCift(g)].filter((x): x is MeldShape => x !== null && (!kinds?.[i] || kinds[i] === x.kind)));
   if (options.some((o) => o.length === 0)) return null;
   const chosen: (MeldShape | null)[] = groups.map(() => null);
   const rec = (ri: number): boolean => {
@@ -292,6 +296,26 @@ export function matchContract(groups: Tile[][], reqs: readonly Requirement[]): M
   };
   if (!rec(0)) return null;
   return groups.map((_, i) => chosen[i] ?? options[i][0]);
+}
+
+/**
+ * Dizilecek grupların her biri için seçilebilir türler (ekran, birden çoksa oyuncuya sorar; sonuç `lay`ın `kinds`ı).
+ * Açılışta yalnız kuralı sağlayan türler döner: kural tek tür istiyorsa seçenek de tektir. İlk öğe, seçilmezse alacağı
+ * türdür. kinds: şimdiye dek seçilenler; birinin seçimi ötekini belirleyebilir (küt + seri isteyen kuralda iki okeyli
+ * grup). Gruplar dizilemiyorsa (kural sağlanmıyor, per değil) o grubun listesi boştur.
+ */
+export function layKindChoices(groups: Tile[][], contract: Pick<Contract, 'mode' | 'reqs'>, opened: boolean, kinds: readonly (MeldKind | null | undefined)[] = []): MeldKind[][] {
+  if (contract.mode === 'normal' && !opened) {
+    if (groups.length !== contract.reqs.length) return groups.map(() => []);
+    const usual = matchContract(groups, contract.reqs, kinds);
+    if (!usual) return groups.map(() => []);
+    return groups.map((g, i) => {
+      const other = meldKinds(g).filter((k) => k !== usual[i].kind && (!kinds[i] || kinds[i] === k));
+      return [usual[i].kind, ...other.filter((k) => matchContract(groups, contract.reqs, groups.map((_, n) => (n === i ? k : kinds[n]))))];
+    });
+  }
+  if (contract.mode === 'ciftEli' && !opened) return groups.map((g) => (asCift(g) ? ['cift'] : []));
+  return groups.map((g, i) => meldKinds(g, contract.mode === 'ciftEli' || hasCift(contract)).filter((k) => !kinds[i] || kinds[i] === k));
 }
 
 /**
@@ -571,7 +595,7 @@ export class Game {
     if ((a.type === 'addToMeld' || a.type === 'swapJoker') && me.opened && me.hand.length === 1 && me.hand[0].id === a.tileId) return this.doDiscard(seat, a.tileId);
     switch (a.type) {
       case 'lay':
-        return this.doLay(seat, a.melds);
+        return this.doLay(seat, a.melds, a.kinds);
       case 'swapJoker':
         return this.doSwapJoker(seat, a.tileId, a.meldId);
       case 'addToMeld':
@@ -751,11 +775,24 @@ export class Game {
     return null;
   }
 
-  private doLay(seat: number, groups: number[][]): GameEvent[] {
+  private doLay(seat: number, groups: number[][], kinds?: (MeldKind | null)[]): GameEvent[] {
     const s = this.state;
     const p = s.players[seat];
     const c = this.contract;
     if (!groups.length || groups.some((g) => g.length === 0)) throw new RuleError('Dizilecek per yok.');
+    if (kinds !== undefined && (!Array.isArray(kinds) || kinds.length !== groups.length || kinds.some((k) => k != null && k !== 'kut' && k !== 'seri' && k !== 'cift'))) throw new RuleError('Geçersiz per türü.');
+    /** Seçilen türe, seçim yoksa olağan sıraya göre yorum. */
+    const shapeOf = (g: Tile[], i: number, cift: boolean): MeldShape => {
+      const k = kinds?.[i];
+      if (k && (k !== 'cift' || cift)) {
+        const sh = asKind(k, g);
+        if (sh) return sh;
+      }
+      const usual = (cift ? asCift(g) : null) ?? asSeri(g) ?? asKut(g);
+      if (!usual) throw new RuleError(meldProblem(g, cift).text);
+      if (k) throw new RuleError(`Bu taşlar ${MELD_NAMES[k].toLowerCase()} olarak dizilemez.`);
+      return usual;
+    };
     const byId = new Map(p.hand.map((t) => [t.id, t]));
     const seen = new Set<number>();
     const tileGroups = groups.map((g) =>
@@ -787,7 +824,8 @@ export class Game {
         if (tileGroups.length !== c.reqs.length) {
           throw new RuleError(`Açılışta sadece kural (${c.name}) yere iner; diğer perlerini sonraki sıranda dizebilirsin.`);
         }
-        const m = matchContract(tileGroups, c.reqs);
+        const m = matchContract(tileGroups, c.reqs, kinds);
+        if (!m && kinds && matchContract(tileGroups, c.reqs)) throw new RuleError(`Seçtiğin per türleri kuralı sağlamıyor: ${c.name}.`);
         if (!m) throw new RuleError(`Kural sağlanmadı: ${c.name}. ${c.description} (fazlalık taş o sırada inemez)`);
         shapes = m;
       } else if (p.openedThisTurn) {
@@ -795,35 +833,23 @@ export class Game {
       } else {
         // çift isteyen özel elde (§82) açtıktan sonra çift de dizilir (Çift Eli'ndeki gibi)
         const cift = hasCift(c);
-        shapes = tileGroups.map((g) => {
-          const sh = (cift ? asCift(g) : null) ?? asSeri(g) ?? asKut(g);
-          if (!sh) throw new RuleError(meldProblem(g, cift).text);
-          return sh;
-        });
+        shapes = tileGroups.map((g, i) => shapeOf(g, i, cift));
       }
     } else if (c.mode === 'eldenBitme') {
       if (tooMany) throw new RuleError('Elden bitmede taşlar tek seferde dizilir, yalnız 1 taş ortaya vurulur.');
-      shapes = tileGroups.map((g) => {
-        const sh = asSeri(g) ?? asKut(g);
-        if (!sh) throw new RuleError(meldProblem(g).text);
-        return sh;
-      });
+      shapes = tileGroups.map((g, i) => shapeOf(g, i, false));
     } else {
       // Çift Eli: tam 5 çiftle açılır; sonraki sıralarda çift, seri ya da küt dizilebilir.
       if (p.opened && p.openedThisTurn) throw new RuleError('Açtığın sırada başka per dizilmez; sonraki sıranda dizebilirsin.');
       if (!p.opened) {
         if (tileGroups.length !== CIFT_OPEN_PAIRS) throw new RuleError(`Çift Eli tam ${CIFT_OPEN_PAIRS} çiftle açılır; diğer perlerin sonraki sıranda iner.`);
-        shapes = tileGroups.map((g) => {
-          const sh = asCift(g);
+        shapes = tileGroups.map((g, i) => {
+          const sh = kinds?.[i] && kinds[i] !== 'cift' ? null : asCift(g);
           if (!sh) throw new RuleError('Geçersiz çift: aynı renk ve aynı sayı olmalı.');
           return sh;
         });
       } else {
-        shapes = tileGroups.map((g) => {
-          const sh = asCift(g) ?? asSeri(g) ?? asKut(g);
-          if (!sh) throw new RuleError(meldProblem(g, true).text);
-          return sh;
-        });
+        shapes = tileGroups.map((g, i) => shapeOf(g, i, true));
       }
     }
 
