@@ -3,10 +3,10 @@
  * Oyuncular oylamayla, en çok PAUSE_MAX_MS; tester ve yapımcı tek başına, kendisi başlatana kadar durdurur.
  */
 
-/** Oyuncu oylamasıyla bir oyunda masa en çok bu kadar kez durur (tester/yapımcı duruşları sayılmaz). */
-export const PAUSE_TABLE_MAX = 2;
-/** Her oyuncunun bir oyundaki istek hakkı; kabul edilmeyen istek de hakkı kullanır. */
-export const PAUSE_PLAYER_MAX = 1;
+/** Takımın bir oyundaki istek hakkı; kabul edilmeyen istek de hakkı kullanır. Oylama yalnız takımlı oyunda var. */
+export const PAUSE_TEAM_MAX = 2;
+/** Bir elde masa oylamayla en çok bu kadar kez durur (tester/yapımcı duruşları ve kabul edilmeyen istek sayılmaz). */
+export const PAUSE_ROUND_MAX = 1;
 /** Oylamayla duran oyunun en uzun süresi (sondaki 3-2-1 dahil). */
 export const PAUSE_MAX_MS = 5 * 60_000;
 /** Durdurma isteğinin oylama süresi; dolarsa istek reddedilmiş sayılır. */
@@ -53,16 +53,24 @@ export interface PauseVoteInfo {
   need: number;
 }
 
+/**
+ * Oyuncu neden durdurma isteyemez. tekli: takımlı oyun değil · durdu: oyun zaten durmuş · oylama: süren oylama var ·
+ * hak: takımın bu oyundaki hakkı bitti · el: bu elde bir kez duruldu. Birden çoğu geçerliyse bu sırada ilki.
+ */
+export type PauseWhy = 'tekli' | 'durdu' | 'oylama' | 'hak' | 'el';
+
 /** Bu oyuncunun hakları. */
 export interface PauseCan {
   /** Tester ya da yapımcı: tek başına durdurabilir ve başlatabilir. */
   stop: boolean;
   /** Şu an durdurma isteyebilir. */
   ask: boolean;
-  /** Kendi kalan istek hakkı. */
-  mine: number;
-  /** Masanın kalan durma hakkı. */
-  table: number;
+  /** `ask` false ise nedeni. */
+  why?: PauseWhy;
+  /** Takımının bu oyunda kalan istek hakkı (süren kendi isteği düşülmüş); tekli oyunda 0. */
+  team: number;
+  /** Bu elde oylamayla duruldu: yeni el başlayana kadar kimse isteyemez. */
+  round: boolean;
 }
 
 /** Duran odanın kayıttaki hali (zamanlar mutlak ms). turnAt / nextAt: durma anında kurulu olan bitiş anları. */
