@@ -1016,7 +1016,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: string }): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: { id: string; kp: number } }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 

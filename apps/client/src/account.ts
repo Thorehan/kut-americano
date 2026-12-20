@@ -98,6 +98,14 @@ export function testerConfirmed(): boolean {
   return legacyTesterServer && !!profile().tester;
 }
 
+/**
+ * Botlarla oyunda okeyle bitiş KP'si yalnız test oyuncusu ve yapımcı hesabında verilir (kullanıcı kararı). Sunucunun
+ * cevabı bu oturumda henüz gelmediyse (internetsiz açılış) son bilinen işaret geçerlidir.
+ */
+export function botOkeyReward(): boolean {
+  return ownerFlag || (testerTruth ?? !!profile().tester);
+}
+
 /** Test oyuncusu cevabı geldi; sahne kapanınca çıkar. */
 export function onTesterState(fn: () => void): () => void {
   testerListeners.add(fn);

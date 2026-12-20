@@ -135,8 +135,8 @@ export type ServerMsg =
    * deal: el başında dağıtma sürüyorsa durumu (koltuklar görünüm sırasıyla); yoksa dağıtma yok ya da bitti.
    * pause / pauseVote / pauseCan: oyun durmuşsa durumu, süren oylama ve bu oyuncunun hakları; yalnız CAP_PAUSE bildirene.
    * Duran oyunda turnLeft ve nextLeft gelmez. Oylama bitip pause gelmediyse istek reddedilmiştir.
-   * okeyMail: yalnız oyun bitince, yalnız CAP_OKEY_MAIL bildirene: okeyle bitirdiği eller için posta kutusuna düşen KP.
-   * Gelmediyse ödülü posta kutusu vermez (hesap doğrulanmamış, okeyle bitiş yok, özel elli oyun ya da eski sunucu).
+   * okeyMail: yalnız oyun bitince, yalnız CAP_OKEY_MAIL bildirene: okeyle bitirdiği eller için posta kutusuna düşen KP
+   * (0: ödül yok). Gelmediyse ödülü posta kutusu vermez (hesap doğrulanmamış, özel elli oyun ya da eski sunucu).
    */
   | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */

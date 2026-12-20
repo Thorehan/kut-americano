@@ -156,13 +156,12 @@ export function addMail(rec: AccountRecord, item: Omit<MailItem, 'taken' | 'clos
 /** Okeyle (ya da çift okeyle) bitirilen her el için KP; oyun bitince posta kutusuna tek mesaj. */
 export const OKEY_KP = 50;
 
-/** Oyunun okey ödülü: oda (ekrana bildirim) ve hesap (mesaj) aynı hesabı kullanır. */
-export const okeyMailKp = (okeys: number, hands: number): number => Math.max(0, Math.min(Math.floor(hands), 20, Math.floor(okeys))) * OKEY_KP || 0;
+/** Oyunun okey ödülü (günlük sınır yok; istemcinin tek ödül tavanı 1000 KP). */
+export const okeyMailKp = (okeys: number): number => Math.max(0, Math.min(20, Math.floor(okeys))) * OKEY_KP || 0;
 
 /** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
-export function addOkeyMail(rec: AccountRecord, id: string, game: { okeys: number; hands: number }, now: number): AccountRecord {
-  const kp = okeyMailKp(game.okeys, game.hands);
-  if (!kp) return rec;
+export function addOkeyMail(rec: AccountRecord, { id, kp }: { id: string; kp: number }, now: number): AccountRecord {
+  if (!(kp > 0)) return rec;
   return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${kp / OKEY_KP} eli okeyle bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
 }
 

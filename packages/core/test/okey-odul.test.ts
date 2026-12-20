@@ -53,16 +53,16 @@ describe('okeyle bitiş ödülü: oda', () => {
     expect(c.map((x) => x.state().okeyMail)).toEqual([2 * OKEY_KP, undefined, undefined]);
     const [a, b] = calls[0];
     expect(a).toMatchObject({ id: ids[0], okeys: 2, hands: 6 });
-    expect(a.mail).toMatch(/^o:.{8,}/);
+    expect(a.mail).toEqual({ id: expect.stringMatching(/^o:.{8,}/), kp: 100 });
     expect(b).toMatchObject({ id: ids[1], okeys: 1 });
     expect(b).not.toHaveProperty('mail');
     room.dispose();
   });
 
-  it('okeyle bitiş yoksa mesaj da alan da yok; yeni oyunda sıfırdan sayılır', () => {
+  it('okeyle bitiş yoksa alan 0, mesaj yok; yeni oyunda sıfırdan sayılır', () => {
     const { room, c, calls } = setup();
     endGame(room, [[0, 'normal'], [1, 'okey']]);
-    expect(c[0].state()).not.toHaveProperty('okeyMail');
+    expect(c[0].state().okeyMail).toBe(0);
     expect(calls[0][0]).not.toHaveProperty('mail');
     room.start();
     endGame(room, [[0, 'okey']]);
@@ -115,6 +115,63 @@ describe('okeyle bitiş ödülü: oda', () => {
   });
 });
 
+describe('okeyle bitiş ödülü: kopan oyuncu', () => {
+  /** 0. koltuğun son taşı okey, sırası onda: hamleyi kim yaparsa el okeyle biter. */
+  function lastJoker(room: Room) {
+    const s = room.game!.state;
+    const all = [...s.deck, ...s.players.flatMap((p) => p.hand)];
+    const joker = all.find((t) => t.joker)!;
+    s.players[0].hand = [joker];
+    s.players[0].opened = true;
+    s.players[0].openedThisTurn = false;
+    s.current = 0;
+    s.phase = 'action';
+    return joker;
+  }
+  const finish = (room: Room) => {
+    const s = room.game!.state;
+    expect(s.history.at(-1)).toMatchObject({ winner: 0, finishType: 'okey' });
+    s.phase = 'gameOver';
+    (room as unknown as Inner).broadcast([]);
+    (room as unknown as Inner).payOut();
+  };
+  type Auto = { autoPlay(seat: number): void };
+
+  it('yerine botun bitirdiği el ödülsüz (kayıttan geçse de); dönen oyuncu 0 görür, kendi bitirdiği sayılır', () => {
+    for (const reboot of [false, true]) {
+      const { room, c } = setup();
+      const token = (c[0].msgs.find((m) => m.t === 'joined') as { token: string }).token;
+      room.disconnect(c[0]);
+      lastJoker(room);
+      (room as unknown as Auto).autoPlay(0);
+      const r = reboot ? Room.restore(JSON.parse(JSON.stringify(room.snapshot())) as RoomSnapshot, T)! : room;
+      const got: GameOverResult[][] = [];
+      r.onGameOver = (x) => got.push(x);
+      const a = new FakeClient();
+      r.rejoin(a, token, [CAP_OKEY_MAIL]);
+      finish(r);
+      expect(a.state().okeyMail).toBe(0);
+      expect(got[0][0]).toMatchObject({ okeys: 1 });
+      expect(got[0][0]).not.toHaveProperty('mail');
+      room.dispose();
+      r.dispose();
+    }
+  });
+
+  it('kendi bitirdiği elden sonra kopan ödülünü alır; bağlıyken süresi dolanın eli de sayılır', () => {
+    for (const auto of [false, true]) {
+      const { room, c, calls } = setup();
+      const joker = lastJoker(room);
+      if (auto) (room as unknown as Auto).autoPlay(0);
+      else room.handle(c[0], { t: 'act', action: { type: 'discard', tileId: joker.id } });
+      room.disconnect(c[0]);
+      finish(room);
+      expect(calls[0][0].mail?.kp).toBe(50);
+      room.dispose();
+    }
+  });
+});
+
 describe('okeyle bitiş ödülü: hesap', () => {
   const env = { peer: async () => null } as never;
   async function account() {
@@ -124,13 +181,13 @@ describe('okeyle bitiş ödülü: hesap', () => {
     return { store: accounts.store(id), id, secret };
   }
 
-  it('tutar: el başına 50, el sayısını aşamaz, bozuk sayı 0', () => {
-    expect([okeyMailKp(0, 5), okeyMailKp(2, 15), okeyMailKp(9, 3), okeyMailKp(-1, 5), okeyMailKp(NaN, 5), okeyMailKp(99, 99)]).toEqual([0, 100, 150, 0, 0, 1000]);
+  it('tutar: el başına 50, bozuk sayı 0', () => {
+    expect([0, 2, 15, -1, NaN, 99].map(okeyMailKp)).toEqual([0, 100, 750, 0, 0, 1000]);
   });
 
   it('tek mesaj yazılır; aynı bildirim ikinci kez gelirse ne ödül ne oyun sayılır', async () => {
     const { store, id } = await account();
-    const game = { hands: 5, place: 1, okeys: 2, mail: 'o:abc' };
+    const game = { hands: 5, place: 1, okeys: 2, mail: { id: 'o:abc', kp: 100 } };
     await onlineGameDone(store, id, env, Date.now(), game);
     await onlineGameDone(store, id, env, Date.now(), game);
     const rec = (await store.load())!;
@@ -144,7 +201,7 @@ describe('okeyle bitiş ödülü: hesap', () => {
 
   it('ödül bir kez alınır: fiş, KP buluta yazılınca kapanır', async () => {
     const { store, id, secret } = await account();
-    await onlineGameDone(store, id, env, Date.now(), { hands: 5, place: 2, okeys: 1, mail: 'o:x' });
+    await onlineGameDone(store, id, env, Date.now(), { hands: 5, place: 2, okeys: 1, mail: { id: 'o:x', kp: 50 } });
     const deps = { general: async () => null };
     expect((await postaTake(store, secret, { id: 'o:x' }, deps)).body).toEqual({ receipt: { id: 'o:x', kp: 50 } });
     const put = await accountRequest(store, 'put', secret, { profile: { kp: 50, grantsDone: ['o:x'] }, baseRev: (await store.load())!.rev });

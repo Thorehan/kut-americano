@@ -240,13 +240,14 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mail?: string }): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mail?: { id: string; kp: number } }): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // okeyle bitiş ödülü aynı yazmayla kutuya düşer; kutuda duran kimlik = bu oyun sayılmış (tekrar gelen bildirim)
-  if (game?.mail) {
-    if (rec0.mail?.items?.some((x) => x.id === game.mail)) return;
-    rec0 = addOkeyMail(rec0, game.mail, game, now);
+  const mail = game?.mail;
+  if (mail) {
+    if (rec0.mail?.items?.some((x) => x.id === mail.id)) return;
+    rec0 = addOkeyMail(rec0, mail, now);
   }
   let r = referralOf(rec0);
   r = { ...r, online: Math.min(r.online + 1, 1e6) };
