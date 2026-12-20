@@ -184,8 +184,10 @@ export type Action =
   /**
    * kinds: grup başına oyuncunun seçtiği tür (okeyli per hem küt hem seri olabiliyorsa); null / yoksa olağan yorum:
    * açılışta kuralın istediği, sonra önce seri. Tür dizilince sabittir.
+   * placed: gruplardaki taş sırası oyuncunun dizdiği sıradır; serinin ucundaki okey konduğu yanda kalır (bkz. asSeri).
+   * Yoksa (bot, eski istemci) okey önce sona gider. Eski sunucu alanı yok sayar.
    */
-  | { type: 'lay'; melds: number[][]; kinds?: (MeldKind | null)[] }
+  | { type: 'lay'; melds: number[][]; kinds?: (MeldKind | null)[]; placed?: boolean }
   /** at: okey serinin iki ucuna da gidebiliyorsa hangi uca (başa/sona). */
   | { type: 'addToMeld'; tileId: number; meldId: number; at?: 'start' | 'end' }
   /** Yerdeki perde okeyin tuttuğu taşı koyup okeyi almak. */
@@ -276,9 +278,9 @@ export function contractOf(s: Pick<GameState, 'contractOrder' | 'customContracts
   return contractAt(s.contractOrder[roundIndex], s.customContracts) ?? CONTRACTS[0];
 }
 
-/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. İki taşlık grup çift olarak okunur. kinds: grup başına istenen tür. */
-export function matchContract(groups: Tile[][], reqs: readonly Requirement[], kinds?: readonly (MeldKind | null | undefined)[]): MeldShape[] | null {
-  const options = groups.map((g, i) => [asKut(g), asSeri(g), asCift(g)].filter((x): x is MeldShape => x !== null && (!kinds?.[i] || kinds[i] === x.kind)));
+/** Açılış grupları kontratı sağlıyor mu? Sağlıyorsa her grubun yorumunu döndürür. İki taşlık grup çift olarak okunur. kinds: grup başına istenen tür · placed: bkz. asSeri. */
+export function matchContract(groups: Tile[][], reqs: readonly Requirement[], kinds?: readonly (MeldKind | null | undefined)[], placed = false): MeldShape[] | null {
+  const options = groups.map((g, i) => [asKut(g), asSeri(g, placed), asCift(g)].filter((x): x is MeldShape => x !== null && (!kinds?.[i] || kinds[i] === x.kind)));
   if (options.some((o) => o.length === 0)) return null;
   const chosen: (MeldShape | null)[] = groups.map(() => null);
   const rec = (ri: number): boolean => {
@@ -595,7 +597,7 @@ export class Game {
     if ((a.type === 'addToMeld' || a.type === 'swapJoker') && me.opened && me.hand.length === 1 && me.hand[0].id === a.tileId) return this.doDiscard(seat, a.tileId);
     switch (a.type) {
       case 'lay':
-        return this.doLay(seat, a.melds, a.kinds);
+        return this.doLay(seat, a.melds, a.kinds, a.placed === true);
       case 'swapJoker':
         return this.doSwapJoker(seat, a.tileId, a.meldId);
       case 'addToMeld':
@@ -775,7 +777,7 @@ export class Game {
     return null;
   }
 
-  private doLay(seat: number, groups: number[][], kinds?: (MeldKind | null)[]): GameEvent[] {
+  private doLay(seat: number, groups: number[][], kinds?: (MeldKind | null)[], placed = false): GameEvent[] {
     const s = this.state;
     const p = s.players[seat];
     const c = this.contract;
@@ -785,10 +787,10 @@ export class Game {
     const shapeOf = (g: Tile[], i: number, cift: boolean): MeldShape => {
       const k = kinds?.[i];
       if (k && (k !== 'cift' || cift)) {
-        const sh = asKind(k, g);
+        const sh = asKind(k, g, placed);
         if (sh) return sh;
       }
-      const usual = (cift ? asCift(g) : null) ?? asSeri(g) ?? asKut(g);
+      const usual = (cift ? asCift(g) : null) ?? asSeri(g, placed) ?? asKut(g);
       if (!usual) throw new RuleError(meldProblem(g, cift).text);
       if (k) throw new RuleError(`Bu taşlar ${MELD_NAMES[k].toLowerCase()} olarak dizilemez.`);
       return usual;
@@ -824,7 +826,7 @@ export class Game {
         if (tileGroups.length !== c.reqs.length) {
           throw new RuleError(`Açılışta sadece kural (${c.name}) yere iner; diğer perlerini sonraki sıranda dizebilirsin.`);
         }
-        const m = matchContract(tileGroups, c.reqs, kinds);
+        const m = matchContract(tileGroups, c.reqs, kinds, placed);
         if (!m && kinds && matchContract(tileGroups, c.reqs)) throw new RuleError(`Seçtiğin per türleri kuralı sağlamıyor: ${c.name}.`);
         if (!m) throw new RuleError(`Kural sağlanmadı: ${c.name}. ${c.description} (fazlalık taş o sırada inemez)`);
         shapes = m;
