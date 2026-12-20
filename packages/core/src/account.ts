@@ -20,6 +20,7 @@ import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
 import { addMail, closeReceipts, mailView, type MailData } from './posta';
+import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
 import { DEFAULT_NAME_RE } from './nametext';
@@ -60,6 +61,8 @@ export interface AccountRecord {
   passItems?: string[];
   /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */
   mail?: MailData;
+  /** Çift okey rozetinin bittiği an (yalnız sunucu yazar; geçmişte kaldıysa rozet yok). */
+  ciftOkey?: number;
   /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
   ownerLog?: OwnerLogEntry[];
   /** Giriş sistemi: kullanıcı adı, parola özeti, e-posta, oturumlar, bekleyen kodlar (bayrak kapalıyken hiç oluşmaz). */
@@ -211,8 +214,10 @@ export async function accountRequest(
 ): Promise<ApiResult> {
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
+  const cift = ciftOkeyOn(rec.ciftOkey, now);
+  const ciftField = cift ? { ciftOkey: cift } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}) } };
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
   if (op === 'get') {
     const touched = await touchSession(rec, secret, now);
     if (touched) await store.save((rec = touched));
@@ -220,7 +225,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), pass: passViewOf(rec, now) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
@@ -272,10 +277,10 @@ export async function accountRequest(
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
   // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)
-  const next: AccountRecord = { ...closeReceipts(rec, b.profile, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card } : {}), ...(pass ? { pass } : {}) };
+  const next: AccountRecord = { ...closeReceipts(rec, b.profile, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), pass: passViewOf(next, now) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

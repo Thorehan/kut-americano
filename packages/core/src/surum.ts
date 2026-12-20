@@ -1,10 +1,10 @@
-import { CAP_CUSTOM, CAP_PAUSE } from './protocol';
+import { CAP_CUSTOM, CAP_OKEY_MAIL, CAP_PAUSE } from './protocol';
 
 /**
  * Sunucunun bildiği protokol yetenekleri (istemci `caps` adlarıyla aynı). Yeni bir protokol yeteneği
  * eklenince buraya da eklenir: yayından sonra `GET /v1/surum` ile canlı sunucunun onu aldığı görülür.
  */
-export const SERVER_CAPS: readonly string[] = [CAP_CUSTOM, CAP_PAUSE];
+export const SERVER_CAPS: readonly string[] = [CAP_CUSTOM, CAP_PAUSE, CAP_OKEY_MAIL];
 
 /** Giriş sistemi açıksa (GIRIS bayrağı) protokol listesine eklenir. */
 export const CAP_LOGIN = 'giris';

@@ -19,6 +19,7 @@
  *   GET  /v1/profile?posta=<sürüm>    → … mail: MailView, genel?: { v, list }  (parametresiz istek eskisi gibi)
  */
 import { type AccountRecord, type AccountStore, type ApiResult, secretMatches } from './account';
+import { okeyReward } from './ciftOkey';
 
 const DAY = 86_400_000;
 
@@ -149,6 +150,23 @@ export function mailView(rec: AccountRecord, now: number): MailView {
 export function addMail(rec: AccountRecord, item: Omit<MailItem, 'taken' | 'closed'>, now: number): AccountRecord {
   if (rec.mail?.items?.some((x) => x.id === item.id)) return rec;
   return { ...rec, mail: pruneMail({ ...rec.mail, items: [...(rec.mail?.items ?? []), item] }, now) };
+}
+
+// ------------------------------------------------------------------ okeyle bitiş ödülü (online)
+
+/** Odanın bildirdiği okey ödülü: mesajın kimliği ve sayılan eller (cifts, okeys'e dahil). */
+export interface OkeyMail {
+  id: string;
+  okeys: number;
+  cifts?: number;
+}
+
+/** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
+export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0 }: OkeyMail, now: number): AccountRecord {
+  const { kp } = okeyReward(okeys, cifts);
+  if (!kp) return rec;
+  const n = [okeys > cifts ? `${okeys - cifts} eli okeyle` : '', cifts ? `${cifts} eli çift okeyle` : ''].filter(Boolean).join(', ');
+  return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${n} bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
 }
 
 /**

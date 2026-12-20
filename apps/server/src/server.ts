@@ -422,13 +422,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey };
   }
 
   const wss = new WebSocketServer({
@@ -441,7 +441,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
     room.onGameOver = (results) => {
-      for (const r of results) void onlineGameDone(accounts.store(r.id), r.id, social, Date.now(), { hands: r.hands, place: r.place, okeys: r.okeys }).catch(() => {});
+      for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game).catch(() => {});
     };
     return room;
   };

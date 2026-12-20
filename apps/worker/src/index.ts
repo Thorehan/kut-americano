@@ -103,6 +103,7 @@ import {
   onlineGameDone,
   referralOpOf,
   passOpOf,
+  type OkeyMail,
   type PassGame,
   type AccountOp,
   referralRequest,
@@ -400,13 +401,13 @@ async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> 
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey };
 }
 
 function newCode(): string {
@@ -571,7 +572,11 @@ export class RoomDO extends DurableObject<Env> {
     // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
     // §72 B: aynı çağrıyla oyun özeti (pass puanı; aynı yazma)
     room.onGameOver = (results) => {
-      for (const r of results) void this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(r.id)).gameDone(r.id, { hands: r.hands, place: r.place, okeys: r.okeys }).catch(() => {});
+      for (const { id, ...game } of results) {
+        const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
+        // okey ödülü varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
+        void send().catch(() => (game.mail ? send() : undefined)).catch(() => {});
+      }
     };
     return room;
   }
@@ -1012,7 +1017,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 
