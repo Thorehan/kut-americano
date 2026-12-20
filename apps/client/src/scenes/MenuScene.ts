@@ -169,6 +169,12 @@ function snoozeInstall() {
 /** Ana ekran: telefon için büyük dokunma alanları, tek bakışta oyun seçimi. */
 /** N40: kalıcı depolama isteği oturumda bir kez. */
 let persistAsked = false;
+/**
+ * K-Ü-T logosunun "küt" diye inişi yalnız uygulama açılışındaki ilk menüde ve online oyundan dönüşte (masa,
+ * online oyundan çıkarken kayda 'logoKut' yazar). Öbür dönüşlerde (rozetler, profil, mağaza, botlu oyun…) logo
+ * zıplamadan, sessiz ve kısa bir oturmayla yerine gelir. Sayfa yenilenince açılış sayılır.
+ */
+let logoPlayed = false;
 
 export class MenuScene extends Phaser.Scene {
   private ruleOrder: RuleOrder = 'classic';
@@ -1049,13 +1055,27 @@ export class MenuScene extends Phaser.Scene {
     const shadow = this.add.graphics();
     shadow.fillStyle(0x000000, 0.28);
     shadow.fillEllipse(GAME_W / 2, cy + 64, 300, 26);
+    const full = !logoPlayed || !!this.registry.get('logoKut');
+    logoPlayed = true;
+    this.registry.remove('logoKut');
+    if (!full) {
+      // dönüş: okey yerinde, harfler birlikte hafifçe büyüyüp 6 px aşağıdan oturur (0,26 sn, ses yok, saydamlık yok)
+      this.tweens.killTweensOf(joker);
+      joker.setAlpha(1).setAngle(20);
+    }
     ['logo-K', 'logo-Ü', 'logo-T'].forEach((k, i) => {
       const restY = cy + Math.abs(i - 1) * 6;
       const img = this.add
-        .image(GAME_W / 2 + (i - 1) * 84, decorative() ? -120 : restY, k)
+        .image(GAME_W / 2 + (i - 1) * 84, decorative() && full ? -120 : restY, k)
         .setScale(0.74)
         .setAngle((i - 1) * 5);
       if (!decorative()) return;
+      if (!full) {
+        img.setScale(0.74 * 0.95).setY(restY + 6);
+        this.tweens.add({ targets: img, y: restY, scale: 0.74, duration: 260, ease: 'Cubic.easeOut' });
+        this.tweens.add({ targets: img, y: '+=3', duration: 1800 + i * 150, delay: 600, yoyo: true, repeat: -1, ease: EASE.inOut });
+        return;
+      }
       this.tweens.add({
         targets: img,
         y: restY,

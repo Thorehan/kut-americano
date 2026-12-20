@@ -843,7 +843,11 @@ export class TableScene extends Phaser.Scene {
       });
       this.events.once('shutdown', off);
     }
-    this.events.once('shutdown', () => this.ctrl.destroy());
+    this.events.once('shutdown', () => {
+      // online oyundan çıkış: menüye dönünce logo yeniden "küt" diye iner (MenuScene logoPlayed)
+      if (this.ctrl.online) this.registry.set('logoKut', true);
+      this.ctrl.destroy();
+    });
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
     // el sonu penceresinin altında, ıstakanın üstünde
     if (!this.mode.preview && !this.mode.tutorial && !this.mode.vitrin && consumeJustUpdated()) {
