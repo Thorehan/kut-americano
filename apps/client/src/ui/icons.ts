@@ -7,6 +7,7 @@ import Phaser from 'phaser';
 
 export type IconName =
   | 'play'
+  | 'pause'
   | 'gear'
   | 'shop'
   | 'user'
@@ -85,6 +86,12 @@ function starPath(c: CanvasRenderingContext2D, cx: number, cy: number, r: number
 }
 
 const ICONS: Record<IconName, Draw> = {
+  pause: (c) => {
+    rr(c, 22, 16, 20, 64, 6);
+    c.fill();
+    rr(c, 54, 16, 20, 64, 6);
+    c.fill();
+  },
   play: (c) => {
     c.beginPath();
     c.moveTo(32, 20);
