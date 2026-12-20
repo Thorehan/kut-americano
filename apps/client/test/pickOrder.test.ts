@@ -1,4 +1,4 @@
-import { CONTRACTS, type Tile } from '@kut/core';
+import { CONTRACTS, asSeri, displayOrder, type Tile } from '@kut/core';
 import { describe, expect, it } from 'vitest';
 import { pickOrder } from '../src/pickOrder';
 import { stagePairs } from '../src/view/layRules';
@@ -25,12 +25,21 @@ describe('seçilen taşların sırası', () => {
     expect(sira('r9 r8')).toBe('r8 r9');
     expect(sira('k3 y3')).toBe('y3 k3');
     expect(sira('r9 r2 r5')).toBe('r2 r5 r9');
-    expect(sira('J r4')).toBe('r4 J');
+    expect(sira('J r4')).toBe('J r4');
+    expect(sira('r4 J')).toBe('r4 J');
+    expect(sira('J r9 r4 J')).toBe('r4 J J r9');
+    expect(sira('J r9 r7 J')).toBe('r7 J r9 J'); // boşluğu soldaki doldurur, sağdaki sonda kalır (çekirdekle aynı)
   });
 
-  it('okey serideki boşluğa; boşluk yoksa sona', () => {
+  it('okey serideki boşluğa; boşluk yoksa konduğu yanda', () => {
     expect(sira('J r7 r5')).toBe('r5 J r7');
-    expect(sira('J r6 r5')).toBe('r5 r6 J');
+    expect(sira('J r6 r5')).toBe('J r5 r6');
+    expect(sira('r6 r5 J')).toBe('r5 r6 J');
+    expect(sira('J r9 r10')).toBe('J r9 r10');
+    expect(sira('J J r9 r10')).toBe('J J r9 r10');
+    expect(sira('J r9 r10 J')).toBe('J r9 r10 J');
+    expect(sira('J r1 r2')).toBe('r1 r2 J'); // solda yer yok
+    expect(sira('r13 r12 J')).toBe('J r12 r13'); // sağda yer yok
     expect(sira('r9 J r3 r1')).toBe('r1 J r3 r9'); // geçersiz: en dar boşluk
   });
 
@@ -74,6 +83,15 @@ describe('seçilen taşların sırası', () => {
     expect(stagePairs(ozel, false)).toBe('karma');
     expect(stagePairs(ozel, true)).toBe('karma');
     expect(stagePairs(CONTRACTS[0], false)).toBe(false);
+  });
+
+  it("ekranda görünen yere inenle aynı; Öner'in sırası okeyi eskisi gibi sona koyar", () => {
+    for (const s of ['J r9 r10', 'r9 r10 J', 'J J r9 r10', 'J r9 r10 J', 'J r1 r2', 'r5 J r7', 'J r5 r7', 'J J r12', 'J r5 r7 J', 'r12 r13 J']) {
+      const secim = pickOrder(tiles(s));
+      expect(show(asSeri(secim, true)!.tiles)).toBe(show(displayOrder(tiles(s), false, true)));
+      const oner = displayOrder(tiles(s)); // TableScene: Öner ve otomatik bölme bu sırayla hazırlar
+      expect(asSeri(oner, true)).toEqual(asSeri(tiles(s)));
+    }
   });
 
   it('taş kaybolmaz, girdi değişmez; sıralı seçim aynı kalır', () => {
