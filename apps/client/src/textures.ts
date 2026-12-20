@@ -469,7 +469,21 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
+/** Var olan tuval dokusu aynı boydaysa temizleyip üstüne çizer (true); değilse dokunmaz (false). */
+export function redrawCanvas(tex: unknown, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): boolean {
+  const t = tex as Partial<Pick<Phaser.Textures.CanvasTexture, 'canvas' | 'getContext' | 'refresh'>> | null;
+  if (!t?.canvas || !t.getContext || !t.refresh || t.canvas.width !== w || t.canvas.height !== h) return false;
+  t.canvas.width = w; // boyu yeniden yazmak tuvali temizler, dönüşüm ve süzgeçleri sıfırlar
+  draw(t.getContext());
+  t.refresh();
+  return true;
+}
+
 function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  // Doku silinip yeniden kurulmaz, aynı dokunun üstüne çizilir: silinen dokuyu kullanan açık bir nesne
+  // (ör. menüdeki K-Ü-T logosu) çizimde hata verir ve oyunun bütün çizimi durur. Üstelik açık sahne
+  // yeni görünümü kendiliğinden gösterir.
+  if (redrawCanvas(scene.textures.exists(key) ? scene.textures.get(key) : null, w, h, draw)) return;
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, w, h);
   if (!tex) return;
@@ -1047,7 +1061,8 @@ export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } 
   if (parts.tile) {
     style = TILE_STYLES[p.tileTheme] ?? TILE_STYLES['tile-klasik'];
     // taş arkası önizlemeleri taş görünümünün gövdesini taşır: görünüm değişince yeniden çizilsin
-    for (const id of Object.keys(BACK_STYLES)) if (scene.textures.exists(`preview-${id}`)) scene.textures.remove(`preview-${id}`);
+    // (silinmez, yerinde çizilir: önizlemeler o an ekranda olabilir)
+    for (const [id, b] of Object.entries(BACK_STYLES)) if (scene.textures.exists(`preview-${id}`)) canvas(scene, `preview-${id}`, TILE_W, TILE_H, (ctx) => drawTileBack(ctx, b));
 
     for (const color of COLORS) {
       for (let v = 1; v <= 13; v++) {

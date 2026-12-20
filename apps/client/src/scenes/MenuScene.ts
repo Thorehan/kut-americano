@@ -310,7 +310,7 @@ export class MenuScene extends Phaser.Scene {
     });
     // §72 A: açılan usta parçaları ve tamamlanan usta setleri — toplu kutlama, bir kez; yalnız menüde
     // (oyun ortasında asla). Açılıştaki diğer pencereler açıksa onlar kapanınca gelir.
-    if (hasUstaCelebration()) this.whenFree(1100, () => hasUstaCelebration() && showUstaCelebration(this));
+    if (hasUstaCelebration()) this.whenFree(1100, () => hasUstaCelebration() && showUstaCelebration(this, () => this.repaintFrame()));
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');
@@ -452,6 +452,15 @@ export class MenuScene extends Phaser.Scene {
   /** Üst çubuktaki profil resmi (yeni resim seçilince yerinde değişir). */
   private topFace: Phaser.GameObjects.Text | Phaser.GameObjects.Image | null = null;
 
+  /** Profil çipindeki çerçevenin çizimi: set menüden takılınca (kutlama) yeni çerçeve hemen görünür. */
+  private topFrame: Phaser.GameObjects.Graphics | null = null;
+
+  private repaintFrame() {
+    if (!this.topFrame?.active) return;
+    const p = profile();
+    avatar(this, this.topFrame.clear(), 50, 44, 22, p.color, p.avatar, p.frame).destroy(); // yüz yerinde kalır, yalnız çerçeve
+  }
+
   private repaintFace() {
     const key = faceTexture(this, profile().avatar, 22);
     if (key && this.topFace?.active && this.topFace instanceof Phaser.GameObjects.Image) this.topFace.setTexture(key);
@@ -464,6 +473,7 @@ export class MenuScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, 16, 14, 292, 60, 30, UI.panel, 0.92, UI.stroke, 1);
     const av = this.add.graphics();
+    this.topFrame = av;
     this.topFace = avatar(this, av, 50, 44, 22, p.color, p.avatar, p.frame);
     // §64: yapımcı mührü avatarın sol üstünde (sunucu doğruladıysa; yanıt gelince görünür/kaybolur)
     const seal = ownerSeal(this, 31, 27, 10).setVisible(isOwnerAccount());

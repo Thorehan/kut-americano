@@ -101,6 +101,7 @@ import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
+import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
@@ -3234,7 +3235,11 @@ export class TableScene extends Phaser.Scene {
       else this.showError('Taş atmak için sıranı bekle.', { seat: this.s.current });
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
-      if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) hit = undefined;
+      if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) {
+        // bu sırada dizilen 5'li seriye uyan taş: yerde serinin yanında beklerse işlenmiş sanılır → ıstakada kalır
+        if (this.freshBlocked(hit.id, [dropped])) return this.refuseFresh([id], hit.id);
+        hit = undefined;
+      }
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
       else if (hit) this.showError('İşlemek için sıranı bekle.', { seat: this.s.current }); // çoklu taşla aynı (onGroupDrop)
       // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
@@ -3242,15 +3247,38 @@ export class TableScene extends Phaser.Scene {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
-        if (onGroup) this.staged[onGroup.gi].push(id);
+        if (onGroup) this.addToStaged(onGroup.gi, id);
         else if (this.onNewMeldSlot(x, y)) this.staged.push([id]);
         else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.push(id);
         else this.staged.push([id]);
+        // bu sırada dizilen 5'li serinin devamıysa yeni per sayıldığı söylenir (serinin hemen yanında durur)
+        if (dropped && this.staged[this.staged.length - 1]?.join() === String(id) && this.s.melds.some((m) => this.freshBlocked(m.id, [dropped])))
+          showNotice(this, 'info', `${tileName(dropped)} yeni per için hazırlandı · seriye sonraki sıranda işleyebilirsin`, { place: 'table' });
         this.selected.delete(id);
         this.autoLay();
       } else this.tutorial?.note('wrongDrop');
     }
     this.sync();
+  }
+
+  /** Taşlar bu sırada dizdiğim 5'li seriye uyuyor: o sırada işlenemez (§21). */
+  private freshBlocked(meldId: number, tiles: readonly Tile[]): boolean {
+    const m = this.s.melds.find((x) => x.id === meldId);
+    return !!m && this.myAction && blockedByFresh(m, !!this.s.laidThisTurn?.includes(m.id), tiles);
+  }
+
+  /** Taş ıstakaya döner, neden işlenmediği yazar. */
+  private refuseFresh(ids: number[], meldId: number) {
+    this.showError('Bu seriyi bu sırada dizdin, sonraki sıranda işleyebilirsin.', { tiles: ids, meld: meldId });
+    this.sync();
+  }
+
+  /** Hazırlanan bir gruba taş ekler; grup tek biçimde perlere ayrılıyorsa (ör. 6'lı seri → 3 + 3) ayırır. */
+  private addToStaged(gi: number, id: number) {
+    const ids = [...this.staged[gi], id];
+    const tiles = ids.map((i) => this.tileById(i)).filter((t): t is Tile => !!t);
+    const split = tiles.length >= 6 && asSeri(tiles) && !this.groupValid(tiles) ? splitStage(tiles, this.ctrl.game.contract, this.me.opened) : null;
+    this.staged.splice(gi, 1, ...(split ? split.map((g) => g.map((t) => t.id)) : [ids]));
   }
 
   /** Atma yuvasının dikdörtgeni (52×66) + küçük pay: sadece buraya bırakılan taş atılır. */
@@ -3264,8 +3292,21 @@ export class TableScene extends Phaser.Scene {
     const slot = this.slotAt(x, y);
     let hit = this.meldHits.find((h) => h.rect.contains(x, y));
     const tiles = ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t);
-    // kendi alanında bir perin üstüne denk geldi ama o pere uymuyorsa: yeni per olarak hazırla
-    if (hit && this.isStageDrop(x, y) && !this.groupAddOrder(tiles, hit.id).order.length) hit = undefined;
+    let ask = false;
+    if (hit && slot === null) {
+      // taşlar kendi başına per ise (ör. okey-okey-4) kendi alanımda her zaman yeni per olur, işlenmez
+      const fits = this.groupAddOrder(tiles, hit.id).order.length;
+      const todo = meldDropIntent({
+        valid: !this.tutorial && this.groupValid(tiles),
+        mine: this.isStageDrop(x, y),
+        fits,
+        full: !fits && this.freshBlocked(hit.id, tiles),
+        canAdd: this.myAction && this.ctrl.game.canAddToMelds(0),
+      });
+      if (todo === 'dolu') return this.refuseFresh(ids, hit.id);
+      if (todo === 'per') hit = undefined;
+      ask = todo === 'sor';
+    }
     if (slot !== null) {
       const before = this.shownSlots();
       this.placeBlock(ids, slot, lead);
@@ -3275,6 +3316,8 @@ export class TableScene extends Phaser.Scene {
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
       else this.showError('Sıranı bekle.', { seat: this.s.current });
+    } else if (hit && ask) {
+      this.askNewOrAdd(ids, tiles, hit.id);
     } else if (hit) {
       if (this.myAction) this.addGroupToMeld(ids, hit.id);
       else this.showError('İşlemek için sıranı bekle.', { seat: this.s.current });
@@ -3283,15 +3326,41 @@ export class TableScene extends Phaser.Scene {
     } else if (this.isStageDrop(x, y)) {
       // §55 Ö4: sıra dışında da hazırlanır ("Per Ekle" gibi); yere indirme yalnız sırada (autoLay)
       if (!this.dealBusy) {
-        this.stageGroup(ids);
-        this.selected.clear();
-        sfx.tok();
-        this.autoLay();
+        this.stageDropped(ids);
       } else this.showError('Dağıtma bitince dizebilirsin.');
     } else if (this.onDiscardSlot(x, y)) {
       this.showError('Bir seferde tek taş atılır.', { tiles: ids });
     }
     this.sync();
+  }
+
+  /** Bırakılan taşlar yeni per olarak hazırlanır. */
+  private stageDropped(ids: number[]) {
+    this.stageGroup(ids);
+    this.selected.clear();
+    sfx.tok();
+    this.autoLay();
+  }
+
+  /** Kendi başına per olan taşlar başkasının perine bırakıldı: hangisi istendiği sorulur (işlemek geri alınamaz). */
+  private askNewOrAdd(ids: number[], tiles: Tile[], meldId: number) {
+    const { order } = this.groupAddOrder(tiles, meldId);
+    const joker = order.find((t) => t.joker);
+    const lines = [`Bu ${tiles.length} taş kendi başına bir per oluyor.`];
+    if (order.length < tiles.length) lines.push(`Pere işlersen yalnız ${order.length} taş gider, kalanı elinde kalır.`);
+    if (joker) {
+      const info = this.okeyPlacement(meldId, joker);
+      lines.push(info?.name && !info.locked ? `Okey ${info.name} yerine geçer; o taşı olan okeyi alabilir.` : 'Okey orada kilitli kalır: kimse alamaz.');
+      lines.push(...this.okeyFinishNote());
+    }
+    this.askConfirm('YENİ PER Mİ, İŞLEME Mİ?', lines.join('\n'), [
+      { label: 'Yeni per aç', color: UI.green, ic: 'plus', onTap: () => {
+        this.stageDropped(ids);
+        this.sync();
+      } },
+      { label: 'Pere işle', color: UI.amber, ic: 'check', onTap: () => this.addGroupToMeld(ids, meldId, true) },
+      { label: 'Vazgeç', color: UI.slate, ic: 'close', onTap: () => this.sync() },
+    ]);
   }
 
   private isOnTable(x: number, y: number) {
@@ -3717,14 +3786,18 @@ export class TableScene extends Phaser.Scene {
     const lines = ['Okeyi bu pere işlemek istediğine emin misin?'];
     if (info?.locked) lines.push(info.name ? `Okey ${info.name} yerine kilitli iniyor: iki kopyası da açıkta, kimse alamaz.` : 'Okey bu perde kilitli kalır: kimse alamaz.');
     else if (info?.name) lines.push(`Okey burada ${info.name} yerine geçecek; o taş başka birindeyse okeyi alabilir.\nİstersen okeyi başka bir yere koyabilirsin.`);
-    if (!this.okeyFinishNoted && this.me.hand.filter((t) => t.joker).length === 1) {
-      lines.push('Okeyi işlersen okeyle bitme (×2) ihtimalini kaybedersin.');
-      this.okeyFinishNoted = true;
-    }
+    lines.push(...this.okeyFinishNote());
     this.askConfirm('OKEYİ İŞLE?', lines.join('\n'), [
       { label: 'İşle', color: UI.amber, ic: 'check', onTap: onYes },
       { label: 'Vazgeç', color: UI.slate, ic: 'close', onTap: () => this.sync() },
     ]);
+  }
+
+  /** Elde tek okey varken işlemek okeyle bitme şansını bitirir: oyun başına bir kez söylenir. */
+  private okeyFinishNote(): string[] {
+    if (this.okeyFinishNoted || this.me.hand.filter((t) => t.joker).length !== 1) return [];
+    this.okeyFinishNoted = true;
+    return ['Okeyi işlersen okeyle bitme (×2) ihtimalini kaybedersin.'];
   }
 
   /** İşlek taş atılmadan önce bir kez uyarır (atarsa +50 ceza). */
@@ -3907,9 +3980,9 @@ export class TableScene extends Phaser.Scene {
       const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
       if (!plans) {
         const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
-        return g.length ? [g] : [];
+        return g.length ? splitLongRuns([g], me.hand) : [];
       }
-      return plans.map((p) => p.melds).filter((m) => m.length);
+      return splitLongRuns(plans.map((p) => p.melds).filter((m) => m.length), me.hand);
     }
     return [];
   }
