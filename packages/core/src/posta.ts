@@ -151,6 +151,21 @@ export function addMail(rec: AccountRecord, item: Omit<MailItem, 'taken' | 'clos
   return { ...rec, mail: pruneMail({ ...rec.mail, items: [...(rec.mail?.items ?? []), item] }, now) };
 }
 
+// ------------------------------------------------------------------ okeyle bitiş ödülü (online)
+
+/** Okeyle (ya da çift okeyle) bitirilen her el için KP; oyun bitince posta kutusuna tek mesaj. */
+export const OKEY_KP = 50;
+
+/** Oyunun okey ödülü: oda (ekrana bildirim) ve hesap (mesaj) aynı hesabı kullanır. */
+export const okeyMailKp = (okeys: number, hands: number): number => Math.max(0, Math.min(Math.floor(hands), 20, Math.floor(okeys))) * OKEY_KP || 0;
+
+/** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
+export function addOkeyMail(rec: AccountRecord, id: string, game: { okeys: number; hands: number }, now: number): AccountRecord {
+  const kp = okeyMailKp(game.okeys, game.hands);
+  if (!kp) return rec;
+  return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${kp / OKEY_KP} eli okeyle bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
+}
+
 /**
  * Buluta yazılan profil bir ödülün kimliğini taşıyorsa o ödül artık KP ile birlikte kayıtlıdır: fiş kapanır.
  * Eski istemcinin kendiliğinden uyguladığı davet ödülü de böyle kapanır. Değişiklik yoksa aynı nesne döner.

@@ -20,6 +20,7 @@
  *   GET  /v1/friends                 → … referral: ReferralView
  */
 import { type AccountRecord, type AccountStore, type ApiResult, sha256Hex } from './account';
+import { addOkeyMail } from './posta';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
 import { applyPassGame, passOf, type PassGame } from './pass';
 
@@ -239,9 +240,14 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame): Promise<void> {
-  const rec0 = await store.load();
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mail?: string }): Promise<void> {
+  let rec0 = await store.load();
   if (!rec0) return;
+  // okeyle bitiş ödülü aynı yazmayla kutuya düşer; kutuda duran kimlik = bu oyun sayılmış (tekrar gelen bildirim)
+  if (game?.mail) {
+    if (rec0.mail?.items?.some((x) => x.id === game.mail)) return;
+    rec0 = addOkeyMail(rec0, game.mail, game, now);
+  }
   let r = referralOf(rec0);
   r = { ...r, online: Math.min(r.online + 1, 1e6) };
   // §72 B: çevrimiçi oyunun pass puanı aynı yazmayla (sunucu sayar; istemci çağıramaz)

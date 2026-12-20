@@ -571,7 +571,11 @@ export class RoomDO extends DurableObject<Env> {
     // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
     // §72 B: aynı çağrıyla oyun özeti (pass puanı; aynı yazma)
     room.onGameOver = (results) => {
-      for (const r of results) void this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(r.id)).gameDone(r.id, { hands: r.hands, place: r.place, okeys: r.okeys }).catch(() => {});
+      for (const { id, ...game } of results) {
+        const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
+        // okey ödülü varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
+        void send().catch(() => (game.mail ? send() : undefined)).catch(() => {});
+      }
     };
     return room;
   }
@@ -1012,7 +1016,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: string }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 
