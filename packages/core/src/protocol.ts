@@ -2,6 +2,7 @@ import { Action, GameEvent, GameMode, GameState, PlayerCard } from './game';
 import { CustomContract, GameLength, RuleOrder } from './contracts';
 import type { RackLayout } from './spectate';
 import type { DealInfo } from './deal';
+import type { PauseCan, PauseInfo, PauseOp, PauseVoteInfo } from './pause';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -64,6 +65,9 @@ export const CAP_CUSTOM = 'ozelEl';
 /** Okeyle bitiş ödülünü posta kutusundan alır: `state.okeyMail` gelince KP'yi kendisi eklemez. Bilmeyen istemciye posta yazılmaz. */
 export const CAP_OKEY_MAIL = 'okeyPosta';
 
+/** Oyunu durdurmayı bilir: oy ve hazır verebilir. Bilmeyen (eski) istemcinin hazırı beklenmez. */
+export const CAP_PAUSE = 'durdur';
+
 export function hasCap(caps: unknown, cap: string): boolean {
   return Array.isArray(caps) && caps.includes(cap);
 }
@@ -114,6 +118,8 @@ export type ClientMsg =
   | { t: 'dealTap'; all?: boolean }
   /** Hazır ifade (§54 K9): yalnız EMOTES kimlikleri; sunucu koltuk başına 10 sn'de 3 ile sınırlar. Eski sunucu yok sayar. */
   | { t: 'emote'; id: string }
+  /** Oyunu durdurma: istek, oy, hazır; tester/yapımcı için durdur/başlat (yetkiye sunucu bakar). Eski sunucu yok sayar. */
+  | { t: 'pause'; op: PauseOp }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -127,12 +133,14 @@ export type ServerMsg =
    * nextReady / nextGo: el sonunda sonraki ele hazır diyenler (görünüm sırasıyla) ve herkes hazır olunca 3 sn'lik
    * sayım. Hazır: act nextRound ya da ready true; vazgeçme: ready false. Eski istemci yok sayar.
    * deal: el başında dağıtma sürüyorsa durumu (koltuklar görünüm sırasıyla); yoksa dağıtma yok ya da bitti.
+   * pause / pauseVote / pauseCan: oyun durmuşsa durumu, süren oylama ve bu oyuncunun hakları; yalnız CAP_PAUSE bildirene.
+   * Duran oyunda turnLeft ve nextLeft gelmez. Oylama bitip pause gelmediyse istek reddedilmiştir.
    * okeyMail: yalnız oyun bitince, yalnız CAP_OKEY_MAIL bildirene: okeyle bitirdiği eller için posta kutusuna düşen KP.
    * Gelmediyse ödülü posta kutusu vermez (hesap doğrulanmamış, okeyle bitiş yok, özel elli oyun ya da eski sunucu).
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; okeyMail?: number }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
-  | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[] }
+  | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[]; pause?: PauseInfo }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
   | { t: 'spectateLobby'; code: string; lobby: LobbyInfo }
   /** reason 'kayit': giriş sistemi açık, hesap kayıtlı değil (istemci "hesabını tamamla" ekranını açar). */

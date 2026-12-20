@@ -6,12 +6,13 @@ import { decideBotAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { CAP_CUSTOM, CAP_OKEY_MAIL, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
+import { CAP_CUSTOM, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
+import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
@@ -48,6 +49,8 @@ interface Seat {
   ozelEl?: boolean;
   /** İstemcisi okeyle bitiş ödülünü posta kutusundan alıyor (CAP_OKEY_MAIL). */
   okeyPosta?: boolean;
+  /** İstemcisi oyunu durdurmayı biliyor (CAP_PAUSE). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
+  durdur?: boolean;
 }
 
 /** §82: özel el tanımlı odaya özel eli bilmeyen (eski) istemci alınmaz. */
@@ -93,6 +96,16 @@ export const DEFAULT_TIMING: RoomTiming = {
   nextRoundMs: 25_000,
   roundHoldMs: 3_500,
   disconnectGraceMs: 15_000,
+};
+
+/** Oyun durmuşken gelen hamlenin cevabı. */
+export const PAUSED_TEXT = 'Oyun durduruldu.';
+/** Durdurma isteği kabul edilmeyince gelen yanıt. */
+const PAUSE_WHY_TEXT: Record<Exclude<PauseWhy, 'durdu'>, string> = {
+  tekli: 'Durdurma oylaması yalnız takımlı oyunda var.',
+  oylama: 'Zaten bir durdurma oylaması var.',
+  hak: 'Takımının bu oyunda durdurma hakkı kalmadı.',
+  el: 'Bu elde oyun bir kez durduruldu; yeni elde yeniden isteyebilirsin.',
 };
 
 const BOT_NAMES = ['Bot Ayla', 'Bot Cem', 'Bot Derya', 'Bot Emre'];
@@ -187,6 +200,10 @@ export interface RoomSnapshot {
   /** Hazırlanan maç odasında katılma süresinin dolduğu an (0: yok). */
   matchDeadline: number;
   lastActive: number;
+  /** Oyun durmuşsa durumu; takımların bu oyunda kullandığı istek hakları; oylamayla durulan son el ve sayısı (yalnız doluyken yazılır). */
+  pause?: PauseSnapshot;
+  pauseUsed?: number[];
+  pauseRound?: { round: number; n: number };
 }
 
 function randomBytes(n: number): Uint8Array {
@@ -274,6 +291,18 @@ export class Room {
   private roundReady = new Set<number>();
   /** Hazır geri sayımının bittiği an (0: sayım yok). */
   private goAt = 0;
+  /**
+   * Oyun durdu. at: donan sürelerin başlangıcı · from: üst sınırın başlangıcı · goneAt: masada tester/yapımcı
+   * kalmadığı an · readyAt / goAt: herkesin hazırıyla / tester'ın başlatmasıyla oyunun süreceği an (0: yok) ·
+   * savedAt: kaydın son yenilendiği an.
+   */
+  private pause: { by: number; staff: boolean; at: number; from: number; goneAt: number; ready: Set<number>; readyAt: number; goAt: number; savedAt: number } | null = null;
+  /** Süren durdurma oylaması. Kayda yazılmaz: sunucu yeniden başlarsa düşer, isteyenin hakkı yanmaz. */
+  private vote: { by: number; until: number; yes: Set<number>; no: Set<number> } | null = null;
+  private voteTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bu oyunda her takımın kullandığı istek hakları; oylamayla durulan son el (roundIndex) ve o eldeki sayı. */
+  private pauseUsed: number[] = [];
+  private pauseRound: { round: number; n: number } | null = null;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
   /** Hazır ifadeler (§54 K9): koltuk başına hız sınırı, botların bu oyundaki ifade sayısı, bekleyen bot ifadeleri. Kayda yazılmaz. */
@@ -358,7 +387,7 @@ export class Room {
 
   private sendSpectator(c: Client, events: GameEvent[]) {
     if (!this.game) return;
-    c.send({ t: 'spectate', code: this.code, view: viewFor(this.game.state, 0, true), events, online: this.online(), racks: this.racksNow() });
+    c.send({ t: 'spectate', code: this.code, view: viewFor(this.game.state, 0, true), events, online: this.online(), racks: this.racksNow(), ...(this.pause ? { pause: this.pauseInfo(0) } : {}) });
   }
 
   /**
@@ -446,6 +475,7 @@ export class Room {
       const s = this.seats[seat]!;
       if (s.client && s.client !== client) s.client.close();
       s.client = client;
+      s.durdur = hasCap(look.caps, CAP_PAUSE);
       client.send({ t: 'joined', code: this.code, token: s.token, seat });
       this.touch();
       if (this.game) {
@@ -462,7 +492,7 @@ export class Room {
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
     const token = newToken();
-    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined };
+    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined };
     if (this.humans === 1) this.hostSeat = seat;
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
@@ -484,6 +514,7 @@ export class Room {
     if (s.client && s.client !== client) s.client.close();
     s.client = client;
     s.okeyPosta = hasCap(caps, CAP_OKEY_MAIL) || undefined;
+    s.durdur = hasCap(caps, CAP_PAUSE);
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
     this.broadcastLobby();
@@ -525,6 +556,7 @@ export class Room {
       for (const other of this.seats) other?.client?.send({ t: 'cancelled', message: 'Bir oyuncu ilk elde çıktı — maç bozuldu, sıraya dönüyorsun.' });
       this.seats.forEach((x) => x && (x.client = null));
       this.dispose();
+      this.pause = null;
       this.game = null;
       this.cancelled = true;
       this.requestPersist(); // oda bitti: kayıt silinir
@@ -610,6 +642,7 @@ export class Room {
         this.answerSwap(client, seat, msg.from, msg.accept === true);
         return;
       case 'ready': {
+        if (this.pause) return client.send({ t: 'error', message: PAUSED_TEXT });
         if (this.game?.state.phase === 'roundOver') return this.setRoundReady(seat, msg.ready === true);
         if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
         if (msg.ready) this.ready.add(seat);
@@ -627,6 +660,7 @@ export class Room {
         this.start();
         return;
       case 'act':
+        if (this.pause) return client.send({ t: 'error', message: PAUSED_TEXT });
         // sonraki el tek kişinin basmasıyla başlamaz: basmak "hazırım" demektir
         if (msg.action?.type === 'nextRound' && this.game?.state.phase === 'roundOver') return this.setRoundReady(seat, true);
         this.act(seat, msg.action, client);
@@ -649,6 +683,9 @@ export class Room {
         if (d && !dealDone(d) && d.dealer === seat) this.finishDeal(true);
         return;
       }
+      case 'pause':
+        this.onPause(client, seat, msg.op);
+        return;
       case 'emote':
         this.emote(seat, msg.id);
         return;
@@ -703,6 +740,7 @@ export class Room {
     if (p) {
       p.name = s.name;
       if (s.owner) p.owner = true;
+      if (this.pause) this.schedule(); // tester geri geldi: bekleme durur
       this.broadcast([]);
     } else if (!this.playing) this.broadcastLobby();
   }
@@ -837,6 +875,10 @@ export class Room {
     this.pinned = null;
     this.turnClock = null;
     this.lateDraw = -1;
+    this.pause = null;
+    this.endVote();
+    this.pauseUsed = [];
+    this.pauseRound = null;
     this.roundStarted();
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -1036,6 +1078,8 @@ export class Room {
     if (!g) return;
     const s = g.state;
     const sc = this.timing.scale;
+    if (this.pause) return this.runPause();
+    if (this.vote && this.checkVote()) return;
     this.checkpoint();
     // el sonu bitti: hazırlar ve süre sonraki el sonuna (ya da odanın sonraki oyununa) taşınmaz
     if (s.phase !== 'roundOver') {
@@ -1124,6 +1168,235 @@ export class Room {
     this.timerKey = this.turnKey();
     this.deadline = now + delay;
     this.timer = setTimeout(() => this.autoPlay(seat), delay);
+  }
+
+  // ---------------------------------------------------------------- oyunu durdurma
+
+  private isStaff(seat: number): boolean {
+    const s = this.seats[seat];
+    return !!s?.human && (s.tester === true || s.owner === true);
+  }
+
+  private onPause(client: Client, seat: number, op: unknown) {
+    const p = this.pause;
+    const v = this.vote;
+    const err = (message: string) => client.send({ t: 'error', message });
+    if (!this.playing) return;
+    switch (op) {
+      case 'stop':
+      case 'go':
+        if (!this.isStaff(seat)) return err('Oyunu durdurup başlatma yetkin yok.');
+        if (op === 'stop') return this.pauseGame(seat, true);
+        if (!p || p.goAt) return;
+        p.goAt = Date.now() + READY_COUNTDOWN_MS * this.timing.scale;
+        break;
+      case 'ready':
+      case 'unready':
+        if (!p || p.staff) return;
+        if (op === 'ready') p.ready.add(seat);
+        else p.ready.delete(seat);
+        break;
+      case 'ask': {
+        const why = this.pauseWhy(seat);
+        if (why === 'durdu') return;
+        if (why) return err(PAUSE_WHY_TEXT[why]);
+        this.vote = { by: seat, until: Date.now() + PAUSE_VOTE_MS * this.timing.scale, yes: new Set([seat]), no: new Set() };
+        this.voteTimer = setTimeout(() => {
+          this.rejectVote();
+          this.broadcast([]);
+        }, PAUSE_VOTE_MS * this.timing.scale);
+        break;
+      }
+      case 'yes':
+      case 'no':
+        if (!v || seat === v.by) return;
+        v.yes.delete(seat);
+        v.no.delete(seat);
+        v[op].add(seat);
+        break;
+      default:
+        return;
+    }
+    if (p) this.schedule();
+    else if (this.checkVote()) return;
+    this.broadcast([]);
+  }
+
+  private endVote() {
+    if (this.voteTimer) clearTimeout(this.voteTimer);
+    this.voteTimer = null;
+    this.vote = null;
+  }
+
+  /** İstek kabul edilmedi (ret, süre doldu, isteyen çıktı): isteyen takımın hakkı kullanılmış sayılır, elin durma hakkı değil. */
+  private rejectVote() {
+    if (!this.vote) return;
+    this.useAsk(this.vote.by);
+    this.endVote();
+    this.requestPersist();
+  }
+
+  private useAsk(seat: number) {
+    const t = teamOf(seat);
+    this.pauseUsed[t] = (this.pauseUsed[t] ?? 0) + 1;
+  }
+
+  /** Takımın kalan istek hakkı (süren isteği düşülmüş). */
+  private teamAsks(seat: number): number {
+    const t = teamOf(seat);
+    return Math.max(0, PAUSE_TEAM_MAX - (this.pauseUsed[t] ?? 0) - (this.vote && teamOf(this.vote.by) === t ? 1 : 0));
+  }
+
+  /** Bu elde oylamayla durma hakkı kalmadı (el sonu ekranı biten ele aittir). */
+  private roundPaused(): boolean {
+    return this.pauseRound?.round === this.game!.state.roundIndex && this.pauseRound.n >= PAUSE_ROUND_MAX;
+  }
+
+  /** Bu oyuncu neden durdurma isteyemez; isteyebiliyorsa undefined. */
+  private pauseWhy(seat: number): PauseWhy | undefined {
+    if (this.game!.state.mode !== 'team') return 'tekli';
+    if (this.pause) return 'durdu';
+    if (this.vote) return 'oylama';
+    if (!this.teamAsks(seat)) return 'hak';
+    return this.roundPaused() ? 'el' : undefined;
+  }
+
+  /** Oylamanın son hali: yeterli onay varsa oyun durur (true); olanaksızlaştıysa oylama biter. Kopan oyuncu sayılmaz. */
+  private checkVote(): boolean {
+    const v = this.vote;
+    if (!v) return false;
+    if (!this.playing) {
+      this.endVote();
+      return false;
+    }
+    const h = this.connectedHumans();
+    const need = pauseNeed(h.length);
+    if (!this.seats[v.by]?.human || h.filter((i) => !v.no.has(i)).length < need) {
+      this.rejectVote();
+      this.broadcast([]);
+      return false;
+    }
+    if (h.filter((i) => v.yes.has(i)).length < need) return false;
+    this.useAsk(v.by);
+    const round = this.game!.state.roundIndex;
+    this.pauseRound = { round, n: (this.pauseRound?.round === round ? this.pauseRound.n : 0) + 1 };
+    this.pauseGame(v.by, false);
+    return true;
+  }
+
+  /**
+   * Oyunu durdurur: kurulu süreler olduğu yerde donar (unpause aradaki süre kadar kaydırır). Oyun zaten durmuşsa
+   * tester/yapımcı devralır: süre sınırı ve sayım kalkar.
+   */
+  private pauseGame(by: number, staff: boolean) {
+    const now = Date.now();
+    const p = this.pause;
+    this.endVote();
+    if (p) Object.assign(p, { by, staff, from: now, goneAt: 0, readyAt: 0, goAt: 0 });
+    else {
+      this.pause = { by, staff, at: now, from: now, goneAt: 0, ready: new Set(), readyAt: 0, goAt: 0, savedAt: now };
+      this.deal = null; // kalan bekleme holdUntil'de; sürünce dağıtma yeniden oynatılmaz
+      this.goAt = 0;
+    }
+    this.schedule();
+    this.requestPersist();
+    this.broadcast([]);
+  }
+
+  /** Duran oyunun kendiliğinden süreceği an (3-2-1 dahil); yoksa Infinity. */
+  private pauseEnd(): number {
+    const p = this.pause!;
+    const sc = this.timing.scale;
+    const limit = p.staff ? PAUSE_STAFF_MAX_MS : PAUSE_MAX_MS;
+    return Math.min(
+      p.goAt || Infinity,
+      p.readyAt || Infinity,
+      limit === null ? Infinity : p.from + limit * sc,
+      p.goneAt ? p.goneAt + (PAUSE_STAFF_GONE_MS + READY_COUNTDOWN_MS) * sc : Infinity,
+    );
+  }
+
+  /** Duran oyunun zamanlayıcısı: herkes hazırsa ya da süre dolduysa 3-2-1, sonra oyun sürer. Bağlanma değişince yeniden kurulur. */
+  private runPause() {
+    const p = this.pause!;
+    const now = Date.now();
+    const sc = this.timing.scale;
+    const count = READY_COUNTDOWN_MS * sc;
+    const before = `${p.goneAt > 0}|${p.readyAt > 0}`;
+    const h = this.connectedHumans();
+    if (!p.staff || h.some((i) => this.isStaff(i))) p.goneAt = 0;
+    else if (!p.goneAt) p.goneAt = now;
+    // eski istemci hazır veremez: beklenmez; geri yüklenen odada dönüş payı bitmeden eksikler beklenir
+    const waiting = now < this.graceUntil && this.seats.some((s) => s?.human && !s.client);
+    const able = h.filter((i) => this.seats[i]!.durdur);
+    if (p.staff || waiting || !able.length || !able.every((i) => p.ready.has(i))) p.readyAt = 0;
+    else if (!p.readyAt) p.readyAt = now + count;
+    const end = this.pauseEnd();
+    if (end <= now) return this.unpause();
+    const refresh = p.savedAt + PAUSE_REFRESH_MS * sc;
+    if (refresh <= now) {
+      p.savedAt = now;
+      this.persistedBody = ''; // gövde değişmese de kayıt anı yenilensin
+      this.requestPersist();
+      this.onUpdate(this);
+    }
+    const next = Math.min(end - count > now ? end - count : end, p.savedAt + PAUSE_REFRESH_MS * sc, waiting ? this.graceUntil : Infinity);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.schedule();
+      if (this.pause) this.broadcast([]); // 3-2-1 başladı
+    }, next - now);
+    if (before !== `${p.goneAt > 0}|${p.readyAt > 0}`) this.broadcast([]);
+  }
+
+  /** Oyun kaldığı yerden sürer: donan bütün bitiş anları durma süresi kadar ileri gider. */
+  private unpause() {
+    const p = this.pause!;
+    const d = Date.now() - p.at;
+    this.pause = null;
+    this.holdUntil += d;
+    if (this.turnClock) this.turnClock.at += d;
+    if (this.nextClock) this.nextClock.at += d;
+    if (this.pinned) this.pinned.at += d;
+    this.requestPersist();
+    this.schedule();
+    this.broadcast([]);
+  }
+
+  private pauseInfo(seat: number): PauseInfo | undefined {
+    const p = this.pause;
+    if (!p) return undefined;
+    const now = Date.now();
+    const left = Math.max(0, this.pauseEnd() - now);
+    const turn = this.turnClock && this.turnClock.key === this.turnKey() ? Math.max(0, this.turnClock.at - p.at) : undefined;
+    return {
+      by: (p.by - seat + SEATS) % SEATS,
+      staff: p.staff,
+      ...(left !== Infinity ? { left } : {}),
+      ...(left <= READY_COUNTDOWN_MS * this.timing.scale ? { go: left } : {}),
+      ready: this.seats.map((_, v) => p.ready.has((v + seat) % SEATS)),
+      ...(turn !== undefined ? { turn } : {}),
+    };
+  }
+
+  private voteInfo(seat: number): PauseVoteInfo | undefined {
+    const v = this.vote;
+    if (!v) return undefined;
+    const rot = (set: Set<number>) => this.seats.map((_, i) => set.has((i + seat) % SEATS));
+    return { by: (v.by - seat + SEATS) % SEATS, left: Math.max(0, v.until - Date.now()), yes: rot(v.yes), no: rot(v.no), need: pauseNeed(this.connectedHumans().length) };
+  }
+
+  private pauseCan(seat: number): PauseCan {
+    const why = this.pauseWhy(seat);
+    return { stop: this.isStaff(seat), ask: !why, ...(why ? { why } : {}), team: why === 'tekli' ? 0 : this.teamAsks(seat), round: this.roundPaused() };
+  }
+
+  /** Durdurma alanları: yalnız durdurmayı bilen istemciye, oyun sürerken. */
+  private pauseFields(seat: number) {
+    if (!this.seats[seat]?.durdur || !this.playing) return {};
+    const pause = this.pauseInfo(seat);
+    const pauseVote = this.voteInfo(seat);
+    return { ...(pause ? { pause } : {}), ...(pauseVote ? { pauseVote } : {}), pauseCan: this.pauseCan(seat) };
   }
 
   /** İnsanın süresi: yan taş kararları (istek sorusu, yandan al / ortadan çek) kısa, oynama uzun. */
@@ -1247,6 +1520,7 @@ export class Room {
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
       ...(ph === 'gameOver' && s.okeyPosta && this.okeyMailNow()[seat] ? { okeyMail: this.okeyMailNow()[seat] } : {}),
+      ...this.pauseFields(seat),
     });
   }
 
@@ -1268,7 +1542,7 @@ export class Room {
    * gönderilir (el biter → yayın → schedule); o anda tam süre bildirilir.
    */
   private nextLeftMs(): number | undefined {
-    if (this.game?.state.phase !== 'roundOver') return undefined;
+    if (this.pause || this.game?.state.phase !== 'roundOver') return undefined;
     if (this.timerKind === 'nextRound') return Math.max(0, this.deadline - Date.now());
     if (!this.nextAuto()) return undefined;
     const round = this.game.state.roundIndex;
@@ -1394,6 +1668,7 @@ export class Room {
     this.swapTimer = null;
     for (const t of this.emoteTimers) clearTimeout(t);
     this.emoteTimers = [];
+    this.endVote();
     this.cancelCountdown();
   }
 
@@ -1468,7 +1743,16 @@ export class Room {
       holdUntil: this.holdUntil,
       matchDeadline: this.matchTimer ? this.matchDeadline : 0,
       lastActive: this.lastActive,
+      ...(this.pause ? { pause: this.pauseSnapshot() } : {}),
+      ...(this.pauseUsed.some((n) => n > 0) ? { pauseUsed: [0, 1].map((t) => this.pauseUsed[t] ?? 0) } : {}),
+      ...(this.pauseRound ? { pauseRound: { ...this.pauseRound } } : {}),
     };
+  }
+
+  private pauseSnapshot(): PauseSnapshot {
+    const { by, staff, at, from, goneAt, ready } = this.pause!;
+    const turnAt = this.turnClock && this.turnClock.key === this.turnKey() ? this.turnClock.at : 0;
+    return { by, staff, at, from, goneAt, ready: [...ready].sort((a, b) => a - b), turnAt, nextAt: this.nextClock?.at ?? 0 };
   }
 
   /** Retler (yalnız odada oturan iki kişi arasındakiler; ayrılanlarınki kayda geçmez). */
@@ -1512,6 +1796,8 @@ export class Room {
     room.lastActive = snap.lastActive;
     room.holdUntil = snap.holdUntil;
     room.game = snap.game ? Game.restore(snap.game, true) : null;
+    room.pauseUsed = snap.pauseUsed ?? [];
+    room.pauseRound = snap.pauseRound ?? null;
     room.resume(snap, now);
     return room;
   }
@@ -1534,6 +1820,12 @@ export class Room {
       }
       const s = this.game!.state;
       this.checkpointKey = `${s.roundIndex}|${s.current}|${s.phase === 'roundOver' ? s.phase : ''}`;
+      const p = snap.pause;
+      if (p) {
+        this.pause = { by: p.by, staff: p.staff, at: p.at, from: p.from, goneAt: p.goneAt, ready: new Set(p.ready), readyAt: 0, goAt: 0, savedAt: snap.savedAt };
+        if (p.turnAt) this.turnClock = { key: this.turnKey(), at: p.turnAt };
+        if (p.nextAt) this.nextClock = { round: s.roundIndex, at: p.nextAt };
+      }
       this.schedule();
     } else if (!this.isMatch) {
       // lobi: pay dolunca hazır olanlarla geri sayım yeniden değerlendirilir
@@ -1650,6 +1942,20 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     holdUntil: num(raw.holdUntil),
     matchDeadline: num(raw.matchDeadline),
     lastActive: num(raw.lastActive, savedAt),
+    ...(game ? readPause(raw, savedAt) : {}),
+  };
+}
+
+/** Kayıttaki durdurma alanları; bozuk durma kaydı yok sayılır (oyun sürer). */
+function readPause(raw: Record<string, unknown>, savedAt: number): Pick<RoomSnapshot, 'pause' | 'pauseUsed' | 'pauseRound'> {
+  const p = raw.pause;
+  const used = intList(raw.pauseUsed)?.slice(0, 2);
+  const pr = raw.pauseRound;
+  const at = isObj(p) ? num(p.at) : 0;
+  return {
+    ...(isObj(p) && seatIdx(p.by) && at > 0 ? { pause: { by: p.by, staff: p.staff === true, at: Math.min(at, savedAt), from: num(p.from, at), goneAt: num(p.goneAt), ready: (intList(p.ready) ?? []).filter(seatIdx), turnAt: num(p.turnAt), nextAt: num(p.nextAt) } } : {}),
+    ...(used?.length ? { pauseUsed: used } : {}),
+    ...(isObj(pr) && num(pr.n) > 0 ? { pauseRound: { round: num(pr.round, -1), n: num(pr.n) } } : {}),
   };
 }
 
