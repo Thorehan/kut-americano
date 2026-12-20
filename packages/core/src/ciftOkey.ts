@@ -8,8 +8,8 @@
 /** Okeyle (ya da çift okeyle) bitirilen her el için KP. */
 export const OKEY_KP = 50;
 
-/** Çift okeyle bitirilen her elin EK ödülü (OKEY_KP'nin üstüne) ve rozetin gün sayısı. Tutarlar geçici. */
-export const CIFT_OKEY = { kp: 50, xp: 50, days: 7 } as const;
+/** Çift okeyle bitirilen her elin EK ödülü (OKEY_KP'nin üstüne) ve rozetin gün sayısı. */
+export const CIFT_OKEY = { kp: 100, xp: 80, days: 7 } as const;
 
 const int = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(20, Math.floor(n))) : 0);
 

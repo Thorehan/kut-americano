@@ -30,6 +30,6 @@ ok((await call('POST', '/v1/posta/al', token, { id: 'o:a' })).b.already === true
 ok((await box()).ciftOkey === undefined, 'tek okeyle rozet yok');
 await done('hands=5&place=1&okeys=1&cifts=1&mail=o:c');
 const c = await box();
-ok(c.mail.items[0].kp === 100 && Math.abs(c.ciftOkey - Date.now() - 7 * 86_400_000) < 60_000, `çift okey: ${c.mail.items[0]?.text} Rozet 7 gün`);
+ok(c.mail.items[0].kp === 150 && Math.abs(c.ciftOkey - Date.now() - 7 * 86_400_000) < 60_000, `çift okey: ${c.mail.items[0]?.text} Rozet 7 gün`);
 console.log(bad ? `${bad} HATA` : 'hepsi geçti');
 process.exitCode = bad ? 1 : 0;

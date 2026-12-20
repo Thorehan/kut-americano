@@ -49,7 +49,7 @@ const marks = (c: FakeClient) => c.last('state').view.players.map((p) => !!p.cif
 describe('çift okey: tutar ve süre', () => {
   it('ek KP ve XP el başına, tek okey ödülünün üstüne; tek ödül tavanı 1000', () => {
     expect(okeyReward(1, 0)).toEqual({ kp: OKEY_KP, xp: 0 });
-    expect(okeyReward(1, 1)).toEqual({ kp: OKEY_KP + CIFT_OKEY.kp, xp: CIFT_OKEY.xp });
+    expect(okeyReward(1, 1)).toEqual({ kp: 150, xp: 80 });
     expect(okeyReward(3, 2)).toEqual({ kp: 3 * OKEY_KP + 2 * CIFT_OKEY.kp, xp: 2 * CIFT_OKEY.xp });
     expect(okeyReward(1, 5)).toEqual(okeyReward(1, 1)); // çift okey, okeyden çok olamaz
     expect(okeyReward(20, 20).kp).toBe(1000);
@@ -157,7 +157,7 @@ describe('çift okey: hesap', () => {
     const a = await account();
     const t = Date.now();
     await onlineGameDone(a.store, a.id, env, t, win('o:1'));
-    expect((await a.store.load())!.mail!.items).toMatchObject([{ kp: 150, text: 'Online oyunda 1 eli okeyle, 1 eli çift okeyle bitirdin: 150 KP kazandın.' }]);
+    expect((await a.store.load())!.mail!.items).toMatchObject([{ kp: 200, text: 'Online oyunda 1 eli okeyle, 1 eli çift okeyle bitirdin: 200 KP kazandın.' }]);
     await onlineGameDone(a.store, a.id, env, t + 5000, win('o:1'));
     for (const op of ['get', 'tester'] as const) expect((await body(a, op, t + 10)).ciftOkey).toBe(t + WEEK);
     await onlineGameDone(a.store, a.id, env, t + 86_400_000, win('o:2'));

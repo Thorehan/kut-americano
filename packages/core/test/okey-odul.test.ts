@@ -82,7 +82,7 @@ describe('okeyle bitiş ödülü: oda', () => {
     back.onGameOver = (rs) => again.push(rs);
     const a = new FakeClient();
     back.rejoin(a, token, [CAP_OKEY_MAIL]);
-    expect(a.state().okeyMail).toBe(150);
+    expect(a.state().okeyMail).toBe(200);
     (back as unknown as Inner).payOut();
     expect(again).toEqual([]);
     room.dispose();
@@ -104,7 +104,7 @@ describe('okeyle bitiş ödülü: oda', () => {
     const { room, c, ids, calls } = setup();
     room.markAccount(c[2], { id: ids[0] });
     endGame(room);
-    expect(c.map((x) => x.state().okeyMail)).toEqual([150, undefined, undefined]);
+    expect(c.map((x) => x.state().okeyMail)).toEqual([200, undefined, undefined]);
     expect(calls[0].filter((r) => r.mail).length).toBe(1);
     room.start();
     room.leave(c[0]);
