@@ -19,7 +19,7 @@ import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } f
 import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
-import { addMail, closeReceipts, mailView, type MailData } from './posta';
+import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
@@ -63,6 +63,8 @@ export interface AccountRecord {
   mail?: MailData;
   /** Çift okey rozetinin bittiği an (yalnız sunucu yazar; geçmişte kaldıysa rozet yok). */
   ciftOkey?: number;
+  /** K36: son günlerin kutuya yazılmış internetsiz bot oyunu KP'si (gün başına; tekrar gelen paket eklemez). */
+  offline?: OfflineDay[];
   /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
   ownerLog?: OwnerLogEntry[];
   /** Giriş sistemi: kullanıcı adı, parola özeti, e-posta, oturumlar, bekleyen kodlar (bayrak kapalıyken hiç oluşmaz). */
@@ -266,7 +268,7 @@ export async function accountRequest(
     await store.save(used);
     return { status: 200, body: { reward: entry.reward } };
   }
-  const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown; passEvents?: PassEvents } | null;
+  const b = body as { profile?: unknown; baseRev?: unknown; card?: unknown; passEvents?: PassEvents; offlineKp?: unknown } | null;
   if (!b || typeof b.profile !== 'object' || b.profile === null || Array.isArray(b.profile)) return err(400, 'Geçersiz profil.');
   if (JSON.stringify(b.profile).length > MAX_PROFILE_BYTES) return err(413, 'Profil çok büyük.');
   const baseRev = typeof b.baseRev === 'number' ? b.baseRev : -1;
@@ -277,10 +279,13 @@ export async function accountRequest(
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
   // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)
-  const next: AccountRecord = { ...closeReceipts(rec, b.profile, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now) } : {}), ...(pass ? { pass } : {}) };
+  const closed = closeReceipts(rec, b.profile, now);
+  // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
+  const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
+  const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

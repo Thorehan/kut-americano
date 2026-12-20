@@ -1,4 +1,4 @@
-import { POSTA, type GeneralMail, type MailKind, type MailView, type PostaLink, type Receipt } from '@kut/core';
+import { OFFLINE_KP, POSTA, type GeneralMail, type MailKind, type MailView, type PostaLink, type Receipt } from '@kut/core';
 import { type Gain, grant, profile, saveProfile } from './profile';
 import { markSeen, seen } from './balon';
 
@@ -12,6 +12,8 @@ import { markSeen, seen } from './balon';
  */
 
 const KEY = 'kut-posta';
+/** Tek ödülde en çok KP (en büyüğü: günlerce biriken internetsiz oyun ödülü). */
+const KP_MAX = Math.max(1000, OFFLINE_KP.day * OFFLINE_KP.days);
 const OFFLINE = 'Bağlantı gerekli — ödülün burada bekliyor.';
 
 interface Cached {
@@ -116,7 +118,7 @@ function applyReward(r: Receipt): Gain | null {
   const p = profile();
   if (isDone(r.id)) return null;
   p.grantsDone = [...(p.grantsDone ?? []), r.id].slice(-50);
-  return grant(Math.max(0, Math.min(1000, Math.floor(r.kp))));
+  return grant(Math.max(0, Math.min(KP_MAX, Math.floor(r.kp))));
 }
 
 /**

@@ -1,4 +1,5 @@
 import { ClientMsg, ServerMsg } from '@kut/core';
+import { reportNet } from './online';
 
 /**
  * Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda.
@@ -214,6 +215,7 @@ export class Connection {
       this.pingTimer = setInterval(() => this.rawSend({ t: 'ping' }), 25_000);
     };
     ws.onmessage = (e) => {
+      reportNet(true);
       this.lastRx = Date.now();
       let m: ServerMsg;
       try {

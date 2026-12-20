@@ -1,7 +1,9 @@
 import { type OwnerTestersReply, type RoomSummary, ciftOkeyOn } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
+import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
+import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
 /**
@@ -528,6 +530,7 @@ function forgetAccount() {
   nick = null;
   resetProfile();
   forgetPosta();
+  forgetOfflineKp();
 }
 
 // kayıtsız hesapta alan hiç gitmez (giriş sistemi kapalıyken iletiler bugünkünün aynısı)
@@ -681,6 +684,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
         keepalive,
       });
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.status < 500) reportNet(true);
       // hangi çağrı olursa olsun: bu anahtarın oturumu kapandıysa giriş istenir
       if (res.status === 401 && json.reason === 'signedOut' && sent && acc?.token === sent) markSignedOut();
       return { status: res.status, body: json };
@@ -690,6 +694,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
       clearTimeout(t);
     }
   }
+  reportNet(false);
   return null;
 }
 
@@ -789,6 +794,7 @@ async function sync(): Promise<void> {
       unread = true;
       store();
     }
+    if (pendingOfflineKp() > 0) acc.dirty = true; // K36: bekleyen internetsiz ödül profil yazmasıyla gider
     state = acc.dirty ? 'pending' : 'synced';
   })().finally(() => {
     busy = null;
@@ -826,7 +832,8 @@ async function upload(keepalive: boolean): Promise<boolean> {
   // §61 nameApi: ad /v1/name ile değişir; profil yolu adı değiştirmez, sunucu kayıtlı adı döner
   // §72 B: pass olayları aynı yazmayla (günün toplamı + tamamlanan görevler; tekrar güvenli)
   const passEv = passEvents();
-  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev, card: publicCard(), nameApi: 1, ...(passEv ? { passEvents: passEv } : {}) }, keepalive);
+  const offKp = offlineDays(); // K36: internetsiz bot oyununun gün toplamları (tekrar güvenli)
+  const r = await api('PUT', '/v1/profile', { profile: sent, baseRev: acc.rev, card: publicCard(), nameApi: 1, ...(passEv ? { passEvents: passEv } : {}), ...(offKp ? { offlineKp: offKp } : {}) }, keepalive);
   if (acc !== me) return true; // bu arada başka hesaba geçildi / çıkıldı: yanıt eski hesabındır
   if (!r) {
     state = 'offline';
@@ -845,6 +852,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyCiftOkey(r.body.ciftOkey);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
+    if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin
     if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
@@ -854,8 +862,9 @@ async function upload(keepalive: boolean): Promise<boolean> {
     if (had.some((id) => !profile().grantsDone?.includes(id))) setTimeout(() => void sync(), 0);
     mergePassItems(); // buluttaki profil pass eşyası olmadan yazılmış olabilir (eski istemci)
     acc.rev = Number(r.body.rev ?? acc.rev);
-    acc.dirty = false;
-    state = 'synced';
+    acc.dirty = pendingOfflineKp() > 0; // bu yazma sayılmadı: bekleyen internetsiz ödül yeniden gider
+    state = acc.dirty ? 'pending' : 'synced';
+    if (acc.dirty && !timer) schedulePush();
   } else if (r.status === 401) {
     unauthorized(r.body); // N40: jeton kalır, yeni hesap açılmaz
     return false;
@@ -941,6 +950,9 @@ export function publicCard() {
 }
 
 bindPassApi((m, p, b) => accountApi(m, p, b));
+bindOfflineKp(() => (acc && !halted() ? acc.id : null));
+// bağlantı yokken (yalnız bu bilgi kullanılıyorsa) olağan eşitleme denenir; oturum düşmüşse yalnız ulaşılıyor mu bakılır
+bindProbe(() => (halted() ? api('GET', '/v1/profile') : sync()));
 bindPosta({
   id: () => (acc && !halted() ? acc.id : null),
   api: (m, p, b) => accountApi(m, p, b),
