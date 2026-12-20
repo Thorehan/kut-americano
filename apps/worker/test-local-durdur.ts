@@ -69,7 +69,7 @@ if (STEP === 'hesap') {
 } else if (STEP === 'durdur') {
   const { acc } = JSON.parse(readFileSync(FILE, 'utf8')) as { acc: string };
   const a = await C.open('new=1');
-  a.send({ t: 'create', name: 'Ali', mode: 'solo', ruleOrder: 'classic', caps: CAPS });
+  a.send({ t: 'create', name: 'Ali', mode: 'team', ruleOrder: 'classic', caps: CAPS });
   await a.until(got('joined'), 'oda');
   const code = joined(a).code;
   a.send({ t: 'tester', token: acc });
@@ -120,7 +120,7 @@ if (STEP === 'hesap') {
   ok(!!b.st.pause?.staff && b.st.pause.turn === f.turn, 'sunucu yeniden başladı: oda hâlâ durmuş, donan süre aynı', `${f.turn} ms`);
   ok(JSON.stringify([v.phase, v.current, v.deck.length, v.melds, v.players.map((p) => [p.hand.length, p.discards])]) === f.view, 'masa aynı');
   ok((b.st.pause?.left ?? 0) > 100_000, 'yapımcı yokken 2 dakika bekleniyor', `${b.st.pause?.left} ms`);
-  ok(b.st.pauseCan?.mine === 0 && b.st.pauseCan.table === 1, 'kullanılan haklar korunmuş');
+  ok(b.st.pauseCan?.team === 1 && b.st.pauseCan.round, 'kullanılan haklar korunmuş');
   const a = await C.open('code=' + f.code);
   a.send({ t: 'rejoin', code: f.code, token: f.ta, caps: CAPS });
   await b.until((c) => !!c.st.pause && c.st.pause.left === undefined, 'yapımcı döndü');

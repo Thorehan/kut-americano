@@ -25,8 +25,8 @@ const T = { scale: 1, turnMs: 45_000, claimMs: 9_000, nextRoundMs: 25_000, round
 const CAPS = { caps: [CAP_PAUSE] };
 const MIN = 60_000;
 
-function table(n: number, o: { old?: number[]; staff?: number[]; match?: boolean } = {}) {
-  const room = new Room('DURR', 'solo', 'classic', T);
+function table(n: number, o: { old?: number[]; staff?: number[]; match?: boolean; solo?: boolean } = {}) {
+  const room = new Room('DURR', o.solo ? 'solo' : 'team', 'classic', T);
   const cs = Array.from({ length: n }, (_, i) => {
     const c = new FakeClient();
     room.join(c, `Oyuncu ${i}`, o.old?.includes(i) ? {} : CAPS);
@@ -102,40 +102,76 @@ describe('oylama', () => {
     room.dispose();
   });
 
-  it('ret ve süre dolması isteyenin hakkını yakar, masanınkini yakmaz', () => {
+  it('ret ve süre dolması isteyen takımın hakkını yakar, elin durma hakkını yakmaz', () => {
     const { room, cs, p } = table(4);
     p(0, 'ask');
     p(1, 'no');
     expect(cs[0].st.pauseVote).toBeDefined();
     p(2, 'no');
     expect(cs[0].st.pauseVote).toBeUndefined();
-    expect(cs[0].st.pauseCan).toEqual({ stop: false, ask: false, mine: 0, table: 2 });
-    p(0, 'ask');
-    expect(cs[0].errors.at(-1)).toContain('kullandın');
+    for (const i of [0, 2]) expect(cs[i].st.pauseCan).toEqual({ stop: false, ask: true, team: 1, round: false });
+    for (const i of [1, 3]) expect(cs[i].st.pauseCan).toEqual({ stop: false, ask: true, team: 2, round: false });
+    p(2, 'ask'); // aynı takımın ikinci ve son hakkı
+    expect(cs[0].st.pauseCan).toEqual({ stop: false, ask: false, why: 'oylama', team: 0, round: false });
+    expect(cs[1].st.pauseCan).toMatchObject({ why: 'oylama', team: 2 });
     p(1, 'ask');
-    p(2, 'ask');
-    expect(cs[2].errors.at(-1)).toContain('Zaten');
+    expect(cs[1].errors.at(-1)).toContain('Zaten');
     vi.advanceTimersByTime(PAUSE_VOTE_MS);
     expect(cs[1].st.pauseVote).toBeUndefined();
-    expect(cs[1].st.pauseCan).toMatchObject({ ask: false, mine: 0, table: 2 });
-    expect(cs[3].st.pauseCan).toMatchObject({ ask: true, mine: 1 });
+    for (const i of [0, 2]) {
+      expect(cs[i].st.pauseCan).toEqual({ stop: false, ask: false, why: 'hak', team: 0, round: false });
+      p(i, 'ask');
+      expect(cs[i].errors.at(-1)).toContain('hakkı kalmadı');
+    }
+    p(1, 'ask');
+    p(0, 'yes');
+    p(3, 'yes');
+    expect(paused(cs[0])).toBe(true);
     room.dispose();
   });
 
-  it('masa oyunda en çok 2 kez durur; yeni oyunda haklar yenilenir', () => {
-    const { room, cs, p } = table(3);
-    for (const [ask, yes] of [[0, 1], [1, 2]]) {
+  it('bir elde en çok bir durma (iki takım için de), takım oyunda 2, toplam 4; yeni oyunda haklar yenilenir', () => {
+    const { room, cs, p } = table(2);
+    const round = () => room.game!.state.roundIndex;
+    for (const [i, ask] of [0, 1, 0, 1].entries()) {
+      const left = 2 - Math.floor(i / 2);
+      expect(cs[ask].st.pauseCan).toEqual({ stop: false, ask: true, team: left, round: false });
       p(ask, 'ask');
-      p(yes, 'yes');
-      expect(paused(cs[0])).toBe(true);
+      p(1 - ask, 'yes');
+      expect(cs[0].st.pauseCan).toMatchObject({ ask: false, why: 'durdu', round: true });
       vi.advanceTimersByTime(PAUSE_MAX_MS);
       expect(paused(cs[0])).toBe(false);
+      // aynı elde, el sonu ekranı dahil, kimse yeniden isteyemez
+      const r = round();
+      for (const end of [false, true]) {
+        if (end) play(room, cs, () => room.game!.state.phase === 'roundOver');
+        const c = cs[1 - ask];
+        p(1 - ask, 'ask');
+        if (i < 3) expect(c.errors.at(-1)).toContain('Bu elde');
+        expect(c.st.pauseVote).toBeUndefined();
+      }
+      for (const c of cs) room.handle(c, { t: 'ready', ready: true });
+      play(room, cs, () => round() > r);
     }
-    p(2, 'ask');
-    expect(cs[2].errors.at(-1)).toContain('hakkı kalmadı');
-    expect(cs[2].st.pauseCan).toEqual({ stop: false, ask: false, mine: 1, table: 0 });
+    for (const i of [0, 1]) expect(cs[i].st.pauseCan).toEqual({ stop: false, ask: false, why: 'hak', team: 0, round: false });
     room.start();
-    expect(cs[0].st.pauseCan).toEqual({ stop: false, ask: true, mine: 1, table: 2 });
+    for (const i of [0, 1]) expect(cs[i].st.pauseCan).toEqual({ stop: false, ask: true, team: 2, round: false });
+    room.dispose();
+  });
+
+  it('tekli oyunda oyuncu isteyemez (neden gider); tester yine durdurur', () => {
+    const { room, cs, p } = table(2, { solo: true, staff: [0] });
+    for (const i of [0, 1]) {
+      expect(cs[i].st.pauseCan).toEqual({ stop: i === 0, ask: false, why: 'tekli', team: 0, round: false });
+      p(i, 'ask');
+      expect(cs[i].errors.at(-1)).toContain('takımlı');
+      expect(cs[i].st.pauseVote).toBeUndefined();
+    }
+    p(0, 'stop');
+    expect(cs[1].st.pause).toMatchObject({ staff: true });
+    p(0, 'go');
+    vi.advanceTimersByTime(READY_COUNTDOWN_MS);
+    expect(paused(cs[1])).toBe(false);
     room.dispose();
   });
 
@@ -152,7 +188,8 @@ describe('oylama', () => {
     b.room.handle(b.cs[0], { t: 'leave' });
     expect(b.cs[1].st.pauseVote).toBeUndefined();
     expect(b.cs[1].st.pause).toBeUndefined();
-    expect(b.cs[1].st.pauseCan!.ask).toBe(true);
+    expect(b.cs[1].st.pauseCan).toMatchObject({ ask: true, team: 2 });
+    expect(b.cs[2].st.pauseCan).toMatchObject({ ask: true, team: 1 });
     b.room.dispose();
   });
 });
@@ -300,7 +337,7 @@ describe('tester / yapımcı', () => {
     room.dispose();
   });
 
-  it('sayı ve süre sınırı yok, masanın hakkını yemez; herkesin hazırı başlatmaz; sayım stop ile iptal', () => {
+  it('sayı ve süre sınırı yok, takımın ve elin hakkını yemez; herkesin hazırı başlatmaz; sayım stop ile iptal', () => {
     for (const match of [false, true]) {
       const { room, cs, p } = table(2, { staff: [0], match });
       for (let i = 0; i < 4; i++) {
@@ -320,7 +357,7 @@ describe('tester / yapımcı', () => {
         vi.advanceTimersByTime(READY_COUNTDOWN_MS);
         expect(paused(cs[1])).toBe(false);
       }
-      expect(cs[1].st.pauseCan).toEqual({ stop: false, ask: true, mine: 1, table: 2 });
+      expect(cs[1].st.pauseCan).toEqual({ stop: false, ask: true, team: 2, round: false });
       room.dispose();
     }
   });
@@ -362,7 +399,7 @@ describe('tester / yapımcı', () => {
     p(2, 'stop');
     p(2, 'go');
     vi.advanceTimersByTime(READY_COUNTDOWN_MS);
-    expect(cs[0].st.pauseCan).toMatchObject({ ask: true, mine: 1, table: 2 });
+    expect(cs[0].st.pauseCan).toMatchObject({ ask: true, team: 2, round: false });
     p(0, 'ask');
     p(1, 'yes');
     expect(cs[0].st.pause!.staff).toBe(false);
@@ -372,12 +409,15 @@ describe('tester / yapımcı', () => {
     p(2, 'go');
     vi.advanceTimersByTime(READY_COUNTDOWN_MS);
     expect(paused(cs[0])).toBe(false);
-    p(1, 'ask');
-    p(0, 'yes');
-    p(2, 'go');
-    vi.advanceTimersByTime(READY_COUNTDOWN_MS);
-    expect(paused(cs[0])).toBe(false);
+    expect(cs[0].st.pauseCan).toMatchObject({ ask: false, why: 'el', team: 1, round: true });
     room.dispose();
+    const b = table(3, { staff: [2] }); // devralmadan başlatır
+    b.p(1, 'ask');
+    b.p(0, 'yes');
+    b.p(2, 'go');
+    vi.advanceTimersByTime(READY_COUNTDOWN_MS);
+    expect(paused(b.cs[0])).toBe(false);
+    b.room.dispose();
   });
 });
 
@@ -396,12 +436,13 @@ describe('oda kaydı', () => {
     const a = back(r2, cs[0].token);
     const b = back(r2, cs[1].token);
     expect(a.st.pause).toMatchObject({ by: 0, staff: false, left: 3 * MIN, turn });
-    expect(a.st.pauseCan).toEqual({ stop: false, ask: false, mine: 0, table: 1 });
-    expect(b.st.pauseCan).toMatchObject({ mine: 1 });
+    expect(a.st.pauseCan).toEqual({ stop: false, ask: false, why: 'durdu', team: 1, round: true });
+    expect(b.st.pauseCan).toMatchObject({ why: 'durdu', team: 2, round: true });
     vi.advanceTimersByTime(3 * MIN);
     expect(paused(a)).toBe(false);
     expect(state(r2)).toBe(before);
     expect(a.st.turnLeft).toBe(turn);
+    expect(b.st.pauseCan).toMatchObject({ ask: false, why: 'el', team: 2 });
     r2.dispose();
   });
 
@@ -436,11 +477,11 @@ describe('oda kaydı', () => {
     const { room, cs, p } = table(2);
     p(0, 'ask');
     const r2 = reboot(room);
-    expect(back(r2, cs[0].token).st.pauseCan).toEqual({ stop: false, ask: true, mine: 1, table: 2 });
+    expect(back(r2, cs[0].token).st.pauseCan).toEqual({ stop: false, ask: true, team: 2, round: false });
     const snap = JSON.parse(JSON.stringify(r2.snapshot()));
     expect(Object.keys(snap).filter((k) => k.startsWith('pause'))).toEqual([]);
     for (const bad of [5, {}, { by: 9, at: 1 }, { by: 0, at: 'x' }]) {
-      const r = Room.restore({ ...snap, pause: bad, pauseUsed: 'x', pauseCount: {} }, T)!;
+      const r = Room.restore({ ...snap, pause: bad, pauseUsed: 'x', pauseRound: { n: 'x' } }, T)!;
       expect(r.snapshot().pause).toBeUndefined();
       r.dispose();
     }

@@ -6,13 +6,13 @@ import { decideBotAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import type { MatchPlayer } from './match';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { CAP_CUSTOM, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
-import { PAUSE_MAX_MS, PAUSE_PLAYER_MAX, PAUSE_REFRESH_MS, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TABLE_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, pauseNeed } from './pause';
+import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
@@ -97,6 +97,13 @@ export const DEFAULT_TIMING: RoomTiming = {
 
 /** Oyun durmuşken gelen hamlenin cevabı. */
 export const PAUSED_TEXT = 'Oyun durduruldu.';
+/** Durdurma isteği kabul edilmeyince gelen yanıt. */
+const PAUSE_WHY_TEXT: Record<Exclude<PauseWhy, 'durdu'>, string> = {
+  tekli: 'Durdurma oylaması yalnız takımlı oyunda var.',
+  oylama: 'Zaten bir durdurma oylaması var.',
+  hak: 'Takımının bu oyunda durdurma hakkı kalmadı.',
+  el: 'Bu elde oyun bir kez durduruldu; yeni elde yeniden isteyebilirsin.',
+};
 
 const BOT_NAMES = ['Bot Ayla', 'Bot Cem', 'Bot Derya', 'Bot Emre'];
 /** Herkes hazır olunca oyun başlamadan önceki geri sayım. */
@@ -188,10 +195,10 @@ export interface RoomSnapshot {
   /** Hazırlanan maç odasında katılma süresinin dolduğu an (0: yok). */
   matchDeadline: number;
   lastActive: number;
-  /** Oyun durmuşsa durumu; bu oyunda istek hakkı kullanan koltuklar ve oylamayla durma sayısı (yalnız doluyken yazılır). */
+  /** Oyun durmuşsa durumu; takımların bu oyunda kullandığı istek hakları; oylamayla durulan son el ve sayısı (yalnız doluyken yazılır). */
   pause?: PauseSnapshot;
   pauseUsed?: number[];
-  pauseCount?: number;
+  pauseRound?: { round: number; n: number };
 }
 
 function randomBytes(n: number): Uint8Array {
@@ -286,9 +293,9 @@ export class Room {
   /** Süren durdurma oylaması. Kayda yazılmaz: sunucu yeniden başlarsa düşer, isteyenin hakkı yanmaz. */
   private vote: { by: number; until: number; yes: Set<number>; no: Set<number> } | null = null;
   private voteTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Bu oyunda her koltuğun kullandığı istek hakları ve oylamayla durma sayısı. */
+  /** Bu oyunda her takımın kullandığı istek hakları; oylamayla durulan son el (roundIndex) ve o eldeki sayı. */
   private pauseUsed: number[] = [];
-  private pauseCount = 0;
+  private pauseRound: { round: number; n: number } | null = null;
   /** Maç ilk elde bozuldu: oda bitti (kayıt silinir). */
   private cancelled = false;
   /** Hazır ifadeler (§54 K9): koltuk başına hız sınırı, botların bu oyundaki ifade sayısı, bekleyen bot ifadeleri. Kayda yazılmaz. */
@@ -862,7 +869,7 @@ export class Room {
     this.pause = null;
     this.endVote();
     this.pauseUsed = [];
-    this.pauseCount = 0;
+    this.pauseRound = null;
     this.roundStarted();
     this.broadcastLobby();
     this.broadcast(this.game.state.log.slice(-1));
@@ -1159,17 +1166,17 @@ export class Room {
         if (op === 'ready') p.ready.add(seat);
         else p.ready.delete(seat);
         break;
-      case 'ask':
-        if (p) return;
-        if (v) return err('Zaten bir durdurma oylaması var.');
-        if (this.pauseCount >= PAUSE_TABLE_MAX) return err('Bu oyunda durdurma hakkı kalmadı.');
-        if ((this.pauseUsed[seat] ?? 0) >= PAUSE_PLAYER_MAX) return err('Durdurma isteğini bu oyunda kullandın.');
+      case 'ask': {
+        const why = this.pauseWhy(seat);
+        if (why === 'durdu') return;
+        if (why) return err(PAUSE_WHY_TEXT[why]);
         this.vote = { by: seat, until: Date.now() + PAUSE_VOTE_MS * this.timing.scale, yes: new Set([seat]), no: new Set() };
         this.voteTimer = setTimeout(() => {
           this.rejectVote();
           this.broadcast([]);
         }, PAUSE_VOTE_MS * this.timing.scale);
         break;
+      }
       case 'yes':
       case 'no':
         if (!v || seat === v.by) return;
@@ -1191,7 +1198,7 @@ export class Room {
     this.vote = null;
   }
 
-  /** İstek kabul edilmedi (ret, süre doldu, isteyen çıktı): isteyenin hakkı kullanılmış sayılır, masanınki değil. */
+  /** İstek kabul edilmedi (ret, süre doldu, isteyen çıktı): isteyen takımın hakkı kullanılmış sayılır, elin durma hakkı değil. */
   private rejectVote() {
     if (!this.vote) return;
     this.useAsk(this.vote.by);
@@ -1200,7 +1207,28 @@ export class Room {
   }
 
   private useAsk(seat: number) {
-    this.pauseUsed[seat] = (this.pauseUsed[seat] ?? 0) + 1;
+    const t = teamOf(seat);
+    this.pauseUsed[t] = (this.pauseUsed[t] ?? 0) + 1;
+  }
+
+  /** Takımın kalan istek hakkı (süren isteği düşülmüş). */
+  private teamAsks(seat: number): number {
+    const t = teamOf(seat);
+    return Math.max(0, PAUSE_TEAM_MAX - (this.pauseUsed[t] ?? 0) - (this.vote && teamOf(this.vote.by) === t ? 1 : 0));
+  }
+
+  /** Bu elde oylamayla durma hakkı kalmadı (el sonu ekranı biten ele aittir). */
+  private roundPaused(): boolean {
+    return this.pauseRound?.round === this.game!.state.roundIndex && this.pauseRound.n >= PAUSE_ROUND_MAX;
+  }
+
+  /** Bu oyuncu neden durdurma isteyemez; isteyebiliyorsa undefined. */
+  private pauseWhy(seat: number): PauseWhy | undefined {
+    if (this.game!.state.mode !== 'team') return 'tekli';
+    if (this.pause) return 'durdu';
+    if (this.vote) return 'oylama';
+    if (!this.teamAsks(seat)) return 'hak';
+    return this.roundPaused() ? 'el' : undefined;
   }
 
   /** Oylamanın son hali: yeterli onay varsa oyun durur (true); olanaksızlaştıysa oylama biter. Kopan oyuncu sayılmaz. */
@@ -1220,7 +1248,8 @@ export class Room {
     }
     if (h.filter((i) => v.yes.has(i)).length < need) return false;
     this.useAsk(v.by);
-    this.pauseCount++;
+    const round = this.game!.state.roundIndex;
+    this.pauseRound = { round, n: (this.pauseRound?.round === round ? this.pauseRound.n : 0) + 1 };
     this.pauseGame(v.by, false);
     return true;
   }
@@ -1328,9 +1357,8 @@ export class Room {
   }
 
   private pauseCan(seat: number): PauseCan {
-    const mine = Math.max(0, PAUSE_PLAYER_MAX - (this.pauseUsed[seat] ?? 0) - (this.vote?.by === seat ? 1 : 0));
-    const table = Math.max(0, PAUSE_TABLE_MAX - this.pauseCount);
-    return { stop: this.isStaff(seat), ask: !this.pause && !this.vote && mine > 0 && table > 0, mine, table };
+    const why = this.pauseWhy(seat);
+    return { stop: this.isStaff(seat), ask: !why, ...(why ? { why } : {}), team: why === 'tekli' ? 0 : this.teamAsks(seat), round: this.roundPaused() };
   }
 
   /** Durdurma alanları: yalnız durdurmayı bilen istemciye, oyun sürerken. */
@@ -1684,8 +1712,8 @@ export class Room {
       matchDeadline: this.matchTimer ? this.matchDeadline : 0,
       lastActive: this.lastActive,
       ...(this.pause ? { pause: this.pauseSnapshot() } : {}),
-      ...(this.pauseUsed.some((n) => n > 0) ? { pauseUsed: Array.from({ length: SEATS }, (_, i) => this.pauseUsed[i] ?? 0) } : {}),
-      ...(this.pauseCount ? { pauseCount: this.pauseCount } : {}),
+      ...(this.pauseUsed.some((n) => n > 0) ? { pauseUsed: [0, 1].map((t) => this.pauseUsed[t] ?? 0) } : {}),
+      ...(this.pauseRound ? { pauseRound: { ...this.pauseRound } } : {}),
     };
   }
 
@@ -1736,7 +1764,7 @@ export class Room {
     room.holdUntil = snap.holdUntil;
     room.game = snap.game ? Game.restore(snap.game, true) : null;
     room.pauseUsed = snap.pauseUsed ?? [];
-    room.pauseCount = snap.pauseCount ?? 0;
+    room.pauseRound = snap.pauseRound ?? null;
     room.resume(snap, now);
     return room;
   }
@@ -1885,15 +1913,15 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
 }
 
 /** Kayıttaki durdurma alanları; bozuk durma kaydı yok sayılır (oyun sürer). */
-function readPause(raw: Record<string, unknown>, savedAt: number): Pick<RoomSnapshot, 'pause' | 'pauseUsed' | 'pauseCount'> {
+function readPause(raw: Record<string, unknown>, savedAt: number): Pick<RoomSnapshot, 'pause' | 'pauseUsed' | 'pauseRound'> {
   const p = raw.pause;
-  const used = intList(raw.pauseUsed)?.slice(0, SEATS);
-  const count = Math.max(0, num(raw.pauseCount));
+  const used = intList(raw.pauseUsed)?.slice(0, 2);
+  const pr = raw.pauseRound;
   const at = isObj(p) ? num(p.at) : 0;
   return {
     ...(isObj(p) && seatIdx(p.by) && at > 0 ? { pause: { by: p.by, staff: p.staff === true, at: Math.min(at, savedAt), from: num(p.from, at), goneAt: num(p.goneAt), ready: (intList(p.ready) ?? []).filter(seatIdx), turnAt: num(p.turnAt), nextAt: num(p.nextAt) } } : {}),
     ...(used?.length ? { pauseUsed: used } : {}),
-    ...(count ? { pauseCount: count } : {}),
+    ...(isObj(pr) && num(pr.n) > 0 ? { pauseRound: { round: num(pr.round, -1), n: num(pr.n) } } : {}),
   };
 }
 
