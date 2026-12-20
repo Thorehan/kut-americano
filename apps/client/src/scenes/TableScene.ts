@@ -5598,9 +5598,10 @@ export class TableScene extends Phaser.Scene {
     }
 
     const note =
-      (team ? 'Takım puanı: karşı takım iki elin toplamını yazar. ' : 'Puanlar ceza puanıdır. ') +
+      // takımda tek satıra sığmaz: son kelime düğmenin altında kalmasın diye anlamlı yerden iki satır
+      (team ? 'Takım puanı: karşı takım iki elin toplamını yazar.\n' : 'Puanlar ceza puanıdır. ') +
       'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
-    const noteT = txt(this, cx, top + H - 100, note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
+    const noteT = txt(this, cx, top + H - (team ? 112 : 100), note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';
     const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
