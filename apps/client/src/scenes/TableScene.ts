@@ -73,6 +73,7 @@ import {
   RACK,
   RACK_SLOTS,
   RAIL,
+  RAIL_GRIP,
   RAIL_LIFT,
   RENDER_SCALE,
   RULE_CARD,
@@ -105,6 +106,7 @@ import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
+import { keepRail } from '../view/railKeep';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
@@ -256,6 +258,9 @@ export function slotRC(i: number): { row: number; col: number } {
   const k = i - RACK_SLOTS;
   return { row: k % 3, col: RACK.cols + Math.floor(k / 3) };
 }
+
+/** Yuva arka rayda mı. */
+const isRailSlot = (i: number) => i >= STEP_START && slotRC(i).row === RACK.rows;
 
 export function slotIndex(row: number, col: number): number {
   return col < RACK.cols ? row * RACK.cols + col : RACK_SLOTS + (col - RACK.cols) * 3 + row;
@@ -472,6 +477,11 @@ export class TableScene extends Phaser.Scene {
   private stepOpen = false;
   /** 22+ taşta sürükleme sürerken ray bırakma yeri olarak görünür (§39 C gözlemi 1). */
   private railDrag = false;
+  /** Oyuncu rayı tutamaktan kendi açtı: boşken de açık kalır, üstündeki taşlara Küt diz / Seri diz / Öner dokunmaz. */
+  private railHand = false;
+  /** Rayın pirinç tutamağı ve süren çekiş (p: parmak, y0: basılan yer, t: 0 kapalı … 1 açık). */
+  private railGrip: Phaser.GameObjects.Container | null = null;
+  private railPull: { p: number; y0: number; t: number; moved: boolean } | null = null;
   /**
    * §52: ray kullanılırken soldaki atma yuvası, hazırlık şeridi ve soldaki per alanı yukarı kayar. railShift
    * yerleşimin son hâli (taş hedefleri, bırakma yerleri bununla hesaplanır); railLift 0→1 kayan çizimlerin
@@ -638,6 +648,9 @@ export class TableScene extends Phaser.Scene {
     // her masa eklentisiz açılır; gerekirse ilk çizimde (sync) takılır
     this.stepOpen = false;
     this.railDrag = false;
+    this.railHand = false;
+    this.railGrip = null;
+    this.railPull = null;
     this.railShift = false;
     this.railZone = false;
     this.railLift = 0;
@@ -2123,6 +2136,7 @@ export class TableScene extends Phaser.Scene {
           this.staged = [];
           this.slots = new Array(RACK_SLOTS).fill(null);
           this.railZone = false;
+          this.railHand = false;
           this.manualSlots = null;
           this.rotated.clear();
           this.closeIstakaMenu();
@@ -2563,9 +2577,23 @@ export class TableScene extends Phaser.Scene {
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
   private arrange(by: 'seri' | 'kut', given?: Tile[][], reqs?: readonly Requirement[]) {
     // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
+    const kept = this.railKept();
+    if (kept.size) {
+      // oyuncunun üste ayırdığı taşlar yerinde kalır, yalnız alttakiler dizilir
+      const lower = given
+        ? given.map((g) => displayOrder(g).filter((t) => !kept.has(t.id))).filter((g) => g.length)
+        : arrangeGroups(this.me.hand.filter((t) => !kept.has(t.id)), by, reqs);
+      this.slots = keepRail(this.slots, packBest(lower, true), isRailSlot);
+      return;
+    }
     const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by, reqs);
     // önce ıstakanın iki sırası dolar (boşluklar gerekirse azalır); eklentiye yalnız sığmayanlar
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
+  }
+
+  /** Elle açılan rayda duran taşlar (hazırlık alanındakiler dahil: yuvaları onlarda kalır); kendiliğinden açılan rayda boş. */
+  private railKept(): Set<number> {
+    return new Set(this.railHand ? this.slots.filter((x, i): x is number => x !== null && isRailSlot(i)) : []);
   }
 
   private rackSent = '';
@@ -2651,19 +2679,23 @@ export class TableScene extends Phaser.Scene {
    * ıstaka yerinden oynamaz (A1); ray ıstakanın arkasından yükselir.
    */
   private updateStep() {
-    const want = this.stepUsed() || (this.railDrag && this.me.hand.length >= STEP_OPEN_AT);
+    const want = this.stepUsed() || this.railHand || (this.railDrag && this.me.hand.length >= STEP_OPEN_AT);
     if (want !== this.stepOpen) this.setStepOpen(want, !this.dealing);
     // §69 C1: el 22'ye ulaşınca kalkar, 20'ye inince iner (rayda taş varken her zaman, §52)
     const n = this.me.hand.length;
     if (n >= STEP_OPEN_AT) this.railZone = true;
     else if (n <= STEP_OPEN_AT - 2) this.railZone = false;
     // sürüklerken (ray bırakma yeri olarak belirip kaybolurken) titremesin
-    if (!this.dragging) this.setRailShift(this.stepUsed() || this.railZone, !this.dealing);
+    if (!this.dragging) this.setRailShift(this.stepUsed() || this.railZone || this.railHand, !this.dealing);
     this.updateRail();
+    this.updateGrip();
   }
 
   private setStepOpen(open: boolean, animate: boolean) {
     this.stepOpen = open;
+    // tutamaktan çekildiyse ray göründüğü yerden, ıstakanın arkasında devam eder
+    const pulled = this.railPull?.moved ? this.railBox.y : null;
+    this.railBox.setDepth(pulled === null ? 159 : -10.5);
     const d = animate ? dur(DUR.slow + 90) : 0;
     const parts = [this.railBox, this.railTag];
     this.tweens.killTweensOf(parts);
@@ -2673,14 +2705,18 @@ export class TableScene extends Phaser.Scene {
       return;
     }
     // takılırken ıstakanın arkasından yükselir, sökülürken oraya iner
-    if (open) parts.forEach((o) => o.setAlpha(0).setY(26));
+    if (pulled !== null) parts.forEach((o) => o.setAlpha(1).setY(pulled));
+    else if (open) parts.forEach((o) => o.setAlpha(0).setY(26));
     this.tweens.add({
       targets: parts,
       alpha: open ? 1 : 0,
-      y: open ? 0 : 26,
+      y: open ? 0 : pulled !== null ? RAIL_GRIP.travel : 26,
       duration: d,
       ease: open ? EASE.out : EASE.inOut,
-      onComplete: () => parts.forEach((o) => o.setVisible(this.stepOpen).setY(0)),
+      onComplete: () => {
+        parts.forEach((o) => o.setVisible(this.stepOpen).setY(0));
+        this.railBox.setDepth(159);
+      },
     });
   }
 
@@ -2728,6 +2764,81 @@ export class TableScene extends Phaser.Scene {
     const tg = this.add.graphics();
     this.railTag = this.add.container(0, 0, [tg, t]).setDepth(176).setVisible(false).setAlpha(0);
     this.railTag.setData('n', -1);
+    if (!this.mode.tutorial && !this.mode.vitrin) this.buildGrip();
+  }
+
+  /**
+   * Rayın tutamağı: yukarı çekince (ya da dokununca) ray erkenden açılır, boşken aşağı çekince kapanır. Rayda taş
+   * varken ve taş çokluğundan kendiliğinden açıkken görünmez: o zaman kapatılamaz.
+   */
+  private buildGrip() {
+    const { x, w, h, y0 } = RAIL_GRIP;
+    const g = this.add.graphics();
+    const zone = this.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
+    this.railGrip = this.add.container(x, y0, [g, zone]).setDepth(165);
+    zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.railPull || this.dragging || this.dealing || this.dealBusy) return;
+      this.railPull = { p: p.id, y0: p.worldY, t: this.stepOpen ? 1 : 0, moved: false };
+    });
+    const move = (p: Phaser.Input.Pointer) => {
+      const k = this.railPull;
+      if (!k || p.id !== k.p) return;
+      const dy = k.y0 - p.worldY;
+      if (!k.moved && Math.abs(dy) < this.input.dragDistanceThreshold) return;
+      k.moved = true;
+      k.t = Phaser.Math.Clamp((this.stepOpen ? 1 : 0) + dy / RAIL_GRIP.travel, 0, 1);
+      // ray ıstakanın arkasından parmakla birlikte çıkar / oraya iner
+      this.tweens.killTweensOf(this.railBox);
+      this.railBox.setDepth(-10.5).setVisible(true).setAlpha(1).setY((1 - k.t) * RAIL_GRIP.travel);
+      this.railGrip?.setY(y0 - k.t * RAIL_GRIP.travel);
+    };
+    const up = (p: Phaser.Input.Pointer) => {
+      const k = this.railPull;
+      if (!k || p.id !== k.p) return;
+      const open = k.moved ? k.t >= 0.5 : !this.stepOpen; // çekilmediyse dokunuş: açıksa kapanır, kapalıysa açılır
+      if (open !== this.railHand) {
+        sfx.select();
+        haptic(HAPTIC.light);
+      }
+      this.railHand = open;
+      if (open === this.stepOpen) this.setStepOpen(open, k.moved); // yarım bırakılan çekiş yerine döner
+      this.updateStep();
+      this.railPull = null;
+      this.updateGrip();
+      this.sync();
+    };
+    this.input.on('pointermove', move);
+    this.input.on('pointerup', up);
+    this.input.on('pointerupoutside', up);
+  }
+
+  private updateGrip() {
+    const c = this.railGrip;
+    if (!c || this.railPull) return;
+    const on = !this.dealing && !this.dealBusy && !this.stepUsed() && this.stepOpen === this.railHand && this.s.phase !== 'gameOver';
+    c.setVisible(on);
+    if (!on) return;
+    c.setY(RAIL_GRIP.y0 - (this.stepOpen ? RAIL_GRIP.travel : 0));
+    const dir = this.stepOpen ? -1 : 1;
+    if (c.getData('dir') === dir) return;
+    c.setData('dir', dir);
+    const g = c.list[0] as Phaser.GameObjects.Graphics;
+    g.clear();
+    // rayın kelepçeleriyle aynı pirinç; ok çekilecek yönü gösterir
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(-27, -10, 54, 24, 8);
+    g.fillStyle(0x3a2a10, 1);
+    g.fillRoundedRect(-27, -12, 54, 24, 8);
+    g.fillStyle(0xd8ab45, 1);
+    g.fillRoundedRect(-25, -10, 50, 20, 7);
+    g.fillStyle(0xf3d47a, 1);
+    g.fillRoundedRect(-22, -8, 44, 4, 2);
+    g.lineStyle(3.5, 0x4a2a10, 1);
+    g.beginPath();
+    g.moveTo(-9, 2 + dir * 3.5);
+    g.lineTo(0, 2 - dir * 3.5);
+    g.lineTo(9, 2 + dir * 3.5);
+    g.strokePath();
   }
 
   /** "EK +N" etiketi ve durum yazısının yeri: yazı raydaki taşların sağına geçer, sığmazsa rayın üstünde durur. */
@@ -4093,10 +4204,16 @@ export class TableScene extends Phaser.Scene {
     return this.me.openedThisTurn && this.s.phase === 'action' && this.s.current === 0;
   }
 
+  /** Öner'in baktığı taşlar: oyuncunun üst bölmeye ayırdıkları karışmaz. */
+  private suggestHand(): Tile[] {
+    const kept = this.railKept();
+    return kept.size ? this.me.hand.filter((t) => !kept.has(t.id)) : this.me.hand;
+  }
+
   /** Kural açma / per dizme seçenekleri, iyiden kötüye (en fazla 3). */
   private suggestOptions(): Tile[][][] {
     const c = this.ctrl.game.contract;
-    const me = this.me;
+    const me = { ...this.me, hand: this.suggestHand() };
     if (c.mode === 'normal' && !me.opened) {
       // N20: el açılmadıysa okeysiz açılış varken okeyli seçenek hiç önerilmez (tekrar basınca da)
       const all = findContractOptions(me.hand, c.reqs);
@@ -4117,13 +4234,14 @@ export class TableScene extends Phaser.Scene {
   private suggest() {
     const c = this.ctrl.game.contract;
     const me = this.me;
+    const pool = this.suggestHand();
     let melds: Tile[][] | null = null;
     let note = '';
     const openedNow = this.openedNow();
     const ciftOpen = ciftHand(c) && me.opened; // Çift Eli ya da karma özel el, açıldıktan sonra: çift, seri, küt birlikte aranır
     if (c.mode === 'normal' && !openedNow && !ciftOpen) {
       const opts = this.suggestOptions();
-      const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
+      const key = `${me.opened}|${pool.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
       const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
       this.suggestState = { key, idx };
       melds = opts[idx] ?? null;
@@ -4142,14 +4260,14 @@ export class TableScene extends Phaser.Scene {
     }
     else if (c.mode === 'ciftEli' && !me.opened) {
       // tam 5 çift (gerçek çiftler önce)
-      const pairs = findPairs(me.hand).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
+      const pairs = findPairs(pool).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
       melds = pairs.length >= CIFT_OPEN_PAIRS ? pairs.slice(0, CIFT_OPEN_PAIRS) : null;
     } else if (ciftOpen && !openedNow) {
       // §59 Ç1: ilk basış okeyi elde tutar (bugünkü gibi); tekrar basınca okeyi kullanan diziliş
-      const keep = findCiftEliMelds(me.hand);
-      const use = findCiftEliMelds(me.hand, true);
+      const keep = findCiftEliMelds(pool);
+      const use = findCiftEliMelds(pool, true);
       const opts = [keep, ...(use.some((m) => m.some((t) => t.joker)) ? [use] : [])].filter((m) => m.length);
-      const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
+      const key = `${me.opened}|${pool.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
       const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
       this.suggestState = { key, idx };
       melds = opts[idx] ?? null;
@@ -4157,7 +4275,9 @@ export class TableScene extends Phaser.Scene {
     }
     if (!melds || !melds.length) {
       this.showError(
-        c.mode === 'normal' && openedNow
+        !openedNow && pool.length < me.hand.length
+          ? 'Alttaki taşlarla dizilim çıkmadı · üst bölmeye ayırdıkların sayılmadı.'
+          : c.mode === 'normal' && openedNow
           ? 'Kuralı bu sırada açtın — fazlalıklar sonraki sıranda iner.'
           : c.mode === 'ciftEli' && openedNow
             ? 'Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner.'

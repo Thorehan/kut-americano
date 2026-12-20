@@ -66,6 +66,9 @@ export const STEP_START = RACK.cols * RACK.rows;
  */
 export const RAIL = { x: 16, y: 440, w: 916, h: 64, rowY: 482, lift: 18 };
 
+/** Rayı elle açma tutamağı: kapalıyken ıstakanın, açıkken rayın sol üst kenarında. w/h: dokunma alanı; travel: çekiş yolu. */
+export const RAIL_GRIP = { x: 133, y0: 480, w: 74, h: 84, travel: 46 };
+
 export const BTN = { cols: [1032, 1190], rows: [523, 585, 647], w: 150, h: 54 };
 
 /** Koltuklar: 0 = sen (alt), 1 = sağ, 2 = üst, 3 = sol. Sıra: 0 → 1 → 2 → 3. */
