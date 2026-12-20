@@ -16,7 +16,7 @@ export default {
     if (u.pathname === '/__yerel/gameDone') {
       const id = u.searchParams.get('id') ?? '';
       const n = (k: string) => Number(u.searchParams.get(k) ?? 0);
-      const game = u.searchParams.has('hands') ? { hands: n('hands'), place: n('place'), okeys: n('okeys') } : undefined;
+      const game = u.searchParams.has('hands') ? { hands: n('hands'), place: n('place'), okeys: n('okeys'), ...(u.searchParams.get('mail') ? { mail: u.searchParams.get('mail')! } : {}) } : undefined;
       await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).gameDone(id, game);
       return new Response('ok');
     }
