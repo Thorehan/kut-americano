@@ -33,7 +33,7 @@ const CARD = {
   'kutte-okey-ve-yaygin-yanlislar': ['Okey ve yaygın yanlışlar', 'Gösterge, sahte okey, 12-13-1'],
   'esli-kut': ['Eşli Küt', 'Takım oyunu nasıl işler'],
   'kut-terimleri': ['Terimler', 'Per, işlek, istek, açmak…'],
-  'sik-sorulanlar': ['Sık sorulanlar', 'Kısa cevaplar'],
+  'sik-sorulanlar': ['Sık sorulanlar', 'Kurallar, ödüller, hediyeler'],
   'kutte-ne-var-ne-yok': ["Küt'te ne var, ne yok", 'Bir bakışta kısa liste'],
 };
 

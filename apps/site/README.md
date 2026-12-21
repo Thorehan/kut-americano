@@ -93,6 +93,28 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | Yandan alınan taş ve aynı renk-sayıdaki eşi o sırada atılmaz; başka atılacak taş yoksa engel kalkar (N15, 95fc8b5) | `game.ts:446-466,628,891-893` |
 | İşlek taş cezası +50 | `game.ts:13,904` |
 
+**Oyunla karşılaştırma, 2026-12-21** (satır numaraları 19a4c08'e göre). Yukarıdaki iki tablodaki kuralları değiştiren
+bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` farkları tek tek okundu. Eklenen cümleler:
+
+| Cümle | Kaynak |
+|---|---|
+| Süre dolunca yalnız zorunlu hamle: ortadan çek, bir taş at; atılabilecek başka taş varken okey atılmaz | `bot.ts:317-334`; `room.ts:1572,1607` |
+| Serinin ucundaki okey konduğu yanda kalır; o yanda sayı yoksa öbür uca geçer (12 · 13 · okey = 11-12-13) | `melds.ts:61-92`; `game.ts` `lay.placed` |
+| Bir taş + iki okey küt de seri de olabilir; kural tek tür istiyorsa o tür, yoksa dizen seçer; tür sonradan değişmez | `game.ts:296,803` (`layKindChoices`, `shapeOf`); `melds.ts:147` |
+| Kendi elini kurma: küt 3–4, seri 3–7, çift 2 taş; en çok 4 çeşit istek, açılış en çok 14 taş | `custom.ts:12-16,72-105` |
+| Çift isteyen özel elde çift dizme ve "Çifti bende" geçer; kat ×1 | `game.ts:787,853,1047` |
+| Özel elli oyun istatistik, rozet, sıralama ve ödüle sayılmaz | `room.ts:1050,1088`; `profile.ts` `gameReward`; `TableScene.ts:6324` |
+| Online eşlide durdurma: takıma 2 istek (reddedilen de düşer), bir elde en çok 1 duruş, en çok 5 dakika, herkes hazırsa erken başlar | `pause.ts:7-23` |
+| Okeyle bitiş 50 KP, çift okey 150 KP, Çift Eli'nde çift okey 250 KP; rozet 7 gün (Çift Eli'nde mor) | `ciftOkey.ts:9-38`; yalnız online `room.ts:1085` |
+| 12 hediye ve fiyatları; KP gönderenden düşer, alana gitmez; kapatan oyuncuya gönderilemez | `gifts.ts:13-26`; `room.ts:959-985` |
+| Seri diz / Küt diz / Çift diz (yalnız Çift Eli) | `diz.ts:24`; `TableScene.ts:4420-4425` |
+| Ek bölmeye ayrılan taşlara dizme dokunmaz | `TableScene.ts:490,3059` |
+| Sıra sana geçince ışıltı, ses, titreşim (elin ilk hamlesinde de) | `TableScene.ts:5297-5301` |
+
+Yayında olmayan özellikler siteye yazılmaz.
+Fiyat ya da ödül değişirse `src/sik-sorulanlar.html`'deki tablo ve cümleler elle güncellenir; FAQPage görünen
+metinle aynı kalmalıdır.
+
 **Sahneler** (`sahne.mjs`; 95fc8b5 ve f3f8701'de `game.ts` aynı):
 
 | Sahne · cümle | Kaynak |
@@ -232,6 +254,13 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
   - İstişarenin eklediği kapsam (tanıtım kuralı: indirme ve üyelik olacak): "indirme yok / indirmeden" geçen her yer nötr yazıldı: ana sayfa açıklaması "Tarayıcıda hemen oyna.", alt bilgi "tarayıcıda oynanır.", Sık sorulanlar "Tarayıcıda açılır: Hemen oyna." (görünen + FAQPage). Sitede "üyelik / kayıt / reklam" hiç geçmiyordu.
   - Mağaza satırı (kullanıcı: "Evet, mağaza satırıyla birlikte"): ana sayfa notunun altında düz yazı "Yakında App Store ve Google Play'de." (`.note.magaza`, rozet/logo yok; "Google&nbsp;Play'de" bölünmez). Beş genişlikte tek satır. Telefonda sahnenin altında kaldığı için ilk ekranda görünmez (kabul edildi). Mağazalar açılınca bu satır mağaza bağlantılarıyla değiştirilecek.
   - Ölçüm: 10 sayfa × 5 genişlik yerleşim 0; "Hemen oyna" yazısı düğme ortasından en çok 0,3 px yatay, 0,8 px dikey; bağlantı 69 adres, kırık 0; üç simge dosyası 200 (`image/vnd.microsoft.icon`, `image/svg+xml`, `image/png`). Görüntüler `docs/ui-cila/site-simge-dugme/`.
+
+- **Oyunla eşitleme (kullanıcı 2026-12-21: "site güncel oyuna göre geride kalıyorsa bunu otomatik olarak güncelle"; dal site-guncel-1221, taban 19a4c08):**
+  - Nasıl oynanır: "Süre dolarsa" bölümü; "Perde okey"de uçtaki okeyin yeri ve okeyli perin türü.
+  - Eller: "Kendi elini kur" bölümü. Eşli: "Oyunu durdurmak" bölümü. Terimler: KP.
+  - Sık sorulanlar: "Masada" (5 soru) ve "Ödüller ve hediyeler" (5 soru, 12 hediyelik fiyat tablosu); FAQPage 9 → 19 soru. "Oyunu nerede oynarım?" cevabına online eşleşme eklendi.
+  - Ana sayfa ve sonraki sayfa kartlarında Sık sorulanlar'ın alt yazısı "Kurallar, ödüller, hediyeler".
+  - Ölçüm: 10 sayfa × 1280 / 812 / 390 / 360 / 320 = 50 durum, yerleşim 0; 69 iç adres, 43 çapa, kırık 0; FAQPage görünen 19 soruyla aynı. Eklenen cümlelerin son iki kelimesi bölünmez (dul satır yok). Görüntüler `docs/ui-cila/site-guncel-1221/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
