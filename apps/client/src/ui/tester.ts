@@ -110,6 +110,8 @@ export interface TesterOpts {
   onPenalty?: (pen: { kp: number; min: number; text: string }) => void;
   /** Menüde: deneyim penceresini aç. */
   openExperience?: () => void;
+  /** Menüde: Usta'nın karşılamasını hemen aç (eski hesapta da; kayıt silmez). */
+  showWelcome?: () => void;
   /** Masadan açıldıysa. */
   table?: TableTestHooks;
 }
@@ -515,8 +517,17 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
         },
         {
           title: 'İlk açılış',
-          desc: 'Karşılama, deneyim sorusu, "Nasıl oynanır" ve öğreticinin "YENİ" işareti yeniden çıkar.',
+          desc: 'Göster: Usta şimdi karşılar, kayıt silinmez. Sıfırla: ilk açılış pencereleri yeniden çıkar.',
           acts: [
+            {
+              label: 'Karşılamayı göster',
+              w: 236,
+              off: () => (opts.showWelcome ? null : 'Menüde çalışır'),
+              run: () => {
+                popOut(scene, c);
+                opts.showWelcome?.();
+              },
+            },
             {
               label: 'Sıfırla',
               w: 150,

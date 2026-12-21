@@ -370,12 +370,13 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** İlk açılış: Usta karşılar. Öğretici seçimi bugünkü pencereyle; "Oyuna geç" deneyim sorusunu açılışta bir daha sormaz. */
-  private karsila() {
-    if (!karsilamaBekliyor()) return; // o arada eski hesabıyla girdi
+  private karsila(goster = false) {
+    // `goster`: test aracı eski hesapta da açar, karşılama kaydına dokunmaz
+    if (!goster && !karsilamaBekliyor()) return; // o arada eski hesabıyla girdi
     ustaKarsilama(this, {
       ogret: () => this.showExperience(),
       gec: () => {
-        karsilamaBitti();
+        if (!goster) karsilamaBitti();
         ustaIpucu(this, 'menu');
       },
     });
@@ -941,6 +942,10 @@ export class MenuScene extends Phaser.Scene {
                 this.scene.restart();
               },
               openExperience: () => this.showExperience(true),
+              showWelcome: () => {
+                close();
+                this.karsila(true);
+              },
             });
           else if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
         }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
