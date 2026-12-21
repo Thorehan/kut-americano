@@ -279,6 +279,14 @@ export class WaitingStacks {
     this.stacks.forEach((c, i) => c.setVisible(v && i >= this.used));
   }
 
+  /** Istaka yükselirken sol alttaki iki yığın onun arkasına iner (k 0–1). */
+  tuck(k: number) {
+    this.stacks.forEach((c, i) => {
+      const p = this.order[i];
+      if (i >= this.used && p.x < 140 && p.y > 380) c.setY(p.y + 24 * k);
+    });
+  }
+
   clear() {
     for (const c of this.stacks) {
       this.scene.tweens.killTweensOf(c);

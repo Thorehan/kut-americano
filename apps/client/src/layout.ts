@@ -55,28 +55,18 @@ export const RACK = {
 };
 /** Eklenti bu taş sayısında açılır; taş sayısı bunun altına inip eklenti boşalınca kapanır (§39 A4). */
 export const STEP_OPEN_AT = 22;
-/** Toplam yuva: iki ıstaka sırası + eklenti (arka ray). Eklentinin yuvaları 30–44. */
+/** Toplam yuva: iki ıstaka sırası + eklenti (üçüncü sıra). Eklentinin yuvaları 30–44. */
 export const RACK_SLOTS = RACK.cols * (RACK.rows + 1);
 export const STEP_START = RACK.cols * RACK.rows;
 /**
- * Istaka eklentisi, arka ray (İstişare §39 A, seçenek C): ıstakanın arkasına iki kelepçeyle takılan
- * koyu ahşap ray, 15 yuva. Taşlar 1. sıranın arkasında, yükseltilmiş arka sıra gibi durur: üst kısımları
- * (sayı) masanın alt kenarına ≈30 birim taşar, alt uçları (nokta) 1. sıranın arkasında kalır. Masa
- * küçülmez, hiçbir şey kaymaz (A1, A3). Dokunulan taş öne/yukarı çıkar ve tam görünür.
+ * Istaka eklentisi (15 yuva, eski adıyla "ray"): ıstakanın kendisi yukarı uzar ve 1. sıranın üstünde üçüncü bir sıra
+ * açılır. Taşlar tam boyda ve tam görünür. y: uzamış ıstakanın üst kenarı, y + h: 1. sıranın üstündeki raf; ıstaka
+ * yerinden oynamaz, masada yalnız alttaki yerler biraz yukarı sıkışır (RAIL_LIFT). lift: seçilen taşın kalkışı.
  */
-export const RAIL = { x: 16, y: 440, w: 916, h: 64, rowY: 482, lift: 18 };
+export const RAIL = { x: 12, y: 416, w: 924, h: 88, rowY: 460, lift: 8 };
 
-/**
- * Raydaki taşın çizim yeri: taş havada durmaz, alt ucu ıstakanın ön dudağının arkasına girer (dudak + ince gölge taşın
- * önüne çizilir). seat: rowY'den kaç px yukarıda çizilir. 4 px yukarıda sayının alt kenarı (≈485) dudağın (488)
- * üstünde kalır ve taşın üst kenarı (≈438) kendi per alanına (MELD_ZONE_RAIL.y1) girmez; aşağı inse sayı kesilirdi.
- * Dokunma ve bırakma sınırları rowY'den hesaplanır, değişmez. depth: ray taşlarının (160+) ve tutamağın (165) üstünde,
- * durum yazısının (175), "EK +N" etiketinin (176) ve 1. sıranın (200+) altında; geniş elde (45+) da ray taşlarının üstünde.
- */
-export const RAIL_LIP = { seat: 4, h: 36, depth: 174.5 };
-
-/** Rayı elle açma tutamağı: kapalıyken ıstakanın, açıkken rayın sol üst kenarında. w/h: dokunma alanı; travel: çekiş yolu. */
-export const RAIL_GRIP = { x: 133, y0: 480, w: 74, h: 84, travel: 46 };
+/** Eklentiyi elle açma tutamağı: ıstakanın sol üst kenarının arkasından çıkar, kenarla birlikte yükselir; soldaki yığınla atma yuvasının arasında. w/h: dokunma alanı; travel: çekiş yolu. */
+export const RAIL_GRIP = { x: 150, y0: 482, w: 74, h: 84, travel: 72 };
 
 export const BTN = { cols: [1032, 1190], rows: [523, 585, 647], w: 150, h: 54 };
 
@@ -114,24 +104,19 @@ export const MELD_ZONES: Zone[] = [
   { x0: 158, x1: 472, y0: 178, y1: 370 },
 ];
 
-/**
- * Ray (§39 A) görünürken kendi per alanın: aynı genişlik, yükseklik 88 (perler küçülmez), alt kenarı ray
- * taşlarının üst kenarının (≈442) üstünde; perlerin alt ucu raya ve "EK +N" etiketine girmez (§39 C gözlemi 2).
- */
-export const MELD_ZONE_RAIL: Zone = { x0: 268, x1: 1012, y0: 350, y1: 438 };
+/** Eklenti kullanılırken kendi per alanın: aynı genişlik, tek satırda perler küçülmez; uzamış ıstakanın üst kenarına değmez. */
+export const MELD_ZONE_RAIL: Zone = { x0: 268, x1: 1012, y0: 350, y1: 418 };
 
 export const STATUS = { x: 640, y: 475 };
 
 /**
- * Ray (§39 A) kullanılırken (üstünde taş varken) rayla üst üste binen şeyler rayın tamamen üstüne çıkar (§52):
- * - soldaki atma yuvası y 416 → sideY (taşlar ≈352–420; seçilip 18 kalkan ray taşının üst kenarı ≈423);
- *   dokunma alanı aynı boyda (70×86), merkezi sideHitY: alt kenarı 423, ray taşlarının dokunuşunu örtmez;
- * - soldaki oyuncunun per alanının alt kenarı 370 → leftMeldY1 (yuvanın çerçevesine değmez);
- * - hazırlık şeridi stripDy kadar yukarı (alt kenarı rayın üst kenarında); şerit görünürken sağdaki oyuncunun
- *   per alanının alt kenarı rightMeldY1Strip (şeride değmez).
- * Ray kapalıyken hiçbir şey değişmez; geçiş rayın takılıp sökülmesiyle aynı sürede kayarak olur.
+ * Eklenti kullanılırken onunla üst üste binecek şeyler uzamış ıstakanın üstüne çıkar (§52):
+ * - soldaki atma yuvası y 416 → sideY; dokunma alanı aynı boyda (70×86), merkezi sideHitY (alt kenarı ıstakaya değmez);
+ * - yandaki oyuncuların per alanının alt kenarı 370 → sideMeldY1 (solda yuvaya, sağda kendi perlerime ya da şeride değmez);
+ * - hazırlık şeridi stripDy kadar yukarı ve stripH yüksekliğinde; o sırada deste sayısı countDy kadar yukarıda.
+ * Eklenti kapalıyken hiçbir şey değişmez. from: ıstaka bu oranda uzayınca yerler değişir (altındayken hiçbirine değmez).
  */
-export const RAIL_LIFT = { sideY: 388, sideHitY: 380, leftMeldY1: 350, stripDy: 22, rightMeldY1Strip: 362 };
+export const RAIL_LIFT = { sideY: 381, sideHitY: 372, sideMeldY1: 349, stripDy: 40, stripH: 64, countDy: 25, from: 0.28 };
 
 /**
  * Hazırlık şeridi: dizilip henüz yere inmemiş perler ıstakanın hemen üstünde, masanın alt
