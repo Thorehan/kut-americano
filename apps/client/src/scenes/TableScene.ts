@@ -521,6 +521,8 @@ export class TableScene extends Phaser.Scene {
   /** Başkasının işlediği okeylerin "ceza yazılmaz" işaretleri. */
   private jokerMarks!: Phaser.GameObjects.Container;
   private rackGlow!: Phaser.GameObjects.Graphics;
+  /** Sıra sendeyken ıstakanın çevresinde yumuşak altın ışıltı (göz almaz; yavaş ve düşük genlikli nefes). */
+  private turnGlow!: Phaser.GameObjects.Graphics;
   private deckGlow!: Phaser.GameObjects.Graphics;
   /** Ortadaki deste: gerçek yığın (§71). */
   private pile!: DeckPile;
@@ -867,6 +869,17 @@ export class TableScene extends Phaser.Scene {
     this.jokerMarks = this.add.container(0, 0).setDepth(160);
     this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.rackGlow = this.add.graphics().setDepth(-9);
+    {
+      // dışa doğru sönen ince katmanlar; çerçevenin (rackGlow) arkasında. "Animasyonları azalt" açıksa sabit.
+      const b = RACK.board;
+      const g = this.add.graphics().setDepth(-9.5).setVisible(false);
+      for (let i = 1; i <= 6; i++) {
+        g.lineStyle(3, UI.gold, 0.14 - i * 0.018);
+        g.strokeRoundedRect(b.x - 3 - i * 3, b.y - 3 - i * 3, b.w + 6 + i * 6, b.h + 6 + i * 6, 22 + i * 3);
+      }
+      this.turnGlow = g;
+      if (decorative()) this.tweens.add({ targets: g, alpha: { from: 1, to: 0.6 }, duration: 2600, yoyo: true, repeat: -1, ease: EASE.inOut });
+    }
     this.buildStaticTable();
     this.buildRulePanel();
     this.buildDeck();
@@ -5078,6 +5091,7 @@ export class TableScene extends Phaser.Scene {
     // sıra sende mi?
     const myTurn = (s.phase === 'draw' || s.phase === 'action') && s.current === 0 && !this.dealBusy;
     this.rackGlow.clear();
+    this.turnGlow.setVisible(myTurn);
     if (myTurn) {
       const b = RACK.board;
       this.rackGlow.lineStyle(4, UI.gold, 0.9);
@@ -5094,7 +5108,8 @@ export class TableScene extends Phaser.Scene {
       this.slideTurnLight(this.lastTurnSeat, turnSeat);
       this.lastTurnSeat = turnSeat;
     }
-    if (myTurn && !this.wasMyTurn && s.phase === 'draw') {
+    // sıra sana geçtiği an ses + titreşim; elin ilk hamlesinde de ("action": başlayan oyuncu taş atar)
+    if (myTurn && !this.wasMyTurn) {
       sfx.turn();
       haptic(HAPTIC.medium);
     }
