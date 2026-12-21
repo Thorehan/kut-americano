@@ -32,7 +32,7 @@ describe('giriş bayrağı KAPALI (varsayılan)', () => {
     const nf = { status: 404, body: { error: 'Bulunamadı.' } };
     for (const op of ['register', 'login', 'forgot', 'reset', 'remind', 'protect', 'verify', 'resend', 'email', 'password', 'logout']) expect(await call('POST', `/v1/auth/${op}`, REG)).toEqual(nf);
     for (const p of ['/v1/auth/me', '/v1/auth/nick', '/v1/auth/check?username=x', '/v1/dev/outbox']) expect(await call('GET', p)).toEqual(nf);
-    expect((await call('GET', '/v1/surum')).body.protokol).toEqual(['ozelEl', 'durdur', 'okeyPosta']);
+    expect((await call('GET', '/v1/surum')).body.protokol).toEqual(['ozelEl', 'durdur', 'okeyPosta', 'hediye']);
     const t = (await call('POST', '/v1/account')).body.token as string;
     const prof = (await call('GET', '/v1/profile', undefined, t)).body;
     expect(Object.keys(prof).sort()).toEqual(['pass', 'profile', 'rev', 'tester', 'updatedAt']);

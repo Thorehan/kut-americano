@@ -96,6 +96,7 @@ import {
   type ApiResult,
   createAccount,
   newAccountCredentials,
+  giftCharge,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -440,6 +441,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
+    room.onGiftCharge = (acct, key, kp) => giftCharge(accounts.store(acct), key, kp, Date.now());
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game).catch(() => {});
     };
