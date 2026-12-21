@@ -932,6 +932,35 @@ function drawUstaBack(ctx: CanvasRenderingContext2D, b: BackStyle) {
  * çizgisi) seçili taş görünümünden (`st`), içteki pano ve desen taş arkası kozmetiğinden (`b`).
  * Böylece ortadaki deste ve kapalı taşlar da alınan taş görünümünün malzemesiyle görünür.
  */
+/** Sayılı taş yüzü (o anki taş görünümüyle). */
+function drawTileFace(ctx: CanvasRenderingContext2D, color: Color, v: number) {
+  tileBody(ctx);
+  ctx.fillStyle = style.colors[color];
+  ctx.font = `900 ${v >= 10 ? 62 : 72}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(v), TILE_W / 2, 60);
+  // okey taşı simgesi (küçük damla)
+  ctx.beginPath();
+  ctx.arc(TILE_W / 2, 108, 9.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(TILE_W / 2 - 3, 105, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.fill();
+}
+
+/** Okey taşının yüzü (o anki taş görünümüyle). */
+function drawOkeyFace(ctx: CanvasRenderingContext2D) {
+  tileBody(ctx);
+  drawRosette(ctx, TILE_W / 2, 60, 42, style.okey, style.face[0]);
+  ctx.fillStyle = style.okey;
+  ctx.font = `900 19px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('OKEY', TILE_W / 2, 115);
+}
+
 function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle = style) {
   const w = TILE_W;
   const h = TILE_H;
@@ -1066,22 +1095,7 @@ export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } 
 
     for (const color of COLORS) {
       for (let v = 1; v <= 13; v++) {
-        canvas(scene, `tile-${color}-${v}`, TILE_W, TILE_H, (ctx) => {
-          tileBody(ctx);
-          ctx.fillStyle = style.colors[color];
-          ctx.font = `900 ${v >= 10 ? 62 : 72}px ${FONT}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(String(v), TILE_W / 2, 60);
-          // okey taşı simgesi (küçük damla)
-          ctx.beginPath();
-          ctx.arc(TILE_W / 2, 108, 9.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(TILE_W / 2 - 3, 105, 3.2, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255,255,255,0.65)';
-          ctx.fill();
-        });
+        canvas(scene, `tile-${color}-${v}`, TILE_W, TILE_H, (ctx) => drawTileFace(ctx, color, v));
       }
     }
 
@@ -1114,15 +1128,7 @@ export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } 
     }
 
     // Okey = sahte okey simgeli taş
-    canvas(scene, 'tile-joker', TILE_W, TILE_H, (ctx) => {
-      tileBody(ctx);
-      drawRosette(ctx, TILE_W / 2, 60, 42, style.okey, style.face[0]);
-      ctx.fillStyle = style.okey;
-      ctx.font = `900 19px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('OKEY', TILE_W / 2, 115);
-    });
+    canvas(scene, 'tile-joker', TILE_W, TILE_H, drawOkeyFace);
   }
 
   if (parts.back) canvas(scene, 'tile-back', TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[p.backTheme] ?? BACK_STYLES['back-cini']));
@@ -1560,6 +1566,80 @@ export function rackTexture(scene: Phaser.Scene, id: string | undefined, w: numb
   canvas(scene, key, Math.ceil(w * S), Math.ceil(h * S), (ctx) => {
     ctx.scale(S, S);
     drawRackBoard(ctx, w, h, sid, shelves, r);
+  });
+  return key;
+}
+
+/** Vitrindeki örnek el: üstte bir seri ve bir küt, altta bir seri, okeyli bir per ve tek taş (sütun, renk, sayı; 0 = okey). */
+const VITRIN_EL: [number, Color, number][][] = [
+  [[0, 'red', 3], [1, 'red', 4], [2, 'red', 5], [3, 'red', 6], [4, 'red', 7], [6, 'blue', 9], [7, 'black', 9], [8, 'yellow', 9]],
+  [[0, 'black', 10], [1, 'black', 11], [2, 'black', 12], [4, 'blue', 5], [5, 'red', 0], [6, 'blue', 7], [8, 'yellow', 1]],
+];
+
+/** Oyuncu penceresi: üstünde o oyuncunun taşları duran ıstaka, tek dokuda. */
+export function rackLookTexture(scene: Phaser.Scene, rackId: string | undefined, tileId: string, w: number, h: number): string {
+  const sid = RACK_STYLES[rackId ?? ''] ? (rackId as string) : 'rack-ceviz';
+  const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
+  const key = `look-${sid}-${tileId}-${Math.round(w)}x${Math.round(h)}`;
+  if (scene.textures.exists(key)) return key;
+  const S = RENDER_SCALE;
+  canvas(scene, key, Math.ceil(w * S), Math.ceil(h * S), (ctx) => {
+    ctx.scale(S, S);
+    const rowH = h / 2;
+    const shelves = [rowH - 5, h - 7];
+    drawRackBoard(ctx, w, h, sid, shelves, 14);
+    const step = (w - 20) / 9;
+    const k = Math.min((step - 3) / TILE_W, (rowH - 10) / TILE_H);
+    const prev = style;
+    style = st;
+    VITRIN_EL.forEach((row, r) =>
+      row.forEach(([col, color, v]) => {
+        ctx.save();
+        ctx.translate(10 + step * (col + 0.5) - (TILE_W * k) / 2, shelves[r] + 1 - TILE_H * k);
+        ctx.scale(k, k);
+        if (v) drawTileFace(ctx, color, v);
+        else drawOkeyFace(ctx);
+        ctx.restore();
+      }),
+    );
+    style = prev;
+  });
+  return key;
+}
+
+/** Oyuncu penceresi: o oyuncunun taş arkası (gövdesi kendi taş görünümünden). */
+export function backLookTexture(scene: Phaser.Scene, backId: string, tileId: string): string {
+  const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
+  const key = `look-${backId}-${tileId}`;
+  if (!scene.textures.exists(key)) canvas(scene, key, TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[backId] ?? BACK_STYLES['back-cini'], st));
+  return key;
+}
+
+/** Oyuncu penceresi: o oyuncunun masa örtüsünden ahşap kenarlı bir parça (w×h dünya birimi). */
+export function feltLookTexture(scene: Phaser.Scene, id: string, w: number, h: number): string {
+  const f = FELT_STYLES[id] ?? FELT_STYLES['felt-yesil'];
+  const key = `look-${id}-${Math.round(w)}x${Math.round(h)}`;
+  if (scene.textures.exists(key)) return key;
+  const S = RENDER_SCALE;
+  canvas(scene, key, Math.ceil(w * S), Math.ceil(h * S), (ctx) => {
+    ctx.scale(S, S);
+    roundRect(ctx, 0, 0, w, h, 16);
+    ctx.fillStyle = '#5c3416';
+    ctx.fill();
+    roundRect(ctx, 6, 6, w - 12, h - 12, 12);
+    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6);
+    g.addColorStop(0, f[0]);
+    g.addColorStop(0.65, f[1]);
+    g.addColorStop(1, f[2]);
+    ctx.fillStyle = g;
+    ctx.fill();
+    const fd = FELT_DECO[id];
+    if (fd) {
+      ctx.save();
+      ctx.clip();
+      drawFeltDeco(ctx, 6, 6, w - 12, h - 12, 12, fd, 0.6);
+      ctx.restore();
+    }
   });
   return key;
 }
