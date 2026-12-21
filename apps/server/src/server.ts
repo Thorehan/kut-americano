@@ -30,7 +30,9 @@ import {
   parseToken,
   routeAccountApi,
   accountRequest,
-  testerPassOk,
+  type TestSecrets,
+  limitedTry,
+  memoryTries,
   PresenceAtt,
   PresenceHub,
   PresenceSocket,
@@ -110,6 +112,8 @@ export interface ServerOptions {
   matchTiming?: MatchTiming;
   /** Sahip hesap kimlikleri (K10; Worker'daki OWNER_IDS gizli değişkeninin eşi). */
   ownerIds?: string[];
+  /** Test girişi (Worker'daki TEST_KODU / TEST_SIFRESI gizli değişkenlerinin eşi); verilmezse kapalı. */
+  test?: TestSecrets;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -130,7 +134,10 @@ const MAX_ROOMS = 2000;
 
 class WsClient implements Client {
   room: Room | null = null;
-  constructor(readonly ws: WebSocket) {}
+  constructor(
+    readonly ws: WebSocket,
+    readonly ip = 'yerel',
+  ) {}
   send(msg: ServerMsg) {
     if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
@@ -178,6 +185,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
   const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
+  const testTries = memoryTries();
   // giriş sistemi: dizinler ve posta kutusu bellekte
   const authIdx = memoryAuthIndex();
   const authEnv: AuthEnv | null = opts.login ? { ...opts.login, users: authIdx.users, mails: authIdx.mails, names, send: authIdx.send } : null;
@@ -270,10 +278,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         // test oyuncusu: süren odaların listesi (hesap + şifre)
         if (path === '/v1/rooms' && req.method === 'POST') {
-          const ok = await isTester(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass);
-          const out = ok
-            ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } }
-            : { status: 403, body: { error: 'Yetki yok.' } };
+          const t = await testerPass(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass, req.socket.remoteAddress ?? 'yerel');
+          const out = t.status === 200 ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } } : t;
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -381,10 +387,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek eskisi gibi yanıtlanır
         const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
         if (posta !== null) body = { posta: 1 };
-        const r = (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id))) ?? {
-          status: 404,
-          body: { error: 'Bulunamadı.' },
-        };
+        const run = async (): Promise<ApiResult> =>
+          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+        const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
         if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), login: true };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
@@ -411,15 +416,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     return rec && (await secretMatches(rec, secret)) ? deleteAllowed(rec, body, authEnv) : null;
   }
 
-  /** Test oyuncusu mu: hesap anahtarı (sunucuda kayıtlı test kodu) + şifre. */
-  async function isTester(auth: string | null, pass: unknown): Promise<boolean> {
-    if (!(await testerPassOk(pass))) return false;
-    return isTesterAccount(auth);
-  }
-
-  /** Yalnız hesap kontrolü (şifresiz): oda el sınırını yükseltmek için (§28 B3). */
-  async function isTesterAccount(auth: string | null): Promise<boolean> {
-    return !!(await accountFacts(auth))?.tester;
+  /** Test araçları şifresi: test oyuncusu hesabı + şifre. 200: tamam. */
+  async function testerPass(auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
+    const t = parseToken(auth);
+    if (!t || !(await accountFacts(auth))?.tester) return { status: 403, body: { error: 'Yetki yok.' } };
+    return limitedTry(testTries, 'sifre', ip, () => accountRequest(accounts.store(t.id), 'testerPass', t.secret, { pass }, Date.now(), undefined, undefined, opts.test));
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
@@ -535,7 +536,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       ws.on('close', () => matchmaker.disconnect(mmc));
       return;
     }
-    const client = new WsClient(ws);
+    const client = new WsClient(ws, req.socket.remoteAddress);
     const gate = authEnv
       ? new LoginGate<ClientMsg>(
           async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
@@ -594,8 +595,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       case 'spectate': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
-        void isTester(`Bearer ${String(msg.token ?? '')}`, msg.pass).then((ok) => {
-          if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
+        void testerPass(`Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).then((t) => {
+          if (t.status !== 200) return client.send({ t: 'error', message: t.status === 429 ? String((t.body as { error?: unknown }).error) : 'Yetki yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
           const err = room.spectate(client, msg.caps);
           if (err) return client.send({ t: 'error', message: err, fatal: true });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { memoryAccounts, parseToken, REDEEM_CODES, routeAccountApi } from '../src';
+import { memoryAccounts, parseToken, routeAccountApi, TESTER_MARK } from '../src';
 
 type Body = Record<string, unknown>;
 
@@ -48,8 +48,7 @@ describe('test oyuncusu cevabı (§64 R2)', () => {
     const p1 = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Ali', tester: true }, baseRev: 0 }))!;
     expect((p1.body as Body).tester).toBe(false);
     // test kodu kullanılmış hesap (kod düz yazılmaz; kayıt doğrudan işaretlenir)
-    const h = REDEEM_CODES.find((c) => c.reward.tester)!.hash;
-    acc.map.set(id, { ...acc.map.get(id)!, redeemed: [h] });
+    acc.map.set(id, { ...acc.map.get(id)!, redeemed: [TESTER_MARK] });
     expect(((await call('GET', '/v1/profile', auth))!.body as Body).tester).toBe(true);
     const p2 = (await call('PUT', '/v1/profile', auth, { profile: { name: 'Ali' }, baseRev: 1 }))!;
     expect((p2.body as Body).tester).toBe(true);

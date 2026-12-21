@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  REDEEM_CODES,
+  TESTER_MARK,
   TESTER_DIR_EVERY_MS,
   accountRequest,
   createAccount,
@@ -20,7 +20,6 @@ const ID_A = 'kaaaaaaaaaaaaaaaaaaa';
 const ID_B = 'kbbbbbbbbbbbbbbbbbbb';
 const OWNER = 'kowner22222222222222';
 const SECRET = 'S'.repeat(40);
-const TESTER_HASH = REDEEM_CODES.find((c) => c.reward.tester)!.hash;
 
 async function setup() {
   const acc = memoryAccounts();
@@ -28,7 +27,7 @@ async function setup() {
   for (const id of [ID_A, ID_B, OWNER]) await createAccount(acc.store(id), id, SECRET, 1000);
   const put = (id: string, name: string, games = 0, now = 2000) =>
     accountRequest(acc.store(id), 'put', SECRET, { profile: { name }, baseRev: acc.map.get(id)!.rev, card: { name, level: 3, badges: 1, games, wins: 0, avatar: 'tilki' } }, now);
-  const makeTester = (id: string) => acc.map.set(id, { ...acc.map.get(id)!, redeemed: [TESTER_HASH] });
+  const makeTester = (id: string) => acc.map.set(id, { ...acc.map.get(id)!, redeemed: [TESTER_MARK] });
   return { acc, dir, put, makeTester };
 }
 

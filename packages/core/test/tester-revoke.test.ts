@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  REDEEM_CODES,
   TESTER_REVOKED_TEXT,
   accountRequest,
   createAccount,
@@ -9,12 +8,10 @@ import {
   memoryAccounts,
   memoryRevoked,
   memoryTesters,
-  normalizeRedeemCode,
   ownerOpOf,
   ownerRequest,
   ownerTesterAction,
   revokeTester,
-  sha256Hex,
   syncTesterDir,
   testerRef,
   testerShortId,
@@ -27,19 +24,17 @@ const ID_A = 'kaaaaaaaaaaaaaaaaaaa';
 const ID_A2 = 'kaaaazzzzzzzzzzzzzzz'; // aynı kısa kimlik (K-AAAA): ref ayırt etmeli
 const OWNER = 'kowner22222222222222';
 const SECRET = 'S'.repeat(40);
-// gerçek test kodu depoda yok (yalnız özet): bu dosyaya özel bir test ödüllü kod eklenir
-const CODE = 'KUT-DENE-0065';
+// gerçek test kodu depoda yok: bu dosyaya özel uydurma değer
+const CODE = 'KUT-DENEME-UYDURMA-DEGER-0065';
 
 async function setup() {
-  if (!REDEEM_CODES.some((c) => c.reward.label === 'deneme65'))
-    REDEEM_CODES.push({ hash: await sha256Hex(normalizeRedeemCode(CODE)), reward: { label: 'deneme65', tester: true } });
   const acc = memoryAccounts();
   const dir = memoryTesters();
   const revoked = memoryRevoked();
   for (const id of [ID_A, ID_A2, OWNER]) await createAccount(acc.store(id), id, SECRET, 1000);
   const put = (id: string, name: string, now = 2000) =>
     accountRequest(acc.store(id), 'put', SECRET, { profile: { name, kp: 100_000 }, baseRev: acc.map.get(id)!.rev, card: { name, level: 3, badges: 1, games: 4, wins: 0 } }, now);
-  const redeem = (id: string) => accountRequest(acc.store(id), 'redeem', SECRET, { code: CODE });
+  const redeem = (id: string) => accountRequest(acc.store(id), 'redeem', SECRET, { code: CODE }, Date.now(), undefined, undefined, { code: CODE });
   const join = async (id: string, name: string) => {
     await put(id, name);
     expect((await redeem(id)).status).toBe(200);

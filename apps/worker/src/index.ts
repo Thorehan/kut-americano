@@ -29,7 +29,14 @@ import {
   parseToken,
   ROOM_SUMMARY_TTL_MS,
   RoomSummary,
-  testerPassOk,
+  TEST_LIMITS,
+  type TestSecrets,
+  type TestTry,
+  type TryCount,
+  type TryCounter,
+  giveTry,
+  limitedTry,
+  takeTry,
   FriendsOp,
   PeerOp,
   PeerReply,
@@ -166,6 +173,9 @@ export interface Env extends SsvEnv {
    * `wrangler secret put OWNER_IDS` ile girilir. Boşsa kimse sahip değildir.
    */
   OWNER_IDS?: string;
+  /** Test girişi (gizli değişkenler, `OWNER_IDS` gibi panelden girilir; en az 20 karakter). Yoksa ya da kısaysa o giriş kapalı. */
+  TEST_KODU?: string;
+  TEST_SIFRESI?: string;
   /** Giriş sistemi bayrağı: yalnız '1' açar. Tanımsızken /v1/auth yolları YOKTUR (404; bugünkü davranış). */
   GIRIS?: string;
   /** Parola / kod özeti sırrı ("biber", Worker sırrı; depoya yazılmaz). Yoksa /v1/auth 503 döner. */
@@ -308,7 +318,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   }
   // test oyuncusu: süren odaların listesi (hesap + şifre sunucuda doğrulanır)
   if (path === '/v1/rooms' && req.method === 'POST') {
-    if (!(await isTester(env, req.headers.get('Authorization'), (body as { pass?: unknown } | null)?.pass))) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    const t = await testerPass(env, req.headers.get('Authorization'), (body as { pass?: unknown } | null)?.pass, clientIp(req));
+    if (t.status !== 200) return json(t);
     return json({ status: 200, body: { rooms: await env.MATCH.get(env.MATCH.idFromName('global')).listRooms() } });
   }
   // arkadaşlar (§54 K8): işlem, işlemi yapanın AccountDO'sunda; karşı hesaplara oradan RPC
@@ -379,7 +390,8 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek (eski istemci) eskisi gibi yanıtlanır
   const posta = isProfile && req.method === 'GET' ? postaVersion(url.searchParams.get('posta')) : null;
   if (posta !== null) body = { posta: 1 };
-  const r = (await stub.request(passOp ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
+  if (isRedeem) return json(await limitedTry(testTries(env), 'kod', clientIp(req), async () => (await stub.request('redeem', tok.secret, body, tok.id)) as ApiResult));
+  const r = (await stub.request(passOp ?? (isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
   if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true };
@@ -388,15 +400,28 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   return json(r);
 }
 
-/** Test oyuncusu mu: şifre + hesabın test kodunu kullanmış olması (AccountDO'da). */
-async function isTester(env: Env, auth: string | null, pass: unknown): Promise<boolean> {
-  if (!(await testerPassOk(pass))) return false;
-  return isTesterAccount(env, auth);
+const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? 'yerel';
+const testSecrets = (env: Env): TestSecrets => ({ code: env.TEST_KODU, pass: env.TEST_SIFRESI });
+
+/** Test girişinin ağ başına ve genel deneme sayaçları (AccountDO: `ip:<adres>` bellekte, `test:sinir` depoda). */
+function testTries(env: Env): TryCounter {
+  const at = (name: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(name));
+  return {
+    take: async (kind, ip) => {
+      if (!(await at(`ip:${ip}`).testTake(kind, 'ip'))) return false;
+      if (await at('test:sinir').testTake(kind, 'all')) return true;
+      await at(`ip:${ip}`).testGive(kind, 'ip');
+      return false;
+    },
+    give: async (kind, ip) => void (await Promise.all([at(`ip:${ip}`).testGive(kind, 'ip'), at('test:sinir').testGive(kind, 'all')])),
+  };
 }
 
-/** Yalnız hesap kontrolü (şifresiz): hesap test kodunu kullanmış mı. Oda el sınırını yükseltmek için (§28 B3). */
-async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> {
-  return !!(await accountFacts(env, auth))?.tester;
+/** Test araçları şifresi: hesap test oyuncusu olmalı, şifreyi ve hesap başına sınırı AccountDO denetler. 200: tamam. */
+async function testerPass(env: Env, auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
+  const tok = parseToken(auth);
+  if (!tok || !(await accountFacts(env, auth))?.tester) return { status: 403, body: { error: 'Yetki yok.' } };
+  return limitedTry(testTries(env), 'sifre', ip, async () => (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('testerPass', tok.secret, { pass })) as ApiResult);
 }
 
 /**
@@ -452,7 +477,10 @@ export default {
 };
 
 class SocketClient implements Client {
-  constructor(readonly ws: WebSocket) {}
+  constructor(
+    readonly ws: WebSocket,
+    readonly ip = '',
+  ) {}
   send(msg: ServerMsg) {
     try {
       this.ws.send(JSON.stringify(msg));
@@ -519,7 +547,7 @@ export class RoomDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [clientSide, serverSide] = Object.values(pair) as [WebSocket, WebSocket];
     serverSide.accept();
-    const client = new SocketClient(serverSide);
+    const client = new SocketClient(serverSide, clientIp(req));
     let closed = false;
     const gate = loginOpen(this.env)
       ? new LoginGate<ClientMsg>(
@@ -589,8 +617,8 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown; caps?: unknown }) {
-    const ok = await isTester(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass);
-    if (!ok) return client.send({ t: 'error', message: 'Yetki yok.', fatal: true });
+    const t = await testerPass(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).catch(() => null);
+    if (t?.status !== 200) return client.send({ t: 'error', message: t?.status === 429 ? String((t.body as { error?: unknown }).error) : 'Yetki yok.', fatal: true });
     if (!this.room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
     const err = this.room.spectate(client, msg.caps);
     if (err) client.send({ t: 'error', message: err, fatal: true });
@@ -699,6 +727,7 @@ export class AccountDO extends DurableObject<Env> {
           }
         : undefined,
       id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
+      testSecrets(this.env),
     );
     // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
     if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
@@ -1104,6 +1133,25 @@ export class AccountDO extends DurableObject<Env> {
     let w = this.ipWins.get(kind);
     if (!w) this.ipWins.set(kind, (w = new RateWindow(max, windowMs)));
     return w.hit(kind);
+  }
+
+  /** Test girişi denemeleri: ağ sayacı yalnız bellekte; genel sayaç depoda (nesne uyusa da sıfırlanmaz). */
+  private testIp = new Map<TestTry, TryCount>();
+
+  async testTake(kind: TestTry, scope: 'ip' | 'all'): Promise<boolean> {
+    const cur = scope === 'ip' ? this.testIp.get(kind) : await this.ctx.storage.get<TryCount>(`test:${kind}`);
+    const next = takeTry(cur, TEST_LIMITS[scope][kind], Date.now());
+    if (!next) return false;
+    if (scope === 'ip') this.testIp.set(kind, next);
+    else await this.ctx.storage.put(`test:${kind}`, next);
+    return true;
+  }
+
+  async testGive(kind: TestTry, scope: 'ip' | 'all'): Promise<void> {
+    const next = giveTry(scope === 'ip' ? this.testIp.get(kind) : await this.ctx.storage.get<TryCount>(`test:${kind}`));
+    if (!next) return;
+    if (scope === 'ip') this.testIp.set(kind, next);
+    else await this.ctx.storage.put(`test:${kind}`, next);
   }
 }
 

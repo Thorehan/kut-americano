@@ -1,4 +1,4 @@
-import { type OwnerTestersReply, type RoomSummary, ciftOkeyOn } from '@kut/core';
+import { type OwnerTestersReply, type RoomSummary, bindTesterPass, ciftOkeyOn } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
@@ -963,6 +963,7 @@ export function publicCard() {
 }
 
 bindPassApi((m, p, b) => accountApi(m, p, b));
+bindTesterPass(async (pass) => (await checkTesterPass(pass)).ok);
 bindOfflineKp(() => (acc && !halted() ? acc.id : null));
 // bağlantı yokken (yalnız bu bilgi kullanılıyorsa) olağan eşitleme denenir; oturum düşmüşse yalnız ulaşılıyor mu bakılır
 bindProbe(() => (halted() ? api('GET', '/v1/profile') : sync()));
@@ -990,13 +991,24 @@ export function accountToken(): string | null {
 }
 
 /** Test oyuncusu: süren odalar (hesap + şifre sunucuda doğrulanır). */
-export async function testerRooms(pass: string): Promise<{ ok: true; rooms: RoomSummary[] } | { ok: false; message: string }> {
+export async function testerRooms(pass: string): Promise<{ ok: true; rooms: RoomSummary[] } | { ok: false; reason: TesterPassFail; message: string }> {
+  const none = { ok: false as const, reason: 'baglanti' as const, message: 'Sunucuya ulaşılamadı.' };
   if (!acc) await sync();
-  if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı.' };
+  if (!acc) return none;
   const r = await api('POST', '/v1/rooms', { pass });
-  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı.' };
-  if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Liste alınamadı.') };
+  if (!r) return none;
+  if (r.status !== 200) return { ok: false, reason: r.status === 403 ? 'sifre' : r.status === 429 ? 'sinir' : 'baglanti', message: String(r.body.error ?? 'Liste alınamadı.') };
   return { ok: true, rooms: (r.body.rooms as RoomSummary[]) ?? [] };
+}
+
+/** Test şifresi neden geçmedi: yanlış (ya da yetki yok) · çok deneme · sunucuya ulaşılamadı. */
+export type TesterPassFail = 'sifre' | 'sinir' | 'baglanti';
+
+/** TEST ARAÇLARI şifresi doğru mu: yalnız sunucu bilir (eski sunucuda da aynı uç). `message` ekranda gösterilebilir. */
+export async function checkTesterPass(pass: string): Promise<{ ok: true } | { ok: false; reason: TesterPassFail; message: string }> {
+  const r = await testerRooms(pass);
+  if (r.ok) return { ok: true };
+  return { ...r, message: r.reason === 'sifre' ? 'Şifre yanlış.' : r.reason === 'sinir' ? r.message : 'Sunucuya ulaşılamadı.' };
 }
 
 // ---------------------------------------------------------------- sahip (K10)

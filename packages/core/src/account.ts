@@ -15,8 +15,9 @@
  *   GET    /v1/pass     → 200 { pass }  (§72 B; profil yanıtında da var)
  *   POST   /v1/pass/claim { lane: 'free', tier } → 200 { reward, pass, already? } · 403 ulaşılmadı / pass yolu
  */
-import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode } from './redeem';
-import { TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
+import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, type RedeemReward } from './redeem';
+import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
+import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
@@ -36,6 +37,8 @@ export interface AccountRecord {
   redeemed?: string[];
   /** Yanlış kod denemeleri (kaba denemeye karşı). */
   redeemFails?: { count: number; since: number };
+  /** Yanlış test şifresi denemeleri (yalnız test oyuncusunda). */
+  passFails?: TryCount;
   /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
   social?: SocialData;
   /** Herkese açık özet: profil yazılırken istemcinin gönderdiği `card` (arkadaş listesinde görünür). */
@@ -200,7 +203,8 @@ export async function createAccount(store: AccountStore, id: string, secret: str
   return { status: 201, body: { id, token: `${id}.${secret}`, rev: 0 } };
 }
 
-export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'pass' | 'passClaim';
+/** testerPass: test araçları şifresi (yalnız sunucu içinden; oda listesi ve izleme). */
+export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim';
 
 /** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
 export function passViewOf(rec: AccountRecord, now: number) {
@@ -218,6 +222,8 @@ export async function accountRequest(
   beforeDelete?: (rec: AccountRecord) => Promise<void>,
   /** Profil yazıldıktan sonra (§61 ad eşitlemesi); dönen alanlar yanıta eklenir. */
   afterPut?: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  /** Test girişinin gizli ayarları (redeem ve testerPass); verilmezse test girişi kapalı. */
+  secrets?: TestSecrets,
 ): Promise<ApiResult> {
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
@@ -226,6 +232,23 @@ export async function accountRequest(
   const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
   if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
+  if (op === 'testerPass') {
+    if (!isTesterRecord(rec)) return err(403, 'Yetki yok.');
+    const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
+    // özet hesaplanırken başka istek kaydı değiştirmiş olabilir: sayaç güncelinden
+    rec = await store.load();
+    if (!rec) return authFail(rec);
+    if (!triesLeft(rec.passFails, TEST_LIMITS.account, now)) return err(429, TOO_MANY);
+    if (!good) {
+      await store.save({ ...rec, passFails: addTry(rec.passFails, now) });
+      return { status: 403, body: { error: 'Şifre yanlış.', reason: 'sifre' } };
+    }
+    if (rec.passFails) {
+      const { passFails: _, ...rest } = rec;
+      await store.save(rest);
+    }
+    return { status: 200, body: { ok: true } };
+  }
   if (op === 'get') {
     const touched = await touchSession(rec, secret, now);
     if (touched) await store.save((rec = touched));
@@ -250,11 +273,15 @@ export async function accountRequest(
     return { status: 200, body: { ok: true } };
   }
   if (op === 'redeem') {
-    const fails = rec.redeemFails && now - rec.redeemFails.since < REDEEM_LOCK_MS ? rec.redeemFails : { count: 0, since: now };
-    if (fails.count >= REDEEM_MAX_FAILS) return err(429, 'Çok fazla yanlış deneme — biraz sonra tekrar dene.');
     const code = normalizeRedeemCode(String((body as { code?: unknown } | null)?.code ?? ''));
     const hash = await sha256Hex(code);
-    const entry = code.length >= 6 ? REDEEM_CODES.find((c) => c.hash === hash) : undefined;
+    const tester = await testCodeMatches(code, secrets);
+    // özet hesaplanırken başka istek kaydı değiştirmiş olabilir: sayaç güncelinden
+    rec = await store.load();
+    if (!rec) return authFail(rec);
+    const fails = rec.redeemFails && now - rec.redeemFails.since < REDEEM_LOCK_MS ? rec.redeemFails : { count: 0, since: now };
+    if (fails.count >= REDEEM_MAX_FAILS) return err(429, 'Çok fazla yanlış deneme — biraz sonra tekrar dene.');
+    const entry: { hash: string; reward: RedeemReward } | undefined = tester ? { hash: TESTER_MARK, reward: { label: 'Test oyuncusu', tester: true } } : code.length >= 6 ? REDEEM_CODES.find((c) => c.hash === hash) : undefined;
     if (!entry) {
       await store.save({ ...rec, redeemFails: { count: fails.count + 1, since: fails.since } });
       return err(404, 'Kod geçersiz.');
@@ -263,8 +290,8 @@ export async function accountRequest(
     // yoksa istemci test işaretini geri yakar); sayılmaz, deneme hakkından düşmez
     if (entry.reward.tester && rec.testerRevoked) return err(403, TESTER_REVOKED_TEXT);
     // zaten kullanılmış: ödül yeniden bildirilir (istemci yalnız kalıcı işaretleri geri yükler, KP tekrar verilmez)
-    if (rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
-    const used: AccountRecord = { ...rec, redeemed: [...(rec.redeemed ?? []), hash], redeemFails: undefined };
+    if (entry.reward.tester ? isTesterRecord(rec) : rec.redeemed?.includes(hash)) return { status: 200, body: { reward: entry.reward, already: true } };
+    const used: AccountRecord = { ...rec, redeemed: [...(rec.redeemed ?? []), entry.hash], redeemFails: undefined };
     // posta kutusunu bilen istemci: KP kutuya düşer (yanıt kaybolsa da ödül durur); eski istemci KP'yi kendisi ekler
     if (entry.reward.kp && (body as { posta?: unknown }).posta) {
       const id = `k:${hash.slice(0, 16)}`;
@@ -320,6 +347,7 @@ export async function routeAccountApi(
   body: unknown,
   storeFor: (id: string) => AccountStore,
   now = Date.now(),
+  secrets?: TestSecrets,
 ): Promise<ApiResult | null> {
   if (path === '/v1/account' && method === 'POST') {
     const { id, secret } = newAccountCredentials();
@@ -332,7 +360,7 @@ export async function routeAccountApi(
   if (!isProfile && !isDelete && !isRedeem && !pass) return null;
   const tok = parseToken(auth);
   if (!tok) return err(401, 'Giriş gerekli.');
-  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now);
+  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets);
 }
 
 /** §72 B: pass uçları → işlem (Worker ve yerel sunucu aynı eşlemeyi kullanır). */

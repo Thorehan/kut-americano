@@ -1,8 +1,7 @@
 /**
- * Hediye kodları (Ayarlar → Hediye Kodu). Kodlar sunucuda doğrulanır; burada yalnızca
- * SHA-256 özetleri durur (kodun kendisi depoda görünmez). Her hesap bir kodu bir kez kullanır.
- * Yeni kod: normalize edilmiş kodun (büyük harf, yalnız harf/rakam) SHA-256 özetini ekle ve
- * sunucuyu yeniden dağıt.
+ * Hediye kodları (Ayarlar → Hediye Kodu), yalnız sunucuda doğrulanır. Her hesap bir kodu bir kez kullanır.
+ * Test oyuncusu kodu burada DEĞİL: sunucunun gizli ayarında (bkz. testGate.ts). Buraya yalnız Küt Puanı kodu eklenir;
+ * depo herkese açık olduğundan kod uzun ve rastgele olmalı (normalize edilmiş kodun SHA-256 özeti yazılır).
  */
 
 export interface RedeemReward {
@@ -14,10 +13,7 @@ export interface RedeemReward {
   kp?: number;
 }
 
-export const REDEEM_CODES: { hash: string; reward: RedeemReward }[] = [
-  // test oyuncuları (kod: geliştiriciden)
-  { hash: 'f00da4215d5389f7ec89172949e86aaabab1e77c948f8fa35d107870fae6acf5', reward: { label: 'Test oyuncusu', tester: true } },
-];
+export const REDEEM_CODES: { hash: string; reward: Omit<RedeemReward, 'tester'> }[] = [];
 
 /** "kut-test 1234" → "KUTTEST1234" */
 export function normalizeRedeemCode(s: string): string {

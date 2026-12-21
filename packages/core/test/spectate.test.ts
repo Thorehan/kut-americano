@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Client, Room, ServerMsg, cleanRack, testerPassOk, isTesterRecord, normalizeTesterPass, REDEEM_CODES } from '../src';
+import { Client, Room, ServerMsg, cleanRack, testerPassOk, isTesterRecord, normalizeTesterPass, TESTER_MARK } from '../src';
 
 class FakeClient implements Client {
   msgs: ServerMsg[] = [];
@@ -25,15 +25,15 @@ function started() {
 }
 
 describe('test oyuncusu: gizli izleme', () => {
-  it('şifre: yanlışlar reddedilir; büyük/küçük harf ve boşluk normalize edilir (şifre depoda yok, yalnız özeti)', async () => {
+  it('şifre: istemci kendi başına doğrulayamaz (sunucuya bağlı değilse kapalı); büyük/küçük harf ve boşluk normalize edilir', async () => {
     expect(await testerPassOk('')).toBe(false);
     expect(await testerPassOk('yanlis')).toBe(false);
     expect(normalizeTesterPass('  ABÇ1 ')).toBe('abç1');
   });
 
   it('test kodu kullanmış hesap test oyuncusudur', () => {
-    const h = REDEEM_CODES.find((c) => c.reward.tester)!.hash;
-    expect(isTesterRecord({ redeemed: [h] })).toBe(true);
+    expect(isTesterRecord({ redeemed: [TESTER_MARK] })).toBe(true);
+    expect(isTesterRecord({ redeemed: ['0'.repeat(64)] })).toBe(false);
     expect(isTesterRecord({ redeemed: [] })).toBe(false);
     expect(isTesterRecord(null)).toBe(false);
   });

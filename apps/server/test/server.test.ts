@@ -359,12 +359,9 @@ describe('arkadaşlar ve çevrimiçi durum (§54 K8)', () => {
 
 describe('sahibe özel test oyuncusu listesi (K10)', () => {
   it('test kodu → dizin; liste yalnız sahibe; ad değişimi; hesap silinince düşer', async () => {
-    const { REDEEM_CODES, sha256Hex } = await import('@kut/core');
-    // depodaki gerçek kod değil: yalnız bu teste özel sahte test oyuncusu kodu
-    const entry = { hash: await sha256Hex('K10SAHTEKOD'), reward: { label: 'Test oyuncusu', tester: true } };
-    REDEEM_CODES.push(entry);
+    // uydurma değer: gerçek kod depoda yok
     const owners: string[] = [];
-    const s2 = await startServer({ port: 0, ownerIds: owners });
+    const s2 = await startServer({ port: 0, ownerIds: owners, test: { code: 'K10-UYDURMA-DENEME-KODU' } });
     try {
       const base = `http://localhost:${s2.port}`;
       const make = async (name: string) => {
@@ -390,7 +387,7 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
       expect(empty).toMatchObject({ testers: [], newSince: 0 });
 
       // Ayşe test kodunu girer: hemen dizinde
-      const red = await fetch(`${base}/v1/redeem`, { method: 'POST', headers: ayse.auth, body: JSON.stringify({ code: 'K10SAHTEKOD' }) });
+      const red = await fetch(`${base}/v1/redeem`, { method: 'POST', headers: ayse.auth, body: JSON.stringify({ code: 'K10-UYDURMA-DENEME-KODU' }) });
       expect(red.status).toBe(200);
       type Rows = { testers: { name: string; prevName?: string; short: string; games: number; legacy?: boolean }[]; newSince: number };
       let rows = (await (await list(owner, true)).json()) as Rows;
@@ -411,7 +408,6 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
       expect(rows.testers).toEqual([]);
       void can;
     } finally {
-      REDEEM_CODES.splice(REDEEM_CODES.indexOf(entry), 1);
       await s2.close();
     }
   });
@@ -419,11 +415,9 @@ describe('sahibe özel test oyuncusu listesi (K10)', () => {
 
 describe('§65 test oyuncusunu elle kaldırma', () => {
   it('yapımcı kaldırır: yetki düşer, kod reddedilir, Kaldırılanlar → Geri ver; tam kimlik ve anahtar sızmaz', async () => {
-    const { REDEEM_CODES, sha256Hex, TESTER_REVOKED_TEXT } = await import('@kut/core');
-    const entry = { hash: await sha256Hex('K65SAHTEKOD'), reward: { label: 'Test oyuncusu', tester: true } };
-    REDEEM_CODES.push(entry);
+    const { TESTER_REVOKED_TEXT } = await import('@kut/core');
     const owners: string[] = [];
-    const s2 = await startServer({ port: 0, ownerIds: owners });
+    const s2 = await startServer({ port: 0, ownerIds: owners, test: { code: 'K65-UYDURMA-DENEME-KODU' } });
     const seen: string[] = [];
     try {
       const base = `http://localhost:${s2.port}`;
@@ -443,7 +437,7 @@ describe('§65 test oyuncusunu elle kaldırma', () => {
       const ayse = await make('Ayşe');
       const can = await make('Can');
       owners.push(owner.id);
-      for (const u of [ayse, can]) expect((await call('POST', '/v1/redeem', u, { code: 'K65SAHTEKOD' })).status).toBe(200);
+      for (const u of [ayse, can]) expect((await call('POST', '/v1/redeem', u, { code: 'K65-UYDURMA-DENEME-KODU' })).status).toBe(200);
       type Row = { name: string; short: string; ref?: string; at?: number };
       const list = async () => (await call('GET', '/v1/owner/testers', owner)).body as { testers: Row[]; removed?: Row[] };
       let l = await list();
@@ -468,7 +462,7 @@ describe('§65 test oyuncusunu elle kaldırma', () => {
       expect(prof.tester).toBe(false);
       expect(prof.profile).toMatchObject({ name: 'Ayşe', kp: 100_000 });
       // kod yeniden: açık ret
-      expect(await call('POST', '/v1/redeem', ayse, { code: 'K65SAHTEKOD' })).toEqual({ status: 403, body: { error: TESTER_REVOKED_TEXT } });
+      expect(await call('POST', '/v1/redeem', ayse, { code: 'K65-UYDURMA-DENEME-KODU' })).toEqual({ status: 403, body: { error: TESTER_REVOKED_TEXT } });
       // profil yazımı dizine geri sokmaz
       await call('PUT', '/v1/profile', ayse, { profile: { name: 'Ayşe', kp: 100_000 }, baseRev: 1, card: { name: 'Ayşe', level: 2, badges: 0, games: 5, wins: 1 } });
       expect((await list()).testers.map((t) => t.name)).toEqual(['Can']);
@@ -480,7 +474,7 @@ describe('§65 test oyuncusunu elle kaldırma', () => {
       expect(l.testers.map((t) => t.name).sort()).toEqual(['Ayşe', 'Can']);
       expect(l.removed).toEqual([]);
       expect((await call('GET', '/v1/profile', ayse)).body.tester).toBe(true);
-      expect((await call('POST', '/v1/redeem', ayse, { code: 'K65SAHTEKOD' })).body).toMatchObject({ already: true });
+      expect((await call('POST', '/v1/redeem', ayse, { code: 'K65-UYDURMA-DENEME-KODU' })).body).toMatchObject({ already: true });
 
       // sızma denetimi: hiçbir yanıtta başka hesabın tam kimliği ya da gizli anahtarı yok
       const own = seen.filter((t) => t.includes('testers') || t.includes('"ok":true') || t.includes('removed'));
@@ -490,7 +484,6 @@ describe('§65 test oyuncusunu elle kaldırma', () => {
         expect(t).not.toContain(u.token.split('.')[1]);
       }
     } finally {
-      REDEEM_CODES.splice(REDEEM_CODES.indexOf(entry), 1);
       await s2.close();
     }
   });
@@ -867,6 +860,32 @@ describe('N23 posta kutusu (/v1/posta/al, /v1/owner/posta)', () => {
       expect((await call('GET', '/v1/owner/posta', owner.token)).body.list).toMatchObject([{ id, off: true }]);
     } finally {
       await s2.close();
+    }
+  });
+});
+
+describe('test girişi sınırları (yerel sunucu)', () => {
+  it('oda listesi: test oyuncusu değilse ve şifre yanlışsa 403, çok yanlışta 429; doğru şifre sayılmaz; ayar yoksa kapalı', async () => {
+    const test = { code: 'UYDURMA-KOD-DENEME-ABCDEFGH', pass: 'uydurma-sifre-deneme-abcdefgh' };
+    const s2 = await startServer({ port: 0, test });
+    const s3 = await startServer({ port: 0 });
+    try {
+      const user = async (port: number) => {
+        const c = (await (await fetch(`http://localhost:${port}/v1/account`, { method: 'POST' })).json()) as { token: string };
+        return (path: string, body: unknown) => fetch(`http://localhost:${port}${path}`, { method: 'POST', headers: { authorization: `Bearer ${c.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> }));
+      };
+      const a = await user(s2.port);
+      expect((await a('/v1/rooms', { pass: test.pass })).status).toBe(403);
+      expect((await a('/v1/redeem', { code: test.code })).status).toBe(200);
+      for (let i = 0; i < 30; i++) expect((await a('/v1/rooms', { pass: test.pass })).status).toBe(200);
+      for (let i = 0; i < 8; i++) expect((await a('/v1/rooms', { pass: `yanlis${i}` })).status).toBe(403);
+      expect((await a('/v1/rooms', { pass: test.pass })).status).toBe(429);
+      const b = await user(s3.port);
+      expect((await b('/v1/redeem', { code: test.code })).status).toBe(404);
+      expect((await b('/v1/rooms', { pass: test.pass })).status).toBe(403);
+    } finally {
+      await s2.close();
+      await s3.close();
     }
   });
 });

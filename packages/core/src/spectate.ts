@@ -1,13 +1,15 @@
 import type { GameMode, Phase } from './game';
 import type { RuleOrder } from './contracts';
-import { REDEEM_CODES } from './redeem';
 import type { Tile } from './tiles';
 
 /**
- * Test oyuncusu araçları (İstişare §24): gizli izleme. Yalnız test oyuncusu hesabı + şifre ile.
- * Şifrenin kendisi depoda durmaz; yalnız SHA-256 özeti (küçük harf, NFC, baştaki/sondaki boşluk yok).
+ * Test oyuncusu araçları (İstişare §24): gizli izleme. Yalnız test oyuncusu hesabı + şifre ile; ikisi de sunucuda
+ * doğrulanır (testGate.ts).
  */
-export const TESTER_PASS_HASH = '1a2617c9af5c308674e1eafcc0b0f24fc6d83a8d5c5eac996c194f60cc8d2915';
+/** Test kodunu kullanmış hesabın kaydındaki işaret (`redeemed`). */
+export const TESTER_MARK = 'test';
+/** Eski test kodunu kullanmış hesapların işareti: yalnız yetkilerini korumak için; bu kod artık kabul edilmez. */
+const OLD_TESTER_MARK = 'f00da4215d5389f7ec89172949e86aaabab1e77c948f8fa35d107870fae6acf5';
 
 export function normalizeTesterPass(s: unknown): string {
   return String(s ?? '')
@@ -23,7 +25,7 @@ export function normalizeTesterPass(s: unknown): string {
  */
 export function isTesterRecord(rec: { redeemed?: string[]; testerRevoked?: unknown } | null | undefined): boolean {
   if (!rec || rec.testerRevoked) return false;
-  return !!rec.redeemed?.some((h) => REDEEM_CODES.find((c) => c.hash === h)?.reward.tester);
+  return !!rec.redeemed?.some((h) => h === TESTER_MARK || h === OLD_TESTER_MARK);
 }
 
 /** §65: kaldırılan hesap test kodunu yeniden girince (açık ret metni; kullanıcı kararı). */
@@ -99,11 +101,14 @@ export interface RoomSummary {
   updatedAt: number;
 }
 
-/** Şifre doğru mu (yalnız özet karşılaştırılır). */
+let passCheck: ((pass: string) => Promise<boolean>) | null = null;
+/** İstemci: şifreyi sunucuya soran işlev (account.ts bağlar). */
+export function bindTesterPass(fn: (pass: string) => Promise<boolean>) {
+  passCheck = fn;
+}
+/** İstemci: şifre doğru mu (sunucuya sorulur). Nedeni de isteyen ekran account.ts `checkTesterPass`'ı kullanır. */
 export async function testerPassOk(pass: unknown): Promise<boolean> {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizeTesterPass(pass)));
-  const hex = Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
-  return hex === TESTER_PASS_HASH;
+  return passCheck ? passCheck(String(pass ?? '')) : false;
 }
 
 /** Oda listesindeki eski kayıtlar (güncellenmeyen oda) bu süreden sonra düşer. */

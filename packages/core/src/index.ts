@@ -19,6 +19,7 @@ export * from './posta';
 export * from './match';
 export * from './redeem';
 export * from './spectate';
+export * from './testGate';
 export * from './deal';
 export * from './pause';
 export * from './ciftOkey';
