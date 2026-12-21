@@ -4,6 +4,7 @@ export * from './layoff';
 export * from './contracts';
 export * from './custom';
 export * from './solver';
+export * from './diz';
 export * from './game';
 export * from './bot';
 export * from './rng';
