@@ -92,18 +92,19 @@ export function hediyeSecimi(
 
 /** Varan hediye: simge ve altında "Ali → Banu" / hediyenin adı. (0, 0) simgenin ortası. */
 export function hediyeEtiketi(scene: Phaser.Scene, id: string, from: string, to: string): Phaser.GameObjects.Container {
-  const W = 176;
   // uzun adlar ayrı ayrı sığar; ok her zaman görünür
-  const a = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), from, 66, 14);
+  const a = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), from, 104, 14);
   const ok = txt(scene, 0, 0, '→', 14, UI.goldHex, 900).setOrigin(0, 0.5);
-  const b = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), to, 66, 14);
+  const b = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), to, 104, 14);
+  const W = Math.max(176, Math.ceil(a.width + ok.width + b.width) + 40); // ada göre genişler (en çok ~265)
   const g = scene.add.graphics();
   g.fillStyle(0x06191b, 0.92).fillRoundedRect(-W / 2, 40, W, 48, 14);
   g.lineStyle(2, renk(giftById(id)?.kp ?? 0), 1).strokeRoundedRect(-W / 2, 40, W, 48, 14);
   a.setPosition(-(a.width + ok.width + b.width + 12) / 2, 54);
   ok.setPosition(a.x + a.width + 6, 54);
   b.setPosition(ok.x + ok.width + 6, 54);
-  return scene.add.container(0, 0, [g, hediyeCiz(scene, id, 0, 0, 38), a, ok, b, txt(scene, 0, 74, giftById(id)?.name ?? 'Hediye', 15, UI.goldHex, 900).setOrigin(0.5)]);
+  const c = scene.add.container(0, 0, [g, hediyeCiz(scene, id, 0, 0, 38), a, ok, b, txt(scene, 0, 74, giftById(id)?.name ?? 'Hediye', 15, UI.goldHex, 900).setOrigin(0.5)]);
+  return c.setData('w', W);
 }
 
 /** Hediye gönderenin koltuğundan alıcının yanına kavisle uçar; varınca `done`. Animasyonlar azaltılmışsa uçuş yok. */

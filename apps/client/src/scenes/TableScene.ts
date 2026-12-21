@@ -2057,7 +2057,8 @@ export class TableScene extends Phaser.Scene {
       yanit: 'Yanıt gelmedi, bağlantını kontrol et.',
     }[no];
     sfx.error();
-    showNotice(this, 'warn', text, { place: 'table' });
+    // seçim penceresi açıkken onun üst kenarının üstünde: fiyatları örtmez
+    showNotice(this, 'warn', text, w && this.overlay === w.c ? { y: 48 } : { place: 'table' });
   }
 
   /** Masadaki herkes görür: hediye gönderenden alıcıya uçar, alıcının yanında adıyla kısa süre durur. */
@@ -2071,7 +2072,11 @@ export class TableScene extends Phaser.Scene {
     hediyeUcur(this, id, start, spot, () => {
       if (!this.sys.isActive()) return;
       const e = hediyeEtiketi(this, id, a.name, b.name);
-      e.setPosition(spot.x, spot.y - 22).setScale(0.6);
+      // etiket ifadeden geniş (176-265x130): yandaki oyuncunun panosuna ve yönlendirme şeridine binmesin
+      const pay = (e.getData('w') as number) / 2 + 18;
+      const x = Phaser.Math.Clamp(spot.x, TABLE.x + pay, TABLE.x + TABLE.w - pay);
+      const bar = to === 0 && this.statusBox?.visible ? this.statusBox.getBounds().top - 96 : Infinity;
+      e.setPosition(x, Math.min(spot.y - 22, bar)).setScale(0.6);
       this.playEmote(to, e, 1, 2400);
       sfx.select();
     });
@@ -6931,7 +6936,7 @@ export class TableScene extends Phaser.Scene {
     const g = this.add.graphics();
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
-    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1), this.frameOf(seat)));
+    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? (p.isBot ? p.name.slice(-1) : p.name.slice(0, 1)), this.frameOf(seat)));
     // sağ üst köşe hediye düğmesine ayrıldı: ad ve haplar oraya girmez
     const sag = cx + W / 2 - 200;
     const nameT = fitText(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900), p.name, sag - (cx - W / 2 + 128), 28, 16, false);
@@ -6984,10 +6989,12 @@ export class TableScene extends Phaser.Scene {
           ['Galibiyet', `${human.wins}`],
           ['Oran', human.games ? `%${Math.round((human.wins / human.games) * 100)}` : '—'],
         ]
-      : [
-          ['Tür', 'Bilgisayar'],
-          ['Zorluk', 'Normal'],
-        ];
+      : p.isBot
+        ? [
+            ['Tür', 'Bilgisayar'],
+            ['Zorluk', 'Normal'],
+          ]
+        : []; // kartı gelmemiş oyuncu: yalnız bu oyun
     // ikişerli kutular
     const cw = (lw - 8) / 2;
     cells.forEach(([k, v], i) => {
