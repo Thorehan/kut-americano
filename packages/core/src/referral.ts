@@ -241,7 +241,7 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mail?: OkeyMail; cifts?: number }): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mail?: OkeyMail; cifts?: number; mor?: boolean }): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // okeyle bitiş ödülü aynı yazmayla kutuya düşer; kutuda duran kimlik = bu oyun sayılmış (tekrar gelen bildirim)
@@ -252,8 +252,11 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
   }
   // çift okey rozeti: aynı yazma; kart da güncellenir ki yeni arkadaşa giden kopya doğru olsun
   if (game?.cifts) {
+    // Çift Eli'nde kazanıldıysa rozet mor (aynı oyunda ikisi de olduysa mor kazanır); sonraki normal çift okey süreyi
+    // uzatır, mor olanın süresini değiştirmez
     const ciftOkey = ciftOkeyEnd(now);
-    rec0 = { ...rec0, ciftOkey, ...(rec0.card ? { card: ciftOkeyCard(ciftOkey, rec0.card, now) } : {}) };
+    const ciftOkeyMor = game.mor ? ciftOkey : rec0.ciftOkeyMor;
+    rec0 = { ...rec0, ciftOkey, ...(ciftOkeyMor ? { ciftOkeyMor } : {}), ...(rec0.card ? { card: ciftOkeyCard(ciftOkey, rec0.card, now, ciftOkeyMor) } : {}) };
   }
   let r = referralOf(rec0);
   r = { ...r, online: Math.min(r.online + 1, 1e6) };

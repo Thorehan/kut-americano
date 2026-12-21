@@ -422,13 +422,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number; ciftOkeyMor?: number } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number; ciftOkeyMor?: number };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
   }
 
   const wss = new WebSocketServer({
