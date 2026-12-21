@@ -176,7 +176,19 @@ let persistAsked = false;
  */
 let logoPlayed = false;
 
+/**
+ * Menü düğmelerinin girişi (ms; `ac` uygulama açılışındaki ilk menü, `don` her dönüş, online oyundan dönüş dahil).
+ * Dönüşte logo beklenmez: düğmeler ilk karede görünür ve birlikte kısa bir kaymayla oturur (en geç 40 + 200 ms).
+ * Açılışta logo inerken gelirler. Kayma sabit yönlü ve taşmasız (Cubic.easeOut).
+ */
+const GIRIS = {
+  ac: { sub: 160, play: 120, card: 150, step: 30, dock: 200, ms: 240 },
+  don: { sub: 0, play: 0, card: 0, step: 20, dock: 0, ms: 200 },
+} as const;
+
 export class MenuScene extends Phaser.Scene {
+  /** Bu menünün giriş zamanları (açılış ya da dönüş). */
+  private giris: (typeof GIRIS)[keyof typeof GIRIS] = GIRIS.ac;
   private ruleOrder: RuleOrder = 'classic';
   /** Botlarla oynanacak özel eller (§82; sırayla, tekrar edebilir). Boşsa uzunluk seçimi geçerli. */
   private ownHands: CustomContract[] = [];
@@ -217,7 +229,8 @@ export class MenuScene extends Phaser.Scene {
     // Rastgele yalnız kısa modda (C4)
     if (this.lastLength !== 'short') this.ruleOrder = 'classic';
 
-    // Açılış tek zamanlamada (§26 G2): üst çubuk → logo → oyna alanı → kartlar (60 ms arayla) → alt çubuk
+    // Giriş tek zamanlamada (GIRIS): açılışta logo inerken, dönüşte hemen
+    this.giris = logoPlayed ? GIRIS.don : GIRIS.ac;
     stackNotices(this, () => this.modalOpen()); // bildirimler üst üste yığılır (yalnız ana menü)
     const top = this.grab(() => this.buildTopBar());
     this.buildHero();
@@ -227,8 +240,8 @@ export class MenuScene extends Phaser.Scene {
     this.buildPosta();
     const dock = this.grab(() => this.buildDock());
     this.enter(top, 0, -16);
-    this.enter(play, 600, 16);
-    this.enter(dock, 780, 20);
+    this.enter(play, this.giris.play, 16);
+    this.enter(dock, this.giris.dock, 20);
     this.buildShine();
     txt(this, GAME_W - 14, 708, VERSION, 13, 'rgba(255,255,255,0.3)', 800).setOrigin(1, 1);
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
@@ -369,7 +382,10 @@ export class MenuScene extends Phaser.Scene {
     return this.children.list.slice(n);
   }
 
-  /** Nesneler `dy` kadar öteden solarak yerine gelir (250 ms); animasyonlar azaltılmışsa hemen yerinde. */
+  /**
+   * Nesneler `dy` kadar öteden kayarak yerine gelir; açılışta solarak, dönüşte ilk kareden görünür (yarı yol, solma yok).
+   * Animasyonlar azaltılmışsa hemen yerinde.
+   */
   private enter(objs: Phaser.GameObjects.GameObject[], delay: number, dy: number) {
     if (!decorative()) return;
     for (const o of objs) {
@@ -377,9 +393,10 @@ export class MenuScene extends Phaser.Scene {
       if (typeof go.alpha !== 'number' || typeof go.y !== 'number' || !go.setAlpha) continue;
       const a = go.alpha;
       const y = go.y;
-      go.setAlpha(0);
-      go.y = y + dy;
-      this.tweens.add({ targets: go, alpha: a, y, duration: DUR.slow, delay, ease: EASE.out });
+      const don = this.giris === GIRIS.don;
+      if (!don) go.setAlpha(0);
+      go.y = y + (don ? dy / 2 : dy);
+      this.tweens.add({ targets: go, ...(don ? {} : { alpha: a }), y, duration: this.giris.ms, delay, ease: 'Cubic.easeOut' });
     }
   }
 
@@ -1097,7 +1114,7 @@ export class MenuScene extends Phaser.Scene {
     star8(sg, -100, 0, 5);
     star8(sg, 100, 0, 5);
     sub.add([sg, txt(this, 0, 1, 'KURAL OKEY', 17, UI.cream, 900, { letterSpacing: 5 } as Phaser.Types.GameObjects.Text.TextStyle).setOrigin(0.5)]);
-    this.enter([sub], 520, 10);
+    this.enter([sub], this.giris.sub, 10);
   }
 
   // ------------------------------------------------------------ oyna: mod + kural sırası + büyük buton
@@ -1123,7 +1140,7 @@ export class MenuScene extends Phaser.Scene {
     this.lockCardDue = false;
     // şerit açılışın grab/enter'ına girmesin: oyna alanıyla birlikte, kendi solmasıyla gelir
     this.stripHold = true;
-    this.time.delayedCall(decorative() ? 600 : 0, () => {
+    this.time.delayedCall(decorative() ? this.giris.play + this.giris.ms : 0, () => {
       this.stripHold = false;
       this.renderOnline();
     });
@@ -1965,7 +1982,8 @@ export class MenuScene extends Phaser.Scene {
   ) {
     const w = 196;
     const h = 236;
-    const c = this.add.container(x, decorative() ? y + 24 : y).setAlpha(decorative() ? 0 : 1);
+    const don = this.giris === GIRIS.don; // dönüşte kart ilk kareden görünür, kısa kayar
+    const c = this.add.container(x, decorative() ? y + (don ? 10 : 24) : y).setAlpha(decorative() && !don ? 0 : 1);
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.35);
     g.fillRoundedRect(-w / 2 + 2, -h / 2 + 10, w, h, 26);
@@ -2026,10 +2044,10 @@ export class MenuScene extends Phaser.Scene {
       unpress();
       onTap();
     });
-    if (locked) c.setAlpha(decorative() ? 0 : 0.75);
-    // giriş: oyna alanından hemen sonra, kartlar 60 ms arayla (§26 G2); süzülme süs (azaltılmışta yok)
+    if (locked) c.setAlpha(decorative() && !don ? 0 : 0.75);
+    // giriş: oyna alanıyla birlikte, kartlar kısa arayla (GIRIS); süzülme süs (azaltılmışta yok)
     if (decorative()) {
-      this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: DUR.slow, delay: 660 + i * 60, ease: EASE.spring });
+      this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: this.giris.ms, delay: this.giris.card + i * this.giris.step, ease: 'Cubic.easeOut' });
       this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
     }
   }
