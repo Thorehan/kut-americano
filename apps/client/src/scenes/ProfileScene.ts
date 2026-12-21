@@ -472,7 +472,7 @@ export class ProfileScene extends Phaser.Scene {
       const x = 490 + (i % 4) * 184;
       const y = 196 + Math.floor(i / 4) * 160;
       creamTile(tg, x, y, 168, 138, 18, 8);
-      c.add(txt(this, x + 84, y + 54, v, 34, DARK, 900).setOrigin(0.5));
+      c.add(fitText(txt(this, x + 84, y + 54, '', 34, DARK, 900).setOrigin(0.5), v, 144, 34, 16, false));
       c.add(txt(this, x + 84, y + 100, k, 16, SOFT, 900).setOrigin(0.5));
     });
   }
@@ -779,7 +779,7 @@ export class ProfileScene extends Phaser.Scene {
         c.add(this.add.image(mx + 38, my + 33, icon('lock')).setScale(0.2));
       }
       c.add(txt(this, mx, y + 144, view.title, 19, earned ? UI.goldHex : '#ffffff', 900).setOrigin(0.5));
-      c.add(txt(this, mx, y + 161, view.desc, 13, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
+      c.add(txt(this, mx, y + 161, view.desc.replace(/ (\S+)$/, '\u00a0$1'), 13, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
       // alt şerit: kazanıldı · mini ilerleme (bir miktar yapıldıysa) · ödül
       const chip = this.add.graphics();
       const cw = 170;
@@ -790,8 +790,9 @@ export class ProfileScene extends Phaser.Scene {
       if (view.complete) {
         chip.fillStyle(0x21a957, 1);
         chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
-        c.add(this.add.image(mx - 54, cy, icon('check')).setScale(0.22));
-        c.add(txt(this, mx + 8, cy, card.kind === 'tier' ? `${TIER_NAMES[card.def.counts.length - 1]} · tamam` : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5));
+        const done = txt(this, mx + 10, cy, card.kind === 'tier' ? `${TIER_NAMES[card.def.counts.length - 1]} · tamam` : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5);
+        // onay işareti yazının soluna, uzun kademe adına değmeden
+        c.add([this.add.image(Math.min(mx - 54, done.x - done.width / 2 - 16), cy, icon('check')).setScale(0.22), done]);
       } else if (view.progress && view.progress.cur > 0) {
         const { cur, goal } = view.progress;
         chip.fillStyle(0x184a50, 1);

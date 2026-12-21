@@ -345,7 +345,7 @@ export class LobbyScene extends Phaser.Scene {
     panel(g, cx - 230, cy - 100, 460, 200, 18, UI.panel, 0.97, UI.stroke, 1);
     const tile = this.add.image(cx - 150, cy - 22, 'tile-joker').setScale(0.42);
     this.tweens.add({ targets: tile, angle: 360, duration: 1400, repeat: -1, ease: 'Sine.easeInOut' });
-    const t = txt(this, cx - 100, cy - 40, title, 22, UI.goldHex, 900).setOrigin(0, 0.5);
+    const t = fitText(txt(this, cx - 100, cy - 40, '', 22, UI.goldHex, 900).setOrigin(0, 0.5), title, 230 + 100 - 24, 22, 16, false);
     const sub = txt(this, cx - 100, cy - 6, 'Sunucuya bağlanılıyor', 15, UI.muted, 800).setOrigin(0, 0.5);
     let dots = 0;
     const dotTimer = this.time.addEvent({ delay: 400, loop: true, callback: () => sub.setText('Sunucuya bağlanılıyor' + '.'.repeat((dots = (dots + 1) % 4))) });
@@ -749,7 +749,8 @@ export class LobbyScene extends Phaser.Scene {
         const color = s.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i];
         const emoji = s.avatar ?? s.name.slice(0, 1).toLocaleUpperCase('tr');
         card.add(avatar(this, av, ax, y, 27, color, emoji, you ? profile().frame : 'frame-yok'));
-        const nameT = txt(this, tx0, y - (team >= 0 ? 28 : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
+        // takımda ad KURUCU etiketinin altına girmesin: kurucuda 4 px aşağıda
+        const nameT = txt(this, tx0, y - (team >= 0 ? (i === l.hostSeat ? 24 : 28) : 18), s.name, 21, '#fff', 900).setOrigin(0, 0.5);
         fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası
         card.add(nameT);
         const cift = ciftOkeyOn(s.ciftOkey);

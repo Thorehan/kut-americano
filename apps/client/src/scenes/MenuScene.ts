@@ -2375,7 +2375,10 @@ export class MenuScene extends Phaser.Scene {
     const tabBtns: Button[] = [];
     const pages = this.howToPages();
     const show = (p: number) => {
-      body.setText(pages[p]).setFontSize(p === 1 ? 17 : 21).setLineSpacing(p === 1 ? 5 : 8);
+      let size = p === 1 ? 17 : 21;
+      body.setText(pages[p]).setFontSize(size).setLineSpacing(p === 1 ? 5 : 8);
+      // uzun sayfa düğmelerin altına girmesin: üstlerinde en az 14 px kalana dek küçülür
+      while (body.height > H - 82 - 14 - 130 && size > 15) body.setFontSize(--size).setLineSpacing(6);
       tabBtns.forEach((b, i) => b.setSelected(i === p, UI.slate));
       body.setAlpha(0);
       this.tweens.add({ targets: body, alpha: 1, duration: 160 });

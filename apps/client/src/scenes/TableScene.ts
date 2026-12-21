@@ -5987,7 +5987,7 @@ export class TableScene extends Phaser.Scene {
         m > 1
           ? `${team ? 'Bitiren takım' : 'Bitiren'}: ${FINISH_BONUS} × ${m} = ${fin}  ·  ${team ? 'karşı takımın' : 'diğerlerinin'} el cezası ×${m}`
           : `${team ? 'Bitiren takım' : 'Bitiren'}: ${FINISH_BONUS}  ·  elde kalan taşlar olduğu gibi yazılır`;
-      c.add(txt(this, cx, top + 146, expl, 15, UI.muted, 800).setOrigin(0.5));
+      c.add(txt(this, cx, top + 153, expl, 15, UI.muted, 800).setOrigin(0.5));
     } else {
       c.add(txt(this, cx, top + 106, `${resultName(s, r, s.history.length - 1)} · kimse bitiremedi, herkes elindekini yazar`, 17, UI.cream, 800).setOrigin(0.5));
       // §74: deste bitti — masanın son hâli (bitiren şeridi olmadan aynı pencere)
@@ -6054,7 +6054,8 @@ export class TableScene extends Phaser.Scene {
       const dt = txt(this, x, y - 8, signed(d), 20, '#ffffff', 900).setOrigin(0.5);
       C.add(dt);
       countUp(dt, 0, d, signed);
-      if (calc) C.add(txt(this, x, y + 20, calc, 13, red ? UI.redHex : UI.muted, 900).setOrigin(0.5));
+      // takım satırı daha alçak: hesap yazısı satırın alt çizgisine değmesin
+      if (calc) C.add(txt(this, x, y + (team ? 18 : 20), calc, 13, red ? UI.redHex : UI.muted, 900).setOrigin(0.5));
     };
     const rankMark = (x: number, y: number, rank: number, prevRank: number) => {
       C.add(txt(this, x, y - (hasPrev && prevRank !== rank ? 7 : 0), `${rank}`, 20, rank === 1 ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
@@ -6409,11 +6410,11 @@ export class TableScene extends Phaser.Scene {
     const sg = this.add.graphics();
     st.add(sg);
     sg.fillStyle(0x06191b, 1);
-    star8(sg, 0, 2, 40, 0.8);
+    star8(sg, 0, 0, 38, 0.8);
     sg.fillStyle(m > 1 ? 0xbd6d06 : 0x123c41, 1);
-    star8(sg, 0, 2, 36, 0.8);
+    star8(sg, 0, 0, 34, 0.8);
     sg.fillStyle(m > 1 ? UI.gold : 0x1c5158, 1);
-    star8(sg, 0, -1, 36, 0.8);
+    star8(sg, 0, -3, 34, 0.8);
     st.add(txt(this, 0, 0, `×${m}`, 28, m > 1 ? '#5a3300' : UI.cream, 900).setOrigin(0.5));
     if (m > 1 && decorative()) {
       st.setScale(2.6).setAlpha(0).setAngle(-16);
@@ -6929,7 +6930,7 @@ export class TableScene extends Phaser.Scene {
         grp.add(tag);
       }
       grp.add(fitName(txt(this, x, nameY, '', 19, e.mine ? UI.goldHex : '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4), e.name, 190, 19));
-      const score = txt(this, x, baseY - 16, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5);
+      const score = txt(this, x, baseY - 20, `${e.score} puan`, 15, '#4d6b68', 900).setOrigin(0.5);
       c.add(score);
       // §68 C: oyuncu adları basamağın altındaki boş alanda kendi bandında (basamağa ve rakama binmez);
       // kendi takımın takım renginde dolu bant + beyaz yazı, rakip açık bej bant + koyu kahve yazı
@@ -6940,7 +6941,12 @@ export class TableScene extends Phaser.Scene {
         const bt = txt(this, x, 0, e.sub, 16, e.mine ? '#ffffff' : '#5a4630', 900).setOrigin(0.5).setAlign('center');
         // uzun adlar (online) küçülmek yerine "+"dan iki satıra bölünür; o da sığmazsa küçülür
         if (bt.width > maxW - 28 && e.sub.includes(' + ')) bt.setText(e.sub.replace(' + ', ' +\n')).setFontSize(15).setLineSpacing(-3);
-        if (bt.width > maxW - 28) bt.setScale((maxW - 28) / bt.width);
+        if (bt.width > maxW - 28) {
+          // yine sığmıyorsa: 13 px, uzun ad kendi satırında "…" ile kısalır (K8 N11)
+          const names = e.sub.split(' + ');
+          bt.setFontSize(13);
+          bt.setText(names.map((n, k) => (k < names.length - 1 ? `${fitName(bt, n, maxW - 28 - 14, 13).text} +` : fitName(bt, n, maxW - 28, 13).text)).join('\n'));
+        }
         const bh = Math.max(34, Math.ceil(bt.displayHeight) + 10);
         const bandY = bandTop + bh / 2;
         bt.setY(bandY);

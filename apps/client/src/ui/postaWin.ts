@@ -54,6 +54,17 @@ const LINK: Record<PostaLink, [string, IconName, number]> = {
 const look = (m: PostaRow): [IconName, number] => (m.kind === 'genel' && m.kp ? ['gift', 0x8a52d6] : LOOK[m.kind]);
 const readDone = (m: PostaRow) => m.read && m.reward !== 'al';
 
+/** Tek satıra sığmayan başlık: en çok iki satır (bölünecek boşluk yoksa harften bölünür). */
+function wrapTitle(t: Phaser.GameObjects.Text, w: number): Phaser.GameObjects.Text {
+  t.setLineSpacing(-2).setMaxLines(2).setWordWrapWidth(w, true);
+  // satırlar dengelensin: ikinci satırda tek kelime kalmaz
+  for (let k = w - 10; k > w * 0.55 && t.getWrappedText().length <= 2; k -= 10) {
+    t.setWordWrapWidth(k, true);
+    if (t.getWrappedText().length > 2) return t.setWordWrapWidth(k + 10, true);
+  }
+  return t;
+}
+
 /** "Bugün" / "Dün" / "12 Aralık". */
 export function mailDay(at: number, now = Date.now()): string {
   if (!at) return 'Bugün';
@@ -241,13 +252,18 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     }
     const x = LX + 76;
     const w = LW - 76 - 16;
-    body!.add(fitText(txt(s, x, y + 9, '', 18, dim ? UI.muted : '#ffffff', 900), m.title, w, 18, 13, false));
+    // uzun başlık (en çok 40 harf) kartın dışına taşmaz: 13 px'te de sığmazsa iki satıra bölünür, alttakiler biraz iner
+    const head = fitText(txt(s, x, y + 9, '', 18, dim ? UI.muted : '#ffffff', 900), m.title, w, 18, 13, false);
+    const two = head.width > w;
+    if (two) wrapTitle(head, w).setY(y + 4);
+    body!.add(head);
     // önizleme: metnin ilk satırı (tamamı sağda okunur)
-    body!.add(fitText(txt(s, x, y + 33, '', 14, dim ? UI.muted : UI.cream, 700), m.text.split('\n')[0], w, 14, 13));
-    body!.add(txt(s, x, y + 56, when(m), 13, UI.muted, 800));
+    body!.add(fitText(txt(s, x, y + (two ? 37 : 33), '', two ? 13 : 14, dim ? UI.muted : UI.cream, 700), m.text.split('\n')[0], w, two ? 13 : 14, 13));
+    body!.add(txt(s, x, y + (two ? 57 : 56), when(m), 13, UI.muted, 800));
     if (m.reward === 'al') {
-      const t = txt(s, LX + LW - 16, y + 63, `+${m.kp}`, 17, UI.goldHex, 900).setOrigin(1, 0.5);
-      body!.add([t, s.add.image(t.x - t.width - 15, y + 63, 'coin').setDisplaySize(20, 20)]);
+      const ry = y + (two ? 66 : 63);
+      const t = txt(s, LX + LW - 16, ry, `+${m.kp}`, 17, UI.goldHex, 900).setOrigin(1, 0.5);
+      body!.add([t, s.add.image(t.x - t.width - 15, ry, 'coin').setDisplaySize(20, 20)]);
     } else if (m.reward === 'alindi') body!.add(txt(s, LX + LW - 16, y + 64, 'Alındı ✓', 14, UI.greenHex, 900).setOrigin(1, 0.5));
     const z = s.add.zone(LX, y, LW, ROW).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(z, () => {
@@ -303,7 +319,9 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
   const drawMail = (m: PostaRow) => {
     box(RX, TOP, RW, RH, 0.45);
     disc(RX + 48, TOP + 50, 28, m);
-    body!.add(fitText(txt(s, RX + 92, TOP + 20, '', 25, '#ffffff', 900), m.title, RW - 92 - 24, 25, 17, false));
+    const head = fitText(txt(s, RX + 92, TOP + 20, '', 25, '#ffffff', 900), m.title, RW - 92 - 24, 25, 17, false);
+    if (head.width > RW - 92 - 24) wrapTitle(head, RW - 92 - 24).setY(TOP + 11);
+    body!.add(head);
     body!.add(txt(s, RX + 92, TOP + 58, when(m), 15, UI.muted, 800));
     const by = TOP + RH - 24 - 27;
     const links: PostaLink[] = m.kind === 'hosgeldin' ? ['ogretici', 'kurallar', 'site'] : m.link ? [m.link] : [];
