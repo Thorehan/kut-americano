@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
-import { giftsOn } from '../net/hediye';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
 import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
@@ -33,14 +32,13 @@ import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
-import { accountPanel } from '../ui/accountPanel';
+import { type SettingsWindow, openSettings } from '../ui/settings';
 import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
-import { setYakinBak, yakinBakOn } from '../yakinBak';
-import { davetleGeldi, ipucuAcik, ipucuBastan, karsilamaBekliyor, karsilamaBitti, setIpucuAcik, yeniOyuncu } from '../ustaIpucu';
+import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../ustaIpucu';
 import { ustaGeri, ustaIpucu, ustaKarsilama } from '../ui/anlatici';
 import { ustaBust } from '../ui/ustaCiz';
-import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
+import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
 import { showNotice, stackNotices } from '../ui/notice';
 import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
@@ -60,7 +58,7 @@ import { showNameLost } from '../ui/nameLost';
 import { faceTexture } from '../ui/yuzCiz';
 import { isOldFace } from '../ui/yuzler';
 import { needsFacePick, showFacePick } from '../ui/yuzSec';
-import { droppedSyncLine, showSessionDropped } from '../ui/sessionDropped';
+import { showSessionDropped } from '../ui/sessionDropped';
 import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
@@ -784,6 +782,12 @@ export class MenuScene extends Phaser.Scene {
       this.prefInfo = null;
       return true;
     }
+    if (this.settingsTop?.active && !this.settingsTop.getData('closing')) {
+      popOut(this, this.settingsTop);
+      this.settingsTop = null;
+      return true;
+    }
+    if (this.settings && this.overlay === this.settings.c && this.overlay.active && this.settings.back()) return true; // konudan kartlara
     if (!this.overlay) return false;
     popOut(this, this.overlay);
     this.overlay = null;
@@ -793,164 +797,49 @@ export class MenuScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ ayarlar
 
+  /** Ayarlar: konu kartları ve konuların satırları (ui/settings.ts); buradaki pencereler ve akışlar bağlanır. */
   private showSettings() {
     this.overlay?.destroy();
-    const c = this.add.container(0, 0).setDepth(1000);
-    this.overlay = c;
-    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
-    const W = 440;
-    // K23: "Taşları ben dağıtayım" satırı (86 px) kalktı
-    // hediye satırı 66 px ekledi; altındakiler o kadar aşağıda
-    const H = 646;
-    const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H / 2 - H / 2 + 8; // başlık şeridi pencerenin üstüne taşar
-    const dy = 66;
-    // yedi satır: 50 px düğme + 8 px ara (pencere aynı boyda, ayırıcıdan aşağısı yerinde)
-    const rh = 50;
-    const row = (i: number) => y0 + 71 + i * 58;
-    // satırlar 380 px: yarım düğmeler 186 px (telefonda "Animasyon: tam" Ses ile aynı boyda okunur)
-    const half = 186;
-    const dx = 97;
-    const g = this.add.graphics();
-    panel(g, x0, y0, W, H, 22, UI.panel, 0.98, UI.stroke, 1);
-    c.add(g);
-    c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
-    // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
-    // §54 K9: aynı satırın sağında masadaki hazır ifadeler (kapalıysa düğme gizli, gelenler görünmez)
-    c.add(new Button(this, GAME_W / 2 - dx, row(3), half, rh, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
-    const emotes = new Button(this, GAME_W / 2 + dx, row(3), half, rh, '', () => {
-      profile().showEmotes = profile().showEmotes === false;
-      saveProfile();
-      paintEmotes();
-    }, UI.slate, 17);
-    const paintEmotes = () => {
-      const on = profile().showEmotes !== false;
-      emotes.setLabel(`İfadeler: ${on ? 'Açık' : 'Kapalı'}`).setColor(on ? UI.green : UI.slate);
-    };
-    paintEmotes();
-    c.add(emotes);
-    // masada hediye: kapalıysa kimse bu oyuncuya hediye gönderemez (masadaysa ayar hemen bildirilir)
-    const gifts = new Button(this, GAME_W / 2, row(4), 2 * dx + half, rh, '', () => {
-      profile().giftsOff = giftsOn() || undefined;
-      saveProfile();
-      paintGifts();
-    }, UI.slate, 17);
-    const paintGifts = () => gifts.setLabel(`Masada hediyeler: ${giftsOn() ? 'Açık' : 'Kapalı'}`).setColor(giftsOn() ? UI.green : UI.slate);
-    paintGifts();
-    c.add(gifts);
-    // deneme: perlere basılı tutunca yakından bakma, iki parmakla odak kipi (yeni masada geçerli olur)
-    const yakin = new Button(this, GAME_W / 2, row(5), 2 * dx + half, rh, '', () => {
-      setYakinBak(!yakinBakOn());
-      paintYakin();
-      if (yakinBakOn()) showNotice(this, 'info', 'Masada perlere basılı tut ya da iki parmakla yakınlaştır');
-    }, UI.slate, 17);
-    const paintYakin = () => yakin.setLabel(`Deneme: yakından bakma: ${yakinBakOn() ? 'Açık' : 'Kapalı'}`).setColor(yakinBakOn() ? UI.green : UI.slate);
-    paintYakin();
-    c.add(yakin);
-    // Usta'nın ilk giriş ipuçları: aç/kapat ve baştan göster
-    const ipucu = new Button(this, GAME_W / 2 - 72, row(6), 236, rh, '', () => {
-      setIpucuAcik(!ipucuAcik());
-      paintIpucu();
-      if (ipucuAcik()) this.ustaMenu();
-    }, UI.slate, 17);
-    const paintIpucu = () => ipucu.setLabel(`Usta'nın ipuçları: ${ipucuAcik() ? 'Açık' : 'Kapalı'}`).setColor(ipucuAcik() ? UI.green : UI.slate);
-    paintIpucu();
-    const bastan = new Button(this, GAME_W / 2 + 122, row(6), 136, rh, 'Yeniden göster', () => {
-      ipucuBastan();
-      paintIpucu();
-      this.ustaMenu();
-      showNotice(this, 'success', 'İpuçları baştan gösterilecek');
-    }, UI.slate, 15);
-    c.add([ipucu, bastan]);
-    // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
-    const sep = this.add.graphics();
-    sep.fillStyle(0x06191b, 0.6);
-    sep.fillRoundedRect(x0 + 28, y0 + 386 + dy, W - 56, 2, 1);
-    c.add(sep);
-    const st = syncState();
-    const id = shortAccountId();
-    const loggedOut = authStatus() === 'signedOut';
-    const dropLine = loggedOut ? 'Oturum kapandı · yeniden giriş yap ›' : droppedSyncLine();
-    const line = dropLine ??
-      (st === 'synced' ? `Bulut yedeği açık ✓ · ${id}` : st === 'pending' || st === 'syncing' ? `Yedekleniyor… · ${id ?? ''}` : st === 'offline' ? 'Bulut yedeği: bağlantı yok (sonra denenecek)' : 'Bulut yedeği hazırlanıyor…');
-    const lineT = txt(this, GAME_W / 2, y0 + 409 + dy, line, 15, dropLine ? UI.goldHex : st === 'synced' ? UI.greenHex : UI.muted, 800).setOrigin(0.5);
-    c.add(lineT);
-    // N40: düşmüş oturumda satıra dokununca uyarı yeniden açılır
-    if (dropLine) {
-      const z = this.add.zone(GAME_W / 2, y0 + 409 + dy, Math.max(320, lineT.width + 24), 40).setInteractive({ useHandCursor: true });
-      z.on('pointerup', () => {
-        if (loggedOut) return void requireAccount(this);
+    this.settings = openSettings(this, {
+      giftCode: () => void this.enterGiftCode(),
+      friendPrivacy: () => {
+        this.settings?.close();
+        this.openFriendsWin('add');
+      },
+      deleteAccount: () => this.confirmDeleteAccount(),
+      signIn: () => void requireAccount(this),
+      // N40: düşmüş oturumun uyarısı yeniden açılır
+      droppedInfo: () => {
         if (this.droppedC?.active) return;
-        this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
-      });
-      c.add(z);
-    }
-    c.add(
-      new Button(this, GAME_W / 2, y0 + 456 + dy, 240, 46, 'Hesabı Sil', () => this.confirmDeleteAccount(), UI.red, 16).setIcon(icon('close'), 18),
-    );
-    const close = () => {
-      popOut(this, c);
-      this.overlay = null;
-    };
-    c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
-    // ses + animasyon (§26 G6: "Animasyonları azalt"; seçilmediyse cihazın tercihi geçerli)
-    const sound = new Button(this, GAME_W / 2 - dx, row(0), half, rh, '', () => {
-      sfx.setMuted(!sfx.muted);
-      sfx.unlock();
-      paint();
-    }, UI.slate, 17);
-    const motion = new Button(this, GAME_W / 2 + dx, row(0), half, rh, '', () => {
-      profile().reduceMotion = !motionReduced();
-      saveProfile();
-      applyMotion(this);
-      paint();
-    }, UI.slate, 17);
-    const paint = () => {
-      sound.setLabel(sfx.muted ? 'Ses kapalı' : 'Ses açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 24);
-      motion.setLabel(motionReduced() ? 'Animasyon: az' : 'Animasyon: tam');
-    };
-    paint();
-    c.add([sound, motion]);
-    // giriş sistemi açıksa yanında "Hesabım" (kapalıyken yok; buradaki hiçbir şey oynamaz)
-    const mine = accountPanel(this);
-    if (mine) c.add(mine.c);
-    c.add(new Button(this, GAME_W / 2, row(1), 2 * dx + half, rh, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
-    // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
-    c.add(new Button(this, GAME_W / 2 - dx, row(2), half, rh, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
-    c.add(new Button(this, GAME_W / 2 + dx, row(2), half, rh, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
-    c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
-    // §61: arkadaş gizliliği anahtarları Arkadaşlar → Ekle'de; buradan kısayol (dokunma alanı 320×86)
-    const priv = txt(this, GAME_W / 2, y0 + H - 70, "Arkadaş gizliliği → Arkadaşlar'da", 15, '#8fd3ff', 900).setOrigin(0.5);
-    const privLine = this.add.graphics();
-    privLine.fillStyle(0x8fd3ff, 0.55).fillRect(GAME_W / 2 - priv.width / 2, y0 + H - 60, priv.width, 1.5);
-    const privZone = this.add.zone(GAME_W / 2, y0 + H - 57, 320, 86).setInteractive({ useHandCursor: true });
-    privZone.on('pointerup', () => {
-      close();
-      this.openFriendsWin('add');
+        this.settingsTop = this.droppedC = showSessionDropped(this, () => (this.droppedC = null));
+      },
+      howTo: () => this.showHowTo(),
+      tutorial: () => this.showTutorialChoice(),
+      experience: () => this.showExperience(true),
+      tips: () => this.ustaMenu(),
+      testTools: () => void this.openTestTools(),
+      closed: () => (this.overlay = null),
     });
-    c.add([priv, privLine, privZone]);
-    // gizli test düğmesi: yalnız test oyuncularına görünür, şifre sorar
-    if (profile().tester) {
-      c.add(
-        new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
-          const r = await unlockTesterTools(this);
-          if (r === 'ok')
-            showTesterTools(this, () => this.refreshVideo(), {
-              // kendine ceza (§50): menü yeniden açılır, kart gerçek akışla şeride dönüşür (§46)
-              onPenalty: (pen) => {
-                this.registry.set('leavePenalty', pen);
-                this.scene.restart();
-              },
-              openExperience: () => this.showExperience(true),
-              showWelcome: () => {
-                close();
-                this.karsila(true);
-              },
-            });
-        }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
-      );
-    }
-    popIn(this, c);
+    this.overlay = this.settings.c;
+  }
+  private settings: SettingsWindow | null = null;
+  /** Ayarlar'ın üstünde açılan pencere (hesap silme, deneyim, düşen oturum): geri tuşu önce onu kapatır. */
+  private settingsTop: Phaser.GameObjects.Container | null = null;
+
+  private async openTestTools() {
+    if ((await unlockTesterTools(this)) !== 'ok') return;
+    showTesterTools(this, () => this.refreshVideo(), {
+      // kendine ceza (§50): menü yeniden açılır, kart gerçek akışla şeride dönüşür (§46)
+      onPenalty: (pen) => {
+        this.registry.set('leavePenalty', pen);
+        this.scene.restart();
+      },
+      openExperience: () => this.showExperience(true),
+      showWelcome: () => {
+        this.settings?.close();
+        this.karsila(true);
+      },
+    });
   }
 
   /** Hediye kodu gir: sunucu doğrular, ödül profile işlenir (test oyuncusu, KP…). */
@@ -1047,6 +936,7 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
     const c = this.add.container(0, 0).setDepth(1100);
+    this.settingsTop = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
     const W = 600;
     const H = 330;
@@ -2307,6 +2197,7 @@ export class MenuScene extends Phaser.Scene {
    */
   private showExperience(fromSettings = false) {
     const c = this.add.container(0, 0).setDepth(1200);
+    if (fromSettings) this.settingsTop = c;
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.7).setOrigin(0).setInteractive());
     const W = 980;
     const H = 470;

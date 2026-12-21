@@ -1,102 +1,68 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { authStatus, loginName } from '../account';
 import { UI } from '../layout';
 import { profile } from '../profile';
 import { Button } from './Button';
 import { type AccountInfo, accountInfo, changeEmailFlow, changePasswordFlow, forgotNow, requireAccount, signOutFlow } from './login';
-import { fitText, header, onTap, panel, txt } from './text';
+import { RowSpec, settingRow } from './settingRows';
+import { onTap, txt } from './text';
 
 /**
- * Ayarlar'ın yanındaki "HESABIM" paneli (x 884, y 71, 380×578). Ayarlar'daki hiçbir şey oynamaz; giriş sistemi
- * kapalıyken (authStatus 'off') panel hiç kurulmaz. Giriş adı / oyun adı ayrımı satırların başlığında yazar.
+ * Ayarlar → Hesap → "Hesabım" sayfasının içi (pencereyi ve başlığı ui/settings.ts çizer). Giriş sistemi
+ * kapalıyken (authStatus 'off') kurulmaz. Giriş adı / oyun adı ayrımı satırların altında yazar.
  */
-const X = 884;
-const Y = 71;
-const W = 380;
-const H = 578;
-const PAD = 28;
-const ROW_H = 66;
-const ROW_STEP = 76;
+const ROW_H = 86;
+const ROW_GAP = 8;
 
-export function accountPanel(scene: Phaser.Scene): { c: Phaser.GameObjects.Container; paint: () => void } | null {
+export function accountPanel(scene: Phaser.Scene, x: number, y: number, w: number): { c: Phaser.GameObjects.Container; paint: () => void } | null {
   if (authStatus() === 'off') return null;
   const c = scene.add.container(0, 0);
   let info: AccountInfo | null | undefined; // undefined: soruluyor · null: ulaşılamadı
   let asked = 0;
-  const cx = X + W / 2;
-  const iw = W - PAD * 2;
+  const cx = x + w / 2;
 
   const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
     c.add(o);
     return o;
   };
-  const link = (y: number, t: string, run: () => void) => {
-    const l = add(txt(scene, cx, y, t, 15, '#8fd3ff', 900).setOrigin(0.5));
-    add(scene.add.graphics()).fillStyle(0x8fd3ff, 0.55).fillRect(cx - l.width / 2, y + 10, l.width, 1.5);
-    onTap(add(scene.add.zone(cx, y, Math.max(200, l.width + 24), 44).setInteractive({ useHandCursor: true })), run);
-  };
-
-  /** Bilgi satırı: küçük başlık + değer; sağda düğme ya da not. Uzun değer küçülür, yetmezse alt satıra iner (kısaltılmaz). */
-  const row = (y: number, title: string, value: string, right?: { button: string; run: () => void } | { note: string }, color: string = UI.cream) => {
-    add(scene.add.graphics()).fillStyle(0x06191b, 0.55).fillRoundedRect(X + PAD, y, iw, ROW_H, 12);
-    let room = iw - 28;
-    if (right && 'button' in right) {
-      const bw = 92;
-      add(new Button(scene, X + W - PAD - 12 - bw / 2, y + ROW_H / 2, bw, 42, right.button, right.run, UI.slate, 15)).setHitSize(bw + 16, 64);
-      room -= bw + 10;
-    } else if (right) {
-      const n = add(txt(scene, X + W - PAD - 14, y + ROW_H / 2, right.note, 13, UI.goldHex, 800, { align: 'right' }).setOrigin(1, 0.5));
-      room -= n.width + 12;
-    }
-    const head = add(txt(scene, X + PAD + 14, y + 10, title, 13, UI.muted, 800));
-    if (head.width > room) head.setWordWrapWidth(room);
-    const v = add(txt(scene, X + PAD + 14, y + 10 + head.height, '', 17, color, 900));
-    fitText(v, value, room, 17, 13, false);
-    if (v.width > room) v.setWordWrapWidth(room, true);
-  };
-
-  const message = (y: number, t: string, size = 16, color: string = UI.cream) => add(txt(scene, cx, y, t, size, color, 800, { align: 'center', lineSpacing: 5, wordWrap: { width: iw } }).setOrigin(0.5, 0));
-
+  const row = (i: number, r: RowSpec) => settingRow(scene, c, x, y + i * (ROW_H + ROW_GAP), w, ROW_H, r);
+  const message = (my: number, t: string, size: number, color: string) => add(txt(scene, cx, my, t, size, color, 800, { align: 'center', lineSpacing: 6, wordWrap: { width: w * 0.8, useAdvancedWrap: true } }).setOrigin(0.5, 0));
   const after = (p: Promise<unknown>) => void p.then(() => ask());
 
   const paint = () => {
     if (!c.active) return;
     c.removeAll(true);
-    const g = add(scene.add.graphics());
-    panel(g, X, Y, W, H, 22, UI.panel, 0.98, UI.stroke, 1);
-    add(header(scene, cx, Y, 'HESABIM'));
     const st = authStatus();
     if (st === 'signedOut') {
-      const t = message(136, 'Oturumun kapandı', 20, UI.goldHex);
-      const m = message(t.y + t.height + 12, 'Online oynamak ve ilerlemeni yedeklemek için yeniden giriş yap. Hesabın ve ilerlemen duruyor.');
-      const y = m.y + m.height + 18;
-      row(y, 'Giriş adı', loginName() ?? '—');
-      add(new Button(scene, cx, y + ROW_H + 46, iw, 56, 'Giriş yap', () => after(requireAccount(scene)), UI.green, 19));
-      link(y + ROW_H + 106, 'Parolamı unuttum', () => after(forgotNow()));
+      row(0, { title: 'Giriş adı', sub: 'Yalnız girişte kullanılır', right: { kind: 'status', text: loginName() ?? '—', color: UI.cream } });
+      const t = message(y + 122, 'Oturumun kapandı', 28, UI.goldHex);
+      const m = message(t.y + t.height + 12, 'Online oynamak ve ilerlemeni yedeklemek için yeniden giriş yap.\nHesabın ve ilerlemen duruyor.', 22, UI.cream);
+      const by = m.y + m.height + 60;
+      add(new Button(scene, cx, by, 420, 66, 'Giriş yap', () => after(requireAccount(scene)), UI.green, 24).setHitSize(430, 88));
+      const l = add(txt(scene, cx, by + 86, 'Parolamı unuttum', 21, '#8fd3ff', 900).setOrigin(0.5));
+      add(scene.add.graphics()).fillStyle(0x8fd3ff, 0.55).fillRect(cx - l.width / 2, by + 101, l.width, 2);
+      onTap(add(scene.add.zone(cx, by + 90, Math.max(300, l.width + 40), 88).setInteractive({ useHandCursor: true })), () => after(forgotNow()));
       return;
     }
     if (st === 'guest') {
-      const t = message(136, 'Hesabın henüz tamamlanmadı', 20, UI.goldHex);
-      const m = message(t.y + t.height + 12, 'Online oynamak ve ilerlemeni her cihazda kullanmak için kısa bir kayıt yeter.');
-      add(new Button(scene, cx, m.y + m.height + 52, iw, 56, 'Hesabımı tamamla', () => after(requireAccount(scene)), UI.green, 19));
+      const t = message(y + 80, 'Hesabın henüz tamamlanmadı', 28, UI.goldHex);
+      const m = message(t.y + t.height + 12, 'Online oynamak ve ilerlemeni her cihazda kullanmak için kısa bir kayıt yeter.', 22, UI.cream);
+      add(new Button(scene, cx, m.y + m.height + 64, 420, 66, 'Hesabımı tamamla', () => after(requireAccount(scene)), UI.green, 24).setHitSize(430, 88));
       return;
     }
-    const y0 = Y + 40;
-    row(y0, 'Giriş adı · yalnız giriş için', loginName() ?? info?.username ?? '—');
-    row(y0 + ROW_STEP, 'Oyun adı · masada görünen', profile().name, { note: "Profil'den\ndeğişir" });
+    row(0, { title: 'Giriş adı', sub: 'Yalnız girişte kullanılır', right: { kind: 'status', text: loginName() ?? info?.username ?? '—', color: UI.cream } });
+    row(1, { title: 'Oyun adı', sub: "Masada görünen adın, Profil'den değişir", right: { kind: 'status', text: profile().name, color: UI.cream } });
     const newMail = info?.pending?.kind === 'email' ? info.pending : undefined;
-    row(
-      y0 + ROW_STEP * 2,
-      newMail ? 'E-posta · kod bekleniyor' : 'E-posta',
-      info === undefined ? 'Yükleniyor…' : info === null ? 'Bağlantı yok' : (info.email ?? '—'),
-      info ? { button: newMail ? 'Kodu yaz' : 'Değiştir', run: () => after(changeEmailFlow(scene, newMail)) } : undefined,
-      info ? UI.cream : UI.muted,
-    );
-    row(y0 + ROW_STEP * 3, 'Parola', '••••••••', { button: 'Değiştir', run: () => after(changePasswordFlow(scene)) });
-    const y = y0 + ROW_STEP * 4;
-    add(new Button(scene, cx, y + 32, iw, 52, 'Bu cihazdan çık', () => after(signOutFlow(false)), UI.slate, 18));
-    link(y + 86, 'Bütün cihazlardan çık', () => after(signOutFlow(true)));
-    message(y + 118, 'Hesabı silmek parolanı ister.', 15, UI.muted);
+    row(2, {
+      title: newMail ? 'E-posta · kod bekleniyor' : 'E-posta',
+      sub: info === undefined ? 'Yükleniyor…' : info === null ? 'Bağlantı yok' : (info.email ?? '—'),
+      right: info ? { kind: 'button', text: newMail ? 'Kodu yaz' : 'Değiştir', run: () => after(changeEmailFlow(scene, newMail)) } : undefined,
+    });
+    row(3, { title: 'Parola', sub: '••••••••', right: { kind: 'button', text: 'Değiştir', run: () => after(changePasswordFlow(scene)) } });
+    const by = y + 4 * (ROW_H + ROW_GAP) + 48;
+    const bw = w / 2 - 8;
+    add(new Button(scene, x + bw / 2, by, bw, 66, 'Bu cihazdan çık', () => after(signOutFlow(false)), UI.slate, 22).setHitSize(bw, 88));
+    add(new Button(scene, x + w - bw / 2, by, bw, 66, 'Bütün cihazlardan çık', () => after(signOutFlow(true)), UI.slate, 22).setHitSize(bw, 88));
   };
 
   /** E-posta ve bekleyen kod sunucudan sorulur (cihazda saklanmaz). */

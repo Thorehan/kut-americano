@@ -102,11 +102,6 @@ function confirmFresh(scene: Phaser.Scene, id: string, done: (ok: boolean | null
   popIn(scene, c);
 }
 
-/** Ayarlar'daki bulut yedeği satırı için (N40): düşmüş oturumun metni. */
-export function droppedSyncLine(): string | null {
-  return sessionDropped() ? `Bulut yedeği durdu: hesabına ulaşılamadı · ${shortAccountId() ?? ''}` : null;
-}
-
 // ekran denetimi / tasarım görüntüsü için (yalnız geliştirme ve VITE_E2E derlemesi; __game ile aynı koşul)
 if (import.meta.env.DEV || import.meta.env.VITE_E2E)
   Object.assign(((window as unknown as { __kutN40?: Record<string, unknown> }).__kutN40 ??= {}), { showSessionDropped, sessionDropped });
