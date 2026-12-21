@@ -388,8 +388,13 @@ export interface OkeyCard {
   rozet: boolean;
   /** KP posta kutusundan alınır (online); değilse hesaba eklendi. */
   posta: boolean;
-  /** Çift okeylerin Çift Eli'nde olanları (ayrı, daha gösterişli hâl için; görünümü tasarım onayından sonra). */
+  /** Çift okeylerin Çift Eli'nde olanları: kart mor + altın, en süslü hâlde açılır. */
   ciftEli?: number;
+  /**
+   * Çift Eli ek ödülü (V2) uygulandı: KP taşında "Çift Eli ×2" etiketi, rozet mor çerçeveli. Tutarı istemci hesaplamaz;
+   * `kp` sunucudan gelen toplamdır. Çekirdeğin sözleşmesi (cift-okey-ekran-sozlesmesi.md) bağlanana kadar hep kapalı.
+   */
+  ciftEliOdul?: boolean;
 }
 
 export type EndReward = ReturnType<typeof gameReward> & {
