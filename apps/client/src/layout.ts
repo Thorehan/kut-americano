@@ -129,13 +129,21 @@ export const STRIP = { x: 238, y: 388, w: 796, h: 74 };
 export const MELD_ZONE_UP: Zone = { x0: 476, x1: 804, y0: 336, y1: 384 };
 
 /** Sol üstteki kural kartı (kendi ölçüsü; oyunda açık hâli RULE_OPEN katı görünür). */
-export const RULE_CARD = { x: 10, y: 6, w: 466, h: 82 };
+export const RULE_CARD = { x: 10, y: 6, h: 82 };
 /**
- * Açık kartın büyütmesi (K13): kısa süre bakılıp kapatılır, üstteki oyuncuyu geçici örter. 699 × 123 px olur:
- * sağda ifade düğmesine, altta desteye, duruma ve ıstakaya değmez. Öğreticide kart hep açık durduğu için 1.
+ * Açık kartın büyütmesi (K13). Oyundaki dar kartla 474 × 123 px olur: sağ ucu (484) üstteki oyuncunun panosuna (495)
+ * değmez, adı, puanı ve hediye etiketi kart açıkken de görünür. Öğreticide kart hep açık durduğu için 1.
  */
 export const RULE_OPEN = 1.5;
-/** Kural kartında açıklamanın satır genişliği. */
-export const RULE_DESC_W = 296; // K9: 302 → 296, "fazlalık" ile arası ≥ 9 px (en uzun satır 293)
+/** Oyunda açık kart masadaki taşların (300+) ve atma yuvası dokunmasının (400) önünde; tutulan taş (480+) onun önünde. */
+export const RULE_DEPTH = 410;
+/**
+ * Kartın içi (büyütmesiz ölçü). play: oyundaki dar kart. tutorial: öğreticideki geniş kart (büyütülmediği için yazıları iri).
+ * descW: açıklamanın satır genişliği; limit: ad + durum rozetinin sağ sınırı.
+ */
+export const RULE_INNER = {
+  play: { w: 316, starX: 29, starR: 21.5, starEdge: 24, chip: 13, textX: 57, nameY: 5, name: 18, nameMin: 11, descY: 27, descGap: 0, desc: 12, descW: 208, extraX: 291, extraDy: 9.5, extraScale: 0.175, extraT: 9.5, extraTy: 7, lock: 11, lockY: 17, lockTextY: 17, lockH: 17, lockPad: 6, limit: 272, teamDx: 14, teamR: 9 },
+  tutorial: { w: 466, starX: 40, starR: 29, starEdge: 32, chip: 17, textX: 82, nameY: 9, name: 22, nameMin: 16, descY: 38, descGap: 1, desc: 14, descW: 296, extraX: 408, extraDy: -6, extraScale: 0.32, extraT: 13, extraTy: 10, lock: 14, lockY: 22, lockTextY: 21, lockH: 22, lockPad: 8, limit: 379, teamDx: 17, teamR: 11 },
+} as const;
 /** Kural kartı kapalıyken kalan sekme (§30 B3). hitH: dokunma alanı yüksekliği (ekran üstünden; kart kadar). */
 export const RULE_PILL = { w: 330, h: 44, hitH: 86 };

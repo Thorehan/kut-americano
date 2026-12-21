@@ -84,7 +84,8 @@ import {
   RULE_CARD,
   RULE_OPEN,
   RULE_PILL,
-  RULE_DESC_W,
+  RULE_DEPTH,
+  RULE_INNER,
   SEAT_ANCHOR,
   STATUS,
   STEP_OPEN_AT,
@@ -1320,7 +1321,7 @@ export class TableScene extends Phaser.Scene {
       deck: () => DECK,
       discardSpot: () => DISCARD_POS[0],
       sideSpot: () => this.discardPos(3),
-      rulePanel: () => ({ ...RULE_CARD }),
+      rulePanel: () => ({ ...RULE_CARD, w: this.ruleInner.w }),
       selected: () => this.selected,
       stagedCount: () => this.staged.length,
       stagedIds: () => this.staged.flat(),
@@ -1434,10 +1435,11 @@ export class TableScene extends Phaser.Scene {
   }
 
   private buildRulePanel() {
-    // RULE_DESC_W: açıklama satır genişliği (Çift Eli açıklaması 2 satıra sığar; ölçüldü)
     // Kural kartı: krem bir okey taşı yüzü gibi (alt kalınlıklı), solda safran çini yıldızında el no.
-    const { x, y, w, h } = RULE_CARD;
-    const c = this.add.container(x, y).setDepth(60);
+    const { x, y, h } = RULE_CARD;
+    const L = this.ruleInner;
+    const w = L.w;
+    const c = this.add.container(x, y).setDepth(this.ruleDepth);
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.3);
     g.fillRoundedRect(2, 8, w, h, 18);
@@ -1463,24 +1465,21 @@ export class TableScene extends Phaser.Scene {
     const dark = (0.299 * c1.red + 0.587 * c1.green + 0.114 * c1.blue) / 255 < 0.5;
     // el numarası: safran yıldız
     g.fillStyle(0x06191b, 1);
-    star8(g, 40, h / 2 - 3, 32, 0.74);
+    star8(g, L.starX, h / 2 - 3, L.starEdge, 0.74);
     g.fillStyle(0xbd6d06, 1);
-    star8(g, 40, h / 2 - 1, 29, 0.74);
+    star8(g, L.starX, h / 2 - 1, L.starR, 0.74);
     g.fillStyle(UI.gold, 1);
-    star8(g, 40, h / 2 - 4, 29, 0.74);
-    this.ruleChip = txt(this, 40, h / 2 - 5, '', 17, '#5a3300', 900, { align: 'center', lineSpacing: -4 }).setOrigin(0.5);
-    this.ruleName = txt(this, 82, 9, '', 22, dark ? '#f3f6f8' : '#123c41', 900);
-    this.ruleDesc = txt(this, 82, 38, '', 14, dark ? '#b9c6cf' : '#4d6b68', 800, { wordWrap: { width: RULE_DESC_W }, lineSpacing: 1 });
-    // fazlalık taşı açıklamanın hemen sağında; kartın sağ ucu ▴ düğmesine ayrılır (§30, hiçbir şeyi örtmez)
-    // §60: "fazlalık" 13 px'e çıktı; 3 px sağa kaydı ki açıklama satırına değmesin (▴ düğmesine hâlâ ≥3 px var)
-    const ex = 82 + RULE_DESC_W + 30; // fazlalık yeri aynı (x 408)
-    // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h); taş biraz yukarı
-    this.ruleExtra = this.add.image(ex, h / 2 - 6, 'tile-back').setScale(0.32);
-    const extraT = txt(this, ex, h - 10, 'fazlalık', 13, dark ? '#9fb0bb' : '#7a8c88', 900).setOrigin(0.5, 1);
+    star8(g, L.starX, h / 2 - 4, L.starR, 0.74);
+    this.ruleChip = txt(this, L.starX, h / 2 - 5, '', L.chip, '#5a3300', 900, { align: 'center', lineSpacing: -4 }).setOrigin(0.5);
+    this.ruleName = txt(this, L.textX, L.nameY, '', L.name, dark ? '#f3f6f8' : '#123c41', 900);
+    this.ruleDesc = txt(this, L.textX, L.descY, '', L.desc, dark ? '#b9c6cf' : '#4d6b68', 800, { wordWrap: { width: L.descW }, lineSpacing: L.descGap });
+    // fazlalık taşı ve yazısı kartın sağ ucunda; oyunda ▴ düğmesi onların üstünde (§30, hiçbir şeyi örtmez)
+    // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h)
+    this.ruleExtra = this.add.image(L.extraX, h / 2 + L.extraDy, 'tile-back').setScale(L.extraScale);
+    const extraT = txt(this, L.extraX, h - L.extraTy, 'fazlalık', L.extraT, dark ? '#9fb0bb' : '#7a8c88', 900).setOrigin(0.5, 1);
     // kuralı açtın mı: adın yanında küçük rozet (eskiden ıstakanın üstündeki çipteydi)
     this.ruleStateBg = this.add.graphics();
-    // y 21: rozet (11..33) içinde mürekkep ortası ≤ 1 px (Kapalı / Açık ✓ / Tek seferde bit / Tam 4 çiftle aç ölçüldü)
-    this.ruleStateT = txt(this, 0, 21, '', 14, '#ffffff', 900).setOrigin(0, 0.5);
+    this.ruleStateT = txt(this, 0, L.lockTextY, '', L.lock, '#ffffff', 900).setOrigin(0, 0.5);
     c.add([g, this.ruleChip, this.ruleName, this.ruleDesc, this.ruleExtra, extraT, this.ruleStateBg, this.ruleStateT]);
     // tutamak: yukarı kaydır → kart yukarı çekilir, küçük şerit kalır. Oyunda tutamak sağ alttaki ▴
     // düğmesine alındı (§30 B2; ince gri çizgi açıklama satırının üstüne biniyordu); öğreticide aynen.
@@ -1540,10 +1539,10 @@ export class TableScene extends Phaser.Scene {
     c.add(cz);
     // §30 B2: sağ alt köşede belirgin ▴ düğmesi (dokunma alanı 88×88; basınca çöker). Öğreticide yok.
     if (!this.mode.tutorial) {
-      // düğme kartın içinde, sağ uçta dikey ortada: taşmaz, fazlalık taşını ve yazısını örtmez
+      // düğme kartın içinde, sağ üst köşede: taşmaz, fazlalık taşını ve yazısını örtmez
       const bx = w - 20;
-      const by = h / 2 - 3;
-      const btn = this.add.container(bx, by);
+      const by = 17;
+      const btn = this.add.container(bx, by).setScale(0.8);
       const bs = this.add.graphics();
       bs.fillStyle(0x06191b, 1);
       bs.fillCircle(0, 4, 18);
@@ -1556,7 +1555,7 @@ export class TableScene extends Phaser.Scene {
       const face = this.add.container(0, 0, [bf, bt]);
       btn.add([bs, face]);
       this.ruleCloseBtn = btn;
-      const bz = this.add.zone(bx - 14, by + 4, 84, 88).setInteractive({ useHandCursor: true });
+      const bz = this.add.zone(bx - 8, by + 10, 56, 60).setInteractive({ useHandCursor: true });
       c.add([btn, bz]);
       const up = () => face.setY(0);
       bz.on('pointerdown', () => {
@@ -1605,7 +1604,13 @@ export class TableScene extends Phaser.Scene {
   }
 
   private ruleCard!: Phaser.GameObjects.Container;
-  /** Açık kural kartının ölçeği (öğreticide kart hep açık: büyümez). */
+  /** Kartın içi, katmanı ve açık ölçeği (öğreticide kart hep açık: geniş, taşların altında, büyümez). */
+  private get ruleInner() {
+    return this.mode.tutorial ? RULE_INNER.tutorial : RULE_INNER.play;
+  }
+  private get ruleDepth() {
+    return this.mode.tutorial ? 60 : RULE_DEPTH;
+  }
   private get ruleScale() {
     return this.mode.tutorial ? 1 : RULE_OPEN;
   }
@@ -1646,7 +1651,8 @@ export class TableScene extends Phaser.Scene {
     const reduced = motionReduced();
     this.clearRuleIntro();
     const card = this.ruleCard;
-    const { w, h } = RULE_CARD;
+    const { h } = RULE_CARD;
+    const { w } = this.ruleInner;
     const S = 1.7;
     this.tweens.killTweensOf([card, this.rulePill, this.rulePulse]);
     if (this.ruleHint) {
@@ -1721,11 +1727,12 @@ export class TableScene extends Phaser.Scene {
     this.introParts = [];
     const reduced = motionReduced();
     const card = this.ruleCard;
-    const { x, y, w, h } = RULE_CARD;
+    const { x, y, h } = RULE_CARD;
+    const { w } = this.ruleInner;
     const rs = this.ruleScale;
     this.tweens.killTweensOf(card);
     const land = () => {
-      card.setDepth(60).setScale(rs).setPosition(x, y).setAlpha(1);
+      card.setDepth(this.ruleDepth).setScale(rs).setPosition(x, y).setAlpha(1);
       // sürdürmede bekleyen taş isteme kartı şimdi açılır
       this.updateOverlays();
       if (this.ruleCloseBtn) {
@@ -1734,7 +1741,7 @@ export class TableScene extends Phaser.Scene {
       }
       if (!reduced) {
         // "burada bir şey var": kartın çevresinde iki kez altın parıltı
-        const glow = this.add.graphics().setDepth(59);
+        const glow = this.add.graphics().setDepth(this.ruleDepth - 1);
         glow.fillStyle(UI.gold, 1);
         glow.fillRoundedRect(x - 8, y - 8, w * rs + 16, h * rs + 16, 18 * rs + 6);
         glow.setAlpha(0);
@@ -1807,6 +1814,7 @@ export class TableScene extends Phaser.Scene {
     if (this.ruleCollapsed === on) return;
     this.ruleCollapsed = on;
     if (!on) this.ruleKeepOpen = true; // §40 R6: elle açılan kart bu el kendiliğinden kapanmaz
+    this.moveGifts();
     const { y } = RULE_CARD;
     const h = RULE_CARD.h * this.ruleScale;
     this.tweens.killTweensOf([this.ruleCard, this.rulePill]);
@@ -1837,23 +1845,22 @@ export class TableScene extends Phaser.Scene {
     const lock = c.mode === 'normal' ? (me.opened ? 'Açık ✓' : 'Kapalı') : me.opened ? 'Açtın ✓' : c.mode === 'eldenBitme' ? 'Tek seferde bit' : `Tam ${CIFT_OPEN_PAIRS} çiftle aç`;
     const team = this.s.mode === 'team';
     this.ruleStateT.setText(lock);
-    const w = this.ruleStateT.width + 16;
+    const L = this.ruleInner;
+    const w = this.ruleStateT.width + 2 * L.lockPad;
     const tagW = team ? 4 + 26 : 0;
-    // sağ sınır: fazlalık taşının sol kenarından 12 px önce
-    const limit = this.ruleExtra.x - this.ruleExtra.displayWidth / 2 - 12;
-    this.ruleName.setFontSize(22);
-    for (let fs = 22; fs > 16 && 82 + this.ruleName.width + 8 + w + tagW > limit; fs--) this.ruleName.setFontSize(fs - 1);
-    const px = Math.min(82 + this.ruleName.width + 8, limit - w - tagW);
-    this.ruleStateT.setX(px + 8);
+    this.ruleName.setFontSize(L.name);
+    for (let fs: number = L.name; fs > L.nameMin && L.textX + this.ruleName.width + 8 + w + tagW > L.limit; fs--) this.ruleName.setFontSize(fs - 1);
+    const px = Math.min(L.textX + this.ruleName.width + 8, L.limit - w - tagW);
+    this.ruleStateT.setX(px + L.lockPad);
     this.ruleTeamTag?.destroy();
     this.ruleTeamTag = null;
     if (team) {
-      this.ruleTeamTag = teamBadge(this, px + w + 4 + 13, 22, 0, 11).setVisible(!this.spinning);
+      this.ruleTeamTag = teamBadge(this, px + w + L.teamDx, L.lockY, 0, L.teamR).setVisible(!this.spinning);
       this.ruleCard.add(this.ruleTeamTag);
     }
     this.ruleStateBg.clear();
     this.ruleStateBg.fillStyle(me.opened ? 0x1e8a4c : 0x7a8c88, 1);
-    this.ruleStateBg.fillRoundedRect(px, 22 - 11, w, 22, 11);
+    this.ruleStateBg.fillRoundedRect(px, L.lockY - L.lockH / 2, w, L.lockH, L.lockH / 2);
     this.ruleStateT.setVisible(!this.spinning);
     this.ruleStateBg.setVisible(!this.spinning);
   }
@@ -2102,11 +2109,13 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Alıcının yanındaki hediye etiketinin yeri: hep masanın dışında (taş, per, atma yeri, deste ve durum yazısı örtülmez).
-   * Ben: profil düğmemin altı; yan oyuncular: panonun altı; üstteki: panonun solu.
+   * Ben: profil düğmemin altı; yan oyuncular: panonun altı; üstteki: panonun solu. Kural kartı açıkken orası kartın
+   * altında kalır: etiket küçük hâliyle bekleyen yığınlarla ifade düğmesinin arasına geçer.
    */
   private giftSpot(seat: number): HediyeYeri {
     if (seat === 0) return { x: 1206, y: 158, maxW: 140, sana: true };
     const r = this.seats[seat].root;
+    if (seat === 2 && !this.ruleCollapsed && !this.mode.tutorial) return { x: 952, y: 34, maxW: 34, dar: true };
     if (seat === 2) return { x: r.x - 153, y: SEAT_ANCHOR[2].y, maxW: 144, sag: true };
     return this.seats[seat].noted ? { x: r.x + 49, y: r.y - 55, maxW: 34, dar: true } : { x: r.x, y: r.y + 97, maxW: 140 };
   }
@@ -2154,7 +2163,7 @@ export class TableScene extends Phaser.Scene {
     });
   }
 
-  /** Panonun altına yazı gelince ya da kalkınca yan koltuktaki etiket yer değiştirir. */
+  /** Panonun altına yazı gelince ya da kalkınca, kural kartı açılıp kapanınca etiket yer değiştirir. */
   private moveGifts() {
     this.giftTags.forEach((t, i) => {
       if (t?.c && !!this.giftSpot(i).dar !== t.dar) this.paintGift(i, true);
@@ -2543,7 +2552,7 @@ export class TableScene extends Phaser.Scene {
     if (this.paused && this.introPhase) {
       this.clearRuleIntro();
       this.tweens.killTweensOf(this.ruleCard);
-      this.ruleCard.setDepth(60).setScale(this.ruleScale).setPosition(RULE_CARD.x, RULE_CARD.y).setAlpha(1);
+      this.ruleCard.setDepth(this.ruleDepth).setScale(this.ruleScale).setPosition(RULE_CARD.x, RULE_CARD.y).setAlpha(1);
       this.ruleCloseBtn?.setAlpha(1);
       this.setRuleCollapsed(true, false);
     }
