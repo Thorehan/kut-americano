@@ -38,6 +38,11 @@ export function bindPosta(n: Net) {
   net = n;
 }
 
+/** Profili hemen buluta yazar (hediye: sunucu yeni kazanılan KP'yi görsün). */
+export async function flushProfile(): Promise<void> {
+  await net?.flush();
+}
+
 let box: Cached = load();
 let screen = false;
 /** Bu oturumda kartı gösterilmiş ödüller (profil çakışmasından sonra yeniden uygulanırsa kart ikinci kez çıkmaz). */

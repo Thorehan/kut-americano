@@ -1,6 +1,6 @@
 import { enablePosta } from './posta';
 import Phaser from 'phaser';
-import { CAP_CUSTOM, CAP_OKEY_MAIL, CAP_PAUSE } from '@kut/core';
+import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE } from '@kut/core';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
@@ -16,6 +16,7 @@ import { installPageBackdrop } from './pageBackdrop';
 import { setupNative } from './native';
 import { initAccount } from './account';
 import { enableClientCap } from './net/connection';
+import { initGifts } from './net/hediye';
 import { initFriends } from './net/friends';
 import { initEconomy } from './net/economy';
 import { promptText, setPromptInputGuard } from './ui/htmlPrompt';
@@ -88,6 +89,9 @@ void loadFonts().then(() => {
   enableClientCap(CAP_PAUSE);
   // okeyle bitiş ödülü posta kutusundan alınır (profile.ts endReward): sunucu okeyMail gönderince KP burada eklenmez
   enableClientCap(CAP_OKEY_MAIL);
+  // masada hediye: gönderme, gösterme ve ödeme hazır
+  enableClientCap(CAP_GIFT);
+  initGifts();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).
   if (import.meta.env.DEV || import.meta.env.VITE_E2E) {
     (window as unknown as { __game: Phaser.Game }).__game = game;

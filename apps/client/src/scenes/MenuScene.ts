@@ -3,6 +3,7 @@ import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SH
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, shortAccountId, syncState, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
+import { giftsOn } from '../net/hediye';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
 import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
@@ -757,11 +758,11 @@ export class MenuScene extends Phaser.Scene {
     c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
     const W = 440;
     // K23: "Taşları ben dağıtayım" satırı (86 px) kalktı
-    const H = 580;
+    // hediye satırı 66 px ekledi; altındakiler o kadar aşağıda
+    const H = 646;
     const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H / 2 - H / 2;
-    /** Eskiden "Taşları ben dağıtayım" satırının altındakiler bu kadar aşağıdaydı; K23 ile satır kalktı. */
-    const dy = 0;
+    const y0 = GAME_H / 2 - H / 2 + 8; // başlık şeridi pencerenin üstüne taşar
+    const dy = 66;
     // satırlar 380 px: yarım düğmeler 186 px (telefonda "Animasyon: tam" Ses ile aynı boyda okunur)
     const half = 186;
     const dx = 97;
@@ -771,8 +772,8 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
     // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
     // §54 K9: aynı satırın sağında masadaki hazır ifadeler (kapalıysa düğme gizli, gelenler görünmez)
-    c.add(new Button(this, GAME_W / 2 - dx, y0 + 316 + dy, half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
-    const emotes = new Button(this, GAME_W / 2 + dx, y0 + 316 + dy, half, 56, '', () => {
+    c.add(new Button(this, GAME_W / 2 - dx, y0 + 316, half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
+    const emotes = new Button(this, GAME_W / 2 + dx, y0 + 316, half, 56, '', () => {
       profile().showEmotes = profile().showEmotes === false;
       saveProfile();
       paintEmotes();
@@ -783,6 +784,15 @@ export class MenuScene extends Phaser.Scene {
     };
     paintEmotes();
     c.add(emotes);
+    // masada hediye: kapalıysa kimse bu oyuncuya hediye gönderemez (masadaysa ayar hemen bildirilir)
+    const gifts = new Button(this, GAME_W / 2, y0 + 316 + dy, 2 * dx + half, 56, '', () => {
+      profile().giftsOff = giftsOn() || undefined;
+      saveProfile();
+      paintGifts();
+    }, UI.slate, 17);
+    const paintGifts = () => gifts.setLabel(`Masada hediyeler: ${giftsOn() ? 'Açık' : 'Kapalı'}`).setColor(giftsOn() ? UI.green : UI.slate);
+    paintGifts();
+    c.add(gifts);
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);

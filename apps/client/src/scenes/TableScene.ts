@@ -54,7 +54,7 @@ import {
   type RackGroup,
   dealerOf,
 } from '@kut/core';
-import { EMOTES, EmoteLimiter, PASS, ciftOkeyOn, contractOf, dative, emoteText, possessive } from '@kut/core';
+import { EMOTES, EmoteLimiter, type GiftResult, PASS, ciftOkeyOn, contractOf, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController, OnlineController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
@@ -108,6 +108,8 @@ import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeyPillWidth, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { rackImage } from '../ui/rackArt';
 import { type Gorunum, gorunumVitrini } from '../ui/vitrin';
+import { HEDIYE_PENCERE, hediyeEtiketi, hediyeSecimi, hediyeUcur } from '../ui/hediye';
+import { giftsSupported, sendGift, sendGiftPref } from '../net/hediye';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
@@ -828,6 +830,21 @@ export class TableScene extends Phaser.Scene {
         if (m.t === 'emote') this.showEmote(m.seat, m.id);
       });
       this.events.once('shutdown', offEmote);
+      // hediyeler: düğme yalnız sunucu biliyorsa; ödeme uygulama genelinde işlenir (net/hediye.ts)
+      this.gifts = false;
+      this.giftCount = [0, 0, 0, 0];
+      this.giftWait = null;
+      void giftsSupported().then((v) => {
+        if (!v || !this.sys.isActive()) return;
+        this.gifts = true;
+        sendGiftPref();
+      });
+      const offGift = connection.on((m) => {
+        if (m.t === 'gift') this.showGift(m.from, m.to, m.id);
+        else if (m.t === 'giftPaid') this.giftReply(null);
+        else if (m.t === 'giftNo') this.giftReply(m.reason, m.to);
+      });
+      this.events.once('shutdown', offGift);
     }
     if (this.ctrl.online) {
       const off = connection.on((m) => {
@@ -1994,6 +2011,70 @@ export class TableScene extends Phaser.Scene {
     const p = this.emoteSpot(seat);
     this.playEmote(seat, makeEmote(this, art, p.x, p.y, EMOTE_SCALE * 0.6), EMOTE_SCALE, 2 * art.ms);
     sfx.emote(art.key);
+  }
+
+  /** Hediyeler: sunucu biliyor mu · bu masada alınan hediye sayısı (koltuk başına) · yanıt bekleyen gönderim. */
+  private gifts = false;
+  private giftCount = [0, 0, 0, 0];
+  private giftWait: { bekle: (v: boolean) => void; timer: Phaser.Time.TimerEvent; c: Phaser.GameObjects.Container } | null = null;
+
+  /** Oyuncu penceresindeki "Hediye": seçim penceresi. */
+  private openGiftPicker(seat: number) {
+    const { w, h } = HEDIYE_PENCERE;
+    const cy = GAME_H / 2;
+    const c = this.openOverlay('player', w, h, true, cy);
+    this.closeOnOutside(c, w, h, cy);
+    const pen = hediyeSecimi(this, c, cy, this.s.players[seat].name, {
+      onBack: () => {
+        this.closeOverlay();
+        this.showPlayerCard(seat);
+      },
+      onSend: (g) => {
+        if (this.giftWait) return;
+        pen.bekle(true);
+        this.giftWait = { bekle: pen.bekle, c, timer: this.time.delayedCall(8000, () => this.giftReply('yanit')) };
+        void sendGift(seat, g.id);
+      },
+    });
+  }
+
+  /** Gönderimin yanıtı: ödendiyse pencere kapanır (uçuş görünsün); redde neden yazılır, KP değişmez. */
+  private giftReply(no: Exclude<GiftResult, 'ok'> | 'yanit' | null, to = 0) {
+    const w = this.giftWait;
+    this.giftWait = null;
+    w?.timer.remove(false);
+    if (no === null) {
+      if (w && this.overlay === w.c) this.closeOverlay();
+      return;
+    }
+    w?.bekle(false);
+    const text = {
+      kapali: `${this.s.players[to]?.name ?? 'Oyuncu'} hediye kabul etmiyor.`,
+      kp: 'Yeterli KP yok.',
+      hesap: 'Hediye göndermek için hesabın tanınmalı.',
+      bekle: 'Biraz bekle.',
+      hata: 'Hediye gönderilemedi, tekrar dene.',
+      yanit: 'Yanıt gelmedi, bağlantını kontrol et.',
+    }[no];
+    sfx.error();
+    showNotice(this, 'warn', text, { place: 'table' });
+  }
+
+  /** Masadaki herkes görür: hediye gönderenden alıcıya uçar, alıcının yanında adıyla kısa süre durur. */
+  private showGift(from: number, to: number, id: string) {
+    const a = this.s.players[from];
+    const b = this.s.players[to];
+    if (!a || !b) return;
+    this.giftCount[to]++;
+    const spot = this.emoteSpot(to);
+    const start = from === 0 ? { x: STATUS.x - 166, y: RACK.board.y + 20 } : { x: this.seats[from].root.x, y: this.seats[from].root.y };
+    hediyeUcur(this, id, start, spot, () => {
+      if (!this.sys.isActive()) return;
+      const e = hediyeEtiketi(this, id, a.name, b.name);
+      e.setPosition(spot.x, spot.y - 22).setScale(0.6);
+      this.playEmote(to, e, 1, 2400);
+      sfx.select();
+    });
   }
 
   /** Emote'u koltuğun öncekinin yerine koyar: büyüyerek gelir, `hold` ms durur, söner. */
@@ -6923,8 +7004,10 @@ export class TableScene extends Phaser.Scene {
     g.fillStyle(0x06191b, 0.7);
     g.fillRoundedRect(x0, gy, lw, gh, 14);
     c.add(txt(this, x0 + lw / 2, gy + 12, 'BU OYUN', 14, UI.muted, 900).setOrigin(0.5, 0));
+    const got = this.giftCount[seat]; // yalnız bu masadaki hediyeler
     const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
     const lines = gh > 150 ? now : [now.slice(0, 2).join('  ·  '), now.slice(2).join('  ·  ')];
+    if (got) lines.push(`${got} hediye aldı`);
     lines.forEach((l, i) => c.add(fitText(txt(this, x0 + lw / 2, gy + 34 + ((gh - 44) * (i + 0.5)) / lines.length, l, 18, UI.cream, 800).setOrigin(0.5), l, lw * 0.88, 18, 14, false)));
     // görünümü: kendi seçimlerim profilden, başkasınınki kartından (botta ve eski kartta ücretsiz başlangıç görünümü)
     const mine = seat === 0 ? withThemePreview(profile()) : null;
@@ -6932,6 +7015,9 @@ export class TableScene extends Phaser.Scene {
       ? { rack: mine.rackTheme, tile: mine.tileTheme, back: mine.backTheme, felt: mine.feltTheme }
       : { rack: this.rackOf(seat) ?? DEFAULT_RACK, tile: p.card?.tile ?? 'tile-klasik', back: p.card?.back ?? 'back-cini', felt: p.card?.felt ?? 'felt-yesil' };
     c.add(gorunumVitrini(this, look, x0 + lw + 20, by, W - 56 - lw - 20, 268));
+    // hediye: online masada, başkasına, sunucu biliyorsa
+    if (seat !== 0 && this.ctrl.online && this.gifts && !this.mode.preview)
+      c.add(new Button(this, cx + W / 2 - 104, top + 60, 152, 52, 'Hediye', () => this.openGiftPicker(seat), UI.amber, 18).setIcon(icon('gift'), 24));
     // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
     const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;
     c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 52, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
