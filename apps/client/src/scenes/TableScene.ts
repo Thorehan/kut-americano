@@ -6851,7 +6851,9 @@ export class TableScene extends Phaser.Scene {
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
     c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? p.name.slice(-1), this.frameOf(seat)));
-    const nameT = txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900);
+    // sağ üst köşe hediye düğmesine ayrıldı: ad ve haplar oraya girmez
+    const sag = cx + W / 2 - 200;
+    const nameT = fitText(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900), p.name, sag - (cx - W / 2 + 128), 28, 16, false);
     c.add(nameT);
     // haftalık çift okey rozeti: avatarın sol altında; adın yanında (yapımcı hapından sonra) yer varsa süre hapı
     const cift = ciftOkeyOn(p.ciftOkey);
@@ -6861,18 +6863,18 @@ export class TableScene extends Phaser.Scene {
       // §64: yapımcı — avatarda mühür, adın yanında hap (yer varsa)
       c.add(ownerSeal(this, cx - W / 2 + 70 - 31, top + 70 - 31, 12, true));
       const px = pillX;
-      if (px + ownerPillWidth(this, 22, 12) <= cx + W / 2 - 24) {
+      if (px + ownerPillWidth(this, 22, 12) <= sag) {
         c.add(ownerPill(this, px, top + 57, 22, 12));
         pillX = px + ownerPillWidth(this, 22, 12) + 8;
       }
     }
     if (cift) {
       const lab = ciftOkeyLabel(cift, true);
-      if (pillX + ciftOkeyPillWidth(this, lab, 22, 12) <= cx + W / 2 - 24) c.add(ciftOkeyPill(this, pillX, top + 57, lab, cift, 22, 12));
+      if (pillX + ciftOkeyPillWidth(this, lab, 22, 12) <= sag) c.add(ciftOkeyPill(this, pillX, top + 57, lab, cift, 22, 12));
     } else if (glowSet) {
       // set şeridi adın yanında (yer varsa; yoksa yalnız ışıltı)
       const rb = setRibbon(this, glowSet, nameT.x + nameT.width + 12, top + 57);
-      if (nameT.x + nameT.width + 12 + (rb.getData('w') as number) <= cx + W / 2 - 24) c.add(rb);
+      if (nameT.x + nameT.width + 12 + (rb.getData('w') as number) <= sag) c.add(rb);
       else rb.destroy();
     }
     const partner = seat !== 0 && s.mode === 'team' && teamOf(seat) === teamOf(0);
@@ -6924,12 +6926,11 @@ export class TableScene extends Phaser.Scene {
     const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
     const lines = gh > 150 ? now : [now.slice(0, 2).join('  ·  '), now.slice(2).join('  ·  ')];
     lines.forEach((l, i) => c.add(fitText(txt(this, x0 + lw / 2, gy + 34 + ((gh - 44) * (i + 0.5)) / lines.length, l, 18, UI.cream, 800).setOrigin(0.5), l, lw * 0.88, 18, 14, false)));
-    // görünümü: kendi seçimlerim profilden, başkasınınki kartından (kartta gelmeyen parça gösterilmez)
+    // görünümü: kendi seçimlerim profilden, başkasınınki kartından (botta ve eski kartta ücretsiz başlangıç görünümü)
     const mine = seat === 0 ? withThemePreview(profile()) : null;
-    const seen = p.card as Gorunum | undefined;
     const look: Gorunum = mine
       ? { rack: mine.rackTheme, tile: mine.tileTheme, back: mine.backTheme, felt: mine.feltTheme }
-      : { rack: this.rackOf(seat) ?? DEFAULT_RACK, tile: seen?.tile, back: seen?.back, felt: seen?.felt };
+      : { rack: this.rackOf(seat) ?? DEFAULT_RACK, tile: p.card?.tile ?? 'tile-klasik', back: p.card?.back ?? 'back-cini', felt: p.card?.felt ?? 'felt-yesil' };
     c.add(gorunumVitrini(this, look, x0 + lw + 20, by, W - 56 - lw - 20, 268));
     // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
     const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;

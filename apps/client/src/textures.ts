@@ -1576,12 +1576,11 @@ const VITRIN_EL: [number, Color, number][][] = [
   [[0, 'black', 10], [1, 'black', 11], [2, 'black', 12], [4, 'blue', 5], [5, 'red', 0], [6, 'blue', 7], [8, 'yellow', 1]],
 ];
 
-/** Oyuncu penceresi: üstünde o oyuncunun taşları duran ıstaka, tek dokuda. `tileId` yoksa bakanın o anki taş görünümü. */
-export function rackLookTexture(scene: Phaser.Scene, rackId: string | undefined, tileId: string | undefined, w: number, h: number): string {
+/** Oyuncu penceresi: üstünde o oyuncunun taşları duran ıstaka, tek dokuda. */
+export function rackLookTexture(scene: Phaser.Scene, rackId: string | undefined, tileId: string, w: number, h: number): string {
   const sid = RACK_STYLES[rackId ?? ''] ? (rackId as string) : 'rack-ceviz';
-  const st = TILE_STYLES[tileId ?? ''] ?? style;
-  const tid = Object.keys(TILE_STYLES).find((k) => TILE_STYLES[k] === st) ?? 'tile-klasik';
-  const key = `look-${sid}-${tid}-${Math.round(w)}x${Math.round(h)}`;
+  const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
+  const key = `look-${sid}-${tileId}-${Math.round(w)}x${Math.round(h)}`;
   if (scene.textures.exists(key)) return key;
   const S = RENDER_SCALE;
   canvas(scene, key, Math.ceil(w * S), Math.ceil(h * S), (ctx) => {
@@ -1609,9 +1608,9 @@ export function rackLookTexture(scene: Phaser.Scene, rackId: string | undefined,
 }
 
 /** Oyuncu penceresi: o oyuncunun taş arkası (gövdesi kendi taş görünümünden). */
-export function backLookTexture(scene: Phaser.Scene, backId: string, tileId: string | undefined): string {
-  const st = TILE_STYLES[tileId ?? ''] ?? TILE_STYLES['tile-klasik'];
-  const key = `look-${backId}-${tileId ?? ''}`;
+export function backLookTexture(scene: Phaser.Scene, backId: string, tileId: string): string {
+  const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
+  const key = `look-${backId}-${tileId}`;
   if (!scene.textures.exists(key)) canvas(scene, key, TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[backId] ?? BACK_STYLES['back-cini'], st));
   return key;
 }
