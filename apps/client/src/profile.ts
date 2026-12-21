@@ -241,6 +241,11 @@ export function rackName(id: string | undefined): string {
   return THEMES.find((t) => t.kind === 'rack' && t.id === id)?.name ?? 'Ceviz';
 }
 
+/** Temanın adı (ör. "Türk Kahvesi"); bilinmeyen kimlikte o türün ücretsiz varsayılanı. */
+export function themeName(kind: ThemeKind, id: string): string {
+  return (THEMES.find((t) => t.kind === kind && t.id === id) ?? THEMES.find((t) => t.kind === kind && !t.price && !t.requires))!.name;
+}
+
 /** Profilde temanın tutulduğu alan. */
 export function themeSlot(kind: ThemeKind): 'tileTheme' | 'feltTheme' | 'backTheme' | 'frame' | 'rackTheme' {
   return kind === 'tile' ? 'tileTheme' : kind === 'felt' ? 'feltTheme' : kind === 'back' ? 'backTheme' : kind === 'rack' ? 'rackTheme' : 'frame';

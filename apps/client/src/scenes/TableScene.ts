@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {
+  DEFAULT_RACK,
   RackLayout,
   Action,
   FINISH_BONUS,
@@ -106,6 +107,7 @@ import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeyPillWidth, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { rackImage } from '../ui/rackArt';
+import { type Gorunum, gorunumVitrini } from '../ui/vitrin';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
@@ -6833,8 +6835,9 @@ export class TableScene extends Phaser.Scene {
     const p = s.players[seat];
     if (!p) return;
     if (!this.mode.vitrin) sfx.select();
-    const W = 520;
-    const H = 470; // K11: ıstaka satırı için 70 uzadı; diğer satırlar yerinde
+    // solda oyuncu ve bu oyun, sağda görünümünün vitrini (ıstaka, taş, taş arkası, masa örtüsü)
+    const W = 880;
+    const H = 498;
     const cx = GAME_W / 2;
     const cy = GAME_H / 2 - 10;
     const top = cy - H / 2;
@@ -6879,6 +6882,9 @@ export class TableScene extends Phaser.Scene {
     const card = seat === 0 && !this.mode.vitrin ? playerCard() : p.card;
     const human = card && !p.isBot ? card : undefined;
     const lvl = human ? `Seviye ${human.level}` : '';
+    const x0 = cx - W / 2 + 28; // sol sütun
+    const lw = 296;
+    const by = top + 128; // başlığın altı
     const sub = txt(this, cx - W / 2 + 128, top + 80, [kind, lvl].filter(Boolean).join(' · '), 18, UI.muted, 800);
     c.add(sub);
     if (s.mode === 'team') {
@@ -6899,36 +6905,32 @@ export class TableScene extends Phaser.Scene {
           ['Tür', 'Bilgisayar'],
           ['Zorluk', 'Normal'],
         ];
-    const cw = (W - 60) / cells.length;
+    // ikişerli kutular
+    const cw = (lw - 8) / 2;
     cells.forEach(([k, v], i) => {
-      const x = cx - W / 2 + 30 + i * cw;
+      const x = x0 + (i % 2) * (cw + 8);
+      const y = by + Math.floor(i / 2) * 76;
       g.fillStyle(0x06191b, 0.7);
-      g.fillRoundedRect(x + 4, top + 128, cw - 8, 78, 14);
-      c.add(txt(this, x + cw / 2, top + 140, k, 14, UI.muted, 900).setOrigin(0.5, 0));
-      c.add(txt(this, x + cw / 2, top + 164, v, 24, UI.goldHex, 900).setOrigin(0.5, 0));
+      g.fillRoundedRect(x, y, cw, 68, 14);
+      c.add(txt(this, x + cw / 2, y + 9, k, 14, UI.muted, 900).setOrigin(0.5, 0));
+      c.add(fitText(txt(this, x + cw / 2, y + 45, v, 24, UI.goldHex, 900).setOrigin(0.5), v, cw - 24, 24, 17, false));
     });
-    // bu oyun
-    c.add(txt(this, cx, top + 226, 'BU OYUN', 14, UI.muted, 900).setOrigin(0.5, 0));
+    // bu oyun: kutuların altında kalan yer (botta tek sıra kutu var, bilgiler alt alta)
+    const gy = by + Math.ceil(cells.length / 2) * 76;
+    const gh = by + 268 - gy;
+    g.fillStyle(0x06191b, 0.7);
+    g.fillRoundedRect(x0, gy, lw, gh, 14);
+    c.add(txt(this, x0 + lw / 2, gy + 12, 'BU OYUN', 14, UI.muted, 900).setOrigin(0.5, 0));
     const now = [`${p.score} puan`, `${won} el bitirdi`, p.opened ? 'Bu elde açtı ✓' : 'Bu elde açmadı', `Elinde ${p.hand.length} taş`];
-    c.add(txt(this, cx, top + 250, now.slice(0, 2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
-    c.add(txt(this, cx, top + 280, now.slice(2).join('  ·  '), 19, UI.cream, 800).setOrigin(0.5, 0));
-    // K11: ISTAKA · [küçük ıstaka] · adı
-    {
-      const rackId = this.rackOf(seat);
-      const y = top + 342;
-      g.fillStyle(0x06191b, 0.7);
-      g.fillRoundedRect(cx - W / 2 + 34, y - 28, W - 68, 56, 14);
-      const label = txt(this, 0, y, 'ISTAKA', 14, UI.muted, 900).setOrigin(0, 0.5);
-      const name = txt(this, 0, y, rackName(rackId), 20, UI.cream, 900).setOrigin(0, 0.5);
-      const rw = 104;
-      const total = label.width + 18 + rw + 18 + name.width;
-      const x0 = cx - total / 2;
-      label.x = x0;
-      c.add(label);
-      c.add(rackImage(this, rackId, x0 + label.width + 18, y - 14, rw, 28, [], 6));
-      name.x = x0 + label.width + 18 + rw + 18;
-      c.add(name);
-    }
+    const lines = gh > 150 ? now : [now.slice(0, 2).join('  ·  '), now.slice(2).join('  ·  ')];
+    lines.forEach((l, i) => c.add(fitText(txt(this, x0 + lw / 2, gy + 34 + ((gh - 44) * (i + 0.5)) / lines.length, l, 18, UI.cream, 800).setOrigin(0.5), l, lw * 0.88, 18, 14, false)));
+    // görünümü: kendi seçimlerim profilden, başkasınınki kartından (kartta gelmeyen parça gösterilmez)
+    const mine = seat === 0 ? withThemePreview(profile()) : null;
+    const seen = p.card as Gorunum | undefined;
+    const look: Gorunum = mine
+      ? { rack: mine.rackTheme, tile: mine.tileTheme, back: mine.backTheme, felt: mine.feltTheme }
+      : { rack: this.rackOf(seat) ?? DEFAULT_RACK, tile: seen?.tile, back: seen?.back, felt: seen?.felt };
+    c.add(gorunumVitrini(this, look, x0 + lw + 20, by, W - 56 - lw - 20, 268));
     // §54 K9: ifadelerini sustur (yalnız bu oyun, yalnız bu ekranda); ifadeler açıksa ve başkasıysa
     const canMute = seat !== 0 && emotesOn() && !this.mode.tutorial && !this.mode.preview;
     c.add(new Button(this, canMute ? cx + 110 : cx, top + H - 52, 200, 56, 'Kapat', () => this.closeOverlay(), UI.slate, 19));
