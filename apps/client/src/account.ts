@@ -1,5 +1,6 @@
 import { type OwnerTestersReply, type RoomSummary, ciftOkeyOn } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
+import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
@@ -491,6 +492,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   applyTesterReply(p.body);
   applyCiftOkey(p.body.ciftOkey);
   applyMail(p.body);
+  payGiftDebits(p.body.giftDebits);
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
   if (acc.dirty) await push();
@@ -780,6 +782,7 @@ async function sync(): Promise<void> {
         applyTesterReply(r.body);
         applyCiftOkey(r.body.ciftOkey);
         applyMail(r.body);
+        payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
@@ -856,10 +859,10 @@ async function upload(keepalive: boolean): Promise<boolean> {
     if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin
   } else if (r.status === 409) {
     // başka cihaz daha yeni yazmış: buluttakini al
-    const had = (sent as { grantsDone?: string[] }).grantsDone ?? [];
+    const { grantsDone: had = [], giftsDone: paid = [] } = sent as { grantsDone?: string[]; giftsDone?: string[] };
     if (r.body.profile) adoptProfile(r.body.profile);
-    // az önce alınan ödülün KP'si bu profille gitti ama fişi açık: hemen yeniden okunur ve eklenir
-    if (had.some((id) => !profile().grantsDone?.includes(id))) setTimeout(() => void sync(), 0);
+    // az önce alınan ödülün KP'si (ya da ödenen hediye) bu profille gitti ama fişi açık: hemen yeniden okunur ve işlenir
+    if (had.some((id) => !profile().grantsDone?.includes(id)) || paid.some((k) => !profile().giftsDone?.includes(k))) setTimeout(() => void sync(), 0);
     mergePassItems(); // buluttaki profil pass eşyası olmadan yazılmış olabilir (eski istemci)
     acc.rev = Number(r.body.rev ?? acc.rev);
     acc.dirty = pendingOfflineKp() > 0; // bu yazma sayılmadı: bekleyen internetsiz ödül yeniden gider
