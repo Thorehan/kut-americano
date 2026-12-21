@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { CONTRACTS, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode, testerPassOk } from '@kut/core';
-import { fetchOwnerTesters, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
+import { CONTRACTS, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode } from '@kut/core';
+import { checkTesterPass, fetchOwnerTesters, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
@@ -58,25 +58,56 @@ export function testerPass(): string | null {
   return sessionPass;
 }
 
+/** Sunucu yanıtı beklenirken ekranın ortasında küçük yazı; dokunuşları engellemez (masada sıra gelmiş olabilir). */
+function checkingPill(scene: Phaser.Scene): () => void {
+  let c: Phaser.GameObjects.Container | null = null;
+  // hızlı yanıtta göz kırpıp geçmesin
+  const wait = scene.time.delayedCall(200, () => {
+    const t = txt(scene, GAME_W / 2, GAME_H / 2, 'Şifre denetleniyor…', 22, UI.cream, 800).setOrigin(0.5);
+    const g = scene.add.graphics();
+    panel(g, GAME_W / 2 - t.width / 2 - 34, GAME_H / 2 - 36, t.width + 68, 72, 20, UI.panel, 0.98, PURPLE, 1);
+    c = scene.add.container(0, 0, [g, t]).setDepth(9000);
+  });
+  return () => {
+    wait.remove(false);
+    c?.destroy();
+  };
+}
+
+/** Şifre sunucuya soruluyor: düğmeye yeniden basmak ikinci pencereyi açmasın. */
+let checking = false;
+
 /**
- * Şifreyi sor (oturumda bir kez). 'ok': açıldı · 'wrong': yanlış şifre · 'cancel': İptal, boş bırakıp
- * kapatma ya da yetki yok (§50 T1: iptalde uyarı yok, şifre denetlenmez).
+ * Şifreyi sor (oturumda bir kez). 'ok': açıldı · 'wrong': geçmedi, nedeni (yanlış şifre, çok deneme, bağlantı)
+ * burada gösterildi · 'cancel': İptal, boş bırakıp kapatma, yetki yok ya da beklerken ekrandan çıkıldı
+ * (§50 T1: iptalde uyarı yok, şifre denetlenmez).
  */
-export async function unlockTesterTools(): Promise<'ok' | 'wrong' | 'cancel'> {
+export async function unlockTesterTools(scene: Phaser.Scene): Promise<'ok' | 'wrong' | 'cancel'> {
   if (!profile().tester) return 'cancel';
+  if (checking) return 'cancel';
   if (sessionPass) {
     await recheckOwner();
     return 'ok';
   }
   const v = await promptText({ title: 'TEST ARAÇLARI', note: 'Test oyuncusu şifresi', placeholder: 'Şifre', maxLength: 32, okLabel: 'Aç', password: true });
-  if (!v) return 'cancel';
-  if (!(await testerPassOk(v))) {
+  if (!v || checking || !scene.sys.isActive()) return 'cancel';
+  checking = true;
+  const hide = checkingPill(scene);
+  try {
+    const r = await checkTesterPass(v);
+    if (r.ok) {
+      sessionPass = v;
+      await recheckOwner();
+    }
+    if (!scene.sys.isActive()) return 'cancel';
+    if (r.ok) return 'ok';
     sfx.error();
+    showNotice(scene, 'warn', r.message);
     return 'wrong';
+  } finally {
+    checking = false;
+    hide();
   }
-  sessionPass = v;
-  await recheckOwner();
-  return 'ok';
 }
 
 function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth = 1200, cy = GAME_H / 2) {

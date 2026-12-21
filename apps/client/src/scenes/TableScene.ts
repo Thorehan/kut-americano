@@ -7355,8 +7355,7 @@ export class TableScene extends Phaser.Scene {
     if (tester) {
       c.add(
         new Button(this, cx - 160 + 70, top + H + extra - 52, 140, 54, 'Test', async () => {
-          const r = await unlockTesterTools();
-          if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
+          const r = await unlockTesterTools(this);
           if (r !== 'ok' || !this.scene.isActive()) return;
           const local = this.ctrl instanceof LocalController ? this.ctrl : null;
           showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });

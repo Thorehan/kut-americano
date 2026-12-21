@@ -933,7 +933,7 @@ export class MenuScene extends Phaser.Scene {
     if (profile().tester) {
       c.add(
         new Button(this, x0 + 36, y0 + H - 34, 46, 40, '', async () => {
-          const r = await unlockTesterTools();
+          const r = await unlockTesterTools(this);
           if (r === 'ok')
             showTesterTools(this, () => this.refreshVideo(), {
               // kendine ceza (§50): menü yeniden açılır, kart gerçek akışla şeride dönüşür (§46)
@@ -947,7 +947,6 @@ export class MenuScene extends Phaser.Scene {
                 this.karsila(true);
               },
             });
-          else if (r === 'wrong') showNotice(this, 'warn', 'Şifre yanlış');
         }, 0x8a55ec, 14).setIcon(icon('bolt'), 20),
       );
     }
