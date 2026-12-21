@@ -66,6 +66,15 @@ export const STEP_START = RACK.cols * RACK.rows;
  */
 export const RAIL = { x: 16, y: 440, w: 916, h: 64, rowY: 482, lift: 18 };
 
+/**
+ * Raydaki taşın çizim yeri: taş havada durmaz, alt ucu ıstakanın ön dudağının arkasına girer (dudak + ince gölge taşın
+ * önüne çizilir). seat: rowY'den kaç px yukarıda çizilir. 4 px yukarıda sayının alt kenarı (≈485) dudağın (488)
+ * üstünde kalır ve taşın üst kenarı (≈438) kendi per alanına (MELD_ZONE_RAIL.y1) girmez; aşağı inse sayı kesilirdi.
+ * Dokunma ve bırakma sınırları rowY'den hesaplanır, değişmez. depth: ray taşlarının (160+) ve tutamağın (165) üstünde,
+ * durum yazısının (175), "EK +N" etiketinin (176) ve 1. sıranın (200+) altında; geniş elde (45+) da ray taşlarının üstünde.
+ */
+export const RAIL_LIP = { seat: 4, h: 36, depth: 174.5 };
+
 /** Rayı elle açma tutamağı: kapalıyken ıstakanın, açıkken rayın sol üst kenarında. w/h: dokunma alanı; travel: çekiş yolu. */
 export const RAIL_GRIP = { x: 133, y0: 480, w: 74, h: 84, travel: 46 };
 
