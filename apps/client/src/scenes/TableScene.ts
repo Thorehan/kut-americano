@@ -50,7 +50,7 @@ import {
   MAX_SERI_LAY,
   dealerOf,
 } from '@kut/core';
-import { EMOTES, EmoteLimiter, PASS, ciftOkeyOn, contractOf, dative, emoteText, possessive } from '@kut/core';
+import { EMOTES, EmoteLimiter, PASS, ciftOkeyOn, dative, emoteText, possessive } from '@kut/core';
 import { GameController, LocalController, OnlineController } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
@@ -5554,7 +5554,7 @@ export class TableScene extends Phaser.Scene {
       // seçili çerçeve (kozmetik; K11 ile herkesinki görünür)
       C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), this.frameOf(i)));
       if (p.owner) C.add(ownerSeal(this, ax - 15, y - 15, 7));
-      if (ciftOkeyOn(p.ciftOkey)) C.add(ciftOkeySeal(this, ax - 15, y + 15, 8));
+      if (ciftOkeyOn(p.ciftOkey)) C.add(ciftOkeySeal(this, ax - 15, y + 15, 8, undefined, !!ciftOkeyOn(p.ciftOkeyMor)));
       if (isWinner) {
         G.fillStyle(0x06191b, 1);
         star8(G, ax + 18, y + 17, 12, 0.72);
@@ -6221,12 +6221,7 @@ export class TableScene extends Phaser.Scene {
       }
       // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
       const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
-      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, botOkey: botOkeyReward() });
-      // Çift Eli'nde çift okeyle bitirilen eller: kartın ayrı hâli için (sunucunun saydığından fazla olamaz)
-      if (r.card?.cift) {
-        const n = s.history.filter((h) => h.winner === 0 && h.finishType === 'ciftOkey' && !h.custom && contractOf(s, h.roundIndex).mode === 'ciftEli').length;
-        r.card.ciftEli = Math.min(r.card.cift, n);
-      }
+      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, botOkey: botOkeyReward() });
       const g = grant(r.kp + r.okeyKp, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
       this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false, cardShown: false };
@@ -6856,7 +6851,7 @@ export class TableScene extends Phaser.Scene {
     c.add(nameT);
     // haftalık çift okey rozeti: avatarın sol altında; adın yanında (yapımcı hapından sonra) yer varsa süre hapı
     const cift = ciftOkeyOn(p.ciftOkey);
-    if (cift) c.add(ciftOkeySeal(this, cx - W / 2 + 70 - 31, top + 70 + 31, 14, cift));
+    if (cift) c.add(ciftOkeySeal(this, cx - W / 2 + 70 - 31, top + 70 + 31, 14, cift, !!ciftOkeyOn(p.ciftOkeyMor)));
     let pillX = nameT.x + nameT.width + 12;
     if (p.owner) {
       // §64: yapımcı — avatarda mühür, adın yanında hap (yer varsa)

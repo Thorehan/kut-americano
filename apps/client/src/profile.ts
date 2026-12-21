@@ -365,7 +365,7 @@ export const PLACE_XP = [100, 50, 25, 10];
  * Oyun bitince verilecek toplam ödül. El arasında KP/XP verilmez; eller oyunun geçmişinden sayılır,
  * bu yüzden kayıttan dönülen oyunda da doğru çıkar. Özel eller (§82) sayılmaz.
  */
-export function gameReward(history: Pick<RoundResult, 'winner' | 'finishType' | 'custom'>[], place: number, seat = 0): { kp: number; okeys: number; cifts: number; okeyKp: number; xp: number } {
+export function gameReward(history: (Pick<RoundResult, 'winner' | 'finishType' | 'custom'> & { ciftEli?: boolean })[], place: number, seat = 0): { kp: number; okeys: number; cifts: number; okeyKp: number; xp: number } {
   const rounds = history.filter((h) => !h.custom);
   const won = rounds.filter((h) => h.winner === seat);
   const okeys = won.filter((h) => h.finishType === 'okey' || h.finishType === 'ciftOkey').length;
@@ -388,13 +388,11 @@ export interface OkeyCard {
   rozet: boolean;
   /** KP posta kutusundan alınır (online); değilse hesaba eklendi. */
   posta: boolean;
-  /** Çift okeylerin Çift Eli'nde olanları: kart mor + altın, en süslü hâlde açılır. */
-  ciftEli?: number;
   /**
-   * Çift Eli ek ödülü (V2) uygulandı: KP taşında "Çift Eli ×2" etiketi, rozet mor çerçeveli. Tutarı istemci hesaplamaz;
-   * `kp` sunucudan gelen toplamdır. Çekirdeğin sözleşmesi (cift-okey-ekran-sozlesmesi.md) bağlanana kadar hep kapalı.
+   * Çift okeylerin Çift Eli'nde olanları (yalnız varsa): kart mor + altın açılır, KP taşında "Çift Eli ×2" etiketi, rozet
+   * mor çerçeveli. Online'da sayı sunucudan (`ciftEliOkey`); ek ödül `kp` toplamının içindedir.
    */
-  ciftEliOdul?: boolean;
+  ciftEli?: number;
 }
 
 export type EndReward = ReturnType<typeof gameReward> & {
@@ -412,7 +410,7 @@ export type EndReward = ReturnType<typeof gameReward> & {
 export function endReward(
   history: Parameters<typeof gameReward>[0],
   place: number,
-  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; botOkey: boolean },
+  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; botOkey: boolean },
 ): EndReward {
   const r = gameReward(history, place);
   if (o.online) {
@@ -421,12 +419,14 @@ export function endReward(
     const cift = Math.max(0, o.ciftOkey ?? 0);
     const ox = Math.max(0, o.okeyXp ?? 0);
     const tek = Math.max(0, Math.round((ox - cift * CIFT_OKEY.xp) / OKEY_XP));
-    const card = o.okeyMail > 0 || ox > 0 ? { tek, cift, kp: o.okeyMail, xp: ox, rozet: cift > 0, posta: true } : null;
+    const eli = Math.min(cift, Math.max(0, o.ciftEliOkey ?? 0));
+    const card = o.okeyMail > 0 || ox > 0 ? { tek, cift, kp: o.okeyMail, xp: ox, rozet: cift > 0, posta: true, ...(eli ? { ciftEli: eli } : {}) } : null;
     return { ...r, okeyKp: 0, mailKp: o.okeyMail, okeyXp: ox, xp: r.xp + ox, card };
   }
   if (!o.botOkey) return { ...r, okeyKp: 0, mailKp: 0, okeyXp: 0, card: null };
-  const k = okeyReward(r.okeys, r.cifts);
-  const card = r.okeys ? { tek: r.okeys - r.cifts, cift: r.cifts, kp: k.kp, xp: k.xp, rozet: false, posta: false } : null;
+  const eli = history.filter((h) => h.winner === 0 && h.finishType === 'ciftOkey' && h.ciftEli && !h.custom).length;
+  const k = okeyReward(r.okeys, r.cifts, eli);
+  const card = r.okeys ? { tek: r.okeys - r.cifts, cift: r.cifts, kp: k.kp, xp: k.xp, rozet: false, posta: false, ...(eli ? { ciftEli: eli } : {}) } : null;
   return { ...r, okeyKp: k.kp, mailKp: 0, okeyXp: k.xp, xp: r.xp + k.xp, card };
 }
 

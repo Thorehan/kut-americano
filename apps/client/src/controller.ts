@@ -421,6 +421,8 @@ export class OnlineController implements GameController {
   okeyMail: number | undefined;
   okeyXp: number | undefined;
   ciftOkey: number | undefined;
+  /** Çift okeyli ellerin Çift Eli'nde olanları (yalnız varsa): ödül kartı ve rozet mor. */
+  ciftEliOkey: number | undefined;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -450,6 +452,7 @@ export class OnlineController implements GameController {
         this.okeyMail = m.okeyMail;
         this.okeyXp = m.okeyXp;
         this.ciftOkey = m.ciftOkey;
+        this.ciftEliOkey = m.ciftEliOkey;
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {

@@ -55,7 +55,6 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
   const rowY = top + (card.rozet ? 250 : 214);
   // Çift Eli'nde çift okey: mor zemin, altın + açık mor çift çerçeve, köşe yıldızları, mor/altın ışın ve konfeti
   const ce = grand && (card.ciftEli ?? 0) > 0;
-  const ekOdul = ce && !!card.ciftEliOdul;
   if (ce) {
     const p = scene.add.graphics();
     p.fillStyle(0x2a1150, 1).fillRoundedRect(cx - CARD_W / 2 + 3, top + 3, CARD_W - 6, H - 6, 20);
@@ -103,7 +102,13 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
   c.add(glow);
 
   c.add(header(scene, cx, top, ce ? "ÇİFT ELİ'NDE ÇİFT OKEY" : grand ? 'ÇİFT OKEY ÖDÜLÜ' : 'OKEYLE BİTİŞ ÖDÜLÜ', UI.gold));
-  const counts = ce ? 'En zor bitiş · Çift Eli + çift okey' : [card.tek ? `Okeyle bitiş ×${card.tek}` : '', card.cift ? `Çift okey ×${card.cift}` : ''].filter(Boolean).join(' · ');
+  // tek bitiş Çift Eli'ndeki çift okeyse kısa övgü; başka okeyli eller de varsa adetler (tutar hepsinin toplamı)
+  const eli = ce ? card.ciftEli! : 0;
+  const duz = card.cift - eli;
+  const counts =
+    ce && !card.tek && card.cift === 1
+      ? 'En zor bitiş · Çift Eli + çift okey'
+      : [card.tek ? `Okeyle bitiş ×${card.tek}` : '', duz ? `Çift okey ×${duz}` : '', eli ? `Çift Eli'nde çift okey ×${eli}` : ''].filter(Boolean).join(' · ');
   c.add(txt(scene, cx, top + 62, counts, 24, '#fff1c2', 900).setOrigin(0.5).setStroke('#06191b', 5));
 
   const g = scene.add.graphics();
@@ -113,7 +118,7 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     stone(g, cx - 238, rowY + 8, 210, 124);
     c.add(coin(scene, cx - 238, rowY - 18, 46));
     c.add(txt(scene, cx - 238, rowY + 36, `+${fmt(card.kp)} ${KP}`, 32, '#5a3300', 900).setOrigin(0.5));
-    if (ekOdul) {
+    if (ce) {
       g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 238 - 62, rowY - 76, 124, 34, 17);
       g.fillStyle(0xb06cff, 1).fillRoundedRect(cx - 238 - 59, rowY - 73, 118, 28, 14);
       c.add(txt(scene, cx - 238, rowY - 59, 'Çift Eli ×2', 17, '#ffffff', 900).setOrigin(0.5));
@@ -126,7 +131,7 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
       g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 119, rowY - 81, 238, 168, 22);
     }
     stone(g, cx, rowY, 228, 156, true);
-    c.add(ciftOkeySeal(scene, cx, rowY - 34, 30, undefined, ekOdul));
+    c.add(ciftOkeySeal(scene, cx, rowY - 34, 30, undefined, ce));
     c.add(txt(scene, cx, rowY + 30, 'ÇİFT OKEY ROZETİ', 19, '#5a2b00', 900).setOrigin(0.5));
     c.add(txt(scene, cx, rowY + 54, '1 hafta profilinde', 16, '#5a2b00', 800).setOrigin(0.5));
   } else {

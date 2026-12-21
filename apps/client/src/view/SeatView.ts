@@ -152,7 +152,7 @@ export class SeatView {
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string, score = p.score) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
     const rack = p.card?.rack ?? 'rack-ceviz';
-    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner, !!ciftOkeyOn(p.ciftOkey)].join('|');
+    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner, !!ciftOkeyOn(p.ciftOkey), !!ciftOkeyOn(p.ciftOkeyMor)].join('|');
     if (sig === this.last) return;
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
@@ -177,9 +177,11 @@ export class SeatView {
     this.ownerMark?.setVisible(!!p.owner);
     // haftalık çift okey rozeti avatarın sol altında (mühür sol üstte, takım rozeti sağ altta)
     const cift = ciftOkeyOn(p.ciftOkey);
-    if (cift && !this.ciftMark) {
+    const mor = !!ciftOkeyOn(p.ciftOkeyMor); // Çift Eli'nde kazanılan rozet mor çerçeveli
+    if (cift && (!this.ciftMark || this.ciftMark.getData('mor') !== mor)) {
+      this.ciftMark?.destroy();
       const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 18, 9.5);
+      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 18, 9.5, undefined, mor).setData('mor', mor);
       this.root.add(this.ciftMark);
     }
     this.ciftMark?.setVisible(!!cift);

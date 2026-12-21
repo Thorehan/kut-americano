@@ -124,7 +124,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (owner) add(ownerSeal(scene, x - r * 0.78, y - r * 0.78, 9));
     // haftalık çift okey rozeti avatarın sol altında (kartta sunucunun yazdığı bitiş anı)
     const cift = ciftOkeyOn(card?.ciftOkey);
-    if (cift) add(ciftOkeySeal(scene, x - r * 0.78, y + r * 0.72, 9, cift));
+    if (cift) add(ciftOkeySeal(scene, x - r * 0.78, y + r * 0.72, 9, cift, !!ciftOkeyOn(card?.ciftOkeyMor)));
   };
   const rowBg = (y: number, i: number) => {
     const rg = scene.add.graphics();
