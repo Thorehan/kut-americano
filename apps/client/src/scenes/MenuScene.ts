@@ -183,7 +183,7 @@ let logoPlayed = false;
  */
 const GIRIS = {
   ac: { sub: 160, play: 120, card: 150, step: 30, dock: 200, ms: 240 },
-  don: { sub: 0, play: 0, card: 20, step: 20, dock: 0, ms: 200 },
+  don: { sub: 0, play: 0, card: 0, step: 20, dock: 0, ms: 200 },
 } as const;
 
 export class MenuScene extends Phaser.Scene {
