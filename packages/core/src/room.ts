@@ -8,7 +8,7 @@ import { cleanCustomContracts } from './custom';
 import type { MatchPlayer } from './match';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { CAP_CUSTOM, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
+import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
@@ -19,6 +19,7 @@ import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import { secureRand } from './rng';
+import { GiftLimiter, GiftResult, giftById } from './gifts';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -54,6 +55,10 @@ interface Seat {
   ciftOkey?: number;
   /** İstemcisi oyunu durdurmayı biliyor (CAP_PAUSE). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   durdur?: boolean;
+  /** İstemcisi hediyeleri biliyor (CAP_GIFT). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
+  hediye?: boolean;
+  /** "Hediyeleri kapat" (giftPref). Kayda yazılmaz; istemci masaya her girişte bildirir. */
+  giftOff?: boolean;
 }
 
 /** §82: özel el tanımlı odaya özel eli bilmeyen (eski) istemci alınmaz. */
@@ -272,6 +277,15 @@ export class Room {
    * bellekteki hesaba gider.
    */
   onGameOver: ((results: GameOverResult[]) => void) | null = null;
+  /**
+   * Hediye harcaması: hesabın KP'sinden `kp` düşülür (AccountDO; anahtar tekil, iki kez düşmez). Yoksa (sunucu
+   * hesap bilmiyor) hediye gönderilemez.
+   */
+  onGiftCharge: ((acct: string, key: string, kp: number) => Promise<GiftResult>) | null = null;
+  private giftLimit = new GiftLimiter();
+  private giftBusy = new Set<number>();
+  /** Hediyeyi bilen gizli izleyiciler (CAP_GIFT); öbürlerine hediye iletisi gitmez. */
+  private giftSpectators = new Set<Client>();
   /** "Hazırım" diyen koltuklar; bağlı herkes hazır olunca 3 sn geri sayım, sonra oyun başlar. */
   private ready = new Set<number>();
   private countdown: ReturnType<typeof setTimeout> | null = null;
@@ -378,6 +392,8 @@ export class Room {
     this.spectators.add(client);
     if (knows) this.oldSpectators.delete(client);
     else this.oldSpectators.add(client);
+    if (hasCap(caps, CAP_GIFT)) this.giftSpectators.add(client);
+    else this.giftSpectators.delete(client);
     if (this.playing) this.sendSpectator(client, []);
     else this.sendSpectatorLobby(client);
     return null;
@@ -503,7 +519,7 @@ export class Room {
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
     const token = newToken();
-    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined };
+    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined };
     if (this.humans === 1) this.hostSeat = seat;
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
@@ -526,6 +542,8 @@ export class Room {
     s.client = client;
     s.okeyPosta = hasCap(caps, CAP_OKEY_MAIL) || undefined;
     s.durdur = hasCap(caps, CAP_PAUSE);
+    s.hediye = hasCap(caps, CAP_GIFT) || undefined;
+    s.giftOff = undefined;
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
     this.broadcastLobby();
@@ -539,6 +557,7 @@ export class Room {
   /** Bağlantı koptu: koltuk korunur, sırası gelirse bot oynar. */
   disconnect(client: Client) {
     this.oldSpectators.delete(client);
+    this.giftSpectators.delete(client);
     if (this.spectators.delete(client)) return;
     const seat = this.seatOf(client);
     if (seat < 0) return;
@@ -700,6 +719,14 @@ export class Room {
       case 'emote':
         this.emote(seat, msg.id);
         return;
+      case 'gift':
+        this.gift(seat, msg.to, msg.id);
+        return;
+      case 'giftPref': {
+        const s = this.seats[seat];
+        if (s) s.giftOff = msg.off === true || undefined;
+        return;
+      }
       case 'dealTap': {
         const d = this.deal;
         if (!d || dealDone(d) || d.dealer !== seat) return;
@@ -913,6 +940,44 @@ export class Room {
     if (!isEmoteId(id)) return;
     if (!this.emoteLimit.allow(seat, Date.now())) return;
     this.sendEmote(seat, id);
+  }
+
+  /**
+   * Hediye (gifts.ts): gönderenin KP'si hesapta düşülür, alıcıya KP gitmez, masadaki herkese yayınlanır.
+   * rel: gönderenin görünümünde alıcı koltuğu (1..3). Ret nedenleri yalnız gönderene, KP düşmeden.
+   * Taban koruması (görünmez): koltuk başına tek bekleyen gönderim ve kayan pencere.
+   */
+  private gift(seat: number, rel: unknown, id: unknown) {
+    const def = giftById(id);
+    const s = this.seats[seat];
+    if (!def || !this.game || !s?.human || !s.hediye || typeof rel !== 'number' || !Number.isInteger(rel) || rel < 1 || rel >= SEATS) return;
+    const to = (seat + rel) % SEATS;
+    // bot koltuğu (seats[to] boş, oyunda bot): hep kabul eder
+    const r = this.seats[to];
+    if (!r && !this.game.state.players[to]) return;
+    const no = (reason: Exclude<GiftResult, 'ok'>) => this.seats[seat]?.client?.send({ t: 'giftNo', id: def.id, to: rel, reason });
+    if (r?.human && (!r.hediye || r.giftOff)) return no('kapali');
+    if (this.giftBusy.has(seat) || !this.giftLimit.allow(seat, Date.now())) return no('bekle');
+    const charge = this.onGiftCharge;
+    if (!s.acct || !charge) return no('hesap');
+    const key = `${this.code}:${newToken().slice(0, 16)}`;
+    const game = this.game;
+    this.giftBusy.add(seat);
+    void charge(s.acct, key, def.kp)
+      .catch((): GiftResult => 'hata')
+      .then((res) => {
+        this.giftBusy.delete(seat);
+        // kişi aynı (koltuk nesnesi aynı); bağlantısı koptuysa ödeme bildirimi profil okunurken gelir (açık borç)
+        if (this.seats[seat] !== s) return;
+        if (res !== 'ok') return no(res);
+        s.client?.send({ t: 'giftPaid', id: def.id, kp: def.kp, key });
+        if (this.game === game) this.sendGift(seat, to, def.id);
+      });
+  }
+
+  private sendGift(from: number, to: number, id: string) {
+    this.seats.forEach((s, i) => s?.hediye && s.client?.send({ t: 'gift', from: (from - i + SEATS) % SEATS, to: (to - i + SEATS) % SEATS, id }));
+    for (const c of this.spectators) if (this.giftSpectators.has(c)) c.send({ t: 'gift', from, to, id });
   }
 
   /** Herkese (gönderen dahil) alıcının görünüm sırasıyla; gizli izleyiciye gerçek sırayla. */

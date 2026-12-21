@@ -22,6 +22,7 @@ export * from './spectate';
 export * from './deal';
 export * from './pause';
 export * from './ciftOkey';
+export * from './gifts';
 export * from './social';
 export * from './nametext';
 export * from './names';

@@ -3,6 +3,7 @@ import { CustomContract, GameLength, RuleOrder } from './contracts';
 import type { RackLayout } from './spectate';
 import type { DealInfo } from './deal';
 import type { PauseCan, PauseInfo, PauseOp, PauseVoteInfo } from './pause';
+import type { GiftResult } from './gifts';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -70,6 +71,9 @@ export const CAP_OKEY_MAIL = 'okeyPosta';
 /** Oyunu durdurmayı bilir: oy ve hazır verebilir. Bilmeyen (eski) istemcinin hazırı beklenmez. */
 export const CAP_PAUSE = 'durdur';
 
+/** Hediyeleri bilir (gifts.ts): gönderir, alır, gösterir. Bilmeyen (eski) istemciye hediye iletisi gitmez, ona hediye gönderilemez. */
+export const CAP_GIFT = 'hediye';
+
 export function hasCap(caps: unknown, cap: string): boolean {
   return Array.isArray(caps) && caps.includes(cap);
 }
@@ -122,6 +126,10 @@ export type ClientMsg =
   | { t: 'emote'; id: string }
   /** Oyunu durdurma: istek, oy, hazır; tester/yapımcı için durdur/başlat (yetkiye sunucu bakar). Eski sunucu yok sayar. */
   | { t: 'pause'; op: PauseOp }
+  /** Hediye (CAP_GIFT): `to` gönderenin görünümünde koltuk (1..3). */
+  | { t: 'gift'; to: number; id: string }
+  /** "Hediyeleri kapat" ayarı (bu masa için; cihazda saklanır, masaya girince gönderilir). */
+  | { t: 'giftPref'; off: boolean }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -164,6 +172,12 @@ export type ServerMsg =
    * görür). Gizli izleyiciye gerçek koltuk sırasıyla. Eski istemci bilinmeyen mesajı yok sayar.
    */
   | { t: 'emote'; seat: number; id: string }
+  /** Masadaki herkese: hediye gitti (koltuklar alıcının görünümünde). */
+  | { t: 'gift'; from: number; to: number; id: string }
+  /** Yalnız gönderene: KP düşüldü; istemci `kp`yi düşer, `key`i profile (`giftsDone`) yazar. */
+  | { t: 'giftPaid'; id: string; kp: number; key: string }
+  /** Yalnız gönderene: gönderilmedi, KP düşmedi. `to` gönderenin görünümünde. */
+  | { t: 'giftNo'; id: string; to: number; reason: Exclude<GiftResult, 'ok'> }
   | { t: 'pong' };
 
 /** Oda kodu: karışabilecek harfler (O/0, I/1) yok. */

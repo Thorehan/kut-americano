@@ -130,6 +130,8 @@ import {
   type AuthOp,
   VERSION_PATH,
   versionInfo,
+  giftCharge,
+  type GiftResult,
 } from '@kut/core';
 import { DERLEME } from './derleme';
 
@@ -571,6 +573,7 @@ export class RoomDO extends DurableObject<Env> {
     };
     // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
     // §72 B: aynı çağrıyla oyun özeti (pass puanı; aynı yazma)
+    room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
@@ -1019,6 +1022,11 @@ export class AccountDO extends DurableObject<Env> {
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
   async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
+  }
+
+  /** Yalnız RoomDO'dan: masada gönderilen hediyenin KP'si (istemci çağıramaz; anahtar tekil). */
+  async giftSpend(key: string, kp: number): Promise<GiftResult> {
+    return giftCharge(this.store(), key, kp, Date.now());
   }
 
   /** Başka bir hesabın işlemi bu hesaba (istek, kabul, çıkarma…). */
