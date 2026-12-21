@@ -98,6 +98,7 @@ export function hediyeEtiketi(scene: Phaser.Scene, id: string, from: string, to:
   const b = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), to, 104, 14);
   const W = Math.max(176, Math.ceil(a.width + ok.width + b.width) + 40); // ada göre genişler (en çok ~265)
   const g = scene.add.graphics();
+  g.fillStyle(0x06191b, 0.62).fillCircle(0, 0, 46); // yeşil saplar yeşil örtüde kaybolmasın
   g.fillStyle(0x06191b, 0.92).fillRoundedRect(-W / 2, 40, W, 48, 14);
   g.lineStyle(2, renk(giftById(id)?.kp ?? 0), 1).strokeRoundedRect(-W / 2, 40, W, 48, 14);
   a.setPosition(-(a.width + ok.width + b.width + 12) / 2, 54);
