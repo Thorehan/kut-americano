@@ -50,7 +50,7 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
+import { ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
@@ -359,7 +359,7 @@ export class ProfileScene extends Phaser.Scene {
     const owner = isOwnerAccount();
     if (owner) c.add(ownerSeal(this, cx - 52, 160, 15, true));
     const cift = ciftOkeyUntil();
-    if (cift) c.add(ciftOkeySeal(this, cx - 58, 266, 22, cift)); // haftalık çift okey rozeti: avatarın sol altı
+    if (cift) c.add(ciftOkeySeal(this, cx - 58, 266, 22, cift, !!ciftOkeyMorUntil())); // haftalık çift okey rozeti: avatarın sol altı
     // test oyuncusu ve yapımcı etiketleri isim altında yan yana, ortalı (dokununca açıklama). Yapımcı hapı
     // varsa satır kalem düğmesinin altından taşmasın diye 10 px, alttaki seviye bloğu 18 px aşağı iner.
     const ow = owner ? ownerPillWidth(this, 24, 12) : 0;

@@ -403,13 +403,13 @@ async function isTesterAccount(env: Env, auth: string | null): Promise<boolean> 
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number; ciftOkeyMor?: number } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number; ciftOkeyMor?: number };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
 }
 
 function newCode(): string {

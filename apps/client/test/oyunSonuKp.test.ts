@@ -98,6 +98,23 @@ describe('okeyle bitiş ödülünün yolu (endReward)', () => {
     expect(P.okeyRewardLine(o, 'KP')).toBe('');
   });
 
+  it("Çift Eli'nde çift okey: online sayı ve tutar sunucudan; alan yoksa kart bugünkü gibi", () => {
+    expect(son({ okeyMail: 250, okeyXp: 80, ciftOkey: 1, ciftEliOkey: 1 }).card).toEqual({ tek: 0, cift: 1, kp: 250, xp: 80, rozet: true, posta: true, ciftEli: 1 });
+    // sunucu saymadıysa (kopukken botun bitirdiği el) geçmişte Çift Eli bitişi olsa da kart mor olmaz
+    const g = P.endReward([{ ...el(0, 'ciftOkey'), ciftEli: true }], 0, { online: true, botOkey: false, okeyMail: 150, okeyXp: 80, ciftOkey: 1 });
+    expect(g.card).toEqual({ tek: 0, cift: 1, kp: 150, xp: 80, rozet: true, posta: true });
+  });
+
+  it("Çift Eli'nde çift okey: botlarla 250 KP, yalnız ödül hesabına; özel el ve rakibin bitişi sayılmaz", () => {
+    const ce = { ...el(0, 'ciftOkey'), ciftEli: true };
+    const bot = (hh: Parameters<typeof P.endReward>[0], botOkey = true) => P.endReward(hh, 0, { online: false, botOkey }).card;
+    expect(bot([ce])).toEqual({ tek: 0, cift: 1, kp: 250, xp: 80, rozet: false, posta: false, ciftEli: 1 });
+    expect(bot([ce, el(0, 'ciftOkey'), el(0, 'okey')])).toEqual({ tek: 1, cift: 2, kp: 450, xp: 190, rozet: false, posta: false, ciftEli: 1 });
+    expect(bot([{ ...ce, custom: true }])).toBeNull();
+    expect(bot([{ ...ce, winner: 1 }])).toBeNull();
+    expect(bot([ce], false)).toBeNull();
+  });
+
   it('kart adetle katlanır, rozet tek: tek okey ×2, çift okey ×2, ikisi birden; ödülsüze kart yok', () => {
     expect(son({ okeyMail: 100, okeyXp: 60 }).card).toEqual({ tek: 2, cift: 0, kp: 100, xp: 60, rozet: false, posta: true });
     expect(son({ okeyMail: 300, okeyXp: 160, ciftOkey: 2 }).card).toEqual({ tek: 0, cift: 2, kp: 300, xp: 160, rozet: true, posta: true });

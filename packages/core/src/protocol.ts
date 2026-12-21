@@ -21,6 +21,8 @@ export interface LobbySeat {
   owner?: boolean;
   /** Çift okey rozetinin bittiği an (yalnız sunucu yazar); geçtiyse gösterilmez. */
   ciftOkey?: number;
+  /** Rozet Çift Eli'nde kazanıldı (mor çerçeve): bu an geçene kadar. */
+  ciftOkeyMor?: number;
 }
 
 export interface LobbyInfo {
@@ -149,8 +151,9 @@ export type ServerMsg =
    * (0: ödül yok). Gelmediyse ödülü posta kutusu vermez (hesap doğrulanmamış, özel elli oyun ya da eski sunucu).
    * okeyXp: hep okeyMail ile birlikte gelir; aynı ellerin XP'si (0: yok). Kutuya düşmez, istemci oyun sonu XP'sine ekler.
    * ciftOkey: okeyMail ile gelir; bu oyunda sayılan çift okeyli el sayısı, yalnız varsa (oyuncu haftalık rozeti kazandı).
+   * ciftEliOkey: okeyMail ile gelir; çift okeyli ellerden Çift Eli'nde olanları, yalnız varsa (çift okey payı 200 KP; rozet mor).
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[]; pause?: PauseInfo }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */

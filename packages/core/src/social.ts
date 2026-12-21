@@ -40,6 +40,8 @@ export interface PublicCard {
   wins: number;
   /** Çift okey rozetinin bittiği an; yalnız sunucu yazar. Eski kopyada kalmış olabilir: geçtiyse gösterilmez. */
   ciftOkey?: number;
+  /** Rozet Çift Eli'nde kazanıldı (mor çerçeve): o rozetin bitiş anı; yalnız sunucu yazar. */
+  ciftOkeyMor?: number;
 }
 
 export interface FriendEntry {

@@ -748,7 +748,7 @@ export class LobbyScene extends Phaser.Scene {
         fitW(nameT, W - 88 - 44); // sağ üstte koltuk numarası
         card.add(nameT);
         const cift = ciftOkeyOn(s.ciftOkey);
-        if (cift) card.add(ciftOkeySeal(this, ax - 22, y + 21, 10, cift)); // haftalık çift okey rozeti, avatarın sol altı
+        if (cift) card.add(ciftOkeySeal(this, ax - 22, y + 21, 10, cift, !!ciftOkeyOn(s.ciftOkeyMor))); // haftalık çift okey rozeti, avatarın sol altı
         if (s.owner) {
           // §64: yapımcı (sunucunun yazdığı işaret) — avatarda mühür, adın yanında hap (yer varsa)
           card.add(ownerSeal(this, ax - 21, y - 21, 9, true));

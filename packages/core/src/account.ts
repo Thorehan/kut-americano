@@ -66,6 +66,8 @@ export interface AccountRecord {
   giftDebits?: GiftDebit[];
   /** Çift okey rozetinin bittiği an (yalnız sunucu yazar; geçmişte kaldıysa rozet yok). */
   ciftOkey?: number;
+  /** Çift Eli'nde kazanılan (mor) rozetin bittiği an; süren rozet bu an geçene kadar mor çizilir. Yalnız sunucu yazar. */
+  ciftOkeyMor?: number;
   /** K36: son günlerin kutuya yazılmış internetsiz bot oyunu KP'si (gün başına; tekrar gelen paket eklemez). */
   offline?: OfflineDay[];
   /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
@@ -220,7 +222,8 @@ export async function accountRequest(
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
   const cift = ciftOkeyOn(rec.ciftOkey, now);
-  const ciftField = cift ? { ciftOkey: cift } : {};
+  const mor = cift ? ciftOkeyOn(rec.ciftOkeyMor, now) : undefined;
+  const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
   if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
   if (op === 'get') {
@@ -285,7 +288,7 @@ export async function accountRequest(
   const closed = closeGiftDebits(closeReceipts(rec, b.profile, now), b.profile);
   // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
   const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
-  const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now) } : {}), ...(pass ? { pass } : {}) };
+  const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
   return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), ...(off ? { offlineKp: off.reply } : {}) } };

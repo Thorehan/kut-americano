@@ -64,10 +64,18 @@ function tile(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h
   g.fillPoints(p, true);
 }
 
-/** Rozet: (x, y) merkezli, r yarıçaplı kutuya sığar. `tap`: dokununca kısa bilgi (until gerekir). */
-export function ciftOkeySeal(scene: Phaser.Scene, x: number, y: number, r: number, until?: number): Phaser.GameObjects.Graphics {
+/**
+ * Rozet: (x, y) merkezli, r yarıçaplı kutuya sığar. `until` verilirse dokununca kısa bilgi.
+ * `mor`: Çift Eli'nde kazanılan rozet; taşların arkasında mor çerçeve (koyu kenar + mor halka).
+ */
+export function ciftOkeySeal(scene: Phaser.Scene, x: number, y: number, r: number, until?: number, mor = false): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
   const k = Math.max(1.6, r * 0.14);
+  if (mor) {
+    g.fillStyle(DARK, 1).fillCircle(x, y, r * 1.18 + k);
+    g.fillStyle(0x8e4fe0, 1).fillCircle(x, y, r * 1.18);
+    g.fillStyle(0xc58cff, 0.55).fillCircle(x, y - r * 0.12, r * 0.98);
+  }
   const w = r * 1.12;
   const h = r * 1.62;
   tile(g, x - r * 0.42, y + r * 0.04, w, h, -0.24, k);

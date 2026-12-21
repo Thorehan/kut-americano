@@ -117,7 +117,7 @@ export class RateWindow {
 
 /** Kayıtlı ad varsa kart onunla, çift okey rozeti de hesaptaki hâliyle gider (istemci başka değer gönderse de). */
 export function regCard(rec: AccountRecord, raw: PublicCard | null): PublicCard | null {
-  const card = raw && ciftOkeyCard(rec.ciftOkey, raw);
+  const card = raw && ciftOkeyCard(rec.ciftOkey, raw, Date.now(), rec.ciftOkeyMor);
   if (!card || !rec.nameReg) return card;
   return card.name === rec.nameReg.display ? card : { ...card, name: rec.nameReg.display };
 }

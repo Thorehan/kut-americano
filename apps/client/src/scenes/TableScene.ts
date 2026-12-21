@@ -80,6 +80,7 @@ import {
   RAIL,
   RAIL_GRIP,
   RAIL_LIFT,
+  RAIL_LIP,
   RENDER_SCALE,
   RULE_CARD,
   RULE_OPEN,
@@ -501,6 +502,8 @@ export class TableScene extends Phaser.Scene {
   private stripLiftObjs: { obj: Phaser.GameObjects.Text; baseY: number }[] = [];
   /** Arka rayın ahşabı ve kelepçeleri; "EK +N" etiketi. */
   private railBox!: Phaser.GameObjects.Container;
+  /** Ray açıkken ıstakanın ön dudağı (ve kelepçeler, gölge): raydaki taşların önünde. */
+  private railLip!: Phaser.GameObjects.Container;
   private railTag!: Phaser.GameObjects.Container;
   private selected = new Set<number>();
   private staged: number[][] = [];
@@ -2887,12 +2890,14 @@ export class TableScene extends Phaser.Scene {
     if (!d) {
       parts.forEach((o) => o.setAlpha(1).setY(0).setVisible(open));
       this.railBox.setDepth(159);
+      this.railLip.setVisible(open);
       return;
     }
     // Katı ahşap parça: saydamlıktan belirmez; ıstakanın arkasından (ıstakanın altındaki derinlikte, üst kenarı
     // örter) yukarı kayarak çıkar, sökülürken aynı yoldan içeri girer. Gizli yeri: üst kenarı ıstakanın kenarının altında.
     const hidden = RACK.board.y - RAIL.y + 2;
     this.railBox.setDepth(-10.5);
+    this.railLip.setVisible(false);
     parts.forEach((o) => o.setAlpha(1).setY(pulled ?? (open ? hidden : o.y)));
     if (this.railGrip) {
       this.tweens.killTweensOf(this.railGrip);
@@ -2906,6 +2911,7 @@ export class TableScene extends Phaser.Scene {
       onComplete: () => {
         parts.forEach((o) => o.setVisible(this.stepOpen).setY(0));
         this.railBox.setDepth(159);
+        this.railLip.setVisible(this.stepOpen);
       },
     });
   }
@@ -2932,7 +2938,18 @@ export class TableScene extends Phaser.Scene {
     g.lineStyle(2, 0x2a1406, 1);
     g.strokeRoundedRect(x, y, w, h, 10);
     // pirinç kelepçeler (ıstakanın üst kenarına iner) ve vida başları
-    const clamp = (cx: number) => {
+    // ıstakanın üst kenarı, raydaki taşların önünde: alttaki ıstaka resminin aynı dilimi (tema değişse de aynı görünür)
+    const lip = this.add.image(RACK.board.x, RACK.board.y, 'rack').setOrigin(0).setScale(1 / RENDER_SCALE);
+    lip.setCrop(0, 0, lip.width, RAIL_LIP.h * RENDER_SCALE);
+    const lg = this.add.graphics();
+    // dudağın taşlara düşen ince gölgesi (yukarı doğru söner)
+    for (let i = 0; i < 3; i++) {
+      lg.fillStyle(0x000000, 0.26 - i * 0.08);
+      lg.fillRect(RACK.board.x + 18, RACK.board.y - 1 - i, RACK.board.w - 36, 1);
+    }
+    const front = this.add.graphics();
+    this.railLip = this.add.container(0, 0, [lg, lip, front]).setDepth(RAIL_LIP.depth).setVisible(false);
+    const clamp = (cx: number, g: Phaser.GameObjects.Graphics) => {
       const cy = y + h - 8;
       g.fillStyle(0x3a2a10, 1);
       g.fillRoundedRect(cx - 14, cy - 10, 28, 26, 5);
@@ -2944,8 +2961,11 @@ export class TableScene extends Phaser.Scene {
       g.fillCircle(cx - 6, cy + 3, 2.8);
       g.fillCircle(cx + 6, cy + 3, 2.8);
     };
-    clamp(x + 22);
-    clamp(x + w - 22);
+    // rayla birlikte kayan ve (açıkken) dudağın önünde duran aynı kelepçe
+    for (const k of [g, front]) {
+      clamp(x + 22, k);
+      clamp(x + w - 22, k);
+    }
     g.fillStyle(0xc9a050, 1);
     for (const sx of [x + 10, x + w - 10]) g.fillCircle(sx, y + 12, 3);
     this.railBox = this.add.container(0, 0, [g]).setDepth(159).setVisible(false);
@@ -2980,6 +3000,7 @@ export class TableScene extends Phaser.Scene {
       k.t = Phaser.Math.Clamp((this.stepOpen ? 1 : 0) + dy / RAIL_GRIP.travel, 0, 1);
       // ray ıstakanın arkasından parmakla birlikte çıkar / oraya iner
       this.tweens.killTweensOf(this.railBox);
+      this.railLip.setVisible(false);
       this.railBox.setDepth(-10.5).setVisible(true).setAlpha(1).setY((1 - k.t) * RAIL_GRIP.travel);
       this.railGrip?.setY(y0 - k.t * RAIL_GRIP.travel);
     };
@@ -4588,8 +4609,9 @@ export class TableScene extends Phaser.Scene {
       // §69 B: sıra/sütundan (15 sütunda bugünkü 200 + i, ray 160/230 + sütun); sıklaşmış elde sağdaki taş
       // soldakinin üstünde, seçilen taş komşularının üstüne çıkar (tam görünür)
       const rail = row === RACK.rows;
-      const depth = rail ? (sel ? 230 : 160) + col : sel && cols > RACK.cols ? 260 + col : 200 + row * RACK.cols + col;
-      const lift = sel ? (rail ? RAIL.lift : 16) : 0;
+      const depth = rail ? (sel ? 230 + col : 160 + Math.min(col, 14) + Math.max(0, col - 14) * 0.01) : sel && cols > RACK.cols ? 260 + col : 200 + row * RACK.cols + col;
+      // raydaki taş dudağın arkasına oturur (RAIL_LIP); seçilince bugünkü yüksekliğine, dudağın önüne çıkar
+      const lift = rail ? (sel ? RAIL.lift : RAIL_LIP.seat) : sel ? 16 : 0;
       // yan çevrilmiş taş ıstakada alt kenara, rayda üst kenara hizalanır (rayda tam görünsün)
       const drop = rot ? (rail ? -ROTATED_DROP : ROTATED_DROP) : 0;
       targets.set(id, {
@@ -5638,7 +5660,7 @@ export class TableScene extends Phaser.Scene {
       // seçili çerçeve (kozmetik; K11 ile herkesinki görünür)
       C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), this.frameOf(i)));
       if (p.owner) C.add(ownerSeal(this, ax - 15, y - 15, 7));
-      if (ciftOkeyOn(p.ciftOkey)) C.add(ciftOkeySeal(this, ax - 15, y + 15, 8));
+      if (ciftOkeyOn(p.ciftOkey)) C.add(ciftOkeySeal(this, ax - 15, y + 15, 8, undefined, !!ciftOkeyOn(p.ciftOkeyMor)));
       if (isWinner) {
         G.fillStyle(0x06191b, 1);
         star8(G, ax + 18, y + 17, 12, 0.72);
@@ -6305,12 +6327,7 @@ export class TableScene extends Phaser.Scene {
       }
       // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
       const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
-      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, botOkey: botOkeyReward() });
-      // Çift Eli'nde çift okeyle bitirilen eller: kartın ayrı hâli için (sunucunun saydığından fazla olamaz)
-      if (r.card?.cift) {
-        const n = s.history.filter((h) => h.winner === 0 && h.finishType === 'ciftOkey' && !h.custom && contractOf(s, h.roundIndex).mode === 'ciftEli').length;
-        r.card.ciftEli = Math.min(r.card.cift, n);
-      }
+      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, botOkey: botOkeyReward() });
       const g = grant(r.kp + r.okeyKp, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
       this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false, cardShown: false };
@@ -6943,7 +6960,7 @@ export class TableScene extends Phaser.Scene {
     c.add(nameT);
     // haftalık çift okey rozeti: avatarın sol altında; adın yanında (yapımcı hapından sonra) yer varsa süre hapı
     const cift = ciftOkeyOn(p.ciftOkey);
-    if (cift) c.add(ciftOkeySeal(this, cx - W / 2 + 70 - 31, top + 70 + 31, 14, cift));
+    if (cift) c.add(ciftOkeySeal(this, cx - W / 2 + 70 - 31, top + 70 + 31, 14, cift, !!ciftOkeyOn(p.ciftOkeyMor)));
     let pillX = nameT.x + nameT.width + 12;
     if (p.owner) {
       // §64: yapımcı — avatarda mühür, adın yanında hap (yer varsa)
