@@ -619,8 +619,11 @@ export class TableScene extends Phaser.Scene {
   private tutorial: TutorialRunner | null = null;
   /** Rastgele modda kural çarkı dönerken kural gizli kalır. */
   private spinning = false;
-  /** El sonu ekranının gecikmesi (okeyle bitişte kutlama bitene kadar). */
+  /** El sonu ekranının gecikmesi (okeyle bitişte kutlama bitene kadar); son taş uçuyorsa varışından sayılır. */
   private resultDelay = 1100;
+  /** Ortaya uçmakta olan son taş(lar) ve yerlerine varınca başlayacak bitiş işleri. */
+  private sonTaslar = new Set<number>();
+  private sonTasIsleri: (() => void)[] = [];
   /** n42-balon: bu elin sonunda okeyle mi bitildi (kutlama masayı örter; ceza balonu ondan sonra çıkar). */
   private endByOkey = false;
   /** n42-balon: bu el sonunda elinde okey kalan koltuklar (tebrik ifadesi göndermez, balonu ezilmez). */
@@ -701,6 +704,8 @@ export class TableScene extends Phaser.Scene {
     this.dealHide = new Set();
     this.dealExtraId = null;
     this.spill = null;
+    this.sonTaslar = new Set();
+    this.sonTasIsleri = [];
     this.spilled = false;
     this.dragging = false;
     this.islekThisGame = 0;
@@ -2352,6 +2357,8 @@ export class TableScene extends Phaser.Scene {
       switch (e.type) {
         case 'roundStart':
           this.viewRound = this.s.roundIndex;
+          this.sonTaslar.clear();
+          this.sonTasIsleri = [];
           this.roundHoldUntil = Date.now() + ROUND_HOLD_MS;
           this.closeOverlay();
           this.tiles.clearAll(DECK);
@@ -2434,10 +2441,10 @@ export class TableScene extends Phaser.Scene {
           const held = okeyHeldPenalty(e.text, this.s.players[e.seat].hand.filter((t) => t.joker).length);
           // n42-balon: duyuru el sonu penceresinin (ve okey kutlamasının) altında kalmaz: kutlama varsa ondan
           // sonra çıkar, pencere de duyuru okunana dek bekler. Balon oyuncunun kartına (adına) binmez.
-          const at = this.endByOkey ? Math.max(700, this.resultDelay - 250) : 700;
+          const at = this.endByOkey ? Math.max(700, this.resultDelay - 250) : this.sonTaslar.size ? 300 : 700;
           this.resultDelay = Math.max(this.resultDelay, at + HELD_READ_MS);
           this.heldSeats.add(e.seat);
-          this.time.delayedCall(at, () =>
+          this.sonTastanSonra(at, () =>
             e.seat === 0
               ? showNotice(this, 'penalty', held.label, { place: 'table', amount: `+${held.amount}` })
               : this.penaltyBubble(e.seat, `${held.label}! +${held.amount}`),
@@ -2469,21 +2476,24 @@ export class TableScene extends Phaser.Scene {
           const okey = winner >= 0 && !!h && (h.finishType === 'okey' || h.finishType === 'ciftOkey');
           this.endByOkey = okey;
           this.heldSeats.clear();
+          // son taş önce ortaya uçar; ses, balon, kutlama, dökülme ve pencere o yerine varınca başlar
+          this.sonTasiBekle();
+          const ucar = this.sonTaslar.size > 0;
           if (okey) {
             const dbl = h!.finishType === 'ciftOkey';
-            this.resultDelay = 250 + this.celebrationMs(dbl, !!h!.ciftEli);
-            this.time.delayedCall(450, () => this.okeyCelebration(winner, dbl, h!.multiplier, !!h!.ciftEli));
+            this.resultDelay = this.celebrationMs(dbl, !!h!.ciftEli) + (ucar ? -100 : 250);
+            this.sonTastanSonra(ucar ? 100 : 450, () => this.okeyCelebration(winner, dbl, h!.multiplier, !!h!.ciftEli));
           } else {
-            this.resultDelay = 1100;
+            this.resultDelay = ucar ? 1000 : 1100;
             // normal bitiş: müzik değil, son taşın masaya vurulma sesi
             const mine = winner === 0 || (this.s.mode === 'team' && winner >= 0 && teamOf(winner) === 0);
-            if (winner >= 0) sfx.finish(mine);
+            if (winner >= 0) this.sonTastanSonra(0, () => sfx.finish(mine));
             else sfx.lose();
           }
           // el bitti: balon kartın dışında (ceza balonuyla aynı kural), kazananın adı / puanı örtülmez
-          if (winner >= 0) this.bubble(winner, 'BİTTİ!', UI.gold, true, 17, true);
+          if (winner >= 0) this.sonTastanSonra(0, () => this.bubble(winner, 'BİTTİ!', UI.gold, true, 17, true));
           // §34 A: ıstakalar devrilir, taşlar ortaya dökülür (okey kutlaması varsa ondan sonra)
-          if (!this.tutorial && !this.mode.preview) this.time.delayedCall(okey ? Math.max(0, this.resultDelay - 900) : 250, () => this.spillHands());
+          if (!this.tutorial && !this.mode.preview) this.sonTastanSonra(okey ? Math.max(0, this.resultDelay - 900) : ucar ? 130 : 250, () => this.spillHands());
           break;
         }
       }
@@ -2500,6 +2510,29 @@ export class TableScene extends Phaser.Scene {
     this.syncSlots();
     this.sync();
     this.dealing = false;
+  }
+
+  /** El bitti: son taş(lar) ortaya uçacak (deste bittiyse taş yok, hiçbir şey beklemez). */
+  private sonTasiBekle() {
+    this.sonTasIsleri = [];
+    this.sonTaslar = new Set((this.s.finishTiles ?? []).map((t) => t.id));
+    // emniyet: taş bir nedenle varamazsa el sonu yine de açılır
+    const bu = this.sonTaslar;
+    if (bu.size) this.time.delayedCall(3000, () => this.sonTaslar === bu && [...bu].forEach((id) => this.sonTasVardi(id)));
+  }
+
+  private sonTasVardi(id: number) {
+    if (!this.sonTaslar.delete(id) || this.sonTaslar.size) return;
+    const isler = this.sonTasIsleri;
+    this.sonTasIsleri = [];
+    isler.forEach((f) => f());
+  }
+
+  /** `ms` sonra çalıştırır; son taş uçuyorsa süre onun varışından başlar. */
+  private sonTastanSonra(ms: number, fn: () => void) {
+    const kur = () => (ms ? void this.time.delayedCall(ms, fn) : fn());
+    if (this.sonTaslar.size) this.sonTasIsleri.push(kur);
+    else kur();
   }
 
   /** El sonu (§34 A1): dört ıstaka devrilir, eldeki taşlar ortaya dökülür; rakibin bilinmeyen taşı ters. */
@@ -5035,7 +5068,7 @@ export class TableScene extends Phaser.Scene {
     // --- eli bitiren taş: masanın ortasına, destenin üstüne
     (s.finishTiles ?? []).forEach((t, k, arr) => {
       const off = arr.length > 1 ? (k - 0.5) * 30 : 0;
-      targets.set(t.id, { tile: t, kind: 'discard', place: { x: DECK.x + off, y: DECK.y - 4, scale: 0.56, depth: 450 + k, angle: arr.length > 1 ? (k ? 9 : -9) : -8 } });
+      targets.set(t.id, { tile: t, kind: 'discard', place: { x: DECK.x + off, y: DECK.y - 4, scale: 0.56, depth: 450 + k, angle: arr.length > 1 ? (k ? 9 : -9) : -8 }, ...(this.sonTaslar.has(t.id) ? { varis: () => this.sonTasVardi(t.id) } : {}) });
     });
 
     // --- perler + hazırlananlar
@@ -5783,7 +5816,7 @@ export class TableScene extends Phaser.Scene {
     }
     if ((s.phase === 'roundOver' || s.phase === 'gameOver') && this.roundShown < s.history.length) {
       this.roundShown = s.history.length;
-      this.time.delayedCall(this.resultDelay, () => (this.tutorial ? this.tutorial.complete() : this.showRoundResult()));
+      this.sonTastanSonra(this.resultDelay, () => (this.tutorial ? this.tutorial.complete() : this.showRoundResult()));
     }
   }
 
