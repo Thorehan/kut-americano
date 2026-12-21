@@ -4,7 +4,7 @@ import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
-import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
+import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId } from './cosmetics';
 import { possessive } from './nametext';
 
 export const SEATS = 4;
@@ -43,6 +43,10 @@ export interface PlayerCard {
   rack?: RackId;
   /** Herkesin gördüğü avatar çerçevesi (K11, §37 B5; yoksa Sade). */
   frame?: FrameId;
+  /** Profilde gösterilen taş yüzü, taş arkası ve çuha. Eski istemcinin kartında ve botlarda yok. */
+  tile?: TileId;
+  back?: BackId;
+  felt?: FeltId;
 }
 
 /** Ağdan gelen kartı temizler (geçersizse yok sayılır). */
@@ -56,6 +60,12 @@ export function cleanCard(c: unknown): PlayerCard | undefined {
   const frame = cleanFrameId(o.frame);
   if (rack) card.rack = rack;
   if (frame) card.frame = frame;
+  const tile = cleanTileId(o.tile);
+  const back = cleanBackId(o.back);
+  const felt = cleanFeltId(o.felt);
+  if (tile) card.tile = tile;
+  if (back) card.back = back;
+  if (felt) card.felt = felt;
   return card;
 }
 
