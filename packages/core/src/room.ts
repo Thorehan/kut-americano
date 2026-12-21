@@ -2,7 +2,7 @@
  * Platformdan bağımsız oda mantığı: hem Node sunucusu (apps/server) hem de
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
-import { decideBotAction } from './bot';
+import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import type { MatchPlayer } from './match';
@@ -1486,8 +1486,9 @@ export class Room {
         return this.schedule();
       }
     }
-    // Süresi dolan insan (bağlı ya da kopmuş): turun kalanı hemen, tek seferde oynanır (§29 karar 4,
-    // kullanıcı: "Turun kalanını hemen oynasın"); süre yeniden kurulmaz. İstek sorusunda "hayır".
+    // Süresi dolan insan (bağlı ya da kopmuş): turun kalanı hemen, tek seferde oynanır (§29 karar 4); süre
+    // yeniden kurulmaz. İstek sorusunda "hayır". Yalnız zorunlu hamle: çek ve okey olmayan bir taş at (timeoutAction;
+    // kullanıcı: "okeyse elde bulundurmaya devam etsin"). Per açılmaz, işlenmez, okey alınmaz.
     if (human && s.phase !== 'claim') return this.playOutTurn(seat);
     const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : decideBotAction(g, seat);
     const r = g.act(seat, action);
@@ -1519,7 +1520,7 @@ export class Room {
   }
 
   /**
-   * Süresi dolan insanın turunu bitirir: sıra ondayken (çekme / oynama) bot mantığıyla hamle hamle
+   * Süresi dolan insanın turunu bitirir: sıra ondayken (çekme / oynama) yalnız zorunlu hamleleri (çek, at)
    * oynar, her hamlenin olayları ayrı yayınlanır (istemciler sırayla canlandırır). Sıra başkasına
    * geçince (atış, istek sırası, el sonu) durur ve bir sonraki için zamanlayıcı kurulur.
    */
@@ -1529,7 +1530,7 @@ export class Room {
     const s = g.state;
     for (let step = 0; step < 40; step++) {
       if ((s.phase !== 'draw' && s.phase !== 'action') || s.current !== seat) break;
-      let r = g.act(seat, decideBotAction(g, seat));
+      let r = g.act(seat, timeoutAction(g, seat));
       if (!r.ok) {
         const fallback: Action = s.phase === 'draw' ? { type: 'drawDeck' } : { type: 'discard', tileId: (g.legalDiscards(seat)[0] ?? s.players[seat].hand[0]).id };
         r = g.act(seat, fallback);

@@ -307,6 +307,32 @@ export function chooseDiscard(game: Game, seat: number): Tile {
   return worst;
 }
 
+/**
+ * Süresi dolan İNSANIN zorunlu hamlesi (kullanıcı: "okeyse elde bulundurmaya devam etsin"): yalnız çek ve at.
+ * Per açmaz, işlemez, okey almaz, yan taş almaz; okey yana atılmaz. Atılacak taş okey olmayan, mümkünse işlek
+ * olmayan (ceza yemesin), aralarından eli en az bozan (botun atış değerlendirmesi, hata zarı yok).
+ * Elde okeyden başka atılabilecek taş kalmadıysa en az zararlı yasal hamle: iki okey kaldıysa çift okeyle,
+ * tek okey kaldıysa okeyle biter (bunlar oyuncunun lehine; okeyi yana atmanın tek yolu bu durumda da yok).
+ */
+export function timeoutAction(game: Game, seat: number): Action {
+  const s = game.state;
+  if (s.phase === 'draw') return s.deck.length ? { type: 'drawDeck' } : { type: 'takeDiscard' };
+  const p = s.players[seat];
+  const hand = p.hand;
+  if (p.opened && hand.length === 2 && hand.every((t) => t.joker)) return { type: 'finishDoubleOkey' };
+  const legal = game.legalDiscards(seat);
+  const plain = legal.filter((t) => !t.joker);
+  if (!plain.length) return { type: 'discard', tileId: (legal[0] ?? hand[0]).id };
+  const inMeld = new Set(findGreedyMelds(hand, 0).flat().map((t) => t.id));
+  let best = plain[0];
+  let bestScore = Infinity;
+  for (const t of plain) {
+    const sc = usefulness(game, seat, hand, t, inMeld);
+    if (sc < bestScore) [best, bestScore] = [t, sc];
+  }
+  return { type: 'discard', tileId: best.id };
+}
+
 function improvesContract(game: Game, seat: number, tile: Tile): boolean {
   const p = game.state.players[seat];
   const c = game.contract;

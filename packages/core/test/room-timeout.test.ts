@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Client, Room, ServerMsg, decideBotAction } from '../src';
+import { Client, Game, Meld, Room, ServerMsg, Tile, asSeri, decideBotAction, timeoutAction } from '../src';
+import { tiles } from './helpers';
 
 class FakeClient implements Client {
   msgs: ServerMsg[] = [];
@@ -227,4 +228,110 @@ describe('yandan al / ortadan çek kararı kısa', () => {
     expect(s.current).toBe(0);
     room.dispose();
   });
+});
+
+// Kullanıcı: "okeyse elde bulundurmaya devam etsin". Süresi dolan insan için yalnız zorunlu hamle: çek, okey olmayan taş at.
+describe('süre dolunca yalnız zorunlu hamle: okey elde kalır', () => {
+  /** Sıra koltuk 0'da, oynama aşaması; yerde kırmızı 5-6-7 serisi. */
+  function setup(hand: string, opened = true) {
+    const g = new Game({ seed: 4 });
+    const s = g.state;
+    s.current = 0;
+    s.phase = 'action';
+    s.pendingDiscard = null;
+    s.claim = null;
+    s.melds = [{ ...asSeri(tiles('r5 r6 r7'))!, id: 1, owner: 1 } as Meld];
+    const p = s.players[0];
+    p.hand = tiles(hand);
+    p.opened = opened;
+    return g;
+  }
+  const name = (g: Game, a: ReturnType<typeof timeoutAction>) => {
+    if (a.type !== 'discard') return a.type;
+    const t = g.state.players[0].hand.find((x) => x.id === a.tileId)!;
+    return t.joker ? 'J' : `${t.color![0]}${t.value}`;
+  };
+
+  it('çekme sırasında ortadan çeker (yan taş almaz)', () => {
+    const g = setup('k1 k2');
+    g.state.phase = 'draw';
+    g.state.pendingDiscard = { tile: tiles('b9')[0], from: 3 } as never;
+    expect(timeoutAction(g, 0)).toEqual({ type: 'drawDeck' });
+  });
+
+  it('okey ve işlek taş atılmaz; eli en az bozan taş atılır', () => {
+    const g = setup('J r8 k1 k2 k3 b9');
+    expect(name(g, timeoutAction(g, 0))).toBe('b9');
+  });
+
+  it('açmamış oyuncu da okeyi tutar, açabilecek olsa bile per açılmaz', () => {
+    const g = setup('J J r1 r2 r3 y1 y2 y3 b1 b2 b3 k9 k10 k11 k12 k13 y9 y10 y11 b6 b7 r12', false);
+    const a = timeoutAction(g, 0);
+    expect(a.type).toBe('discard');
+    expect(name(g, a)).not.toBe('J');
+  });
+
+  it('elde okeyden başka yalnız işlek taş varsa işlek atılır (ceza), okey değil', () => {
+    const g = setup('J r8 r4');
+    expect(['r8', 'r4']).toContain(name(g, timeoutAction(g, 0)));
+  });
+
+  it('yandan alınan taş ve eşi atılmaz', () => {
+    const g = setup('J b9 b9 k1 k2 k3 y12');
+    const [, side, twin] = g.state.players[0].hand;
+    g.state.sideTaken = { seat: 0, tileId: side.id, color: side.color, value: side.value };
+    const a = timeoutAction(g, 0) as { tileId: number };
+    expect([side.id, twin.id]).not.toContain(a.tileId);
+    expect(name(g, a as never)).toBe('y12');
+  });
+
+  it('elde yalnız okey kaldıysa en az zararlı yasal hamle: iki okey çift okeyle, tek okey okeyle bitirir', () => {
+    expect(timeoutAction(setup('J J'), 0)).toEqual({ type: 'finishDoubleOkey' });
+    const g = setup('J');
+    expect(name(g, timeoutAction(g, 0))).toBe('J');
+    expect(g.act(0, timeoutAction(g, 0)).ok).toBe(true);
+    expect(g.state.history[0].finishType).toBe('okey');
+  });
+});
+
+describe('odada süre dolunca: per açılmaz, işlenmez, okey yere konmaz', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // botun hemen açacağı el: iki okeyli, çok perli
+  const RICH = 'J J r1 r2 r3 r4 y1 y2 y3 y4 b1 b2 b3 b4 k1 k2 k3 k4 k9 k10 k11 b12';
+
+  function atMyAction(disconnect: boolean) {
+    const room = new Room('OKEY', 'solo', 'classic', T);
+    const a = new FakeClient();
+    room.join(a, 'Ali');
+    room.start();
+    const s = room.game!.state;
+    for (let i = 0; i < 2000 && !(s.current === 0 && (s.phase === 'draw' || s.phase === 'action')); i++) vi.advanceTimersByTime(100);
+    drawIfNeeded(room, a);
+    s.players[0].hand = tiles(RICH);
+    const jokers = s.players[0].hand.filter((t) => t.joker).map((t) => t.id);
+    expect(decideBotAction(room.game!, 0).type).toBe('lay'); // eskiden süre dolunca bot bu eli açardı
+    if (disconnect) room.disconnect(a);
+    return { room, s, jokers, melds: s.melds.length, logAt: s.log.length };
+  }
+
+  for (const kop of [false, true])
+    it(kop ? 'kopmuş oyuncu' : 'bağlı oyuncu', () => {
+      const { room, s, jokers, melds, logAt } = atMyAction(kop);
+      vi.advanceTimersByTime(T.turnMs + T.roundHoldMs + T.disconnectGraceMs + 500);
+      const me = s.players[0];
+      expect(me.opened).toBe(false);
+      expect(s.melds.filter((m) => m.owner === 0)).toHaveLength(0);
+      expect(s.melds.length).toBeGreaterThanOrEqual(melds);
+      const held = new Set(me.hand.map((t: Tile) => t.id));
+      expect(jokers.every((id) => held.has(id))).toBe(true);
+      // yalnız çek / at (kopmuşta sonraki turları da böyle geçer); sonraki oyuncu yandan almış olabilir: olay kaydına bakılır
+      const mine = s.log.slice(logAt).filter((e) => e.seat === 0);
+      expect(mine[0].type).toBe('discard');
+      expect(mine.every((e) => ['discard', 'drawDeck', 'pass'].includes(e.type))).toBe(true);
+      expect(mine.every((e) => e.type !== 'discard' || !e.tile!.joker)).toBe(true);
+      if (!kop) expect(me.hand).toHaveLength(21);
+      room.dispose();
+    });
 });
