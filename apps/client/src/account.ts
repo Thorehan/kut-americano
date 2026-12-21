@@ -107,14 +107,23 @@ export function testerConfirmed(): boolean {
 const CIFT_KEY = 'kut-cift-okey';
 const ciftListeners = new Set<() => void>();
 
-/** Rozetin bittiği an (ms); yoksa ya da süresi geçtiyse null. */
-export function ciftOkeyUntil(now = Date.now()): number | null {
+function savedCift(key: 'until' | 'mor', now: number): number | null {
   try {
-    const c = JSON.parse(localStorage.getItem(CIFT_KEY) ?? 'null') as { id?: unknown; until?: unknown } | null;
-    return acc && c?.id === acc.id ? (ciftOkeyOn(c.until, now) ?? null) : null;
+    const c = JSON.parse(localStorage.getItem(CIFT_KEY) ?? 'null') as { id?: unknown; until?: unknown; mor?: unknown } | null;
+    return acc && c?.id === acc.id ? (ciftOkeyOn(c[key], now) ?? null) : null;
   } catch {
     return null;
   }
+}
+
+/** Rozetin bittiği an (ms); yoksa ya da süresi geçtiyse null. */
+export function ciftOkeyUntil(now = Date.now()): number | null {
+  return savedCift('until', now);
+}
+
+/** Rozet Çift Eli'nde kazanıldıysa (mor çerçeve) mor hâlinin bittiği an (ms); değilse ya da geçtiyse null. */
+export function ciftOkeyMorUntil(now = Date.now()): number | null {
+  return ciftOkeyUntil(now) ? savedCift('mor', now) : null;
 }
 
 /** Rozet değişti (sunucu yanıtı geldi); sahne kapanınca çıkar. */
@@ -123,11 +132,12 @@ export function onCiftOkey(fn: () => void): () => void {
   return () => ciftListeners.delete(fn);
 }
 
-function applyCiftOkey(raw: unknown) {
-  const until = ciftOkeyOn(raw) ?? null;
-  if (until === ciftOkeyUntil()) return;
+function applyCiftOkey(body: { ciftOkey?: unknown; ciftOkeyMor?: unknown }) {
+  const until = ciftOkeyOn(body.ciftOkey) ?? null;
+  const mor = until ? (ciftOkeyOn(body.ciftOkeyMor) ?? null) : null;
+  if (until === ciftOkeyUntil() && mor === ciftOkeyMorUntil()) return;
   try {
-    if (until && acc) localStorage.setItem(CIFT_KEY, JSON.stringify({ id: acc.id, until }));
+    if (until && acc) localStorage.setItem(CIFT_KEY, JSON.stringify({ id: acc.id, until, ...(mor ? { mor } : {}) }));
     else localStorage.removeItem(CIFT_KEY);
   } catch {
     /* depolama kapalı */
@@ -489,7 +499,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   applyNameReply(p.body);
   setOwnerFlag(p.body.owner === true);
   applyTesterReply(p.body);
-  applyCiftOkey(p.body.ciftOkey);
+  applyCiftOkey(p.body);
   applyMail(p.body);
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
@@ -778,7 +788,7 @@ async function sync(): Promise<void> {
         applyNameReply(r.body);
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
-        applyCiftOkey(r.body.ciftOkey);
+        applyCiftOkey(r.body);
         applyMail(r.body);
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
@@ -849,7 +859,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     store();
     applyNameReply(r.body);
     applyAuthReply(r.body, false);
-    applyCiftOkey(r.body.ciftOkey);
+    applyCiftOkey(r.body);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin
