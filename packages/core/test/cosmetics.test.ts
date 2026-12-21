@@ -27,6 +27,13 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
     expect(Object.keys(cleanCard({ level: 1, badges: 0, games: 0, wins: 0 })!)).toEqual(['level', 'badges', 'games', 'wins']);
   });
 
+  it('taş yüzü, taş arkası, çuha: yalnız katalogdaki kimlik geçer, biri bozuksa öbürleri kalır', () => {
+    const base = { level: 5, badges: 2, games: 9, wins: 3 };
+    expect(cleanCard({ ...base, tile: 'tile-gece', back: 'back-nar', felt: 'felt-mor' })).toEqual({ ...base, tile: 'tile-gece', back: 'back-nar', felt: 'felt-mor' });
+    expect(cleanCard({ ...base, tile: 'back-nar', back: 7, felt: 'felt-mor' })).toEqual({ ...base, felt: 'felt-mor' });
+    expect(cleanCard({ ...base, tile: 'toString', back: '<b>', felt: null })).toEqual(base);
+  });
+
   it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
     expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 4);
     expect(BOT_RACKS).not.toContain('rack-kis');
@@ -42,13 +49,13 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   it('oda: oyuncunun ıstakası ve çerçevesi herkese gider; bot koltukları ıstaka alır', () => {
     const room = new Room('ISTK', 'solo', 'classic', T);
     const a = new FakeClient();
-    expect(room.join(a, 'Ayşe', { card: { level: 7, badges: 1, games: 4, wins: 2, rack: 'rack-abanoz', frame: 'frame-gul' } })).toBe(0);
+    expect(room.join(a, 'Ayşe', { card: { level: 7, badges: 1, games: 4, wins: 2, rack: 'rack-abanoz', frame: 'frame-gul', tile: 'tile-gece', back: 'back-nar', felt: 'felt-mor' } })).toBe(0);
     room.handle(a, { t: 'start' });
     const g = room.game!;
     expect(g).not.toBeNull();
     // başka bir koltuğun görünümünde de (herkes görür)
     const v = viewFor(g.state, 2);
-    expect(v.players.find((p) => p.name === 'Ayşe')!.card).toMatchObject({ rack: 'rack-abanoz', frame: 'frame-gul' });
+    expect(v.players.find((p) => p.name === 'Ayşe')!.card).toMatchObject({ rack: 'rack-abanoz', frame: 'frame-gul', tile: 'tile-gece', back: 'back-nar', felt: 'felt-mor' });
     for (const p of v.players.filter((x) => x.name !== 'Ayşe')) {
       expect(p.isBot).toBe(true);
       expect(BOT_RACKS).toContain(p.card!.rack);
