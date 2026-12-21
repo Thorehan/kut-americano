@@ -105,8 +105,9 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
   // tek bitiş Çift Eli'ndeki çift okeyse kısa övgü; başka okeyli eller de varsa adetler (tutar hepsinin toplamı)
   const eli = ce ? card.ciftEli! : 0;
   const duz = card.cift - eli;
+  const tekCe = ce && !card.tek && card.cift === 1;
   const counts =
-    ce && !card.tek && card.cift === 1
+    tekCe
       ? 'En zor bitiş · Çift Eli + çift okey'
       : [card.tek ? `Okeyle bitiş ×${card.tek}` : '', duz ? `Çift okey ×${duz}` : '', eli ? `Çift Eli'nde çift okey ×${eli}` : ''].filter(Boolean).join(' · ');
   c.add(txt(scene, cx, top + 62, counts, 24, '#fff1c2', 900).setOrigin(0.5).setStroke('#06191b', 5));
@@ -118,10 +119,11 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     stone(g, cx - 238, rowY + 8, 210, 124);
     c.add(coin(scene, cx - 238, rowY - 18, 46));
     c.add(txt(scene, cx - 238, rowY + 36, `+${fmt(card.kp)} ${KP}`, 32, '#5a3300', 900).setOrigin(0.5));
-    if (ce) {
-      g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 238 - 62, rowY - 76, 124, 34, 17);
-      g.fillStyle(0xb06cff, 1).fillRoundedRect(cx - 238 - 59, rowY - 73, 118, 28, 14);
-      c.add(txt(scene, cx - 238, rowY - 59, 'Çift Eli ×2', 17, '#ffffff', 900).setOrigin(0.5));
+    // karışık oyunda toplamın hepsi iki kat değil: etiket yalnız tek başına Çift Eli çift okeyinde
+    if (tekCe) {
+      g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 238 - 74, rowY - 76, 148, 34, 17);
+      g.fillStyle(0xb06cff, 1).fillRoundedRect(cx - 238 - 71, rowY - 73, 142, 28, 14);
+      c.add(txt(scene, cx - 238, rowY - 59, 'Çift Eli 2 kat', 17, '#ffffff', 900).setOrigin(0.5));
     }
     stone(g, cx + 238, rowY + 8, 210, 124);
     c.add(xpStar(scene, cx + 238, rowY - 18, 22));

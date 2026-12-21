@@ -394,7 +394,7 @@ export interface OkeyCard {
   /** KP posta kutusundan alınır (online); değilse hesaba eklendi. */
   posta: boolean;
   /**
-   * Çift okeylerin Çift Eli'nde olanları (yalnız varsa): kart mor + altın açılır, KP taşında "Çift Eli ×2" etiketi, rozet
+   * Çift okeylerin Çift Eli'nde olanları (yalnız varsa): kart mor + altın açılır, tek başınaysa KP taşında "Çift Eli 2 kat" etiketi, rozet
    * mor çerçeveli. Online'da sayı sunucudan (`ciftEliOkey`); ek ödül `kp` toplamının içindedir.
    */
   ciftEli?: number;

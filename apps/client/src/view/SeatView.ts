@@ -181,7 +181,7 @@ export class SeatView {
     if (cift && (!this.ciftMark || this.ciftMark.getData('mor') !== mor)) {
       this.ciftMark?.destroy();
       const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 18, 9.5, undefined, mor).setData('mor', mor);
+      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 11, 9.5, undefined, mor).setData('mor', mor);
       this.root.add(this.ciftMark);
     }
     this.ciftMark?.setVisible(!!cift);
