@@ -158,7 +158,6 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         {
           // yeni masada geçerli olur
           title: 'Yakından bakma',
-          tag: 'DENEME',
           sub: 'Masada perlere basılı tut ya da iki parmakla yakınlaştır',
           right: { kind: 'toggle', on: yakinBakOn, flip: () => setYakinBak(!yakinBakOn()) },
         },

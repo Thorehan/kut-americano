@@ -1892,7 +1892,7 @@ export class TableScene extends Phaser.Scene {
       else if (this.lastTileFinish()) this.tryDiscard(this.me.hand[0].id);
     };
     let held = false;
-    zone.on('pointerdown', (p: Phaser.Input.Pointer) => (this.deneme && p.wasTouch ? (held = true) : act()));
+    zone.on('pointerdown', (p: Phaser.Input.Pointer) => (this.yakin && p.wasTouch ? (held = true) : act()));
     zone.on('pointerup', () => {
       if (held && !this.pinching()) act();
       held = false;
@@ -3675,10 +3675,10 @@ export class TableScene extends Phaser.Scene {
     return this.myAction && this.me.opened && this.me.hand.length === 1;
   }
 
-  // ================================================================ DENEME: yakından bakma ve odak kipi
+  // ================================================================ yakından bakma ve odak kipi
 
-  /** Ayarlar'daki "Deneme: yakından bakma" (masa kurulurken okunur). Kapalıyken aşağıdakilerin hiçbiri çalışmaz. */
-  private deneme = false;
+  /** Ayarlar'daki "Yakından bakma" (masa kurulurken okunur; öğreticide hep kapalı). Kapalıyken aşağıdakilerin hiçbiri çalışmaz. */
+  private yakin = false;
   /** Odak kipi: düğmeler, koltuklar ve üst çubuk kenara çekilir; masa büyür, yalnız ıstaka ve yerdekiler kalır. */
   private odak = false;
   /** 0 bugünkü masa … 1 odak (kenara çekilme ve zemin büyümesi). */
@@ -3705,7 +3705,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private pinching() {
-    return this.deneme && (!!this.pinch || this.time.now < this.pinchUntil);
+    return this.yakin && (!!this.pinch || this.time.now < this.pinchUntil);
   }
 
   private touches() {
@@ -3714,7 +3714,7 @@ export class TableScene extends Phaser.Scene {
 
   /** İkinci parmak indi: süren basışlar bırakılır, iki parmak hareketi başlar (taş sürüklenirken başlamaz). */
   private pinchDown() {
-    if (!this.deneme) return;
+    if (!this.yakin) return;
     const t = this.touches();
     if (t.length < 2 || this.pinch || this.dragging || this.mode.vitrin) return;
     this.cancelTableTap();
@@ -3724,9 +3724,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   private installOdak() {
-    this.deneme = yakinBakOn();
+    this.yakin = !this.mode.tutorial && yakinBakOn();
     this.pinchUntil = 0;
-    if (!this.deneme) return;
+    if (!this.yakin) return;
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const tap = this.tableTap;
       if (tap && tap.id === p.id && !this.peek && Phaser.Math.Distance.Between(p.worldX, p.worldY, tap.x, tap.y) > 14) this.cancelTableTap();
@@ -3791,7 +3791,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Masaya basıldı. Farede perlerin dışı bugünkü gibi hemen işlenir; perde ve parmakta bırakınca. */
   private armTableTap(p: Phaser.Input.Pointer) {
-    if (!this.deneme) return this.onTablePointer(p.worldX, p.worldY);
+    if (!this.yakin) return this.onTablePointer(p.worldX, p.worldY);
     this.cancelTableTap();
     const seat = this.meldSeatAt(p.worldX, p.worldY);
     if (seat < 0 && !p.wasTouch) return this.onTablePointer(p.worldX, p.worldY);
@@ -3854,7 +3854,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private setOdak(on: boolean) {
-    if (!this.deneme || on === this.odak || !this.sys.isActive()) return;
+    if (!this.yakin || on === this.odak || !this.sys.isActive()) return;
     if (on && (this.mode.vitrin || this.mode.preview || this.mode.tutorial || this.dealBusy || this.dragging || this.paused || this.overlayKind !== 'none' || !!this.introPhase || this.spilled)) return;
     if (on) {
       this.closeIstakaMenu();
@@ -5106,7 +5106,7 @@ export class TableScene extends Phaser.Scene {
       const onFloor = seat === 0 && floor;
       const lens = melds.map((m) => m.tiles.length);
       if (onFloor) lens.push(...groups.slice(melds.length).map((g) => g.tiles.length));
-      const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null, stagedFrom: this.deneme && onFloor ? melds.length : 0 }; // hazırlananın altın çerçevesi soldaki pere değmesin
+      const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null, stagedFrom: this.yakin && onFloor ? melds.length : 0 }; // hazırlananın altın çerçevesi soldaki pere değmesin
       const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : this.meldZone(seat, stripOn);
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
       this.liftForNotes(layM, melds, zone);

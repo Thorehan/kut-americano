@@ -149,7 +149,7 @@ export const RULE_INNER = {
 export const RULE_PILL = { w: 330, h: 44, hitH: 86 };
 
 /**
- * DENEME (odak kipi, yakından bakma): iki parmakla açınca masa ekranı kaplar; ıstaka, deste ve bugünkü diziliş
+ * Odak kipi ve yakından bakma: iki parmakla açınca masa ekranı kaplar; ıstaka, deste ve bugünkü diziliş
  * (kimin perleri hangi yanda) aynı kalır. discard: atma yuvaları köşelerde. zoom/bg: masa zemininin büyümesi.
  */
 export const ODAK = {

@@ -287,7 +287,7 @@ export class WaitingStacks {
     });
   }
 
-  /** DENEME (odak kipi): bekleyen yığınlar en yakın kenardan dışarı kayar (k 0–1). */
+  /** Odak kipi: bekleyen yığınlar en yakın kenardan dışarı kayar (k 0–1). */
   away(k: number) {
     this.stacks.forEach((c, i) => {
       if (i < this.used) return;
