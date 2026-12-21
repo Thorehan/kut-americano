@@ -15,7 +15,8 @@ const sent: unknown[] = [];
 const adimlar: string[] = [];
 let durum = 'synced';
 vi.mock('../src/net/connection', () => ({ connection: { on: () => () => {}, send: (m: unknown) => (sent.push(m), adimlar.push('gönder')) } }));
-vi.mock('../src/account', () => ({ syncState: () => durum, accountApi: async () => ({ status: 200, body: { protokol: ['hediye'] } }) }));
+let borc: unknown[] = [];
+vi.mock('../src/account', () => ({ refreshAccount: async () => H.payGiftDebits(borc), syncState: () => durum, accountApi: async () => ({ status: 200, body: { protokol: ['hediye'] } }) }));
 vi.mock('../src/posta', () => ({ flushProfile: async () => void adimlar.push('yaz') }));
 
 const P = await import('../src/profile');
@@ -60,6 +61,18 @@ describe('masada hediye', () => {
     P.profile().giftsOff = true;
     H.sendGiftPref();
     expect(sent).toEqual([{ t: 'giftPref', off: false }, { t: 'giftPref', off: true }]);
+  });
+
+  it('yanıt gelmeyince profil okunur: borç varsa KP bir kez düşer ve ödendi sayılır, yoksa belirsiz kalır', async () => {
+    P.profile().kp = 1000;
+    borc = [];
+    expect(await H.settleGift()).toBe(false);
+    expect(P.profile().kp).toBe(1000);
+    borc = [{ key: 'x', kp: 150 }];
+    expect(await H.settleGift()).toBe(true);
+    expect(await H.settleGift()).toBe(false);
+    expect(P.profile().kp).toBe(850);
+    borc = [];
   });
 
   it('listedeki her hediyenin çizimi var', async () => {

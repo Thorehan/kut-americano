@@ -1,5 +1,5 @@
 import { CAP_GIFT, GIFTS_DONE_KEEP, VERSION_PATH } from '@kut/core';
-import { accountApi, syncState } from '../account';
+import { accountApi, syncState, refreshAccount } from '../account';
 import { flushProfile } from '../posta';
 import { profile, saveProfile } from '../profile';
 import { connection } from './connection';
@@ -73,4 +73,15 @@ export function sendGiftPref() {
 export async function sendGift(to: number, id: string) {
   if (syncState() !== 'synced') await flushProfile();
   connection.send({ t: 'gift', to, id });
+}
+
+/**
+ * Gönderimin yanıtı gelmedi: hediye gitmiş olabilir. Profil hemen okunur; açık borç varsa KP burada düşer
+ * (payGiftDebits). true: ödendiği anlaşıldı.
+ */
+export async function settleGift(): Promise<boolean> {
+  const last = () => (profile().giftsDone ?? []).slice(-1)[0];
+  const before = last();
+  await refreshAccount();
+  return last() !== before;
 }

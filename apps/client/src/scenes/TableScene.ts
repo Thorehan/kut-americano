@@ -110,7 +110,7 @@ import { ciftOkeyLabel, ciftOkeyPill, ciftOkeyPillWidth, ciftOkeySeal } from '..
 import { rackImage } from '../ui/rackArt';
 import { type Gorunum, gorunumVitrini } from '../ui/vitrin';
 import { HEDIYE_PENCERE, type HediyeYeri, hediyeEtiketi, hediyeSecimi, hediyeUcur } from '../ui/hediye';
-import { giftsSupported, sendGift, sendGiftPref } from '../net/hediye';
+import { giftsSupported, sendGift, sendGiftPref, settleGift } from '../net/hediye';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
@@ -456,6 +456,9 @@ function partialPath(pts: Phaser.Math.Vector2[], f: number): Phaser.Math.Vector2
 
 /** Açık isteğin kimliği (taş + atan); pencere başka isteğe aitse yeniden kurulur. */
 const claimKey = (s: { claim?: { tile: { id: number }; from: number } | null }) => (s.claim ? `${s.claim.tile.id}:${s.claim.from}` : '');
+
+/** Hediyenin yanıtı gelmediyse yeniden göndermenin kapalı kaldığı süre (ms). */
+const GIFT_LOCK_MS = 15_000;
 
 /** Koltuğun yanındaki hediye etiketi: son hediye, gönderen ve üst üste gelen adet. `c` uçuş bitince çizilir. */
 interface GiftTag {
@@ -848,6 +851,7 @@ export class TableScene extends Phaser.Scene {
       this.giftCount = [0, 0, 0, 0];
       this.giftTags = [null, null, null, null];
       this.giftWait = null;
+      this.giftLock = 0;
       void giftsSupported().then((v) => {
         if (!v || !this.sys.isActive()) return;
         this.gifts = true;
@@ -2032,6 +2036,9 @@ export class TableScene extends Phaser.Scene {
   private giftCount = [0, 0, 0, 0];
   /** Koltukların yanında duran (ya da uçmakta olan) hediye; koltuk başına en çok bir tane. */
   private giftTags: (GiftTag | null)[] = [null, null, null, null];
+  /** Yanıtı gelmeyen hediyeden sonra yeni gönderim bu ana kadar kapalı (sahne saati, ms). */
+  private giftLock = 0;
+  private giftPicker: Phaser.GameObjects.Container | null = null;
   private giftWait: { bekle: (v: boolean) => void; timer: Phaser.Time.TimerEvent; c: Phaser.GameObjects.Container } | null = null;
 
   /** Oyuncu penceresindeki "Hediye": seçim penceresi. */
@@ -2040,6 +2047,7 @@ export class TableScene extends Phaser.Scene {
     const cy = GAME_H / 2;
     const c = this.openOverlay('player', w, h, true, cy);
     this.closeOnOutside(c, w, h, cy);
+    this.giftPicker = c;
     const pen = hediyeSecimi(this, c, cy, this.s.players[seat].name, {
       onBack: () => {
         this.closeOverlay();
@@ -2047,6 +2055,7 @@ export class TableScene extends Phaser.Scene {
       },
       onSend: (g) => {
         if (this.giftWait) return;
+        if (this.time.now < this.giftLock) return this.giftNotice('yanit');
         pen.bekle(true);
         this.giftWait = { bekle: pen.bekle, c, timer: this.time.delayedCall(8000, () => this.giftReply('yanit')) };
         void sendGift(seat, g.id);
@@ -2059,22 +2068,38 @@ export class TableScene extends Phaser.Scene {
     const w = this.giftWait;
     this.giftWait = null;
     w?.timer.remove(false);
+    this.giftLock = 0;
     if (no === null) {
       if (w && this.overlay === w.c) this.closeOverlay();
       return;
     }
     w?.bekle(false);
+    if (no === 'yanit') {
+      // hediye gitmiş olabilir: sonuç belli olana ya da süre dolana kadar yeniden gönderilmez (çift ödeme olmasın)
+      const until = (this.giftLock = this.time.now + GIFT_LOCK_MS);
+      void settleGift().then((paid) => {
+        if (!paid || !this.sys.isActive() || this.giftLock !== until) return;
+        this.giftLock = 0;
+        if (w && this.overlay === w.c) this.closeOverlay();
+        showNotice(this, 'info', 'Hediye gönderildi.', { place: 'table' });
+      });
+    }
+    this.giftNotice(no, to);
+  }
+
+  /** Gönderilemeyen (ya da sonucu bilinmeyen) hediyenin nedeni. */
+  private giftNotice(no: Exclude<GiftResult, 'ok'> | 'yanit', to = 0) {
     const text = {
       kapali: `${this.s.players[to]?.name ?? 'Oyuncu'} hediye kabul etmiyor.`,
       kp: 'Yeterli KP yok.',
       hesap: 'Hediye göndermek için hesabın tanınmalı.',
       bekle: 'Biraz bekle.',
       hata: 'Hediye gönderilemedi, tekrar dene.',
-      yanit: 'Yanıt gelmedi, bağlantını kontrol et.',
+      yanit: 'Gönderilmiş olabilir, bakiyeni kontrol et.',
     }[no];
     sfx.error();
     // seçim penceresi açıkken onun üst kenarının üstünde: fiyatları örtmez
-    showNotice(this, 'warn', text, w && this.overlay === w.c ? { y: 48 } : { place: 'table' });
+    showNotice(this, 'warn', text, this.giftPicker?.active && this.overlay === this.giftPicker ? { y: 48 } : { place: 'table' });
   }
 
   /**
