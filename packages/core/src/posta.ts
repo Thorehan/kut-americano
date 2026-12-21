@@ -160,13 +160,16 @@ export interface OkeyMail {
   id: string;
   okeys: number;
   cifts?: number;
+  /** cifts'in Çift Eli'nde olanları (çift okey payı 200). */
+  eli?: number;
 }
 
 /** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
-export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0 }: OkeyMail, now: number): AccountRecord {
-  const { kp } = okeyReward(okeys, cifts);
+export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0, eli = 0 }: OkeyMail, now: number): AccountRecord {
+  const { kp } = okeyReward(okeys, cifts, eli);
   if (!kp) return rec;
-  const n = [okeys > cifts ? `${okeys - cifts} eli okeyle` : '', cifts ? `${cifts} eli çift okeyle` : ''].filter(Boolean).join(', ');
+  const e = Math.min(cifts, eli);
+  const n = [okeys > cifts ? `${okeys - cifts} eli okeyle` : '', cifts > e ? `${cifts - e} eli çift okeyle` : '', e ? `Çift Eli'nde ${e} eli çift okeyle` : ''].filter(Boolean).join(', ');
   return addMail(rec, { id, k: 'bilgi', title: 'Okeyle bitiş ödülü', text: `Online oyunda ${n} bitirdin: ${kp} KP kazandın.`, at: now, kp }, now);
 }
 
