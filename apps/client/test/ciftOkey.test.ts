@@ -49,3 +49,32 @@ it('sunucudan gelir, internetsizken son bilinen süre, süre bitince ve başka h
   ({ A } = await open(false));
   expect(A.ciftOkeyUntil()).toBeNull();
 });
+
+it('mor rozet (Çift Eli): ayrı süreyle gelir, saklanır; yalnız mor değişince de haber verir; başka hesapta yok', async () => {
+  mem.clear();
+  down = false;
+  let { A, heard } = await open();
+  const id = A.accountId()!;
+  const done = (mor?: boolean) => onlineGameDone(accounts.store(id), id, { peer: async () => null } as never, Date.now(), { hands: 5, place: 1, okeys: 1, cifts: 1, ...(mor ? { mor } : {}) });
+  await done();
+  ({ A, heard } = await open());
+  await vi.waitFor(() => expect(A.ciftOkeyUntil()).not.toBeNull(), { timeout: 8000 });
+  expect(A.ciftOkeyMorUntil()).toBeNull();
+
+  // rozetin bitişi aynı, yalnız mor eklendi
+  const rec = accounts.map.get(id)!;
+  accounts.map.set(id, { ...rec, ciftOkeyMor: rec.ciftOkey });
+  ({ A, heard } = await open());
+  await vi.waitFor(() => expect(A.ciftOkeyMorUntil()).toBe(rec.ciftOkey), { timeout: 8000 });
+  expect(heard()).toBe(1);
+
+  down = true;
+  ({ A } = await open(false));
+  const mor = A.ciftOkeyMorUntil()!;
+  expect(mor).toBe(rec.ciftOkey);
+  expect(A.ciftOkeyMorUntil(mor)).toBeNull();
+  const acc = JSON.parse(mem.get('kut-account')!);
+  mem.set('kut-account', JSON.stringify({ ...acc, id: 'baskahesap0001' }));
+  ({ A } = await open(false));
+  expect(A.ciftOkeyMorUntil()).toBeNull();
+});
