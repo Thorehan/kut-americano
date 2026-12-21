@@ -1,8 +1,8 @@
 /**
- * Herkesin gördüğü kimlik kozmetikleri (§37 B5, K11): ıstaka ve avatar çerçevesi.
+ * Oyuncu kartındaki kozmetikler (§37 B5, K11): ıstaka, avatar çerçevesi, taş yüzü, taş arkası ve çuha.
  * Oyuncu kartıyla (`PlayerCard`) masadaki herkese gider; sunucu yalnız bu listedeki
  * kimlikleri kabul eder, bilinmeyen değer düşer ve istemci varsayılanı (Ceviz / Sade) çizer.
- * Taş yüzü, çuha ve taş arkası kişiseldir, kartla gitmez.
+ * Taş yüzü, taş arkası ve çuha yalnız oyuncu profilinde gösterilir; masada herkes kendi seçtiğini görür.
  */
 
 export const RACK_IDS = [
@@ -44,6 +44,63 @@ export const FRAME_IDS = [
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
+// Taş yüzü, taş arkası, çuha: istemcideki TILE_STYLES / BACK_STYLES / FELT_STYLES (textures.ts) ile aynı kimlikler;
+// biri eksik kalırsa apps/client/test/kartEsya.test.ts düşer.
+export const TILE_IDS = [
+  'tile-klasik',
+  'tile-gece',
+  'tile-mermer',
+  'tile-altin',
+  'tile-gul',
+  'tile-cini',
+  'tile-lale',
+  'tile-saray',
+  'tile-buz',
+  'tile-kahve',
+  'tile-zumrut',
+  'tile-yakut',
+  'tile-usta-lale',
+  'tile-usta-saray',
+  'tile-nar',
+  'tile-kis',
+  'tile-kis-ustun',
+] as const;
+export type TileId = (typeof TILE_IDS)[number];
+
+export const BACK_IDS = [
+  'back-cini',
+  'back-lacivert',
+  'back-nar',
+  'back-altin',
+  'back-turkuaz',
+  'back-mor',
+  'back-gul',
+  'back-gece',
+  'back-sultan',
+  'back-usta-lale',
+  'back-usta-saray',
+  'back-kis',
+  'back-kis-ustun',
+] as const;
+export type BackId = (typeof BACK_IDS)[number];
+
+export const FELT_IDS = [
+  'felt-yesil',
+  'felt-lacivert',
+  'felt-bordo',
+  'felt-mor',
+  'felt-turkuaz',
+  'felt-kahve',
+  'felt-gul',
+  'felt-gece',
+  'felt-altin',
+  'felt-usta-lale',
+  'felt-usta-saray',
+  'felt-kis',
+  'felt-kis-ustun',
+] as const;
+export type FeltId = (typeof FELT_IDS)[number];
+
 /** Rozetle ya da pass'le açılan ıstakalar (Altın Varak, usta ve ay ıstakaları): botlara verilmez. */
 export function isEarnedRack(id: string): boolean {
   return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis';
@@ -58,6 +115,18 @@ export function cleanRackId(v: unknown): RackId | undefined {
 
 export function cleanFrameId(v: unknown): FrameId | undefined {
   return typeof v === 'string' && (FRAME_IDS as readonly string[]).includes(v) ? (v as FrameId) : undefined;
+}
+
+export function cleanTileId(v: unknown): TileId | undefined {
+  return typeof v === 'string' && (TILE_IDS as readonly string[]).includes(v) ? (v as TileId) : undefined;
+}
+
+export function cleanBackId(v: unknown): BackId | undefined {
+  return typeof v === 'string' && (BACK_IDS as readonly string[]).includes(v) ? (v as BackId) : undefined;
+}
+
+export function cleanFeltId(v: unknown): FeltId | undefined {
+  return typeof v === 'string' && (FELT_IDS as readonly string[]).includes(v) ? (v as FeltId) : undefined;
 }
 
 /** Koltuğa rastgele bot ıstakası (rnd: 0–1). */
