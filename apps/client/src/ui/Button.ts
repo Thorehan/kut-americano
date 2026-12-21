@@ -191,6 +191,9 @@ export class Button extends Phaser.GameObjects.Container {
   private label: Phaser.GameObjects.Text;
   private icon: Phaser.GameObjects.Image | null = null;
   private enabled = true;
+  get isEnabled() {
+    return this.enabled;
+  }
   private hover = false;
   private pulseTween: Phaser.Tweens.Tween | null = null;
   /** Basış bu butonda başladı mı (eylem parmak kalkınca). */

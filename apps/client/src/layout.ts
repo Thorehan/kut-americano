@@ -147,3 +147,37 @@ export const RULE_INNER = {
 } as const;
 /** Kural kartı kapalıyken kalan sekme (§30 B3). hitH: dokunma alanı yüksekliği (ekran üstünden; kart kadar). */
 export const RULE_PILL = { w: 330, h: 44, hitH: 86 };
+
+/**
+ * DENEME (odak kipi, yakından bakma): iki parmakla açınca masa ekranı kaplar; ıstaka, deste ve bugünkü diziliş
+ * (kimin perleri hangi yanda) aynı kalır. discard: atma yuvaları köşelerde. zoom/bg: masa zemininin büyümesi.
+ */
+export const ODAK = {
+  zoom: 1.37,
+  bg: { x: -236, y: -128 },
+  discard: [
+    { x: 1230, y: 410 },
+    { x: 1230, y: 52 },
+    { x: 50, y: 52 },
+    { x: 50, y: 410 },
+  ],
+  liftY: 366,
+  zones: [
+    { x0: 110, x1: 1170, y0: 364, y1: 456 },
+    { x0: 840, x1: 1270, y0: 100, y1: 360 },
+    { x0: 110, x1: 1170, y0: 4, y1: 96 },
+    { x0: 10, x1: 440, y0: 100, y1: 360 },
+  ] as Zone[],
+  /** Bölme açıkken kendi per alanın ve yandakilerin alt kenarı. */
+  mineRail: { x0: 110, x1: 1170, y0: 330, y1: 412 } as Zone,
+  sideY1: 322,
+  grow: { leftX1: 560, rightX0: 720 },
+  scales: [0.52, 0.49, 0.46, 0.43, 0.4, 0.36, 0.32, 0.28, 0.25, 0.22, 0.19, 0.16, 0.14],
+  /** Bölme açıkken deste sayısı destenin üstünde (altında kendi perlerin var). */
+  countLiftY: 190,
+  /** Balonlar ortadaki boş çuhada (x sınırları, koltuk başına y). */
+  bubble: { x0: 452, x1: 828, y: [194, 152, 116, 152] },
+  holdMs: 380,
+  peek: { x0: 70, x1: 1210, y0: 90, y1: 640 } as Zone,
+  peekScales: [0.92, 0.84, 0.76, 0.68, 0.6, 0.54, 0.48, 0.42, 0.36, 0.3],
+};

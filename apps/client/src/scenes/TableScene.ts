@@ -75,6 +75,7 @@ import {
   MELD_ZONES,
   MELD_ZONE_RAIL,
   MELD_ZONE_UP,
+  ODAK,
   RACK,
   RACK_SLOTS,
   RAIL,
@@ -161,6 +162,7 @@ import { IconName, icon } from '../ui/icons';
 import { attachTileGlow, tileGlowKey } from '../ui/glow';
 import { drawLock } from '../ui/lock';
 import { TEAMS, teamBadge } from '../ui/team';
+import { yakinBakOn } from '../yakinBak';
 import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
@@ -760,7 +762,7 @@ export class TableScene extends Phaser.Scene {
     createTextures(this);
     // K21: puan tablosunun el yazısı (Caveat, 45 KB) açılışı yavaşlatmasın; masa kurulduktan sonra boşta yüklenir
     if (!this.mode.vitrin) this.time.delayedCall(2500, () => void loadHandFont());
-    this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
+    this.bgImg = this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
     this.add.image(RACK.board.x, RACK.board.y, 'rack').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10);
     this.buildRail();
 
@@ -926,13 +928,17 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Obj[]) => {
       sfx.unlock();
       this.lastInputAt = this.time.now;
+      this.pinchDown();
       if (over.length > 0) return;
       // öğreticinin anlatım adımı: boş yere dokunmak "Devam" sayılır
       if (this.tutorial?.infoStep()) this.tutorial.tapAdvance();
-      else this.onTablePointer(p.worldX, p.worldY);
+      else this.armTableTap(p);
     });
+    this.installOdak();
     // basılı tut → taşın içinde olduğu yan yana per birlikte kalkar (§26 F1). Önce kayarsa normal sürükleme.
     this.input.on('gameobjectdown', (p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject) => {
+      this.pinchDown();
+      if (this.pinching()) return void this.cancelPress();
       const id = obj.getData?.('id');
       if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep()) return;
       this.cancelPress();
@@ -959,7 +965,7 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointerupoutside', () => this.endPress());
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
-      this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy;
+      this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy || this.pinching();
       if (this.dragBlocked) return;
       this.dragging = true;
       this.closeIstakaMenu();
@@ -1319,7 +1325,7 @@ export class TableScene extends Phaser.Scene {
         return { x: z.x0, y: z.y0, w: z.x1 - z.x0, h: z.y1 - z.y0 };
       },
       deck: () => DECK,
-      discardSpot: () => DISCARD_POS[0],
+      discardSpot: () => this.slotAnchor(0),
       sideSpot: () => this.discardPos(3),
       rulePanel: () => ({ ...RULE_CARD, w: this.ruleInner.w }),
       selected: () => this.selected,
@@ -1343,7 +1349,7 @@ export class TableScene extends Phaser.Scene {
     const xs = fixed.flatMap((i) => [MELD_ZONES[i].x0, MELD_ZONES[i].x1, DISCARD_POS[i].x - 27, DISCARD_POS[i].x + 27]);
     const ys = fixed.flatMap((i) => [MELD_ZONES[i].y0, MELD_ZONES[i].y1, DISCARD_POS[i].y - 36, DISCARD_POS[i].y + 32]);
     const box = { x: Math.min(...xs) - 2, y: Math.min(...ys) - 2, w: Math.max(...xs) - Math.min(...xs) + 4, h: Math.max(...ys) - Math.min(...ys) + 4 };
-    bakedImage(this, 'masa-sabit', box, (g) => {
+    const sabit = bakedImage(this, 'masa-sabit', box, (g) => {
       // atılan taş yuvaları
       for (const i of fixed) {
         const p = DISCARD_POS[i];
@@ -1357,20 +1363,22 @@ export class TableScene extends Phaser.Scene {
         g.fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
       }
     }).setDepth(1);
+    this.odakGfx = this.add.graphics().setDepth(1);
     // soldaki yuvanın çerçevesi ve soldaki per alanı ayrı çizilir: ray kullanılırken yukarı kayar / kısalır (§52)
     this.sideSlotGfx = this.add.graphics().setDepth(1);
     this.sideShade = this.add.graphics().setDepth(1);
     const left = DISCARD_POS[3];
     this.sideSlotGfx.lineStyle(2, 0xffffff, 0.16);
     this.sideSlotGfx.strokeRoundedRect(left.x - 26, left.y - 35, 52, 66, 9);
-    txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
+    this.atT = txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
+    this.sabitMasa = [sabit, this.sideSlotGfx, this.sideShade];
     this.applyRailLift();
   }
 
   /** Soldaki atılan taşın yeri (ray kullanılırken rayın üstünde, §52). */
   private discardPos(seat: number): { x: number; y: number } {
-    const p = DISCARD_POS[seat];
-    return seat === 3 && this.railShift ? { x: p.x, y: RAIL_LIFT.sideY } : p;
+    const p = this.slotAnchor(seat);
+    return seat === 3 && this.railShift ? { x: p.x, y: this.odak ? ODAK.liftY : RAIL_LIFT.sideY } : p;
   }
 
   /** Hazırlık şeridi (ray kullanılırken rayın üstünde, §52). */
@@ -1386,8 +1394,8 @@ export class TableScene extends Phaser.Scene {
 
   /** Bir rakibin per alanı: ray kullanılırken soldaki kısalır; şerit de görünürken sağdaki şeride değmez (§52). */
   private meldZone(seat: number, stripOn: boolean): Zone {
-    const z = MELD_ZONES[seat];
-    if (this.railShift && (seat === 1 || seat === 3)) return { ...z, y1: RAIL_LIFT.sideMeldY1 };
+    const z = this.odak ? ODAK.zones[seat] : MELD_ZONES[seat];
+    if (this.railShift && (seat === 1 || seat === 3)) return { ...z, y1: this.odak ? ODAK.sideY1 : RAIL_LIFT.sideMeldY1 };
     return z;
   }
 
@@ -1426,7 +1434,8 @@ export class TableScene extends Phaser.Scene {
     const dy = (p.y - RAIL_LIFT.sideY) * k;
     this.sideSlotGfx?.setY(-dy);
     this.sideGlowGfx?.setY(-dy);
-    this.sideHit?.setY(p.y - (p.y - RAIL_LIFT.sideHitY) * k);
+    if (this.odak) this.sideHit?.setY(this.discardPos(3).y);
+    else this.sideHit?.setY(p.y - (p.y - RAIL_LIFT.sideHitY) * k);
     this.stripBg?.setY(-RAIL_LIFT.stripDy * k);
     for (const o of this.stripLiftObjs) if (o.obj.active) o.obj.setY(o.baseY - RAIL_LIFT.stripDy * k);
     const z = MELD_ZONES[3];
@@ -1871,22 +1880,34 @@ export class TableScene extends Phaser.Scene {
     // sayı altın halkanın altında (§71: halkaya değmez)
     this.deckCount = txt(this, DECK.x, DECK_COUNT_Y, '', 15, '#fff', 900).setOrigin(0.5, 0).setDepth(12);
     const zone = this.add.zone(DECK.x, DECK.y, 90, 110).setInteractive({ useHandCursor: true }).setDepth(13).setData('dealTap', true);
-    zone.on('pointerdown', () => {
+    // parmakla: basınca değil bırakınca (iki parmağın ilki desteye denk gelirse taş çekilmesin)
+    const act = () => {
       if (this.myDraw) this.humanAct({ type: 'drawDeck' });
       // son taş: desteye dokunmak da ortaya vurmaktır
       else if (this.lastTileFinish()) this.tryDiscard(this.me.hand[0].id);
+    };
+    let held = false;
+    zone.on('pointerdown', (p: Phaser.Input.Pointer) => (this.deneme && p.wasTouch ? (held = true) : act()));
+    zone.on('pointerup', () => {
+      if (held && !this.pinching()) act();
+      held = false;
     });
     zone.on('pointerover', () => this.myDraw && this.pile.setLift(true));
-    zone.on('pointerout', () => this.pile.setLift(false));
+    zone.on('pointerout', () => {
+      held = false;
+      this.pile.setLift(false);
+    });
     // Her atma yeri: dokununca o oyuncunun attığı taşlar (en az 2 taş varsa). Soldaki yığın sıran
     // sendeyken yan taşı alır; kendi yuvanda son taşın kaldıysa ortaya vurur.
     DISCARD_POS.forEach((p, seat) => {
       const z = this.add.zone(p.x, p.y, 70, 86).setInteractive({ useHandCursor: true }).setDepth(400).setData('dealTap', true);
+      this.discardHits[seat] = z;
       if (seat === 3) {
         this.sideHit = z;
         this.applyRailLift();
       }
       pressable(z, () => {
+        if (this.pinching()) return;
         if (seat === 3 && this.myDraw && this.s.pendingDiscard) return void this.humanAct({ type: 'takeDiscard' });
         if (seat === 0 && this.lastTileFinish()) return this.tryDiscard(this.me.hand[0].id);
         if (this.s.players[seat].discards.length > 1) this.showDiscardPile(seat);
@@ -1963,7 +1984,7 @@ export class TableScene extends Phaser.Scene {
     // kendi oyuncu kartım: ☰'nin hemen altında küçük simge (vitrin ve önizlemede yok). Dokunma alanı 86 birim
     // (telefonda ≥44 px): üst kenarı ☰'nin altında başlar, alt kenarı sağdaki oyuncunun kartına değmez
     if (!this.mode.preview && !this.mode.vitrin) {
-      new Button(this, 1220, 104, 46, 46, '', () => this.showPlayerCard(0), UI.slate).setIcon(icon('user'), 24).setHitSize(86, 86, 7).setDepth(80);
+      this.myCardBtn = new Button(this, 1220, 104, 46, 46, '', () => this.showPlayerCard(0), UI.slate).setIcon(icon('user'), 24).setHitSize(86, 86, 7).setDepth(80);
     }
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
@@ -2204,7 +2225,7 @@ export class TableScene extends Phaser.Scene {
   private emoteSpot(seat: number): { x: number; y: number } {
     const s = EMOTE_SCALE;
     const block: Rect[] = this.meldHits.map((m) => m.rect);
-    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    for (const p of [0, 1, 2, 3].map((i) => this.slotAnchor(i))) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
     block.push(new Phaser.Geom.Rectangle(DECK.x - 60, DECK.y - 60, 120, 120));
     block.push(new Phaser.Geom.Rectangle(DECK.x - 32, DECK_COUNT_Y - 14, 64, 28)); // destede kalan sayısı
     const status = this.statusBox?.visible ? this.statusBox.getBounds() : null;
@@ -2563,6 +2584,7 @@ export class TableScene extends Phaser.Scene {
 
   private humanAct(action: Action, target?: ErrTarget): boolean {
     sfx.unlock();
+    if (this.pinching()) return false; // iki parmak ekrandayken hiçbir hamle yapılmaz
     if (this.paused) {
       sfx.error();
       this.sync();
@@ -2693,8 +2715,10 @@ export class TableScene extends Phaser.Scene {
    * üstünde çıkar (birkaç saniye adı/puanı örter, perlerin taşlarını örtmez).
    */
   private seatBubbleSpot(seat: number, w: number, h: number, def: { x: number; y: number }): { x: number; y: number } {
+    // odakta kart kenarda: balon ortadaki boş çuhada, konuşanın perlerinin yanında
+    if (this.odak) return { x: seat === 1 ? ODAK.bubble.x1 - w / 2 : seat === 3 ? ODAK.bubble.x0 + w / 2 : DECK.x, y: ODAK.bubble.y[seat] };
     const block: Rect[] = this.meldHits.map((m) => m.rect);
-    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    for (const p of [0, 1, 2, 3].map((i) => this.slotAnchor(i))) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
     // balon sönerken 14 px yükselir; gölge 3 px; 4 px boşluk → 8 px pay
     const free = (x: number, y: number) => {
       const r = new Phaser.Geom.Rectangle(x - w / 2 - 8, y - h / 2 - 14 - 8, w + 16, h + 14 + 16);
@@ -2715,8 +2739,9 @@ export class TableScene extends Phaser.Scene {
    * aynı satırda sağa-sola kayar; hiçbir yer boş değilse bugünkü yerde kalır.
    */
   private myBubbleSpot(w: number, stay?: number): { x: number; y: number } {
+    if (this.odak) return { x: DECK.x, y: ODAK.bubble.y[0] };
     const block: Rect[] = [...this.statusAvoid, this.statusBox.getBounds()];
-    for (const p of DISCARD_POS) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    for (const p of [0, 1, 2, 3].map((i) => this.slotAnchor(i))) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
     // §71: "İSTEK YOK" destenin altında, balonun yüksekliğinde
     if (this.claimTag?.visible) block.push(this.claimTagRect());
     const y = MY_BUBBLE_Y;
@@ -2941,6 +2966,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Kendi per alanın: eklenti kullanılırken biraz yukarıda. */
   private myZone(): Zone {
+    if (this.odak) return this.railShift ? ODAK.mineRail : ODAK.zones[0];
     return this.railShift ? MELD_ZONE_RAIL : MELD_ZONES[0];
   }
 
@@ -3304,10 +3330,10 @@ export class TableScene extends Phaser.Scene {
   private thinStatusSpot(width?: (fs: number) => number, H = 32, o: { minW?: number; high?: boolean } = {}): { x: number; y: number; fs: number; w: number; fit: boolean } {
     const railTop = RAIL.rowY - (TILE_H * RACK.scale) / 2;
     const x0 = RACK.x0;
-    const x1 = DISCARD_POS[0].x - 36;
+    const x1 = this.slotAnchor(0).x - 36;
     const avoid = [...this.statusAvoid];
     // atma yuvaları (boşken de çerçeveleri çizilebilir) ve "İSTEK YOK" rozeti
-    for (const p of [DISCARD_POS[0], this.discardPos(3)]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
+    for (const p of [this.slotAnchor(0), this.discardPos(3)]) avoid.push(new Phaser.Geom.Rectangle(p.x - 31, p.y - 40, 62, 76));
     // §52: rayın üstüne çıkmış hazırlık şeridi; yazı şeridin üstüne (destenin yanına) kadar çıkabilir
     const stripUp = this.railShift && this.staged.length > 0 && !this.floorStage();
     if (stripUp) {
@@ -3577,6 +3603,7 @@ export class TableScene extends Phaser.Scene {
 
   private onTileTap(id: number, kind: TileKind) {
     sfx.unlock();
+    if (this.pinching()) return;
     if (this.dealBusy) return;
     // öğreticinin anlatım adımı: taş seçilmez, dokunmak "Devam" sayılır
     if (this.tutorial?.infoStep()) {
@@ -3611,6 +3638,264 @@ export class TableScene extends Phaser.Scene {
   /** Elde tek taş kaldı ve kural açık: o taş her durumda ortaya vurulup el biter. */
   private lastTileFinish() {
     return this.myAction && this.me.opened && this.me.hand.length === 1;
+  }
+
+  // ================================================================ DENEME: yakından bakma ve odak kipi
+
+  /** Ayarlar'daki "Deneme: yakından bakma" (masa kurulurken okunur). Kapalıyken aşağıdakilerin hiçbiri çalışmaz. */
+  private deneme = false;
+  /** Odak kipi: düğmeler, koltuklar ve üst çubuk kenara çekilir; masa büyür, yalnız ıstaka ve yerdekiler kalır. */
+  private odak = false;
+  /** 0 bugünkü masa … 1 odak (kenara çekilme ve zemin büyümesi). */
+  private readonly odakK = { v: 0 };
+  private bgImg!: Phaser.GameObjects.Image;
+  private odakGfx!: Phaser.GameObjects.Graphics;
+  private atT!: Phaser.GameObjects.Text;
+  private sabitMasa: { setAlpha(v: number): unknown }[] = [];
+  private discardHits: Phaser.GameObjects.Zone[] = [];
+  private myCardBtn: Button | null = null;
+  private odakBack: Button | null = null;
+  /** Kenara çekilen parçalar: bugünkü yeri ve kayacağı yön. */
+  private odakAway: { o: { x: number; y: number }; x: number; y: number; dx: number; dy: number; k: number; use?: () => boolean }[] = [];
+  private odakRule = false;
+  /** İki parmak hareketi: başladığı açıklık; `until` parmaklar kalktıktan sonra kısa süre dokunuş işlenmez. */
+  private pinch: { d0: number; done: boolean } | null = null;
+  private pinchUntil = 0;
+  /** Masaya basış: kısa dokunuş bırakınca işlenir, basılı tutmak o oyuncunun perlerini büyütür. */
+  private tableTap: { id: number; x: number; y: number; timer: Phaser.Time.TimerEvent | null } | null = null;
+  private peek: { c: Phaser.GameObjects.Container; dim: Phaser.GameObjects.Rectangle; imgs: { img: Phaser.GameObjects.Image; id: number }[]; seat: number } | null = null;
+
+  private slotAnchor(seat: number): { x: number; y: number } {
+    return this.odak ? ODAK.discard[seat] : DISCARD_POS[seat];
+  }
+
+  private pinching() {
+    return this.deneme && (!!this.pinch || this.time.now < this.pinchUntil);
+  }
+
+  private touches() {
+    return [this.input.pointer1, this.input.pointer2].filter((p) => p?.isDown && p.wasTouch);
+  }
+
+  /** İkinci parmak indi: süren basışlar bırakılır, iki parmak hareketi başlar (taş sürüklenirken başlamaz). */
+  private pinchDown() {
+    if (!this.deneme) return;
+    const t = this.touches();
+    if (t.length < 2 || this.pinch || this.dragging || this.mode.vitrin) return;
+    this.cancelTableTap();
+    this.closePeek();
+    this.cancelPress();
+    this.pinch = { d0: Math.max(40, Phaser.Math.Distance.Between(t[0].x, t[0].y, t[1].x, t[1].y)), done: false };
+  }
+
+  private installOdak() {
+    this.deneme = yakinBakOn();
+    this.pinchUntil = 0;
+    if (!this.deneme) return;
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      const tap = this.tableTap;
+      if (tap && tap.id === p.id && !this.peek && Phaser.Math.Distance.Between(p.worldX, p.worldY, tap.x, tap.y) > 14) this.cancelTableTap();
+      const pc = this.pinch;
+      const t = this.touches();
+      if (!pc || pc.done || t.length < 2) return;
+      const f = Phaser.Math.Distance.Between(t[0].x, t[0].y, t[1].x, t[1].y) / pc.d0;
+      if (f < 1.18 && f > 0.85) return;
+      pc.done = true;
+      this.setOdak(f > 1);
+    });
+    const up = (p: Phaser.Input.Pointer) => {
+      const tap = this.tableTap;
+      if (this.pinch && this.touches().length < 2) {
+        this.pinch = null;
+        this.pinchUntil = this.time.now + 180;
+      }
+      if (this.peek) return void (this.closePeek(), this.cancelTableTap());
+      if (!tap || tap.id !== p.id) return;
+      this.cancelTableTap();
+      if (!this.pinching()) this.onTablePointer(tap.x, tap.y);
+    };
+    this.input.on('pointerup', up);
+    this.input.on('pointerupoutside', up);
+    // bilgisayar: Ctrl + tekerlek (dokunmatik yüzeyde iki parmak hareketi de böyle gelir) ve Z tuşu
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      const e = p.event as WheelEvent;
+      if (!e?.ctrlKey || Math.abs(dy) < 2) return;
+      e.preventDefault();
+      this.setOdak(dy < 0);
+    });
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey && !e.repeat) this.setOdak(!this.odak);
+    };
+    // Safari'nin kendi sayfa yakınlaştırması
+    const stop = (e: Event) => e.preventDefault();
+    const blur = () => (this.closePeek(), this.cancelTableTap());
+    window.addEventListener('keydown', key);
+    window.addEventListener('blur', blur);
+    document.addEventListener('gesturestart', stop, { passive: false });
+    const step = () => this.stepOdak();
+    this.events.on('update', step);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('blur', blur);
+      document.removeEventListener('gesturestart', stop);
+      this.events.off('update', step);
+      this.odak = false;
+      this.odakK.v = 0;
+      this.odakAway = [];
+      this.odakBack = null;
+      this.pinch = null;
+      this.peek = null;
+      this.tableTap = null;
+    });
+  }
+
+  private cancelTableTap() {
+    this.tableTap?.timer?.remove(false);
+    this.tableTap = null;
+  }
+
+  /** Masaya basıldı. Farede perlerin dışı bugünkü gibi hemen işlenir; perde ve parmakta bırakınca. */
+  private armTableTap(p: Phaser.Input.Pointer) {
+    if (!this.deneme) return this.onTablePointer(p.worldX, p.worldY);
+    this.cancelTableTap();
+    const seat = this.meldSeatAt(p.worldX, p.worldY);
+    if (seat < 0 && !p.wasTouch) return this.onTablePointer(p.worldX, p.worldY);
+    if (this.pinch) return;
+    this.tableTap = { id: p.id, x: p.worldX, y: p.worldY, timer: seat < 0 ? null : this.time.delayedCall(ODAK.holdMs, () => this.openPeek(seat)) };
+  }
+
+  /** Bu noktadaki perlerin sahibi (perlerin arası da sayılır); yoksa -1. */
+  private meldSeatAt(x: number, y: number): number {
+    for (let seat = 0; seat < 4; seat++) {
+      const rs = this.meldHits.filter((h) => this.s.melds.find((m) => m.id === h.id)?.owner === seat).map((h) => h.rect);
+      if (!rs.length) continue;
+      const u = rs.slice(1).reduce((a, b) => Phaser.Geom.Rectangle.Union(a, b), Phaser.Geom.Rectangle.Clone(rs[0]));
+      if (Phaser.Geom.Rectangle.Inflate(u, 6, 6).contains(x, y)) return seat;
+    }
+    return -1;
+  }
+
+  /** Yakından bakma: yalnız o oyuncunun perleri büyür, gerisi kararır. Parmak kalkınca kapanır. */
+  private openPeek(seat: number) {
+    if (this.peek || this.pinch || this.dragging || this.dealBusy || this.overlayKind !== 'none' || this.tutorial?.infoStep()) return;
+    const own = this.s.melds.filter((m) => m.owner === seat);
+    if (!own.length) return;
+    const melds = [...own.filter((m) => m.kind === 'cift'), ...own.filter((m) => m.kind !== 'cift')];
+    const lay = this.layoutZone(ODAK.peek, melds.map((m) => m.tiles.length), -1, { scales: ODAK.peekScales });
+    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x03100f, 0.78).setOrigin(0).setDepth(3000).setAlpha(0);
+    const c = this.add.container(0, 0).setDepth(3001);
+    const d = dur(200);
+    this.tweens.add({ targets: dim, alpha: 1, duration: d });
+    const head = txt(this, GAME_W / 2, Math.max(34, Math.min(...lay.frames.map((f) => f.y)) - 40), seat === 0 ? 'Senin perlerin' : `${possessive(this.s.players[seat].name)} perleri`, 26, UI.cream, 900).setOrigin(0.5).setAlpha(0);
+    c.add(head);
+    this.tweens.add({ targets: head, alpha: 1, duration: d });
+    const imgs: { img: Phaser.GameObjects.Image; id: number }[] = [];
+    melds.forEach((m, i) =>
+      m.tiles.forEach((t, j) => {
+        const src = this.tiles.get(t.id);
+        if (!src) return;
+        const img = this.add.image(src.x, src.y, src.texture.key, src.frame.name).setScale(src.scaleX, src.scaleY);
+        c.add(img);
+        imgs.push({ img, id: t.id });
+        this.tweens.add({ targets: img, x: lay.pos[i][j].x, y: lay.pos[i][j].y, scale: lay.scale, duration: d, ease: EASE.out });
+      }),
+    );
+    haptic(HAPTIC.light);
+    this.peek = { c, dim, imgs, seat };
+  }
+
+  private closePeek() {
+    const pk = this.peek;
+    if (!pk) return;
+    this.peek = null;
+    const d = dur(170);
+    this.tweens.killTweensOf([pk.dim, ...pk.c.list]);
+    this.tweens.add({ targets: [pk.dim, pk.c.list[0]], alpha: 0, duration: d });
+    for (const { img, id } of pk.imgs) {
+      const src = this.tiles.get(id);
+      if (src) this.tweens.add({ targets: img, x: src.x, y: src.y, scale: src.scaleX, duration: d, ease: EASE.inOut });
+    }
+    this.time.delayedCall(d + 10, () => (pk.dim.destroy(), pk.c.destroy()));
+  }
+
+  private setOdak(on: boolean) {
+    if (!this.deneme || on === this.odak || !this.sys.isActive()) return;
+    if (on && (this.mode.vitrin || this.mode.preview || this.mode.tutorial || this.dealBusy || this.dragging || this.paused || this.overlayKind !== 'none' || !!this.introPhase || this.spilled)) return;
+    if (on) {
+      this.closeIstakaMenu();
+      this.closeEmoteTray();
+      this.odakRule = !this.ruleCollapsed;
+      if (this.odakRule) this.setRuleCollapsed(true, false);
+      if (!this.odakAway.length) this.odakParts();
+    } else if (this.odakRule) this.setRuleCollapsed(false, true);
+    this.odak = on;
+    haptic(HAPTIC.light);
+    this.discardHits.forEach((z, i) => z.setPosition(this.slotAnchor(i).x, this.slotAnchor(i).y));
+    const at = this.slotAnchor(0);
+    this.atT.setPosition(at.x, at.y + 38);
+    this.tweens.killTweensOf(this.odakK);
+    const d = dur(DUR.slow + 60);
+    if (d) this.tweens.add({ targets: this.odakK, v: on ? 1 : 0, duration: d, ease: EASE.inOut });
+    else this.odakK.v = on ? 1 : 0;
+    this.sync();
+  }
+
+  /** Kenara çekilecekler. Hamle düğmeleri yalnız işe yaradıkları anda geri gelir (`use`). */
+  private odakParts() {
+    const add = (o: { x: number; y: number } | null | undefined, dx: number, dy: number, use?: () => boolean) => o && this.odakAway.push({ o, x: o.x, y: o.y, dx, dy, k: 0, use });
+    const b = this.buttons;
+    add(this.seats[1]?.root, 260, 0);
+    add(this.seats[2]?.root, 0, -150);
+    add(this.seats[3]?.root, -260, 0);
+    for (const o of [b.scores, b.menu, this.emoteBtn, this.rulePill]) add(o, 0, -170);
+    add(this.myCardBtn, 260, 0);
+    for (const o of [b.group, b.lay, b.cancel, b.discard]) add(o, 340, 0, () => o.isEnabled);
+    add(b.hint, 340, 0);
+    add(b.sort, 340, 0);
+    this.odakBack = new Button(this, 1111 + 340, BTN.rows[2], 200, BTN.h, 'Tam masa', () => this.setOdak(false), UI.slate).setDepth(80);
+    this.odakAway.push({ o: this.odakBack, x: 1111 + 340, y: BTN.rows[2], dx: -340, dy: 0, k: 0 });
+  }
+
+  /** Her karede: kenara çekilme, zeminin büyümesi, beklemede olan yığınlar. */
+  private stepOdak() {
+    const v = this.odakK.v;
+    if (this.peek && this.overlayKind !== 'none') this.closePeek();
+    if (!v && !this.odak && !this.odakAway.some((a) => a.k)) return;
+    for (const a of this.odakAway) {
+      const want = this.odak && a.use?.() ? 0 : v;
+      a.k = !a.use || motionReduced() || Math.abs(want - a.k) < 0.02 ? want : a.k + (want - a.k) * 0.25;
+      a.o.x = a.x + a.dx * a.k;
+      a.o.y = a.y + a.dy * a.k;
+    }
+    const z = 1 + (ODAK.zoom - 1) * v;
+    this.bgImg.setScale(z / RENDER_SCALE).setPosition(ODAK.bg.x * v, ODAK.bg.y * v);
+    this.waiting?.away(v);
+    // çizimler yeni yerlerinde: geçiş bitene kadar solarak belirir
+    for (const o of this.sabitMasa) o.setAlpha(1 - v);
+    this.odakGfx.setAlpha(v);
+    this.zoneGfx.setAlpha(this.odak ? v : 1 - v);
+    this.giftTags.forEach((g) => g?.c?.setAlpha(1 - v));
+  }
+
+  /** Odakta atma yuvaları ve sıradaki oyuncunun alanı. */
+  private drawOdakTable() {
+    const g = this.odakGfx;
+    g.clear();
+    if (!this.odak) return;
+    for (let i = 0; i < 4; i++) {
+      const p = this.discardPos(i);
+      g.lineStyle(2, 0xffffff, 0.2).strokeRoundedRect(p.x - 26, p.y - 35, 52, 66, 9);
+      const z = i === 0 ? this.myZone() : this.meldZone(i, false);
+      g.fillStyle(0x000000, 0.08).fillRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
+      if (i && this.s.current === i && (this.s.phase === 'draw' || this.s.phase === 'action')) g.lineStyle(3, UI.gold, 0.75).strokeRoundedRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, 14);
+    }
+  }
+
+  /** El bitti ya da oyun durdu: odak ve yakından bakma kapanır. */
+  private odakAfterSync() {
+    const over = this.s.phase === 'roundOver' || this.s.phase === 'gameOver';
+    if (this.peek && (over || this.paused)) this.closePeek();
+    if (this.odak && (over || this.paused)) this.time.delayedCall(0, () => this.setOdak(false));
   }
 
   private onTablePointer(x: number, y: number) {
@@ -3649,7 +3934,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Masanın ortası (deste çevresi) ya da atma yeri. */
   private isCenterDrop(x: number, y: number) {
-    return Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 130 || Phaser.Math.Distance.Between(x, y, DISCARD_POS[0].x, DISCARD_POS[0].y) < 80;
+    return Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 130 || Phaser.Math.Distance.Between(x, y, this.slotAnchor(0).x, this.slotAnchor(0).y) < 80;
   }
 
   private onDrop(id: number, x: number, y: number) {
@@ -3675,7 +3960,7 @@ export class TableScene extends Phaser.Scene {
       this.doubleOkeyReady() &&
       dropped?.joker &&
       !onMeld &&
-      x >= TABLE.x && x <= TABLE.x + TABLE.w && y >= TABLE.y && y <= TABLE.y + TABLE.h + 20
+      this.isOnTable(x, y)
     ) {
       // elde sadece iki okey: biri masaya sürüklenince ikisi birden ortaya vurulur
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
@@ -3749,7 +4034,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Atma yuvasının dikdörtgeni (52×66) + küçük pay: sadece buraya bırakılan taş atılır. */
   private onDiscardSlot(x: number, y: number) {
-    const p = DISCARD_POS[0];
+    const p = this.slotAnchor(0);
     return Math.abs(x - p.x) <= 36 && Math.abs(y - p.y) <= 44;
   }
 
@@ -3831,6 +4116,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   private isOnTable(x: number, y: number) {
+    if (this.odak) return y <= RACK.board.y;
     return x >= TABLE.x && x <= TABLE.x + TABLE.w && y >= TABLE.y && y <= TABLE.y + TABLE.h + 20;
   }
 
@@ -4753,6 +5039,7 @@ export class TableScene extends Phaser.Scene {
     // --- perler + hazırlananlar
     this.zoneGfx.clear();
     this.sideGlowGfx.clear();
+    this.drawOdakTable();
     this.meldHits = [];
     this.stagedHits = [];
     this.newMeldSlot = null;
@@ -4784,7 +5071,7 @@ export class TableScene extends Phaser.Scene {
       const onFloor = seat === 0 && floor;
       const lens = melds.map((m) => m.tiles.length);
       if (onFloor) lens.push(...groups.slice(melds.length).map((g) => g.tiles.length));
-      const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null };
+      const zoneOpts = { align: (seat === 3 ? 'left' : seat === 1 ? 'right' : 'center') as 'left' | 'right' | 'center', grow: side ? this.sideGrowZone(seat, stripOn) : null, stagedFrom: this.deneme && onFloor ? melds.length : 0 }; // hazırlananın altın çerçevesi soldaki pere değmesin
       const zone = seat === 0 ? (stripOn ? MELD_ZONE_UP : this.myZone()) : this.meldZone(seat, stripOn);
       const layM = this.layoutZone(zone, lens, breakAt, zoneOpts);
       this.liftForNotes(layM, melds, zone);
@@ -4875,14 +5162,14 @@ export class TableScene extends Phaser.Scene {
     if (!fresh && prevFresh) this.lastFresh = prevFresh; // bu çizimde uçuş hedefi için bir kez daha kullanılır
     if (fresh) {
       // soldaki yuvanın çerçevesi yuvayla birlikte kayar (§52): taban konumda çizilir
-      const p = DISCARD_POS[fresh.from];
+      const p = this.odak ? this.discardPos(fresh.from) : DISCARD_POS[fresh.from];
       const mine = this.myDraw && fresh.from === 3;
-      const gg = fresh.from === 3 ? this.sideGlowGfx : this.zoneGfx;
+      const gg = fresh.from === 3 && !this.odak ? this.sideGlowGfx : this.zoneGfx;
       gg.lineStyle(mine ? 4 : 2, mine ? UI.gold : 0xffffff, mine ? 1 : 0.45);
       gg.strokeRoundedRect(p.x - 29, p.y - 38, 58, 72, 10);
     }
     if (this.myAction) {
-      const p = DISCARD_POS[0];
+      const p = this.slotAnchor(0);
       this.zoneGfx.lineStyle(3, UI.gold, 0.8);
       this.zoneGfx.strokeRoundedRect(p.x - 29, p.y - 38, 58, 72, 10);
     }
@@ -4917,6 +5204,7 @@ export class TableScene extends Phaser.Scene {
     this.applyRailLift();
 
     this.updateHud();
+    this.odakAfterSync();
   }
 
   /**
@@ -5047,7 +5335,7 @@ export class TableScene extends Phaser.Scene {
   /** Bu nokta "per hazırla" bırakma yeri mi (şerit ya da kendi per alanın)? */
   private isStageDrop(x: number, y: number) {
     // §43: el açıkken şerit yok; kendi per alanın ve sonundaki "+ yeni per" yuvası
-    const inMine = this.inZone(MELD_ZONES[0], x, y) || this.inZone(this.myZone(), x, y);
+    const inMine = this.inZone(this.odak ? ODAK.zones[0] : MELD_ZONES[0], x, y) || this.inZone(this.myZone(), x, y);
     if (this.floorStage()) return inMine || this.onNewMeldSlot(x, y);
     const st = this.stripRect();
     const inStrip = x >= st.x && x <= st.x + st.w && y >= st.y && y <= st.y + st.h;
@@ -5096,7 +5384,8 @@ export class TableScene extends Phaser.Scene {
   private sideGrowZone(seat: number, stripOn: boolean): Zone {
     const z = this.meldZone(seat, stripOn);
     const y1 = stripOn ? Math.min(z.y1, MELD_ZONE_UP.y0 - 6) : z.y1;
-    return seat === 3 ? { ...z, x1: SIDE_GROW.leftX1, y1 } : { ...z, x0: SIDE_GROW.rightX0, y1 };
+    const gr = this.odak ? ODAK.grow : SIDE_GROW;
+    return seat === 3 ? { ...z, x1: gr.leftX1, y1 } : { ...z, x0: gr.rightX0, y1 };
   }
 
   /** Bir oyuncunun per alanına grupları yerleştirir; sığan en büyük ölçeği seçer. */
@@ -5107,14 +5396,15 @@ export class TableScene extends Phaser.Scene {
    * @param opts.grow Per alana sığmazsa denenecek geniş alan (§32 T3). Bir per hiçbir zaman iki
    *   satıra bölünmez ve alanın genişliğini aşmaz (T1–T2); sığmazsa bütün perler birlikte küçülür (T5).
    */
-  private layoutZone(z0: Zone, lens: number[], breakAt = -1, opts: { align?: 'left' | 'right' | 'center'; grow?: Zone | null } = {}) {
+  private layoutZone(z0: Zone, lens: number[], breakAt = -1, opts: { align?: 'left' | 'right' | 'center'; grow?: Zone | null; scales?: readonly number[]; stagedFrom?: number } = {}) {
+    const scales = opts.scales ?? (this.odak ? ODAK.scales : ZONE_SCALES);
     let z = z0;
     let zw = z.x1 - z.x0 - 12;
     let zh = z.y1 - z.y0 - 8;
-    let chosen = ZONE_SCALES[ZONE_SCALES.length - 1];
+    let chosen = scales[scales.length - 1];
     let rows: number[][] = [];
     // aynı satırdaysa çiftlerle perler arasında belirgin boşluk
-    const gap = (gi: number) => (gi === breakAt ? 34 : 10);
+    const gap = (gi: number) => (gi === breakAt ? 34 : opts.stagedFrom && gi >= opts.stagedFrom ? 28 : 10);
     const build = (step: number, brk: boolean) => {
       const out: number[][] = [];
       let cur: number[] = [];
@@ -5135,7 +5425,7 @@ export class TableScene extends Phaser.Scene {
     const longest = lens.length ? Math.max(...lens) : 0;
     const zones = opts.grow ? [z0, opts.grow] : [z0];
     // en büyük ölçekten başla; her ölçekte önce kendi alanı, sığmazsa geniş alan denenir
-    search: for (const sc of ZONE_SCALES) {
+    search: for (const sc of scales) {
       const step = (TILE_W - 8) * sc;
       const rowH = TILE_H * sc + 8;
       chosen = sc;
@@ -5284,7 +5574,8 @@ export class TableScene extends Phaser.Scene {
     this.moveGifts();
 
     // deste
-    this.deckCount.setY(DECK_COUNT_Y - (this.railShift && this.staged.length > 0 && !this.floorStage() ? RAIL_LIFT.countDy : 0));
+    if (this.odak && this.railShift) this.deckCount.setY(ODAK.countLiftY);
+    else this.deckCount.setY(DECK_COUNT_Y - (this.railShift && this.staged.length > 0 && !this.floorStage() ? RAIL_LIFT.countDy : 0));
     this.deckCount.setText(`${s.deck.length}`).setVisible(!this.dealBusy);
     this.updateClaimClosed();
     // bekleyen yığınlar: ortada ≤2 taş kalınca sıradaki alttan girer (D6, D7); yığın beşli varınca kalınlaşır (§71)
@@ -6961,6 +7252,10 @@ export class TableScene extends Phaser.Scene {
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
     if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
+    if (this.odak && this.overlayKind === 'none') {
+      this.setOdak(false);
+      return true;
+    }
     if (this.overlayKind === 'menu' || this.overlayKind === 'scores' || this.overlayKind === 'player') this.closeOverlay();
     else if (this.overlayKind === 'none') this.showGameMenu();
     return true;

@@ -36,6 +36,7 @@ import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { accountPanel } from '../ui/accountPanel';
 import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
+import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, motionReduced } from '../ui/tokens';
 import { LONG_SECTIONS } from '../tutorial';
 import { showNotice, stackNotices } from '../ui/notice';
@@ -780,6 +781,8 @@ export class MenuScene extends Phaser.Scene {
     const x0 = GAME_W / 2 - W / 2;
     const y0 = GAME_H / 2 - H / 2 + 8; // başlık şeridi pencerenin üstüne taşar
     const dy = 66;
+    // altı satır: 56 px düğme + 9 px ara (deneme satırı pencereyi büyütmeden sığar)
+    const row = (i: number) => y0 + 76 + i * 65;
     // satırlar 380 px: yarım düğmeler 186 px (telefonda "Animasyon: tam" Ses ile aynı boyda okunur)
     const half = 186;
     const dx = 97;
@@ -789,8 +792,8 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'AYARLAR'));
     // hediye kodu: ileride dağıtılacak kodlar + test oyuncusu kodu
     // §54 K9: aynı satırın sağında masadaki hazır ifadeler (kapalıysa düğme gizli, gelenler görünmez)
-    c.add(new Button(this, GAME_W / 2 - dx, y0 + 316, half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
-    const emotes = new Button(this, GAME_W / 2 + dx, y0 + 316, half, 56, '', () => {
+    c.add(new Button(this, GAME_W / 2 - dx, row(3), half, 56, 'Hediye Kodu', () => void this.enterGiftCode(), UI.green, 18).setIcon(icon('gift'), 26));
+    const emotes = new Button(this, GAME_W / 2 + dx, row(3), half, 56, '', () => {
       profile().showEmotes = profile().showEmotes === false;
       saveProfile();
       paintEmotes();
@@ -802,7 +805,7 @@ export class MenuScene extends Phaser.Scene {
     paintEmotes();
     c.add(emotes);
     // masada hediye: kapalıysa kimse bu oyuncuya hediye gönderemez (masadaysa ayar hemen bildirilir)
-    const gifts = new Button(this, GAME_W / 2, y0 + 316 + dy, 2 * dx + half, 56, '', () => {
+    const gifts = new Button(this, GAME_W / 2, row(4), 2 * dx + half, 56, '', () => {
       profile().giftsOff = giftsOn() || undefined;
       saveProfile();
       paintGifts();
@@ -810,6 +813,15 @@ export class MenuScene extends Phaser.Scene {
     const paintGifts = () => gifts.setLabel(`Masada hediyeler: ${giftsOn() ? 'Açık' : 'Kapalı'}`).setColor(giftsOn() ? UI.green : UI.slate);
     paintGifts();
     c.add(gifts);
+    // deneme: perlere basılı tutunca yakından bakma, iki parmakla odak kipi (yeni masada geçerli olur)
+    const yakin = new Button(this, GAME_W / 2, row(5), 2 * dx + half, 56, '', () => {
+      setYakinBak(!yakinBakOn());
+      paintYakin();
+      if (yakinBakOn()) showNotice(this, 'info', 'Masada perlere basılı tut ya da iki parmakla yakınlaştır');
+    }, UI.slate, 17);
+    const paintYakin = () => yakin.setLabel(`Deneme: yakından bakma: ${yakinBakOn() ? 'Açık' : 'Kapalı'}`).setColor(yakinBakOn() ? UI.green : UI.slate);
+    paintYakin();
+    c.add(yakin);
     // hesap: bulut yedeği durumu + hesabı silme (mağaza kuralı: uygulama içinden silinebilmeli)
     const sep = this.add.graphics();
     sep.fillStyle(0x06191b, 0.6);
@@ -842,12 +854,12 @@ export class MenuScene extends Phaser.Scene {
     };
     c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
     // ses + animasyon (§26 G6: "Animasyonları azalt"; seçilmediyse cihazın tercihi geçerli)
-    const sound = new Button(this, GAME_W / 2 - dx, y0 + 90, half, 56, '', () => {
+    const sound = new Button(this, GAME_W / 2 - dx, row(0), half, 56, '', () => {
       sfx.setMuted(!sfx.muted);
       sfx.unlock();
       paint();
     }, UI.slate, 17);
-    const motion = new Button(this, GAME_W / 2 + dx, y0 + 90, half, 56, '', () => {
+    const motion = new Button(this, GAME_W / 2 + dx, row(0), half, 56, '', () => {
       profile().reduceMotion = !motionReduced();
       saveProfile();
       applyMotion(this);
@@ -862,10 +874,10 @@ export class MenuScene extends Phaser.Scene {
     // giriş sistemi açıksa yanında "Hesabım" (kapalıyken yok; buradaki hiçbir şey oynamaz)
     const mine = accountPanel(this);
     if (mine) c.add(mine.c);
-    c.add(new Button(this, GAME_W / 2, y0 + 166, 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
+    c.add(new Button(this, GAME_W / 2, row(1), 2 * dx + half, 56, 'Nasıl Oynanır', () => this.showHowTo(), UI.blue, 20).setIcon(icon('book'), 30));
     // öğretici seçimi + deneyim (uzun/kısa öğretici buna göre önerilir; §26 A1)
-    c.add(new Button(this, GAME_W / 2 - dx, y0 + 242, half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
-    c.add(new Button(this, GAME_W / 2 + dx, y0 + 242, half, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
+    c.add(new Button(this, GAME_W / 2 - dx, row(2), half, 56, 'Öğretici', () => this.showTutorialChoice(), UI.amber, 18).setIcon(icon('cap'), 28));
+    c.add(new Button(this, GAME_W / 2 + dx, row(2), half, 56, 'Deneyim', () => this.showExperience(true), UI.slate, 18).setIcon(icon('user'), 26));
     c.add(txt(this, GAME_W / 2, y0 + H - 34, VERSION, 13, UI.muted, 800).setOrigin(0.5));
     // §61: arkadaş gizliliği anahtarları Arkadaşlar → Ekle'de; buradan kısayol (dokunma alanı 320×86)
     const priv = txt(this, GAME_W / 2, y0 + H - 70, "Arkadaş gizliliği → Arkadaşlar'da", 15, '#8fd3ff', 900).setOrigin(0.5);

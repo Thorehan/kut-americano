@@ -287,6 +287,16 @@ export class WaitingStacks {
     });
   }
 
+  /** DENEME (odak kipi): bekleyen yığınlar en yakın kenardan dışarı kayar (k 0–1). */
+  away(k: number) {
+    this.stacks.forEach((c, i) => {
+      if (i < this.used) return;
+      const p = this.order[i];
+      if (p.y < 100) c.setY(p.y - 130 * k);
+      else c.setX(p.x + (p.x < DECK.x ? -190 : 190) * k);
+    });
+  }
+
   clear() {
     for (const c of this.stacks) {
       this.scene.tweens.killTweensOf(c);
