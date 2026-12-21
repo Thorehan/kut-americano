@@ -28,6 +28,8 @@ import { openCustomList } from '../ui/customList';
 import { estimateMinutes, handsBrief, handsSummary, roomHands, shortOf } from '../ui/roomRules';
 import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
+import { ustaGeri, ustaIpucu } from '../ui/anlatici';
+import { ustaTam } from '../ui/ustaCiz';
 import { friendsAvailable, setWhere } from '../net/friends';
 
 export interface LobbyData {
@@ -298,7 +300,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
-    if (formBack()) return true;
+    if (formBack() || ustaGeri(this)) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();
     else if (this.handsPop) this.closeHandsPop();
@@ -379,6 +381,7 @@ export class LobbyScene extends Phaser.Scene {
         }
       }, UI.green, 17);
       c.add(again);
+      c.addAt(ustaTam(this, 220, 554, 0.775, 'uzgun', 'uzgun'), 1); // karartmanın üstünde, pencerenin arkasında
       sfx.error();
     });
   }
@@ -441,6 +444,7 @@ export class LobbyScene extends Phaser.Scene {
     this.closeSwapCard();
     if (this.sheet) this.closeSheet();
     const c = this.clearView();
+    ustaIpucu(this, 'lobi', { gecerli: () => !this.lobby });
 
     // Oda kur kartı
     const g = this.add.graphics();
@@ -595,6 +599,7 @@ export class LobbyScene extends Phaser.Scene {
     this.sendTester(l);
     if (this.handsInfoOn === 'home') this.closeHandsInfo();
     const c = this.clearView();
+    ustaIpucu(this, 'oda', { gecerli: () => !!this.lobby && !this.lobby.started });
     this.closeSeatPop();
     const isHost = l.hostSeat === l.yourSeat;
 

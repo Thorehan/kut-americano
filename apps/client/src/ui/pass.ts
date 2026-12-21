@@ -8,6 +8,7 @@ import { themeThumb } from './usta';
 import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
+import { ustaIpucu } from './anlatici';
 import { groove } from './hud';
 import { icon } from './icons';
 import { WINTER_NAME, winterImage } from './kisCiz';
@@ -294,6 +295,7 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
   };
   void refreshPass().then(() => alive && root.active && render());
   render();
+  ustaIpucu(scene, 'pass', { kap: root });
   return root;
 }
 

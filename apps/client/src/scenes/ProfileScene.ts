@@ -43,6 +43,7 @@ import { claimTask, claimableCount, refreshTasks, taskDef } from '../progress';
 import { haptic, sfx } from '../sfx';
 import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
+import { ustaGeri, ustaIpucu } from '../ui/anlatici';
 import { renamePlayer } from '../ui/rename';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
@@ -256,6 +257,7 @@ export class ProfileScene extends Phaser.Scene {
 
   /** Android geri tuşu: satın alma sayfası açıksa kapanır, yoksa ana menüye döner. */
   onBack(): boolean {
+    if (ustaGeri(this)) return true;
     if (this.pv) this.pv.close();
     else if (this.sheet) {
       this.sheet.destroy();
@@ -289,6 +291,7 @@ export class ProfileScene extends Phaser.Scene {
     else if (i === PROFILE_TAB.gorevler) this.renderTasks(this.body);
     else if (i === PROFILE_TAB.rozetler) this.renderBadges(this.body);
     else this.renderShop(this.body);
+    ustaIpucu(this, (['profil', 'gorevler', 'rozetler', 'magaza'] as const)[i], { gecerli: () => this.tab === i && !this.pv && !this.sheet && !this.badgeInfo });
     // "yeni" noktası görülünce söner (N8)
     if (i === PROFILE_TAB.gorevler) sawBalon('gorevler');
     else if (i === PROFILE_TAB.rozetler) sawBalon('rozetler');

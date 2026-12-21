@@ -4,6 +4,8 @@ import { GAME_H, GAME_W, UI } from '../layout';
 import { type PostaRow, hideMail, onPosta, postaList, readMail, takeMail, unclaimedIn } from '../posta';
 import { sfx } from '../sfx';
 import { Button } from './Button';
+import { ustaIpucu } from './anlatici';
+import { ustaYarim } from './ustaCiz';
 import { balonCiz, zarfCiz } from './balonCiz';
 import { type IconName, icon } from './icons';
 import { flyKp } from './kpFly';
@@ -367,8 +369,15 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     if (cur) drawMail(cur);
     else {
       box(RX, TOP, RW, RH, 0.45);
-      body.add(zarfCiz(s, RX + RW / 2, TOP + RH / 2 - 24, 56).setAlpha(0.35));
-      body.add(txt(s, RX + RW / 2, TOP + RH / 2 + 30, rows.length ? 'Okumak için soldan bir mesaj seç' : 'Kutun boş', 18, UI.muted, 800).setOrigin(0.5));
+      const cx = RX + RW / 2;
+      if (rows.length) {
+        body.add(zarfCiz(s, cx, TOP + RH / 2 - 24, 56).setAlpha(0.35));
+        body.add(txt(s, cx, TOP + RH / 2 + 30, 'Okumak için soldan bir mesaj seç', 18, UI.muted, 800).setOrigin(0.5));
+      } else {
+        body.add(ustaYarim(s, cx, TOP + 52, 310));
+        body.add(txt(s, cx, TOP + 396, 'Kutun boş.', 29, '#ffffff', 900).setOrigin(0.5));
+        body.add(txt(s, cx, TOP + 436, 'Haber gelirse seni burada bekler.', 24, UI.muted, 800).setOrigin(0.5));
+      }
     }
   };
 
@@ -384,5 +393,6 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
   if (first) readMail(first.id);
   render();
   popIn(s, root);
+  ustaIpucu(s, 'posta', { kap: root });
   return { c: root, close };
 }

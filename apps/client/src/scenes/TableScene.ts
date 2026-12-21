@@ -134,7 +134,7 @@ import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits 
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
-import { SpotCtx, TutorialRunner } from '../tutorial';
+import { SpotCtx, TUT_USTA, TutorialRunner } from '../tutorial';
 import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
@@ -2719,6 +2719,8 @@ export class TableScene extends Phaser.Scene {
     if (this.odak) return { x: seat === 1 ? ODAK.bubble.x1 - w / 2 : seat === 3 ? ODAK.bubble.x0 + w / 2 : DECK.x, y: ODAK.bubble.y[seat] };
     const block: Rect[] = this.meldHits.map((m) => m.rect);
     for (const p of [0, 1, 2, 3].map((i) => this.slotAnchor(i))) block.push(new Phaser.Geom.Rectangle(p.x - 29, p.y - 38, 58, 72));
+    // öğreticide Usta'nın altında kalmasın
+    if (this.tutorial) block.push(new Phaser.Geom.Rectangle(TUT_USTA.x - TUT_USTA.boy / 2, TUT_USTA.y - TUT_USTA.boy / 2, TUT_USTA.boy, TUT_USTA.boy));
     // balon sönerken 14 px yükselir; gölge 3 px; 4 px boşluk → 8 px pay
     const free = (x: number, y: number) => {
       const r = new Phaser.Geom.Rectangle(x - w / 2 - 8, y - h / 2 - 14 - 8, w + 16, h + 14 + 16);

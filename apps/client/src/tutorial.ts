@@ -6,6 +6,7 @@ import { haptic, sfx } from './sfx';
 import { award, profile, saveProfile } from './profile';
 import { showBadge } from './ui/rewards';
 import { Button } from './ui/Button';
+import { ustaBust } from './ui/ustaCiz';
 import { panel, txt } from './ui/text';
 import { icon } from './ui/icons';
 
@@ -28,6 +29,8 @@ const C: Record<string, Color> = { r: 'red', y: 'yellow', b: 'blue', k: 'black' 
 const BOX_TOP = 84;
 /** Üst köşelerdeki atılan taş yığınları (x≈206 ve x≈1074) açıkta kalsın diye dar. */
 const BOX_W = 760;
+/** Usta'nın büstü (daire ortası, çap): üstteki rakibin attığı taşla (y 146'ya iner) soldakinin perleri (y 245) arasında. */
+export const TUT_USTA = { x: 206, y: 196, boy: 94 };
 /** Bu kadar süre hareketsiz kalınca parmak ipucu yeniden oynar (§26 A5). */
 const IDLE_HINT_MS = 20_000;
 
@@ -454,7 +457,7 @@ const waitStep = (text: string, why: string, done: (s: GameState) => boolean): S
 /** Kısa öğretici (okey ya da Küt bilen için, §26 A3). */
 const BASIC: Step[] = [
   {
-    title: 'Hoş geldin!',
+    title: 'Başlıyoruz',
     text: "Amaç: elindeki taşları perlere dizip eli ilk bitiren olmak. Her elin bir kuralı var (sol üstte); bu elin kuralı 3'lü Küt: aynı sayıdan 3 farklı renk taş.",
     why: 'El bitince elinde kalan her taş sana ceza puanı yazar; en az puanla oyunu bitiren kazanır. O yüzden taşlarını bir an önce yere indirmek istersin.',
     info: true,
@@ -1131,6 +1134,8 @@ export class TutorialRunner {
     this.example = new Button(scene, BOX_W / 2 - 85, 0, 140, 46, 'Okeyle Bitiş', () => this.confirmExample(), UI.amber, 15);
     this.swipe = scene.add.graphics().setDepth(1503);
     this.box.add([this.boxBg, this.titleT, this.bodyT, this.whyLabel, this.whyT, this.countT, this.hintT, this.next, this.example]);
+    // Usta kutunun solunda durur (kutuyla birlikte soluklaşır, dokunuşa kapalı)
+    this.box.add(ustaBust(scene, TUT_USTA.x - GAME_W / 2, TUT_USTA.y - BOX_TOP, TUT_USTA.boy, 'anlatan', { u: 290, lw: 1.15 }));
     this.box.setAlpha(0).setScale(0.95);
     this.visibleAt = scene.time.now + 2700;
     scene.tweens.add({ targets: this.box, alpha: 1, scale: 1, delay: 2700, duration: 260, ease: 'Back.easeOut' });

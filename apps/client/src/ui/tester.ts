@@ -515,7 +515,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
         },
         {
           title: 'İlk açılış',
-          desc: 'Deneyim sorusu, "Nasıl oynanır" ve öğreticinin "YENİ" işareti yeniden çıkar.',
+          desc: 'Karşılama, deneyim sorusu, "Nasıl oynanır" ve öğreticinin "YENİ" işareti yeniden çıkar.',
           acts: [
             {
               label: 'Sıfırla',
@@ -525,6 +525,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
                 try {
                   localStorage.removeItem('kut-seen-howto');
                   localStorage.removeItem('kut-tutorial-done');
+                  localStorage.removeItem('kut-usta');
                 } catch {
                   /* depolama yok */
                 }

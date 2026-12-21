@@ -3,6 +3,7 @@ import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
 import { NAME_MAX_TESTER, ciftOkeyOn } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
+import { ustaIpucu } from './anlatici';
 import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
@@ -498,6 +499,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   draw();
   void refreshFriends();
   popIn(scene, c);
+  if (opts.mode === 'menu') ustaIpucu(scene, 'arkadaslar', { kap: c });
   return { close, c };
 }
 
