@@ -1,5 +1,5 @@
 import type { PlayerCard, RackId, RoundResult } from '@kut/core';
-import { CIFT_OKEY, DEFAULT_RACK, OKEY_KP, OKEY_XP, cleanFrameId, cleanRackId, okeyReward } from '@kut/core';
+import { CIFT_OKEY, DEFAULT_RACK, OKEY_KP, OKEY_XP, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId, okeyReward } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
 import { FACES } from './ui/yuzler';
 /**
@@ -239,6 +239,11 @@ export const SETS: ThemeSet[] = [
 /** Istaka adı (ör. "Abanoz"); bilinmeyen ya da yoksa Ceviz. */
 export function rackName(id: string | undefined): string {
   return THEMES.find((t) => t.kind === 'rack' && t.id === id)?.name ?? 'Ceviz';
+}
+
+/** Temanın adı (ör. "Türk Kahvesi"); bilinmeyen kimlikte o türün ücretsiz varsayılanı. */
+export function themeName(kind: ThemeKind, id: string): string {
+  return (THEMES.find((t) => t.kind === kind && t.id === id) ?? THEMES.find((t) => t.kind === kind && !t.price && !t.requires))!.name;
 }
 
 /** Profilde temanın tutulduğu alan. */
@@ -969,7 +974,7 @@ export function claimTeaMoney(): number {
 /** Oyun içi profil kartı: masadaki diğer oyunculara görünen özet. */
 export function playerCard(): PlayerCard {
   const p = profile();
-  // K11: ıstaka ve çerçeve masadaki herkese gider (sunucu katalog dışını düşürür)
+  // K11: ıstaka ve çerçeve; oyuncu penceresi için taş, taş arkası ve örtü de masadaki herkese gider (sunucu katalog dışını düşürür)
   return {
     level: levelOf(p.xp),
     badges: p.badges.length,
@@ -977,6 +982,9 @@ export function playerCard(): PlayerCard {
     wins: p.stats.gamesWon,
     rack: (cleanRackId(p.rackTheme) ?? DEFAULT_RACK) as RackId,
     frame: cleanFrameId(p.frame),
+    tile: cleanTileId(p.tileTheme),
+    back: cleanBackId(p.backTheme),
+    felt: cleanFeltId(p.feltTheme),
   };
 }
 
