@@ -148,6 +148,11 @@ export class SeatView {
     return { x: this.root.x, y: this.root.y };
   }
 
+  /** Panonun altında yazı var mı ("yan taşı düşünüyor…", "bağlantı koptu"). */
+  get noted(): boolean {
+    return !!this.thinkT.text;
+  }
+
   /** score: gösterilecek puan (el içinde yazılan cezalar dahil, N6); verilmezse p.score. */
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string, score = p.score) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';

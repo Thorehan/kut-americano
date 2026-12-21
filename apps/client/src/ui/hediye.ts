@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GIFTS, GiftDef, dative, giftById } from '@kut/core';
-import { GAME_W, UI } from '../layout';
+import { GAME_W, TABLE, UI } from '../layout';
 import { profile } from '../profile';
 import { sfx } from '../sfx';
 import { Button } from './Button';
@@ -90,39 +90,89 @@ export function hediyeSecimi(
   };
 }
 
-/** Varan hediye: simge ve altında "Ali → Banu" / hediyenin adı. (0, 0) simgenin ortası. */
-export function hediyeEtiketi(scene: Phaser.Scene, id: string, from: string, to: string): Phaser.GameObjects.Container {
-  // uzun adlar ayrı ayrı sığar; ok her zaman görünür
-  const a = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), from, 104, 14);
-  const ok = txt(scene, 0, 0, '→', 14, UI.goldHex, 900).setOrigin(0, 0.5);
-  const b = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), to, 104, 14);
-  const W = Math.max(176, Math.ceil(a.width + ok.width + b.width) + 40); // ada göre genişler (en çok ~265)
-  const g = scene.add.graphics();
-  g.fillStyle(0x06191b, 0.62).fillCircle(0, 0, 46); // yeşil saplar yeşil örtüde kaybolmasın
-  g.fillStyle(0x06191b, 0.92).fillRoundedRect(-W / 2, 40, W, 48, 14);
-  g.lineStyle(2, renk(giftById(id)?.kp ?? 0), 1).strokeRoundedRect(-W / 2, 40, W, 48, 14);
-  a.setPosition(-(a.width + ok.width + b.width + 12) / 2, 54);
-  ok.setPosition(a.x + a.width + 6, 54);
-  b.setPosition(ok.x + ok.width + 6, 54);
-  const c = scene.add.container(0, 0, [g, hediyeCiz(scene, id, 0, 0, 38), a, ok, b, txt(scene, 0, 74, giftById(id)?.name ?? 'Hediye', 15, UI.goldHex, 900).setOrigin(0.5)]);
-  return c.setData('w', W);
+/** Hediye etiketinin yeri: `x` hizaya göre orta ya da sağ kenar; `maxW` en çok genişlik. */
+export interface HediyeYeri {
+  x: number;
+  y: number;
+  maxW: number;
+  sag?: boolean;
+  /** Yalnız simge ve ×N (yer dar: pano altında "bağlantı koptu" gibi bir yazı var). */
+  dar?: boolean;
+  /** Bana gelen: üstte "Sana hediye", altında gönderen (yanındaki oyuncunun hediyesi sanılmasın). */
+  sana?: boolean;
 }
 
-/** Hediye gönderenin koltuğundan alıcının yanına kavisle uçar; varınca `done`. Animasyonlar azaltılmışsa uçuş yok. */
-export function hediyeUcur(scene: Phaser.Scene, id: string, a: { x: number; y: number }, b: { x: number; y: number }, done: () => void) {
-  const ms = dur(620);
-  if (!ms) return done();
-  const g = hediyeCiz(scene, id, 0, 0, 30).setPosition(a.x, a.y).setDepth(3001);
+/**
+ * Alıcının koltuğunun dış kenarında tek satırlık küçük etiket: simge, gönderenin adı, üst üste gelirse ×N.
+ * Masanın oyun alanına konmaz ve dokunuş almaz (altındaki her şey tıklanır).
+ */
+export function hediyeEtiketi(scene: Phaser.Scene, id: string, ad: string, n: number, yer: HediyeYeri): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  const adet = n > 1 ? `×${n > 99 ? '99+' : n}` : '';
+  if (yer.dar) {
+    const c = scene.add.container(yer.x, yer.y, [g, hediyeCiz(scene, id, 0, 0, 14)]);
+    if (adet) c.add(txt(scene, 0, 20, adet, 13, UI.goldHex, 900).setOrigin(0.5));
+    return c.setData('kutu', { x: yer.x - 17, y: yer.y - 16, w: 34, h: adet ? 44 : 32 });
+  }
+  if (yer.sana) {
+    const w = yer.maxW;
+    const u = txt(scene, -w / 2 + 40, -10, `Sana hediye${adet ? ` ${adet}` : ''}`, 14, UI.goldHex, 900).setOrigin(0, 0.5);
+    if (u.width > w - 50) u.setText(`Sana ${adet}`);
+    const a = fitName(txt(scene, -w / 2 + 40, 9, '', 14, UI.cream, 900).setOrigin(0, 0.5), ad, w - 50, 14);
+    g.fillStyle(0x06191b, 0.94).fillRoundedRect(-w / 2, -22, w, 44, 14);
+    g.lineStyle(2, renk(giftById(id)?.kp ?? 0), 1).strokeRoundedRect(-w / 2 + 1, -21, w - 2, 42, 13);
+    return scene.add.container(yer.x, yer.y, [g, hediyeCiz(scene, id, -w / 2 + 21, 0, 14), u, a]).setData('kutu', { x: yer.x - w / 2, y: yer.y - 22, w, h: 44 });
+  }
+  const H = 28;
+  const cnt = txt(scene, 0, 0, adet, 14, UI.goldHex, 900).setOrigin(1, 0.5);
+  const cntW = adet ? cnt.width + 6 : 0;
+  const nameT = fitName(txt(scene, 0, 0, '', 14, UI.cream, 900).setOrigin(0, 0.5), ad, yer.maxW - 44 - cntW, 14);
+  const W = Math.min(yer.maxW, Math.ceil(44 + nameT.width + cntW));
+  const x0 = yer.sag ? -W : -W / 2;
+  g.fillStyle(0x06191b, 0.94).fillRoundedRect(x0, -H / 2, W, H, 14);
+  g.lineStyle(2, renk(giftById(id)?.kp ?? 0), 1).strokeRoundedRect(x0 + 1, -H / 2 + 1, W - 2, H - 2, 13);
+  nameT.setPosition(x0 + 33, 0);
+  cnt.setPosition(x0 + W - 11, 0);
+  return scene.add.container(yer.x, yer.y, [g, hediyeCiz(scene, id, x0 + 18, 0, 11), nameT, cnt]).setData('kutu', { x: yer.x + x0, y: yer.y - H / 2, w: W, h: H });
+}
+
+/** Uçuşun toplam süresi (ms). */
+const UCUS_MS = 480;
+
+/**
+ * Küçük simge gönderenden alıcıya masanın dış kenarından dolaşarak gider (taşların üstünden geçmez): önce kendi
+ * yanındaki kenardan yukarı, üst kenar boyunca, sonra alıcının yanından aşağı. Animasyonlar azaltılmışsa uçuş yok.
+ */
+export function hediyeUcur(scene: Phaser.Scene, id: string, a: { x: number; y: number }, b: { x: number; y: number }, done: () => void): Phaser.GameObjects.GameObject | null {
+  const ms = dur(UCUS_MS);
+  if (!ms) {
+    done();
+    return null;
+  }
+  const kenar = (p: { x: number; y: number }) => (p.x < TABLE.x ? TABLE.x - 12 : p.x > TABLE.x + TABLE.w ? TABLE.x + TABLE.w + 12 : p.x);
+  const ust = TABLE.y - 14;
+  const yol = [a, { x: kenar(a), y: a.y }, { x: kenar(a), y: ust }, { x: kenar(b), y: ust }, { x: kenar(b), y: b.y }, b];
+  const boy = yol.slice(1).map((p, i) => Phaser.Math.Distance.BetweenPoints(yol[i], p));
+  const top = boy.reduce((x, y) => x + y, 0);
+  const g = hediyeCiz(scene, id, 0, 0, 13).setPosition(a.x, a.y).setDepth(56);
   const f = { t: 0 };
   scene.tweens.add({
     targets: f,
     t: 1,
     duration: ms,
     ease: 'Sine.easeInOut',
-    onUpdate: () => g.setPosition(a.x + (b.x - a.x) * f.t, a.y + (b.y - a.y) * f.t - Math.sin(Math.PI * f.t) * 110),
+    onUpdate: () => {
+      if (!g.active) return;
+      let d = f.t * top;
+      let i = 0;
+      while (i < boy.length - 1 && d > boy[i]) d -= boy[i++];
+      const k = boy[i] ? Math.min(1, d / boy[i]) : 1;
+      g.setPosition(yol[i].x + (yol[i + 1].x - yol[i].x) * k, yol[i].y + (yol[i + 1].y - yol[i].y) * k);
+    },
     onComplete: () => {
       g.destroy();
       done();
     },
   });
+  return g;
 }

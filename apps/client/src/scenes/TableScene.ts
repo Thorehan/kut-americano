@@ -109,7 +109,7 @@ import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeyPillWidth, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { rackImage } from '../ui/rackArt';
 import { type Gorunum, gorunumVitrini } from '../ui/vitrin';
-import { HEDIYE_PENCERE, hediyeEtiketi, hediyeSecimi, hediyeUcur } from '../ui/hediye';
+import { HEDIYE_PENCERE, type HediyeYeri, hediyeEtiketi, hediyeSecimi, hediyeUcur } from '../ui/hediye';
 import { giftsSupported, sendGift, sendGiftPref } from '../net/hediye';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
@@ -456,6 +456,16 @@ function partialPath(pts: Phaser.Math.Vector2[], f: number): Phaser.Math.Vector2
 
 /** Açık isteğin kimliği (taş + atan); pencere başka isteğe aitse yeniden kurulur. */
 const claimKey = (s: { claim?: { tile: { id: number }; from: number } | null }) => (s.claim ? `${s.claim.tile.id}:${s.claim.from}` : '');
+
+/** Koltuğun yanındaki hediye etiketi: son hediye, gönderen ve üst üste gelen adet. `c` uçuş bitince çizilir. */
+interface GiftTag {
+  id: string;
+  from: number;
+  n: number;
+  c: Phaser.GameObjects.Container | null;
+  dar: boolean;
+  timer: Phaser.Time.TimerEvent | null;
+}
 
 export class TableScene extends Phaser.Scene {
   private ctrl!: GameController;
@@ -836,6 +846,7 @@ export class TableScene extends Phaser.Scene {
       // hediyeler: düğme yalnız sunucu biliyorsa; ödeme uygulama genelinde işlenir (net/hediye.ts)
       this.gifts = false;
       this.giftCount = [0, 0, 0, 0];
+      this.giftTags = [null, null, null, null];
       this.giftWait = null;
       void giftsSupported().then((v) => {
         if (!v || !this.sys.isActive()) return;
@@ -2019,6 +2030,8 @@ export class TableScene extends Phaser.Scene {
   /** Hediyeler: sunucu biliyor mu · bu masada alınan hediye sayısı (koltuk başına) · yanıt bekleyen gönderim. */
   private gifts = false;
   private giftCount = [0, 0, 0, 0];
+  /** Koltukların yanında duran (ya da uçmakta olan) hediye; koltuk başına en çok bir tane. */
+  private giftTags: (GiftTag | null)[] = [null, null, null, null];
   private giftWait: { bekle: (v: boolean) => void; timer: Phaser.Time.TimerEvent; c: Phaser.GameObjects.Container } | null = null;
 
   /** Oyuncu penceresindeki "Hediye": seçim penceresi. */
@@ -2064,24 +2077,64 @@ export class TableScene extends Phaser.Scene {
     showNotice(this, 'warn', text, w && this.overlay === w.c ? { y: 48 } : { place: 'table' });
   }
 
-  /** Masadaki herkes görür: hediye gönderenden alıcıya uçar, alıcının yanında adıyla kısa süre durur. */
+  /**
+   * Alıcının yanındaki hediye etiketinin yeri: hep masanın dışında (taş, per, atma yeri, deste ve durum yazısı örtülmez).
+   * Ben: profil düğmemin altı; yan oyuncular: panonun altı; üstteki: panonun solu.
+   */
+  private giftSpot(seat: number): HediyeYeri {
+    if (seat === 0) return { x: 1206, y: 158, maxW: 140, sana: true };
+    const r = this.seats[seat].root;
+    if (seat === 2) return { x: r.x - 153, y: SEAT_ANCHOR[2].y, maxW: 144, sag: true };
+    return this.seats[seat].noted ? { x: r.x + 49, y: r.y - 55, maxW: 34, dar: true } : { x: r.x, y: r.y + 97, maxW: 140 };
+  }
+
+  /**
+   * Hediye herkese görünür ama oyunu yavaşlatmaz: tek kısa uçuş (masanın kenarından), sonra koltuğun dışında küçük
+   * etiket. Etiket ya da uçuş sürerken gelenler yeni uçuş başlatmaz, ×N olarak birikir.
+   */
   private showGift(from: number, to: number, id: string) {
     const a = this.s.players[from];
-    const b = this.s.players[to];
-    if (!a || !b) return;
+    if (!a || !this.s.players[to]) return;
     this.giftCount[to]++;
-    const spot = this.emoteSpot(to);
-    const start = from === 0 ? { x: STATUS.x - 166, y: RACK.board.y + 20 } : { x: this.seats[from].root.x, y: this.seats[from].root.y };
-    hediyeUcur(this, id, start, spot, () => {
-      if (!this.sys.isActive()) return;
-      const e = hediyeEtiketi(this, id, a.name, b.name);
-      // etiket ifadeden geniş (176-265x130): yandaki oyuncunun panosuna ve yönlendirme şeridine binmesin
-      const pay = (e.getData('w') as number) / 2 + 18;
-      const x = Phaser.Math.Clamp(spot.x, TABLE.x + pay, TABLE.x + TABLE.w - pay);
-      const bar = to === 0 && this.statusBox?.visible ? this.statusBox.getBounds().top - 96 : Infinity;
-      e.setPosition(x, Math.min(spot.y - 22, bar)).setScale(0.6);
-      this.playEmote(to, e, 1, 2400);
+    const cur = this.giftTags[to];
+    if (cur) {
+      cur.n++;
+      cur.id = id;
+      cur.from = from;
+      if (cur.c) this.paintGift(to);
+      return;
+    }
+    const tag: GiftTag = { id, from, n: 1, c: null, dar: false, timer: null };
+    this.giftTags[to] = tag;
+    hediyeUcur(this, id, this.giftSpot(from), this.giftSpot(to), () => {
+      if (!this.sys.isActive() || this.giftTags[to] !== tag) return;
+      this.paintGift(to);
       sfx.select();
+    });
+  }
+
+  /** Etiketi son hâliyle yeniden çizer ve süresini baştan başlatır (`keep`: süre aynı kalır). */
+  private paintGift(seat: number, keep = false) {
+    const tag = this.giftTags[seat];
+    if (!tag) return;
+    const yer = this.giftSpot(seat);
+    const ad = this.s.players[tag.from]?.name ?? '';
+    tag.c?.destroy();
+    tag.dar = !!yer.dar;
+    tag.c = hediyeEtiketi(this, tag.id, ad, tag.n, yer).setDepth(55);
+    if (keep) return;
+    tag.timer?.remove(false);
+    tag.timer = this.time.delayedCall(2600, () => {
+      this.giftTags[seat] = null;
+      const c = tag.c;
+      if (c?.active) this.tweens.add({ targets: c, alpha: 0, duration: dur(160), onComplete: () => c.destroy() });
+    });
+  }
+
+  /** Panonun altına yazı gelince ya da kalkınca yan koltuktaki etiket yer değiştirir. */
+  private moveGifts() {
+    this.giftTags.forEach((t, i) => {
+      if (t?.c && !!this.giftSpot(i).dar !== t.dar) this.paintGift(i, true);
     });
   }
 
@@ -5178,6 +5231,8 @@ export class TableScene extends Phaser.Scene {
         this.seats[seat].setTimer(key ? this.turnClockStart(seat, total) : null, total);
       }
     }
+
+    this.moveGifts();
 
     // deste
     this.deckCount.setText(`${s.deck.length}`).setVisible(!this.dealBusy);
