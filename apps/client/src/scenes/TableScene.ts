@@ -48,6 +48,9 @@ import {
   teamOf,
   liveScore,
   MAX_SERI_LAY,
+  dizGroups,
+  type DizBy,
+  type RackGroup,
   dealerOf,
 } from '@kut/core';
 import { EMOTES, EmoteLimiter, PASS, ciftOkeyOn, contractOf, dative, emoteText, possessive } from '@kut/core';
@@ -178,7 +181,7 @@ const SIDE_GROW = { leftX1: 552, rightX0: 728 };
  * Grupları ıstaka sıralarına dizer (15 yuvalık sıralar, `rows` sıra). gap: gruplar arasında boşluk ve
  * satır sonunda grubu bölmeme (en okunaklı dizilim). Sığmazsa null.
  */
-function packRack(groups: readonly (readonly { id: number }[])[], rows: number, gap: boolean): (number | null)[] | null {
+function packRack(groups: readonly PackGroup[], rows: number, gap: boolean): (number | null)[] | null {
   const cols = RACK.cols;
   const slots: (number | null)[] = new Array(RACK_SLOTS).fill(null);
   let row = 0;
@@ -197,7 +200,7 @@ function packRack(groups: readonly (readonly { id: number }[])[], rows: number, 
         col = 0;
       }
       if (row >= rows) return null;
-      slots[row * cols + col++] = t.id;
+      slots[row * cols + col++] = t ? t.id : null;
     }
     if (spaced()) col++;
   }
@@ -209,7 +212,7 @@ function packRack(groups: readonly (readonly { id: number }[])[], rows: number, 
  * gruplar arasındaki boşluk ve grubu bölmemek için satır atlama, artan yuva kadar kullanılır (önce
  * baştaki gruplar, yani perler). 30'dan çok taş varsa null.
  */
-function packFill(groups: readonly (readonly { id: number }[])[]): (number | null)[] | null {
+function packFill(groups: readonly PackGroup[]): (number | null)[] | null {
   const cols = RACK.cols;
   const cap = cols * RACK.rows;
   const n = groups.reduce((a, g) => a + g.length, 0);
@@ -217,15 +220,20 @@ function packFill(groups: readonly (readonly { id: number }[])[]): (number | nul
   const slots: (number | null)[] = new Array(RACK_SLOTS).fill(null);
   let spare = cap - n;
   let pos = 0;
-  groups.forEach((g, gi) => {
+  groups.forEach((g0, gi) => {
+    let g = g0;
     const col = pos % cols;
     const rem = cols - col;
     // grup satır sonunda bölünecekse ve artan yuva yetiyorsa alt satıra geç
     if (col > 0 && g.length > rem && g.length <= cols && rem <= spare) {
       pos += rem;
       spare -= rem;
+    } else if (col + g.length > cols && g.includes(null)) {
+      // iki satıra bölünen grup boş yuvasız dizilir (satır başında boş yuva kalmaz); kalan yuva artana eklenir
+      g = g.filter((t) => t !== null);
+      spare += g0.length - g.length;
     }
-    for (const t of g) slots[pos++] = t.id;
+    for (const t of g) slots[pos++] = t ? t.id : null;
     // gruplar arasında bir boşluk (satır başında gerekmez: satır sonu zaten ayırır)
     if (gi < groups.length - 1 && spare > 0 && pos % cols !== 0) {
       pos++;
@@ -235,17 +243,38 @@ function packFill(groups: readonly (readonly { id: number }[])[]): (number | nul
   return slots;
 }
 
+/** Dizme grubu: taşlar soldan sağa; `null` grubun içinde boş bırakılan yuva (5 · _ · 7'de eksik 6'nın yeri). */
+type PackGroup = readonly ({ id: number } | null)[];
+
+/**
+ * İki sıraya sığmayan elde grup içi boş yuvalardan vazgeçme: sondaki gruptan başa doğru (önce en az önemli
+ * gruplar; perler zaten boş yuvasız), her adımda bir grubun boş yuvaları kalkar. Böylece eklentiye taş taşmadan
+ * önce boş yuvalar feda edilir; iki sıraya hiç sığmıyorsa `all` ile hepsi kalkar (eklentide boşluk yok).
+ */
+function dropGaps(groups: readonly PackGroup[], all = false): PackGroup[] {
+  const out = groups.map((g) => [...g]);
+  const cap = RACK.cols * RACK.rows;
+  let n = out.reduce((a, g) => a + g.length, 0);
+  for (let i = out.length - 1; i >= 0 && (all || n > cap); i--) {
+    const holes = out[i].filter((t) => t === null).length;
+    if (!holes) continue;
+    out[i] = out[i].filter((t) => t !== null);
+    n -= holes;
+  }
+  return out;
+}
+
 /**
  * Grupları ıstakaya dizer (§39 C düzeltmesi): önce iki sırada boşluklu ve grupları bölmeden; sığmazsa
  * yine iki sırada, boşluklar azaltılarak (30 taşa kadar ıstaka tam dolar). Eklentiye (arka ray) yalnız
  * ıstakaya sığmayan taşlar gider: ıstaka boşluksuz dolar, kalanı rayda sola yaslı. Yuvalar hiç sıklaşmaz
  * (§28 F1). 45'i aşan el (olmaz) sona eklenir.
  */
-function packBest(groups: readonly (readonly { id: number }[])[], useStep: boolean): (number | null)[] {
-  const slots = packRack(groups, 2, true) ?? packFill(groups) ?? (useStep ? packRack(groups, 3, false) : null);
+function packBest(groups: readonly PackGroup[], useStep: boolean): (number | null)[] {
+  const slots = packRack(groups, 2, true) ?? packFill(groups) ?? packFill(dropGaps(groups)) ?? (useStep ? packRack(dropGaps(groups, true), 3, false) : null);
   if (slots) return slots;
   // §69 B: 45'i aşan el üç sırada eşit uzar; taşlar sıra sıra (1. sıra, 2. sıra, ray) boşluksuz dizilir
-  const ids = groups.flat().map((t) => t.id);
+  const ids = groups.flat().flatMap((t) => (t ? [t.id] : []));
   const cols = RACK.cols + Math.ceil(Math.max(0, ids.length - RACK_SLOTS) / 3);
   const all: (number | null)[] = new Array(RACK_SLOTS + (cols - RACK.cols) * 3).fill(null);
   ids.forEach((id, p) => (all[slotIndex(Math.min(2, Math.floor(p / cols)), p % cols)] = id));
@@ -336,59 +365,17 @@ export function rackRows(hand: readonly Tile[], r: RackLayout | null): (number |
   return step.some((x) => x !== null) ? rows : rows.slice(0, 2);
 }
 
-/** reqs: elin kuralı (el açılmadan Küt diz / Seri diz): kuralın istediği boydaki per önce kurulur, bozulmaz ve başa gelir. */
-export function arrangeGroups(tiles: readonly Tile[], by: 'seri' | 'kut', reqs?: readonly Requirement[]): Tile[][] {
-  // önce perler (okeysiz; §26 D5): seçilen tür öncelikli, en iyi bölünüş kadar taş kapsıyorsa (N27); kalanlar seçilen düzene göre
-  const best = arrangeMelds(tiles, by, undefined, reqs);
-  const ordered = best
-    .filter((m) => (by === 'seri' ? !!asSeri(m) : !!asKut(m)))
-    .concat(best.filter((m) => (by === 'seri' ? !asSeri(m) : !asKut(m))))
-    .map((m) => [...m].sort(by === 'seri' ? compareByColor : compareByValue));
-  const used = new Set(best.flat().map((t) => t.id));
-  return [...ordered, ...arrangeRest(tiles.filter((t) => !used.has(t.id)), by)];
+/**
+ * Istaka dizme grupları (çekirdeğin dizGroups'u): Seri diz / Küt diz seçilen türe öncelik verir; perlerden sonra
+ * seriye ve küte yakınlar (5 · _ · 7'de eksik sayının yerinde boş yuva), tekler, okeyler. Çift diz (yalnız Çift
+ * Eli'nde) çiftleri gruplar. reqs: el açılmadan elin kuralı (kuralın istediği boydaki per önce kurulur).
+ */
+export function arrangeGroups(tiles: readonly Tile[], by: DizBy, reqs?: readonly Requirement[]): RackGroup[] {
+  return dizGroups(tiles, by, reqs);
 }
 
-function arrangeRest(tiles: readonly Tile[], by: 'seri' | 'kut'): Tile[][] {
-  const jokers = tiles.filter((t) => t.joker);
-  const reals = [...tiles.filter((t) => !t.joker)].sort(by === 'seri' ? compareByColor : compareByValue);
-  const key = (t: Tile) => (by === 'seri' ? t.color! : String(t.value));
-  const buckets = new Map<string, Tile[]>();
-  for (const t of reals) {
-    const b = buckets.get(key(t));
-    if (b) b.push(t);
-    else buckets.set(key(t), [t]);
-  }
-  const groups: Tile[][] = [];
-  for (const bucket of buckets.values()) {
-    // aynı renk-sayıdan ilk kopya "ana" katmana, fazlası sonraki katmanlara
-    const layers: Tile[][] = [];
-    const seen = new Map<string, number>();
-    for (const t of bucket) {
-      const id = `${t.color}${t.value}`;
-      const n = seen.get(id) ?? 0;
-      seen.set(id, n + 1);
-      (layers[n] ??= []).push(t);
-    }
-    for (const layer of layers) {
-      if (by === 'kut') {
-        groups.push(layer);
-        continue;
-      }
-      // seri: ardışık sayılar bir grup
-      let cur: Tile[] = [];
-      for (const t of layer) {
-        if (cur.length && t.value - cur[cur.length - 1].value !== 1) {
-          groups.push(cur);
-          cur = [];
-        }
-        cur.push(t);
-      }
-      if (cur.length) groups.push(cur);
-    }
-  }
-  if (jokers.length) groups.push(jokers);
-  return groups;
-}
+/** Istaka menüsünün satırları. */
+type IstakaRow = 'own' | DizBy;
 
 type OverlayKind = 'none' | 'claim' | 'round' | 'scores' | 'final' | 'menu' | 'confirm' | 'player';
 
@@ -513,7 +500,7 @@ export class TableScene extends Phaser.Scene {
   private railTag!: Phaser.GameObjects.Container;
   private selected = new Set<number>();
   private staged: number[][] = [];
-  private sortBy: 'seri' | 'kut' = 'seri';
+  private sortBy: DizBy = 'seri';
 
   private zoneGfx!: Phaser.GameObjects.Graphics;
   /** Hazırlıkta bekleyen (yere inmemiş) perlerin "AÇILMADI" etiketleri. */
@@ -552,7 +539,7 @@ export class TableScene extends Phaser.Scene {
   /** Öğretici için: ıstakada elle taşıma ve "Seri/Küt diz" sayaçları, son dokunuş anı, İSTE butonu. */
   /** Tek taşı ıstakada başka bir yuvaya taşıma sayısı (öğretici için; toplu taşıma sayılmaz). */
   private rackMoveCount = 0;
-  private sortCounts = { seri: 0, kut: 0 };
+  private sortCounts = { seri: 0, kut: 0, cift: 0 };
   /** sync() çalışırken (öğretici adım geçişi içinden yeniden çağrılmasın). */
   private syncing = false;
   /** Öğreticinin anlatım adımında başlayan sürükleme: taş yerinden oynamaz. */
@@ -2181,6 +2168,8 @@ export class TableScene extends Phaser.Scene {
           this.closeIstakaMenu();
           this.dealing = true;
           this.spilled = false;
+          // Çift diz yalnız Çift Eli'nde: başka ele geçince Seri diz sayılır
+          if (this.sortBy === 'cift' && this.ctrl.game.contract.mode !== 'ciftEli') this.sortBy = 'seri';
           this.arrange(this.sortBy);
           if (!this.beginDeal(false)) {
             this.spill?.destroy();
@@ -2683,7 +2672,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Taşları ıstakaya dizer (seri: renk-sayı, küt: sayı-renk); grupları satır sonunda bölmez. */
-  private arrange(by: 'seri' | 'kut', given?: Tile[][], reqs?: readonly Requirement[]) {
+  private arrange(by: DizBy, given?: Tile[][], reqs?: readonly Requirement[]) {
     // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
     const kept = this.railKept();
     if (kept.size) {
@@ -4229,7 +4218,7 @@ export class TableScene extends Phaser.Scene {
     const b = this.buttons.sort;
     const W = 236;
     const rowH = 52;
-    const items: { key: 'own' | 'seri' | 'kut'; label: string; ic: IconName; on: boolean; enabled: boolean; run: () => void }[] = [
+    const items: { key: IstakaRow; label: string; ic: IconName; on: boolean; enabled: boolean; run: () => void }[] = [
       {
         key: 'own',
         label: 'Kendi dizilimim',
@@ -4244,6 +4233,9 @@ export class TableScene extends Phaser.Scene {
       { key: 'seri', label: 'Seri diz', ic: 'list', on: this.sortBy === 'seri', enabled: true, run: () => this.autoSort('seri') },
       { key: 'kut', label: 'Küt diz', ic: 'list', on: this.sortBy === 'kut', enabled: true, run: () => this.autoSort('kut') },
     ];
+    // yalnız Çift Eli'nde (açmış ya da açmamış): çiftleri yan yana dizer
+    if (this.ctrl.game.contract.mode === 'ciftEli')
+      items.push({ key: 'cift', label: 'Çift diz', ic: 'list', on: this.sortBy === 'cift', enabled: true, run: () => this.autoSort('cift') });
     const H = items.length * rowH + 44;
     const x = Math.min(GAME_W - W / 2 - 8, b.x);
     const y = b.y - b.height / 2 - H / 2 - 10;
@@ -4274,7 +4266,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   /** Açık Istaka menüsündeki satırların yerleri (öğretici ışığı için). */
-  private istakaRows: Partial<Record<'own' | 'seri' | 'kut', { x: number; y: number; w: number; h: number }>> = {};
+  private istakaRows: Partial<Record<IstakaRow, { x: number; y: number; w: number; h: number }>> = {};
 
   private closeIstakaMenu() {
     this.istakaMenu?.destroy();
@@ -4282,7 +4274,7 @@ export class TableScene extends Phaser.Scene {
     this.istakaRows = {};
   }
 
-  private autoSort(by: 'seri' | 'kut') {
+  private autoSort(by: DizBy) {
     this.sortCounts[by]++;
     this.sortBy = by;
     const before = this.shownSlots();
