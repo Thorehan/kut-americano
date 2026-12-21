@@ -31,6 +31,27 @@ export function payGift(kp: number, key: string): boolean {
   return true;
 }
 
+/**
+ * Profil okumasındaki açık borçlar (`giftDebits`): `giftPaid` ulaşmadıysa KP burada düşer. Profil yazılınca
+ * sunucu borcu kapatır. Profil yalnız son 50 anahtarı tutar: hâlâ açık borcun anahtarı düşerse borç ikinci kez
+ * ödenirdi; bu yüzden açık olanlar sona alınır, sığmayan borç sonraki okumaya kalır.
+ */
+export function payGiftDebits(raw: unknown): void {
+  if (!Array.isArray(raw)) return;
+  const open = new Map<string, number>();
+  for (const d of raw as { key?: unknown; kp?: unknown }[]) {
+    if (d && typeof d.key === 'string' && typeof d.kp === 'number' && Number.isFinite(d.kp)) open.set(d.key, Math.max(0, Math.floor(d.kp)));
+  }
+  const p = profile();
+  const done = p.giftsDone ?? [];
+  const held = done.filter((k) => open.has(k));
+  const fresh = [...open.keys()].filter((k) => !done.includes(k)).slice(0, Math.max(0, GIFTS_DONE_KEEP - held.length));
+  if (!fresh.length) return;
+  p.kp = Math.max(0, p.kp - fresh.reduce((n, k) => n + open.get(k)!, 0));
+  p.giftsDone = [...done.filter((k) => !open.has(k)), ...held, ...fresh].slice(-GIFTS_DONE_KEEP);
+  saveProfile();
+}
+
 /** Sunucu hediyeleri biliyor mu (bir kez öğrenilir; bilmiyorsa ya da ulaşılamadıysa sonraki masada yine sorulur). */
 export async function giftsSupported(): Promise<boolean> {
   if (known) return true;
