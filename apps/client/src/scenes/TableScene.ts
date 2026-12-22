@@ -5858,16 +5858,16 @@ export class TableScene extends Phaser.Scene {
     if (elden) {
       const ready = this.myAction && this.s.phase === 'action' && !!this.eldenPartition();
       b.lay.setLabel(this.layLabel()).setColor(UI.green).setEnabled(this.myAction && this.s.phase === 'action');
-      b.lay.setPulse(ready);
+      b.lay.setCall(ready);
     } else {
       const demo = !!this.tutorial?.stageOnly(); // öğreticinin gösterim bölümü: yere inme yok
-      // hazırlananlar inemiyorsa yeşil ve nabızlı değil, gri: dokununca yine nedenini söyler
+      // hazırlananlar inemiyorsa yeşil ve ışıklı değil, gri: dokununca yine nedenini söyler
       const ready = this.layReady();
       b.lay
         .setLabel(this.layLabel())
         .setColor(ready || !this.staged.length ? UI.green : UI.slate)
         .setEnabled(this.myAction && this.staged.length > 0 && !me.openedThisTurn && !demo);
-      b.lay.setPulse(ready);
+      b.lay.setCall(ready);
     }
     const dbl = this.doubleOkeyReady();
     const lastTile = this.me.hand.length === 1 || dbl;
@@ -5875,10 +5875,10 @@ export class TableScene extends Phaser.Scene {
       .setLabel(dbl ? 'Çift Okey!' : lastTile ? 'Bitir!' : 'Taş At')
       .setColor(lastTile ? UI.green : UI.red)
       .setEnabled(this.myAction && (this.selected.size === 1 || lastTile));
-    b.discard.setPulse(this.myAction && lastTile);
+    b.discard.setCall(this.myAction && lastTile);
     b.hint.setEnabled(this.s.phase !== 'roundOver' && this.s.phase !== 'gameOver');
     // dağıtmada oyun düğmeleri soluk ve kapalı
-    if (this.dealBusy) for (const k of ['group', 'lay', 'cancel', 'discard', 'hint', 'sort'] as const) b[k].setEnabled(false).setPulse(false);
+    if (this.dealBusy) for (const k of ['group', 'lay', 'cancel', 'discard', 'hint', 'sort'] as const) b[k].setEnabled(false).setCall(false);
     else b.sort.setEnabled(true);
   }
 

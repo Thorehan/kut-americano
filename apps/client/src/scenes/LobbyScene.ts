@@ -653,7 +653,7 @@ export class LobbyScene extends Phaser.Scene {
     // herkes "Hazırım" der; bağlı herkes hazır olunca oyun kendiliğinden başlar
     const me = l.seats[l.yourSeat];
     const readyBtn = new Button(this, GAME_W / 2, 616, 320, 66, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => connection.send({ t: 'ready', ready: !me?.ready }), me?.ready ? UI.slate : UI.green, me?.ready ? 19 : 24);
-    if (!me?.ready) readyBtn.setPulse(true);
+    if (!me?.ready) readyBtn.setCall(true);
     c.add(readyBtn);
     const humans = l.seats.filter((s) => s.human && s.connected);
     const readyN = humans.filter((s) => s.ready).length;
@@ -663,7 +663,7 @@ export class LobbyScene extends Phaser.Scene {
     // herkes hazır: 3 sn geri sayım; bu sürede hazırlığını geri alan (butona basan) başlamayı iptal eder
     if (l.startsIn !== undefined) {
       const until = Date.now() + l.startsIn;
-      readyBtn.setColor(UI.amber).setPulse(false);
+      readyBtn.setColor(UI.amber).setCall(false);
       hint.setText('Herkes hazır — oyun birazdan başlıyor · iptal etmek için butona bas').setColor(UI.goldHex);
       const tick = () => {
         const sec = Math.max(1, Math.ceil((until - Date.now()) / 1000));

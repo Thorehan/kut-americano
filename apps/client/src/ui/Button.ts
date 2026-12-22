@@ -76,7 +76,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 
 /**
  * Ödül ve video düğmelerinin süsü (nefes efektinin yerine; ölçek hiç değişmez):
- * odul = ödül ALMA düğmeleri: yüzün üstünden yatık ince ışık, 0,6 sn geçiş, 3,5 sn ara.
+ * odul = ödül ALMA düğmeleri ve sıradaki hamlenin düğmesi (setCall): yüzün üstünden yatık ince ışık, 0,6 sn geçiş, 3,5 sn ara.
  * video = video İZLEME düğmeleri: daha geniş ve parlak ışık, 1,6 sn ara (köşe etiketi ayrıca verilir).
  */
 export type ShineKind = 'odul' | 'video';
@@ -208,9 +208,8 @@ export class Button extends Phaser.GameObjects.Container {
     return this.enabled;
   }
   private hover = false;
-  private pulseTween: Phaser.Tweens.Tween | null = null;
-  /** "Animasyon: az": nabız yerine sabit altın çerçeve. */
-  private pulseMark: Phaser.GameObjects.Graphics | null = null;
+  /** "Animasyon: az": ışık çizgisi yerine sabit altın çerçeve. */
+  private callMark: Phaser.GameObjects.Graphics | null = null;
   /** Ödül/video ışık çizgisi (yüze kırpılmış kendi dokusu) ve köşe etiketi. */
   private shine: { img: Phaser.GameObjects.Image; key: string; tween: Phaser.Tweens.Tween } | null = null;
   private shineTag: Phaser.GameObjects.Container | null = null;
@@ -459,7 +458,7 @@ export class Button extends Phaser.GameObjects.Container {
       this.enabled = v;
       this.setAlpha(v ? 1 : 0.42);
       this.draw();
-      if (!v) this.setPulse(false).clearShine();
+      if (!v) this.setCall(false).clearShine();
     }
     return this;
   }
@@ -506,31 +505,29 @@ export class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
-  /** Önerilen hamle butonunu hafifçe nabız gibi atar ("Animasyon: az" kipinde atmaz, sabit çerçeve çizilir). */
-  setPulse(on: boolean): this {
+  /**
+   * Sıradaki hamlenin düğmesi (Hazırım, Kuralı Aç, Bitir!): yüzünden ödül düğmelerindeki ışık çizgisi geçer; ölçek
+   * hiç değişmez. "Animasyon: az" kipinde ışık yok, sabit altın çerçeve çizilir. Aynı değerle yeniden çağrılabilir
+   * (süren ışık baştan başlamaz).
+   */
+  setCall(on: boolean): this {
     const calm = on && !decorative();
-    if (calm && !this.pulseMark) {
+    if (calm && !this.callMark) {
       const r = Math.min(18, this.bh * 0.34) + 4;
-      this.pulseMark = this.scene.add.graphics();
-      this.pulseMark.lineStyle(3, 0xffe08a, 1).strokeRoundedRect(-this.bw / 2 - 4, -this.bh / 2 - 4, this.bw + 8, this.bh + 8, r);
-      this.addAt(this.pulseMark, 0);
-    } else if (!calm && this.pulseMark) {
-      this.pulseMark.destroy();
-      this.pulseMark = null;
+      this.callMark = this.scene.add.graphics();
+      this.callMark.lineStyle(3, 0xffe08a, 1).strokeRoundedRect(-this.bw / 2 - 4, -this.bh / 2 - 4, this.bw + 8, this.bh + 8, r);
+      this.addAt(this.callMark, 0);
+    } else if (!calm && this.callMark) {
+      this.callMark.destroy();
+      this.callMark = null;
     }
-    on = on && !calm;
-    if (on && !this.pulseTween) {
-      this.pulseTween = this.scene.tweens.add({ targets: this, scale: 1.06, duration: 560, yoyo: true, repeat: -1, ease: EASE.inOut });
-    } else if (!on && this.pulseTween) {
-      this.pulseTween.remove();
-      this.pulseTween = null;
-      this.setScale(1);
-    }
+    const lit = on && !calm && this.enabled;
+    if (lit !== !!this.shine) this.setShine(lit ? 'odul' : null);
     return this;
   }
 
   /**
-   * Ödül/video süsü (setPulse'ın yerine): yüzün üstünden geçen yatık ışık çizgisi; tag verilirse sağ üst köşede
+   * Işık süsü: yüzün üstünden geçen yatık ışık çizgisi; tag verilirse sağ üst köşede
    * kırmızı etiket. "Animasyon: az" kipinde ışık yok, etiket kalır. Kapalı düğmede süs yok. null: kaldırır.
    */
   setShine(kind: ShineKind | null, tag = ''): this {

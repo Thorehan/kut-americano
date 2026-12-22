@@ -1420,7 +1420,7 @@ export class MenuScene extends Phaser.Scene {
     else if (!searching && this.searchOn) this.stopSearchGlow();
   }
 
-  /** Aranırken: butonun çevresinde parıldayan çerçeve + üstünden geçen ışık; nefes alma çok hafif. */
+  /** Aranırken: butonun çevresinde parıldayan çerçeve + üstünden geçen ışık; düğmenin boyu değişmez. */
   private searchFx: Phaser.GameObjects.GameObject[] = [];
   private searchState: { a: number; t: number } | null = null;
   private startSearchGlow() {
@@ -1458,8 +1458,6 @@ export class MenuScene extends Phaser.Scene {
     if (!live) return; // sonsuz döngü yok: çerçeve sabit
     this.onlinePulse = this.tweens.add({ targets: state, a: 1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', onUpdate: draw });
     this.tweens.add({ targets: state, t: 1, duration: 2400, repeat: -1, onUpdate: draw });
-    // nefes alma: yalnızca çok hafif
-    this.tweens.add({ targets: b, scale: 1.012, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private stopSearchGlow() {
