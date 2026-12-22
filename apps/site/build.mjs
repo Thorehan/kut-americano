@@ -81,7 +81,7 @@ function header(cur) {
     <nav class="nav" aria-label="Sayfalar">
       ${NAV.map((s) => link(s, cur)).join('\n      ')}
     </nav>
-    <a class="play" href="${GAME}">Hemen oyna</a>
+    <a class="play-alan" href="${GAME}"><span class="play">Hemen oyna</span></a>
   </div>
   <nav class="chips" aria-label="Sayfalar">
     ${CHIPS.map((s) => link(s, cur)).join('\n    ')}

@@ -262,6 +262,15 @@ metinle aynı kalmalıdır.
   - Ana sayfa ve sonraki sayfa kartlarında Sık sorulanlar'ın alt yazısı "Kurallar, ödüller, hediyeler".
   - Ölçüm: 10 sayfa × 1280 / 812 / 390 / 360 / 320 = 50 durum, yerleşim 0; 69 iç adres, 43 çapa, kırık 0; FAQPage görünen 19 soruyla aynı. Eklenen cümlelerin son iki kelimesi bölünmez (dul satır yok). Görüntüler `docs/ui-cila/site-guncel-1221/`.
 
+- **Dokunma alanları ve başlıklar (S2 + S3, kullanıcı seçimi 2026-12-22; dal site-dokunma, taban 87c2ea0):**
+  - S2, en az 44 px dokunma alanı; görünen boy aynı:
+    - Çipler: görünen 35,7 px, görünmez payla 44–45 px. Satır arası 8 → 8,5 px, alt iç pay 10 → 9 px; üç satırda üst blok 193,7 px'te kaldı (812'de iki satır: 106,3 → 105,3).
+    - Üstteki "Hemen oyna": bağlantı düğmeyi 3 px görünmez payla sarar (`.play-alan` içinde `span.play`); 40,5 → 46,5 px.
+    - Alt bilgi bağlantıları: 22,5 → 44 px yükseklik; yanlarda 8'er px görünmez pay. Alt bilgi uzadı: 1280'de +22, 812'de +37, 390'da +51, 320'de +65 px.
+    - "Yeniden diz": 20,5 → 45 px (görünmez pay).
+  - S3: h1 `letter-spacing: -0.015em; line-height: 1.1`, h2 `-0.01em; 1.15`; h3 ve büyük harfli etiketler aynı. Ana sayfa h1'i (kendi satır yüksekliği 1.1) beş genişlikte yine iki satır, taşma yok.
+  - Ölçüm: dokunma alanı `elementFromPoint` ile gerçek basılan noktalardan, 360 / 390 / 412 ve 390 genişlikte %150 / %200 yakınlaştırmada (büyük yazı). 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0, yeni tek kelimelik satır 0. İlk ekran değişmedi (1280×800 masa 101–588; 390×844 masa 398–666, alt çubuk 775). Görüntüler `docs/ui-cila/site-dokunma/`.
+
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
 - "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):

@@ -79,14 +79,22 @@ img { max-width: 100%; }
 .nav a { color: var(--cream); text-decoration: none; font-weight: 800; font-size: 15px; padding: 8px 10px; border-radius: 10px; white-space: nowrap; }
 .nav a:hover, .nav a[aria-current] { background: rgba(76, 192, 178, 0.16); color: #fff; }
 .nav a[aria-current] { box-shadow: inset 0 -3px 0 var(--gold); }
-.top .play { margin-left: auto; }
+/* S2: üstteki "Hemen oyna" dokunma alanı 44 px; görünen düğme aynı (bağlantı görünmez 3 px payla düğmeyi sarar, üst çubuk büyümez) */
+.top .play-alan { margin: -3px 0 -3px auto; padding: 3px 0; display: block; text-decoration: none; border-radius: 16px; }
+.play-alan:focus-visible { outline: none; }
+.play-alan:focus-visible .play { outline: 3px solid var(--gold); outline-offset: 3px; }
+.play-alan:active .play { transform: translateY(3px); filter: none; box-shadow: 0 1px 0 #13703c, 0 3px 8px rgba(0, 0, 0, 0.3); transition-duration: 0.06s; }
 
 /* mobilde gezinme: yatay kayan çipler */
-.chips { display: flex; flex-wrap: wrap; gap: 8px; overflow-x: auto; padding: 0 16px 10px; scrollbar-width: none; max-width: 1160px; margin: 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8.5px 8px; overflow-x: auto; padding: 5px 16px 9px; scrollbar-width: none; max-width: 1160px; margin: -5px auto 0; }
 .chips::-webkit-scrollbar { display: none; }
 .chips a { flex: 0 0 auto; text-decoration: none; color: var(--cream); font-weight: 800; font-size: 14px; padding: 6px 12px;
   border-radius: 99px; border: 1px solid rgba(76, 192, 178, 0.45); background: rgba(17, 58, 63, 0.8); white-space: nowrap; }
 .chips a[aria-current] { background: var(--gold); color: #3a2600; border-color: var(--gold); }
+/* S2: çipin dokunma alanı görünmez payla 44 px (görünen çip 35,7 px; pay satır arasına uzanır. Satır adımı 44,2 px olsun diye satır arası 8 → 8,5 px, alt iç pay 10 → 9 px:
+   üç satırda blok yüksekliği aynı. Üstteki pay kesilmesin diye .chips üstte 5 px iç pay + 5 px eksi dış pay alır) */
+.chips a { position: relative; }
+.chips a::after { content: ""; position: absolute; inset: -5px -4px; }
 
 /* ---------- düğmeler ---------- */
 .play {
@@ -124,6 +132,9 @@ img { max-width: 100%; }
 h1, h2, h3 { font-weight: 900; line-height: 1.2; margin: 0 0 0.5em; }
 h1 { font-size: 32px; }
 h2 { font-size: 24px; }
+/* S3: büyük başlıklar biraz sıkı (h3 aynı) */
+h1 { letter-spacing: -0.015em; line-height: 1.1; }
+h2 { letter-spacing: -0.01em; line-height: 1.15; }
 h3 { font-size: 19px; }
 p { margin: 0 0 0.9em; }
 .eyebrow { font-weight: 900; font-size: 13px; letter-spacing: 0.18em; color: var(--gold); text-transform: uppercase; margin-bottom: 6px; }
@@ -223,6 +234,10 @@ p { margin: 0 0 0.9em; }
 .foot { margin-top: 36px; border-top: 1px solid rgba(76, 192, 178, 0.3); padding: 22px 0 90px; color: var(--muted); font-size: 14px; }
 .foot .wrap { display: grid; gap: 10px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+/* S2: alt bilgi bağlantıları 44 px yüksek (satır arası pay bağlantının içine alındı); yanlarda görünmez pay */
+.foot nav:not(.sosyal) { row-gap: 0; }
+.foot nav:not(.sosyal) a { display: inline-flex; align-items: center; min-height: 44px; position: relative; }
+.foot nav:not(.sosyal) a::after { content: ""; position: absolute; inset: 0 -8px; }
 .foot a { color: var(--cream); text-decoration: none; font-weight: 800; }
 
 /* mobilde altta sabit oyna çubuğu */
@@ -450,6 +465,9 @@ p { margin: 0 0 0.9em; }
 }
 .raf-not { margin: 12px 0 0; color: rgba(232, 255, 244, 0.9); font-size: 15px; font-weight: 700; line-height: 1.5; }
 .yeniden { color: var(--gold); font-weight: 900; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; margin-left: 4px; }
+.yeniden { position: relative; }
+/* S2: "Yeniden diz" dokunma alanı görünmez payla 44 px yüksek */
+.yeniden::after { content: ""; position: absolute; inset: -12px -6px; }
 .yeniden-r:focus-visible ~ .raf-not .yeniden { outline: 3px solid var(--gold); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .raf .tas { animation: none !important; } }
 
