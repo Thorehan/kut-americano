@@ -108,7 +108,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
         draw();
         claim.setVisible(true).setScale(0.6);
         scene.tweens.add({ targets: claim, scale: 1, duration: 260, ease: 'Back.easeOut' });
-        claim.setPulse(true);
+        claim.setShine('odul');
         sfx.chime();
         haptic(HAPTIC.medium);
       },

@@ -711,7 +711,7 @@ export class ProfileScene extends Phaser.Scene {
         this.redraw();
       }, done ? UI.green : UI.slate, 18);
       b.setEnabled(done);
-      if (done) b.setPulse(true);
+      if (done) b.setShine('odul');
       c.add(b);
     }
   }
@@ -851,7 +851,7 @@ export class ProfileScene extends Phaser.Scene {
           haptic(HAPTIC.medium);
           showGain(this, gain);
           this.redraw();
-        }, UI.green, 18).setHitSize(256, 82);
+        }, UI.green, 18).setHitSize(256, 82).setShine('odul');
         c.add(b);
       }
     });
