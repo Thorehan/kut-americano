@@ -35,7 +35,7 @@ describe('giriş bayrağı KAPALI (varsayılan)', () => {
     expect((await call('GET', '/v1/surum')).body.protokol).toEqual(['ozelEl', 'durdur', 'okeyPosta', 'hediye']);
     const t = (await call('POST', '/v1/account')).body.token as string;
     const prof = (await call('GET', '/v1/profile', undefined, t)).body;
-    expect(Object.keys(prof).sort()).toEqual(['pass', 'profile', 'rev', 'tester', 'updatedAt']);
+    expect(Object.keys(prof).sort()).toEqual(['counts', 'pass', 'profile', 'rev', 'tester', 'updatedAt']);
     expect(await call('GET', '/v1/profile', undefined, t.slice(0, -1) + (t.endsWith('a') ? 'b' : 'a'))).toEqual({ status: 401, body: { error: 'Hesap bulunamadı.' } });
     // kayıtsız hesap çevrimiçi girer (bugünkü gibi)
     expect((await ws('/ws?new=1', [{ t: 'create', name: 'A', mode: 'solo', ruleOrder: 'classic' }]))[0]).toMatchObject({ t: 'joined' });

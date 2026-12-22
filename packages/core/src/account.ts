@@ -37,6 +37,8 @@ export interface AccountRecord {
   redeemed?: string[];
   /** Yanlış kod denemeleri (kaba denemeye karşı). */
   redeemFails?: { count: number; since: number };
+  /** Rozet sayaçları (yalnız sunucu yazar): arkadaşla biten online oyun, ödenen hediye. */
+  counts?: { friendGames?: number; gifts?: number };
   /** Yanlış test şifresi denemeleri (yalnız test oyuncusunda). */
   passFails?: TryCount;
   /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
@@ -203,6 +205,16 @@ export async function createAccount(store: AccountStore, id: string, secret: str
   return { status: 201, body: { id, token: `${id}.${secret}`, rev: 0 } };
 }
 
+/** Sunucunun saydığı rozet sayısı bir artar (üst sınırlı). */
+export function bumpCount(rec: AccountRecord, k: 'friendGames' | 'gifts'): AccountRecord {
+  return { ...rec, counts: { ...rec.counts, [k]: Math.min((rec.counts?.[k] ?? 0) + 1, 1e6) } };
+}
+
+/** Profil yanıtındaki rozet sayıları: arkadaşla biten online oyun, ödüllü davet, ödenen hediye. Eski kayıtta 0. */
+export function countsView(rec: AccountRecord): { friendGames: number; invites: number; gifts: number } {
+  return { friendGames: rec.counts?.friendGames ?? 0, invites: rec.referral?.paid?.length ?? 0, gifts: rec.counts?.gifts ?? 0 };
+}
+
 /** testerPass: test araçları şifresi (yalnız sunucu içinden; oda listesi ve izleme). */
 export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim';
 
@@ -256,7 +268,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now), counts: countsView(rec), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
@@ -318,7 +330,7 @@ export async function accountRequest(
   const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), ...(off ? { offlineKp: off.reply } : {}) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), counts: countsView(next), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

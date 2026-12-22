@@ -2143,6 +2143,8 @@ export interface GameOverResult {
   cifts?: number;
   /** Bunlardan biri Çift Eli'ndeydi: rozet mor. */
   mor?: boolean;
+  /** Masadaki öbür doğrulanmış hesaplar (yalnız sunucu içinde: arkadaşla biten oyun sayacı; oyunculara gitmez). */
+  mates?: string[];
 }
 
 /**
@@ -2156,5 +2158,6 @@ export function gameOverResults(history: readonly RoundResult[], scores: readonl
     const place = 1 + scores.filter((x) => x < scores[seat]).length;
     out.push({ id, hands: history.length, place, okeys: okeyWins(history, seat) });
   });
+  for (const r of out) r.mates = out.filter((x) => x.id !== r.id).map((x) => x.id);
   return out;
 }

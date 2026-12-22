@@ -133,6 +133,50 @@ export function onCiftOkey(fn: () => void): () => void {
   return () => ciftListeners.delete(fn);
 }
 
+/** Sunucunun saydığı rozet sayıları (arkadaşla biten online oyun, ödüllü davet, ödenen hediye). */
+export interface AccountCounts {
+  friendGames: number;
+  invites: number;
+  gifts: number;
+}
+const COUNTS_KEY = 'kut-sayac';
+const countListeners = new Set<() => void>();
+const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/**
+ * Bu hesabın sunucudaki rozet sayıları. Son bilinen değer cihazda saklanır (internetsiz açılışta da okunur);
+ * hiç gelmediyse (eski sunucu, başka hesap) hepsi 0.
+ */
+export function accountCounts(): AccountCounts {
+  try {
+    const c = JSON.parse(localStorage.getItem(COUNTS_KEY) ?? 'null') as ({ id?: string } & Partial<AccountCounts>) | null;
+    if (c && acc && c.id === acc.id) return { friendGames: count(c.friendGames), invites: count(c.invites), gifts: count(c.gifts) };
+  } catch {
+    /* depolama kapalı ya da bozuk */
+  }
+  return { friendGames: 0, invites: 0, gifts: 0 };
+}
+
+/** Sayılar değişti (sunucu yanıtı geldi); sahne kapanınca çıkar. */
+export function onAccountCounts(fn: () => void): () => void {
+  countListeners.add(fn);
+  return () => countListeners.delete(fn);
+}
+
+function applyCounts(body: { counts?: unknown }) {
+  const c = body.counts as Partial<AccountCounts> | undefined;
+  if (!c || typeof c !== 'object' || !acc) return; // eski sunucu: son bilinen kalır
+  const next: AccountCounts = { friendGames: count(c.friendGames), invites: count(c.invites), gifts: count(c.gifts) };
+  const prev = accountCounts();
+  if (next.friendGames === prev.friendGames && next.invites === prev.invites && next.gifts === prev.gifts) return;
+  try {
+    localStorage.setItem(COUNTS_KEY, JSON.stringify({ id: acc.id, ...next }));
+  } catch {
+    /* depolama kapalı */
+  }
+  for (const l of [...countListeners]) l();
+}
+
 function applyCiftOkey(body: { ciftOkey?: unknown; ciftOkeyMor?: unknown }) {
   const until = ciftOkeyOn(body.ciftOkey) ?? null;
   const mor = until ? (ciftOkeyOn(body.ciftOkeyMor) ?? null) : null;
@@ -501,6 +545,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   setOwnerFlag(p.body.owner === true);
   applyTesterReply(p.body);
   applyCiftOkey(p.body);
+  applyCounts(p.body);
   applyMail(p.body);
   payGiftDebits(p.body.giftDebits);
   applyPassView(p.body.pass);
@@ -791,6 +836,7 @@ async function sync(): Promise<void> {
         setOwnerFlag(r.body.owner === true);
         applyTesterReply(r.body);
         applyCiftOkey(r.body);
+        applyCounts(r.body);
         applyMail(r.body);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
         applyAuthReply(r.body, true);
@@ -863,6 +909,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyNameReply(r.body);
     applyAuthReply(r.body, false);
     applyCiftOkey(r.body);
+    applyCounts(r.body);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin

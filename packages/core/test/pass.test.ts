@@ -276,8 +276,8 @@ describe('Küt Pass: çevrimiçi oyun sonu (oda → hesap)', () => {
     ] as never;
     const r = gameOverResults(hist, [50, 20, 20, 90], ['a', 'b', null, 'a']);
     expect(r).toEqual([
-      { id: 'a', hands: 4, place: 3, okeys: 2 },
-      { id: 'b', hands: 4, place: 1, okeys: 0 },
+      { id: 'a', hands: 4, place: 3, okeys: 2, mates: ['b'] },
+      { id: 'b', hands: 4, place: 1, okeys: 0, mates: ['a'] },
     ]);
   });
 

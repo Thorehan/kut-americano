@@ -1,4 +1,4 @@
-import type { AccountRecord, AccountStore } from './account';
+import { bumpCount, type AccountRecord, type AccountStore } from './account';
 
 /**
  * Hediyeler: online masada bir oyuncu ötekine anlık hediye gönderir. Gönderenin KP'si düşer, alıcıya KP gitmez,
@@ -71,7 +71,7 @@ export function giftSpend(rec: AccountRecord, key: string, kp: number, now: numb
   if (open.some((d) => d.key === key)) return { rec: null, result: 'ok' };
   if (open.length >= GIFT_OPEN_MAX) return { rec: null, result: 'hata' };
   if (giftBalance(rec) < kp) return { rec: null, result: 'kp' };
-  return { rec: { ...rec, giftDebits: [...open, { key, kp, at: now }] }, result: 'ok' };
+  return { rec: bumpCount({ ...rec, giftDebits: [...open, { key, kp, at: now }] }, 'gifts'), result: 'ok' };
 }
 
 /** Odanın hediye harcaması hesap deposunda (AccountDO / yerel sunucu): yükle, düş, yaz. Hesap yoksa `hesap`. */
