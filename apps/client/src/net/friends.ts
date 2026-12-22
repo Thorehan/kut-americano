@@ -37,12 +37,18 @@ export interface Invite {
 type Listener = () => void;
 
 const PING_MS = 50_000;
+/** Yoklamaya bu sürede hiçbir şey gelmezse bağlantı ölüdür (ağ değişti, telefon uyudu): yenisi kurulur. */
+const PONG_MS = 10_000;
 
 let view: SocialView | null = null;
 /** null: henüz bilinmiyor · false: sunucu arkadaşları bilmiyor (eski sürüm) */
 let available: boolean | null = null;
 const online = new Map<string, { where: Where; card: PublicCard | null }>();
 const invites: Invite[] = [];
+/** Kapatılan ya da katılınan çağrılar (arkadaş → bitiş anı): yeniden bağlanınca bir daha gösterilmez. */
+const seen = new Map<string, number>();
+/** Açık bağlantıyı ölü say: bırakılır, yenisi kurulur. */
+let dropDead: (() => void) | null = null;
 const listeners = new Set<Listener>();
 let ws: WebSocket | null = null;
 let where: Where = 'menu';
@@ -98,7 +104,7 @@ export function liveInvites(): Invite[] {
 
 export function dismissInvite(ref: string) {
   const i = invites.findIndex((x) => x.ref === ref);
-  if (i >= 0) invites.splice(i, 1);
+  if (i >= 0) seen.set(ref, invites.splice(i, 1)[0].exp);
   emit();
 }
 
@@ -213,6 +219,7 @@ export function inviteFriend(ref: string, room: InviteRoom): Promise<{ ok: boole
     setTimeout(() => {
       if (inviteWaiters.get(ref) === resolve) {
         inviteWaiters.delete(ref);
+        dropDead?.(); // sunucu yanıt vermedi: sıradaki deneme yeni bağlantıdan gider
         resolve({ ok: false, reason: 'offline' });
       }
     }, 6000);
@@ -235,6 +242,7 @@ function onMessage(m: PresenceServerMsg) {
       emit();
       return;
     case 'invite': {
+      if (seen.get(m.ref) === m.exp) return;
       const i = invites.findIndex((x) => x.ref === m.ref);
       if (i >= 0) invites.splice(i, 1);
       invites.push({ ref: m.ref, card: m.card, room: m.room, exp: m.exp });
@@ -265,14 +273,21 @@ function open(i = 0) {
   }
   ws = sock;
   let opened = false;
+  let heard = 0;
   sock.onopen = () => {
     reportNet(true);
     opened = true;
-    sock.send(JSON.stringify({ t: 'hello', token, where, card: publicCard() }));
+    sock.send(JSON.stringify({ t: 'hello', token, where, card: publicCard(), again: 1 }));
     if (pingTimer) clearInterval(pingTimer);
-    pingTimer = setInterval(() => sock.readyState === WebSocket.OPEN && sock.send(PRESENCE_PING), PING_MS);
+    pingTimer = setInterval(() => {
+      if (sock.readyState !== WebSocket.OPEN) return;
+      const before = heard;
+      sock.send(PRESENCE_PING);
+      setTimeout(() => heard === before && dead(), PONG_MS);
+    }, PING_MS);
   };
   sock.onmessage = (e) => {
+    heard++;
     reportNet(true); // çağrı geldiyse bağlantı var: tek bir isteğin düşmesi Katıl'ı kapatmasın
     try {
       onMessage(JSON.parse(String(e.data)) as PresenceServerMsg);
@@ -280,7 +295,7 @@ function open(i = 0) {
       /* bozuk mesaj */
     }
   };
-  sock.onclose = () => {
+  const lost = () => {
     if (ws !== sock) return; // arka plana giderken kapatılan bağlantı: yerine yenisi açılmış olabilir
     ws = null;
     if (pingTimer) clearInterval(pingTimer);
@@ -291,6 +306,17 @@ function open(i = 0) {
     if (!opened && i + 1 < PRESENCE_URLS.length) return open(i + 1);
     scheduleReconnect();
   };
+  const dead = () => {
+    if (ws !== sock) return;
+    try {
+      sock.close();
+    } catch {
+      /* kapalı */
+    }
+    lost(); // ölü bağlantıda kapanış bilgisi dakikalarca gelmeyebilir
+  };
+  sock.onclose = lost;
+  dropDead = dead;
 }
 
 function scheduleReconnect() {

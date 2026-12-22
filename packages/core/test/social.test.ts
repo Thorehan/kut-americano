@@ -319,6 +319,31 @@ describe('çevrimiçi durum ve çağrı (§54 K8)', () => {
     expect(eski.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: true });
   });
 
+  it('ulaşmayan çağrı: alıcı yeniden bağlanınca gelir; gönderen odadan çıktıysa, süresi dolduysa ya da eski istemciyse gelmez', async () => {
+    const w = presenceWorld(pair);
+    const a = await w.connect('a', 'room');
+    await w.connect('b'); // bağlantısı ölü: sunucu henüz bilmiyor
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room: { code: 'abcd', mode: 'solo', length: 'short', n: 1 } }));
+    expect(a.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: true });
+    const back = async (again: boolean) => {
+      const s = await w.connect('b');
+      s.got.length = 0;
+      await w.hub.message(s, JSON.stringify({ t: 'hello', token: 'b', ...(again ? { again: 1 } : {}) }));
+      return s.got.filter((m) => m.t === 'invite');
+    };
+    expect(await back(false)).toEqual([]);
+    expect(await back(true)).toMatchObject([{ t: 'invite', ref: 'r1', room: { code: 'ABCD' }, card: { name: 'a' }, exp: 1_000_000 + 10 * 60_000 }]);
+    await w.hub.message(a, JSON.stringify({ t: 'where', where: 'menu' }));
+    expect(await back(true)).toEqual([]);
+    await w.hub.message(a, JSON.stringify({ t: 'where', where: 'room' }));
+    expect(await back(true)).toEqual([]); // başka oda olabilir
+    w.tick(2 * 60_000 + 1);
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room: { code: 'abce', mode: 'solo', length: 'short', n: 1 } }));
+    expect(await back(true)).toHaveLength(1);
+    w.tick(10 * 60_000 + 1);
+    expect(await back(true)).toEqual([]);
+  });
+
   it('iki cihaz: biri kapanınca diğeri çevrimiçi kalır', async () => {
     const w = presenceWorld(pair);
     const a = await w.connect('a');

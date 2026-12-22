@@ -44,6 +44,7 @@ async function start() {
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
+  vi.clearAllTimers(); // önceki testin yoklaması bu teste karışmasın
   Sock.all = [];
   h.list = [];
   doc.visibilityState = 'visible';
@@ -93,4 +94,35 @@ it('arka plandan dönünce eski bağlantının geç kapanışı yeni bağlantın
   expect(F.friendRows()[0].state).toBe('on');
   await vi.advanceTimersByTimeAsync(5000);
   expect(Sock.all).toHaveLength(2);
+});
+
+const PING = 50_000;
+const inv = (exp: number) => ({ data: JSON.stringify({ t: 'invite', ref: 'r1', card: null, room: { code: 'ABCD', mode: 'solo', length: 'short', n: 1 }, exp }) });
+
+it('ölü bağlantı (yoklamaya yanıt yok) bırakılıp yenisi kurulur; yanıt geliyorsa aynı bağlantı sürer', async () => {
+  await start();
+  const s = Sock.all[0];
+  s.up([]);
+  for (let i = 0; i < 3; i++) {
+    await vi.advanceTimersByTimeAsync(PING);
+    s.onmessage!({ data: '{"t":"pong"}' });
+  }
+  expect(Sock.all).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(PING + 13_000);
+  expect(Sock.all).toHaveLength(2);
+});
+
+it('kapatılan çağrı yeniden bağlanınca gelirse gösterilmez; yeni çağrı gösterilir', async () => {
+  h.list = [{ ref: 'r1' }];
+  const F = await start();
+  const s = Sock.all[0];
+  s.up([]);
+  const exp = Date.now() + 600_000;
+  s.onmessage!(inv(exp));
+  expect(F.liveInvites()).toHaveLength(1);
+  F.dismissInvite('r1');
+  s.onmessage!(inv(exp));
+  expect(F.liveInvites()).toHaveLength(0);
+  s.onmessage!(inv(exp + 1));
+  expect(F.liveInvites()).toHaveLength(1);
 });

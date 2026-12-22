@@ -31,7 +31,8 @@ export interface InviteRoom {
 }
 
 export type PresenceClientMsg =
-  | { t: 'hello'; token: string; where?: Where; card?: unknown }
+  /** again: ulaşmamış olabilecek çağrılar yeniden gönderilsin (istemci kapattığı çağrıyı kendi eler). */
+  | { t: 'hello'; token: string; where?: Where; card?: unknown; again?: 1 }
   | { t: 'where'; where: Where }
   | { t: 'refresh' }
   | { t: 'invite'; ref: string; room: InviteRoom }
@@ -51,6 +52,8 @@ export interface PresenceAtt extends PresenceInfo {
   /** Gönderdiğim çağrılar: son bir saatin anları ve arkadaş başına son an. */
   sentAt: number[];
   lastTo: Record<string, number>;
+  /** Şu anki odama süren çağrılarım (alıcının ref'i → oda, bitiş); odadan çıkınca silinir. */
+  open?: Record<string, { room: InviteRoom; exp: number }>;
 }
 
 export interface PresenceSocket {
@@ -145,6 +148,17 @@ export class PresenceHub {
       }
   }
 
+  /** Bağlantım ölüyken gönderilmiş çağrılar (sunucu bunu fark edemez, "gitti" der): yeniden bağlanınca iletilir. */
+  private resend(sock: PresenceSocket, me: PresenceInfo) {
+    const now = this.now();
+    for (const { id, ref } of me.friends)
+      for (const s of this.socketsOf(id)) {
+        const a = s.att()!;
+        const o = a.open?.[ref];
+        if (o && o.exp > now && a.friends.some((f) => f.id === me.id)) sock.send({ t: 'invite', ref, card: a.card, room: o.room, exp: o.exp });
+      }
+  }
+
   private onlineFor(me: PresenceAtt) {
     const online: { ref: string; where: Where; card: PublicCard | null }[] = [];
     for (const f of me.friends) {
@@ -179,6 +193,7 @@ export class PresenceHub {
       this.linkFriends(next);
       sock.send({ t: 'ready', online: this.onlineFor(next) });
       this.announce(next);
+      if (msg.again === 1 && !next.noInvites) this.resend(sock, next);
       return;
     }
     if (!att) {
@@ -189,7 +204,7 @@ export class PresenceHub {
       case 'where': {
         if (!WHERES.includes(msg.where)) return;
         if (msg.where === att.where) return;
-        const next = { ...att, where: msg.where };
+        const next = { ...att, where: msg.where, open: undefined };
         sock.setAtt(next);
         this.announce(next);
         return;
@@ -232,12 +247,14 @@ export class PresenceHub {
         if (tAtt.noInvites) return sock.send({ t: 'inviteResult', ref, ok: false, reason: 'off' });
         lastTo[ref] = now;
         sentAt.push(now);
-        sock.setAtt({ ...att, sentAt, lastTo });
+        const exp = now + INVITE_TTL_MS;
+        const live = Object.entries(att.open ?? {}).filter(([, o]) => o.exp > now);
+        sock.setAtt({ ...att, sentAt, lastTo, open: { ...Object.fromEntries(live), [ref]: { room, exp } } });
         this.limits.set(att.id, { sentAt, lastTo });
         // bellek sınırsız büyümesin: saati dolmuş kayıtlar atılır
         if (this.limits.size > 2000)
           for (const [id, l] of this.limits) if (!l.sentAt.some((t) => now - t < 3_600_000)) this.limits.delete(id);
-        for (const t of targets) t.send({ t: 'invite', ref, card: att.card, room, exp: now + INVITE_TTL_MS });
+        for (const t of targets) t.send({ t: 'invite', ref, card: att.card, room, exp });
         sock.send({ t: 'inviteResult', ref, ok: true });
         return;
       }
