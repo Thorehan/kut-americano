@@ -794,13 +794,14 @@ export class ProfileScene extends Phaser.Scene {
         lv.forEach((t) => c.add(txt(this, mx + (t - mid) * 30, y + 120, ROMAN[t - 1], 13, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
       }
       if (!earned) {
+        // kilit madalyonun sağ üstünde: alttaki kademe haplarına (I–IV) binmez
         const lk = this.add.graphics();
         lk.fillStyle(0x06191b, 1);
-        lk.fillCircle(mx + 38, my + 34, 17);
+        lk.fillCircle(mx + 38, my - 34, 17);
         lk.fillStyle(0x3d5f63, 1);
-        lk.fillCircle(mx + 38, my + 34, 14);
+        lk.fillCircle(mx + 38, my - 34, 14);
         c.add(lk);
-        c.add(this.add.image(mx + 38, my + 33, icon('lock')).setScale(0.2));
+        c.add(this.add.image(mx + 38, my - 35, icon('lock')).setScale(0.2));
       }
       c.add(txt(this, mx, y + 144, view.title, 19, earned ? UI.goldHex : '#ffffff', 900).setOrigin(0.5));
       const wait = dueOf(card, due);
