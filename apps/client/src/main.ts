@@ -18,6 +18,7 @@ import { initAccount } from './account';
 import { enableClientCap } from './net/connection';
 import { initGifts } from './net/hediye';
 import { initFriends } from './net/friends';
+import { initBadgeSources } from './rozetKaynak';
 import { initEconomy } from './net/economy';
 import { promptText, setPromptInputGuard } from './ui/htmlPrompt';
 import { bootDone, bootStep } from './boot';
@@ -81,6 +82,8 @@ void loadFonts().then(() => {
   initAccount();
   // arkadaşlar: liste + çevrimiçi durum (§54 K8; eski sunucuda kendiliğinden kapalı kalır)
   initFriends();
+  // sunucu bilgisiyle açılan rozetler (İlk Arkadaş, Ay Yolcusu)
+  initBadgeSources();
   // online masa ekonomisi (ücret, pot, iade) KP'ye uygulama genelinde işlenir
   initEconomy();
   // §82 Faz 3: özel eller açık; yetenek ilk bağlantıdan önce bildirilir. Kapatmak için bu satırı kaldırmak yeter.

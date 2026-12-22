@@ -1,5 +1,5 @@
-import { CONTRACTS, pickIndexes } from '@kut/core';
-import { Badge, Gain, TIERED_BADGES, TaskProgress, award, grant, levelOf, profile, saveProfile, thisWeek, today } from './profile';
+import { pickIndexes } from '@kut/core';
+import { Badge, Gain, TaskProgress, award, grant, profile, qualifiedBadges, saveProfile, thisWeek, today } from './profile';
 
 /**
  * İlerleme: görevler (günlük kolay / haftalık zor) ve sayaçla açılan rozetler.
@@ -120,20 +120,14 @@ export function claimTask(id: string): { gain: Gain; badges: Badge[] } | null {
 export function checkBadges(): Badge[] {
   const p = profile();
   const s = p.stats;
-  const lvl = levelOf(p.xp);
   const conds: [string, boolean][] = [
     ['jokerThief5', s.jokersTaken >= 5],
     ['wins10', s.gamesWon >= 10],
     ['games10', s.gamesPlayed >= 10],
     ['games50', s.gamesPlayed >= 50],
-    ['allRules', CONTRACTS.every((c) => (s.perContract[c.name]?.won ?? 0) > 0)],
-    ['streak7', p.daily.streak >= 7],
-    ['level5', lvl >= 5],
-    ['level10', lvl >= 10],
-    ['collector', s.themesBought >= 1],
     ['tasks10', s.tasksDone >= 10],
-    // kademeli rozetler: her kademe kendi eşiğinde
-    ...TIERED_BADGES.flatMap((t) => t.counts.map((n, i): [string, boolean] => [`${t.id}_${i + 1}`, (s[t.stat] as number) >= n])),
+    // kademeli rozetler (her kademe kendi eşiğinde) ve mağaza seti; eski tek rozetler kendi kademesinin I. seviyesi oldu
+    ...qualifiedBadges(p).map((id): [string, boolean] => [id, true]),
   ];
   return conds
     .filter(([, ok]) => ok)
