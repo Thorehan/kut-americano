@@ -7,6 +7,8 @@ import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
   AVATAR_COLORS,
   BADGES,
+  badgesDue,
+  claimBadges,
   BadgeCard,
   TIER_NAMES,
   TIERED_BADGES,
@@ -180,12 +182,19 @@ interface ProfileData {
 /** K33: mağaza şeridinin kaydırmada çıkış / giriş mesafesi (birim). */
 const SHOP_SLIDE = 420;
 
+/** Bu kartın ödülü bekleyen rozetleri (seviyeli kartta birden çok seviye olabilir). */
+function dueOf(card: BadgeCard, due: readonly string[]): string[] {
+  return due.filter((id) => (card.kind === 'tier' ? id.startsWith(`${card.def.id}_`) : id === card.badge.id));
+}
+
 export class ProfileScene extends Phaser.Scene {
   private tab = 0;
   private body: Phaser.GameObjects.Container | null = null;
   private kp!: { set(v: number): void };
   private tabBtns: Button[] = [];
   private taskDot!: Phaser.GameObjects.Container;
+  /** Rozetler sekmesinde alınmayı bekleyen rozet ödülü sayısı. */
+  private badgeDot: Phaser.GameObjects.Container | null = null;
   private sheet: Phaser.GameObjects.Container | null = null;
   /** §70 önizleme penceresi (açıkken örnek masa 'table' sahnesinde vitrin olarak çizilir). */
   private pv: { c: Phaser.GameObjects.Container; close: (then?: () => void) => void } | null = null;
@@ -232,7 +241,8 @@ export class ProfileScene extends Phaser.Scene {
       setThemePreview(null);
     });
     this.tabBtns = [];
-    this.badgePage = 0;
+    this.badgeDot = null;
+    this.badgePage = this.firstDuePage();
     this.shopPage = data?.shopPage ?? 0;
     this.backToPass = data?.back === 'pass';
     const pvItem = data?.preview ? THEMES.find((t) => t.id === data.preview) : undefined;
@@ -266,7 +276,16 @@ export class ProfileScene extends Phaser.Scene {
     return true;
   }
 
+  /** Rozetler, ödülü bekleyen ilk rozetin sayfasında açılır (yoksa ilk sayfa). */
+  private firstDuePage(): number {
+    const due = badgesDue();
+    return Math.floor(Math.max(0, badgeCards().findIndex((k) => dueOf(k, due).length > 0)) / BADGES_PER_PAGE);
+  }
+
   private refreshTaskDot() {
+    this.badgeDot?.destroy();
+    const rb = this.tabBtns[PROFILE_TAB.rozetler];
+    this.badgeDot = balonCiz(this, rb.x + rb.width / 2 - 8, 20, badgesDue().length);
     this.taskDot.removeAll(true);
     const n = claimableCount();
     if (!n) return;
@@ -281,6 +300,7 @@ export class ProfileScene extends Phaser.Scene {
   private show(i: number, animate = true) {
     if (animate && i === this.tab && this.body) return;
     const dir = i >= this.tab ? 1 : -1;
+    if (animate && i === PROFILE_TAB.rozetler) this.badgePage = this.firstDuePage();
     this.tab = i;
     this.tabBtns.forEach((b, j) => b.setSelected(j === i, UI.slate));
     this.body?.destroy();
@@ -701,8 +721,11 @@ export class ProfileScene extends Phaser.Scene {
   private renderBadges(c: Phaser.GameObjects.Container) {
     const p = profile();
     const got = p.badges.length;
-    const pages = Math.ceil(badgeCards().length / BADGES_PER_PAGE);
+    const cards = badgeCards();
+    const pages = Math.ceil(cards.length / BADGES_PER_PAGE);
     this.badgePage = Math.min(this.badgePage, pages - 1);
+    // ödülü bekleyen rozetler: kartında "Ödülü al", sayfasının noktası kırmızı
+    const due = badgesDue(p);
     // ilerleme
     const pg = this.add.graphics();
     groove(pg, GAME_W / 2 - 250, 104, 500, 30, 15, 0.85);
@@ -720,7 +743,6 @@ export class ProfileScene extends Phaser.Scene {
       );
     }
 
-    const cards = badgeCards();
     const list = cards.slice(this.badgePage * BADGES_PER_PAGE, (this.badgePage + 1) * BADGES_PER_PAGE);
     // n42-balon (K33 yöntemi): kartlar kendi kabında; parmakla yana kaydırılınca birlikte kayar
     const outer = c;
@@ -779,15 +801,22 @@ export class ProfileScene extends Phaser.Scene {
         c.add(this.add.image(mx + 38, my + 33, icon('lock')).setScale(0.2));
       }
       c.add(txt(this, mx, y + 144, view.title, 19, earned ? UI.goldHex : '#ffffff', 900).setOrigin(0.5));
-      c.add(txt(this, mx, y + 161, view.desc.replace(/ (\S+)$/, '\u00a0$1'), 13, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
+      const wait = dueOf(card, due);
+      // ödül beklerken kazanılan (en yüksek) seviyenin açıklaması: tek satır, düğmenin altına girmez
+      const desc = BADGES.find((b) => b.id === wait[wait.length - 1])?.desc ?? view.desc;
+      c.add(txt(this, mx, y + 161, desc.replace(/ (\S+)$/, '\u00a0$1'), 13, UI.muted, 800, { align: 'center', wordWrap: { width: w - 24 }, lineSpacing: -1 }).setOrigin(0.5, 0));
       // alt şerit: kazanıldı · mini ilerleme (bir miktar yapıldıysa) · ödül
       const chip = this.add.graphics();
       const cw = 170;
       const cy = y + h - 26;
-      chip.fillStyle(0x06191b, 1);
-      chip.fillRoundedRect(mx - cw / 2 - 2, cy - 16, cw + 4, 32, 16);
+      if (!wait.length) {
+        chip.fillStyle(0x06191b, 1);
+        chip.fillRoundedRect(mx - cw / 2 - 2, cy - 16, cw + 4, 32, 16);
+      }
       c.add(chip);
-      if (view.complete) {
+      if (wait.length) {
+        // düğme aşağıda, dokunma alanının üstünde çizilir
+      } else if (view.complete) {
         chip.fillStyle(0x21a957, 1);
         chip.fillRoundedRect(mx - cw / 2, cy - 14, cw, 28, 14);
         const done = txt(this, mx + 10, cy, card.kind === 'tier' ? `${TIER_NAMES[card.def.counts.length - 1]} · tamam` : 'Kazanıldı', 15, '#fff', 900).setOrigin(0.5);
@@ -813,6 +842,18 @@ export class ProfileScene extends Phaser.Scene {
       // dokunuş bu kartta başlayıp bitmeli (açık pencereyi kapatan parmak kalkışı yeni pencere açmasın)
       pressable(hit, () => this.showBadgeInfo(card), 16);
       c.add(hit);
+      if (wait.length) {
+        const sum = BADGES.reduce((n, b) => n + (wait.includes(b.id) ? b.reward : 0), 0);
+        const b = new Button(this, mx, y + h - 31, 232, 46, `Ödülü al · +${fmt(sum)}`, () => {
+          const gain = claimBadges(wait);
+          if (!gain) return;
+          sfx.win();
+          haptic(HAPTIC.medium);
+          showGain(this, gain);
+          this.redraw();
+        }, UI.green, 18).setHitSize(256, 82);
+        c.add(b);
+      }
     });
     c = outer;
 
@@ -833,7 +874,8 @@ export class ProfileScene extends Phaser.Scene {
       c.add([prev, next]);
       const dots = this.add.graphics();
       for (let i = 0; i < pages; i++) {
-        dots.fillStyle(i === this.badgePage ? UI.gold : 0x3d5f63, 1);
+        const has = cards.slice(i * BADGES_PER_PAGE, (i + 1) * BADGES_PER_PAGE).some((k) => dueOf(k, due).length > 0);
+        dots.fillStyle(i === this.badgePage ? UI.gold : has ? 0xe8483c : 0x3d5f63, 1);
         dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.badgePage ? 8 : 6);
       }
       c.add(dots);
@@ -965,7 +1007,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(pb);
       c.add(txt(this, GAME_W / 2, py + 15, `${fmt(cur)} / ${fmt(goal)}`, 16, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       const left = goal - cur;
-      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı — ödül hemen verilir' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
+      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı — ödülü bu kartta alınır' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
       py += 82;
     }
     if (card.kind === 'tier') {

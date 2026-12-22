@@ -98,6 +98,8 @@ describe('§72 A profil göçü', () => {
     P.award('tasks_4');
     expect(P.ownsTheme('rack-usta-lale')).toBe(true);
     expect(p.badges).toContain('setLale');
+    expect(p.kp).toBe(0); // ödül Rozetler sekmesinden alınır
+    P.claimBadges(['tasks_4', 'setLale']);
     expect(p.kp).toBe(TIERED_BADGES.find((d) => d.id === 'tasks')!.rewards[3]); // yalnız kademe ödülü
     expect(P.ustaPending().sets.map((s) => s.id)).toEqual(['set-lale']);
   });

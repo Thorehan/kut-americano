@@ -267,7 +267,10 @@ it('balonlar: eski oyuncuda hiçbiri yanmaz; yenilik noktası görülünce söne
   expect(B.balon('gorevler')).toBe(1);
   P.award('champion_2'); // Altın Varak ıstakayı da açar
   expect(B.newBadgeIds()).toEqual(['champion_2']);
-  expect([B.balon('rozetler'), B.balon('rack'), B.balon('tile'), B.balon('magaza')]).toEqual(['nokta', 'nokta', 0, 'nokta']);
+  // ödülü bekleyen rozet sayı gösterir; alınınca yalnız "yeni" noktası kalır
+  expect([B.balon('rozetler'), B.balon('rack'), B.balon('tile'), B.balon('magaza')]).toEqual([1, 'nokta', 0, 'nokta']);
+  P.claimBadges(['champion_2']);
+  expect(B.balon('rozetler')).toBe('nokta');
   B.sawBalon('rozetler');
   B.sawBalon('rack');
   expect([B.balon('rozetler'), B.balon('magaza')]).toEqual([0, 0]);

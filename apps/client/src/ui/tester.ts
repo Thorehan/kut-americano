@@ -352,6 +352,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
               run: () =>
                 confirm('ROZETLERİ SIFIRLA', 'Bütün rozetler silinir. Sayaçla açılanlar\n(oyun, galibiyet…) menüde yeniden verilir.\nGeri alınamaz.', 'Sıfırla', () => {
                   p().badges = [];
+                  p().badgesDue = [];
                   save('Rozetler sıfırlandı');
                 }),
             },

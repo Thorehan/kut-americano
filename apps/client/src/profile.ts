@@ -54,6 +54,8 @@ export interface Profile {
   xp: number;
   stats: Stats;
   badges: string[];
+  /** Kazanıldı ama ödülü (KP) Rozetler sekmesinden henüz alınmadı. Listede olmayan rozetin ödülü verilmiş sayılır. */
+  badgesDue?: string[];
   ownedThemes: string[];
   tileTheme: string;
   feltTheme: string;
@@ -654,17 +656,33 @@ export function spend(kp: number): boolean {
   return true;
 }
 
-/** Rozeti ver (daha önce yoksa) ve ödülünü ekle. */
+/** Rozeti ver (daha önce yoksa). Ödülü beklemeye yazılır: Rozetler sekmesindeki "Ödülü al" ile alınır (claimBadges). */
 export function award(id: string): Badge | null {
   const p = profile();
   if (p.badges.includes(id)) return null;
   const b = BADGES.find((x) => x.id === id);
   if (!b) return null;
   p.badges.push(id);
-  p.kp += b.reward;
+  if (b.reward > 0) p.badgesDue = [...badgesDue(p), id];
   syncUsta(p);
   saveProfile();
   return b;
+}
+
+/** Ödülü alınmayı bekleyen rozetler (bozuk ya da tekrarlı kayıt sayılmaz). */
+export function badgesDue(p: Profile = profile()): string[] {
+  if (!Array.isArray(p.badgesDue)) return [];
+  return BADGES.filter((b) => b.reward > 0 && p.badgesDue!.includes(b.id) && p.badges.includes(b.id)).map((b) => b.id);
+}
+
+/** "Ödülü al": bekleyenlerden istenenlerin KP'si eklenir ve bekleyenden düşer (aynı kayıtta). Bekleyen yoksa null. */
+export function claimBadges(ids: readonly string[]): Gain | null {
+  const p = profile();
+  const due = badgesDue(p);
+  const take = due.filter((id) => ids.includes(id));
+  if (!take.length) return null;
+  p.badgesDue = due.filter((id) => !take.includes(id));
+  return grant(BADGES.reduce((n, b) => n + (take.includes(b.id) ? b.reward : 0), 0));
 }
 
 // ------------------------------------------------------------------ günlük ödül / video

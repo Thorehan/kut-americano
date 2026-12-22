@@ -1,5 +1,5 @@
 import { passClaimable, passState } from './pass';
-import { type SeenState, type ThemeKind, THEMES, profile, saveProfile } from './profile';
+import { type SeenState, type ThemeKind, THEMES, badgesDue, profile, saveProfile } from './profile';
 import { claimableCount } from './progress';
 
 /**
@@ -53,7 +53,7 @@ export type BalonYeri = 'gorevler' | 'rozetler' | 'magaza' | 'pass' | 'kurallar'
 const isKind = (y: BalonYeri): y is ThemeKind => (KINDS as string[]).includes(y);
 
 export function balon(yer: BalonYeri): Balon {
-  const n = yer === 'gorevler' ? claimableCount() : yer === 'pass' ? passClaimable().length : 0;
+  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : 0;
   if (n) return n;
   const s = seen();
   const p = profile();

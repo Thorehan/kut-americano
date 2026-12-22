@@ -43,7 +43,7 @@ export function showGain(scene: Phaser.Scene, g: Gain | null, x?: number, y?: nu
 }
 
 export function showBadge(scene: Phaser.Scene, b: Badge) {
-  banner(scene, `Rozet: ${b.name}`, b.reward > 0 ? `${b.desc} · +${fmt(b.reward)} ${KP}` : b.desc, b.icon);
+  banner(scene, `Rozet: ${b.name}`, b.reward > 0 ? `+${fmt(b.reward)} ${KP} · ödülünü Rozetler'den al` : b.desc, b.icon);
 }
 
 interface PendingBanner {
