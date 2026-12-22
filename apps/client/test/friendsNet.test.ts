@@ -1,0 +1,96 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+
+// Çevrimiçi bağlantının kurulması ve taşıdığı arkadaş bilgisi (sahte sunucu; ekran yok).
+const h = vi.hoisted(() => ({ list: null as null | { ref: string }[] }));
+vi.mock('../src/account', () => ({
+  accountToken: () => 'jeton',
+  publicCard: () => null,
+  accountApi: async () => (h.list ? { status: 200, body: { code: 'K', friends: h.list.map((f) => ({ ...f, card: null, since: 0 })), incoming: [], outgoing: [] } } : null),
+}));
+
+class Sock {
+  static OPEN = 1;
+  static all: Sock[] = [];
+  readyState = 0;
+  sent: { t: string }[] = [];
+  onopen?: () => void;
+  onclose?: () => void;
+  onmessage?: (e: { data: string }) => void;
+  constructor() {
+    Sock.all.push(this);
+  }
+  send(m: string) {
+    this.sent.push(JSON.parse(m));
+  }
+  close() {
+    this.readyState = 3; // kapanış bilgisi sonra gelir
+  }
+  up(online: { ref: string; where: string }[]) {
+    this.readyState = 1;
+    this.onopen!();
+    this.onmessage!({ data: JSON.stringify({ t: 'ready', online: online.map((o) => ({ ...o, card: null })) }) });
+  }
+}
+
+let vis: () => void;
+const doc = { visibilityState: 'visible', addEventListener: (_: string, f: () => void) => void (vis = f) };
+async function start() {
+  const F = await import('../src/net/friends');
+  F.initFriends();
+  await vi.advanceTimersByTimeAsync(1600);
+  return F;
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  Sock.all = [];
+  h.list = [];
+  doc.visibilityState = 'visible';
+  Object.assign(globalThis, { WebSocket: Sock, document: doc, location: { hostname: 'localhost', protocol: 'http:', search: '', host: 'localhost' } });
+});
+
+it('açılışta liste alınamazsa yeniden denenir ve bağlantı kurulur', async () => {
+  h.list = null;
+  await start();
+  expect(Sock.all).toHaveLength(0);
+  h.list = [];
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(Sock.all).toHaveLength(1);
+});
+
+it('açılışta alınamayan liste pencere açılınca gelirse bağlantı da kurulur', async () => {
+  h.list = null;
+  const F = await start();
+  h.list = [];
+  await F.refreshFriends();
+  expect(Sock.all).toHaveLength(1);
+});
+
+it('listede yeni arkadaş görülünce bağlantının bilgisi yenilenir; değişmeyen listede yenilenmez', async () => {
+  const F = await start();
+  Sock.all[0].up([]);
+  await F.refreshFriends();
+  expect(Sock.all[0].sent.filter((m) => m.t === 'refresh')).toHaveLength(0);
+  h.list = [{ ref: 'r1' }];
+  await F.refreshFriends();
+  await F.refreshFriends();
+  expect(Sock.all[0].sent.filter((m) => m.t === 'refresh')).toHaveLength(1);
+});
+
+it('arka plandan dönünce eski bağlantının geç kapanışı yeni bağlantının listesini silmez', async () => {
+  h.list = [{ ref: 'r1' }];
+  const F = await start();
+  Sock.all[0].up([{ ref: 'r1', where: 'menu' }]);
+  doc.visibilityState = 'hidden';
+  vis();
+  expect(F.friendRows()[0].state).toBe('off');
+  doc.visibilityState = 'visible';
+  vis();
+  await vi.advanceTimersByTimeAsync(1);
+  Sock.all[1].up([{ ref: 'r1', where: 'menu' }]);
+  Sock.all[0].onclose!();
+  expect(F.friendRows()[0].state).toBe('on');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(Sock.all).toHaveLength(2);
+});

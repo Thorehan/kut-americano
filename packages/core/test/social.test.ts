@@ -302,6 +302,23 @@ describe('çevrimiçi durum ve çağrı (§54 K8)', () => {
     expect(a3.got.at(-1)).toMatchObject({ ok: true });
   });
 
+  it('arkadaşlık biri bağlı değilken kurulduysa: bağlanınca iki yön de çağırabilir', async () => {
+    const infos: Record<string, { friends: { id: string; ref: string }[] }> = { a: { friends: [] }, b: { friends: [] } };
+    const w = presenceWorld(infos);
+    const room = { code: 'abcd', mode: 'solo', length: 'short', n: 1 };
+    const a = await w.connect('a', 'room');
+    const eski = await w.connect('b'); // b'nin eski listeyle kalmış öbür bağlantısı
+    infos.a = { friends: [{ id: 'b', ref: 'r1' }] };
+    infos.b = { friends: [{ id: 'a', ref: 'r1' }] };
+    const b = await w.connect('b');
+    expect(a.got.at(-1)).toMatchObject({ t: 'status', ref: 'r1', where: 'menu' });
+    await w.hub.message(a, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(a.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: true });
+    for (const s of [eski, b]) expect(s.got.at(-1)).toMatchObject({ t: 'invite', ref: 'r1' });
+    await w.hub.message(eski, JSON.stringify({ t: 'invite', ref: 'r1', room }));
+    expect(eski.got.at(-1)).toMatchObject({ t: 'inviteResult', ok: true });
+  });
+
   it('iki cihaz: biri kapanınca diğeri çevrimiçi kalır', async () => {
     const w = presenceWorld(pair);
     const a = await w.connect('a');

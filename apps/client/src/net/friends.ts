@@ -118,13 +118,17 @@ async function call<T = Record<string, unknown>>(method: string, path: string, b
   return { ok: true, body: r.body as T };
 }
 
-/** Listeyi sunucudan yenile. */
+/** Listeyi sunucudan yenile. Çevrimiçi bağlantı yoksa kurulur; yeni arkadaş varsa bağlantının bilgisi de yenilenir. */
 export async function refreshFriends(): Promise<boolean> {
   const r = await call<SocialView>('GET', '/v1/friends');
   if (!r.ok) return false;
   available = true;
+  const known = view && new Set(view.friends.map((f) => f.ref));
   view = r.body;
   emit();
+  // davet bağlantısı, karşı tarafın kabulü: arkadaşlık bu cihazdan bir işlem yapılmadan kuruldu
+  if (known && view.friends.some((f) => !known.has(f.ref))) send({ t: 'refresh' });
+  if (started) open();
   return true;
 }
 
@@ -269,6 +273,7 @@ function open(i = 0) {
     pingTimer = setInterval(() => sock.readyState === WebSocket.OPEN && sock.send(PRESENCE_PING), PING_MS);
   };
   sock.onmessage = (e) => {
+    reportNet(true); // çağrı geldiyse bağlantı var: tek bir isteğin düşmesi Katıl'ı kapatmasın
     try {
       onMessage(JSON.parse(String(e.data)) as PresenceServerMsg);
     } catch {
@@ -276,7 +281,8 @@ function open(i = 0) {
     }
   };
   sock.onclose = () => {
-    if (ws === sock) ws = null;
+    if (ws !== sock) return; // arka plana giderken kapatılan bağlantı: yerine yenisi açılmış olabilir
+    ws = null;
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = null;
     online.clear();
@@ -292,7 +298,8 @@ function scheduleReconnect() {
   const delay = Math.min(60_000, 2000 * 2 ** retry++);
   retryTimer = setTimeout(() => {
     retryTimer = null;
-    open();
+    if (available) open();
+    else void boot();
   }, delay);
 }
 
@@ -309,22 +316,23 @@ function closeSocket() {
   online.clear();
 }
 
+/** Liste + çevrimiçi bağlantı. Liste alınamadıysa (o an bağlantı yok) artan beklemeyle yeniden denenir. */
+async function boot() {
+  if (!(await refreshFriends()) && available === null) scheduleReconnect();
+}
+
 /** Uygulama açılışında bir kez: liste + çevrimiçi bağlantı; görünürlüğe göre aç/kapa. */
 export function initFriends() {
   if (started) return;
   started = true;
-  const boot = async () => {
-    const ok = await refreshFriends();
-    if (ok) open();
-  };
   // hesap hazırlanırken bekle (ilk açılışta hesap birkaç sn sonra gelir)
   setTimeout(() => void boot(), 1500);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') closeSocket();
-    else if (available) {
+    else if (available !== false) {
       retry = 0;
-      void refreshFriends();
-      open();
+      void boot();
+      if (available) open();
     }
   });
 }

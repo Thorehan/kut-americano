@@ -133,6 +133,18 @@ export class PresenceHub {
       for (const s of this.socketsOf(f.id)) s.send({ t: 'status', ref: f.ref, where: st?.where ?? null, card: st ? me.card : undefined });
   }
 
+  /**
+   * Arkadaşlarımın açık bağlantıları beni tanısın: arkadaşlık onlar bağlıyken, ben bağlı değilken kurulmuş
+   * olabilir (kabul, davet bağlantısı). Yoksa beni çevrimiçi görür ama çağrısı "arkadaş değil" diye döner.
+   */
+  private linkFriends(me: PresenceInfo) {
+    for (const { id, ref } of me.friends)
+      for (const s of this.socketsOf(id)) {
+        const a = s.att()!;
+        if (!a.friends.some((f) => f.id === me.id)) s.setAtt({ ...a, friends: [...a.friends, { id: me.id, ref }] });
+      }
+  }
+
   private onlineFor(me: PresenceAtt) {
     const online: { ref: string; where: Where; card: PublicCard | null }[] = [];
     for (const f of me.friends) {
@@ -162,6 +174,9 @@ export class PresenceHub {
       const where = WHERES.includes(msg.where as Where) ? (msg.where as Where) : 'menu';
       const next: PresenceAtt = { ...info, where, sentAt: att?.sentAt ?? [], lastTo: att?.lastTo ?? {} };
       sock.setAtt(next);
+      // hesabın öbür bağlantıları da güncel listeyi taşısın (eski listeyle kalan bağlantı çağrıyı geri çevirmesin)
+      for (const s of this.socketsOf(next.id)) if (s !== sock) s.setAtt({ ...s.att()!, ...info });
+      this.linkFriends(next);
       sock.send({ t: 'ready', online: this.onlineFor(next) });
       this.announce(next);
       return;
@@ -187,12 +202,7 @@ export class PresenceHub {
         const next: PresenceAtt = { ...att, ...info };
         for (const s of this.socketsOf(att.id)) s.setAtt({ ...s.att()!, ...info });
         const after = new Map(next.friends.map((f) => [f.id, f.ref]));
-        for (const [id, ref] of after)
-          if (!before.has(id))
-            for (const s of this.socketsOf(id)) {
-              const a = s.att()!;
-              if (!a.friends.some((f) => f.id === att.id)) s.setAtt({ ...a, friends: [...a.friends, { id: att.id, ref }] });
-            }
+        this.linkFriends(next);
         for (const [id] of before)
           if (!after.has(id))
             for (const s of this.socketsOf(id)) {
