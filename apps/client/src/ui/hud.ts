@@ -4,7 +4,7 @@ import { CINI_CELL } from '../textures';
 import { Button } from './Button';
 import { icon } from './icons';
 import { botFace } from './badgeIcons';
-import { fitText, txt } from './text';
+import { fitText, pressable, txt } from './text';
 import { fmt } from './rewards';
 import { type KpTarget, registerKp } from './kpFly';
 import { EASE, decorative } from './tokens';
@@ -99,7 +99,8 @@ export function kpPill(scene: Phaser.Scene, x: number, y: number, value: number,
   const t = txt(scene, x + 42, y, fmt(value), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
   // sayı "+" düğmesinin 6 px solunda biter (düğme yoksa hapın iç kenarında)
   const count = kpCounter(scene, t, coin, value, onPlus ? w - 41 - 6 - 42 : w - 42 - 16);
-  if (onTap) scene.add.zone(x + w / 2, y, w, 44).setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
+  // basınca koyulaşır, parmak kalkınca açılır, kayarsa iptal (diğer düğmelerle aynı kural)
+  if (onTap) pressable(scene.add.zone(x + w / 2, y, w, 44).setInteractive({ useHandCursor: true }), onTap, 22);
   const plus = onPlus ? new Button(scene, x + w - 20, y, 42, 42, '', onPlus, UI.green).setIcon(icon('plus'), 22) : null;
   return {
     objects: [g, coin, t, ...(plus ? [plus] : [])] as Phaser.GameObjects.GameObject[],

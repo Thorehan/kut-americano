@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HAPTIC } from './tokens';
+import { HAPTIC, decorative } from './tokens';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { award, countVideo } from '../profile';
 import { record } from '../progress';
@@ -54,7 +54,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
       flying.push(img);
       c.add(img);
       scene.tweens.add({ targets: img, y: vy - 20, duration: 700, delay: 200 + i * 140, ease: 'Back.easeOut' });
-      scene.tweens.add({ targets: img, y: '+=10', angle: '+=6', duration: 1200 + i * 90, delay: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (decorative()) scene.tweens.add({ targets: img, y: '+=10', angle: '+=6', duration: 1200 + i * 90, delay: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
     const headline = txt(scene, vx, vy - 150, 'Küt: Kural Okey', 44, UI.goldHex, 900).setOrigin(0.5).setAlpha(0);
     const sub = txt(scene, vx, vy + 120, 'Her elin bir kuralı var · arkadaşlarını davet et, birlikte oyna!', 19, '#ffffff', 800).setOrigin(0.5).setAlpha(0);

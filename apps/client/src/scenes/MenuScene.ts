@@ -556,7 +556,8 @@ export class MenuScene extends Phaser.Scene {
     xb.fillRoundedRect(94, 52, Math.max(8, 194 * frac), 8, 4);
     xb.fillStyle(0xffffff, 0.35);
     xb.fillRoundedRect(96, 53, Math.max(4, 190 * frac), 3, 2);
-    this.add.zone(162, 44, 292, 60).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.scene.start('profile', { tab: PROFILE_TAB.profil }));
+    // basınca koyulaşır, parmak kalkınca açılır, kayarsa iptal (diğer düğmelerle aynı kural)
+    pressable(this.add.zone(162, 44, 292, 60).setInteractive({ useHandCursor: true }), () => this.scene.start('profile', { tab: PROFILE_TAB.profil }), 30);
 
     // Küt Puanı: koyu hap + jeton + yeşil "+" (mağaza)
     const kg = this.add.graphics();
@@ -567,7 +568,7 @@ export class MenuScene extends Phaser.Scene {
     const coin = this.add.image(340, 44, 'coin').setScale(0.66);
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
     this.setKp = kpCounter(this, this.kpText, coin, p.kp, 117); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda biter
-    this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }));
+    pressable(this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }), () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), 22);
     new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), UI.green).setIcon(icon('plus'), 22);
 
     // ücretsiz KP (ödüllü video) + ayarlar
@@ -1101,6 +1102,7 @@ export class MenuScene extends Phaser.Scene {
     });
     // sahne yeniden açıldı: önceki aramanın efekt başvuruları bırakılır
     this.onlinePulse = null;
+    this.searchOn = false;
     this.searchFx = [];
     this.searchState = null;
     this.onlineBtn = new Button(this, GAME_W / 2, 336, 400, 96, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 34).setIcon(icon('globe'), 40);
@@ -1143,6 +1145,8 @@ export class MenuScene extends Phaser.Scene {
   private unsubQueue: (() => void) | null = null;
   private waiting = 0;
   private onlinePulse: Phaser.Tweens.Tween | null = null;
+  /** Arama ışıltısı çizili mi ("Animasyon: az" kipinde döngü olmadığı için tween'den ayrı tutulur). */
+  private searchOn = false;
   private matchBox: Phaser.GameObjects.Container | null = null;
 
   /**
@@ -1368,19 +1372,21 @@ export class MenuScene extends Phaser.Scene {
     }
     this.onlineSub.setText(sub).setVisible(!(left > 0 && (this.lockStrip?.active || this.stripHold)));
     const searching = matchQueue.active && left <= 0;
-    if (searching && !this.onlinePulse) this.startSearchGlow();
-    else if (!searching && this.onlinePulse) this.stopSearchGlow();
+    if (searching && !this.searchOn) this.startSearchGlow();
+    else if (!searching && this.searchOn) this.stopSearchGlow();
   }
 
   /** Aranırken: butonun çevresinde parıldayan çerçeve + üstünden geçen ışık; nefes alma çok hafif. */
   private searchFx: Phaser.GameObjects.GameObject[] = [];
   private searchState: { a: number; t: number } | null = null;
   private startSearchGlow() {
+    this.searchOn = true;
     const b = this.onlineBtn;
     const w = b.width + 16;
     const h = b.height + 16;
     const frame = this.add.graphics().setDepth(b.depth + 1); // arka plan görselinin üstünde kalsın
-    const state = { a: 0.35, t: 0 };
+    const live = decorative();
+    const state = { a: live ? 0.35 : 1, t: 0 };
     this.searchState = state;
     const draw = () => {
       frame.clear();
@@ -1388,7 +1394,8 @@ export class MenuScene extends Phaser.Scene {
       frame.strokeRoundedRect(b.x - w / 2 - 4, b.y - h / 2 - 4, w + 8, h + 8, 30);
       frame.lineStyle(3, 0xfff1b0, state.a);
       frame.strokeRoundedRect(b.x - w / 2, b.y - h / 2, w, h, 26);
-      // çerçevenin üstünde dolaşan parlak nokta
+      // çerçevenin üstünde dolaşan parlak nokta ("Animasyon: az": nokta yok, çerçeve sabit ve tam parlak)
+      if (!live) return;
       const per = 2 * (w + h);
       let d = (state.t % 1) * per;
       let px: number;
@@ -1404,6 +1411,7 @@ export class MenuScene extends Phaser.Scene {
     };
     draw();
     this.searchFx = [frame];
+    if (!live) return; // sonsuz döngü yok: çerçeve sabit
     this.onlinePulse = this.tweens.add({ targets: state, a: 1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', onUpdate: draw });
     this.tweens.add({ targets: state, t: 1, duration: 2400, repeat: -1, onUpdate: draw });
     // nefes alma: yalnızca çok hafif
@@ -1411,6 +1419,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private stopSearchGlow() {
+    this.searchOn = false;
     this.onlinePulse?.remove();
     this.onlinePulse = null;
     if (this.searchState) this.tweens.killTweensOf(this.searchState);

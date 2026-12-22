@@ -10,6 +10,7 @@ import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
 import { rackImage } from '../ui/rackArt';
 import { faceTexture } from '../ui/yuzCiz';
+import { decorative } from '../ui/tokens';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -219,7 +220,9 @@ export class SeatView {
     }
 
     if (active) {
-      this.ringTween.resume();
+      // "Animasyon: az": halka yanıp sönmez, tam parlak durur
+      if (decorative()) this.ringTween.resume();
+      else this.ringTween.pause();
       this.ring.setAlpha(1);
     } else {
       this.ringTween.pause();

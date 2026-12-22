@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, FULL_ORDER, GameMode, LobbyInfo, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, SWAP_REQ_MS, ServerMsg, contractAt, customName, normalizeCode, ciftOkeyOn } from '@kut/core';
 import { OnlineController, PauseFields } from '../controller';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
-import { HAPTIC, applyMotion, fadeDur } from '../ui/tokens';
+import { HAPTIC, applyMotion, decorative, fadeDur } from '../ui/tokens';
 import { connection } from '../net/connection';
 import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
@@ -344,7 +344,7 @@ export class LobbyScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, cx - 230, cy - 100, 460, 200, 18, UI.panel, 0.97, UI.stroke, 1);
     const tile = this.add.image(cx - 150, cy - 22, 'tile-joker').setScale(0.42);
-    this.tweens.add({ targets: tile, angle: 360, duration: 1400, repeat: -1, ease: 'Sine.easeInOut' });
+    if (decorative()) this.tweens.add({ targets: tile, angle: 360, duration: 1400, repeat: -1, ease: 'Sine.easeInOut' }); // "Animasyon: az": taş sabit
     const t = fitText(txt(this, cx - 100, cy - 40, '', 22, UI.goldHex, 900).setOrigin(0, 0.5), title, 230 + 100 - 24, 22, 16, false);
     const sub = txt(this, cx - 100, cy - 6, 'Sunucuya bağlanılıyor', 15, UI.muted, 800).setOrigin(0, 0.5);
     let dots = 0;

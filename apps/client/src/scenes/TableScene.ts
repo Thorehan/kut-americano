@@ -903,7 +903,8 @@ export class TableScene extends Phaser.Scene {
     this.stripTag = this.add.container(0, 0).setDepth(171);
     this.stagedTags = this.add.container(0, 0).setDepth(170);
     this.jokerMarks = this.add.container(0, 0).setDepth(160);
-    this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // hazırlık etiketleri yanıp söner ("Animasyon: az" kipinde sabit)
+    if (decorative()) this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.rackGlow = this.add.graphics().setDepth(159.1);
     {
       // dışa doğru sönen ince katmanlar; çerçevenin (rackGlow) arkasında. "Animasyonları azalt" açıksa sabit.

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { FONT, RENDER_SCALE, TEXT_RES } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { sallanma } from './sallan';
-import { EASE, HAPTIC, dur } from './tokens';
+import { EASE, HAPTIC, decorative, dur } from './tokens';
 
 /**
  * "Çini" buton: mobil oyunlardaki gibi kalın, basılabilir görünen şeker buton — parlak yüz,
@@ -196,6 +196,8 @@ export class Button extends Phaser.GameObjects.Container {
   }
   private hover = false;
   private pulseTween: Phaser.Tweens.Tween | null = null;
+  /** "Animasyon: az": nabız yerine sabit altın çerçeve. */
+  private pulseMark: Phaser.GameObjects.Graphics | null = null;
   /** Basış bu butonda başladı mı (eylem parmak kalkınca). */
   private pressed = false;
   /** Kapalı düğme sallanması sürüyor. */
@@ -487,8 +489,19 @@ export class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
-  /** Önerilen hamle butonunu hafifçe nabız gibi atar. */
+  /** Önerilen hamle butonunu hafifçe nabız gibi atar ("Animasyon: az" kipinde atmaz, sabit çerçeve çizilir). */
   setPulse(on: boolean): this {
+    const calm = on && !decorative();
+    if (calm && !this.pulseMark) {
+      const r = Math.min(18, this.bh * 0.34) + 4;
+      this.pulseMark = this.scene.add.graphics();
+      this.pulseMark.lineStyle(3, 0xffe08a, 1).strokeRoundedRect(-this.bw / 2 - 4, -this.bh / 2 - 4, this.bw + 8, this.bh + 8, r);
+      this.addAt(this.pulseMark, 0);
+    } else if (!calm && this.pulseMark) {
+      this.pulseMark.destroy();
+      this.pulseMark = null;
+    }
+    on = on && !calm;
     if (on && !this.pulseTween) {
       this.pulseTween = this.scene.tweens.add({ targets: this, scale: 1.06, duration: 560, yoyo: true, repeat: -1, ease: EASE.inOut });
     } else if (!on && this.pulseTween) {
