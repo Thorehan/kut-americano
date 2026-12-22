@@ -1277,7 +1277,9 @@ interface RackStyle {
   shelfTop: string;
   shelfBot: string;
   rim: string;
-  deco?: 'worn' | 'gold' | 'cini' | 'sedef' | 'hammer' | 'leaf' | 'telkari' | 'padisah' | 'rose' | 'kar' | 'karAltin';
+  deco?: 'worn' | 'gold' | 'sedef' | 'leaf' | 'telkari' | 'rose' | 'karAltin';
+  /** Tabanlık: tahtanın üstünde ve çevresinde süs yoktur, kimlik taşların altındaki ince şeritten gelir. */
+  base?: 'cini' | 'baklava' | 'dovme' | 'kizak';
 }
 
 export const RACK_STYLES: Record<string, RackStyle> = {
@@ -1286,14 +1288,14 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-kiraz': { top: '#b84a32', bottom: '#7c2416', grain: '#3a0c05', grainA: 0.16, shelfTop: '#4a150b', shelfBot: '#320c05', rim: 'rgba(255,200,180,0.3)' },
   'rack-kahvehane': { top: '#3f7d5c', bottom: '#295640', grain: '#0f2a1c', grainA: 0.12, shelfTop: '#1d3b2b', shelfBot: '#132a1e', rim: 'rgba(200,240,215,0.3)', deco: 'worn' },
   'rack-abanoz': { top: '#2e2622', bottom: '#151110', grain: '#000000', grainA: 0.3, shelfTop: '#0d0a09', shelfBot: '#050404', rim: 'rgba(216,180,90,0.75)', deco: 'gold' },
-  'rack-cini': { top: '#a56b38', bottom: '#6a3c1b', grain: '#2b1505', grainA: 0.13, shelfTop: '#3e220c', shelfBot: '#2a1607', rim: 'rgba(255,220,170,0.3)', deco: 'cini' },
+  'rack-cini': { top: '#a56b38', bottom: '#6a3c1b', grain: '#2b1505', grainA: 0.13, shelfTop: '#3e220c', shelfBot: '#2a1607', rim: 'rgba(255,255,255,0.12)', base: 'cini' },
   'rack-sedef': { top: '#6e4222', bottom: '#3e2311', grain: '#1a0b03', grainA: 0.18, shelfTop: '#2a1607', shelfBot: '#1a0c03', rim: 'rgba(240,230,255,0.35)', deco: 'sedef' },
-  'rack-bakir': { top: '#d47e4e', bottom: '#8e4424', grain: '#5a2410', grainA: 0.08, shelfTop: '#5a2a14', shelfBot: '#3e1c0c', rim: 'rgba(255,205,170,0.45)', deco: 'hammer' },
+  'rack-bakir': { top: '#d47e4e', bottom: '#8e4424', grain: '#5a2410', grainA: 0.08, shelfTop: '#5a2a14', shelfBot: '#3e1c0c', rim: 'rgba(255,255,255,0.12)', base: 'dovme' },
   'rack-usta-lale': { top: '#8f5e34', bottom: '#4f2d14', grain: '#22100a', grainA: 0.14, shelfTop: '#0b3a27', shelfBot: '#05241a', rim: 'rgba(236,196,98,0.9)', deco: 'telkari' },
   'rack-gul': { top: '#b4707c', bottom: '#74384a', grain: '#3e1220', grainA: 0.14, shelfTop: '#4a1a28', shelfBot: '#30101a', rim: 'rgba(255,214,226,0.45)', deco: 'rose' },
-  'rack-usta-saray': { top: '#222b50', bottom: '#0b0f22', grain: '#000000', grainA: 0.25, shelfTop: '#0a0708', shelfBot: '#030203', rim: 'rgba(236,196,98,0.95)', deco: 'padisah' },
-  // §72 B Kış Masalı: buzlu mavi kızak tahtası, üst kenarda kalın kar örtüsü ve buz saçağı, altta kar taneleri
-  'rack-kis': { top: '#8fb4dc', bottom: '#4f79ab', grain: '#22406a', grainA: 0.12, shelfTop: '#1d3f7a', shelfBot: '#122a57', rim: 'rgba(235,246,255,0.75)', deco: 'kar' },
+  'rack-usta-saray': { top: '#222b50', bottom: '#0b0f22', grain: '#000000', grainA: 0.25, shelfTop: '#0a0708', shelfBot: '#030203', rim: 'rgba(255,255,255,0.12)', base: 'baklava' },
+  // §72 B Kış Masalı: buzlu mavi kızak tahtası, ahşap tabanlık ve gümüş kızak demiri
+  'rack-kis': { top: '#8fb4dc', bottom: '#4f79ab', grain: '#22406a', grainA: 0.12, shelfTop: '#1d3f7a', shelfBot: '#122a57', rim: 'rgba(255,255,255,0.12)', base: 'kizak' },
   // §72 B üstün sürüm (pass yolu): gece laciverti tahta, altın kenar, altın kar taneleri
   'rack-kis-ustun': { top: '#34509a', bottom: '#14224f', grain: '#000000', grainA: 0.18, shelfTop: '#0b1430', shelfBot: '#050a1c', rim: 'rgba(236,196,98,0.95)', deco: 'karAltin' },
   'rack-altin': { top: '#eccb63', bottom: '#b58a24', grain: '#8a6414', grainA: 0.12, shelfTop: '#8a6414', shelfBot: '#634610', rim: 'rgba(255,250,225,0.65)', deco: 'leaf' },
@@ -1312,7 +1314,114 @@ function seeded(seed: number): () => number {
 }
 
 /**
- * Istaka tahtası: gövde, damar, (varsa) süs, raflar ve kenar. Her boyda aynı görünüm:
+ * Istaka tabanlığı: alttaki rafın üst kenarından tahtanın altına kadar inen ince şerit (taşların altında görünür).
+ * Raf verilmeyen küçük boylarda tahtanın altındaki birkaç birim.
+ */
+function drawRackBase(ctx: CanvasRenderingContext2D, w: number, h: number, base: NonNullable<RackStyle['base']>, k: number, rnd: () => number, shelves: number[], r: number) {
+  const y0 = Math.min((shelves.length ? Math.max(...shelves) : h) - 1, h - Math.max(5, Math.round(10 * k)));
+  const bh = h - y0;
+  const cy = y0 + bh / 2;
+  const fill = (top: string, bottom: string) => {
+    const g = ctx.createLinearGradient(0, y0, 0, h);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, w, bh);
+  };
+  const topLine = (color: string, lw: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1, lw * k);
+    ctx.beginPath();
+    ctx.moveTo(0, y0 + 0.5);
+    ctx.lineTo(w, y0 + 0.5);
+    ctx.stroke();
+  };
+  const dot = (x: number, y: number, rr: number) => {
+    ctx.beginPath();
+    ctx.arc(x, y, rr, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const diamond = (x: number, rx: number) => {
+    const ry = bh * 0.34;
+    ctx.beginPath();
+    ctx.moveTo(x, cy - ry);
+    ctx.lineTo(x + rx, cy);
+    ctx.lineTo(x, cy + ry);
+    ctx.lineTo(x - rx, cy);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.save();
+  roundRect(ctx, 0, 0, w, h, r);
+  ctx.clip();
+  if (base === 'cini') {
+    // Çini Kakma: boydan boya çini şerit (beyaz zemin, mavi baklava, kırmızı nokta)
+    fill('#f6f1e4', '#e7dcc6');
+    const cell = bh * 1.5;
+    for (let x = cell / 2; x < w + cell; x += cell) {
+      ctx.fillStyle = '#1f5fa8';
+      diamond(x, cell * 0.3);
+      ctx.fillStyle = '#c2352b';
+      dot(x + cell / 2, cy, Math.max(0.8, bh * 0.1));
+    }
+    topLine('rgba(31,95,168,0.9)', 1.6);
+  } else if (base === 'baklava') {
+    // Padişah Sedefi: siyah lake, sedef baklava dizisi, üstünde ince altın çizgi
+    fill('#0c0a10', '#020103');
+    const cell = bh * 1.3;
+    for (let x = cell / 2; x < w; x += cell) {
+      const pearl = ctx.createLinearGradient(x - cell / 3, y0, x + cell / 3, h);
+      pearl.addColorStop(0, '#fdfbff');
+      pearl.addColorStop(0.5, '#e2d6f2');
+      pearl.addColorStop(1, '#cdeee9');
+      ctx.fillStyle = pearl;
+      diamond(x, cell * 0.3);
+    }
+    topLine('rgba(232,192,96,0.95)', 1.4);
+  } else if (base === 'dovme') {
+    // Dövme Bakır: tahta düz; koyu bakır tabanlıkta dövme izleri ve aralıklı perçin
+    fill('#7a3a1c', '#4e2210');
+    const n = Math.min(600, Math.round(w / (3 * k)));
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * w;
+      const y = y0 + rnd() * bh;
+      const rr = (1.5 + rnd() * 3) * k;
+      const lg = ctx.createRadialGradient(x - rr * 0.3, y - rr * 0.3, 0, x, y, rr);
+      lg.addColorStop(0, 'rgba(255,200,160,0.3)');
+      lg.addColorStop(1, 'rgba(40,12,4,0.15)');
+      ctx.fillStyle = lg;
+      dot(x, y, rr);
+    }
+    const step = 80 * k;
+    for (let x = step / 2; x < w; x += step) {
+      ctx.fillStyle = 'rgba(30,10,3,0.6)';
+      dot(x + 0.6 * k, cy + 0.6 * k, Math.max(1, 2.6 * k));
+      ctx.fillStyle = '#e8a878';
+      dot(x, cy, Math.max(0.9, 2.2 * k));
+    }
+    topLine('rgba(30,10,3,0.45)', 1.2);
+  } else {
+    // Kızak: açık ahşap tabanlık, altında uçları yukarı kıvrık gümüş kızak demiri
+    fill('#d8c3a0', '#a98a5e');
+    const ry = h - Math.max(1.5, 3 * k);
+    const y1 = y0 + bh * 0.15;
+    ctx.strokeStyle = '#e8eef6';
+    ctx.lineWidth = Math.max(1.2, 3 * k);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.9, y1);
+    ctx.quadraticCurveTo(r * 0.5, ry, r * 1.8, ry);
+    ctx.lineTo(w - r * 1.8, ry);
+    ctx.quadraticCurveTo(w - r * 0.5, ry, w - r * 0.9, y1);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    topLine('rgba(60,40,20,0.35)', 1);
+  }
+  ctx.restore();
+}
+
+/**
+ * Istaka tahtası: gövde, damar, (varsa) süs, raflar, (varsa) tabanlık ve kenar. Her boyda aynı görünüm:
  * kendi masan (924×198), "Istakayı gör", izleyici, oyuncu kartı, koltuk şeridi, mağaza.
  * shelves: rafların üst kenarı (tahta içi y); küçük boylarda boş bırakılabilir.
  */
@@ -1370,27 +1479,6 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.moveTo(r * 0.8, h - inset);
     ctx.lineTo(w - r * 0.8, h - inset);
     ctx.stroke();
-  } else if (st.deco === 'cini') {
-    // üst kenarda çini şerit: beyaz zemin, mavi baklava ve kırmızı nokta
-    ctx.fillStyle = '#f4efe2';
-    ctx.fillRect(0, 0, w, band);
-    const cell = band * 1.4;
-    for (let x = 0; x < w + cell; x += cell) {
-      ctx.fillStyle = '#1f5fa8';
-      ctx.beginPath();
-      ctx.moveTo(x, band * 0.15);
-      ctx.lineTo(x + cell * 0.32, band / 2);
-      ctx.lineTo(x, band * 0.85);
-      ctx.lineTo(x - cell * 0.32, band / 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#c2352b';
-      ctx.beginPath();
-      ctx.arc(x + cell / 2, band / 2, Math.max(0.8, band * 0.14), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(31,95,168,0.9)';
-    ctx.fillRect(0, band, w, Math.max(1, band * 0.15));
   } else if (st.deco === 'sedef') {
     // üst kenarda sedef baklava dizisi
     const cell = band * 1.5;
@@ -1412,26 +1500,11 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
       ctx.arc(x + cell / 2, band * 0.55, Math.max(0.6, band * 0.09), 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (st.deco === 'hammer') {
-    // dövme izleri: açık ve koyu çukurlar
-    const n = Math.round((w * h) / (220 * k * k + 1));
-    for (let i = 0; i < Math.min(n, 1400); i++) {
-      const x = rnd() * w;
-      const y = rnd() * h;
-      const rr = (2 + rnd() * 5) * k;
-      const lg = ctx.createRadialGradient(x - rr * 0.3, y - rr * 0.3, 0, x, y, rr);
-      lg.addColorStop(0, 'rgba(255,214,180,0.35)');
-      lg.addColorStop(1, 'rgba(90,30,10,0.12)');
-      ctx.fillStyle = lg;
-      ctx.beginPath();
-      ctx.arc(x, y, rr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (st.deco === 'telkari' || st.deco === 'padisah') {
-    // §72 usta: üst ve alt kenarda işleme şeridi (telkâri gümüş halkalar / sedef-altın geçme)
+  } else if (st.deco === 'telkari') {
+    // §72 Lale Devri: üst ve alt kenarda zümrüt şerit, üstünde yakut lale + altın nokta
     const lineC = 'rgba(232,192,96,0.95)';
     for (const y0 of [0, h - band]) {
-      ctx.fillStyle = st.deco === 'telkari' ? 'rgba(6,50,32,0.75)' : 'rgba(0,0,0,0.4)';
+      ctx.fillStyle = 'rgba(6,50,32,0.75)';
       ctx.fillRect(0, y0, w, band);
       ctx.strokeStyle = lineC;
       ctx.lineWidth = Math.max(0.6, 1.1 * k);
@@ -1443,36 +1516,16 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
       ctx.stroke();
       const cell = band * 1.15;
       for (let x = cell / 2; x < w; x += cell) {
-        if (st.deco === 'telkari') {
-          // Lale Devri: zümrüt şerit üstünde yakut lale + altın nokta
-          tulipPath(ctx, x, y0 + band / 2, band * 0.062, lineC);
-          ctx.beginPath();
-          ctx.arc(x + cell / 2, y0 + band / 2, Math.max(0.5, band * 0.08), 0, Math.PI * 2);
-          ctx.fillStyle = lineC;
-          ctx.fill();
-        } else {
-          const pearl = ctx.createLinearGradient(x - cell / 3, y0, x + cell / 3, y0 + band);
-          pearl.addColorStop(0, '#fdfbff');
-          pearl.addColorStop(0.5, '#e2d6f2');
-          pearl.addColorStop(1, '#cdeee9');
-          ctx.fillStyle = pearl;
-          ctx.beginPath();
-          ctx.moveTo(x, y0 + band * 0.16);
-          ctx.lineTo(x + cell * 0.3, y0 + band / 2);
-          ctx.lineTo(x, y0 + band * 0.84);
-          ctx.lineTo(x - cell * 0.3, y0 + band / 2);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = lineC;
-          ctx.beginPath();
-          ctx.arc(x + cell / 2, y0 + band / 2, Math.max(0.5, band * 0.1), 0, Math.PI * 2);
-          ctx.fill();
-        }
+        tulipPath(ctx, x, y0 + band / 2, band * 0.062, lineC);
+        ctx.beginPath();
+        ctx.arc(x + cell / 2, y0 + band / 2, Math.max(0.5, band * 0.08), 0, Math.PI * 2);
+        ctx.fillStyle = lineC;
+        ctx.fill();
       }
     }
-  } else if (st.deco === 'kar' || st.deco === 'karAltin') {
+  } else if (st.deco === 'karAltin') {
     // üst kenarda kalın kar örtüsü (dalgalı beyaz, altında buz mavisi gölge), aralıklı buz sarkıtları,
-    // altta kar taneleri (üstün sürümde altın)
+    // altta altın kar taneleri
     const bh = Math.max(3, 10 * k);
     const cap = (dy: number) => {
       ctx.beginPath();
@@ -1497,8 +1550,7 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
       ctx.fill();
     }
     const step = 46 * k;
-    const flakeC = st.deco === 'karAltin' ? 'rgba(244,210,120,0.95)' : 'rgba(240,248,255,0.85)';
-    for (let x = step / 2; x < w; x += step) snowflake(ctx, x, h - Math.max(5, 11 * k), 6.5 * k, flakeC, Math.max(0.6, 1.3 * k));
+    for (let x = step / 2; x < w; x += step) snowflake(ctx, x, h - Math.max(5, 11 * k), 6.5 * k, 'rgba(244,210,120,0.95)', Math.max(0.6, 1.3 * k));
   } else if (st.deco === 'rose') {
     // §72 Gül Ağacı: üst kenarda gül dalı (yaprak + pembe gül), aralıklı
     const step = 38 * k;
@@ -1543,11 +1595,12 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.fillStyle = sg;
     roundRect(ctx, Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), sh, Math.min(4, sh / 2));
     ctx.fill();
-    if (st.deco === 'gold' || st.deco === 'padisah') {
+    if (st.deco === 'gold') {
       ctx.fillStyle = 'rgba(222,186,96,0.8)';
       ctx.fillRect(Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), Math.max(1, sh * 0.18));
     }
   }
+  if (st.base) drawRackBase(ctx, w, h, st.base, k, rnd, shelves, r);
   ctx.lineWidth = Math.max(1, 2 * k);
   ctx.strokeStyle = st.rim;
   roundRect(ctx, 1, 1, w - 2, h - 2, r);
