@@ -74,6 +74,19 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.closePath();
 }
 
+/**
+ * Ödül ve video düğmelerinin süsü (nefes efektinin yerine; ölçek hiç değişmez):
+ * odul = ödül ALMA düğmeleri: yüzün üstünden yatık ince ışık, 0,6 sn geçiş, 3,5 sn ara.
+ * video = video İZLEME düğmeleri: daha geniş ve parlak ışık, 1,6 sn ara (köşe etiketi ayrıca verilir).
+ */
+export type ShineKind = 'odul' | 'video';
+const SHINE: Record<ShineKind, { band: number; alpha: number; gap: number }> = {
+  odul: { band: 26, alpha: 0.34, gap: 3500 },
+  video: { band: 38, alpha: 0.52, gap: 1600 },
+};
+const SHINE_MS = 600;
+let shineSeq = 0;
+
 /** Butonun dokusunu (bir kez) çizer ve anahtarını döndürür. */
 function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number, hover: boolean, pressed = false): string {
   const key = `btn-${w}x${h}-${color.toString(16)}-${pressed ? 'p' : hover ? 'h' : 'n'}`;
@@ -198,6 +211,9 @@ export class Button extends Phaser.GameObjects.Container {
   private pulseTween: Phaser.Tweens.Tween | null = null;
   /** "Animasyon: az": nabız yerine sabit altın çerçeve. */
   private pulseMark: Phaser.GameObjects.Graphics | null = null;
+  /** Ödül/video ışık çizgisi (yüze kırpılmış kendi dokusu) ve köşe etiketi. */
+  private shine: { img: Phaser.GameObjects.Image; key: string; tween: Phaser.Tweens.Tween } | null = null;
+  private shineTag: Phaser.GameObjects.Container | null = null;
   /** Basış bu butonda başladı mı (eylem parmak kalkınca). */
   private pressed = false;
   /** Kapalı düğme sallanması sürüyor. */
@@ -275,6 +291,7 @@ export class Button extends Phaser.GameObjects.Container {
     });
     this.draw();
     scene.add.existing(this);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => this.clearShine());
   }
 
   /**
@@ -442,7 +459,7 @@ export class Button extends Phaser.GameObjects.Container {
       this.enabled = v;
       this.setAlpha(v ? 1 : 0.42);
       this.draw();
-      if (!v) this.setPulse(false);
+      if (!v) this.setPulse(false).clearShine();
     }
     return this;
   }
@@ -512,9 +529,97 @@ export class Button extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /**
+   * Ödül/video süsü (setPulse'ın yerine): yüzün üstünden geçen yatık ışık çizgisi; tag verilirse sağ üst köşede
+   * kırmızı etiket. "Animasyon: az" kipinde ışık yok, etiket kalır. Kapalı düğmede süs yok. null: kaldırır.
+   */
+  setShine(kind: ShineKind | null, tag = ''): this {
+    this.clearShine();
+    if (!kind || !this.enabled) return this;
+    if (tag) this.addShineTag(tag);
+    if (!decorative()) return this;
+    const { band, alpha, gap } = SHINE[kind];
+    const f = this.faceRect();
+    const S = RENDER_SCALE * 1.4;
+    const key = `btn-shine-${++shineSeq}`;
+    const tex = this.scene.textures.createCanvas(key, Math.ceil(f.w * S), Math.ceil(f.h * S));
+    if (!tex) return this;
+    const ctx = tex.getContext();
+    const k = f.h * 0.4; // yatıklık: üst kenar alt kenardan bu kadar sağda
+    const from = -(band / 2 + k + 14);
+    const to = f.w + band / 2 + k;
+    const strip = (x: number, w: number, a: number) => {
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2 + k, 0);
+      ctx.lineTo(x + w / 2 + k, 0);
+      ctx.lineTo(x + w / 2 - k, f.h);
+      ctx.lineTo(x - w / 2 - k, f.h);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const paint = (t: number) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, tex.width, tex.height);
+      ctx.setTransform(S, 0, 0, S, 0, 0);
+      ctx.save();
+      rr(ctx, 0, 0, f.w, f.h, f.r);
+      ctx.clip();
+      const x = from + t * (to - from);
+      strip(x, band, alpha);
+      strip(x + band / 2 + 8, 8, 0.16);
+      ctx.restore();
+      tex.refresh();
+    };
+    paint(0);
+    const img = this.scene.add.image(f.x, f.y, key).setOrigin(0, 0).setScale(1 / S);
+    this.addAt(img, this.getIndex(this.bg) + 1);
+    const st = { t: 0 };
+    const tween = this.scene.tweens.add({
+      targets: st,
+      t: 1,
+      duration: SHINE_MS,
+      delay: 700,
+      repeat: -1,
+      repeatDelay: gap,
+      ease: EASE.inOut,
+      onUpdate: () => paint(st.t),
+    });
+    this.shine = { img, key, tween };
+    return this;
+  }
+
+  /** Sağ üst köşede kırmızı etiket (ör. "2×"): sağ kenarı düğmenin içinde, yalnız üstten yarı taşar (çerçeveli şeritte köşeye binmesin). */
+  private addShineTag(text: string) {
+    const t = this.scene.add
+      .text(0, -1.5, text, { fontFamily: FONT, fontSize: '18px', fontStyle: '900', color: '#ffffff', resolution: TEXT_RES })
+      .setOrigin(0.5);
+    const w = Math.max(46, Math.ceil(t.width) + 20);
+    const h = 30;
+    const g = this.scene.add.graphics();
+    g.fillStyle(0x7a1d16, 1).fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
+    g.fillStyle(0xe8483c, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    g.lineStyle(2, 0xffffff, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    this.shineTag = this.scene.add.container(this.bw / 2 - w / 2 - 2, -this.bh / 2 - 4, [g, t]);
+    this.add(this.shineTag);
+  }
+
+  private clearShine(): this {
+    if (this.shine) {
+      this.shine.tween.remove();
+      this.shine.img.destroy();
+      this.scene?.textures.remove(this.shine.key);
+      this.shine = null;
+    }
+    this.shineTag?.destroy();
+    this.shineTag = null;
+    return this;
+  }
+
   private draw() {
     const key = buttonTexture(this.scene, this.bw, this.bh, this.color, this.hover && this.enabled, this.pressed && this.enabled);
     this.bg.setTexture(key);
     this.bg.setScale(1 / (RENDER_SCALE * 1.4));
+    if (this.shine) this.shine.img.setY(this.faceRect().y); // basılıyken ışık da yüzle iner
   }
 }

@@ -7029,9 +7029,9 @@ export class TableScene extends Phaser.Scene {
         fg.doubled = true;
         showGain(this, grant(fg.kp));
         rt.setText(`+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
-        dbl.setEnabled(false).setPulse(false);
+        dbl.setEnabled(false);
       }, UI.green, 18);
-      dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled).setPulse(!fg.doubled);
+      dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled).setShine('video', '2×');
       c.add(dbl);
       if (!fg.shown) {
         fg.shown = true;
@@ -7053,9 +7053,9 @@ export class TableScene extends Phaser.Scene {
         if (!ok) return;
         const got = claimHalfRefund();
         if (got) showGain(this, { kp: got, xp: 0, badges: [] });
-        rb.setLabel('İade alındı ✓').setEnabled(false).setPulse(false);
+        rb.setLabel('İade alındı ✓').setEnabled(false);
       }, UI.amber, 16);
-      rb.setIcon(icon('video'), 22).setPulse(true);
+      rb.setIcon(icon('video'), 22).setShine('video'); // "2×" etiketi burada yanlış anlam verir: yalnız ışık
       c.add(rb);
     }
 

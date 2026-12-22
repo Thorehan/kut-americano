@@ -147,7 +147,7 @@ export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
     c.setVisible(true);
     if (ok) close(claimDaily(2));
   }, UI.green, 19);
-  dbl.setIcon(icon('video'), 28).setPulse(true);
+  dbl.setIcon(icon('video'), 28).setShine('video', '2×');
   c.add(dbl);
   popIn(scene, c);
 }
