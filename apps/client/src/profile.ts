@@ -746,7 +746,7 @@ export function adoptProfile(data: unknown) {
 export function resetProfile() {
   cache = null;
   try {
-    for (const k of [KEY, 'kut-name', 'kut-save', 'kut-islek', 'kut-tutorial-done', 'kut-seen-howto', 'kut-usta']) localStorage.removeItem(k);
+    for (const k of [KEY, 'kut-name', 'kut-save', 'kut-islek', 'kut-tutorial-done', 'kut-seen-howto', 'kut-usta', 'kut-ek-bolme']) localStorage.removeItem(k);
   } catch {
     /* depolama yok */
   }

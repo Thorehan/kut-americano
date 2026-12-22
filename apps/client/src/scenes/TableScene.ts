@@ -126,7 +126,7 @@ import { shortStatus } from '../view/statusShort';
 import { pauseMenuRow } from '../view/pauseText';
 import { PauseView } from '../ui/pauseView';
 import { accountToken, botOkeyReward } from '../account';
-import { keepRail } from '../view/railKeep';
+import { keepRail, manualRack, railAfterMove, railLocked, railRestore, railSave } from '../view/railKeep';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
@@ -305,6 +305,9 @@ export function slotRC(i: number): { row: number; col: number } {
   const k = i - RACK_SLOTS;
   return { row: k % 3, col: RACK.cols + Math.floor(k / 3) };
 }
+
+/** Ek bölmenin cihazdaki kaydı. */
+const RAIL_KEY = 'kut-ek-bolme';
 
 /** Yuva eklentide mi. */
 const isRailSlot = (i: number) => i >= STEP_START && slotRC(i).row === RACK.rows;
@@ -497,8 +500,12 @@ export class TableScene extends Phaser.Scene {
   private stepOpen = false;
   /** 22+ taşta sürükleme sürerken ray bırakma yeri olarak görünür (§39 C gözlemi 1). */
   private railDrag = false;
-  /** Oyuncu rayı tutamaktan kendi açtı: boşken de açık kalır, üstündeki taşlara Küt diz / Seri diz / Öner dokunmaz. */
+  /** Oyuncu rayı tutamaktan kendi açtı: boşken de açık kalır. */
   private railHand = false;
+  /** Oyuncunun ek bölmeye eliyle koyduğu taşlar: bölme kilitlidir, kendiliğinden dizen hiçbir yol bunlara dokunmaz (railKeep). */
+  private railMine: Set<number> = new Set();
+  /** Ek bölmenin son yazılan kaydı (aynı ele dönünce geri gelsin). */
+  private railSaved: string | null = null;
   /** Rayın pirinç tutamağı ve süren çekiş (p: parmak, y0: basılan yer, t: 0 kapalı … 1 açık). */
   private railGrip: Phaser.GameObjects.Container | null = null;
   private railPull: { p: number; y0: number; t: number; moved: boolean } | null = null;
@@ -683,6 +690,8 @@ export class TableScene extends Phaser.Scene {
     this.stepOpen = false;
     this.railDrag = false;
     this.railHand = false;
+    this.railMine = new Set();
+    this.railSaved = null;
     this.railGrip = null;
     this.railPull = null;
     this.railShift = false;
@@ -1094,6 +1103,7 @@ export class TableScene extends Phaser.Scene {
       this.spill?.destroy();
     });
     this.dealing = true;
+    this.loadRail();
     this.arrange('seri');
     this.lastInputAt = this.time.now;
     if (this.tutorial) for (const id of this.tutorial.initialRotations(this.s)) this.rotated.add(id);
@@ -2416,6 +2426,7 @@ export class TableScene extends Phaser.Scene {
           this.slots = new Array(RACK_SLOTS).fill(null);
           this.railZone = false;
           this.railHand = false;
+          this.railMine = new Set();
           this.manualSlots = null;
           this.rotated.clear();
           this.closeIstakaMenu();
@@ -2961,11 +2972,11 @@ export class TableScene extends Phaser.Scene {
     // verilen perler (elden bitme önerisi) yere ineceği sırada: okey yerine geçtiği taşın yerinde (§51)
     const kept = this.railKept();
     if (kept.size) {
-      // oyuncunun üste ayırdığı taşlar yerinde kalır, yalnız alttakiler dizilir
+      // ek bölme kilitli: oyuncunun oraya koyduğu taşlar yerinde kalır, yalnız öbürleri dizilir
       const lower = given
         ? given.map((g) => displayOrder(g).filter((t) => !kept.has(t.id))).filter((g) => g.length)
         : arrangeGroups(this.me.hand.filter((t) => !kept.has(t.id)), by, reqs);
-      this.slots = keepRail(this.slots, packBest(lower, true), isRailSlot);
+      this.slots = keepRail(this.slots, packBest(lower, true), kept, isRailSlot);
       return;
     }
     const groups = given?.map((g) => displayOrder(g)) ?? arrangeGroups(this.me.hand, by, reqs);
@@ -2973,9 +2984,43 @@ export class TableScene extends Phaser.Scene {
     this.slots = packBest(groups, this.stepOpen || groups.flat().length >= STEP_OPEN_AT);
   }
 
-  /** Elle açılan rayda duran taşlar (hazırlık alanındakiler dahil: yuvaları onlarda kalır); kendiliğinden açılan rayda boş. */
+  /** Oyuncunun ek bölmeye koyduğu ve hâlâ orada duran taşlar (hazırlık alanındakiler dahil: yuvaları onlarda kalır). */
   private railKept(): Set<number> {
-    return new Set(this.railHand ? this.slots.filter((x, i): x is number => x !== null && isRailSlot(i)) : []);
+    return railLocked(this.slots, this.railMine, isRailSlot);
+  }
+
+  /** Ek bölmenin kaydı tutulmayan masalar: öğretici, önizleme, mağaza vitrini. */
+  private get railSaveOff(): boolean {
+    return !!this.tutorial || !!this.mode.preview || !!this.mode.vitrin;
+  }
+
+  /** Aynı ele geri dönüldüyse (uygulama kapandı, sayfa yenilendi) ek bölmedeki taşlar bıraktığım yerde. */
+  private loadRail() {
+    if (this.railSaveOff) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem(RAIL_KEY) ?? 'null') as unknown;
+      for (const [i, id] of railRestore(raw, this.me.hand.map((t) => t.id), { online: this.ctrl.online, round: this.s.roundIndex }, isRailSlot)) {
+        while (this.slots.length <= i) this.slots.push(null);
+        this.slots[i] = id;
+        this.railMine.add(id);
+      }
+    } catch {
+      /* depolama yok ya da kayıt bozuk: ek bölme boş açılır */
+    }
+  }
+
+  private saveRail() {
+    if (this.railSaveOff) return;
+    const r = railSave(this.slots, this.railMine, isRailSlot, this.me.hand.map((t) => t.id), { online: this.ctrl.online, round: this.s.roundIndex });
+    const key = r ? JSON.stringify(r) : '';
+    if (key === this.railSaved) return;
+    this.railSaved = key;
+    try {
+      if (key) localStorage.setItem(RAIL_KEY, key);
+      else localStorage.removeItem(RAIL_KEY);
+    } catch {
+      /* depolama dolu ya da yok */
+    }
   }
 
   private rackSent = '';
@@ -4048,7 +4093,9 @@ export class TableScene extends Phaser.Scene {
     if (slot !== null) {
       const from = this.slots.indexOf(id);
       const before = this.shownSlots();
+      const old = [...this.slots];
       this.moveToSlot(id, slot);
+      this.railMine = railAfterMove(old, this.slots, this.railMine, isRailSlot);
       this.saveManual();
       if (from !== slot) this.rackMoveCount++;
       else this.tutorial?.note('sameSlot');
@@ -4158,7 +4205,9 @@ export class TableScene extends Phaser.Scene {
     }
     if (slot !== null) {
       const before = this.shownSlots();
+      const old = [...this.slots];
       this.placeBlock(ids, slot, lead);
+      this.railMine = railAfterMove(old, this.slots, this.railMine, isRailSlot);
       this.saveManual();
       this.tutorial?.note('groupMove');
       if (rackMoved(before, this.shownSlots())) sfx.tok();
@@ -4878,12 +4927,12 @@ export class TableScene extends Phaser.Scene {
     this.sync();
   }
 
-  /** Elle yapılan son düzene dön; o düzende olmayan (sonradan gelen) taşlar boş yuvalara eklenir. */
+  /** Elle yapılan son düzene dön (ek bölme olduğu gibi kalır); o düzende olmayan (sonradan gelen) taşlar boş yuvalara eklenir. */
   private restoreManual() {
     if (!this.manualSlots) return;
     const ids = new Set(this.me.hand.map((t) => t.id));
     const before = this.shownSlots();
-    this.slots = this.manualSlots.map((id) => (id !== null && ids.has(id) ? id : null));
+    this.slots = manualRack(this.manualSlots, this.slots, this.railKept(), isRailSlot, ids);
     this.syncSlots();
     if (rackMoved(before, this.shownSlots())) sfx.shuffle();
     this.sync();
@@ -4918,7 +4967,7 @@ export class TableScene extends Phaser.Scene {
     return this.me.openedThisTurn && this.s.phase === 'action' && this.s.current === 0;
   }
 
-  /** Öner'in baktığı taşlar: oyuncunun üst bölmeye ayırdıkları karışmaz. */
+  /** Öner'in baktığı taşlar: oyuncunun ek bölmeye koydukları karışmaz. */
   private suggestHand(): Tile[] {
     const kept = this.railKept();
     return kept.size ? this.me.hand.filter((t) => !kept.has(t.id)) : this.me.hand;
@@ -5064,6 +5113,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.ctrl) return;
     this.normSlots();
     this.updateStep();
+    this.saveRail();
     this.reportRack();
     this.syncing = true;
     try {
