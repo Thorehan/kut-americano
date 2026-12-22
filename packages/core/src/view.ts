@@ -26,6 +26,7 @@ function rotateResult(r: RoundResult, me: number): RoundResult {
     ...r,
     winner: r.winner === null ? null : toView(r.winner, me),
     penalties: rotate(r.penalties, me),
+    ...(r.held ? { held: rotate(r.held, me) } : {}),
     extras: rotate(r.extras ?? [0, 0, 0, 0], me),
     deltas: rotate(r.deltas, me),
   };

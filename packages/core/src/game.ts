@@ -137,9 +137,14 @@ export interface RoundResult {
   ciftEli?: boolean;
   /** Özel el miydi (§82): sıralamaya, istatistiğe, rozete, göreve ve pass'e yazılmaz. Çarpanı ×1'dir. */
   custom?: boolean;
-  /** Her oyuncunun elinde kalan taşların ham ceza toplamı. */
+  /**
+   * Çarpana giren ceza: elde kalan taşların toplamı. Çift Eli'nde elde kalan okeyin +50'si de buradadır
+   * (puan = penalties × multiplier + extras; eski istemci de aynı hesabı gösterir).
+   */
   penalties: number[];
-  /** Okeyi alınma / işlek atma gibi el içinde yazılan ek cezalar (koltuk bazında, çarpansız). */
+  /** Çift Eli'nde `penalties` içindeki okey cezası payı (yalnız varsa; hesabı ayrı yazmak için). */
+  held?: number[];
+  /** Okeyi alınma / işlek atma gibi el içinde yazılan ek cezalar (koltuk bazında, çarpansız). Çift Eli dışında elde kalan okey de. */
   extras: number[];
   /** Bu elde her koltuğa yazılan puan. */
   deltas: number[];
@@ -1044,7 +1049,10 @@ export class Game {
     const s = this.state;
     const c = this.contract;
     const penalties = s.players.map((p) => p.hand.reduce((sum, t) => sum + tilePenalty(t), 0));
-    const multiplier = winner === null || !ft ? 1 : FINISH_MULT[ft] * (c.mode === 'ciftEli' ? 2 : 1);
+    // Çift Eli: kimse bitiremese de ×2; elde kalan okeyin cezası çarpana girer, el içi cezalar (işlek, okeyi alınma) girmez.
+    const cift = c.mode === 'ciftEli';
+    const multiplier = (winner === null || !ft ? 1 : FINISH_MULT[ft]) * (cift ? 2 : 1);
+    const held = [0, 0, 0, 0];
     const deltas = [0, 0, 0, 0];
 
     // Elinde okey kalan (cezası yazılan) her oyuncuya okey başına +50, herkese duyurulur.
@@ -1053,11 +1061,15 @@ export class Game {
       const counted = winner === null || (s.mode === 'solo' ? i !== winner : teamOf(i) !== teamOf(winner));
       const jokers = p.hand.filter((t) => t.joker).length;
       if (!counted || !jokers) return;
-      s.extraPenalties[i] += OKEY_HELD_PENALTY * jokers;
+      const amount = OKEY_HELD_PENALTY * jokers;
+      if (cift) {
+        held[i] = amount;
+        penalties[i] += amount;
+      } else s.extraPenalties[i] += amount;
       heldEvents.push({
         type: 'okeyHeld',
         seat: i,
-        text: `${p.name} elinde ${jokers > 1 ? jokers + ' okey' : 'okey'} kaldı: +${OKEY_HELD_PENALTY * jokers} ceza!`,
+        text: `${p.name} elinde ${jokers > 1 ? jokers + ' okey' : 'okey'} kaldı: +${amount} ceza${cift ? ` (×${multiplier})` : ''}!`,
       });
     });
     const extras = s.extraPenalties.slice();
@@ -1080,9 +1092,10 @@ export class Game {
       winner,
       finishType: ft,
       multiplier,
-      ciftEli: c.mode === 'ciftEli',
+      ciftEli: cift,
       ...(c.custom ? { custom: true } : {}),
       penalties,
+      ...(held.some((x) => x) ? { held } : {}),
       extras,
       deltas,
     };
@@ -1094,7 +1107,7 @@ export class Game {
 
     const text =
       winner === null
-        ? 'Ortada taş kalmadı, el berabere bitti.'
+        ? `Ortada taş kalmadı, el berabere bitti${cift ? ` (Çift Eli, ×${multiplier})` : ''}.`
         : `${s.players[winner].name} eli bitirdi! (${FINISH_NAMES[ft!]}${multiplier > 1 ? `, ×${multiplier}` : ''})`;
     const events: GameEvent[] = [{ type: 'roundEnd', seat: winner ?? -1, text }, ...heldEvents];
     if (last) events.push({ type: 'gameEnd', seat: -1, text: 'Oyun bitti!' });

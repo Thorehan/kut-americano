@@ -180,9 +180,9 @@ describe('puanlama', () => {
     expect(g.state.history[0].deltas).toEqual([-50, 40 + 50, -50, 40 + 50]);
   });
 
-  it('çift eli: puanlar ×2 (normal bitiş −100)', () => {
+  it('çift eli: puanlar ×2 (normal bitiş −100), elde kalan okeyin +50’si dahil', () => {
     const g = finishWith('solo', 'r4', FULL_ORDER.findIndex((i) => CONTRACTS[i].mode === 'ciftEli'));
-    expect(g.state.history[0].deltas).toEqual([-100, 26, 20, 54 + 50]);
+    expect(g.state.history[0].deltas).toEqual([-100, 26, 20, (27 + 50) * 2]);
     // Çift Eli tam oyunda 14. el (§28 C1): ardından Elden Bitme gelir, oyun bitmez
     expect(g.state.phase).toBe('roundOver');
   });
