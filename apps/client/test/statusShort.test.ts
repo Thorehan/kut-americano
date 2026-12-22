@@ -14,6 +14,7 @@ it('uzun yönlendirmelerin kısası aynı işi söyler, her biri asıl yazıdan 
     'Tam 5 çiftle aç ("Öner") ya da taş at',
     'Tek seferde açabiliyorsan "Öner" · yoksa bir taş at',
     'El tek seferde bitmiyor · bir taş at ("Öner" ıstakayı diz)',
+    'Bağlantın koptu · yerine bot oynuyor',
     'Yan taşı almadın · diğerlerine soruluyor, sonra ortadan çekeceksin…',
     layWaitText({ opened: true, need: 1, ok: [false], rule: '' }),
     layWaitText({ opened: false, need: 2, ok: [true], rule: '' }),

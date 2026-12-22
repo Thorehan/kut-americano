@@ -18,6 +18,7 @@ const SHORT: [RegExp, string[]][] = [
   [/^Çifti sende!/, ['Alıyor musun?']],
   [/^Yan taşı istiyor musun/, ['İstiyor musun?']],
   [/ soruluyor/, ['Soruluyor…']],
+  [/^Bağlantın koptu ·/, ['Bağlantın koptu']],
 ];
 
 export function shortStatus(text: string): string[] {

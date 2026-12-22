@@ -52,6 +52,7 @@ import { renamePlayer } from '../ui/rename';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { playRewardedVideo } from '../ui/videoAd';
+import { netButton, netYok } from '../ui/internetsiz';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
@@ -661,6 +662,7 @@ export class ProfileScene extends Phaser.Scene {
       ).setOrigin(0.5),
     );
     const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? `İzle · +${nextVideoReward()}` : 'Yarın', async () => {
+      if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;
       const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
@@ -668,6 +670,7 @@ export class ProfileScene extends Phaser.Scene {
       this.redraw();
     }, UI.green, 20).setIcon(icon('video'), 28);
     vb.setEnabled(left > 0);
+    if (left > 0) netButton(vb, () => vb.setColor(UI.green));
     c.add(vb);
   }
 
@@ -1071,6 +1074,7 @@ export class ProfileScene extends Phaser.Scene {
     );
     const left = videosLeft();
     const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
+      if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;
       const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
@@ -1078,6 +1082,7 @@ export class ProfileScene extends Phaser.Scene {
       this.redraw();
     }, UI.green, 19);
     vb.setIcon(icon('video'), 28).setEnabled(left > 0);
+    if (left > 0) netButton(vb, () => vb.setColor(UI.green));
     c.add(vb);
 
     // §72 A (Y1): "Setler" 6. alt sekme

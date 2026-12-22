@@ -9,6 +9,7 @@ import { icon } from './icons';
 import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { flyKp, xpSpot } from './kpFly';
 import { playRewardedVideo } from './videoAd';
+import { netButton, netYok } from './internetsiz';
 
 export function fmt(n: number): string {
   return n.toLocaleString('tr-TR');
@@ -142,12 +143,14 @@ export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
   };
   c.add(new Button(scene, GAME_W / 2 - 150, 500, 260, 62, `Al · +${fmt(d.amount)} ${KP}`, () => close(claimDaily(1)), UI.slate, 19));
   const dbl = new Button(scene, GAME_W / 2 + 150, 500, 280, 62, `2 Kat · +${fmt(d.amount * 2)} ${KP}`, async () => {
+    if (netYok(scene, 8500)) return;
     c.setVisible(false);
     const ok = await playRewardedVideo(scene, `+${fmt(d.amount * 2)} ${KP}`);
     c.setVisible(true);
     if (ok) close(claimDaily(2));
   }, UI.green, 19);
-  dbl.setIcon(icon('video'), 28).setShine('video', '2×');
+  dbl.setIcon(icon('video'), 28);
+  netButton(dbl, () => dbl.setColor(UI.green).setShine('video', '2×'));
   c.add(dbl);
   popIn(scene, c);
 }

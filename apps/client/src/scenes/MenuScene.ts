@@ -50,6 +50,8 @@ import { PROFILE_TAB } from './ProfileScene';
 import { checkBadges } from '../progress';
 import { type Balon, balon, sawBalon } from '../balon';
 import { onPosta, postaBalon } from '../posta';
+import { isOffline, onOfflineChange } from '../net/online';
+import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
@@ -251,6 +253,9 @@ export class MenuScene extends Phaser.Scene {
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
     this.watchInstall(); // K34 "Uygulamayı yükle": aynı yerde, güncelleme kartı yokken
     this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
+    // internetsiz görünüm (K36): ilk hâlini her parça kurulurken boyar; açılış animasyonu sürerken değiştiyse sonunda düzelir
+    this.events.once('shutdown', onOfflineChange(() => this.paintNet()));
+    this.time.delayedCall(2500, () => this.paintNet());
 
     this.renderOrder();
 
@@ -463,7 +468,7 @@ export class MenuScene extends Phaser.Scene {
       band.setAlpha(run.on && b.visible ? b.alpha : 0); // buton solukken ışık da soluk
     };
     const sweep = () => {
-      if (!band.active || !b.active || matchQueue.active || onlineLockLeft() > 0 || this.overlay) return;
+      if (!band.active || !b.active || matchQueue.active || onlineLockLeft() > 0 || isOffline() || this.overlay) return;
       const half = b.faceRect().w / 2 + 80;
       run.dx = -half;
       run.on = true;
@@ -758,7 +763,9 @@ export class MenuScene extends Phaser.Scene {
 
   private refreshVideo() {
     const next = nextVideoReward();
-    this.videoBtn.setLabel(next > 0 ? `+${next}` : 'Yarın').setAlpha(next > 0 ? 1 : 0.55);
+    const off = isOffline();
+    this.videoBtn.setLabel(next > 0 ? `+${next}` : 'Yarın').setColor(off ? NET_GRI : UI.amber).setAlpha(off ? NET_SOLUK : next > 0 ? 1 : 0.55);
+    this.videoBadge.setAlpha(off ? 0.5 : 1);
     // ilerleme noktaları
     this.videoBadge.removeAll(true);
     const done = videosWatched();
@@ -1006,6 +1013,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private async watchVideo() {
+    if (netYok(this)) return;
     const amount = nextVideoReward();
     if (amount <= 0) {
       sfx.error();
@@ -1093,6 +1101,7 @@ export class MenuScene extends Phaser.Scene {
     // ortada online maç bulma (C1); botlarla oyun hemen altında (C3)
     // birincil: online (büyük) · ikincil: botlarla (küçük, altında; seçenekleri alt sayfada)
     this.onlineLookKey = '';
+    this.netFaded = false;
     this.lockStrip = null;
     this.lockCardDue = false;
     // şerit açılışın grab/enter'ına girmesin: oyna alanıyla birlikte, kendi solmasıyla gelir
@@ -1108,8 +1117,14 @@ export class MenuScene extends Phaser.Scene {
     this.searchState = null;
     this.onlineBtn = new Button(this, GAME_W / 2, 336, 400, 96, 'ONLINE OYNA', () => this.onlineTap(), UI.green, 34).setIcon(icon('globe'), 40);
     this.onlineSub = txt(this, GAME_W / 2, 278, '', 16, UI.cream, 900).setOrigin(0.5);
-    new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.botsTap(), UI.blue, 18).setIcon(icon('play'), 20);
+    this.botsBtn = new Button(this, GAME_W / 2, 428, 240, 50, 'Botlarla Oyna', () => this.botsTap(), UI.blue, 18).setIcon(icon('play'), 20);
     this.quickSub = txt(this, GAME_W / 2, 460, '', 15, UI.muted, 800).setOrigin(0.5, 0);
+    // internetsiz görünüm (K36): düğmenin üstündeki satır ve KP'nin nereye gittiği; bağlantı varken gizli
+    const line = txt(this, 0, 271, 'İnternet yok · botlarla oynayabilirsin', 17, UI.goldHex, 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+    line.setX(GAME_W / 2 - (line.width + 32) / 2 + 32);
+    this.netLine = [line, wifiYok(this, line.x - 20, 270, 0.62)];
+    this.netKp = txt(this, GAME_W / 2, 484, 'KP ödülün internet gelince posta kutuna düşer', 15, UI.cream, 800).setOrigin(0.5, 0);
+    for (const o of [...this.netLine, this.netKp]) o.setVisible(false);
     this.unsubQueue?.();
     this.unsubQueue = matchQueue.on((e) => this.onQueueEvent(e));
     this.events.once('shutdown', () => {
@@ -1137,6 +1152,21 @@ export class MenuScene extends Phaser.Scene {
 
   private onlineBtn!: Button;
   private onlineSub!: Phaser.GameObjects.Text;
+  private botsBtn!: Button;
+  private netLine: (Phaser.GameObjects.Text | Phaser.GameObjects.Graphics)[] = [];
+  private netKp!: Phaser.GameObjects.Text;
+  /** İnternet isteyen öbür düğmelerin (Arkadaşla kartı, Arkadaşlar sekmesi) soluk / bugünkü görünümü. */
+  private netPaint: ((off: boolean) => void)[] = [];
+  /** ONLINE OYNA şu an soluk mu (saydamlık yalnız değişince yazılır: açılış animasyonu bölünmesin). */
+  private netFaded = false;
+
+  /** İnternet gitti / geldi: her şey yerinde kalır, internet isteyenler solar ya da eski hâline döner. */
+  private paintNet() {
+    const off = isOffline();
+    this.netPaint.forEach((f) => f(off));
+    this.refreshVideo();
+    this.renderOnline();
+  }
   /** Çıkış cezası sayacı: ONLINE OYNA'nın üstünde şerit (§46 A). */
   private lockStrip: TimedStrip | null = null;
   /** Ceza kartı birazdan gelecek (menüye maçtan dönüldü): şerit kartın dönüşümüyle gelsin, ayrıca açılmasın. */
@@ -1191,6 +1221,7 @@ export class MenuScene extends Phaser.Scene {
       showNotice(this, 'info', 'Online sunucu henüz yayında değil');
       return;
     }
+    if (!matchQueue.active && netYok(this)) return; // süren arama internetsizken de iptal edilebilir
     const left = onlineLockLeft();
     if (left > 0) {
       // §46: şerit sallanır ve ceza ayrıntısı bugünkü gibi açılır
@@ -1287,6 +1318,7 @@ export class MenuScene extends Phaser.Scene {
     tpaint();
     c.add(
       new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
+        if (netYok(this)) return;
         if (tableFee(table) > profile().kp) {
           showNotice(this, 'warn', 'Bu masa için KP yetmiyor');
           return;
@@ -1350,12 +1382,17 @@ export class MenuScene extends Phaser.Scene {
   private renderOnline() {
     if (!this.onlineBtn?.active) return;
     const left = onlineLockLeft();
+    const off = isOffline() && !matchQueue.active;
     const mmss = (ms: number) => {
       const t = Math.max(0, Math.ceil(ms / 1000));
       return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     };
     let sub = 'Gerçek oyuncularla · türü sen seç';
-    if (left > 0) {
+    if (off) {
+      this.onlineBtn.setLabel('ONLINE OYNA');
+      this.onlineLook('globe', NET_GRI);
+      if (left > 0 && !this.lockStrip?.active && !this.lockCardDue && !this.stripHold) this.showLockStrip(null);
+    } else if (left > 0) {
       // geri sayım düğmenin üstündeki şeritte (§46 A); düğme kilitli görünür, alt yazı şerit sürerken gizli
       this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('lock', UI.slate);
@@ -1371,7 +1408,13 @@ export class MenuScene extends Phaser.Scene {
       this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('globe', UI.green);
     }
-    this.onlineSub.setText(sub).setVisible(!(left > 0 && (this.lockStrip?.active || this.stripHold)));
+    const strip = left > 0 && (!!this.lockStrip?.active || this.stripHold);
+    this.onlineSub.setText(sub).setVisible(!off && !strip);
+    if (off !== this.netFaded) this.onlineBtn.setAlpha(off ? NET_SOLUK : 1);
+    this.netFaded = off;
+    this.botsBtn.setColor(off ? UI.green : UI.blue);
+    for (const o of this.netLine) o.setVisible(off && !strip);
+    this.netKp.setVisible(off && !this.inviteC?.active); // çağrı kartı aynı bantta
     const searching = matchQueue.active && left <= 0;
     if (searching && !this.searchOn) this.startSearchGlow();
     else if (!searching && this.searchOn) this.stopSearchGlow();
@@ -1917,7 +1960,9 @@ export class MenuScene extends Phaser.Scene {
 
   private buildSideCards() {
     const online = connection.available;
+    this.netPaint = [];
     this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
+      if (netYok(this)) return;
       const left = onlineLockLeft();
       if (left > 0) {
         const m = Math.floor(left / 60_000);
@@ -1929,7 +1974,7 @@ export class MenuScene extends Phaser.Scene {
       if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
       const go = () => this.scene.start('lobby', {});
       if (!this.askAccount(go)) go();
-    });
+    }, undefined, online);
     const done = load('kut-tutorial-done') === '1';
     this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.updateFirst() || this.showTutorialChoice(), done ? undefined : 'YENİ');
   }
@@ -1946,6 +1991,8 @@ export class MenuScene extends Phaser.Scene {
     i: number,
     onTap: () => void,
     badge?: string,
+    /** İnternet ister: bağlantı yokken simgesi gri, kart soluk. */
+    net = false,
   ) {
     const w = 196;
     const h = 236;
@@ -1965,11 +2012,10 @@ export class MenuScene extends Phaser.Scene {
     // ikon yuvarlağı
     g.fillStyle(0x06191b, 0.25);
     g.fillCircle(0, -40, 50);
-    g.fillStyle(color, 1);
-    g.fillCircle(0, -44, 46);
-    g.fillStyle(0xffffff, 0.22);
-    g.fillCircle(0, -58, 30);
-    c.add(g);
+    const disk = this.add.graphics();
+    const paintDisk = (col: number) => disk.clear().fillStyle(col, 1).fillCircle(0, -44, 46).fillStyle(0xffffff, 0.22).fillCircle(0, -58, 30);
+    paintDisk(net && isOffline() ? 0x8a9a98 : color);
+    c.add([g, disk]);
     c.add(this.add.image(0, -44, icon(ic)).setScale(0.58));
     c.add(txt(this, 0, 26, title, 29, '#123c41', 900).setOrigin(0.5));
     c.add(txt(this, 0, 50, sub, 17, '#4d6b68', 800, { align: 'center', lineSpacing: 2 }).setOrigin(0.5, 0));
@@ -2011,10 +2057,16 @@ export class MenuScene extends Phaser.Scene {
       unpress();
       onTap();
     });
-    if (locked) c.setAlpha(decorative() && !don ? 0 : 0.75);
+    const full = locked ? 0.75 : net && isOffline() ? 0.5 : 1;
+    if (don || !decorative()) c.setAlpha(full);
+    if (net)
+      this.netPaint.push((off) => {
+        paintDisk(off ? 0x8a9a98 : color);
+        c.setAlpha(off ? 0.5 : 1);
+      });
     // giriş: oyna alanıyla birlikte, kartlar kısa arayla (GIRIS); süzülme süs (azaltılmışta yok)
     if (decorative()) {
-      this.tweens.add({ targets: c, alpha: locked ? 0.75 : 1, y, duration: this.giris.ms, delay: this.giris.card + i * this.giris.step, ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: c, alpha: full, y, duration: this.giris.ms, delay: this.giris.card + i * this.giris.step, ease: 'Cubic.easeOut' });
       this.tweens.add({ targets: c, angle: i ? 1 : -1, duration: 2200, delay: 1100, yoyo: true, repeat: -1, ease: EASE.inOut });
     }
   }
@@ -2130,6 +2182,7 @@ export class MenuScene extends Phaser.Scene {
       inv,
       498,
       (code) => {
+        if (netYok(this)) return;
         dismissInvite(inv.ref);
         sfx.select();
         const go = () => this.scene.start('lobby', { join: code });
@@ -2153,7 +2206,7 @@ export class MenuScene extends Phaser.Scene {
     const items: { label: string; ic: IconName; color: number; onTap: () => void; badge?: Balon; friends?: boolean }[] = [
       { label: 'Profil', ic: 'user', color: UI.blue, onTap: open(PROFILE_TAB.profil) },
       // §54 K8: 6. sekme ikinci sırada (taslaktaki gibi); diğer beşinin sırası aynı
-      { label: 'Arkadaşlar', ic: 'team', color: 0x1f8a8a, onTap: () => this.openFriendsWin(), friends: true },
+      { label: 'Arkadaşlar', ic: 'team', color: 0x1f8a8a, onTap: () => netYok(this) || this.openFriendsWin(), friends: true },
       { label: 'Görevler', ic: 'check', color: 0x2f8f57, onTap: open(PROFILE_TAB.gorevler), badge: balon('gorevler') },
       { label: 'Rozetler', ic: 'trophy', color: UI.amber, onTap: open(PROFILE_TAB.rozetler), badge: balon('rozetler') },
       { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza), badge: balon('magaza') },
@@ -2172,8 +2225,16 @@ export class MenuScene extends Phaser.Scene {
     g.strokeRoundedRect(x0, y - 40, w, 84, 30);
     items.forEach((it, i) => {
       const cx = x0 + 12 + step / 2 + i * step;
-      new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
-      txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
+      const b = new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
+      const t = txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
+      if (it.friends) {
+        const paint = (off: boolean) => {
+          b.setColor(off ? NET_GRI : it.color).setAlpha(off ? NET_SOLUK : 1);
+          t.setAlpha(off ? NET_SOLUK : 1);
+        };
+        paint(isOffline());
+        this.netPaint.push(paint);
+      }
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
       const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
       if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)

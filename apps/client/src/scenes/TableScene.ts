@@ -64,6 +64,10 @@ import { clearIslek, gameKey, readIslek, writeIslek } from '../oyunIzi';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
+import { onOfflineChange } from '../net/online';
+import { botKp } from '../offlineKp';
+import { NET_GRI, NET_SOLUK, netButton, netYok, wifiYok } from '../ui/internetsiz';
+import { zarfCiz } from '../ui/balonCiz';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
@@ -143,6 +147,7 @@ import {
   KP,
   award,
   endReward,
+  mailedReward,
   type OkeyCard,
   okeyRewardLine,
   grant,
@@ -392,6 +397,8 @@ const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
+/** Kendi bağlantım bu kadar kopuk kalınca "Bağlantın koptu" şeridi çıkar (kısa dalgalanmada yanıp sönmesin). */
+const KOPUK_MS = 1000;
 /** İstekten sonra sıradakinin ortadan çekişi bu kadar gecikir: önce isteyenin alışı okunur (N17). */
 // K28 (N37) taş isteme sırası: view/claimTiming.ts
 /** Dağıtmada DAĞITAN / BAŞLAR etiketlerinin yeri (görünüm koltuğu): ben ıstakanın sol üstü, diğerleri kart üstü. */
@@ -644,6 +651,8 @@ export class TableScene extends Phaser.Scene {
     /** Bu oyunla atlanan seviye ve ödülü (yoksa 0). */
     level: number;
     levelKp: number;
+    /** İnternetsiz bitti: KP (kp + okeyKp; günlük sınır dolduysa 0) posta kutusuna düşecek, hesaba işlenmedi. */
+    mailed: boolean;
     doubled: boolean;
     /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
     shown: boolean;
@@ -734,6 +743,7 @@ export class TableScene extends Phaser.Scene {
     this.pauseView = null;
     this.wasPaused = false;
     this.hadVote = false;
+    this.netDownAt = 0;
     this.overlay = null;
     this.overlayKind = 'none';
     this.overlayTimers = [];
@@ -873,6 +883,34 @@ export class TableScene extends Phaser.Scene {
         else if (m.t === 'giftNo') this.giftReply(m.reason, m.to);
       });
       this.events.once('shutdown', offGift);
+    }
+    if (this.ctrl.online) {
+      // kendi bağlantım: kopunca şerit, dönünce kendiliğinden kalkar (yeniden bağlanmayı connection yapar)
+      const down = () => {
+        if (this.netDownAt) return;
+        this.netDownAt = Date.now();
+        this.time.delayedCall(KOPUK_MS + 20, () => this.updateStatus());
+      };
+      const up = () => {
+        if (!this.netDownAt) return;
+        this.netDownAt = 0;
+        if (this.statusTone === 'kopuk') this.noteUntil = 0;
+        this.updateStatus();
+      };
+      const offConn = connection.onStatus((st) => (st === 'open' ? up() : down()));
+      // ağ sessizce gidince soket uzun süre açık görünebilir: yoklanır, 4 sn'de hiçbir ileti gelmezse kopmuş sayılır
+      let rx = 0;
+      const offRx = connection.on(() => {
+        rx = Date.now();
+        if (connection.status === 'open') up();
+      });
+      const offNet = onOfflineChange((v) => {
+        if (!v) return;
+        const t0 = Date.now();
+        connection.resumeCheck();
+        this.time.delayedCall(4000, () => rx < t0 && down());
+      });
+      this.events.once('shutdown', () => (offConn(), offRx(), offNet()));
     }
     if (this.ctrl.online) {
       const off = connection.on((m) => {
@@ -1967,6 +2005,8 @@ export class TableScene extends Phaser.Scene {
     // §38 U7: uyarı kartıyla aynı okunaklılık (25; telefonda ≈13 px)
     this.statusT = txt(this, 0, 0, '', 25, '#fff', 900).setOrigin(0.5);
     this.statusBox = this.add.container(STATUS.x, STATUS.y, [this.statusBg, this.statusT]).setDepth(175);
+    this.statusNet = null;
+    if (this.ctrl.online) this.statusBox.add((this.statusNet = wifiYok(this, 0, -1, 0.8).setVisible(false)));
     // §66: masa uyarıları yönlendirme şeridinin yerinde ince şerit olarak çıkar; görünürken yazı gizlenir
     this.noticeOn = false;
     setNoticeHost(this, {
@@ -3249,7 +3289,17 @@ export class TableScene extends Phaser.Scene {
   private statusText = '';
   /** Ray üstünde uzun yazıya yer kalmazsa denenecek kısa karşılıkları (uzundan kısaya). */
   private statusShort: string[] = [];
-  private statusTone: 'info' | 'turn' = 'info';
+  private statusTone: 'info' | 'turn' | 'kopuk' = 'info';
+  /** Kopuk şeridinde yazının solundaki işaret (ve ona ayrılan genişlik). */
+  private statusNet: Phaser.GameObjects.Graphics | null = null;
+  private get statusPad() {
+    return this.statusTone === 'kopuk' ? 30 : 0;
+  }
+  /** Online masada kendi bağlantımın koptuğu an (bağlıyken 0); çok kısa kopmada şerit çıkmaz. */
+  private netDownAt = 0;
+  private get netDown() {
+    return this.netDownAt > 0 && Date.now() - this.netDownAt >= KOPUK_MS && !!connection.session;
+  }
   /** Durum yazısının örtmemesi gereken yerler (per alanı ve şerit taşları, etiketler, atma yuvaları); her çizimde. */
   private statusAvoid: Rect[] = [];
 
@@ -3279,10 +3329,11 @@ export class TableScene extends Phaser.Scene {
     const right = this.railTilesRight();
     let x = STATUS.x;
     let y = this.stepOpen ? RAIL.rowY : STATUS.y;
-    let fs = 25;
+    const pad = this.statusPad;
+    let fs = pad ? 21 : 25;
     let h = 40;
     t.setFontSize(fs);
-    let w = Math.max(right >= 0 ? 120 : 240, t.width + 40);
+    let w = Math.max(right >= 0 ? 120 : 240, t.width + 40 + pad);
     // son 10 saniye: ıstakanın sağ üstündeki süre rozetinin soluna kadar (rozet yerinde kalır)
     const badge = this.clockBadgeOn();
     const maxX = badge && !this.stepOpen ? STATUS_CLOCK_MAX_X : right >= 0 ? RAIL.x + RAIL.w - 108 : RAIL.x + RAIL.w - 4;
@@ -3314,7 +3365,9 @@ export class TableScene extends Phaser.Scene {
     } else if (badge || this.stepOpen) x = Math.min(STATUS.x, maxX - w / 2); // boş eklentide yazı ıstakadan taşmaz
     this.placeStatus(x, y, badge);
     const tone = this.statusTone;
-    const fill = tone === 'turn' ? UI.gold : UI.panel;
+    const fill = tone === 'turn' ? UI.gold : pad ? 0x06191b : UI.panel;
+    t.setX(pad / 2);
+    this.statusNet?.setVisible(!!pad).setX(-t.width / 2 - 8);
     t.setColor(tone === 'turn' ? '#2a1d02' : '#ffffff');
     const g = this.statusBg;
     g.clear();
@@ -3322,7 +3375,7 @@ export class TableScene extends Phaser.Scene {
     g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
     g.fillStyle(fill, 0.97);
     g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    g.lineStyle(2, tone === 'turn' ? 0xffe9a8 : UI.stroke, 1);
+    g.lineStyle(2, tone === 'turn' ? 0xffe9a8 : pad ? 0xe8743b : UI.stroke, 1);
     g.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
     // ray açılıp kapanınca uyarı şeridi de durum yazısıyla aynı kurala göre yer değiştirir
     if (this.noticeOn) relayoutNotice(this);
@@ -3403,7 +3456,7 @@ export class TableScene extends Phaser.Scene {
       width ??
       ((fs: number) => {
         this.statusT.setFontSize(fs);
-        return Math.max(o.minW ?? 180, this.statusT.width + 32);
+        return Math.max(o.minW ?? 180, this.statusT.width + 32 + this.statusPad);
       });
     // telefonda ≈11 ve ≈10 px; daha küçüğü okunmaz (normal yazı 25)
     const widths = [22, 20].map((fs) => ({ fs, w: measure(fs) }));
@@ -5669,7 +5722,7 @@ export class TableScene extends Phaser.Scene {
     this.updateOverlays();
   }
 
-  private setStatus(text: string, tone: 'info' | 'turn') {
+  private setStatus(text: string, tone: 'info' | 'turn' | 'kopuk') {
     this.statusText = text;
     this.statusShort = shortStatus(text);
     this.statusTone = tone;
@@ -5678,7 +5731,15 @@ export class TableScene extends Phaser.Scene {
 
   private updateStatus() {
     // dağıtmada yönlendirme şeridi gizli (ipucu hapı işini görür)
-    this.statusBox.setVisible(!this.dealBusy && !this.noticeOn);
+    const kopuk = this.netDown;
+    this.statusBox.setVisible((!this.dealBusy || kopuk) && !this.noticeOn);
+    if (kopuk) {
+      // kendi bağlantım koptu: yeniden bağlanana dek bu yazar (yönlendirmenin anlamı yok)
+      if (this.paused) this.statusBox.setDepth(3950).setVisible(!this.noticeOn && !this.stepUsed() && this.overlayKind === 'none');
+      else this.statusBox.setDepth(175);
+      this.setStatus(this.paused ? 'Bağlantın koptu' : 'Bağlantın koptu · yerine bot oynuyor', 'kopuk');
+      return;
+    }
     if (this.dealBusy) return;
     if (this.time.now < this.noteUntil) return;
     this.statusBox.setDepth(175);
@@ -6776,12 +6837,16 @@ export class TableScene extends Phaser.Scene {
         st.onlineGames++;
         badges.push(award('online'));
       }
-      // Not: internetsiz oyunda (offlineKp.ts `botKp`) bot oyununun KP'si bu tek noktadan geçirilecek.
       const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
-      const r = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, botOkey: botOkeyReward() });
-      const g = grant(r.kp + r.okeyKp, r.xp);
+      const all = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, botOkey: botOkeyReward() });
+      // internetsiz bot oyunu (K36): KP günün toplamına yazılır, internet gelince posta kutusuna düşer; XP hemen
+      const pay = this.ctrl.online ? null : botKp(all.kp + all.okeyKp);
+      const mailed = !!pay && pay.now !== all.kp + all.okeyKp;
+      const r = mailed ? mailedReward(all, pay.later) : all;
+      const now = mailed ? 0 : r.kp + r.okeyKp;
+      const g = grant(now, r.xp);
       if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
-      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - r.kp - r.okeyKp, doubled: false, shown: false, cardShown: false };
+      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, doubled: false, shown: false, cardShown: false };
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -7035,30 +7100,44 @@ export class TableScene extends Phaser.Scene {
       rg.lineStyle(2, UI.gold, 0.6);
       rg.strokeRoundedRect(cx - 330, ry - 30, 660, 60, 26);
       c.add(rg);
-      c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
+      const mail = fg.mailed ? fg.kp + fg.okeyKp : 0;
+      if (mail) c.add(zarfCiz(this, cx - 298, ry - 2, 40));
+      else if (fg.mailed) c.add(this.add.image(cx - 298, ry - 1, icon('star')).setScale(0.36));
+      else c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
       // okeyle biten ellerin (ve seviyenin) ödülü derecenin altında ayrı kısa satır
-      const more = [
-        okeyRewardLine(fg, KP, fg.levelKp > 0),
-        fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '',
-      ].filter(Boolean).join(' · ');
+      const seviye = fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '';
+      const more = fg.mailed
+        ? mail
+          ? `${KP}, internet gelince posta kutuna düşer`
+          : `İnternetsiz günlük ${KP} sınırı doldu`
+        : [okeyRewardLine(fg, KP, fg.levelKp > 0), seviye].filter(Boolean).join(' · ');
       if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
-      const rt = txt(this, cx - 270, more ? ry - 11 : ry, `+${fmt(fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+      const rt = txt(this, cx - 270, more ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
-      const dbl = new Button(this, cx + 200, ry, 230, 50, `2 Kat · +${fmt(fg.kp)}`, async () => {
+      // internetsizken alt satır KP'nin yerini söyler: seviye ödülü (hemen verildi) üst satırın sağında
+      const lt = fg.mailed && seviye ? fitText(txt(this, rt.x + rt.width + 12, ry - 10, '', 15, UI.goldHex, 800).setOrigin(0, 0.5), seviye, 345 - rt.width - 12, 15, 13) : null;
+      if (lt) c.add(lt);
+      const dbl = new Button(this, cx + 200, ry, 230, 50, fg.kp ? `2 Kat · +${fmt(fg.kp)}` : '2 Kat', async () => {
         if (fg.doubled) return;
+        if (!fg.kp) return showNotice(this, 'info', `Günlük sınır doldu, bu oyunda katlanacak ${KP} yok.`);
+        if (netYok(this)) return;
         const ok = await playRewardedVideo(this, `+${fmt(fg.kp)} ${KP}`);
         if (!ok) return;
         fg.doubled = true;
         showGain(this, grant(fg.kp));
-        rt.setText(`+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
+        // internetsiz biten oyunda asıl ödül postada, katı hesapta: toplam tek sayı gibi yazılmaz
+        lt?.destroy();
+        rt.setText(fg.mailed ? `${rt.text}  · 2 kat ✓` : `+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
         dbl.setEnabled(false);
       }, UI.green, 18);
-      dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled).setShine('video', '2×');
+      dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled);
+      if (!fg.kp) dbl.setColor(NET_GRI).setAlpha(NET_SOLUK);
+      else if (!fg.doubled) netButton(dbl, () => !fg.doubled && dbl.setColor(UI.green).setShine('video', '2×'));
       c.add(dbl);
       if (!fg.shown) {
         fg.shown = true;
         // tek kutlama: jetonlar ödül şeridinden uçar (XP şeritte yazar)
-        this.time.delayedCall(500, () => showGain(this, { kp: fg.kp + fg.okeyKp + fg.levelKp, xp: 0, levelUp: fg.level || undefined, badges: [] }, cx - 298, ry));
+        this.time.delayedCall(500, () => showGain(this, { kp: (fg.mailed ? 0 : fg.kp + fg.okeyKp) + fg.levelKp, xp: 0, levelUp: fg.level || undefined, badges: [] }, cx - 298, ry));
       }
     }
 
@@ -7071,13 +7150,15 @@ export class TableScene extends Phaser.Scene {
     const half = this.ctrl.online ? refundableFee() : 0;
     if (half > 0) {
       const rb = new Button(this, cx + W / 2 - 150, top + 44, 260, 50, `Ücretin yarısı · +${fmt(half)}`, async () => {
+        if (netYok(this)) return;
         const ok = await playRewardedVideo(this, `+${fmt(half)} ${KP} iade`);
         if (!ok) return;
         const got = claimHalfRefund();
         if (got) showGain(this, { kp: got, xp: 0, badges: [] });
         rb.setLabel('İade alındı ✓').setEnabled(false);
       }, UI.amber, 16);
-      rb.setIcon(icon('video'), 22).setShine('video'); // "2×" etiketi burada yanlış anlam verir: yalnız ışık
+      rb.setIcon(icon('video'), 22);
+      netButton(rb, () => rb.setColor(UI.amber).setShine('video')); // "2×" etiketi burada yanlış anlam verir: yalnız ışık
       c.add(rb);
     }
 

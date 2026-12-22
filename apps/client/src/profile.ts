@@ -587,6 +587,16 @@ export function endReward(
   return { ...r, okeyKp: k.kp, mailKp: 0, okeyXp: k.xp, xp: r.xp + k.xp, card };
 }
 
+/**
+ * İnternetsiz bot oyununun ödülü: KP hesaba değil posta kutusuna gider. `later`: günlük sınıra sığan tutar (offlineKp.ts
+ * `botKp`); önce derece KP'sini, kalanı okey ödülünü karşılar. XP aynı kalır, hemen verilir.
+ */
+export function mailedReward(r: EndReward, later: number): EndReward {
+  const kp = Math.min(r.kp, later);
+  const okeyKp = Math.min(r.okeyKp, later - kp);
+  return { ...r, kp, okeyKp, card: r.card && { ...r.card, kp: okeyKp, posta: true } };
+}
+
 /** Oyun sonu şeridindeki okey satırı; ödül yoksa boş. `dar`: satırda seviye ödülü de var, en uzun hâli de kesilmeden sığsın. */
 export function okeyRewardLine(r: Pick<EndReward, 'okeys' | 'okeyKp' | 'mailKp'>, kp: string, dar = false): string {
   const f = (n: number) => n.toLocaleString('tr-TR');

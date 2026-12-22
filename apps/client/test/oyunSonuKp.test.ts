@@ -76,6 +76,15 @@ describe('okeyle bitiş ödülünün yolu (endReward)', () => {
     expect(P.okeyRewardLine(r, 'KP', true)).toBe('Okeyle bitiş: 200 KP postada');
   });
 
+  it('internetsiz bot oyunu: KP postaya, XP aynı; günlük sınır önce dereceyi, sonra okeyi karşılar', () => {
+    const t = son({ online: false, botOkey: true }); // 300 + 200
+    expect(P.mailedReward(t, 500)).toEqual({ ...t, card: { ...t.card!, posta: true } });
+    expect(P.mailedReward(t, 340)).toMatchObject({ kp: 300, okeyKp: 40, xp: t.xp, card: { kp: 40, posta: true } });
+    expect(P.mailedReward(t, 0)).toMatchObject({ kp: 0, okeyKp: 0, xp: t.xp, card: { kp: 0 } });
+    const o = son({ online: false });
+    expect(P.mailedReward(o, 120)).toMatchObject({ kp: 120, okeyKp: 0, xp, card: null });
+  });
+
   it('online, okeyMail 0: ödül yok, satır yok (geçmişte okey olsa da)', () => {
     const r = son({ okeyMail: 0, okeyXp: 0 });
     expect(r).toMatchObject({ okeyKp: 0, mailKp: 0, xp, card: null });
