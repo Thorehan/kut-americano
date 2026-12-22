@@ -68,10 +68,11 @@ kesinleşti. Yeni sayfalarda kullanılanlar, 2026-12-13 koduyla (95fc8b5) yenide
 | 106 taş, 2 okey | `tiles.ts:24-37` |
 | Taş değeri 1–9 / 10 / okey 25 | `tiles.ts:13,40-41` |
 | Bitiş −50; okeyle ×2, çift okeyle ×4; Çift Eli ayrıca ×2 | `game.ts:9,31,948` |
-| +50 cezalar katlanmaz (işlek, okey alınması, elde kalan okey) | `game.ts:11-15,957,964-966` |
+| İşlek ve okeyi alınma cezası (+50) hiçbir elde katlanmaz; elde kalan okeyin +50'si yalnız Çift Eli'nde katlanır | `game.ts:12-18,924,1008,1054-1068,1077` (3634262) |
+| Çift Eli: kimse bitiremese de ×2; (25 + 2 + 50) × 2 = 154 | `game.ts:1052-1054,1077` (3634262); `packages/core/test/cift-eli-puan.test.ts` |
 | Elde kalan okey cezasını biten (eşlide bitiren takım) almaz | `game.ts:954-956` |
-| Deste biterse berabere; çarpan 1, herkes elindekini yazar | `game.ts:918,930,948` |
-| Eşli: bitiren takım bitiş puanı + kendi +50 cezaları; karşı takım iki elin toplamı × kat + +50 cezaları; ortakların cezaları toplanır, katlanmaz; puan iki ortağa aynen | `game.ts:967-974` |
+| Deste biterse berabere; çarpan 1 (Çift Eli'nde 2), herkes elindekini yazar | `game.ts:1022,1034,1054` (3634262) |
+| Eşli: bitiren takım bitiş puanı + kendi +50 cezaları; karşı takım iki elin toplamı × kat + +50 cezaları; ortakların cezaları toplanır, katlanmaz (Çift Eli'nde elde kalan okeyin +50'si katlanır); puan iki ortağa aynen | `game.ts:1079-1085` (3634262) |
 | Tekli: biten de el içindeki +50 cezalarını yazar (−50 + 50 = 0) | `game.ts:966` |
 | Kütte okey yalnız 4'lü kütte alınır; 3'lü kütte alınmaz; iki okeyli 4'lü kütte eksik iki rengin her biri bir okeyi alır (N16, 95fc8b5) | `melds.ts:205-213` |
 | Perine başkasının işlediği okey alınırsa perin sahibine ceza yazılmaz | `game.ts:814,819`; işaretleme `game.ts:859` |
@@ -275,6 +276,7 @@ metinle aynı kalmalıdır.
   - Düzen Eller sayfasındaki şeritle aynı stilleri kullanır; açılışta 1. el seçili. Örnekler oyun sohbetinin listesinden, sıra tam oyun sırası (14 Çift Eli, 15 Elden Bitme); kural motoruyla denendi: 15/15.
   - Seçim radyo düğmesiyle: dokunma, fare, ok tuşları, ekran okuyucu ("1. el: 3'lü Küt"). Örnek alanı `aria-live`; her per bir kez okunur ("Küt: kırmızı 7, sarı 7, mavi 7"). Taşların adı ve rengi yazıyla da var.
   - Düğmelerin dokunma boyu telefonda 44,5 px, 760 px'ten sonra 56 px. Sayfa telefonda yaklaşık 405 px, 1280'de 501 px uzadı. 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0. Görüntüler `docs/ui-cila/kural-ornek/`.
+- **Çift Eli puanı (kullanıcı onayı 2026-12-23; dal site-cift-eli-puan, taban 00fa3cb; çekirdek `cift-eli-puan` 3634262):** yalnız Çift Eli'nde elde kalan okeyin +50'si de katlanır, kimse bitiremezse de ×2 yazılır. Nasıl oynanır, 15 el, Puan ve Eşli sayfalarındaki cümleler düzeltildi. Oyundan önce yayınlanmaz. Görüntüler `docs/ui-cila/site-cift-eli-puan/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
