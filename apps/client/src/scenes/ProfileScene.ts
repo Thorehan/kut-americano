@@ -13,7 +13,9 @@ import {
   TIER_NAMES,
   TIERED_BADGES,
   badgeCards,
+  badgeCount,
   badgeProgress,
+  isTierOf,
   tierState,
   DAILY_REWARDS,
   KP,
@@ -184,7 +186,7 @@ const SHOP_SLIDE = 420;
 
 /** Bu kartın ödülü bekleyen rozetleri (seviyeli kartta birden çok seviye olabilir). */
 function dueOf(card: BadgeCard, due: readonly string[]): string[] {
-  return due.filter((id) => (card.kind === 'tier' ? id.startsWith(`${card.def.id}_`) : id === card.badge.id));
+  return due.filter((id) => (card.kind === 'tier' ? isTierOf(card.def, id) : id === card.badge.id));
 }
 
 export class ProfileScene extends Phaser.Scene {
@@ -720,7 +722,7 @@ export class ProfileScene extends Phaser.Scene {
 
   private renderBadges(c: Phaser.GameObjects.Container) {
     const p = profile();
-    const got = p.badges.length;
+    const got = badgeCount(p);
     const cards = badgeCards();
     const pages = Math.ceil(cards.length / BADGES_PER_PAGE);
     this.badgePage = Math.min(this.badgePage, pages - 1);
@@ -926,7 +928,7 @@ export class ProfileScene extends Phaser.Scene {
       tier,
       earned: tier > 0,
       complete: tier === levels,
-      progress: next !== null ? { cur: Math.min(value, next), goal: next } : null,
+      progress: next !== null ? (d.progress ? d.progress(p, next) : { cur: Math.min(value, next), goal: next }) : null,
       reward: tier < levels ? d.rewards[tier] : 0,
     };
   }

@@ -27,6 +27,7 @@ import {
   saveProfile,
   testSelfPenalty,
   themeSlot,
+  tierId,
   tierState,
   today,
   videosWatched,
@@ -1158,7 +1159,7 @@ function showBadgeUnlocker(scene: Phaser.Scene, onChange: () => void, depth = 13
         return t ? `${TIER_NAMES[t - 1]} (${t}/${d.counts.length})` : `Kilitli (0/${d.counts.length})`;
       },
       can: () => tierState(d).tier < d.counts.length,
-      open: () => profile().badges.push(`${d.id}_${tierState(d).tier + 1}`),
+      open: () => profile().badges.push(tierId(d, tierState(d).tier + 1)),
     })),
   ];
   const colW = (W - 60) / 2;

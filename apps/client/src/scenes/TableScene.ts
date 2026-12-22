@@ -60,6 +60,7 @@ import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { isWinter, winterImage } from '../ui/kisCiz';
 import { setWhere } from '../net/friends';
+import { clearIslek, gameKey, readIslek, writeIslek } from '../oyunIzi';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
@@ -709,6 +710,7 @@ export class TableScene extends Phaser.Scene {
     this.spilled = false;
     this.dragging = false;
     this.islekThisGame = 0;
+    this.trackedKey = '';
     this.roundsWonThisGame = 0;
     this.okeyFinishNoted = false;
     this.groupDrag = null;
@@ -6679,6 +6681,16 @@ export class TableScene extends Phaser.Scene {
     const badges: (Badge | null)[] = [];
     const tasks: TaskDef[] = [];
     const contract = this.ctrl.game.contract;
+    // Seri Galip: başka bir oyun başladıysa önceki yarım kalmıştır (seri bozulur). Sürdürülen oyunun anahtarı aynıdır.
+    const key = gameKey(this.s);
+    if (this.trackedKey !== key) {
+      this.trackedKey = key;
+      this.islekThisGame = readIslek(key);
+      if (p.openGame !== key) {
+        if (p.openGame) st.winStreak = 0;
+        p.openGame = key;
+      }
+    }
     if (e.type === 'roundEnd') {
       st.roundsPlayed++;
       const h = this.s.history[this.s.history.length - 1];
@@ -6732,6 +6744,7 @@ export class TableScene extends Phaser.Scene {
     } else if (e.type === 'islek' && e.seat === 0) {
       st.islekPenalties++;
       this.islekThisGame++;
+      writeIslek(key, this.islekThisGame);
     } else if (e.type === 'gameEnd') {
       const s = this.s;
       const my = s.players[0].score;
@@ -6742,15 +6755,16 @@ export class TableScene extends Phaser.Scene {
         st.gamesWon++;
         badges.push(award('firstWin'));
         tasks.push(...record('gameWon'));
-        if (s.mode === 'team') {
-          st.teamWins++;
-          badges.push(award('teamWin'));
-        }
+        if (s.mode === 'team') st.teamWins++;
         if (s.length === 'short') badges.push(award('shortWin'));
         if (s.length === 'special') badges.push(award('specialWin'));
         if (this.ctrl.online) st.onlineWins++;
       }
-      if (this.islekThisGame === 0) badges.push(award('cleanGame'));
+      // Temiz Masa ve Seri Galip (kademeleri checkBadges verir)
+      if (this.islekThisGame === 0) st.cleanGames++;
+      st.winStreak = place === 0 ? st.winStreak + 1 : 0;
+      delete p.openGame;
+      clearIslek();
       st.bestScore = st.bestScore === null ? my : Math.min(st.bestScore, my);
       if (this.ctrl.online) {
         st.onlineGames++;
@@ -6799,8 +6813,10 @@ export class TableScene extends Phaser.Scene {
     else sfx.win();
   }
 
-  /** Bu oyunda yediğim işlek cezası (Temiz Masa rozeti için). */
+  /** Bu oyunda yediğim işlek cezası (Temiz Masa rozeti için; sürdürülen oyunda oyunIzi'nden okunur). */
   private islekThisGame = 0;
+  /** Sayaçların okunduğu oyunun anahtarı (oyunIzi.gameKey). */
+  private trackedKey = '';
   /** Bu oyunda bitirdiğim el sayısı (Üçleme rozeti için). */
   private roundsWonThisGame = 0;
 

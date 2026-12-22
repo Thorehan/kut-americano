@@ -51,6 +51,9 @@ export type IconName =
   | 'pairs'
   | 'pairsOkey'
   | 'tileBolt'
+  | 'flame'
+  | 'ticket'
+  | 'fiveSet'
   // botlar
   | 'botRobot'
   | 'botCyclops'
@@ -86,6 +89,59 @@ function starPath(c: CanvasRenderingContext2D, cx: number, cy: number, r: number
 }
 
 const ICONS: Record<IconName, Draw> = {
+  // yeni rozetler: Seri Galip (alev), Ay Yolcusu (bilet), Set Sahibi (beş parça)
+  flame: (c) => {
+    c.beginPath();
+    c.moveTo(50, 6);
+    c.bezierCurveTo(56, 28, 82, 38, 80, 62);
+    c.bezierCurveTo(78, 82, 62, 90, 48, 90);
+    c.bezierCurveTo(30, 90, 16, 78, 16, 60);
+    c.bezierCurveTo(16, 46, 26, 40, 30, 26);
+    c.bezierCurveTo(36, 32, 39, 38, 40, 44);
+    c.bezierCurveTo(48, 34, 52, 22, 50, 6);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.moveTo(50, 48);
+    c.bezierCurveTo(54, 58, 64, 62, 62, 72);
+    c.bezierCurveTo(61, 80, 54, 83, 48, 83);
+    c.bezierCurveTo(40, 83, 34, 78, 34, 70);
+    c.bezierCurveTo(34, 62, 46, 60, 50, 48);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+  },
+  ticket: (c) => {
+    c.save();
+    c.translate(48, 48);
+    c.rotate(-0.28);
+    rr(c, -40, -24, 80, 48, 8);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    for (const x of [-40, 40]) {
+      c.beginPath();
+      c.arc(x, 0, 9, 0, Math.PI * 2);
+      c.fill();
+    }
+    for (const y of [-18, -6, 6, 18]) c.fillRect(14, y - 3, 4, 6);
+    starPath(c, -9, 0, 14, 0.5, 5);
+    c.fill();
+    c.restore();
+    c.globalCompositeOperation = 'source-over';
+  },
+  fiveSet: (c) => {
+    for (const [x, y] of [
+      [8, 12],
+      [36, 12],
+      [64, 12],
+      [22, 52],
+      [50, 52],
+    ]) {
+      rr(c, x, y, 24, 34, 5);
+      c.fill();
+    }
+  },
   pause: (c) => {
     rr(c, 22, 16, 20, 64, 6);
     c.fill();
