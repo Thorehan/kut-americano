@@ -5,7 +5,8 @@ import { FACES } from './ui/yuzler';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
  * temalar, günlük ödül ve video sınırları. Şimdilik cihazda (localStorage) saklanır.
- * KP sadece kazanılır; satılmaz, gerçek paraya çevrilmez.
+ * KP bugün oynayarak kazanılır; ileride satın da alınabilecek (21 Aralık 2026 kararı, ödeme henüz bağlı değil).
+ * Ekran metinlerine "KP satılmaz" anlamına gelen cümle yazılmaz. KP gerçek paraya çevrilmez.
  */
 
 /** Küt Puanı kısaltması (simge emoji değil, çizilmiş "coin" dokusu — her cihazda aynı görünür). */

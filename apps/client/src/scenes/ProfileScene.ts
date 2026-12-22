@@ -1068,7 +1068,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add(txt(this, 128, 106, 'KÜT PUANIN', 14, UI.muted, 900));
     c.add(txt(this, 128, 156, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5));
     c.add(
-      txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nGerçek parayla satılmaz; temaları açmak için harcanır.', 16, UI.cream, 800, {
+      txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nTemaları açmak için harcanır.', 16, UI.cream, 800, {
         lineSpacing: 5,
       }).setOrigin(0, 0.5),
     );

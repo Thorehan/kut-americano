@@ -11,12 +11,13 @@ import { accountId } from './account';
  * Anahtar yoksa ya da bayrak kapalıysa her şey "yok" döner.
  *
  * Ürün kimlikleri TASLAK (docs/MOBIL-HAZIRLIK.md, ürün tablosu); fiyatlar kullanıcının kararı.
- * Satılanlar (kullanıcı kararı): Küt Pass'in ücretli yolu ve kozmetik paketleri. "Reklamsız" ürünü YOK; KP satılmaz.
+ * Satılanlar (kullanıcı kararı): Küt Pass'in ücretli yolu ve kozmetik paketleri. "Reklamsız" ürünü YOK.
+ * KP satışı da kararlaştırıldı (21 Aralık 2026), ürünleri henüz tanımlı değil.
  * Hak (entitlement) sunucuda da doğrulanmalı: RevenueCat webhook → Worker (adım 2).
  */
 
 export const PRODUCTS = {
-  /** Kozmetik paketler (taş arkası + çerçeve), kalıcı. KP asla satılmaz (MOBIL-HAZIRLIK e). */
+  /** Kozmetik paketler (taş arkası + çerçeve), kalıcı. */
   paket1: 'kut_paket_1',
   paket2: 'kut_paket_2',
   /** Ücretli Küt Pass yolu, bir sezon/ay (yenilenmeyen; abonelik mi olacağı karar). */
