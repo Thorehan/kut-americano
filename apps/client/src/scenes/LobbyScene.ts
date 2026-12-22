@@ -1504,7 +1504,7 @@ export class LobbyScene extends Phaser.Scene {
       const left = b.x - b.width / 2;
       const box = this.add.graphics();
       const mark = this.add.image(left + 30, b.y - 1, icon('check')).setScale(0.2).setTint(0x3a2600);
-      const tur = txt(this, left + 56, b.y - 13, `TUR ${n + 1}`, 11, UI.muted, 900).setOrigin(0, 0.5);
+      const tur = txt(this, left + 56, b.y - 15, `TUR ${n + 1}`, 13, UI.muted, 900).setOrigin(0, 0.5);
       const name = txt(this, left + 56, b.y + 7, k.name, 16, '#ffffff', 900).setOrigin(0, 0.5);
       rows.push({ b, bx: left + 16, by: b.y - 15, box, mark, tur, name });
       c.add([b, box, mark, tur, name]);

@@ -296,7 +296,7 @@ export class ProfileScene extends Phaser.Scene {
     g.fillCircle(0, 0, 13);
     g.fillStyle(0xe8483c, 1);
     g.fillCircle(0, 0, 11);
-    this.taskDot.add([g, txt(this, 0, 0.5, String(n), 12, '#fff', 900).setOrigin(0.5)]);
+    this.taskDot.add([g, txt(this, 0, 0.5, String(n), 13, '#fff', 900).setOrigin(0.5)]);
   }
 
   private show(i: number, animate = true) {
@@ -791,7 +791,7 @@ export class ProfileScene extends Phaser.Scene {
           rg.fillRoundedRect(px - 13, y + 111, 26, 18, 9);
         });
         c.add(rg);
-        lv.forEach((t) => c.add(txt(this, mx + (t - mid) * 30, y + 120, ROMAN[t - 1], 11, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
+        lv.forEach((t) => c.add(txt(this, mx + (t - mid) * 30, y + 120, ROMAN[t - 1], 13, view.tier >= t ? '#ffffff' : '#6f8f90', 900).setOrigin(0.5)));
       }
       if (!earned) {
         const lk = this.add.graphics();

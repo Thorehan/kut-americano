@@ -2112,7 +2112,7 @@ export class MenuScene extends Phaser.Scene {
     bg.fillCircle(x, y, 13);
     bg.fillStyle(0xe8483c, 1);
     bg.fillCircle(x, y, 11);
-    this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 12, '#fff', 900).setOrigin(0.5)]).setDepth(6);
+    this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 13, '#fff', 900).setOrigin(0.5)]).setDepth(6);
   }
 
   /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. */

@@ -31,10 +31,10 @@ const MUREKKEP = 0x2b2118;
 const DERINLIK = 8600; // günlük ödül (8000) ve pencerelerin üstünde, bildirimlerin altında
 
 /** Ekranı karartan başka bir pencere açık mı (`kap`: ipucunun ait olduğu pencere sayılmaz). */
-function baskaPencere(s: Phaser.Scene, kap?: Kap): boolean {
+function baskaPencere(s: Phaser.Scene, kap?: Kap, haric?: Kap): boolean {
   if (promptOpen() || loginBusy()) return true;
   return s.children.list.some((o) => {
-    if (!(o instanceof Phaser.GameObjects.Container) || o === kap || !o.active || o.getData('closing')) return false;
+    if (!(o instanceof Phaser.GameObjects.Container) || o === kap || o === haric || !o.active || o.getData('closing')) return false;
     const d = o.list[0];
     return d instanceof Phaser.GameObjects.Rectangle && d.width >= GAME_W && d.height >= GAME_H && !!d.input?.enabled;
   });
@@ -142,7 +142,16 @@ export function ustaIpucu(s: Phaser.Scene, yer: IpucuYeri, o: Secenek = {}) {
       if (c?.active) popOut(s, c);
       return;
     }
-    if (c) return;
+    if (c) {
+      // balon açıkken üstüne başka pencere açıldıysa (ör. Ayarlar) balon çekilir, görülmüş sayılmaz; pencere kapanınca yeniden çıkar
+      if (c.active && !c.getData('closing') && baskaPencere(s, o.kap, c)) {
+        const k = c;
+        c = null;
+        bos = 0;
+        popOut(s, k);
+      }
+      return;
+    }
     if (cikmaz()) return birak();
     if (baskaPencere(s, o.kap) || s.cameras.main.fadeEffect.isRunning) return void (bos = 0);
     bos += 125;
