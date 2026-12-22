@@ -130,7 +130,7 @@ export function render(page) {
   const sahneCss = [];
   // sürükleme betiği olan sahne: <html class="surukle"> ilk boyamadan önce konur (ipucu satırı sonradan eklenip sayfayı kaydırmasın)
   let sahneJs = false;
-  const body = raw.replace(/<!--(sahne|serit|istaka):([\w-]+)-->/g, (_, tur, id) => {
+  const body = raw.replace(/<!--(sahne|serit|istaka|ornek):([\w-]+)-->/g, (_, tur, id) => {
     const s = renderParca(tur, id);
     if (s.css) sahneCss.push(s.css);
     if (s.js) sahneJs = true;

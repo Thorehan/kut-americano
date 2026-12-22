@@ -424,10 +424,66 @@ export function renderIstaka() {
   return { html, css: '' };
 }
 
+// ---------------------------------------------------------------- 15 kuralın örneği (Nasıl oynanır sayfası)
+// Her kural için yere açılmış örnek taşlar; sıra tam oyun sırası (FULL_ORDER). Örnekler kural motorundan geçti (README).
+// Tür: k küt, s seri, c çift. Rengi yalnız renkle anlatmamak için her örneğin altında taşların adı yazılır.
+export const KURALLAR = [
+  ["3'lü Küt", 'k:K7 Y7 M7'],
+  ["3'lü Seri", 's:M4 M5 M6'],
+  ["3'lü Küt + 3'lü Seri", 'k:K9 Y9 S9|s:Y2 Y3 Y4'],
+  ["4'lü Küt", 'k:K9 Y9 M9 S9'],
+  ["4'lü Seri", 's:Y8 Y9 Y10 Y11'],
+  ["4'lü Küt + 3'lü Seri", 'k:K5 Y5 M5 S5|s:K10 K11 K12'],
+  ["4'lü Seri + 3'lü Küt", 's:S1 S2 S3 S4|k:K12 Y12 M12'],
+  ["4'lü Küt + 4'lü Seri", 'k:K3 Y3 M3 S3|s:M9 M10 M11 M12'],
+  ["İki 4'lü Küt", 'k:K6 Y6 M6 S6|k:K11 Y11 M11 S11'],
+  ["İki 4'lü Seri", 's:K2 K3 K4 K5|s:S9 S10 S11 S12'],
+  ["5'li Seri", 's:K3 K4 K5 K6 K7'],
+  ["5'li Seri + 3'lü Küt", 's:M1 M2 M3 M4 M5|k:Y8 K8 S8'],
+  ["5'li Seri + 4'lü Küt", 's:Y6 Y7 Y8 Y9 Y10|k:K13 Y13 M13 S13'],
+  ['Çift Eli', 'c:K3 K3|c:Y8 Y8|c:M11 M11|c:S1 S1|c:K13 K13'],
+  ['Elden Bitme', 's:K1 K2 K3 K4|k:M7 Y7 S7|s:S10 S11 S12 S13|k:K5 Y5 M5', 'Tek sırada 14 taşı dizersin, kalan son taşı ortaya&nbsp;vurursun.'],
+];
+const TUR = { k: 'Küt', s: 'Seri', c: 'Çift' };
+/** "K7 Y7 M7" → "kırmızı, sarı, mavi 7" · "M4 M5 M6" → "mavi 4-5-6" · çift → "kırmızı 3" */
+const perAdi = (tur, ts) => (tur === 's' ? `${AD[ts[0][0]]} ${ts.map((t) => t.slice(1)).join('-')}` : tur === 'k' ? `${ts.map((t) => AD[t[0]]).join(', ')} ${ts[0].slice(1)}` : alt(ts[0]));
+
+/** Kural seç, örneği gör: Eller sayfasındaki şeridin düzeni, 15 kuralın örnek listesiyle ve taşların adıyla. Açılışta 1. el seçili.
+    Radyo düğmeleri: ok tuşlarıyla ve ekran okuyucuyla seçilir; aria-live alanı yeni örneği okutur. */
+export function renderKuralSeridi() {
+  const id = 'kural', S = '.kural-serit';
+  const TAS = (perler) => perler.split('|').reduce((n, p) => n + p.slice(2).split(' ').length, 0);
+  const ac = (perler, i) => (i === 13 ? 'Açmak için 5 çift' : i === 14 ? 'Hiç açmadan, 14 taş tek&nbsp;sırada' : `Açmak için ${TAS(perler)} taş`);
+  const bagli = (ad) => ad.replace(/'(lü|li) /g, "'$1&nbsp;"); // "3'lü Küt" satır sonunda bölünmesin
+  const radios = KURALLAR.map(([ad], i) => `<input type="radio" name="${id}" id="${id}-${i + 1}" class="adim-r e${i + 1}"${i === 0 ? ' checked' : ''} aria-label="${i + 1}. el: ${ad}">`).join('\n    ');
+  const kart = KURALLAR.map(([ad, perler, not], i) => {
+    const P = perler.split('|').map((p) => ({ tur: p[0], ts: p.slice(2).split(' ') }));
+    const yazi = P[0].tur === 'c' ? `Çiftler: ${P.map(({ tur, ts }) => perAdi(tur, ts).replace(' ', '&nbsp;')).join(', ').replace(/, (?=[^,]*$)/, ',&nbsp;')}` : P.map(({ tur, ts }) => `<span>${TUR[tur]}: ${perAdi(tur, ts)}</span>`).join(' ');
+    return `<div class="el-kart k${i + 1}">
+        <div class="el-ust"><span class="el-no">${i + 1}. el</span><b>${bagli(ad)}</b><span class="el-ac">${ac(perler, i)}</span></div>
+        <div class="el-taslar">${P.map(({ tur, ts }) => `<span class="grup" role="img" aria-label="${TUR[tur]}: ${ts.map(alt).join(', ')}">${ts.map((t) => tileImg(t).replace(/alt="[^"]*"/, 'alt=""')).join('')}</span>`).join('')}</div>
+        <p class="el-not kural-yazi" aria-hidden="true">${yazi}</p>${not ? `\n        <p class="el-not">${not}</p>` : ''}
+      </div>`;
+  }).join('\n      ');
+  const serit = KURALLAR.map(([ad], i) => `<label for="${id}-${i + 1}" class="elc c${i + 1}${i > 12 ? ' ozel' : ''}"><span>${i + 1}</span>${bagli(ad)}</label>`).join('');
+  const css = KURALLAR.map((_, i) => {
+    const k = i + 1;
+    return `${S} .e${k}:checked ~ .el-alan .k${k}{display:block}\n${S} .e${k}:checked ~ .serit .c${k}{background:var(--gold);border-color:#c99a1c;color:#3a2600}\n${S} .e${k}:focus-visible ~ .serit .c${k}{outline:3px solid #0f3438;outline-offset:2px}`;
+  }).join('\n');
+  return { html: `<section class="el-serit kural-serit" aria-label="15 kural: birini seç, açılış örneğini gör">
+    ${radios}
+    <div class="serit">${serit}</div>
+    <div class="el-alan" aria-live="polite">
+      ${kart}
+    </div>
+  </section>`, css };
+}
+
 /** Parçadaki <!--tür:kimlik--> işaretini çözer. */
 export function renderParca(tur, id) {
   if (tur === 'sahne') return renderSahne(id);
   if (tur === 'serit' && id === 'eller') return renderSerit();
   if (tur === 'istaka' && id === 'dizilir') return renderIstaka();
+  if (tur === 'ornek' && id === 'kurallar') return renderKuralSeridi();
   throw new Error(`bilinmeyen parça: ${tur}:${id}`);
 }

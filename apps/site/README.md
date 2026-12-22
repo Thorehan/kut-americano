@@ -123,6 +123,7 @@ metinle aynı kalmalıdır.
 | Okeyle bitiş · son taş yana atılmaz, ortaya vurulur (işlek olsa da) | `game.ts:890-900` |
 | Okeyle bitiş · son vurulan taş okeyse okeyle bitiş, ×2; biten −100 | `game.ts:9,31,899,948` |
 | 15 el şeridi · el adları, sırası ve açmak için gerekenler; her örnek o elin açılış kuralına uyar | `contracts.ts:25-40,66-70`; açılış `game.ts:734-741` |
+| 15 kuralın örneği · el adları, sırası, perlerin türü ve boyu; Çift Eli 5 çift; Elden Bitme 14 taş dizilir, kalan taş ortaya vurulur | `contracts.ts:49-65,91-95`; açılış `game.ts:839-872` |
 | 15 el şeridi · Çift Eli 5 çiftle açılır; okey bir taşın yerine geçer (taş + okey çifttir) | `game.ts:100,759-767`; `melds.ts:83-90` |
 | 15 el şeridi · Elden Bitme: tek sırada biri hariç hepsi dizilir, kalan taş ortaya vurulur | `game.ts:723-728,751-752` |
 | Dizilen ıstaka · 14 taşlık el (başlayan 15 alır) | `game.ts:8,549` |
@@ -270,6 +271,10 @@ metinle aynı kalmalıdır.
     - "Yeniden diz": 20,5 → 45 px (görünmez pay).
   - S3: h1 `letter-spacing: -0.015em; line-height: 1.1`, h2 `-0.01em; 1.15`; h3 ve büyük harfli etiketler aynı. Ana sayfa h1'i (kendi satır yüksekliği 1.1) beş genişlikte yine iki satır, taşma yok.
   - Ölçüm: dokunma alanı `elementFromPoint` ile gerçek basılan noktalardan, 360 / 390 / 412 ve 390 genişlikte %150 / %200 yakınlaştırmada (büyük yazı). 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0, yeni tek kelimelik satır 0. İlk ekran değişmedi (1280×800 masa 101–588; 390×844 masa 398–666, alt çubuk 775). Görüntüler `docs/ui-cila/site-dokunma/`.
+- **15 kuralın örneği (kullanıcı 2026-12-22: "B: Kural seç, örneği gör"; dal kural-ornek, taban e0e0474):** Nasıl oynanır › "Elin kuralını açmak" bölümünün sonunda (`#kural-ornekleri`, `<!--ornek:kurallar-->`, `sahne.mjs` `KURALLAR` + `renderKuralSeridi`). Var olan metin yerinde; yan listeye bir satır eklendi.
+  - Düzen Eller sayfasındaki şeritle aynı stilleri kullanır; açılışta 1. el seçili. Örnekler oyun sohbetinin listesinden, sıra tam oyun sırası (14 Çift Eli, 15 Elden Bitme); kural motoruyla denendi: 15/15.
+  - Seçim radyo düğmesiyle: dokunma, fare, ok tuşları, ekran okuyucu ("1. el: 3'lü Küt"). Örnek alanı `aria-live`; her per bir kez okunur ("Küt: kırmızı 7, sarı 7, mavi 7"). Taşların adı ve rengi yazıyla da var.
+  - Düğmelerin dokunma boyu telefonda 44,5 px, 760 px'ten sonra 56 px. Sayfa telefonda yaklaşık 405 px, 1280'de 501 px uzadı. 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0. Görüntüler `docs/ui-cila/kural-ornek/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
