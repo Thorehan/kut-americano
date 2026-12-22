@@ -1400,9 +1400,13 @@ export class TableScene extends Phaser.Scene {
     return { x0: s.x + 70, x1: s.x + s.w - 8, y0: s.y + 4, y1: s.y + s.h - 2 };
   }
 
-  /** Bir rakibin per alanı: ray kullanılırken soldaki kısalır; şerit de görünürken sağdaki şeride değmez (§52). */
+  /**
+   * Bir rakibin per alanı: ray kullanılırken soldaki kısalır; şerit de görünürken sağdaki şeride değmez (§52).
+   * Kural kartı açıkken üstteki oyuncunun perleri kartın sağından başlar (kartın altında kalmaz; taşlar küçülür).
+   */
   private meldZone(seat: number, stripOn: boolean): Zone {
     const z = this.odak ? ODAK.zones[seat] : MELD_ZONES[seat];
+    if (seat === 2 && !this.odak && !this.ruleCollapsed && this.ruleCard?.visible) return { ...z, x0: Math.max(z.x0, RULE_CARD.x + this.ruleInner.w * this.ruleScale + 12) };
     if (this.railShift && (seat === 1 || seat === 3)) return { ...z, y1: this.odak ? ODAK.sideY1 : RAIL_LIFT.sideMeldY1 };
     return z;
   }
@@ -1852,6 +1856,8 @@ export class TableScene extends Phaser.Scene {
       this.tweens.add({ targets: this.rulePill, alpha: 0, duration: 120, onComplete: () => this.rulePill.setVisible(false) });
     }
     if (animate) sfx.select();
+    // üstteki oyuncunun perleri kartın açılıp kapanmasına göre yeniden yerleşir
+    if (this.s?.melds.some((m) => m.owner === 2)) this.time.delayedCall(0, () => this.sys.isActive() && this.sync());
   }
 
   /** Kural kartındaki durum rozeti: kural açık/kapalı (+ takım). */

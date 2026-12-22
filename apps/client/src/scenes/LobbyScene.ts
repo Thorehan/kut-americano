@@ -647,7 +647,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(infoBtn);
     if (this.handsPop) this.openHandsPop();
 
-    // gelen yer isteği kartı (üstte; 15 sn halkası): aynı istek sürdükçe yerinde güncellenir
+    // gelen yer isteği kartı (el özeti satırının üstünde; 15 sn halkası): aynı istek sürdükçe yerinde güncellenir
     this.syncSwapCard(l);
 
     // herkes "Hazırım" der; bağlı herkes hazır olunca oyun kendiliğinden başlar
@@ -888,11 +888,15 @@ export class LobbyScene extends Phaser.Scene {
     this.swapCard = null;
   }
 
-  /** Kartı bir kez kurar; update(l) yazıları ve kalan süreyi tazeler. Ayar panelinin de üstünde durur. */
+  /**
+   * Kartı bir kez kurar; update(l) yazıları ve kalan süreyi tazeler. Ayar panelinin de üstünde durur.
+   * Alttaki el özeti satırının üstünde durur (satırı "Ayarla"yla birlikte tümüyle kapatır); oda kodu,
+   * Davet Et, koltuklar ve Hazırım açık kalır.
+   */
   private buildSwapCard(from: number) {
-    const x0 = 230;
-    const w = 820;
-    const y0 = 70;
+    const x0 = GAME_W / 2 - 456;
+    const w = 912;
+    const y0 = 474;
     const h = 86;
     // ayar paneli (2500) açıkken de görünür ve dokunulur; koltuk baloncuğunun (2900) altında
     const card = this.add.container(0, 0).setDepth(2600);
