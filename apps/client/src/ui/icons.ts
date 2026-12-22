@@ -32,6 +32,7 @@ export type IconName =
   | 'check'
   | 'lock'
   | 'gift'
+  | 'personPlus'
   | 'home'
   | 'download'
   // rozetler (§26 G5: emoji yerine çizim)
@@ -111,6 +112,28 @@ const ICONS: Record<IconName, Draw> = {
     c.closePath();
     c.fill();
     c.globalCompositeOperation = 'source-over';
+  },
+  // Davetçi: kişi ve artı
+  personPlus: (c) => {
+    c.beginPath();
+    c.arc(38, 30, 18, 0, Math.PI * 2);
+    c.fill();
+    c.beginPath();
+    c.moveTo(8, 84);
+    c.quadraticCurveTo(8, 54, 38, 54);
+    c.quadraticCurveTo(54, 54, 62, 64);
+    c.lineTo(62, 84);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(70, 66, 23, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    rr(c, 65, 48, 10, 36, 4);
+    c.fill();
+    rr(c, 52, 61, 36, 10, 4);
+    c.fill();
   },
   ticket: (c) => {
     c.save();

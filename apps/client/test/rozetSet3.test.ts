@@ -144,7 +144,8 @@ describe('yeni rozet düzeni (badgeSet 3)', () => {
     expect(ids.slice(0, 10)).toEqual(['tutorial', 'online', 'video', 'teamT', 'shortWin', 'cleanT', 'rulesT', 'loginT', 'levelT', 'collectorT']);
     expect(ids.slice(10, 17)).toEqual(['ciftEliOkey', 'eldenOkey', 'hatTrick', 'specialWin', 'legend', 'setLale', 'setSaray']);
     expect(ids.slice(17, 27)).toEqual(['thief', 'okeyMaster', 'closer', 'champion', 'veteran', 'onlineChamp', 'tasks', 'eldenT', 'ciftEliT', 'ciftOkeyT']);
-    expect(ids.slice(27)).toEqual(['winStreak', 'shopSet', 'firstFriend', 'passMonth']);
+    expect(ids.slice(27, 31)).toEqual(['winStreak', 'shopSet', 'firstFriend', 'passMonth']);
+    expect(ids.slice(31)).toEqual(['friendT', 'inviteT', 'giftT']);
   });
 
   it('rozet sayısı eski ve yeni eş kimlikleri iki kez saymaz', () => {

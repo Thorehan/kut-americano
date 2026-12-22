@@ -320,6 +320,13 @@ export function tierValue(def: TieredBadge, p: Profile): number {
 /** Her kuralda en az n el bitirilmiş mi: kuralların en az bitirileninin el sayısı. */
 const rulesMin = (p: Profile) => Math.min(...CONTRACTS.map((c) => p.stats.perContract[c.name]?.won ?? 0));
 
+/** Sunucunun saydığı rozet sayıları (Can Dost, Davetçi, Cömert). rozetKaynak bağlar; bağlanmadıysa 0. */
+export type ServerCountKey = 'friendGames' | 'invites' | 'gifts';
+let serverCount: (k: ServerCountKey) => number = () => 0;
+export function bindServerCounts(fn: (k: ServerCountKey) => number) {
+  serverCount = fn;
+}
+
 /** Seviye adları: Bronz → Gümüş → Altın → Zümrüt → Elmas. */
 export const TIER_NAMES = ['Bronz', 'Gümüş', 'Altın', 'Zümrüt', 'Elmas'] as const;
 
@@ -365,7 +372,14 @@ export const TIERED_BADGES: TieredBadge[] = [
   },
   { id: 'loginT', set: 3, name: 'Sadık Oyuncu', icon: 'calendar', value: (p) => p.daily.streak, counts: [7, 30, 100], rewards: [500, 1500, 4000], desc: (n) => `${n} gün üst üste giriş yap` },
   { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir tema aç' : `Mağazadan ${n} tema aç`) },
+  // sunucu sayaçlı (sayaç doğrudan okunur, profile yazılmaz; sayı 0 görünse de kazanılan kademe kalır)
+  { id: 'friendT', set: 3, name: 'Can Dost', icon: 'team', value: () => serverCount('friendGames'), counts: [1, 10, 50], rewards: [200, 600, 1500], desc: (n) => (n === 1 ? 'Bir arkadaşınla online oyun bitir' : `Arkadaşlarınla ${n} online oyun bitir`) },
+  { id: 'inviteT', set: 3, name: 'Davetçi', icon: 'personPlus', value: () => serverCount('invites'), counts: [1, 5, 20], rewards: [200, 500, 1500], desc: (n) => (n === 1 ? 'Davetinle bir oyuncu gelsin' : `Davetinle ${n} oyuncu gelsin`) },
+  { id: 'giftT', set: 3, name: 'Cömert', icon: 'gift', value: () => serverCount('gifts'), counts: [10, 50, 200], rewards: [100, 400, 1500], desc: (n) => `Masada ${n} hediye gönder` },
 ];
+
+/** Sunucu sayaçlı kademeler: kartları en sonda (1. aşamanın kartlarından sonra). */
+export const SERVER_TIERS = ['friendT', 'inviteT', 'giftT'];
 
 /**
  * Eski tek rozet → yeni kademenin seviyesi (ödülleri aynı). İkisi birlikte tutulur: eski istemci eski kimliği
@@ -1120,7 +1134,7 @@ export function badgeCards(): BadgeCard[] {
     return b ? single(b) : null;
   };
   const head = CARD_ORDER.map(byId).filter((x): x is BadgeCard => !!x);
-  const used = new Set(CARD_ORDER);
+  const used = new Set([...CARD_ORDER, ...SERVER_TIERS]);
   return [
     ...head,
     ...BADGES.filter((b) => !b.tier && !b.set && !used.has(b.id)).map(single),
@@ -1128,6 +1142,7 @@ export function badgeCards(): BadgeCard[] {
     // yeni rozetler (sona)
     ...TIERED_BADGES.filter((d) => d.set && !used.has(d.id)).map(tier),
     ...BADGES.filter((b) => !b.tier && b.set && !used.has(b.id)).map(single),
+    ...SERVER_TIERS.map(byId).filter((x): x is BadgeCard => !!x),
   ];
 }
 
