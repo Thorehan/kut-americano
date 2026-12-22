@@ -16,7 +16,8 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
   elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt', time: '~12 dk' },
   cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy', time: '~12 dk' },
 };
-import { createTextures } from '../textures';
+import { createTextures, tileKey } from '../textures';
+import { howToExample, howToExampleText } from '../ui/howToExamples';
 import { Button } from '../ui/Button';
 import { fitName, fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
@@ -2383,7 +2384,69 @@ export class MenuScene extends Phaser.Scene {
     c.add(body);
     const tabBtns: Button[] = [];
     const pages = this.howToPages();
+    // Eller sekmesi: başlık bandında "Liste | Örnekler" seçici; yalnız bu sekmede görünür. Her açılışta Liste.
+    let ornek = false;
+    let oSayfa = 0;
+    const ex = this.add.container(0, 0);
+    const sec = this.add.container(0, 0);
+    c.add([ex, sec]);
+    const setOrnek = (on: boolean) => {
+      ornek = on;
+      oSayfa = 0;
+      show(1);
+    };
+    const listeBtn = new Button(this, x0 + W - 262, y0 + 40, 150, 44, 'Liste', () => setOrnek(false), UI.slate, 16);
+    const ornekBtn = new Button(this, x0 + W - 104, y0 + 40, 150, 44, 'Örnekler', () => setOrnek(true), UI.slate, 16);
+    sec.add([listeBtn, ornekBtn]);
+    const drawExamples = () => {
+      // 5 kural bir sayfa: solda ad, sağda taşlar, taşların altında renk körü için kısa yazı
+      const per = 5;
+      const n = Math.ceil(FULL_ORDER.length / per);
+      const k = 0.35;
+      const tw = 104 * k;
+      const th = 144 * k;
+      const rowH = 79;
+      const top0 = y0 + 128;
+      const nameX = x0 + 72;
+      const colX = x0 + 310;
+      const colR = x0 + W - 66;
+      FULL_ORDER.slice(oSayfa * per, oSayfa * per + per).forEach((ci, r) => {
+        const top = top0 + r * rowH;
+        const pers = howToExample(CONTRACTS[ci].name);
+        const nm = txt(this, nameX, top + 36, `${oSayfa * per + r + 1}.  ${CONTRACTS[ci].name}`, 18, UI.cream, 900).setOrigin(0, 0.5);
+        if (nm.width > colX - 12 - nameX) nm.setScale((colX - 12 - nameX) / nm.width);
+        ex.add(nm);
+        let gx = colX;
+        for (const p of pers) {
+          p.forEach((t, j) => ex.add(this.add.image(gx + tw / 2 + j * (tw + 2), top + th / 2, tileKey(t)).setScale(k)));
+          gx += p.length * (tw + 2) - 2 + 14;
+        }
+        const lt = txt(this, colX, top + th + 14, howToExampleText(pers), 14, UI.muted, 700).setOrigin(0, 0.5);
+        if (lt.width > colR - colX) lt.setScale(Math.max(13 / 14, (colR - colX) / lt.width));
+        ex.add(lt);
+      });
+      ex.add(txt(this, GAME_W / 2, y0 + H - 100, `${oSayfa + 1} / ${n}`, 17, UI.muted, 900).setOrigin(0.5));
+      const midY = top0 + (per * rowH) / 2;
+      const git = (d: number) => {
+        oSayfa += d;
+        show(1);
+      };
+      if (oSayfa > 0) ex.add(new Button(this, x0 + 32, midY, 52, 86, '‹', () => git(-1), UI.slate, 30));
+      if (oSayfa < n - 1) ex.add(new Button(this, x0 + W - 32, midY, 52, 86, '›', () => git(1), UI.slate, 30));
+    };
     const show = (p: number) => {
+      ex.removeAll(true);
+      sec.setVisible(p === 1);
+      listeBtn.setSelected(!ornek, UI.slate);
+      ornekBtn.setSelected(ornek, UI.slate);
+      body.setVisible(!(p === 1 && ornek));
+      if (p === 1 && ornek) {
+        tabBtns.forEach((b, i) => b.setSelected(i === p, UI.slate));
+        drawExamples();
+        ex.setAlpha(0);
+        this.tweens.add({ targets: ex, alpha: 1, duration: 160 });
+        return;
+      }
       let size = p === 1 ? 17 : 21;
       body.setText(pages[p]).setFontSize(size).setLineSpacing(p === 1 ? 5 : 8);
       // uzun sayfa düğmelerin altına girmesin: üstlerinde en az 14 px kalana dek küçülür
