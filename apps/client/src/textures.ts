@@ -470,7 +470,7 @@ export function tileKey(t: Tile): string {
   return t.joker ? 'tile-joker' : `tile-${t.color}-${t.value}`;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   addRoundRect(ctx, x, y, w, h, r);
 }
@@ -1790,6 +1790,22 @@ export function backLookTexture(scene: Phaser.Scene, backId: string, tileId: str
   const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
   const key = `look-${backId}-${tileId}`;
   if (!scene.textures.exists(key)) canvas(scene, key, TILE_W, TILE_H, (ctx) => drawTileBack(ctx, BACK_STYLES[backId] ?? BACK_STYLES['back-cini'], st));
+  return key;
+}
+
+/** Tek büyük taş ya da taş arkası, iki kat keskin (K15 parça resmi). Boyu TILE_W × TILE_H'nin iki katıdır. */
+export function tekTasTexture(scene: Phaser.Scene, id: string): string {
+  const key = `tek-${id}`;
+  if (scene.textures.exists(key)) return key;
+  canvas(scene, key, TILE_W * 2, TILE_H * 2, (ctx) => {
+    ctx.scale(2, 2);
+    const arka = BACK_STYLES[id];
+    if (arka) return drawTileBack(ctx, arka);
+    const prev = style;
+    style = TILE_STYLES[id] ?? TILE_STYLES['tile-klasik'];
+    drawTileFace(ctx, 'red', 7);
+    style = prev;
+  });
   return key;
 }
 

@@ -17,6 +17,7 @@ import { setupNative } from './native';
 import { initAccount } from './account';
 import { enableClientCap } from './net/connection';
 import { initGifts } from './net/hediye';
+import { initParca } from './parcaBag';
 import { initFriends } from './net/friends';
 import { initBadgeSources } from './rozetKaynak';
 import { initEconomy } from './net/economy';
@@ -95,6 +96,8 @@ void loadFonts().then(() => {
   // masada hediye: gönderme, gösterme ve ödeme hazır
   enableClientCap(CAP_GIFT);
   initGifts();
+  // parça kutuları (K15): sunucu açana kadar hiçbir ekranda izi yok
+  initParca();
   // Geliştirme sırasında konsoldan erişim için (prod build'de yok; VITE_E2E=1 ile yapılan yerel deneme derlemesinde var).
   if (import.meta.env.DEV || import.meta.env.VITE_E2E) {
     (window as unknown as { __game: Phaser.Game }).__game = game;

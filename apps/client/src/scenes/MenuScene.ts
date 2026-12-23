@@ -59,6 +59,8 @@ import { onPosta, postaBalon } from '../posta';
 import { isOffline, onOfflineChange } from '../net/online';
 import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
+import { parcaGeri } from '../ui/parcaGeri';
+import { onParca } from '../parca';
 import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
@@ -799,6 +801,7 @@ export class MenuScene extends Phaser.Scene {
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
   onBack(): boolean {
     if (formBack()) return true;
+    if (parcaGeri(this)) return true;
     if (ustaGeri(this)) return true;
     if (this.prefInfo?.active) {
       if (this.prefInfoClose) this.prefInfoClose();
@@ -2342,6 +2345,17 @@ export class MenuScene extends Phaser.Scene {
       }
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
       const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
+      if (it.label === 'Mağaza') {
+        // K15: kutu menüdeyken gelir ya da açılırsa balon yenilenir
+        let d = dot;
+        this.events.once(
+          'shutdown',
+          onParca(() => {
+            d?.destroy();
+            d = balonCiz(this, cx + 28, y - 36, balon('magaza'));
+          }),
+        );
+      }
       if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }

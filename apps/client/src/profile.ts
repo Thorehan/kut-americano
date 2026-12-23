@@ -134,6 +134,8 @@ export interface SeenState {
   shop: Partial<Record<ThemeKind, [number, number]>>;
   pass: string;
   rules: number;
+  /** Parça kutusu ilk açıldığında bir kez yanan nokta görüldü (K15). */
+  parca?: true;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
@@ -997,6 +999,12 @@ export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min
 
 // ------------------------------------------------------------------ temalar
 
+/** Yedi parçası tamam eşya KP ile alınmaz, birleştirilir (K15; parca.ts bağlar, özellik kapalıyken hep false). */
+let parcaHazir: (id: string) => boolean = () => false;
+export function bindParcaHazir(f: (id: string) => boolean) {
+  parcaHazir = f;
+}
+
 export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   const p = profile();
   const t = THEMES.find((x) => x.id === id);
@@ -1004,6 +1012,7 @@ export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   if (p.ownedThemes.includes(id)) return 'owned';
   if (t.requires && !p.badges.includes(t.requires)) return 'locked';
   if (t.pass) return 'locked'; // §72 B: yalnız pass'te kazanılır
+  if (parcaHazir(id)) return 'locked';
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);
   p.stats.themesBought++;
@@ -1073,7 +1082,7 @@ export function setOf(id: string): ThemeSet | undefined {
 
 /** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
 export function setPrice(st: ThemeSet, p: Profile = profile()): { full: number; set: number; left: ThemeItem[] } {
-  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p));
+  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p) && !parcaHazir(t.id));
   const full = left.reduce((a, t) => a + t.price, 0);
   return { full, set: Math.round((full * (1 - SET_DISCOUNT)) / 50) * 50, left };
 }
