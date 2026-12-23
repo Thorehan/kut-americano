@@ -72,17 +72,19 @@ if (closed) {
   const c = await post('external', { ...q, create: true });
   ok(c.s === 201 && c.b.id !== t.split('.')[0], 'yeni hesap açıldı');
   ok((await call('DELETE', '/v1/account', null, c.b.token)).s === 200, 'deneme hesabı silindi');
-  // misafir hesabını başka tarayıcıda sürdürme
+  // misafir hesabını başka tarayıcıda sürdürme; önceki adımlar dakikalık deneme sınırını doldurduğu için beklenir
+  await new Promise((r) => setTimeout(r, 61_000));
   const mg = await guest();
   const code = (await call('POST', '/v1/auth/move', {}, mg)).b.code;
   ok((await call('POST', '/v1/auth/moveinfo', { code })).s === 200, 'taşıma kodu: onay bilgisi geldi');
   const me = await post('moveend', { code, ...(await proof('m')) });
   ok(me.s === 200 && me.b.id === mg.split('.')[0], 'taşıma: aynı hesap yeni oturumla açıldı');
   ok((await call('GET', '/v1/profile', null, mg)).b.reason === 'signedOut', 'taşıma: eski oturum kapandı');
-  ok((await call('POST', '/v1/auth/moveinfo', { code })).s === 410, 'taşıma kodu ikinci kez geçmez');
+  const again = await call('POST', '/v1/auth/moveinfo', { code });
+  ok(again.s === 410, `taşıma kodu ikinci kez geçmez (${again.s} ${again.b.error ?? ''})`);
   ok((await call('DELETE', '/v1/account', null, me.b.token)).s === 200, 'taşınan deneme hesabı silindi');
   ok(asked >= 1 && asked <= 3, `anahtarlar bellekte tutuldu (${asked} istek)`);
   keys.close();
 }
 console.log(bad ? `${bad} HATA` : 'hepsi geçti');
-process.exitCode = bad ? 1 : 0;
+process.exit(bad ? 1 : 0); // kapanışı onaylanmayan bağlantı betiği açık tutmasın
