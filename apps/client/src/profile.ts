@@ -512,8 +512,8 @@ export const BADGES: Badge[] = [
   { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: 'sparkle', reward: 600 },
   { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: 'crown', reward: 2000 },
   // §72 A set rozetleri: usta setinin beş parçası açılınca (KP ödülü yok; ödül setin kendisi)
-  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş parçasını aç', icon: 'stars', reward: 0 },
-  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş parçasını aç', icon: 'crown', reward: 0 },
+  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş eşyasını aç', icon: 'stars', reward: 0 },
+  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş eşyasını aç', icon: 'crown', reward: 0 },
   // yeni rozet düzeni (badgeSet 3): tek rozetler (kartları listenin sonunda)
   { id: 'shopSet', set: 3, name: 'Set Sahibi', desc: 'Mağazadaki bir seti tamamla', icon: 'fiveSet', reward: 500 },
   { id: 'firstFriend', set: 3, name: 'İlk Arkadaş', desc: 'İlk arkadaşını ekle', icon: 'user', reward: 100 },

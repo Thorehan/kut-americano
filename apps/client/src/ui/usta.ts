@@ -271,7 +271,7 @@ export function showSetComplete(scene: Phaser.Scene, st: ThemeSet, onClose?: () 
     close(() => {
       const n = wearSet(st.id);
       createTextures(scene);
-      showNotice(scene, 'success', `${st.name} Seti takıldı · ${n} parça`);
+      showNotice(scene, 'success', `${st.name} Seti takıldı · ${n} eşya`);
     }), UI.green, 21);
   wear.setIcon(icon('check'), 22);
   c.add(wear);
