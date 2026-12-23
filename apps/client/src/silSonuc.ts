@@ -9,7 +9,7 @@ export type SilSonucu = 'silindi' | 'taninmadi' | { yazi: string };
 export function silSonucu(r: AuthResult): SilSonucu {
   if (r.ok) return 'silindi';
   if (r.reason === 'taninmadi') return 'taninmadi';
-  if (r.status === 0) return { yazi: 'Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip yeniden dene.' };
+  if (r.status === 0) return { yazi: 'Sunucuya ulaşılamadı, hiçbir şey silinmedi.\nİnternetini kontrol edip yeniden dene.' };
   return { yazi: r.message };
 }
 
