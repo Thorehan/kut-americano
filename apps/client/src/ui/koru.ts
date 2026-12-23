@@ -5,6 +5,7 @@ import { levelOf, profile } from '../profile';
 import { type FormWindow, formWindow } from './formWindow';
 import { alone, deviceLabel, guestProgress } from './login';
 import { BTN_W, drawProvider, linkedProviders, providerName, shownProviders } from './saglayici';
+import { canMove, inApp, moveFlow } from './tasima';
 
 /**
  * "İlerlemeni koru": misafir, hesabını Google'a (ileride Apple'a) isteğe bağlı bağlar (misafir maç hakkı: login.ts).
@@ -34,12 +35,24 @@ const names = (list: AuthProvider[], join: 've' | 'ya da') => saglayiciAdlari(li
  * Sağlayıcı düğmeleri + mesaj satırı. Hesap seçilince `use` çalışır; o sürerken `busy` true (pencere kapanmaz).
  * Olmadıysa düğme yeni belgeyle yeniden çizilir, mesaj kalır.
  * `row`: giriş pencerelerindeki yerleşim (iki düğme yan yana); `ownMessage` false: pencerenin mesaj satırı zaten var.
+ * `move`: "tarayıcıda devam et" (hesap taşınabiliyorsa verilir). Uygulama içindeki sayfada düğmenin yerine geçer
+ * (`minor`: pencerenin asıl düğmesi başkaysa satır olarak), öbür tarayıcılarda altındaki yedek satırdır (`spare` false: satırı pencere koyar).
+ * `away`: uygulama içinde taşınacak hesap da yoksa söylenen.
  */
 export function providerButtons<T>(
   w: FormWindow<T>,
   use: (p: AuthProvider, proof: LoginProof) => Promise<void>,
-  { onReady = () => {}, list = shownProviders(), row = false, ownMessage = true }: { onReady?: () => void; list?: AuthProvider[]; row?: boolean; ownMessage?: boolean } = {},
+  { onReady = () => {}, list = shownProviders(), row = false, ownMessage = true, move, minor = false, spare = true, away = "Oyunu Chrome'da ya da Safari'de aç." }: { onReady?: () => void; list?: AuthProvider[]; row?: boolean; ownMessage?: boolean; move?: () => void; minor?: boolean; spare?: boolean; away?: string } = {},
 ): { busy: () => boolean } {
+  if (inApp()) {
+    const which = names(list, 'ya da');
+    if (move && minor) w.links(w.link(`${which} için tarayıcıda devam et`, move));
+    else if (move) w.buttons(w.button('Tarayıcıda devam et', 'green', move));
+    if (!move || !minor) w.text([`${which} bu uygulamanın içinde açılmıyor.${move ? '' : ` ${away}`}`], true);
+    if (ownMessage) w.messageRow();
+    onReady();
+    return { busy: () => false };
+  }
   const box = document.createElement('div');
   const side = row && list.length > 1;
   box.className = side ? 'sagl yatay' : 'sagl';
@@ -47,6 +60,12 @@ export function providerButtons<T>(
   const line = document.createElement('span');
   line.style.color = '#a9d2cb';
   w.main.append(box);
+  if (move && spare) {
+    const p = document.createElement('p');
+    p.className = 'yedek';
+    p.append(`${names(list, 'ya da')} açılmıyor mu? `, w.link('Tarayıcıda devam et', move));
+    w.main.append(p);
+  }
   if (ownMessage) w.messageRow();
   let busy = false;
   let round = 0;
@@ -117,7 +136,7 @@ export async function tryLink(p: AuthProvider, proof: LoginProof): Promise<LinkE
   return { error: r.reason === 'dolu' ? `Bu hesap başka bir ${providerName(p)} hesabına bağlı.` : r.message };
 }
 
-type Ask = 'close' | 'linked' | Taken;
+type Ask = 'close' | 'linked' | 'move' | Taken;
 
 function protectWindow(once: boolean, note: string): Promise<Ask> {
   const had = guestProgress();
@@ -135,7 +154,7 @@ function protectWindow(once: boolean, note: string): Promise<Ask> {
         if (typeof r === 'object' && 'error' in r) w.message(r.error);
         else w.done(r);
       },
-      { onReady: () => once && markAsked() },
+      { onReady: () => once && markAsked(), move: canMove() ? () => w.done('move') : undefined },
     );
     if (note) w.message(note);
     const close = () => !b.busy() && w.done('close');
@@ -185,6 +204,11 @@ async function flow(once: boolean): Promise<void> {
     const a = await protectWindow(once, note);
     if (a === 'close') return;
     if (a === 'linked') return linkedWindow();
+    if (a === 'move') {
+      if ((await moveFlow()) === 'moved') return;
+      note = '';
+      continue;
+    }
     const t = await takenWindow(a.p, a.proof);
     if (t === 'in') return location.reload(); // o hesabın ilerlemesiyle baştan açılır
     note = t === 'back' ? '' : t.note;
@@ -207,16 +231,19 @@ export function askProtect(): Promise<void> {
 }
 
 /** Parolası olmayan hesabın oturumu kapandı: bağlı sağlayıcıyla dönülür. false: burada gösterilecek düğme yok. */
-export async function providerReturn(): Promise<boolean> {
-  const list = shownProviders();
+export async function providerReturn(list = shownProviders()): Promise<boolean> {
   if (!list.length) return false;
   const ok = await formWindow<boolean>('Yeniden giriş yap', { d: 520, t: 540 }, (w) => {
     w.text(['Bu cihazdaki oturumun kapandı. Hesabın ve ilerlemen duruyor.', '\n', `Bağladığın ${names(list, 'ya da')} hesabını seç.`]);
-    const b = providerButtons(w, async (p, proof) => {
-      const r = await signInWith(p, proof, deviceLabel());
-      if (r.ok) w.done(true);
-      else w.message(r.reason === 'yok' ? `Bu ${providerName(p)} hesabına bağlı oyun hesabı yok. Bağladığın hesabı seç.` : r.message);
-    });
+    const b = providerButtons(
+      w,
+      async (p, proof) => {
+        const r = await signInWith(p, proof, deviceLabel());
+        if (r.ok) w.done(true);
+        else w.message(r.reason === 'yok' ? `Bu ${providerName(p)} hesabına bağlı oyun hesabı yok. Bağladığın hesabı seç.` : r.message);
+      },
+      { list },
+    );
     const close = () => !b.busy() && w.done(false);
     w.links(w.link('Vazgeç', close));
     w.onBack = close;

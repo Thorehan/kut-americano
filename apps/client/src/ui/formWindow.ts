@@ -67,6 +67,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg button[disabled]{cursor:default}.kg .sol{opacity:.5;filter:saturate(.6)}
 .kg .yada{display:flex;align-items:center;gap:12px;color:#a9d2cb;font-size:14px;line-height:16px}.kg .yada::before,.kg .yada::after{content:"";flex:1;height:2px;border-radius:2px;background:#2a6a70}
 .kg .sagl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:44px;margin:2px auto 0;max-width:100%}.kg .sagl.yatay{flex-direction:row;gap:14px;margin:0;min-height:40px}
+.kg .yedek{font-size:14px;color:#a9d2cb}.kg .yedek .lnk{font-size:14px}.kg .yedek .lnk::after{top:-9px;bottom:-17px}
 .kg .cip{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.kg .cip span{background:#0a2428;border-radius:12px;padding:8px 14px;font-size:16px;font-weight:900}
 .kg .krt{display:flex;gap:14px}.kg .krt div{flex:1;background:#0a2428;border-radius:14px;padding:14px 16px;border:2px solid #2a6a70}.kg .krt b{display:block;font-size:16px;margin-bottom:4px}.kg .krt span{display:block}
 .kg .kod{position:relative;display:flex;gap:8px;justify-content:center;width:max-content;margin:0 auto}
@@ -195,6 +196,25 @@ export class FormWindow<T> {
     this.main.append(p);
     this.texts.push(p);
     return p;
+  }
+
+  /** `text` ile konan satırın yazısını değiştirir; boş yazıda satır kalkar. */
+  retext(el: HTMLElement, ps: Piece[]) {
+    pieces(el, ps);
+    el.style.display = el.textContent ? '' : 'none';
+    this.fit();
+  }
+
+  /** Kopyalanacak adres: yazılmaz, dokununca bütünü seçilir. */
+  address(): HTMLInputElement {
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.readOnly = true;
+    i.setAttribute('aria-label', 'Bağlantı');
+    i.style.fontSize = '15px';
+    i.onclick = () => i.select();
+    this.main.append(div('oluk', i));
+    return i;
   }
 
   chips(list: string[]) {
@@ -436,6 +456,12 @@ export class FormWindow<T> {
     if (run) b.onclick = () => !this.working && run();
     this.faces.push({ el: l, face: b });
     return b;
+  }
+
+  /** Düğmenin yazısını değiştirir (gönder düğmesinde kullanılmaz). */
+  relabel(b: HTMLButtonElement, t: string) {
+    (b.firstElementChild as HTMLElement).textContent = t;
+    this.center();
   }
 
   buttons(...list: HTMLButtonElement[]) {

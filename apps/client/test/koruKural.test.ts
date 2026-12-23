@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { KORU_SEVIYE, type KoruDurum, koruSorulur, misafirUyarilir, saglayiciAdlari } from '../src/koruKural';
+import { KORU_SEVIYE, type KoruDurum, koruSorulur, misafirUyarilir, saglayiciAdlari, uygulamaIci } from '../src/koruKural';
 
 const misafir: KoruDurum = { open: true, linked: false, status: 'off', dropped: false, level: KORU_SEVIYE, asked: false };
 
@@ -36,4 +36,29 @@ it('misafir maç hakkı uyarısı: yalnız son hak kalınca, bir kez, kayıt yol
   expect(misafirUyarilir({ ...d, asked: true })).toBe(false);
   expect(misafirUyarilir({ ...d, dropped: true })).toBe(false);
   expect(misafirUyarilir({ ...d, status: 'signedOut' })).toBe(false);
+});
+
+it('uygulama içi tarayıcı tanınır, normal tarayıcı ve kurulu uygulama tanınmaz', () => {
+  const AND = 'Mozilla/5.0 (Linux; Android 14; Pixel 8';
+  const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const inside = [
+    `${AND} Build/UQ1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36`,
+    `${AND}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/480.0.0.0;]`,
+    `${IOS} Mobile/22B83 Instagram 350.0.0.0 (iPhone15,2; iOS 18_1; tr_TR)`,
+    `${IOS} Mobile/22B83 [FBAN/FBIOS;FBAV/480.0.0.0]`,
+    `${IOS} Mobile/22B83 musical_ly_37.0.0 BytedanceWebview/d8a21c6`,
+    `${IOS} Mobile/22B83 Twitter for iPhone/10.60`,
+  ];
+  for (const ua of inside) expect([ua, uygulamaIci(ua)]).toEqual([ua, true]);
+  const outside = [
+    `${AND}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36`,
+    `${AND}) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36`,
+    `${IOS} Version/18.1 Mobile/15E148 Safari/604.1`,
+    `${IOS} CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1`,
+    `${IOS} Mobile/15E148`, // ana ekrana eklenmiş oyun
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+    '',
+  ];
+  for (const ua of outside) expect([ua, uygulamaIci(ua)]).toEqual([ua, false]);
 });

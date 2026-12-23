@@ -65,7 +65,12 @@ const ALL: AuthProvider[] = ['google', 'apple'];
  * sayfada desteklenmiyor, yerel giriş gerekir; iOS'ta ayrıca Google, Apple girişi olmadan sunulamaz.
  */
 export function shownProviders(): AuthProvider[] {
-  return isNative ? [] : ALL.filter((p) => !!DRAW[p] && providerOpen(p));
+  return drawable().filter((p) => providerOpen(p));
+}
+
+/** Bu cihazda çizilebilenler; sunucuda açık olduğuna bakılmaz (liste henüz gelmemiş olabilir). */
+export function drawable(): AuthProvider[] {
+  return isNative ? [] : ALL.filter((p) => !!DRAW[p]);
 }
 
 export function linkedProviders(): AuthProvider[] {

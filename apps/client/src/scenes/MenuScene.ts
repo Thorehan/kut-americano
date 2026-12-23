@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -36,6 +36,7 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
+import { moveArrived } from '../ui/tasima';
 import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, guestGate, guestWarnDue, loginBusy, requireAccount } from '../ui/login';
 import { askProtect, openProtect, protectDue } from '../ui/koru';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
@@ -362,6 +363,7 @@ export class MenuScene extends Phaser.Scene {
         else this.repaintFace();
       });
     }
+    if (movePending()) void moveArrived(() => this.sys.isActive()); // "tarayıcıda devam et" bağlantısı: öbür açılış pencereleri bunu bekler
     this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
     this.watchGuest(); // misafirin son online maç hakkı (sunucu ayarı kapalıyken hiçbir şey çıkmaz)
     this.watchProtect(); // Seviye 5'te misafire bir kez "ilerlemeni koru" (kapalıyken hiçbir şey çıkmaz)
@@ -948,7 +950,7 @@ export class MenuScene extends Phaser.Scene {
   private confirmDeleteAccount() {
     // oturumu kapanmış hesap silinemez: önce giriş
     if (authStatus() === 'signedOut') {
-      showNotice(this, 'info', 'Hesabı silmek için önce yeniden giriş yap');
+      if (!movedAway()) showNotice(this, 'info', 'Hesabı silmek için önce yeniden giriş yap');
       void requireAccount(this);
       return;
     }

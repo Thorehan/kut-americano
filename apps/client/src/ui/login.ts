@@ -17,6 +17,7 @@ import {
   refreshAccount,
   forgotPassword,
   guestMatches,
+  movedAway,
   providerLinked,
   sessionDropped,
   signInWith,
@@ -35,6 +36,7 @@ import { type Taken, providerButtons, providerReturn, takenWindow, tryLink } fro
 import { showNotice } from './notice';
 import { fmt } from './rewards';
 import { providerName, shownProviders } from './saglayici';
+import { canMove, inApp, moveFlow, movedWindow } from './tasima';
 
 /**
  * Giriş ekranları (kayıt, giriş, oyun adı). Sunucudaki giriş sistemi kapalıyken (authStatus 'off') hiçbiri açılmaz.
@@ -68,7 +70,7 @@ export function guestProgress(): string[] | null {
   return [`Seviye ${levelOf(p.xp)}`, `${fmt(p.kp)} KP`, ...(p.badges.length ? [`${p.badges.length} rozet`] : [])];
 }
 
-type Choice = 'register' | 'login' | 'guest' | 'friends' | 'bots' | 'linked' | Taken;
+type Choice = 'register' | 'login' | 'guest' | 'friends' | 'bots' | 'linked' | 'move' | Taken;
 
 /**
  * Pencerenin açıldığı an: 'first' uygulama açılışı · 'online' kayıt baştan şart · misafir maç hakkı (guestMatches)
@@ -108,7 +110,7 @@ function gateWindow(mode: Gate, note: string): Promise<Choice> {
           if (typeof r === 'object' && 'error' in r) w.message(r.error);
           else w.done(r);
         },
-        { list, row: true },
+        { list, row: true, minor: mail, move: canMove() ? () => w.done('move') : undefined },
       );
       if (note) w.message(note);
     } else if (!mail) w.text(['Bu cihazda hesap bağlama henüz açık değil.'], true); // çıkmaz pencere olmasın
@@ -273,7 +275,7 @@ export function deviceLabel(): string {
 }
 
 /** Cihaz başka hesaba geçti: oyun o hesabın ilerlemesiyle baştan açılır. */
-function reloadGame() {
+export function reloadGame() {
   write(ASKED_KEY, '1');
   location.reload();
 }
@@ -302,7 +304,7 @@ const userField = (value: string, hint = 'oyun adın değil') => ({
   valid: (v: string) => (v ? null : 'Giriş adını yaz'),
 });
 
-type LoginEnd = 'ok' | 'back' | 'forgot' | 'remind';
+type LoginEnd = 'ok' | 'back' | 'forgot' | 'remind' | 'move';
 
 function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd> {
   return formWindow<LoginEnd>(closed ? 'Yeniden giriş yap' : 'Giriş yap', { d: 460, t: 520 }, (w) => {
@@ -327,6 +329,7 @@ function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd>
     );
     // oturumu kapanmış hesapta yalnız o hesaba bağlı olanlar
     const list = shownProviders().filter((p) => !closed || providerLinked(p));
+    const move = canMove() ? leave('move') : undefined;
     if (list.length) {
       w.or();
       w.wrap.classList.add('dar');
@@ -338,10 +341,12 @@ function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd>
           const none = closed ? 'Bağladığın hesabı seç.' : r.mail ? 'Giriş adın ve parolanla gir.' : 'Başka bir hesap seç.';
           w.message(r.reason === 'yok' ? `Bu ${providerName(p)} hesabına bağlı oyun hesabı yok. ${none}` : r.message);
         },
-        { list, row: true, ownMessage: false },
+        { list, row: true, ownMessage: false, minor: true, move, spare: false },
       );
     }
-    w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')));
+    // yükseklik kalmadığı için yedek satır burada öbür iki bağlantının yanında
+    const spare = list.length && move && !inApp() ? [w.link(`${providerName(list[0])} açılmıyor mu?`, move)] : [];
+    w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')), ...spare);
     return keep.user ? pass : user;
   });
 }
@@ -432,7 +437,9 @@ async function loginFlow(closed = false): Promise<'ok' | 'back' | 'register'> {
   for (;;) {
     const e = await loginWindow(keep, closed);
     if (e === 'back') return 'back';
-    if (e === 'remind') await remindWindow();
+    if (e === 'move') {
+      if ((await moveFlow()) === 'moved') return 'ok'; // bu tarayıcıda giriş bitti, pencereler kapanır
+    } else if (e === 'remind') await remindWindow();
     else if (e === 'ok' || (await forgotFlow(keep))) {
       reloadGame();
       return 'ok';
@@ -666,6 +673,10 @@ async function gate(scene: Phaser.Scene, mode: Gate): Promise<GateEnd> {
     note = '';
     if (c === 'guest') return 'no';
     if (c === 'friends' || c === 'bots') return c;
+    if (c === 'move') {
+      if ((await moveFlow()) === 'moved') return 'no';
+      continue;
+    }
     if (c === 'linked') {
       await nickFlow();
       return ready();
@@ -755,6 +766,10 @@ export async function requireAccount(scene: Phaser.Scene): Promise<boolean> {
   if (running) return false;
   running = true;
   try {
+    if (movedAway()) {
+      await movedWindow(); // hesap öbür tarayıcıda: burada giriş istenmez
+      return false;
+    }
     if (authStatus() === 'signedOut') {
       // giriş adı yoksa parolası da yoktur (yalnız Google / Apple): parola penceresi çıkmaz olurdu
       if (loginName() || !(await providerReturn())) await loginFlow(true);

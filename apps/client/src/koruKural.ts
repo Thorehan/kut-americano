@@ -25,6 +25,14 @@ export function misafirUyarilir(d: { hak: GuestView | null; kayitYolu: boolean; 
   return !!d.hak && d.hak.limit > 1 && d.hak.left === 1 && d.kayitYolu && (d.status === 'off' || d.status === 'guest') && !d.dropped && !d.asked;
 }
 
+/**
+ * Sayfa bir uygulamanın içinde mi açıldı: bilinen uygulamaların tanıtım yazısı ya da Android'in uygulama içi sayfa
+ * işareti ("; wv"). Google girişi orada çalışmaz. Tanınmayan uygulama için düğmenin altında yedek satır durur.
+ */
+export function uygulamaIci(ua: string): boolean {
+  return /; wv\)|\bFB(AN|AV|_IAB)\b|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Twitter|LinkedInApp|Pinterest\/|WhatsApp\/|Telegram|\bLine\//i.test(ua);
+}
+
 /** "Google" · "Apple ve Google" · "Apple ya da Google". */
 export function saglayiciAdlari(names: string[], join: 've' | 'ya da'): string {
   return names.join(` ${join} `);

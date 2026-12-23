@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { authStatus, loginName, sessionDropped, shortAccountId, syncState } from '../account';
+import { authStatus, loginName, movedAway, sessionDropped, shortAccountId, syncState } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { giftsOn } from '../net/hediye';
 import { profile, saveProfile } from '../profile';
@@ -77,6 +77,7 @@ function cloudRow(k: SettingsHooks): RowSpec {
   const id = shortAccountId();
   const trouble = cloudTrouble();
   const stopped = { kind: 'status', text: 'Durdu', color: UI.goldHex } as const;
+  if (movedAway()) return { title, sub: 'Hesabın tarayıcında açık, oradan devam et', right: stopped, run: k.signIn };
   if (trouble === 'signedOut') return { title, sub: 'Oturum kapandı, yeniden giriş yap', right: stopped, run: k.signIn };
   if (trouble === 'dropped') return { title, sub: `Hesabına ulaşılamadı${id ? ` · ${id}` : ''}`, right: stopped, run: k.droppedInfo };
   const sub = id ? `Hesap kimliğin: ${id}` : 'İlerlemen hesabında saklanır';
@@ -259,7 +260,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         b,
         scene.add.image(cx, cy - 52, icon(t.ic)).setDisplaySize(56, 56),
         txt(scene, cx, cy + 34, t.name, 29, '#ffffff', 900).setOrigin(0.5),
-        txt(scene, cx, cy + 78, warn ? (trouble === 'signedOut' ? 'Oturum kapandı, giriş yap' : 'Bulut yedeği durdu') : t.sum, 18, warn ? UI.goldHex : UI.muted, 800).setOrigin(0.5),
+        txt(scene, cx, cy + 78, warn ? (movedAway() ? 'Hesabın tarayıcında açık' : trouble === 'signedOut' ? 'Oturum kapandı, giriş yap' : 'Bulut yedeği durdu') : t.sum, 18, warn ? UI.goldHex : UI.muted, 800).setOrigin(0.5),
         z,
       ]);
       pressable(z, () => show(t.key), 24);
