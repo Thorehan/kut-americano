@@ -35,6 +35,8 @@ interface StoredAccount {
   user?: string;
   /** Kayıtlı hesabın bu cihazdaki oturumu kapandı (başka cihazdan çıkış / yeni parola). */
   signedOut?: boolean;
+  /** Hesap Google'a bağlı (sunucunun son söylediği). */
+  google?: boolean;
 }
 
 /** signedOut: kayıtlı hesabın oturumu kapandı, giriş istenir (yalnız giriş sistemi açıkken olur). */
@@ -335,6 +337,8 @@ export async function claimReferral(code: string): Promise<{ name: string; need:
 
 /** Sunucuda giriş sistemi açık mı (profil yanıtındaki `login`). Kapalıyken aşağıdaki her şey etkisizdir. */
 let loginOn = false;
+/** Google ile koruma / giriş açık mı (profil yanıtındaki `loginWith`); giriş sisteminden bağımsız açılabilir. */
+let googleOn = false;
 /** Ücretsiz oyun adı hakkı: 'needed' ilk ad sorulmalı · 'gift' öneriyi değiştirmeden geçti, bir hak duruyor. */
 let nick: 'needed' | 'gift' | null = null;
 const authListeners = new Set<() => void>();
@@ -362,6 +366,19 @@ export function canPlayOnline(): boolean {
   return s === 'off' || s === 'registered';
 }
 
+/**
+ * Google düğmesi gösterilebilir mi. Oturumu kapanmış Google bağlı hesapta da true (o hâlde sunucuya sorulmaz;
+ * geri dönüş yolu Google'dır).
+ */
+export function googleOpen(): boolean {
+  return googleOn || !!(acc?.signedOut && acc.google);
+}
+
+/** Bu cihazdaki hesap Google'a bağlı mı (internetsizken son bilinen). authStatus() yalnız koruma açıkken 'off' kalır. */
+export function googleLinked(): boolean {
+  return !!acc?.google;
+}
+
 /** Giriş adı (oyun içi ad değil); kayıtlı değilse null. */
 export function loginName(): string | null {
   return acc?.user ?? null;
@@ -383,8 +400,11 @@ function authChanged() {
 
 /** Profil yanıtı: `full` GET'tir (kayıt durumu ve ad hakkı yalnız orada gelir). */
 function applyAuthReply(body: Record<string, unknown>, full: boolean) {
-  const before = JSON.stringify([loginOn, nick, acc?.registered]);
+  const stamp = () => JSON.stringify([loginOn, googleOn, nick, acc?.registered, acc?.google]);
+  const before = stamp();
   loginOn = body.login === true;
+  googleOn = Array.isArray(body.loginWith) && body.loginWith.includes('google');
+  if (full && acc) setGoogle(Array.isArray(body.providers) && body.providers.includes('google'));
   if (full && loginOn && acc) {
     nick = body.nick === 'needed' || body.nick === 'gift' ? body.nick : null;
     if (!!acc.registered !== (body.registered === true)) {
@@ -396,7 +416,14 @@ function applyAuthReply(body: Record<string, unknown>, full: boolean) {
       store();
     }
   }
-  if (before !== JSON.stringify([loginOn, nick, acc?.registered])) authChanged();
+  if (before !== stamp()) authChanged();
+}
+
+function setGoogle(on: boolean) {
+  if (!acc || !!acc.google === on) return;
+  if (on) acc.google = true;
+  else delete acc.google;
+  store();
 }
 
 /** Kayıtlı hesapta 401 { reason: 'signedOut' }: yeni hesap açılmaz, jeton ve ilerleme cihazda kalır. */
@@ -426,14 +453,14 @@ export async function refreshAccount(): Promise<void> {
   await sync();
 }
 
-export type AuthResult<T = object> = ({ ok: true } & T) | { ok: false; status: number; message: string };
+export type AuthResult<T = object> = ({ ok: true } & T) | { ok: false; status: number; message: string; /** Sunucunun neden kodu (yoksa gelmez). */ reason?: string; /** Yalnız `signInGoogle` 'yok' yanıtında. */ mail?: true };
 
 /** Giriş uçlarına çağrı. token=false: giriş, parola sıfırlama, hatırlatma (hesap anahtarı gönderilmez). */
 async function auth(method: string, op: string, body?: unknown, token = true): Promise<AuthResult<{ body: Record<string, unknown> }>> {
   if (token && !acc) await sync();
   const r = token && !acc ? null : await api(method, `/v1/auth/${op}`, body, false, token);
   if (!r) return { ok: false, status: 0, message: OFFLINE };
-  if (r.status < 200 || r.status > 299) return { ok: false, status: r.status, message: String(r.body.error ?? 'İşlem yapılamadı.') };
+  if (r.status < 200 || r.status > 299) return { ok: false, status: r.status, message: String(r.body.error ?? 'İşlem yapılamadı.'), ...(typeof r.body.reason === 'string' ? { reason: r.body.reason } : {}), ...(r.body.mail === true ? { mail: true as const } : {}) };
   return { ok: true, body: r.body };
 }
 
@@ -513,7 +540,57 @@ export async function changeEmail(password: string, email: string): Promise<Auth
   return sentReply(await auth('POST', 'email', { password, email }));
 }
 
-async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Promise<AuthResult> {
+// ------------------------------------------------------------ Google ("ilerlemeni koru")
+
+/** Google düğmesinin verdiği belge ve o düğmenin açıldığı tek kullanımlık değer. */
+export interface GoogleProof {
+  token: string;
+  nonce: string;
+}
+
+/** Düğme açılmadan önce: Google'a verilecek istemci kimliği ve tek kullanımlık değer (validMs boyunca geçerli). */
+export async function googleStart(): Promise<AuthResult<{ nonce: string; clientId: string; validMs: number }>> {
+  const r = await auth('POST', 'nonce', { provider: 'google' }, false);
+  return r.ok ? { ok: true, nonce: String(r.body.nonce), clientId: String(r.body.clientId), validMs: Number(r.body.validMs) } : r;
+}
+
+/**
+ * Bu cihazdaki hesabı Google'a bağla: hesap ve ilerleme aynı kalır. `saved`: son ilerleme de buluta yazıldı.
+ * reason 'baska': bu Google başka oyun hesabına bağlı; aynı belgeyle `signInGoogle` o hesaba girer ·
+ * 'dolu': bu hesapta başka bir Google var · 'belge': baştan (`googleStart`). Parolalı hesap parola ister (403).
+ */
+export async function linkGoogle(proof: GoogleProof, password?: string): Promise<AuthResult<{ saved: boolean }>> {
+  if (!acc) await sync();
+  const me = acc;
+  const r = await auth('POST', 'link', { provider: 'google', token: proof.token, nonce: proof.nonce, ...(password !== undefined ? { password } : {}) });
+  if (!r.ok) return r;
+  if (acc && acc === me) {
+    setGoogle(true);
+    await refreshAccount();
+    authChanged();
+  }
+  return { ok: true, saved: state === 'synced' };
+}
+
+/**
+ * Google'a bağlı hesaba gir (signIn gibi: cihazdaki misafir ilerleme BİRLEŞTİRİLMEZ, ekran önceden uyarır).
+ * reason 'yok': bağlı oyun hesabı yok, hiçbir şey değişmedi; aynı belgeyle `linkGoogle` bu cihazdaki hesabı bağlar.
+ * O yanıtta `mail`: aynı e-postayla açılmış bir hesap var.
+ */
+export async function signInGoogle(proof: GoogleProof, label?: string): Promise<AuthResult> {
+  return adoptLogin(await auth('POST', 'external', { provider: 'google', token: proof.token, nonce: proof.nonce, label }, false), true);
+}
+
+/** Google bağlantısını kaldır. Yalnız giriş adı + parolası da olan hesapta olur; yoksa reason 'tekYol'. */
+export async function unlinkGoogle(password: string): Promise<AuthResult> {
+  const r = await auth('POST', 'unlink', { provider: 'google', password });
+  if (!r.ok) return r;
+  setGoogle(false);
+  authChanged();
+  return { ok: true };
+}
+
+async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, google = false): Promise<AuthResult> {
   if (!r.ok) return r;
   const id = String(r.body.id);
   const token = String(r.body.token);
@@ -522,7 +599,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>): Pro
   timer = null;
   const prev = acc;
   const prevState = state;
-  acc = { id, token, rev: 0, dirty: false, registered: true, ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
+  acc = { id, token, rev: 0, dirty: false, ...(google ? { google } : {}), ...(google && !loginOn ? {} : { registered: true }), ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
   const p = await api('GET', profilePath());
   if (!p || p.status !== 200) {
     acc = prev;
