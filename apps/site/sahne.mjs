@@ -78,7 +78,7 @@ export const SAHNELER = {
           sec: { yanlis: '.k2', uyari: "Okeyi sona sakla: sarı 5, 6 ve 7'yi seç.", sayac: '{n} taş seçtin, {k} taş daha.', hazir: 'Seri hazır: yere sürükle ya da yere dokun.', dokunur: true } } },
       { b: 'Seri yerde', p: 'Elinde tek taş kaldı: okey. Son taş yana atılmaz, ortaya vurulur.', ileri: 'Okeyi ortaya vur',
         surukle: { kaynak: '.k2', tasi: '.k2', hedef: '.hedef', ipucu: 'Okeyi basılı tut, ortaya sürükleyip bırak.', dokun: 'Dokunmak yetmez: okeyi basılı tut, ortaya sürükle.', titre: true } },
-      { b: 'Okeyle bitiş', p: 'Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri elinde kalanı iki katı yazar.', ileri: 'Puanları gör' },
+      { b: 'Okeyle bitiş', p: 'Son vurulan taş okey olduğu için bu okeyle bitiş: sen −100 alırsın, diğerleri ellerinde kalanın iki katını yazar.', ileri: 'Puanları gör' },
       {
         b: 'Puanlar',
         html: `<table class="puan">
@@ -119,15 +119,15 @@ export const SAHNELER = {
     ],
     steps: [
       { b: 'Kuralı aç', p: "3. elin kuralı 3'lü küt + 3'lü seri. Taşını çektin, ikisi de elinde. Kuralı açmak için ikisini de tam bu boyda yere koyarsın.", ileri: 'Kütü koy',
-        surukle: { kaynak: '.k0,.k1,.k2', tasi: '.k0,.k1,.k2', hedef: '.slot-kut', ipucu: "Üç 9'u birlikte 3'lü küt yerine sürükle." } },
+        surukle: { kaynak: '.k0,.k1,.k2', tasi: '.k0,.k1,.k2', hedef: '.slot-kut', ipucu: "Üç 9'u birlikte \"3'lü küt\" yazan yere sürükle." } },
       { b: 'Küt yerinde', p: 'Şimdi seri: kırmızı 3, 4, 5. İkisi de yerini bulunca kural açılır.', ileri: 'Seriyi koy',
-        surukle: { kaynak: '.k3,.k4,.k5', tasi: '.k3,.k4,.k5', hedef: '.slot-seri', ipucu: "Kırmızı 3, 4, 5'i 3'lü seri yerine sürükle." } },
+        surukle: { kaynak: '.k3,.k4,.k5', tasi: '.k3,.k4,.k5', hedef: '.slot-seri', ipucu: "Kırmızı 3, 4, 5'i \"3'lü seri\" yazan yere sürükle." } },
       { b: 'Kural açıldı', p: 'Açtığın sırada yalnız kural iner: başka per dizilmez, işleme yapılmaz, okey alınmaz. Sıranı bir taş atarak bitirirsin.', ileri: "Mavi 12'yi at",
         surukle: { kaynak: '.k7', tasi: '.k7', hedef: '.atik', ipucu: "Mavi 12'yi yana sürükle.",
           yanlis: { kaynak: '.k6', uyari: "Açtığın sırada işleme yapılmaz: kırmızı 9'u sonraki sıranda işlersin." } } },
       { b: 'Sonraki sıran', p: 'Sıra sana döndü, taşını çektin. Artık işleyebilirsin: kırmızı 9 kütündeki eksik renk.', ileri: "Kırmızı 9'u işle",
         surukle: { kaynak: '.k6', tasi: '.k6', hedef: '.slot-kut', ipucu: "Kırmızı 9'u kütüne sürükle." } },
-      { b: "4'lü küt", p: 'Kütün 4 taş oldu. Kütte yalnız eksik renk işlenir, en çok 4 taşa kadar.' },
+      { b: "4'lü küt", p: 'Kütün 4 taş oldu. Kütte yalnız eksik renk işlenir; küt en çok 4 taş olur.' },
     ],
   },
 

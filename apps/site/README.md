@@ -102,7 +102,7 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Süre dolunca yalnız zorunlu hamle: ortadan çek, bir taş at; atılabilecek başka taş varken okey atılmaz | `bot.ts:317-334`; `room.ts:1572,1607` |
 | Serinin ucundaki okey konduğu yanda kalır; o yanda sayı yoksa öbür uca geçer (12 · 13 · okey = 11-12-13) | `melds.ts:61-92`; `game.ts` `lay.placed` |
 | Bir taş + iki okey küt de seri de olabilir; kural tek tür istiyorsa o tür, yoksa dizen seçer; tür sonradan değişmez | `game.ts:296,803` (`layKindChoices`, `shapeOf`); `melds.ts:147` |
-| Kendi elini kurma: küt 3–4, seri 3–7, çift 2 taş; en çok 4 çeşit istek, açılış en çok 14 taş | `custom.ts:12-16,72-105` |
+| Kendi elini kurma: küt 3–4, seri 3–7, çift 2 taş; en çok 4 çeşit per (kodda "istek satırı"), açılış en çok 14 taş | `custom.ts:12-16,72-105` |
 | Çift isteyen özel elde çift dizme ve "Çifti bende" geçer; kat ×1 | `game.ts:787,853,1047` |
 | Özel elli oyun istatistik, rozet, sıralama ve ödüle sayılmaz | `room.ts:1050,1088`; `profile.ts` `gameReward`; `TableScene.ts:6324` |
 | Online eşlide durdurma: takıma 2 istek (reddedilen de düşer), bir elde en çok 1 duruş, en çok 5 dakika, herkes hazırsa erken başlar | `pause.ts:7-23` |
