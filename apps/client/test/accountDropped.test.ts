@@ -119,6 +119,42 @@ describe('N40 oturum düştü (401)', () => {
     expect(eski.map((e) => e.token)).toEqual(['kccccccccccccccccccc.ILK', OLD.token]);
   });
 
+  it('sunucu hesabı tanımıyorken silme başarılı sayılmaz: cihazdaki kayıt durur; istenirse yalnız cihaz temizlenir', async () => {
+    const baska = { id: 'kccccccccccccccccccc', token: 'kccccccccccccccccccc.ILK', rev: 1, at: 1 };
+    mem.set('kut-account-eski', JSON.stringify([baska]));
+    mem.set('kut-account', JSON.stringify(OLD));
+    handler = () => ({ status: 401, body: { error: 'Hesap bulunamadı.' } });
+    const A = await fresh();
+    A.initAccount();
+    await wait();
+    expect(await A.deleteAccountWith()).toMatchObject({ ok: false, status: 401, reason: 'taninmadi' });
+    expect(await A.deleteAccount()).toBe(false);
+    expect(A.accountId()).toBe(OLD.id);
+    expect(A.sessionDropped()).toBe(true);
+    let fired = 0;
+    A.onSessionDropped(() => fired++);
+    A.forgetDevice();
+    expect(A.accountId()).toBeNull();
+    expect([A.sessionDropped(), fired]).toEqual([false, 1]);
+    // bu hesabın jeton yedeği de gider, başka hesabınki kalır
+    expect(JSON.parse(mem.get('kut-account-eski')!)).toEqual([baska]);
+  });
+
+  it('sunucu sildiyse cihazda da jeton kalmaz; sunucuya ulaşılamazsa hiçbir şey silinmez', async () => {
+    mem.set('kut-account', JSON.stringify(OLD));
+    mem.set('kut-account-eski', JSON.stringify([{ ...OLD, at: 1 }]));
+    handler = () => null;
+    const A = await fresh();
+    A.initAccount();
+    await wait();
+    expect(await A.deleteAccountWith()).toMatchObject({ ok: false, status: 0 });
+    expect(A.accountId()).toBe(OLD.id);
+    handler = () => ({ status: 200, body: { ok: true } });
+    expect(await A.deleteAccountWith()).toEqual({ ok: true });
+    expect(A.accountId()).toBeNull();
+    expect(mem.has('kut-account-eski')).toBe(false);
+  });
+
   it('hesap hiç yokken eskisi gibi sessizce açılır (ilk açılış davranışı değişmedi)', async () => {
     handler = (c) => (c.method === 'POST' && c.path === '/v1/account' ? { status: 201, body: { id: 'kddddddddddddddddddd', token: 'kddddddddddddddddddd.T' } } : { status: 200, body: { rev: 1 } });
     const A = await fresh();
