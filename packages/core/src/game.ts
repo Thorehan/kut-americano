@@ -276,6 +276,16 @@ export class RuleError extends Error {
   }
 }
 
+/** Açılış kuralı tutmadı; elin örneği varsa taşları ayrı parça olarak da taşır. */
+function contractMissed(c: Contract): { text: string; parts?: MsgPart[] } {
+  const head = `Kural sağlanmadı: ${c.name}. `;
+  const tail = ' (fazlalık taş o sırada inemez)';
+  const [first, ...rest] = c.descriptionParts ?? [];
+  // örnek hep yazıyla başlar ve biter: baş ve son bitişik yazıya eklenir
+  const parts = typeof first === 'string' ? [head + first, ...rest.slice(0, -1), `${rest.at(-1)}${tail}`] : undefined;
+  return { text: `${head}${c.description}${tail}`, ...(parts ? { parts } : {}) };
+}
+
 export interface GameOptions {
   mode?: GameMode;
   names?: string[];
@@ -890,7 +900,7 @@ export class Game {
         }
         const m = matchContract(tileGroups, c.reqs, kinds, placed);
         if (!m && kinds && matchContract(tileGroups, c.reqs)) throw new RuleError(`Seçtiğin per türleri kuralı sağlamıyor: ${c.name}.`);
-        if (!m) throw new RuleError(`Kural sağlanmadı: ${c.name}. ${c.description} (fazlalık taş o sırada inemez)`);
+        if (!m) throw new RuleError(contractMissed(c));
         shapes = m;
       } else if (p.openedThisTurn) {
         throw new RuleError('Kuralı açtığın sırada başka per dizilmez; sonraki sıranda dizebilirsin.');
