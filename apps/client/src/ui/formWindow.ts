@@ -63,6 +63,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg .lnk::after{content:"";position:absolute;left:-12px;right:-12px;top:-13px;bottom:-13px}
 .kg .oluk .lnk{font-size:14px;margin-right:14px;flex:none}.kg .lnk[disabled]{color:#a9d2cb;text-decoration:none;cursor:default}
 .kg .lnks{display:flex;flex-wrap:wrap;row-gap:14px;justify-content:space-around;gap:24px;margin-top:4px;padding-bottom:2px}
+.kg .lnks.uc{gap:8px;flex-wrap:nowrap}.kg .lnks.uc .lnk{font-size:14px}.kg .lnks.uc .lnk::after{left:-4px;right:-4px}
 .kg .dgm{display:flex;gap:14px;margin-top:4px;padding-bottom:7px}
 .kg button[disabled]{cursor:default}.kg .sol{opacity:.5;filter:saturate(.6)}
 .kg .yada{display:flex;align-items:center;gap:12px;color:#a9d2cb;font-size:14px;line-height:16px}.kg .yada::before,.kg .yada::after{content:"";flex:1;height:2px;border-radius:2px;background:#2a6a70}
@@ -436,7 +437,7 @@ export class FormWindow<T> {
   }
 
   links(...list: HTMLButtonElement[]): HTMLElement {
-    const row = div('lnks', ...list);
+    const row = div(list.length > 2 ? 'lnks uc' : 'lnks', ...list);
     this.main.append(row);
     return row;
   }

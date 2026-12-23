@@ -86,6 +86,7 @@ export function providerButtons<T>(
     const done = await Promise.all(hosts.map(({ p, host }) => drawProvider(p, host, width, (proof) => live() && void take(p, proof))));
     if (!live()) return;
     const ok = done.filter((d) => d.ok);
+    box.style.minHeight = ok.length ? '' : '24px'; // düğme yoksa yeri de kalmaz: uyarı küçük telefonda sığsın
     if (!ok.length) {
       const bad = done.find((d) => !d.ok);
       w.message(bad && !bad.ok ? bad.message : 'Şu an kullanılamıyor, biraz sonra yeniden dene.');
@@ -119,6 +120,11 @@ export function providerButtons<T>(
   };
   setTimeout(() => void draw(), 0); // pencere önce ekrana gelsin
   return { busy: () => busy };
+}
+
+/** Yedek satırın kısa hâli: pencerede yer yoksa alttaki bağlantıların sırasına girer. */
+export function spareLink<T>(w: FormWindow<T>, list: AuthProvider[], move: (() => void) | undefined): HTMLButtonElement[] {
+  return move && list.length && !inApp() ? [w.link(`${names(list, 'ya da')} açılmıyor mu?`, move)] : [];
 }
 
 /** Bağlama denemesi: 'linked' · başka hesaba bağlı kimlik (o hesaba girilebilir) · hata metni. */

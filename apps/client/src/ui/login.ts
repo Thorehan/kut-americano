@@ -32,11 +32,11 @@ import { checkName, claimName } from '../net/names';
 import { levelOf, profile, saveProfile } from '../profile';
 import { type Field, type FormWindow, formWindow } from './formWindow';
 import { misafirUyarilir } from '../koruKural';
-import { type Taken, providerButtons, providerReturn, takenWindow, tryLink } from './koru';
+import { type Taken, providerButtons, providerReturn, spareLink, takenWindow, tryLink } from './koru';
 import { showNotice } from './notice';
 import { fmt } from './rewards';
 import { linkedProviders, providerName, shownProviders } from './saglayici';
-import { canMove, inApp, moveFlow, movedWindow } from './tasima';
+import { canMove, moveFlow, movedWindow } from './tasima';
 
 /**
  * Giriş ekranları (kayıt, giriş, oyun adı). Sunucudaki giriş sistemi kapalıyken (authStatus 'off') hiçbiri açılmaz.
@@ -84,6 +84,7 @@ function gateWindow(mode: Gate, note: string): Promise<Choice> {
   const fresh = mode === 'first' && !had;
   const mail = authStatus() === 'guest';
   const list = shownProviders();
+  const move = canMove();
   const end = had ? ':' : '.';
   return formWindow<Choice>(fresh ? "Küt'e hoş geldin" : mode === 'warn' ? '1 misafir maçın kaldı' : 'Hesabını tamamla', { d: 520, t: 560 }, (w) => {
     if (mode === 'warn') {
@@ -110,14 +111,15 @@ function gateWindow(mode: Gate, note: string): Promise<Choice> {
           if (typeof r === 'object' && 'error' in r) w.message(r.error);
           else w.done(r);
         },
-        { list, row: true, minor: mail, move: canMove() ? () => w.done('move') : undefined },
+        { list, row: true, minor: mail, spare: !mail, move: move ? () => w.done('move') : undefined },
       );
       if (note) w.message(note);
     } else if (!mail) w.text(['Bu cihazda hesap bağlama henüz açık değil.'], true); // çıkmaz pencere olmasın
     const later = () => w.done('guest');
-    if (mode === 'over') w.links(w.link('Arkadaşla oyna', () => w.done('friends')), w.link('Botlarla oyna', () => w.done('bots')));
+    const spare = mail ? spareLink(w, list, move ? () => w.done('move') : undefined) : []; // e-postalı girişle satıra yer kalmaz
+    if (mode === 'over') w.links(w.link('Arkadaşla oyna', () => w.done('friends')), w.link('Botlarla oyna', () => w.done('bots')), ...spare);
     // misafir hakkı varken kayıtsız oyuncu online da oynar: "botlarla" denmez
-    else w.links(w.link(mode === 'warn' ? 'Şimdi değil' : guestMatches() ? (fresh ? 'Kayıtsız dene' : 'Şimdi değil') : fresh ? 'Kayıtsız dene (botlarla)' : 'Şimdilik botlarla oyna', later));
+    else w.links(w.link(mode === 'warn' ? 'Şimdi değil' : guestMatches() ? (fresh ? 'Kayıtsız dene' : 'Şimdi değil') : fresh ? 'Kayıtsız dene (botlarla)' : 'Şimdilik botlarla oyna', later), ...spare);
     w.onBack = mode === 'first' ? null : later;
   });
 }
@@ -344,9 +346,7 @@ function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd>
         { list, row: true, ownMessage: false, minor: true, move, spare: false },
       );
     }
-    // yükseklik kalmadığı için yedek satır burada öbür iki bağlantının yanında
-    const spare = list.length && move && !inApp() ? [w.link(`${providerName(list[0])} açılmıyor mu?`, move)] : [];
-    w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')), ...spare);
+    w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')), ...spareLink(w, list, move));
     return keep.user ? pass : user;
   });
 }
