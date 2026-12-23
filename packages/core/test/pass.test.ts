@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PAID_SOON,
+  paidReward,
   PASS,
   applyPassEvents,
   applyPassGame,
@@ -183,6 +185,14 @@ describe('Küt Pass: ay dönümü ve ödül alma', () => {
     const f = passOf(p, JAN);
     expect(f).toMatchObject({ m: '2027-01', pts: 0, claimed: [], sBot: 100, done: ['d:1:x'] });
     expect(passOf(undefined, JAN)).toMatchObject({ m: '2027-01', pts: 0 });
+  });
+
+  it('pass yolunda KP ödülü yok: sekiz kademenin içeriği henüz belirlenmedi, hiçbir kademe alınamaz', () => {
+    const hepsi = Array.from({ length: PASS.tiers }, (_, i) => paidReward(i + 1));
+    expect(hepsi.flatMap((r, i) => (r.kind === 'paid' && r.label === PAID_SOON ? [i + 1] : []))).toEqual([4, 7, 10, 13, 16, 19, 22, 25]);
+    expect(hepsi.every((r) => r.kind === 'paid' && !r.label.includes('KP'))).toBe(true);
+    const dolu = { ...emptyPass(Date.UTC(2027, 0, 8)), pts: PASS.tiers * PASS.step };
+    for (let n = 1; n <= PASS.tiers; n++) expect(claimPass(dolu, [], 'paid', n)).toMatchObject({ ok: false, status: 403 });
   });
 
   it('claim: ulaşılmayan kademe 403; ulaşılan kademe bir kez; parça eşyalara yazılır', () => {
