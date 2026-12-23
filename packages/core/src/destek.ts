@@ -17,7 +17,7 @@
  *   POST /v1/owner/kutu/yanit { ref, text, key }       → { ok, is }        (oyuncunun Posta kutusuna düşer)
  *   POST /v1/owner/kutu/ad { ref }                     → { ok, is }        (yalnız bildirimde)
  */
-import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, secretMatches, sha256Hex } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, addOwnerLog, secretMatches, sha256Hex } from './account';
 import { nameKey } from './nametext';
 import { POSTA, addMail, plainText } from './posta';
 import { isTesterRecord } from './spectate';
@@ -458,7 +458,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     if (!next) return err(404, IS_GONE);
     if (log) {
       const cur = (await store.load()) ?? rec;
-      await store.save({ ...cur, ownerLog: [...(cur.ownerLog ?? []), { at: now, op: log, name: '', short: testerShortId(next.acct) }].slice(-100) });
+      await store.save(addOwnerLog(cur, { at: now, op: log }));
     }
     const who = await env.peek(next.acct).catch(() => null);
     return { status: 200, body: { ok: true, is: isView(next, who?.name) } };

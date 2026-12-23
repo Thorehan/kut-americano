@@ -22,7 +22,7 @@
  * `testerRevoked` yazılır (hesap silinmez, KP geri alınmaz), dizinden düşer, `revoked:<id>` olarak
  * "Kaldırılanlar"da durur; "Geri ver" işareti siler ve dizine yeniden yazar.
  */
-import { type AccountRecord, type AccountStore, type ApiResult, isAccountId, secretMatches, sha256Hex } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, cleanOwnerLog, isAccountId, secretMatches, sha256Hex } from './account';
 import { regCard } from './names';
 import type { NameAuditRow } from './nameaudit';
 import { isTesterRecord } from './spectate';
@@ -261,7 +261,10 @@ export async function ownerRequest(
       .map(async ({ id: full, ...rest }) => ({ ...rest, short: testerShortId(full), ...(revoked ? { ref: await testerRef(full) } : {}) })),
   );
   const newSince = rec.ownerSeenAt ?? 0;
-  if (mark) await store.save({ ...rec, ownerSeenAt: now });
+  // liste okunurken kayıt değişmiş olabilir: günceli yazılır; eski işlem satırlarındaki hesap adları da burada çıkar
+  const cur = (await store.load()) ?? rec;
+  const clean = cleanOwnerLog(cur);
+  if (mark || clean !== cur) await store.save(mark ? { ...clean, ownerSeenAt: now } : clean);
   const nameAudit = audit ? await audit().catch(() => undefined) : undefined;
   const removed = revoked ? await revokedRows(revoked, ownerIds).catch(() => undefined) : undefined;
   const body: OwnerTestersReply = { testers, newSince, now, ...(nameAudit ? { nameAudit } : {}), ...(removed ? { removed } : {}) };

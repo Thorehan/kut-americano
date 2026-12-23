@@ -257,7 +257,9 @@ describe('gelen kutusu', () => {
     const items = (await u.st.load())!.mail!.items!.filter((x) => x.id.startsWith('y:'));
     expect(items.map((x) => x.text)).toEqual(['Düzelttik', 'Lütfen saygılı ol']);
     const log = (await o.st.load())!.ownerLog!;
-    expect(log.every((x) => x.op === 'kutuYanit' && x.name === '')).toBe(true);
+    // işlem kaydında kime yapıldığı yazmaz: yalnız tür ve zaman
+    expect(log.length).toBeGreaterThan(0);
+    for (const x of log) expect(x).toEqual({ at: expect.any(Number), op: 'kutuYanit' });
   });
 
   it('ad geri alınır: varsayılan ad, ücretsiz yeni seçim, aynı ad yeniden alınamaz', async () => {

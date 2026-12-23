@@ -18,7 +18,7 @@
  *   POST /v1/owner/posta/off { id }   → { ok }
  *   GET  /v1/profile?posta=<sürüm>    → … mail: MailView, genel?: { v, list }  (parametresiz istek eskisi gibi)
  */
-import { type AccountRecord, type AccountStore, type ApiResult, secretMatches } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, addOwnerLog, secretMatches } from './account';
 import { okeyReward } from './ciftOkey';
 import { trDayNum } from './pass';
 
@@ -460,8 +460,6 @@ export interface GeneralStore {
   off(id: unknown): Promise<ApiResult>;
 }
 
-const LOG_MAX = 100;
-
 /** Yapımcının genel mesaj işlemleri: yetki (OWNER_IDS + oturum), işlem, kendi kaydına satır. */
 export async function ownerPosta(store: AccountStore, id: string, secret: string, ownerIds: readonly string[], op: OwnerPostaOp, body: unknown, general: GeneralStore, now = Date.now()): Promise<ApiResult> {
   if (!ownerIds.includes(id)) return err(403, 'Yetki yok.');
@@ -476,7 +474,7 @@ export async function ownerPosta(store: AccountStore, id: string, secret: string
   if (r.status < 300 && !b.already) {
     const cur = (await store.load()) ?? rec;
     const entry = { at: now, op: op === 'send' ? ('posta' as const) : ('postaOff' as const), name: b.mail?.title ?? b.title ?? '', short: b.mail ? `${b.mail.kp ?? 0} KP` : '' };
-    await store.save({ ...cur, ownerLog: [...(cur.ownerLog ?? []), entry].slice(-LOG_MAX) });
+    await store.save(addOwnerLog(cur, entry));
   }
   return r;
 }

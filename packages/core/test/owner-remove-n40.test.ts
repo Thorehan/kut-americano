@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OWNER_LOG_MAX, createAccount, isOwnerRemove, memoryAccounts, memoryNames, nameDroppable, nameKey, ownerAccountRemove, ownerPeekOf, ownerWipe, type OwnerRemoveEnv } from '../src';
+import { OWNER_LOG_MAX, cleanOwnerLog, memoryTesters, ownerRequest, createAccount, isOwnerRemove, memoryAccounts, memoryNames, nameDroppable, nameKey, ownerAccountRemove, ownerPeekOf, ownerWipe, type OwnerRemoveEnv } from '../src';
 
 // N40: yapımcı, cihazından düşmüş bir hesabı adıyla siler.
 const OWNER = 'kowner22222222222222';
@@ -72,7 +72,7 @@ describe('N40 ownerAccountRemove', () => {
     expect(wiped).toEqual([]);
   });
 
-  it('siler: hesap gider, ad hemen boşalır, işlem kaydı yapımcının kaydına yazılır (tam kimlik yok)', async () => {
+  it('siler: hesap gider, ad hemen boşalır, işlem kaydına yalnız tür ve zaman yazılır', async () => {
     const { run, wiped, acc, names } = await setup();
     const r = await run(OWNER, { name: 'Eski Hesap', confirm: 'Eski Hesap' });
     expect(r.status).toBe(200);
@@ -82,21 +82,31 @@ describe('N40 ownerAccountRemove', () => {
     expect(acc.map.has(OLD)).toBe(false);
     expect(names.map.has(nameKey('Eski Hesap'))).toBe(false);
     const log = acc.map.get(OWNER)!.ownerLog!;
-    expect(log).toEqual([{ at: 9000, op: 'accountRemove', name: 'Eski Hesap', short: 'K-AAAA' }]);
-    expect(JSON.stringify(log)).not.toContain(OLD);
+    expect(log).toEqual([{ at: 9000, op: 'accountRemove' }]);
     // ikinci kez: yok
     expect((await run(OWNER, { name: 'Eski Hesap', confirm: 'Eski Hesap' })).status).toBe(404);
     expect(acc.map.get(OWNER)!.ownerLog).toHaveLength(1);
   });
 
-  it('işlem kaydı sınırlı tutulur', async () => {
+  it('işlem kaydı sınırlı tutulur; eski satırlardaki ad ve kısa kimlik çıkar, mesaj başlığı kalır', async () => {
     const { run, acc } = await setup();
     const full = Array.from({ length: OWNER_LOG_MAX }, (_, i) => ({ at: i, op: 'accountRemove' as const, name: 'x', short: 'K-0000' }));
-    acc.map.set(OWNER, { ...acc.map.get(OWNER)!, ownerLog: full });
+    const mesaj = { at: 500, op: 'posta' as const, name: 'Duyuru', short: '0 KP' };
+    acc.map.set(OWNER, { ...acc.map.get(OWNER)!, ownerLog: [...full.slice(1), mesaj] });
     await run(OWNER, { name: 'Eski Hesap', confirm: 'Eski Hesap' });
     const log = acc.map.get(OWNER)!.ownerLog!;
     expect(log).toHaveLength(OWNER_LOG_MAX);
-    expect(log[log.length - 1].name).toBe('Eski Hesap');
+    expect(log.filter((x) => x.name !== undefined || x.short !== undefined)).toEqual([mesaj]);
+  });
+
+  it('Yönetim açılınca eski satırlardaki hesap adı kendiliğinden çıkar; temiz kayıt yeniden yazılmaz', async () => {
+    const { acc } = await setup();
+    acc.map.set(OWNER, { ...acc.map.get(OWNER)!, ownerLog: [{ at: 1, op: 'accountRemove', name: 'Silinen', short: 'K-0000' }] });
+    expect((await ownerRequest(acc.store(OWNER), OWNER, SECRET, [OWNER], memoryTesters(), false)).status).toBe(200);
+    const rec = acc.map.get(OWNER)!;
+    expect(rec.ownerLog).toEqual([{ at: 1, op: 'accountRemove' }]);
+    expect(rec.ownerSeenAt).toBeUndefined();
+    expect(cleanOwnerLog(rec)).toBe(rec);
   });
 
   it('nameDroppable: yalnız o hesabın (ya da ondan yeni bırakılmış) kaydı', () => {
