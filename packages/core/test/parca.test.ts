@@ -1,0 +1,530 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  type AccountRecord,
+  type Client,
+  type KutuOyun,
+  type ParcaAyar,
+  type ParcaData,
+  type ParcaDerece,
+  type ParcaKutu,
+  type ParcaOp,
+  type ParcaView,
+  PARCA_DERECE,
+  PARCA_ESYA,
+  PARCA_GEREK,
+  PARCA_TABAN,
+  Room,
+  accountRequest,
+  createAccount,
+  kutuAc,
+  memoryAccounts,
+  mulberry32,
+  newAccountCredentials,
+  oyunKutusu,
+  parcaAyarOf,
+  parcaCaps,
+  parcaDeger,
+  parcaNumaralari,
+  parcaOpOf,
+  parcaRequest,
+  postaDrop,
+  postaTake,
+  secretMatches,
+} from '../src';
+
+// Deneme değerleri: gerçek sunucu ayarı değildir (o depoda durmaz).
+const DEGER = {
+  dagilim: { seyrek: 60, nadir: 30, efsane: 10 },
+  tekrar: 10,
+  kp: { seyrek: 50, nadir: 200, efsane: 500 },
+  acik: { seyrek: 2, nadir: 1, efsane: 1 },
+  sira: [100, 100, 100, 100],
+  gunluk: 2,
+  bekleyen: 4,
+  gunSaat: 100,
+  fiyat: 800,
+  hafta: 1,
+};
+const env = (over: object = {}, PARCA = '1', PARCA_KUTU = '1') => ({ PARCA, PARCA_KUTU, PARCA_AYAR: JSON.stringify({ ...DEGER, ...over }) });
+const ayar = (over: object = {}, PARCA = '1', PARCA_KUTU = '1', kayit = false): ParcaAyar => parcaAyarOf(env(over, PARCA, PARCA_KUTU), kayit)!;
+const A = ayar();
+const TAM = (1 << PARCA_GEREK) - 1;
+const HAVUZ = (d: ParcaDerece) => Object.keys(PARCA_ESYA).filter((id) => PARCA_ESYA[id] === d);
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2027, 0, 13, 9);
+
+async function hesap(over: Partial<AccountRecord> = {}, now = NOW - 1000 * HOUR) {
+  const acc = memoryAccounts();
+  const { id, secret } = newAccountCredentials();
+  const store = acc.store(id);
+  await createAccount(store, id, secret, now);
+  await store.save({ ...(await store.load())!, ...over });
+  const rec = async () => (await store.load())!;
+  const iste = (op: ParcaOp, body: unknown = {}, a: ParcaAyar | null = A, at = NOW, rand = mulberry32(5)) => parcaRequest(store, secret, op, body, a, secretMatches, at, rand);
+  const al = (a: ParcaAyar | null = A, body: unknown = { posta: 1, parca: 1 }, at = NOW) => accountRequest(store, 'get', secret, body, at, undefined, undefined, undefined, a);
+  const yaz = async (profile: object, a: ParcaAyar | null = A, at = NOW) => accountRequest(store, 'put', secret, { profile, baseRev: (await rec()).rev }, at, undefined, undefined, undefined, a);
+  return { store, secret, id, rec, iste, al, yaz };
+}
+const TESTER = { redeemed: ['test'] };
+const view = (r: { body: unknown }) => (r.body as { parca: ParcaView }).parca;
+
+describe('ayar', () => {
+  it('yalnız tam ve doğru ayarla açılır', () => {
+    expect(parcaAyarOf({}, false)).toBeNull();
+    expect(parcaAyarOf({ PARCA: '1' }, false)).toBeNull();
+    expect(parcaAyarOf({ ...env(), PARCA: '0' }, false)).toBeNull();
+    expect(parcaAyarOf({ ...env(), PARCA_AYAR: '{bozuk' }, false)).toBeNull();
+    expect(A).toMatchObject({ mod: 'acik', satis: true, kayit: false });
+    expect(ayar({}, 'dur').satis).toBe(false);
+    for (const bad of [{ dagilim: { seyrek: 60, nadir: 30, efsane: 5 } }, { tekrar: 101 }, { kp: { seyrek: 50, nadir: 200 } }, { sira: [1, 2, 3] }, { acik: { seyrek: 0, nadir: 1, efsane: 1 } }, { fiyat: 0 }, { gunluk: 1.5 }, { gunSaat: null }])
+      expect(parcaDeger(JSON.stringify({ ...DEGER, ...bad }))).toBeNull();
+  });
+
+  it('KP kazandıran döngü kuran ayar reddedilir', () => {
+    expect(parcaDeger(JSON.stringify({ ...DEGER, fiyat: DEGER.kp.efsane }))).toBeNull();
+    for (const d of PARCA_DERECE) {
+      const kp = Math.ceil(PARCA_TABAN[d] / (PARCA_GEREK - 1));
+      expect(parcaDeger(JSON.stringify({ ...DEGER, fiyat: 1e6, kp: { ...DEGER.kp, [d]: kp } }))).toBeNull();
+      expect(parcaDeger(JSON.stringify({ ...DEGER, fiyat: 1e6, kp: { ...DEGER.kp, [d]: kp - 1 } }))).not.toBeNull();
+    }
+  });
+
+  it('duyuru: test kipinde yazılmaz', () => {
+    expect(parcaCaps(null)).toEqual([]);
+    expect(parcaCaps(A)).toEqual(['parca', 'parcaKutu']);
+    expect(parcaCaps(ayar({}, '1', '0'))).toEqual(['parca']);
+    expect(parcaCaps(ayar({}, 'test'))).toEqual([]);
+    expect(parcaOpOf('POST', '/v1/parca/ac')).toBe('ac');
+    expect(parcaOpOf('GET', '/v1/parca/ac')).toBeNull();
+    expect(parcaOpOf('POST', '/v1/parca/baska')).toBeNull();
+  });
+});
+
+describe('kutu açma', () => {
+  const kutu = (id = 'x', k: ParcaKutu['k'] = 'oyun'): ParcaKutu => ({ id, k, at: 0 });
+  const yok = new Set<string>();
+
+  it('derece dağılımı ve tekrar oranı ayara uyar', () => {
+    const rand = mulberry32(11);
+    const say = { seyrek: 0, nadir: 0, efsane: 0 };
+    let kopya = 0;
+    const N = 20_000;
+    const p: ParcaData = { n: { 'rack-abanoz': 1, 'rack-mermer': 1, 'rack-zumrut': 1 } };
+    for (let i = 0; i < N; i++) {
+      const { sonuc } = kutuAc(p, kutu(), yok, A, rand);
+      say[sonuc.derece]++;
+      if (sonuc.tur === 'kopya') kopya++;
+    }
+    for (const d of PARCA_DERECE) expect(Math.abs((say[d] / N) * 100 - DEGER.dagilim[d])).toBeLessThan(1.5);
+    expect(Math.abs((kopya / N) * 100 - DEGER.tekrar)).toBeLessThan(1.5);
+  });
+
+  it('numara tekrar etmez, başlanmış eşya sınırı aşılmaz, sahip olunan eşya hiç çıkmaz; bitince KP', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const rand = mulberry32(seed);
+      const sahip = new Set(['rack-abanoz', 'tile-cini', 'rack-ebru', 'rack-yakut']);
+      let p: ParcaData = {};
+      let biten = 0;
+      for (let i = 0; i < 1500; i++) {
+        const once = p;
+        const r = kutuAc(p, kutu(`k${i}`), sahip, A, rand);
+        p = r.p;
+        const s = r.sonuc;
+        if (s.tur === 'parca') {
+          expect(sahip.has(s.esya)).toBe(false);
+          expect(PARCA_ESYA[s.esya]).toBe(s.derece);
+          expect((once.n?.[s.esya] ?? 0) & (1 << (s.no - 1))).toBe(0);
+          expect(s.sayi).toBe(parcaNumaralari(p.n![s.esya]).length);
+        } else {
+          expect(s.kp).toBe(DEGER.kp[s.derece]);
+          expect(p.n).toEqual(once.n);
+          if (s.tur === 'kopya') expect(once.n![s.esya] & (1 << (s.no - 1))).not.toBe(0);
+          else biten++;
+        }
+        for (const d of PARCA_DERECE) expect(Object.entries(p.n ?? {}).filter(([id, b]) => PARCA_ESYA[id] === d && b && b !== TAM).length).toBeLessThanOrEqual(DEGER.acik[d]);
+      }
+      // havuz tükendi: sahip olunmayan her eşya tam
+      expect(Object.values(p.n!).every((b) => b === TAM)).toBe(true);
+      expect(Object.keys(p.n!)).toHaveLength(Object.keys(PARCA_ESYA).length - sahip.size);
+      expect(biten).toBeGreaterThan(0);
+      expect(p.son).toHaveLength(10);
+    }
+  });
+
+  it('biten derecede yukarı çıkılmaz: o derecenin KP karşılığı gelir', () => {
+    const p: ParcaData = { n: Object.fromEntries(HAVUZ('seyrek').map((id) => [id, TAM])) };
+    const { sonuc } = kutuAc(p, kutu(), yok, ayar({ dagilim: { seyrek: 100, nadir: 0, efsane: 0 }, tekrar: 0 }), mulberry32(1));
+    expect(sonuc).toEqual({ tur: 'biten', derece: 'seyrek', kp: 50, fis: 'pk:x' });
+  });
+
+  it('karşılama kutusu: kesin Seyrek ıstaka parçası', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const { sonuc } = kutuAc({ n: { 'tile-buz': 3, 'tile-cini': 1 } }, kutu('h', 'hos'), yok, A, mulberry32(seed));
+      expect(sonuc).toMatchObject({ tur: 'parca', derece: 'seyrek' });
+      expect((sonuc as { esya: string }).esya).toMatch(/^rack-/);
+    }
+  });
+});
+
+describe('KP döngüsü kâr ettirmez', () => {
+  it('her eşya için: parçaları toplayıp eşyayı satın almak fiyatın altında KP verir', async () => {
+    for (const [esya, d] of Object.entries(PARCA_ESYA)) {
+      const h = await hesap({ parca: { n: { [esya]: TAM >> 1 } } });
+      const r = await h.yaz({ kp: 0, ownedThemes: [esya] });
+      const { fis, donusen, sahip } = view(r);
+      expect(donusen).toMatchObject([{ esya, adet: 6, kp: 6 * DEGER.kp[d] }]);
+      expect(fis).toMatchObject([{ kp: 6 * DEGER.kp[d] }]);
+      expect(fis[0].kp).toBeLessThan(PARCA_TABAN[d]);
+      expect(sahip).toEqual({});
+    }
+  });
+
+  it('yedisi de toplanmış eşya alınmışsa birleştirilmiş sayılır, KP vermez', async () => {
+    const h = await hesap({ parca: { n: { 'rack-ebru': TAM } } });
+    expect(view(await h.yaz({ ownedThemes: ['rack-ebru'] }))).toMatchObject({ acik: ['rack-ebru'], sahip: {}, fis: [], donusen: [] });
+  });
+
+  it('fiş, kimliği taşıyan profil yazılınca kapanır; ikinci kez KP oluşmaz', async () => {
+    const h = await hesap({ parca: { n: { 'tile-buz': 7 } } });
+    const v = view(await h.yaz({ ownedThemes: ['tile-buz'] }));
+    expect(view(await h.yaz({ ownedThemes: ['tile-buz'] })).fis).toEqual(v.fis);
+    const son = view(await h.yaz({ ownedThemes: ['tile-buz'], grantsDone: [v.fis[0].id] }));
+    expect(son.fis).toEqual([]);
+    expect(son.donusen).toHaveLength(1);
+    expect(view(await h.iste('goruldu', { ids: [son.donusen[0].id] })).donusen).toEqual([]);
+  });
+});
+
+describe('istekler', () => {
+  it('aç: yinelenen istek aynı sonucu verir, kapalı kutunun içeriği görünmez', async () => {
+    const h = await hesap({ parca: { kutu: [{ id: 'o:1', k: 'oyun', at: 1 }] } });
+    expect(view(await h.al()).kutular).toEqual([{ id: 'o:1', k: 'oyun', at: 1 }]);
+    const r = await h.iste('ac', { id: 'o:1' }, A, NOW, mulberry32(1));
+    const r2 = await h.iste('ac', { id: 'o:1' }, A, NOW, mulberry32(2));
+    expect(r2.body).toEqual(r.body);
+    expect(view(r).kutular).toEqual([]);
+    expect(await h.iste('ac', { id: 'o:yok' })).toMatchObject({ status: 404, body: { reason: 'yok' } });
+    expect((await h.iste('ac', {})).status).toBe(400);
+    expect((await parcaRequest(h.store, 'yanlis', 'ac', { id: 'o:1' }, A, secretMatches)).status).toBe(401);
+  });
+
+  it('birleştir: yalnız yedi parçayla, yinelenirse aynı', async () => {
+    const h = await hesap({ parca: { n: { 'felt-gece': TAM, 'felt-gul': 63 } } });
+    expect(await h.iste('birlestir', { esya: 'felt-gul' })).toMatchObject({ status: 409, body: { reason: 'eksik' } });
+    for (let i = 0; i < 2; i++) expect(await h.iste('birlestir', { esya: 'felt-gece' })).toMatchObject({ status: 200, body: { esya: 'felt-gece', parca: { acik: ['felt-gece'], sahip: { 'felt-gul': [1, 2, 3, 4, 5, 6] } } } });
+    for (const esya of ['frame-nar', 'constructor', 5]) expect((await h.iste('birlestir', { esya })).status).toBe(400);
+  });
+
+  it('7. gün: süre dolmadan yok, hesabı yeni açan da bekler', async () => {
+    const h = await hesap({}, NOW);
+    expect(view(await h.al()).gunAcik).toBe(false);
+    expect(await h.iste('gun')).toMatchObject({ status: 409, body: { reason: 'erken' } });
+    const t = NOW + 100 * HOUR;
+    expect((await h.iste('gun', {}, A, t)).status).toBe(200);
+    expect((await h.iste('gun', {}, A, t + 99 * HOUR)).status).toBe(409);
+    expect((await h.iste('gun', {}, A, t + 100 * HOUR)).status).toBe(200);
+    expect((await h.rec()).parca!.kutu).toHaveLength(2);
+  });
+
+  it('KP ile al: borç bir kez, haftalık sınır pazartesi yenilenir', async () => {
+    const h = await hesap({ profile: { kp: 1000 } });
+    const r = await h.iste('al', { key: 'anahtar-1' });
+    expect(r).toMatchObject({ status: 200, body: { kutu: 'p:anahtar-1', borc: { key: 'p:anahtar-1', kp: 800 } } });
+    expect(view(r).al).toMatchObject({ fiyat: 800, kalan: 0, neden: 'hafta' });
+    expect((await h.iste('al', { key: 'anahtar-1' })).status).toBe(200);
+    expect((await h.rec()).giftDebits).toHaveLength(1);
+    expect((await h.rec()).counts?.gifts).toBeUndefined();
+    expect(await h.iste('al', { key: 'anahtar-2' })).toMatchObject({ status: 409, body: { reason: 'hafta' } });
+    const pzt = view(r).al!.yenilenme;
+    expect(new Date(pzt + 3 * HOUR).getUTCDay()).toBe(1);
+    // borç kapanmadıkça bakiye yetmez
+    expect(await h.iste('al', { key: 'anahtar-2' }, A, pzt)).toMatchObject({ status: 402, body: { reason: 'kp' } });
+    await h.yaz({ kp: 1200, giftsDone: ['p:anahtar-1'] });
+    expect((await h.iste('al', { key: 'anahtar-2' }, A, pzt - 1)).status).toBe(409);
+    expect((await h.iste('al', { key: 'anahtar-2' }, A, pzt)).status).toBe(200);
+  });
+
+  it('KP ile al: dolu, biten derece, kapalı satış', async () => {
+    const dolu = await hesap({ profile: { kp: 5000 }, parca: { kutu: [1, 2, 3, 4].map((i) => ({ id: `o:${i}`, k: 'oyun' as const, at: 1 })) } });
+    expect(await dolu.iste('al', { key: 'anahtar-1' })).toMatchObject({ status: 409, body: { reason: 'dolu' } });
+    const biten = await hesap({ profile: { kp: 5000, ownedThemes: HAVUZ('seyrek') } });
+    expect(await biten.iste('al', { key: 'anahtar-1' })).toMatchObject({ status: 409, body: { reason: 'bitti' } });
+    expect(view(await biten.al()).biten).toEqual(['seyrek']);
+    const h = await hesap({ profile: { kp: 5000 } });
+    const kapali = ayar({}, '1', '0');
+    expect((await h.iste('al', { key: 'anahtar-1' }, kapali)).status).toBe(404);
+    expect(view(await h.al(kapali)).al).toBeUndefined();
+    expect((await h.rec()).giftDebits).toBeUndefined();
+  });
+
+  it('açık fiş çoksa kutu açılmaz, yerinde kalır', async () => {
+    const h = await hesap({ parca: { kutu: [{ id: 'o:1', k: 'oyun', at: 1 }], fis: Array.from({ length: 8 }, (_, i) => ({ id: `pk:${i}`, kp: 1 })) } });
+    expect(await h.iste('ac', { id: 'o:1' })).toMatchObject({ status: 409, body: { reason: 'sync' } });
+    expect((await h.rec()).parca!.kutu).toHaveLength(1);
+  });
+
+  it('gösterilen olasılıklar sunucu ayarından gelir', async () => {
+    expect(view(await (await hesap()).al()).oran).toEqual({ ...DEGER.dagilim, tekrar: DEGER.tekrar, kp: DEGER.kp });
+  });
+});
+
+describe('oyun sonu kutusu', () => {
+  const oyun = (over: Partial<KutuOyun> = {}): KutuOyun => ({ id: Math.random().toString(36).slice(2), place: 1, hands: 5, ...over });
+
+  it('günlük sınır, bekleyen sınırı ve aynı oyun', async () => {
+    const h = await hesap();
+    const bir = oyun();
+    expect(await oyunKutusu(h.store, bir, A, NOW)).toBe(`o:${bir.id}`);
+    expect(await oyunKutusu(h.store, bir, A, NOW)).toBeNull();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW)).not.toBeNull();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW)).toBeNull();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).not.toBeNull();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).not.toBeNull();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 48 * HOUR)).toBeNull(); // bekleyen 4
+  });
+
+  it('şans sıraya bağlı; çıkmadıysa kayıtta iz kalmaz', async () => {
+    const a = ayar({ sira: [100, 0, 0, 0] });
+    const h = await hesap();
+    for (const place of [2, 3, 4]) expect(await oyunKutusu(h.store, oyun({ place, hands: 15 }), a, NOW)).toBeNull();
+    expect((await h.rec()).parca).toBeUndefined();
+    expect(await oyunKutusu(h.store, oyun(), a, NOW)).not.toBeNull();
+  });
+
+  it('uzun oyunda üç çekiliş, kısa oyunlarda bir', async () => {
+    const h = await hesap();
+    const a = ayar({ sira: [50, 0, 0, 0] });
+    let cekilen = 0;
+    const rand = () => (cekilen++, 0.99);
+    for (const [hands, kez] of [[4, 1], [5, 1], [15, 3]]) {
+      cekilen = 0;
+      expect(await oyunKutusu(h.store, oyun({ hands }), a, NOW, rand)).toBeNull();
+      expect(cekilen).toBe(kez);
+    }
+  });
+
+  it('özel oda: yalnız test oyuncusunun hesabı, yetki kaldırılmışsa o da değil', async () => {
+    const ozel = () => oyun({ ozel: true });
+    expect(await oyunKutusu((await hesap()).store, ozel(), A, NOW)).toBeNull();
+    expect(await oyunKutusu((await hesap({ ...TESTER, testerRevoked: { at: 1 } })).store, ozel(), A, NOW)).toBeNull();
+    const t = await hesap(TESTER);
+    for (let i = 0; i < 3; i++) expect(await oyunKutusu(t.store, ozel(), A, NOW)).not.toBeNull(); // günlük sınır yok
+  });
+});
+
+describe('karşılama kutusu', () => {
+  const masa = { xp: 0, tables: { caylak: { games: 1, wins: 0 } } };
+  const posta = (r: { body: unknown }) => (r.body as { mail: { items: { id: string; kutu?: true }[] } }).mail.items;
+
+  it('ilk Maç Ara oyunundan sonra bir kez; al kutuyu ekler, yinelenmez', async () => {
+    const h = await hesap();
+    expect(posta(await h.al())).toEqual([]);
+    await h.store.save({ ...(await h.rec()), masa });
+    const [m] = posta(await h.al());
+    expect(m.kutu).toBe(true);
+    expect(posta(await h.al())).toHaveLength(1);
+    const take = () => postaTake(h.store, h.secret, { id: m.id }, { general: async () => null }, NOW);
+    expect((await take()).body).toEqual({ kutu: `h:${m.id}` });
+    expect((await take()).body).toEqual({ already: true, kutu: `h:${m.id}` });
+    expect((await h.rec()).parca!.kutu).toMatchObject([{ k: 'hos' }]);
+  });
+
+  it('kutuyu bilmeyen istemciye gösterilmez ve silinmez', async () => {
+    const h = await hesap({ masa });
+    expect(posta(await h.al(A, { posta: 1 }))).toEqual([]);
+    expect((await h.rec()).parca).toBeUndefined();
+    await h.al();
+    expect(posta(await h.al(A, { posta: 1 }))).toEqual([]);
+    expect(posta(await h.al(null))).toEqual([]);
+    // aylar sonra da durur (bilgi mesajı gibi kendiliğinden düşmez)
+    expect(posta(await h.al(A, undefined, NOW + 200 * 24 * HOUR))).toHaveLength(1);
+  });
+
+  it('bağlama yolu açıksa kayıt da gerekir; silinen mesaj geri gelmez', async () => {
+    const a = ayar({}, '1', '1', true);
+    const h = await hesap({ masa });
+    expect(posta(await h.al(a))).toEqual([]);
+    await h.store.save({ ...(await h.rec()), auth: { ids: [{ p: 'google' }] } as unknown as AccountRecord['auth'] });
+    const [m] = posta(await h.al(a));
+    await postaDrop(h.store, h.secret, { ids: [m.id] }, { generals: async () => [] }, NOW);
+    expect(posta(await h.al(a))).toEqual([]);
+  });
+});
+
+describe('test araçları', () => {
+  it('yetkisiz hesaba kapalı; kutudaki istek yetki kalkınca okunmaz', async () => {
+    expect((await (await hesap()).iste('test', { op: 'ver' })).status).toBe(403);
+    expect((await (await hesap({ ...TESTER, testerRevoked: { at: 1 } })).iste('test', { op: 'ver' })).status).toBe(403);
+    const a = ayar({ dagilim: { seyrek: 100, nadir: 0, efsane: 0 }, tekrar: 0 });
+    const h = await hesap(TESTER);
+    const { kutu } = (await h.iste('test', { op: 'ver', derece: 'efsane' }, a)).body as { kutu: string };
+    await h.store.save({ ...(await h.rec()), testerRevoked: { at: 1 } });
+    expect((await h.iste('ac', { id: kutu }, a)).body).toMatchObject({ sonuc: { derece: 'seyrek' } });
+  });
+
+  it('istenen sonuç, 6/7, süre ve sıfırlama', async () => {
+    const h = await hesap(TESTER);
+    const ac = async (body: object) => ((await h.iste('ac', { id: ((await h.iste('test', body)).body as { kutu: string }).kutu })).body as { sonuc: unknown }).sonuc;
+    expect(await ac({ op: 'ver', k: 'kp', derece: 'efsane', sonuc: 'parca' })).toMatchObject({ tur: 'parca', derece: 'efsane' });
+    expect(await ac({ op: 'ver', derece: 'efsane', sonuc: 'kopya' })).toMatchObject({ tur: 'kopya', derece: 'efsane' });
+    expect(await ac({ op: 'ver', derece: 'nadir', sonuc: 'biten' })).toMatchObject({ tur: 'biten', derece: 'nadir' });
+    expect(await ac({ op: 'eksik', esya: 'felt-gece' })).toMatchObject({ tur: 'parca', esya: 'felt-gece', no: 7, sayi: 7 });
+    expect((await h.iste('birlestir', { esya: 'felt-gece' })).status).toBe(200);
+    expect((await h.iste('test', { op: 'eksik', esya: 'felt-gece' })).status).toBe(409);
+    expect((await h.iste('gun')).status).toBe(200);
+    expect((await h.iste('gun')).status).toBe(409);
+    expect(view(await h.iste('test', { op: 'sure' })).gunAcik).toBe(true);
+    const son = view(await h.iste('test', { op: 'sifirla' }));
+    expect(son).toMatchObject({ sahip: {}, acik: [], kutular: [] });
+    expect(son.fis).toHaveLength(2);
+    for (const bad of [{ op: 'ver', k: 'x' }, { op: 'ver', derece: 'x' }, { op: 'ver', sonuc: 'x' }, { op: 'eksik', esya: 'rack-ceviz' }, { op: 'x' }]) expect((await h.iste('test', bad)).status).toBe(400);
+  });
+});
+
+describe('kapalıyken iz yok', () => {
+  it('ayar yokken: alan oluşmaz, yanıtta görünmez, istek 404', async () => {
+    const h = await hesap({ masa: { xp: 0, tables: { caylak: { games: 3, wins: 1 } } } });
+    expect((await h.al(null)).body).not.toHaveProperty('parca');
+    expect((await h.yaz({ ownedThemes: ['rack-ebru'] }, null)).body).not.toHaveProperty('parca');
+    expect(await oyunKutusu(h.store, { id: 'a', place: 1, hands: 5 }, null, NOW)).toBeNull();
+    for (const op of ['ac', 'gun', 'al', 'test'] as const) expect((await h.iste(op, {}, null)).status).toBe(404);
+    expect(await h.rec()).not.toHaveProperty('parca');
+    expect((await h.rec()).mail).toBeUndefined();
+  });
+
+  it('test kipi: test oyuncusu olmayan için de kapalı', async () => {
+    const a = ayar({}, 'test');
+    const h = await hesap();
+    expect((await h.al(a)).body).not.toHaveProperty('parca');
+    expect((await h.iste('gun', {}, a)).status).toBe(404);
+    expect(await oyunKutusu(h.store, { id: 'a', place: 1, hands: 5 }, a, NOW)).toBeNull();
+    expect((await h.rec()).parca).toBeUndefined();
+    expect((await (await hesap(TESTER)).al(a)).body).toHaveProperty('parca');
+  });
+
+  it('durdurulmuş: yeni kutu gelmez, eldeki açılır ve birleşir', async () => {
+    const a = ayar({}, 'dur');
+    const h = await hesap({ parca: { n: { 'rack-ebru': TAM }, kutu: [{ id: 'o:1', k: 'oyun', at: 1 }] } });
+    expect(view(await h.al(a))).toMatchObject({ gunAcik: false });
+    expect((await h.iste('gun', {}, a)).status).toBe(404);
+    expect(await oyunKutusu(h.store, { id: 'a', place: 1, hands: 5 }, a, NOW)).toBeNull();
+    expect((await h.iste('ac', { id: 'o:1' }, a)).status).toBe(200);
+    expect((await h.iste('birlestir', { esya: 'rack-ebru' }, a)).status).toBe(200);
+    expect((await (await hesap()).al(a)).body).not.toHaveProperty('parca');
+  });
+
+  it('eski istemcinin yazımı parçaları silmez; hesap silinince hepsi gider', async () => {
+    const parca: ParcaData = { n: { 'rack-ebru': 5 }, acik: ['felt-gul'], kutu: [{ id: 'o:1', k: 'oyun', at: 1 }] };
+    const h = await hesap({ parca });
+    await h.yaz({ name: 'Eski' }, null);
+    await h.yaz({ name: 'Eski' });
+    expect((await h.rec()).parca).toEqual(parca);
+    await accountRequest(h.store, 'delete', h.secret, null);
+    expect(await h.store.load()).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ oda
+
+class FakeClient implements Client {
+  msgs: { t: string; id?: string }[] = [];
+  send(m: { t: string }) {
+    this.msgs.push(m);
+  }
+  close() {}
+}
+const T = { scale: 0.001, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000, restoreGraceMs: 1000 };
+const rooms: Room[] = [];
+afterEach(() => rooms.splice(0).forEach((r) => r.dispose()));
+const kimlik = () => newAccountCredentials().id;
+
+describe('oda', () => {
+  function bitir(room: Room, scores: number[]) {
+    const s = room.game!.state;
+    s.players.forEach((p, i) => (p.score = scores[i]));
+    s.history = [0, 0, 1, 2, null].map((winner, roundIndex) => ({ roundIndex, contractName: 'x', winner, finishType: winner === null ? null : 'normal', multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0] }) as (typeof s.history)[0]);
+    s.phase = 'gameOver';
+    const p = room as unknown as { payOut(): void };
+    p.payOut();
+    p.payOut();
+  }
+  function dinle(room: Room) {
+    const got: ({ acct: string } & KutuOyun)[] = [];
+    room.onKutu = async (acct, oyun) => (got.push({ acct, ...oyun }), oyun.place === 1 ? `o:${oyun.id}` : null);
+    return got;
+  }
+  function mac(accts: string[]) {
+    const room = new Room('PARCA', 'solo', 'classic', T);
+    rooms.push(room);
+    const got = dinle(room);
+    const tickets = room.prepareMatch(accts.map((_, i) => ({ name: `P${i}` })), 'short', 20_000, undefined, 500, 'esnaf');
+    const cs = accts.map((id, i) => {
+      const c = new FakeClient();
+      room.join(c, `P${i}`, {}, tickets[i]);
+      room.markAccount(c, { id });
+      return c;
+    });
+    (room as unknown as { startMatch(): void }).startMatch();
+    return { room, cs, got };
+  }
+  /** Arkadaş odası: koltuk başına hesap ve sunucunun verdiği test işareti. */
+  function ozel(koltuk: { id: string; tester?: boolean }[]) {
+    const room = new Room('PARCB', 'solo', 'classic', T);
+    rooms.push(room);
+    const got = dinle(room);
+    const cs = koltuk.map((k, i) => {
+      const c = new FakeClient();
+      // istemcinin kendini test oyuncusu göstermesi sayılmaz: işaret yalnız markAccount'tan gelir
+      room.join(c, `P${i}`, { tester: true } as never);
+      room.markAccount(c, k);
+      return c;
+    });
+    (room as unknown as { start(): void }).start();
+    return { room, cs, got };
+  }
+
+  it('Maç Ara: her hesap bir kez, sırasıyla; kutu yalnız kazanana gider', async () => {
+    const [a, b] = [kimlik(), kimlik()];
+    const { room, cs, got } = mac([a, b]);
+    bitir(room, [40, 10, 60, 90]);
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got).toMatchObject([{ acct: a, place: 2, hands: 5 }, { acct: b, place: 1, hands: 5 }]);
+    expect(got.some((x) => x.ozel)).toBe(false);
+    expect(cs[0].msgs.filter((m) => m.t === 'kutu')).toEqual([]);
+    expect(cs[1].msgs.filter((m) => m.t === 'kutu')).toEqual([{ t: 'kutu', id: `o:${got[1].id}` }]);
+  });
+
+  it('eşit puanda ikisi de birinci; tek gerçek oyunculu ya da aynı hesaplı masa sayılmaz', () => {
+    const { room, got } = mac([kimlik(), kimlik()]);
+    bitir(room, [10, 10, 60, 90]);
+    expect(got.map((x) => x.place)).toEqual([1, 1]);
+    const tek = mac([kimlik()]);
+    bitir(tek.room, [0, 1, 2, 3]);
+    const id = kimlik();
+    const ayni = mac([id, id]);
+    bitir(ayni.room, [0, 1, 2, 3]);
+    expect([...tek.got, ...ayni.got]).toEqual([]);
+  });
+
+  it('arkadaş odası: yalnız doğrulanmış test oyuncusu bildirilir', () => {
+    const t = kimlik();
+    const { room, got } = ozel([{ id: kimlik() }, { id: t, tester: true }]);
+    bitir(room, [0, 1, 2, 3]);
+    expect(got).toMatchObject([{ acct: t, place: 2, ozel: true }]);
+    const yok = ozel([{ id: kimlik() }, { id: kimlik() }]);
+    bitir(yok.room, [0, 1, 2, 3]);
+    expect(yok.got).toEqual([]);
+    const tek = ozel([{ id: t, tester: true }]);
+    bitir(tek.room, [0, 1, 2, 3]);
+    expect(tek.got).toHaveLength(1);
+  });
+
+  it('kapalıyken oyun sonu olduğu gibi: kutu iletisi yok', async () => {
+    const { room, cs } = mac([kimlik(), kimlik()]);
+    room.onKutu = null;
+    bitir(room, [0, 1, 2, 3]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cs.flatMap((c) => c.msgs).some((m) => m.t === 'kutu')).toBe(false);
+  });
+});

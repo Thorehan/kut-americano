@@ -10,7 +10,7 @@
  * - Alınmamış ödül hiçbir sınırla düşürülmez.
  *
  * Uç noktalar (JSON, Authorization: Bearer id.anahtar):
- *   POST /v1/posta/al { id }          → { receipt: { id, kp } } · { already: true } (kapanmış)
+ *   POST /v1/posta/al { id }          → { receipt: { id, kp } } · { already: true } (kapanmış) · { kutu } (parça kutusu)
  *   POST /v1/posta/sil { ids }        → { deleted, taken }  ödüllü mesajları ödülüyle birlikte kalıcı siler;
  *                                       taken: AL daha önce işlendi, KP verilir
  *   GET  /v1/owner/posta              → { v, list }                    (yalnız yapımcı)
@@ -20,6 +20,7 @@
  */
 import { type AccountRecord, type AccountStore, type ApiResult, addOwnerLog, secretMatches } from './account';
 import { okeyReward } from './ciftOkey';
+import { kutuEkle } from './parca';
 import { trDayNum } from './pass';
 
 const DAY = 86_400_000;
@@ -79,6 +80,8 @@ export interface MailItem {
   text: string;
   at: number;
   kp?: number;
+  /** Ödülü KP değil parça kutusu (parca.ts): AL kutuyu bekleyenlere ekler. Kutuyu bilmeyen istemciye gösterilmez. */
+  kutu?: true;
   /** AL'a basıldı (fiş açıldı) / KP'li profil buluta yazıldı. */
   taken?: number;
   closed?: number;
@@ -106,7 +109,7 @@ export interface Receipt {
 }
 
 export interface MailView {
-  items: { id: string; k: MailKind; title: string; text: string; at: number; kp?: number; taken?: true }[];
+  items: { id: string; k: MailKind; title: string; text: string; at: number; kp?: number; kutu?: true; taken?: true }[];
   /** Alınmış ama buluta henüz yazılmamış ödüller: istemci `grantsDone`da olmayanı uygular. */
   receipts: Receipt[];
   /** Alınmış genel ödüllerin kimlikleri. */
@@ -124,10 +127,10 @@ const DAVET_TITLE = 'Davet ödülü';
 
 /** Süresi geçenler düşer. Alınmamış ya da fişi açık ödül asla düşmez. */
 function pruneMail(m: MailData, now: number): MailData {
-  const keep = (x: MailItem) => (x.kp ? !x.closed || now - x.closed < POSTA.takenKeepMs : now - x.at < POSTA.infoKeepMs);
+  const keep = (x: MailItem) => (x.kp || x.kutu ? !x.closed || now - x.closed < POSTA.takenKeepMs : now - x.at < POSTA.infoKeepMs);
   let items = (m.items ?? []).filter(keep);
   let extra = items.length - POSTA.itemsMax;
-  if (extra > 0) items = items.filter((x) => (x.kp && !x.closed ? true : extra-- <= 0));
+  if (extra > 0) items = items.filter((x) => ((x.kp || x.kutu) && !x.closed ? true : extra-- <= 0));
   return { items, gen: (m.gen ?? []).filter((g) => !g.closed || g.until === undefined || now < g.until) };
 }
 
@@ -140,10 +143,11 @@ function openReceipts(rec: AccountRecord): Receipt[] {
   return open.map((x) => ({ id: x.id, kp: x.kp! }));
 }
 
-export function mailView(rec: AccountRecord, now: number): MailView {
+/** `kutu`: istemci parça kutusunu biliyor ve özellik bu hesaba açık. */
+export function mailView(rec: AccountRecord, now: number, kutu = false): MailView {
   const m = pruneMail(rec.mail ?? {}, now);
   const davet = (rec.referral?.grants ?? []).map((g) => ({ id: g.id, k: 'davet' as const, title: DAVET_TITLE, text: g.text, at: g.at, kp: g.kp, ...(g.taken ? { taken: true as const } : {}) }));
-  const own = m.items!.map(({ taken, closed, ...x }) => ({ ...x, ...(taken || closed ? { taken: true as const } : {}) }));
+  const own = m.items!.filter((x) => kutu || !x.kutu).map(({ taken, closed, ...x }) => ({ ...x, ...(taken || closed ? { taken: true as const } : {}) }));
   return { items: [...davet, ...own].sort((a, b) => b.at - a.at), receipts: openReceipts(rec), gen: m.gen!.filter((g) => !g.gone).map((g) => g.id), gone: m.gen!.filter((g) => g.gone).map((g) => g.id), since: rec.createdAt };
 }
 
@@ -299,6 +303,14 @@ export async function postaTake(
     return give(grant.kp);
   }
   const item = rec.mail?.items?.find((x) => x.id === id);
+  if (item?.kutu) {
+    // kutu bir kez eklenir: ekleme ve kapanış aynı yazmada
+    const kutu = `h:${id}`;
+    if (item.closed) return { status: 200, body: { already: true, kutu } };
+    const next = kutuEkle(rec, { id: kutu, k: 'hos', at: now });
+    await store.save({ ...next, mail: { ...rec.mail, items: rec.mail!.items!.map((x) => (x.id === id ? { ...x, taken: now, closed: now } : x)) } });
+    return { status: 200, body: { kutu } };
+  }
   if (item) {
     if (!item.kp) return err(400, 'Bu mesajda ödül yok.');
     if (item.closed) return already;
@@ -363,7 +375,7 @@ export async function postaDrop(
   const gen = rec.mail?.gen ?? [];
   const taken = new Set([
     ...grants.filter((g) => g.taken).map((g) => g.id),
-    ...items.filter((x) => x.kp && (x.taken || x.closed)).map((x) => x.id),
+    ...items.filter((x) => (x.kp || x.kutu) && (x.taken || x.closed)).map((x) => x.id),
     ...gen.filter((g) => !g.gone).map((g) => g.id),
   ]);
   const drop = (id: string) => ids.has(id) && !taken.has(id);

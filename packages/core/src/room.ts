@@ -19,6 +19,7 @@ import { botRack } from './cosmetics';
 import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
+import type { KutuOyun } from './parca';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
 import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
@@ -299,6 +300,11 @@ export class Room {
    * bildirene bağlıdır. Yoksa (özellik kapalı) ileti yok sayılır.
    */
   onReport: ((from: string, target: { acct: string; ad: string } | null, neden: BildirNeden, oda: string) => Promise<BildirHak>) | null = null;
+  /**
+   * Parça kutusu (parca.ts): biten oyun hesaba bildirilir, kutu çıktıysa kimliği döner ve yalnız o oyuncuya gider.
+   * Yoksa (özellik kapalı) hiçbir şey yapılmaz.
+   */
+  onKutu: ((acct: string, oyun: KutuOyun) => Promise<string | null>) | null = null;
   private reportBusy = new Set<number>();
   private giftLimit = new GiftLimiter();
   private giftBusy = new Set<number>();
@@ -1099,13 +1105,41 @@ export class Room {
    * masaya başka bir gerçek oyuncu da oturduysa; yoksa undefined.
    */
   private masaGame(g: Game, seat: number, place: number): MasaGame | undefined {
-    if (!this.isMatch || this.paidOut || !this.table || !this.charged.includes(seat)) return undefined;
-    const acct = this.seats[seat]?.acct;
-    if (!this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct)) return undefined;
+    if (!this.table || !this.masaSayilir(seat)) return undefined;
     const { okeys, cifts, eli } = this.ownOkeys(seat);
     const hands = g.state.history.length;
     const won = g.state.history.filter((r) => r.winner === seat).length;
     return { id: newToken(), table: cleanTable(this.table), win: this.potWinners(g).includes(seat), xp: onlineGameXp({ hands, won, place, okeyXp: okeyReward(okeys, cifts, eli).xp }) };
+  }
+
+  /** Eşleşmeyle kurulmuş masanın ilk oyunu ve masaya başka hesaplı bir gerçek oyuncu da oturdu. */
+  private masaSayilir(seat: number): boolean {
+    if (!this.isMatch || this.paidOut || !this.charged.includes(seat)) return false;
+    const acct = this.seats[seat]?.acct;
+    return this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct);
+  }
+
+  /**
+   * Parça kutusu için biten oyun: Maç Ara oyununda oturan her hesap; başka odada yalnız sunucunun test oyuncusu olarak
+   * doğruladığı koltuk (öbürleri için hesaba hiç gidilmez). Aynı hesap iki koltuktaysa bir kez.
+   */
+  private kutular(g: Game) {
+    const sor = this.onKutu;
+    if (!sor) return;
+    const ozelEl = isCustomGame(g.state);
+    this.seats.forEach((s, i) => {
+      const acct = s?.human ? s.acct : undefined;
+      if (!acct || this.seats.findIndex((x) => x?.human && x.acct === acct) !== i) return;
+      const mac = !ozelEl && this.masaSayilir(i);
+      if (!mac && (this.isMatch || !s!.tester)) return;
+      const score = g.state.players[i].score;
+      const place = 1 + g.state.players.filter((p) => p.score < score).length;
+      sor(acct, { id: newToken(), place, hands: g.state.history.length, ...(mac ? {} : { ozel: true as const }) })
+        .then((id) => {
+          if (id) this.seats.find((x) => x?.human && x.acct === acct)?.client?.send({ t: 'kutu', id });
+        })
+        .catch(() => {});
+    });
   }
 
   /** §61 Faz B: oyun bittiğinde (bir kez) koltuğu insan olan doğrulanmış hesaplar bildirilir. */
@@ -1115,6 +1149,7 @@ export class Room {
     this.okeyMail = this.okeyMailNow();
     this.counted = true;
     this.requestPersist();
+    this.kutular(g);
     // §82: özel el içeren oyun (karışık dahil, TAMAMI) hesaplara sayılmaz
     if (isCustomGame(g.state)) return;
     const results = gameOverResults(

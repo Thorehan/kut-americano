@@ -126,6 +126,12 @@ import {
   CAP_HAZIR,
   hazirOpOf,
   hazirRequest,
+  type ParcaEnv,
+  oyunKutusu,
+  parcaAyarOf,
+  parcaCaps,
+  parcaOpOf,
+  parcaRequest,
   DESTEK,
   bildirArkadas,
   bildirHak,
@@ -167,6 +173,8 @@ export interface ServerOptions {
   bildir?: boolean;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
+  /** Parça kutuları (Worker'daki PARCA, PARCA_KUTU, PARCA_AYAR); verilmezse kapalı. */
+  parca?: ParcaEnv;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -259,6 +267,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const authEnv: AuthEnv | null = opts.login && (cfg || !opts.login.keepOnly)
     ? { pepper: opts.login.pepper, iterations: opts.login.iterations, users: authIdx.users, mails: authIdx.mails, ...(cfg ? { exts: authIdx.exts } : {}), names, send: authIdx.send }
     : null;
+  const parca = parcaAyarOf(opts.parca ?? {}, !!authEnv);
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
   const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
@@ -334,7 +343,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : [])])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca)])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -491,6 +500,16 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        const parcaOp = parca ? parcaOpOf(req.method ?? 'GET', path) : null;
+        if (parcaOp) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out: ApiResult = !t
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
+            : await parcaRequest(accounts.store(t.id), t.secret, parcaOp, body, parca, secretMatches);
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         const isPut = path === '/v1/profile' && req.method === 'PUT';
         if (friendsOp || nameOp || isPut || (path === '/v1/account' && req.method === 'DELETE')) {
           const q = new URL(req.url ?? '/', 'http://x').searchParams;
@@ -507,7 +526,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                   : nameOp
                     ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
-                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b))
+                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b), undefined, parca)
                       : ((await deleteStop(tok.id, tok.secret, body)) ??
                         (await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
@@ -525,9 +544,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         }
         // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek eskisi gibi yanıtlanır
         const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
-        if (posta !== null) body = { posta: 1 };
+        if (posta !== null) body = { posta: 1, ...(new URL(req.url ?? '/', 'http://x').searchParams.get('parca') === '1' ? { parca: 1 } : {}) };
         const run = async (): Promise<ApiResult> =>
-          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
         if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields };
@@ -582,6 +601,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
     room.onGiftCharge = (acct, key, kp) => giftCharge(accounts.store(acct), key, kp, Date.now());
+    if (parca && parca.mod !== 'dur') room.onKutu = (acct, oyun) => oyunKutusu(accounts.store(acct), oyun, parca);
     if (opts.bildir)
       room.onReport = async (from, target, neden, oda) => {
         const hak = await bildirHak(accounts.store(from));

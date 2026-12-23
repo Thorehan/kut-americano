@@ -67,11 +67,16 @@ export function giftBalance(rec: AccountRecord): number {
  */
 export function giftSpend(rec: AccountRecord, key: string, kp: number, now: number): { rec: AccountRecord | null; result: GiftResult } {
   if (!key || key.length > 80 || !Number.isInteger(kp) || kp <= 0) return { rec: null, result: 'hata' };
-  const open = rec.giftDebits ?? [];
-  if (open.some((d) => d.key === key)) return { rec: null, result: 'ok' };
-  if (open.length >= GIFT_OPEN_MAX) return { rec: null, result: 'hata' };
+  if (rec.giftDebits?.some((d) => d.key === key)) return { rec: null, result: 'ok' };
+  if ((rec.giftDebits?.length ?? 0) >= GIFT_OPEN_MAX) return { rec: null, result: 'hata' };
   if (giftBalance(rec) < kp) return { rec: null, result: 'kp' };
-  return { rec: bumpCount({ ...rec, giftDebits: [...open, { key, kp, at: now }] }, 'gifts'), result: 'ok' };
+  return { rec: bumpCount(addKpDebit(rec, key, kp, now)!, 'gifts'), result: 'ok' };
+}
+
+/** Hesaba KP borcu yazar (hediye, KP ile alınan kutu); bakiyeyi çağıran denetler. Çok açık borç varsa null. */
+export function addKpDebit(rec: AccountRecord, key: string, kp: number, now: number): AccountRecord | null {
+  const open = rec.giftDebits ?? [];
+  return open.length >= GIFT_OPEN_MAX ? null : { ...rec, giftDebits: [...open, { key, kp, at: now }] };
 }
 
 /** Odanın hediye harcaması hesap deposunda (AccountDO / yerel sunucu): yükle, düş, yaz. Hesap yoksa `hesap`. */

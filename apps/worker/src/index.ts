@@ -78,6 +78,13 @@ import {
   type HazirOp,
   hazirOpOf,
   hazirRequest,
+  type KutuOyun,
+  type ParcaOp,
+  oyunKutusu,
+  parcaAyarOf,
+  parcaCaps,
+  parcaOpOf,
+  parcaRequest,
   DESTEK,
   type BildirHak,
   type BildirimGirdi,
@@ -225,6 +232,7 @@ import { DERLEME } from './derleme';
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
  *   /v1/posta/al, /v1/posta/sil, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma, silme ve yapımcının genel mesajı (core/posta.ts)
  *   /v1/destek, /v1/bildir, /v1/owner/kutu… → yapımcıya mesaj, oyuncu bildirme ve yapımcının gelen kutusu (DESTEK / BILDIR=1 iken; core/destek.ts)
+ *   /v1/parca/… → parça kutuları (PARCA açıkken; core/parca.ts)
  *   /v1/mesaj… → arkadaşlar arası hazır mesajlar (HAZIR_MESAJ=1 iken; core/hazirmesaj.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
@@ -273,6 +281,14 @@ export interface Env extends SsvEnv {
   BILDIR?: string;
   /** Arkadaşlar arası hazır mesajlar: yalnız '1' açar; tanımsızken uçları YOKTUR (404). */
   HAZIR_MESAJ?: string;
+  /**
+   * Parça kutuları (core/parca.ts). PARCA: '1' açar, 'test' yalnız test oyuncularına, 'dur' yeni kutu vermez.
+   * PARCA_KUTU '1': KP ile kutu satışı. PARCA_AYAR: değerler (JSON; yoksa ya da bozuksa özellik kapalı).
+   * Üçü de gizli değişken olarak girilir: düz değişkenler yayında silinir, değerler de depoya yazılmaz.
+   */
+  PARCA?: string;
+  PARCA_KUTU?: string;
+  PARCA_AYAR?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
   HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
@@ -346,6 +362,9 @@ const guestLimit = (env: Env) => guestLimitOf(env.MISAFIR_MAC, loginOpen(env) ||
 
 const loginCaps = (env: Env) => [...(guestLimit(env) ? [CAP_GUEST] : []), ...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
 const boxCaps = (env: Env) => [...(env.DESTEK === '1' ? [CAP_DESTEK] : []), ...(env.BILDIR === '1' ? [CAP_BILDIR] : [])];
+
+/** Parça kutularının ayarı; kapalıysa null. */
+const parcaOf = (env: Env) => parcaAyarOf(env, loginOpen(env) || keepOpen(env));
 
 /** Gönderici yokken: yalnız bildirim iletileri düşer (çağıranlar hatayı yutar); kod isteyen yollar zaten kapalıdır. */
 const noMail: MailSender = async () => {
@@ -477,10 +496,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const anyDestek = destekOpOf(req.method, path);
   const destekOp = anyDestek && (anyDestek === 'mesaj' ? env.DESTEK : env.BILDIR) === '1' ? anyDestek : null;
   const hazirOp = env.HAZIR_MESAJ === '1' ? hazirOpOf(req.method, path) : null;
+  const parcaOp = parcaOf(env) ? parcaOpOf(req.method, path) : null;
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path);
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -554,6 +574,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${clientIp(req)}`)).ipLimit(`destek:${destekOp}`, DESTEK.ipSaat, 60 * 60_000))) return json(TOO_FAST);
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).destek(destekOp, tok.id, tok.secret, body));
   }
+  if (parcaOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).parca(parcaOp, tok.secret, body));
+  }
   // arkadaşlar arası hazır mesajlar: gönderenin nesnesinde, alıcıya oradan RPC
   if (hazirOp) {
     const tok = parseToken(req.headers.get('Authorization'));
@@ -595,7 +620,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
   // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek (eski istemci) eskisi gibi yanıtlanır
   const posta = isProfile && req.method === 'GET' ? postaVersion(url.searchParams.get('posta')) : null;
-  if (posta !== null) body = { posta: 1 };
+  if (posta !== null) body = { posta: 1, ...(url.searchParams.get('parca') === '1' ? { parca: 1 } : {}) };
   if (isRedeem) return json(await limitedTry(testTries(env), 'kod', clientIp(req), async () => (await stub.request('redeem', tok.secret, body, tok.id)) as ApiResult));
   const r = (await stub.request(passOp ?? (isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
@@ -665,7 +690,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : [])]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env))]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -830,6 +855,8 @@ export class RoomDO extends DurableObject<Env> {
       }
     };
     room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
+    const parca = parcaOf(this.env);
+    if (parca && parca.mod !== 'dur') room.onKutu = (acct, oyun) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).oyunKutusu(oyun);
     if (this.env.BILDIR === '1')
       room.onReport = async (from, target, neden, oda) => {
         const hak = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(from)).bildirHak();
@@ -976,6 +1003,7 @@ export class AccountDO extends DurableObject<Env> {
         : undefined,
       id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
       testSecrets(this.env),
+      parcaOf(this.env),
     );
     // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
     if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
@@ -1470,6 +1498,15 @@ export class AccountDO extends DurableObject<Env> {
     // K10: test oyuncusu adını değiştirdiyse dizin hemen güncellenir
     if (op === 'set' && r.status === 200) await syncTesterDir(this.store(), id, this.testers()).catch(() => false);
     return r;
+  }
+
+  async parca(op: ParcaOp, secret: string, body: unknown): Promise<ApiResult> {
+    return parcaRequest(this.store(), secret, op, body, parcaOf(this.env), secretMatches);
+  }
+
+  /** Yalnız RoomDO'dan: biten oyunun parça kutusu (istemci çağıramaz). Çıktıysa kutunun kimliği. */
+  async oyunKutusu(oyun: KutuOyun): Promise<string | null> {
+    return oyunKutusu(this.store(), oyun, parcaOf(this.env));
   }
 
   async hazirMesaj(op: HazirOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
