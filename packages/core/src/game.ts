@@ -5,6 +5,7 @@ import { Message, MsgPart, msg, tilePiece } from './mesaj';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, sayiLi, tileName, tilePenalty } from './tiles';
+import type { TableId } from './match';
 import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId } from './cosmetics';
 import { possessive } from './nametext';
 
@@ -215,6 +216,14 @@ export interface GameState {
   finishTiles: Tile[];
   history: RoundResult[];
   log: GameEvent[];
+  /** Online masanın görünümü. Oyun başında oda yazar, oyun bitene dek değişmez; botlarla ve internetsiz oyunda yoktur. */
+  masa?: MasaGorunumu;
+}
+
+/** cuha: arkadaş odasında oyunu başlatan kurucunun masası · seviye: Maç Ara'da masanın seviyesi. */
+export interface MasaGorunumu {
+  cuha?: FeltId;
+  seviye?: TableId;
 }
 
 export type Action =
