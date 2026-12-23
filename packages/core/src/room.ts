@@ -68,7 +68,7 @@ interface Seat {
 }
 
 /** §82: özel el tanımlı odaya özel eli bilmeyen (eski) istemci alınmaz. */
-export const CUSTOM_GATE_TEXT = 'Bu oda özel el içeriyor: oyunu güncelle.';
+export const CUSTOM_GATE_TEXT = 'Bu odada özel el var: oyunu güncelle.';
 export const CUSTOM_OLD_SEATED_TEXT = 'Odadaki bir oyuncunun sürümü eski: özel el eklenemez.';
 export const CUSTOM_BAD_TEXT = 'Özel el tanımı geçersiz.';
 

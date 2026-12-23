@@ -194,7 +194,7 @@ export async function identify(body: unknown, cfg: ProviderConfig, now = Date.no
   try {
     c = await verifyIdToken(p, b.token, b.nonce as string, cfg.on[p]!, now);
   } catch {
-    return err(503, `${PROVIDER_NAME[p]}’a şu an ulaşılamıyor — biraz sonra tekrar dene.`);
+    return err(503, `${PROVIDER_NAME[p]}'a şu an ulaşılamıyor — biraz sonra tekrar dene.`);
   }
   if (!c) return bad;
   return { p, sub: c.sub, key: await hmacHex(cfg.pepper, `ext:${p}:${c.sub}`), ...(c.email ? { email: c.email } : {}), nonce: (b.nonce as string).split('.')[1], until };

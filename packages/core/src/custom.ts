@@ -1,7 +1,7 @@
 import { CONTRACTS, CUSTOM_BASE, CUSTOM_MAX_HANDS, Contract, CustomContract, Requirement, hasCift } from './contracts';
 import { mulberry32, shuffle } from './rng';
 import { canOpenContract } from './solver';
-import { createTileSet } from './tiles';
+import { createTileSet, sayiLi } from './tiles';
 
 /**
  * Özel eller (§82): oda kurucusunun kendi kuralı. Tanım yalnız veridir (istek listesi); ad, kısa ad ve
@@ -119,14 +119,12 @@ export function cleanCustomContracts(raw: unknown): CustomContract[] | null {
 // ------------------------------------------------------------ ad üretimi
 
 const COUNT_WORDS: Record<number, string> = { 2: 'İki', 3: 'Üç', 4: 'Dört' };
-/** 3'lü · 4'lü · 5'li · 6'lı · 7'li */
-const SIZE_SUFFIX: Record<number, string> = { 3: "'lü", 4: "'lü", 5: "'li", 6: "'lı", 7: "'li" };
 const KIND_NAMES = { kut: 'Küt', seri: 'Seri', cift: 'Çift' } as const;
 const KIND_SHORT = { kut: 'K', seri: 'S', cift: 'Ç' } as const;
 
 function rowName(r: CustomRow): string {
   if (r.kind === 'cift') return `${r.count} Çift`;
-  const one = `${r.size}${SIZE_SUFFIX[r.size] ?? "'li"} ${KIND_NAMES[r.kind]}`;
+  const one = `${sayiLi(r.size)} ${KIND_NAMES[r.kind]}`;
   return r.count === 1 ? one : `${COUNT_WORDS[r.count] ?? r.count} ${one}`;
 }
 

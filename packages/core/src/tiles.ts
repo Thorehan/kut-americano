@@ -36,6 +36,16 @@ export function createTileSet(jokerCount = 2): Tile[] {
   return tiles;
 }
 
+/** Sayıya kesme işaretiyle "-li" eki (1–13): 3'lü, 5'li, 6'lı, 9'lu. */
+export function sayiLi(n: number): string {
+  return `${n}'${n === 3 || n === 4 || n === 13 ? 'lü' : n === 6 ? 'lı' : n === 9 || n === 10 ? 'lu' : 'li'}`;
+}
+
+/** Sayıya "-lerden" eki (1–13): 7'lerden, 9'lardan. */
+export function sayiLerden(n: number): string {
+  return `${n}'${n === 6 || n === 9 || n === 10 ? 'lardan' : 'lerden'}`;
+}
+
 /** Ceza puanı: 1-9 kendi sayısı, 10 ve üstü 10, okey 25. */
 export function tilePenalty(t: Tile): number {
   return t.joker ? JOKER_PENALTY : Math.min(t.value, 10);

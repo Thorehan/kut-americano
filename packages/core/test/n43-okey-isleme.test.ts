@@ -402,6 +402,7 @@ describe('N43 ret nedeni metinleri', () => {
   const R = (spec: string, kind: 'kut' | 'seri' | 'cift', tile: string) => layoffRefusal(meld(1, spec, kind), tiles(tile)[0]);
   it('küt', () => {
     expect(R('b12 k12 J', 'kut', 'r11')).toBe("Kırmızı 11 bu küte girmez: küt 12'lerden oluşuyor.");
+    expect(R('b9 k9 J', 'kut', 'r11')).toBe("Kırmızı 11 bu küte girmez: küt 9'lardan oluşuyor.");
     expect(R('b12 k12 J', 'kut', 'b12')).toBe('Mavi 12 bu küte girmez: kütte mavi 12 zaten var.');
     expect(R('r5 y5 b5 k5', 'kut', 'J')).toBe('Okey bu küte girmez: küt dolu (4 taş).');
     expect(R('r5 y5 b5 J', 'kut', 'r5')).toBe('Kırmızı 5 bu küte girmez: kütte kırmızı 5 zaten var.');

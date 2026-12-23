@@ -29,6 +29,7 @@ describe('Çift Eli: açılış', () => {
     expect(g.act(0, { type: 'lay', melds: pairs(4) }).ok).toBe(false);
     expect(g.act(0, { type: 'lay', melds: pairs(6) }).ok).toBe(false);
     ok(g.act(0, { type: 'lay', melds: pairs(5) }));
+    expect(g.state.log.at(-1)!.text).toBe(`${p.name} kuralı açtı! (5 çift)`);
     expect(p.opened).toBe(true);
     expect(p.hand).toHaveLength(4);
     // açtığı sırada başka çift dizilmez
@@ -37,6 +38,7 @@ describe('Çift Eli: açılış', () => {
     expect(g.act(0, { type: 'lay', melds: kut }).ok).toBe(false);
     p.openedThisTurn = false;
     ok(g.act(0, { type: 'lay', melds: kut }));
+    expect(g.state.log.at(-1)!.text).toBe(`${p.name} per dizdi (3'lü küt).`);
     expect(g.state.melds.filter((m) => m.owner === 0)).toHaveLength(6);
     // kalan çift de dizilir; yerdeki küte işlenir
     const y9s = p.hand.filter((t) => t.color === 'yellow' && t.value === 9).map((t) => t.id);
@@ -45,6 +47,7 @@ describe('Çift Eli: açılış', () => {
     const k7 = p.hand[p.hand.length - 1];
     const kutMeld = g.state.melds.find((m) => m.kind === 'kut')!;
     ok(g.act(0, { type: 'addToMeld', tileId: k7.id, meldId: kutMeld.id }));
+    expect(g.state.log.at(-1)!.text).toBe(`${p.name} Siyah 7 işledi (kendi peri).`);
   });
 });
 

@@ -1233,7 +1233,7 @@ export class AccountDO extends DurableObject<Env> {
   async authOp(op: AuthTokenOp, id: string, secret: string, body: unknown, who?: ExternalId): Promise<ApiResult> {
     const env = this.authEnv();
     if (!env) return AUTH_CLOSED;
-    if (op === 'check' && !this.userChecks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    if (op === 'check' && !this.userChecks.hit('me')) return { status: 429, body: { error: 'Adı çok sık denetledin — biraz bekle.' } };
     if (op === 'move' && !this.moves.hit(secret)) return TOO_FAST;
     const r = await authRequest(this.store(), id, secret, op, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) this.kickPresence(id);
@@ -1465,7 +1465,7 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Oyun adı işlemi (§61). Yöntem adı `name` olamaz: DO stub'ında `name` nesnenin adıdır. */
   async gameName(op: NameOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
-    if (op === 'check' && !this.checks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    if (op === 'check' && !this.checks.hit('me')) return { status: 429, body: { error: 'Adı çok sık denetledin — biraz bekle.' } };
     const r = await nameRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
     // K10: test oyuncusu adını değiştirdiyse dizin hemen güncellenir
     if (op === 'set' && r.status === 200) await syncTesterDir(this.store(), id, this.testers()).catch(() => false);

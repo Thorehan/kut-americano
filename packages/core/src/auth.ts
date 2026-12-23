@@ -395,7 +395,7 @@ function noPasswordMail(to: string, ids: ProviderId[]): Mail {
   return {
     to,
     subject: 'Hesabına nasıl girersin',
-    text: `Bu adrese bağlı Küt: Kural Okey hesabına ${names} ile giriliyor; hesabın ayrı bir parolası yok, bu yüzden yenileme kodu göndermedik.\n\nGiriş Yap ekranında ${names} ile devam et. O hesabının parolasını unuttuysan onu ${names} üzerinden yenilemelisin.\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; hesabında bir şey değişmez.${MAIL_FOOT}`,
+    text: `Bu adrese bağlı Küt: Kural Okey hesabına ${names} ile giriliyor; hesabın ayrı bir parolası yok, bu yüzden yenileme kodu göndermedik.\n\nGiriş Yap ekranında ${names} ile devam et. O hesabın parolasını unuttuysan onu ${names} üzerinden yenilemelisin.\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; hesabında bir şey değişmez.${MAIL_FOOT}`,
   };
 }
 
@@ -818,7 +818,7 @@ async function unlink(store: AccountStore, a: AuthData, selfId: string, p: unkno
     left = ids;
     return { ...x, fails: { count: 0, level: 0, until: 0 }, ids: ids.length ? ids : undefined };
   });
-  if (!left) return err(409, 'Hesabına başka giriş yolun yok — bu bağlantı kaldırılamaz.', { reason: 'tekYol' });
+  if (!left) return err(409, 'Hesabına girmek için başka yolun yok — bu bağlantı kaldırılamaz.', { reason: 'tekYol' });
   for (const x of gone) await env.exts?.release(await extKey(env.pepper, x), selfId).catch(() => {});
   if (a.email) await env.send(linkMail(a.email, gone[0].p, false)).catch(() => {});
   return ok({ ok: true, providers: (left as ProviderId[]).map((x) => x.p) });

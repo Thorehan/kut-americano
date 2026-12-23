@@ -4,7 +4,7 @@ import { LayoffLimits, LayoffPlan, layoffRefusalMsg, planLayoff } from './layoff
 import { Message, MsgPart, msg, tilePiece } from './mesaj';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
-import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
+import { Color, Tile, createTileSet, sayiLi, tileName, tilePenalty } from './tiles';
 import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId } from './cosmetics';
 import { possessive } from './nametext';
 
@@ -940,7 +940,8 @@ export class Game {
       s.melds.push({ ...sh, id, owner: seat });
       (s.laidThisTurn ??= []).push(id);
     }
-    const desc = shapes.map((sh) => `${sh.tiles.length}'lü ${MELD_NAMES[sh.kind].toLowerCase()}`).join(', ');
+    const pairs = shapes.filter((sh) => sh.kind === 'cift').length;
+    const desc = [...(pairs ? [`${pairs} çift`] : []), ...shapes.filter((sh) => sh.kind !== 'cift').map((sh) => `${sayiLi(sh.tiles.length)} ${MELD_NAMES[sh.kind].toLowerCase()}`)].join(', ');
     const events: GameEvent[] = [];
     if (!wasOpened) {
       p.opened = true;
@@ -1017,9 +1018,9 @@ export class Game {
     if (tile.joker && updated.owner !== seat) updated.foreignJokers = [...(updated.foreignJokers ?? []), tile.id];
     s.melds[idx] = updated;
     p.hand = p.hand.filter((t) => t !== tile);
-    const owner = s.players[updated.owner].name;
+    const owner = updated.owner === seat ? 'kendi' : possessive(s.players[updated.owner].name);
     const events: GameEvent[] = [
-      { type: 'addToMeld', seat, tile, text: `${p.name} ${tileName(tile)} işledi (${owner}'in peri).` },
+      { type: 'addToMeld', seat, tile, text: `${p.name} ${tileName(tile)} işledi (${owner} peri).` },
     ];
     if (p.hand.length === 0) events.push(...this.finishRound(seat, 'normal'));
     return events;

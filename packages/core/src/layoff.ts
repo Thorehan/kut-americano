@@ -1,6 +1,6 @@
 import { AddPosition, MAX_SERI_LAY, MELD_NAMES, MeldShape, addPosition, jokerSlots, jokerSwapIndex, seriEnd, withJokerSwapped, withTile } from './melds';
 import { Message, Piece, msg, tilePiece } from './mesaj';
-import { COLOR_NAMES, MAX_VALUE, Tile } from './tiles';
+import { COLOR_NAMES, MAX_VALUE, Tile, sayiLerden } from './tiles';
 
 /**
  * Birden çok taşı AYNI pere tek seferde işleme planı (N43).
@@ -150,7 +150,7 @@ export function layoffRefusalMsg(meld: MeldShape, tile: Tile, limits: LayoffLimi
   if (meld.kind === 'kut') {
     if (canSwap || pos) return null;
     if (!tile.joker) {
-      if (tile.value !== meld.value) return msg`${name} bu küte girmez: küt ${meld.value}'lerden oluşuyor.`;
+      if (tile.value !== meld.value) return msg`${name} bu küte girmez: küt ${sayiLerden(meld.value)} oluşuyor.`;
       if (meld.tiles.some((t) => !t.joker && t.color === tile.color)) return msg`${name} bu küte girmez: kütte ${tilePiece(tile, true)} zaten var.`;
     }
     return msg`${name} bu küte girmez: küt dolu (4 taş).`;

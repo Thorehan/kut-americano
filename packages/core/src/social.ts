@@ -507,7 +507,7 @@ export async function friendsRequest(
         }
       } else {
         const fails = now - s.codeFails.since < SOCIAL_LIMITS.codeLockMs ? s.codeFails : { count: 0, since: now };
-        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denendi — bir saat sonra tekrar dene.');
+        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denedin — bir saat sonra tekrar dene.');
         const code = normalizeFriendCode(String(b.code ?? ''));
         target = isFriendCode(code) ? await env.codes.lookup(code) : null;
         if (!target || target === selfId) {

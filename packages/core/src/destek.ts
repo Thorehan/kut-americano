@@ -491,7 +491,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
   const r = await env.takeName(is.acct, nameKey(is.ad)).catch(() => null);
   if (!r) return err(503, 'Şu an yapılamadı — biraz sonra tekrar dene.');
   if (r === 'gone') return lost();
-  if (r === 'changed') return err(409, 'Oyuncu adını bu arada değiştirmiş.', { reason: 'degisti' });
+  if (r === 'changed') return err(409, 'Oyuncu bu arada adını değiştirmiş.', { reason: 'degisti' });
   // ad çoktan değişti: haber mesajı yazılamasa da işlem sürer
   await env.mail(is.acct, { id: `a:${ref}:${now.toString(36)}`, ...AD_ALINDI }).catch(() => false);
   return done({ ne: 'ad' }, 'kutuAd');

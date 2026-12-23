@@ -323,7 +323,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
     const who = op === 'link' && cfg ? await identify(body, cfg) : undefined;
     if (who && 'status' in who) return who;
-    if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Adı çok sık denetledin — biraz bekle.' } };
     if (op === 'move' && !moves.hit(t.secret)) return slow;
     const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) presence.kick(t.id);
@@ -503,7 +503,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
               : friendsOp
                 ? await friendsRequest(accounts.store(tok.id), tok.id, tok.secret, friendsOp, body, envFor(tok.id), secretMatches)
                 : nameOp === 'check' && !nameChecks.hit(tok.id)
-                  ? { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } }
+                  ? { status: 429, body: { error: 'Adı çok sık denetledin — biraz bekle.' } }
                   : nameOp
                     ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
@@ -718,7 +718,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         return;
       case 'create': {
         if (client.room) client.room.leave(client);
-        if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra dene.', fatal: true });
+        if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu — biraz sonra tekrar dene.', fatal: true });
         const cr = roomCreateRules(msg);
         if ('error' in cr) return client.send({ t: 'error', message: cr.error, fatal: true });
         const code = makeCode((c) => rooms.has(c));
