@@ -34,8 +34,13 @@
  *                          bağlı hesap yoksa ve create gelmediyse 404 { reason: 'yok', mail? }: aynı belgeyle yeniden sorulabilir
  *   POST /v1/auth/link     { provider, token, nonce, password? } → { ok, providers }  (jetonlu; hesap kimliği değişmez)
  *   POST /v1/auth/unlink   { provider, password? }               → { ok, providers }  (jetonlu; tek giriş yolu kaldırılamaz)
+ * Misafir hesabını başka tarayıcıda sürdürme (yalnız kayıtsız hesap; kod tek başına hesabı açmaz, dış kimlik ister):
+ *   POST /v1/auth/move                                           → { code, validMs }  (jetonlu; yenisi eskisini geçersiz kılar)
+ *   POST /v1/auth/moveinfo { code }                              → { name }  (jetonsuz; onay ekranı için)
+ *   POST /v1/auth/moveend  { code, provider, token, nonce, label? } → { id, token }  (jetonsuz; hesap bağlanır, eski oturum kapanır)
+ *                          kod geçersizse 410 { reason: 'bitti' }; kimlik başka hesaba bağlıysa 409 { reason: 'baska' }, kod durur
  */
-import { SESSION_MS, authFail, isRegistered, newAccountCredentials, nickRight, sameHash, sha256Hex, type AccountRecord, type AccountStore, type ApiResult } from './account';
+import { SESSION_MS, authFail, isRegistered, newAccountCredentials, nickRight, parseToken, sameHash, sha256Hex, type AccountRecord, type AccountStore, type ApiResult } from './account';
 import { RateWindow, suggestNick } from './names';
 import { isBadName, isReservedName } from './nametext';
 import type { SocialEnv } from './social';
@@ -53,6 +58,8 @@ export const AUTH_LIMITS = {
   /** Doğrulama / sıfırlama kodu: 15 dk, 5 yanlışta geçersiz. */
   codeMs: 15 * 60_000,
   codeTries: 5,
+  /** Başka tarayıcıda sürdürme kodu. */
+  moveMs: 15 * 60_000,
   /** Aynı adrese yeniden gönderme beklemesi; hesap başına saatte 3, günde 10 gönderim. */
   resendMs: 60_000,
   sendsPerHour: 3,
@@ -136,6 +143,8 @@ export interface AuthData {
   code?: AuthCode;
   /** Bekleyen parola sıfırlama kodu (ayrı: jetonsuz yoldan başlatılır). */
   reset?: AuthCode;
+  /** Başka tarayıcıda sürdürme kodu (özeti; tek kullanımlık). */
+  move?: { h: string; until: number };
   sends: { hour: number; hourSince: number; day: number; daySince: number; last: number; to: string };
   fails: { count: number; level: number; until: number };
 }
@@ -154,6 +163,7 @@ export function authOf(rec: AccountRecord, now: number): AuthData {
   a.sessions = (a.sessions ?? []).filter((s) => now - s.seen < SESSION_MS);
   if (a.code && now - a.code.until > AUTH_LIMITS.pendingKeepMs) a.code = undefined;
   if (a.reset && now > a.reset.until) a.reset = undefined;
+  if (a.move && now > a.move.until) a.move = undefined;
   return a;
 }
 
@@ -473,14 +483,14 @@ async function codeOk(store: AccountStore, rec: AccountRecord, a: AuthData, slot
 
 // ------------------------------------------------------------------ jetonlu işlemler (hesabın kendi nesnesinde)
 
-export type AuthTokenOp = 'me' | 'nick' | 'check' | 'protect' | 'verify' | 'resend' | 'email' | 'password' | 'logout' | 'link' | 'unlink';
-export type AuthPublicOp = 'register' | 'login' | 'forgot' | 'reset' | 'remind' | 'nonce' | 'external';
+export type AuthTokenOp = 'me' | 'nick' | 'check' | 'protect' | 'verify' | 'resend' | 'email' | 'password' | 'logout' | 'link' | 'unlink' | 'move';
+export type AuthPublicOp = 'register' | 'login' | 'forgot' | 'reset' | 'remind' | 'nonce' | 'external' | 'moveinfo' | 'moveend';
 export type AuthOp = AuthTokenOp | AuthPublicOp;
 
-const TOKEN_OPS: AuthTokenOp[] = ['me', 'nick', 'check', 'protect', 'verify', 'resend', 'email', 'password', 'logout', 'link', 'unlink'];
-const PUBLIC_OPS: AuthPublicOp[] = ['register', 'login', 'forgot', 'reset', 'remind', 'nonce', 'external'];
+const TOKEN_OPS: AuthTokenOp[] = ['me', 'nick', 'check', 'protect', 'verify', 'resend', 'email', 'password', 'logout', 'link', 'unlink', 'move'];
+const PUBLIC_OPS: AuthPublicOp[] = ['register', 'login', 'forgot', 'reset', 'remind', 'nonce', 'external', 'moveinfo', 'moveend'];
 /** Yalnız bir kimlik sağlayıcı açıkken var olan işlemler. */
-const EXT_OPS: AuthOp[] = ['nonce', 'external', 'link', 'unlink'];
+const EXT_OPS: AuthOp[] = ['nonce', 'external', 'link', 'unlink', 'move', 'moveinfo', 'moveend'];
 /**
  * "İlerlemeni koru" (giriş sistemi kapalı, yalnız dış kimlikle isteğe bağlı koruma): açık olan işlemler. Parola ve
  * e-posta isteyenler yoktur; çevrimiçi oyun kayıt istemez.
@@ -555,7 +565,7 @@ export function authSends(op: AuthOp): boolean {
 /** Ağ başına deneme sayacı: gönderen işlemler 'send', giriş denemeleri 'login', öbürleri sayılmaz. */
 export function authTryKind(op: AuthOp): 'send' | 'login' | null {
   if (authSends(op)) return 'send';
-  return (isPublicAuthOp(op) && op !== 'nonce') || op === 'link' ? 'login' : null;
+  return (isPublicAuthOp(op) && op !== 'nonce') || op === 'link' || op === 'move' ? 'login' : null;
 }
 
 /** Jetonlu giriş işlemi (kimlik doğrulanır). `who`: yalnız `link` için, sunucunun doğruladığı dış kimlik. */
@@ -664,6 +674,7 @@ export async function authRequest(
     return err(410, 'Bekleyen kod yok — baştan başla.');
   }
 
+  if (op === 'move') return startMove(store, rec, a, selfId, now);
   if (op === 'link' && !a.pw) return link(store, a, selfId, who, env, now);
   if (op === 'unlink' && (!a.user || !a.pw)) return unlink(store, a, selfId, b.provider, env, now);
 
@@ -818,6 +829,59 @@ export async function authExtAttach(store: AccountStore, selfId: string, who: Ex
   if (rec) await attach(store, authOf(rec, now), who, selfId, env, now);
 }
 
+// ------------------------------------------------------------------ misafir hesabını başka tarayıcıda sürdürme
+
+const MOVE_GONE = err(410, 'Bu bağlantının süresi doldu ya da kullanıldı — ilk tarayıcından yenisini al.', { reason: 'bitti' });
+
+async function startMove(store: AccountStore, rec: AccountRecord, a: AuthData, selfId: string, now: number): Promise<ApiResult> {
+  if (isRegistered(rec)) return err(409, 'Hesabın zaten bağlı — öbür tarayıcıda aynı girişi kullan.', { reason: 'kayitli' });
+  const { secret } = newAccountCredentials();
+  await store.save({ ...rec, auth: { ...a, move: { h: await sha256Hex(secret), until: now + AUTH_LIMITS.moveMs } } });
+  return ok({ code: `${selfId}.${secret}`, validMs: AUTH_LIMITS.moveMs });
+}
+
+/** Geçerli kodun hesabı; değilse null. */
+async function movable(store: AccountStore, secret: string, now: number): Promise<{ rec: AccountRecord; h: string } | null> {
+  const rec = await store.load();
+  if (!rec || isRegistered(rec)) return null;
+  const move = authOf(rec, now).move;
+  const h = await sha256Hex(secret);
+  return move && sameHash(move.h, h) ? { rec, h } : null;
+}
+
+/** Onay ekranı: hangi hesap. Kod harcanmaz. */
+export async function authMoveInfo(store: AccountStore, secret: string, now = Date.now()): Promise<ApiResult> {
+  const m = await movable(store, secret, now);
+  return m ? ok({ name: m.rec.nameReg?.display ?? m.rec.card?.name ?? 'Misafir' }) : MOVE_GONE;
+}
+
+/** Kodun hesabına doğrulanmış dış kimlik bağlanır ve yeni oturum açılır; önceki anahtarların hepsi kapanır. */
+export async function authMoveEnd(store: AccountStore, selfId: string, secret: string, who: ExternalId, body: unknown, env: AuthEnv, now = Date.now()): Promise<ApiResult> {
+  const m = await movable(store, secret, now);
+  if (!m) return MOVE_GONE;
+  // kod önce harcanır (aynı anda iki istek gelirse yalnız biri sürer); bağlanamazsa geri konur
+  let move: AuthData['move'];
+  await patchAuth(store, now, (a) => {
+    if (a.move?.h !== m.h) return a;
+    move = a.move;
+    return { ...a, move: undefined };
+  });
+  const rec = move && (await store.load());
+  if (!rec) return MOVE_GONE;
+  let r: ApiResult | null = null;
+  try {
+    r = await link(store, authOf(rec, now), selfId, who, env, now);
+  } finally {
+    if (r?.status !== 200) await patchAuth(store, now, (a) => (a.move ? a : { ...a, move }));
+  }
+  if (r.status !== 200) return r;
+  const done = await store.load();
+  if (!done) return MOVE_GONE;
+  const s = await newSession({ ...authOf(done, now), sessions: [] }, (body as { label?: unknown } | null)?.label, now);
+  await store.save({ ...done, secretHash: 'kapali', auth: s.auth });
+  return ok({ id: selfId, token: `${selfId}.${s.secret}` });
+}
+
 // ------------------------------------------------------------------ jetonsuz işlemler (hesap tarafı)
 
 /** Giriş: giriş adı dizinden bulunmuş hesabın nesnesinde. */
@@ -948,6 +1012,8 @@ export interface AuthPublicEnv {
     identify(body: unknown): Promise<ExternalId | ApiResult>;
     login(id: string, who: ExternalId, body: unknown): Promise<ApiResult | null>;
     attach(id: string, who: ExternalId): Promise<void>;
+    moveInfo(id: string, secret: string): Promise<ApiResult>;
+    moveEnd(id: string, secret: string, who: ExternalId, body: unknown): Promise<ApiResult>;
   };
 }
 
@@ -983,6 +1049,14 @@ async function extSignIn(b: Record<string, unknown>, env: AuthPublicEnv): Promis
 
 export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPublicEnv): Promise<ApiResult> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (op === 'moveinfo' || op === 'moveend') {
+    if (!env.ext) return err(404, 'Bulunamadı.');
+    const c = parseToken(`Bearer ${typeof b.code === 'string' ? b.code : ''}`);
+    if (!c) return MOVE_GONE;
+    if (op === 'moveinfo') return env.ext.moveInfo(c.id, c.secret);
+    const who = await env.ext.identify(b);
+    return 'status' in who ? who : env.ext.moveEnd(c.id, c.secret, who, { label: b.label });
+  }
   if (op === 'nonce' || op === 'external') {
     if (!env.ext) return err(404, 'Bulunamadı.');
     if (op === 'external') return extSignIn(b, env);

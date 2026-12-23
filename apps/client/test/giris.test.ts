@@ -208,3 +208,50 @@ it('Apple aynı işlevlerle: iki sağlayıcı bir arada, biri kaldırılınca ö
   expect(await A.signInWith('apple', await proof(A, '1', 'apple'))).toEqual({ ok: true });
   expect([A.accountId(), A.providerLinked('apple'), A.canPlayOnline()]).toEqual([id, true, true]);
 });
+
+it('tarayıcıda devam et: bağlantı → öbür tarayıcıda Google → aynı hesap; ilk tarayıcı kapanır', async () => {
+  const proof = await google(true);
+  const loc = g.location as { hash?: string; origin?: string; pathname?: string; search: string };
+  const ses = new Map<string, string>();
+  g.sessionStorage = { getItem: (k: string) => ses.get(k) ?? null, setItem: (k: string, v: string) => void ses.set(k, v), removeItem: (k: string) => void ses.delete(k) };
+  g.history = { state: null, replaceState: (_: unknown, __: string, url: string) => void (loc.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '') };
+  Object.assign(loc, { hash: '', origin: 'http://localhost', pathname: '/' });
+  try {
+    let { A, P } = await device();
+    const id = A.accountId();
+    P.profile().xp = 700;
+    P.saveProfile();
+    const m = await A.startMove();
+    if (!m.ok) throw new Error(m.message);
+    expect(m.url).toBe('http://localhost/' + loc.hash); // uygulamanın "tarayıcıda aç" menüsü de aynı bağlantıyı taşır
+    const first = new Map(mem);
+    ({ A } = await device(first));
+    expect([A.movePending(), loc.hash !== '']).toEqual([false, true]); // aynı tarayıcıda yenileme bir şey başlatmaz
+
+    // öbür tarayıcı: adres temizlenir, sekme yenilense de kod durur
+    await device();
+    expect(loc.hash).toBe('');
+    ({ A, P } = await device());
+    const guest = A.accountId();
+    expect([A.movePending(), guest === id]).toEqual([true, false]);
+    expect(await A.moveInfo()).toMatchObject({ ok: true, name: expect.any(String) });
+    expect(await A.finishMove('google', await proof(A))).toEqual({ ok: true });
+    expect([A.accountId(), P.profile().xp, A.providerLinked('google'), A.movePending()]).toEqual([id, 700, true, false]);
+    expect(mem.get('kut-account-eski')).toContain(guest);
+
+    // ilk tarayıcı: oturum kapandı, neden bilinir
+    ({ A } = await device(first));
+    expect([A.syncState(), A.movedAway()]).toEqual(['signedOut', true]);
+
+    // kullanılmış bağlantı: kod düşer, bu tarayıcının hesabı değişmez
+    loc.hash = m.url.slice(m.url.indexOf('#'));
+    ({ A } = await device());
+    expect(A.movePending()).toBe(true);
+    expect(await A.moveInfo()).toMatchObject({ ok: false, status: 410, reason: 'bitti' });
+    expect(A.movePending()).toBe(false);
+  } finally {
+    delete g.sessionStorage;
+    delete g.history;
+    loc.hash = '';
+  }
+});

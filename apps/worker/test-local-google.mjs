@@ -72,6 +72,15 @@ if (closed) {
   const c = await post('external', { ...q, create: true });
   ok(c.s === 201 && c.b.id !== t.split('.')[0], 'yeni hesap açıldı');
   ok((await call('DELETE', '/v1/account', null, c.b.token)).s === 200, 'deneme hesabı silindi');
+  // misafir hesabını başka tarayıcıda sürdürme
+  const mg = await guest();
+  const code = (await call('POST', '/v1/auth/move', {}, mg)).b.code;
+  ok((await call('POST', '/v1/auth/moveinfo', { code })).s === 200, 'taşıma kodu: onay bilgisi geldi');
+  const me = await post('moveend', { code, ...(await proof('m')) });
+  ok(me.s === 200 && me.b.id === mg.split('.')[0], 'taşıma: aynı hesap yeni oturumla açıldı');
+  ok((await call('GET', '/v1/profile', null, mg)).b.reason === 'signedOut', 'taşıma: eski oturum kapandı');
+  ok((await call('POST', '/v1/auth/moveinfo', { code })).s === 410, 'taşıma kodu ikinci kez geçmez');
+  ok((await call('DELETE', '/v1/account', null, me.b.token)).s === 200, 'taşınan deneme hesabı silindi');
   ok(asked >= 1 && asked <= 3, `anahtarlar bellekte tutuldu (${asked} istek)`);
   keys.close();
 }

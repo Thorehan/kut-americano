@@ -129,6 +129,8 @@ import {
   ProviderConfig,
   authExtAttach,
   authExtLogin,
+  authMoveEnd,
+  authMoveInfo,
   authTryKind,
   fetchJwks,
   clientIdsOf,
@@ -351,6 +353,8 @@ async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unkno
               identify: (b) => identify(b, cfg),
               login: (id, who, b) => acc(id).authExtLogin(id, who, b),
               attach: (id, who) => acc(id).authExtAttach(id, who),
+              moveInfo: (id, secret) => acc(id).authMoveInfo(secret),
+              moveEnd: (id, secret, who, b) => acc(id).authMoveEnd(id, secret, who, b),
             },
           }
         : {}),
@@ -1058,6 +1062,18 @@ export class AccountDO extends DurableObject<Env> {
   async authExtAttach(id: string, who: ExternalId): Promise<void> {
     const env = this.authEnv();
     if (env) await authExtAttach(this.store(), id, who, env);
+  }
+
+  async authMoveInfo(secret: string): Promise<ApiResult> {
+    return this.authEnv() ? authMoveInfo(this.store(), secret) : AUTH_CLOSED;
+  }
+
+  async authMoveEnd(id: string, secret: string, who: ExternalId, body: unknown): Promise<ApiResult> {
+    const env = this.authEnv();
+    if (!env) return AUTH_CLOSED;
+    const r = await authMoveEnd(this.store(), id, secret, who, body, env);
+    if (r.status === 200) this.kickPresence(id);
+    return r;
   }
 
   // Dış kimlik dizini: `ext:<HMAC>` adlı nesne hesap kimliğini ve kullanılmış tek kullanımlık değerleri tutar.
