@@ -780,7 +780,7 @@ Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikle
 1. **KP defteri:** KP bakiyesi sunucuya taşınsın mı (4–6 gün)? Taşınmazsa SSV yalnız dürüst istemcide korur.
 2. **`oyun2x` üst sınırı:** yerel oyunun kazancını sunucu bilmiyor; iki katı için üst sınır kaç KP?
 3. **Pass ayı:** `kut_pass_ay` ayın 28'inde alınırsa: (a) yalnız o takvim ayı, (b) son N günde alınırsa sonraki ay da, (c) ayın son günlerinde satış kapalı?
-4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): karar K1 ile çelişir (parayla alınan yoldan masada kullanılabilen KP gelir). Bilet satılmadan önce bu kademeler görünüm ödülüyle değiştirilmeli.
+4. **Ücretli pass yolunun sekiz kademesi** (`pass.ts paidReward`): "150 KP" kaldırıldı, ekranda "İçeriği yakında açıklanır" yazar (24 Aralık 2026). KP olamaz (K1); bilet satılmadan önce içerik görünüm ödülü olarak kararlaştırılmalı.
 5. **İade:** ücretli yoldan alınmış ödüller geri alınsın mı (öneri: hayır)?
 6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
 7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
