@@ -1,3 +1,6 @@
+import type { MsgPart } from './mesaj';
+import { COLORS, type Color } from './tiles';
+
 /** normal: kural açılır, sonra dizilir/işlenir · eldenBitme: tüm el tek seferde · ciftEli: çiftlerle tek seferde, puan ×2 */
 export type ContractMode = 'normal' | 'eldenBitme' | 'ciftEli';
 
@@ -13,6 +16,8 @@ export interface Contract {
   mode: ContractMode;
   reqs: Requirement[];
   description: string;
+  /** Örneği olan elde açıklamanın taşları ayrı parça olan biçimi (mesaj.ts): masadaki kural kartı taş resmi çizer. */
+  descriptionParts?: MsgPart[];
   /** Özel el (§82): oda kurucusunun tanımı; CONTRACTS dizisinde yoktur. */
   custom?: true;
   /** Özel elin kısa adı ("2Ç + 2×3K"); uzun ad sığmayan yerlerde. */
@@ -41,23 +46,27 @@ export function hasCift(c: Pick<Contract, 'reqs'>): boolean {
 const kut = (size: number): Requirement => ({ kind: 'kut', size });
 const seri = (size: number): Requirement => ({ kind: 'seri', size });
 
+const example = (lead: string, stones: MsgPart[]): MsgPart[] => [`${lead} (ör. `, ...stones, ').'];
+const kutOf = (value: number, colors: readonly Color[]): MsgPart[] => colors.map((color) => ({ color, value }));
+const seriOf = (color: Color, from: number, to: number): MsgPart[] => Array.from({ length: to - from + 1 }, (_, i) => ({ color, value: from + i }));
+
 /**
  * 15 kural (İstişare §2). Bu dizinin sırası DEĞİŞMEZ: kayıtlı oyunlar, istatistikler ve rastgele oranlar
  * dizine bağlıdır. Tam oyunun oynanış sırası FULL_ORDER'dadır (§28 C3). Açıklamalar el başında ve sol
  * üstteki kural kutusunda görünür.
  */
 export const CONTRACTS: readonly Contract[] = [
-  { name: "3'lü Küt", mode: 'normal', reqs: [kut(3)], description: 'Aynı sayıdan 3 farklı renk taş aç (ör. kırmızı 7 · sarı 7 · mavi 7).' },
-  { name: "3'lü Seri", mode: 'normal', reqs: [seri(3)], description: 'Aynı renkten 3 ardışık taş aç (ör. mavi 4-5-6).' },
+  { name: "3'lü Küt", mode: 'normal', reqs: [kut(3)], description: 'Aynı sayıdan 3 farklı renk taş aç (ör. kırmızı 7 · sarı 7 · mavi 7).', descriptionParts: example('Aynı sayıdan 3 farklı renk taş aç', kutOf(7, ['red', 'yellow', 'blue'])) },
+  { name: "3'lü Seri", mode: 'normal', reqs: [seri(3)], description: 'Aynı renkten 3 ardışık taş aç (ör. mavi 4-5-6).', descriptionParts: example('Aynı renkten 3 ardışık taş aç', seriOf('blue', 4, 6)) },
   { name: "3'lü Küt + 3'lü Seri", mode: 'normal', reqs: [kut(3), seri(3)], description: "Bir 3'lü küt ve bir 3'lü seriyi aynı anda aç." },
-  { name: "4'lü Küt", mode: 'normal', reqs: [kut(4)], description: 'Aynı sayıdan dört rengin hepsini aç (ör. 9 · 9 · 9 · 9).' },
-  { name: "4'lü Seri", mode: 'normal', reqs: [seri(4)], description: 'Aynı renkten 4 ardışık taş aç (ör. sarı 8-9-10-11).' },
+  { name: "4'lü Küt", mode: 'normal', reqs: [kut(4)], description: 'Aynı sayıdan dört rengin hepsini aç (ör. 9 · 9 · 9 · 9).', descriptionParts: example('Aynı sayıdan dört rengin hepsini aç', kutOf(9, COLORS)) },
+  { name: "4'lü Seri", mode: 'normal', reqs: [seri(4)], description: 'Aynı renkten 4 ardışık taş aç (ör. sarı 8-9-10-11).', descriptionParts: example('Aynı renkten 4 ardışık taş aç', seriOf('yellow', 8, 11)) },
   { name: "4'lü Küt + 3'lü Seri", mode: 'normal', reqs: [kut(4), seri(3)], description: "Bir 4'lü küt ve bir 3'lü seriyi aynı anda aç (7 taş)." },
   { name: "4'lü Seri + 3'lü Küt", mode: 'normal', reqs: [seri(4), kut(3)], description: "Bir 4'lü seri ve bir 3'lü kütü aynı anda aç (7 taş)." },
   { name: "4'lü Küt + 4'lü Seri", mode: 'normal', reqs: [kut(4), seri(4)], description: "Bir 4'lü küt ve bir 4'lü seriyi aynı anda aç." },
   { name: "İki 4'lü Küt", mode: 'normal', reqs: [kut(4), kut(4)], description: "İki ayrı 4'lü kütü aynı anda aç (8 taş)." },
   { name: "İki 4'lü Seri", mode: 'normal', reqs: [seri(4), seri(4)], description: "İki ayrı 4'lü seriyi aynı anda aç (8 taş)." },
-  { name: "5'li Seri", mode: 'normal', reqs: [seri(5)], description: 'Aynı renkten 5 ardışık taş aç (ör. kırmızı 3-4-5-6-7).' },
+  { name: "5'li Seri", mode: 'normal', reqs: [seri(5)], description: 'Aynı renkten 5 ardışık taş aç (ör. kırmızı 3-4-5-6-7).', descriptionParts: example('Aynı renkten 5 ardışık taş aç', seriOf('red', 3, 7)) },
   { name: "5'li Seri + 3'lü Küt", mode: 'normal', reqs: [seri(5), kut(3)], description: "Bir 5'li seri ve bir 3'lü kütü aynı anda aç (8 taş)." },
   { name: "5'li Seri + 4'lü Küt", mode: 'normal', reqs: [seri(5), kut(4)], description: "Bir 5'li seri ve bir 4'lü kütü aynı anda aç (9 taş)." },
   { name: 'Elden Bitme', mode: 'eldenBitme', reqs: [], description: 'Hiç açmadan, tüm elini tek seferde küt/seri olarak dizip bit.' },
