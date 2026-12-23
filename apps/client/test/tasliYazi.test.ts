@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CONTRACTS, asKut, asSeri, createTileSet, layoffRefusalMsg, type Color, type Tile } from '@kut/core';
+import { cardDescription } from '../src/ui/roomRules';
 import { isaretle, satirla, tasIsareti, tasVar } from '../src/view/tasliYazi';
 
 const olc = (s: string) => s.length * 10;
@@ -39,8 +40,14 @@ describe('yazı içinde taş resmi: metin', () => {
     for (const [, v] of kod.matchAll(/\{[ksmy](\d+)\}/g)) expect(Number(v)).toBeLessThanOrEqual(13);
     expect(kod).toContain('Taşlar 4 renktir: {k3}{s3}{m3}{y3}.');
   });
-  it('kural kartının özgün açıklaması yerinde (öbür ekranlar onu kullanır)', () => {
-    expect(CONTRACTS[0].description).toContain('kırmızı 7');
+  it('kural kartının örneği taşla yazılır, açıklamanın kalanı aynıdır; özel elde taş yoktur', () => {
+    expect(cardDescription(CONTRACTS[0])).toBe('Aynı sayıdan 3 farklı renk taş aç (ör. {k7}{s7}{m7}).');
+    for (const c of CONTRACTS) {
+      const s = cardDescription(c);
+      expect(tasVar(s)).toBe(c.description.includes('ör.'));
+      expect(s).not.toMatch(RENK);
+      expect(s.split(' (ör.')[0]).toBe(c.description.split(' (ör.')[0]);
+    }
   });
 });
 

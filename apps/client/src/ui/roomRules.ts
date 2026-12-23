@@ -1,4 +1,5 @@
 import { CUSTOM_NAME_LONG, FULL_ORDER, LobbyInfo, ORDER_MAX, SHORT_ORDER, contractAt, contractOf, hasCift, type Contract, type CustomContract, type GameState, type RoundResult } from '@kut/core';
+import { isaretle } from '../view/tasliYazi';
 
 /**
  * Arkadaş odasının el ayarlarını okuma (§28 B, E): bekleme odası, ayar paneli ve gizli izleme aynı
@@ -34,9 +35,10 @@ export function tightName(c: Contract): string {
   return c.custom && c.name.length > CUSTOM_NAME_LONG ? (c.short ?? c.name) : c.name;
 }
 
-/** Kural kartının açıklaması (2 satır): özel elde tam açıklama sığmaz, kısası yazılır; uzun ad buraya iner. */
+/** Kural kartının açıklaması (2 satır): özel elde tam açıklama sığmaz, kısası yazılır; uzun ad buraya iner.
+ * Örnek taşlar `{k7}` işaretiyle gelir (view/tasliYazi). */
 export function cardDescription(c: Contract): string {
-  if (!c.custom) return c.description;
+  if (!c.custom) return c.descriptionParts ? isaretle(c.descriptionParts) : c.description;
   const tiles = c.reqs.reduce((n, r) => n + r.size, 0);
   if (c.name.length > CUSTOM_NAME_LONG) return `${c.name}: hepsini aynı anda aç.`;
   const open = c.reqs.length > 1 ? `Hepsini aynı anda aç (${tiles} taş).` : `${tiles} taşla aç.`;
