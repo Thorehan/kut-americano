@@ -48,6 +48,7 @@ import {
   memoryCodes,
   presenceInfo,
   secretMatches,
+  silmeParca,
   socialCleanup,
   NAME_LIMITS,
   RateWindow,
@@ -120,6 +121,7 @@ import {
   isPublicAuthOp,
   VERSION_PATH,
   versionInfo,
+  type AccountRecord,
   type ApiResult,
   createAccount,
   newAccountCredentials,
@@ -208,6 +210,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       setTimeout(() => void step(), 100);
     },
   });
+  /** Silinen hesabın izleri: karşı hesaplara haber, kalan varsa bitene kadar (bellekte, alt istek sınırı yok). */
+  const dropSocial = async (rec: AccountRecord, id: string) => {
+    let k = await socialCleanup(rec, id, social);
+    while (k) k = await silmeParca(k, social);
+  };
   const nameChecks = new RateWindow(NAME_LIMITS.checksPerHour);
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const testTries = memoryTries();
@@ -374,7 +381,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                     await dropTesterDir(rec, target, testers).catch(() => {});
                     await dropRevoked(rec, target, revoked).catch(() => {});
                     await dropNameAudit(rec, target, audits).catch(() => {});
-                    await socialCleanup(rec, target, social);
+                    await dropSocial(rec, target);
                     if (authEnv) await authCleanup(rec, target, authEnv);
                   }),
                 dropName: (key, target) => names.drop(key, target),
@@ -435,7 +442,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
                           await dropRevoked(rec, tok.id, revoked).catch(() => {});
                           await dropNameAudit(rec, tok.id, audits).catch(() => {});
-                          await socialCleanup(rec, tok.id, social);
+                          await dropSocial(rec, tok.id);
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);

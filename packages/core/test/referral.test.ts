@@ -11,8 +11,10 @@ import {
   memoryCodes,
   newAccountCredentials,
   onlineGameDone,
+  pruneReferral,
   referralRequest,
   secretMatches,
+  socialCleanup,
   type ReferralView,
 } from '../src';
 
@@ -227,6 +229,60 @@ describe('davet ödülü (§61 Faz B)', () => {
     const again = await applyPeerOp(w.accounts.store(w.u('Kerem 07').id), { k: 'refDone', from: w.u('Ayşe').id, card: null }, T0 + DAY);
     expect(again.r).toBe('ok');
     expect((await w.profile('Kerem 07')).grants?.length).toBe(1);
+  });
+
+  const sil = (w: ReturnType<typeof world>, name: string) => {
+    const { id, secret } = w.u(name);
+    return accountRequest(w.accounts.store(id), 'delete', secret, null, T0 + DAY, async (rec) => void (await socialCleanup(rec, id, w.env)));
+  };
+
+  it('davetle gelen hesap silinince davet edende adı, kimliği ve ağ özeti kalmaz; ödül ve sayı durur', async () => {
+    const w = world();
+    await w.inviter('Kerem 07');
+    await w.user('Ayşe', T0);
+    const ip = (await ipDigest('203.0.113.7'))!;
+    await w.claim('Ayşe', (await w.friends('Kerem 07')).code, T0, ip);
+    await w.games('Ayşe', 3, T0 + DAY);
+    const kerem = w.u('Kerem 07').id;
+    expect(JSON.stringify(w.accounts.map.get(kerem))).toContain('Ayşe');
+    await sil(w, 'Ayşe');
+    const raw = JSON.stringify(w.accounts.map.get(kerem));
+    for (const iz of ['Ayşe', w.u('Ayşe').id, ip]) expect(raw).not.toContain(iz);
+    expect((await w.profile('Kerem 07')).grants).toMatchObject([{ kp: REFERRAL.inviterKp }]);
+    expect((await w.friends('Kerem 07', T0 + DAY)).referral.total).toBe(1);
+  });
+
+  it('davet eden silinince gelende adı ve kimliği kalmaz; davet kapanır, gelen yeni davet alamaz', async () => {
+    const w = world();
+    await w.inviter('Kerem 07');
+    await w.inviter('Can');
+    await w.user('Ayşe', T0);
+    await w.claim('Ayşe', (await w.friends('Kerem 07')).code, T0);
+    const id = w.u('Kerem 07').id;
+    await sil(w, 'Kerem 07');
+    const raw = JSON.stringify(w.accounts.map.get(w.u('Ayşe').id));
+    for (const iz of ['Kerem 07', id]) expect(raw).not.toContain(iz);
+    await w.games('Ayşe', 3, T0 + DAY);
+    expect((await w.profile('Ayşe')).grants).toBeUndefined();
+    expect((await w.claim('Ayşe', (await w.friends('Can')).code, T0 + DAY)).status).toBe(409);
+  });
+
+  it('ağ özeti ay bitince, karşı kimlik 90 gün sonra düşer; ödüllü davet sayısı değişmez', async () => {
+    const w = world();
+    await w.inviter('Kerem 07');
+    await w.user('Ayşe', T0);
+    await w.claim('Ayşe', (await w.friends('Kerem 07')).code, T0, await ipDigest('203.0.113.7'));
+    await w.games('Ayşe', 3, T0 + DAY);
+    const rec = w.accounts.map.get(w.u('Kerem 07').id)!;
+    expect(pruneReferral(rec, T0 + DAY)).toBe(rec);
+    const ay = pruneReferral(rec, T0 + 30 * DAY).referral!.paid!;
+    expect(ay).toEqual([{ id: w.u('Ayşe').id, at: T0 + DAY }]);
+    const gec = pruneReferral(rec, T0 + 92 * DAY);
+    expect(gec.referral!.paid).toEqual([{ id: '', at: T0 + DAY }]);
+    expect(pruneReferral(gec, T0 + 92 * DAY)).toBe(gec);
+    const by = w.accounts.map.get(w.u('Ayşe').id)!;
+    expect(by.referral!.by!.ip).toBeUndefined();
+    expect(pruneReferral(by, T0 + 92 * DAY).referral!.by!.id).toBe('');
   });
 
   it('istemciye giden yanıtlarda hesap kimliği yok', async () => {

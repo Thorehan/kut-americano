@@ -13,6 +13,7 @@ import {
   memoryCodes,
   memoryNames,
   nameCandidates,
+  nameExpired,
   nameKey,
   nameRequest,
   newAccountCredentials,
@@ -227,6 +228,19 @@ describe('ad değiştirme (§61 A-3)', () => {
     expect((await w.nm('b', 'check', { name: 'Kerem' })).body).toMatchObject({ ok: false, reason: 'taken' });
     w.tick(31 * DAY);
     expect((await w.nm('b', 'check', { name: 'Kerem' })).body).toMatchObject({ ok: true });
+  });
+
+  it('bekletmesi dolan ad kaydı dizinden silinir (ad ve eski kimlik kalmaz)', async () => {
+    let t = 1000;
+    const n = memoryNames(() => t);
+    await n.claim('kerem', { id: 'k1', created: 1, display: 'Kerem', legacy: false });
+    await n.release('kerem', 'k1');
+    expect((await n.lookup('kerem'))?.prev).toBe('k1');
+    expect(nameExpired(n.map.get('kerem')!, t)).toBe(false);
+    t += 31 * DAY;
+    expect(await n.lookup('kerem')).toBeNull();
+    expect(n.map.has('kerem')).toBe(false);
+    expect(nameExpired({ owner: 'k1', created: 1, display: 'Kerem' }, t)).toBe(false);
   });
 });
 

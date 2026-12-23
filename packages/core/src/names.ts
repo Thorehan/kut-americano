@@ -64,6 +64,11 @@ export function indexRelease(cur: NameIndexRec | null, id: string, now: number):
   return { owner: null, created: 0, display: cur.display, prev: id, until: now + NAME_LIMITS.holdMs };
 }
 
+/** Bırakılmış adın bekletmesi doldu: kayıt (ad ve eski sahibin kimliği) silinmeli. */
+export function nameExpired(cur: NameIndexRec | null, now: number): boolean {
+  return !!cur && cur.owner === null && (cur.until ?? 0) <= now;
+}
+
 /** Ad bu hesap için boş mu (dizin kaydına göre). */
 export function nameFreeFor(cur: NameIndexRec | null, id: string, now: number): boolean {
   if (!cur) return true;
@@ -83,7 +88,9 @@ export function memoryNames(now: () => number = Date.now) {
     },
     lookup: async (key: string) => {
       const cur = map.get(key) ?? null;
-      return cur && (cur.owner !== null || (cur.until ?? 0) > now()) ? cur : null;
+      if (!nameExpired(cur, now())) return cur;
+      map.delete(key);
+      return null;
     },
     release: async (key: string, id: string) => {
       const next = indexRelease(map.get(key) ?? null, id, now());
