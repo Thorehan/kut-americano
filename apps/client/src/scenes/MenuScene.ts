@@ -8,7 +8,8 @@ import { QueueEvent, matchQueue } from '../net/matchmaking';
 import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
 import type { MatchPref, MatchSeat, TableId } from '@kut/core';
 import { tableName } from '../net/economy';
-import { kilitPenceresi, masaGoruldu, masaKartH, masaKarti, masaSeviyesi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
+import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
+import { onlineMacCiz } from '../ui/onlineMac';
 
 /** Online maç türleri (ad · açıklama · ikon · bilgi penceresindeki tahmini süre, §53). */
 const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; time: string }> = {
@@ -1257,87 +1258,40 @@ export class MenuScene extends Phaser.Scene {
       this.overlay = null;
     };
     c.once('destroy', () => this.pickerRedraw === redraw && (this.pickerRedraw = null));
-    const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
-    onTap(dim, close);
-    c.add(dim);
-    const W = 760;
     const kp = profile().kp;
-    // kart yüksekliği duruma göre: 64 (hepsi açık) · 84 (KP'si yetmeyen var) · 108 (kilitli var); pencere onunla uzar
-    const CH = masaKartH(kp);
-    const H = 530 + (CH > 64 ? CH - 60 : 0);
-    const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H / 2 - H / 2 - (CH === 108 ? 2 : 16);
-    c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
-    const g = this.add.graphics();
-    panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
-    c.add(g);
-    c.add(header(this, GAME_W / 2, y0, 'ONLINE MAÇ'));
-    c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
-    c.add(txt(this, GAME_W / 2, y0 + 46, 'Ne oynamak istiyorsun? Aynı türü seçenlerle eşleşirsin.', 16, UI.cream, 800).setOrigin(0.5, 0));
     let pref: MatchPref = sec?.pref ?? ((load('kut-online-pref') as MatchPref) || 'short');
     if (!PREF_INFO[pref]) pref = 'short';
-    const order: MatchPref[] = ['short', 'full', 'elden', 'cift'];
-    const btns: Button[] = [];
-    const paint = () => btns.forEach((b, i) => b.setSelected(order[i] === pref, UI.slate));
-    // §53 B: tür düğmesi 272 birim, sağında ayrı "i" (dokunma 86×86, türü seçmez); alanlar bitişik, çakışmaz
-    const BW = 272;
-    order.forEach((k, i) => {
-      const bx = GAME_W / 2 + (i % 2 === 0 ? -219 : 155); // N41: iki yanda da kenara ≥ 24 px (sol düğme 25, sağdaki "i" 26)
-      const by = y0 + 128 + Math.floor(i / 2) * 92;
-      const info = PREF_INFO[k];
-      const b = new Button(this, bx, by, BW, 76, '', () => {
-        pref = k;
-        paint();
-      }, UI.slate, 18);
-      btns.push(b);
-      c.add(b);
-      c.add(this.add.image(bx - BW / 2 + 32, by - 3, icon(info.ic)).setScale(0.3));
-      c.add(txt(this, bx - BW / 2 + 60, by - 15, info.name, 19, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
-      c.add(txt(this, bx - BW / 2 + 60, by + 12, info.desc, 14, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
-      c.add(infoBadge(this, bx + BW / 2 + 43, by - 1, 20, () => this.showPrefInfo(k)));
-    });
-    paint();
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
     let table: TableId = sec?.table ?? ((load('kut-online-table') as TableId) || 'caylak');
     if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp || !tableLockOf(table).open) table = 'caylak';
-    c.add(txt(this, GAME_W / 2, y0 + 296, 'MASA · giriş ücreti, kazanan potu alır', 14, UI.muted, 900).setOrigin(0.5));
-    masaSeviyesi(this, c, x0 + W - 32, y0 + 296);
-    const tbtns: Button[] = [];
-    const tpaint = () => tbtns.forEach((b, i) => b.setSelected(TABLES[i].id === table, UI.slate));
-    TABLES.forEach((t, i) => {
-      const card = masaKarti(this, c, GAME_W / 2 + (i - 1.5) * 178, y0 + 316 + CH / 2, CH, t, kp, () => {
-        if (!tableLockOf(t.id).open) return this.showTableLock(t.id);
-        masaGoruldu(t.id);
-        if (t.fee > kp) {
-          showNotice(this, 'warn', `${fmt(t.fee - kp)} ${KP} daha gerekli`);
-          return;
-        }
-        table = t.id;
-        tpaint();
-      });
-      tbtns.push(card);
-    });
-    // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (seçim korunur)
-    const redraw = () => this.showOnlinePicker({ pref, table, yerinde: true });
-    this.pickerRedraw = redraw;
-    tpaint();
-    c.add(
-      new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
+    const secim = onlineMacCiz(this, c, {
+      turler: (['short', 'full', 'elden', 'cift'] as const).map((id) => ({ id, ...PREF_INFO[id] })),
+      pref,
+      table,
+      kp,
+      close,
+      bilgi: (p) => this.showPrefInfo(p),
+      kilitli: (t) => this.showTableLock(t),
+      kpAz: (eksik) => showNotice(this, 'warn', `${fmt(eksik)} ${KP} daha gerekli`),
+      ara: (pr, tb) => {
         if (netYok(this)) return;
-        if (tableFee(table) > profile().kp) {
+        if (tableFee(tb) > profile().kp) {
           showNotice(this, 'warn', 'Bu masa için KP yetmiyor');
           return;
         }
-        save('kut-online-pref', pref);
-        save('kut-online-table', table);
+        save('kut-online-pref', pr);
+        save('kut-online-table', tb);
         close();
         const p = profile();
         this.waiting = 0;
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pref, table);
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pr, tb);
         haptic(HAPTIC.light);
         this.renderOnline();
-      }, UI.green, 26).setIcon(icon('globe'), 30),
-    );
+      },
+    });
+    // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (seçim korunur)
+    const redraw = () => this.showOnlinePicker({ ...secim(), yerinde: true });
+    this.pickerRedraw = redraw;
     if (!sec?.yerinde) popIn(this, c);
     ustaIpucu(this, 'mac', { kap: c });
   }

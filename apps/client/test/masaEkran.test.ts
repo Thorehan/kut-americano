@@ -1,6 +1,6 @@
 import { TABLES, TABLE_LOCKS, masaView, tableLock, type TableId } from '@kut/core';
 import { describe, expect, it } from 'vitest';
-import { kosullar, masaAcilis, masaDurum } from '../src/view/masaKilit';
+import { kosullar, masaAcilis, masaDurum, potEnCok } from '../src/view/masaKilit';
 
 const v = (xp: number, wins: Partial<Record<TableId, number>> = {}) => masaView({ xp, tables: Object.fromEntries(Object.entries(wins).map(([k, w]) => [k, { games: w!, wins: w! }])) });
 
@@ -29,6 +29,10 @@ describe('masa kartı', () => {
     expect(masaDurum(500, 500, acik)).toBe('acik');
     expect(masaDurum(500, 0, { open: true })).toBe('kpaz'); // kilidi bilmeyen sunucu
   });
+});
+
+it('"Pot en çok" dört girişin toplamıdır (sunucunun potu: oyuncu sayısı × giriş)', () => {
+  expect(TABLES.map((t) => potEnCok(t.fee))).toEqual([400, 2000, 8000, 40000]);
 });
 
 describe('yeni açılan masa', () => {

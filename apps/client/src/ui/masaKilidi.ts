@@ -3,13 +3,12 @@ import { TABLES, type LockState, type TableId } from '@kut/core';
 import { accountId, onlineProgress, tableLockOf } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { KP } from '../profile';
-import { MASA_SEVIYE, kosullar, masaAcilis, masaDurum, type Kosul, type MasaKayit } from '../view/masaKilit';
+import { kosullar, masaAcilis, type Kosul, type MasaKayit } from '../view/masaKilit';
 import { Button } from './Button';
-import { icon } from './icons';
 import { fmt } from './rewards';
 import { header, onTap, panel, popIn, popOut, star8, txt } from './text';
 
-// Online masa kilidi: masa kartı, kilit açıklaması ve "yeni masa" penceresi. Hesap view/masaKilit.ts'te.
+// Online masa kilidi: koşul satırı, kilit açıklaması ve "yeni masa" penceresi. Hesap view/masaKilit.ts'te, masa kartları ui/onlineMac.ts'te.
 
 const KEY = 'kut-masa-acik';
 
@@ -39,7 +38,7 @@ export function yeniMasa(goster = false): TableId | null {
   return kutla;
 }
 
-const yeniMi = (t: TableId): boolean => {
+export const yeniMi = (t: TableId): boolean => {
   const k = oku();
   return !!k && k.id === accountId() && k.yeni.includes(t);
 };
@@ -52,7 +51,7 @@ export function masaGoruldu(t: TableId) {
 const masaAdi = (t: TableId): string => TABLES.find((x) => x.id === t)!.name;
 
 /** Koşul satırı: ad, var/gerek ve altında ilerleme çizgisi; dolan koşul yeşil. */
-function kosulSatiri(s: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, ad: string, k: Kosul, px: number, h: number) {
+export function kosulSatiri(s: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, ad: string, k: Kosul, px: number, h: number) {
   const tamam = k.var >= k.gerek;
   c.add(txt(s, x, y, ad, px, tamam ? '#9fe8bd' : UI.cream, 900).setOrigin(0, 0.5));
   c.add(txt(s, x + w, y, `${k.var}/${k.gerek}`, px, tamam ? '#9fe8bd' : UI.goldHex, 900).setOrigin(1, 0.5));
@@ -65,55 +64,6 @@ function kosulSatiri(s: Phaser.Scene, c: Phaser.GameObjects.Container, x: number
     g.fillRoundedRect(x, ly, Math.max(h, (w * k.var) / k.gerek), h, h / 2);
   }
   c.add(g);
-}
-
-/** Kartların yüksekliği: kilitli masa varsa koşullar, yoksa KP'si yetmeyen varsa eksik yazısı sığacak kadar. */
-export function masaKartH(kp: number): number {
-  const d = TABLES.map((t) => masaDurum(t.fee, kp, tableLockOf(t.id)));
-  return d.includes('kilitli') ? 108 : d.includes('kpaz') ? 84 : 64;
-}
-
-/** Masa kartı (168 geniş). Kilitliyse iki koşul, KP yetmiyorsa kırmızı ücret + eksik; ikisi de kilit simgesiyle karışmaz. */
-export function masaKarti(s: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, H: number, t: (typeof TABLES)[number], kp: number, tap: () => void): Button {
-  const lock = tableLockOf(t.id);
-  const d = masaDurum(t.fee, kp, lock);
-  const b = new Button(s, x, y, 168, H, '', tap, UI.slate, 16);
-  c.add(b);
-  const ucret = `${fmt(t.fee)} ${KP}`;
-  if (d === 'kilitli') {
-    b.setAlpha(0.5);
-    const n = txt(s, x + 11, y - 37, t.name, 18, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4).setAlpha(0.75);
-    c.add(n);
-    c.add(s.add.image(x + 11 - n.width / 2 - 13, y - 37, icon('lock')).setDisplaySize(20, 20).setAlpha(0.9));
-    c.add(txt(s, x, y - 17, ucret, 13, UI.goldHex, 900).setOrigin(0.5).setAlpha(0.65));
-    kosullar(lock).forEach((k, i) => kosulSatiri(s, c, x - 74, y + 3 + i * 26, 148, k.kisa, k, 13, 5));
-    return b;
-  }
-  const az = d === 'kpaz';
-  const dy = az ? -10 : 0;
-  c.add(txt(s, x, y - 11 + dy, t.name, 18, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4).setAlpha(az ? 0.6 : 1));
-  c.add(txt(s, x, y + 13 + dy, ucret, 14, az ? UI.redHex : UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 3));
-  if (az) c.add(txt(s, x, y + 25, `${fmt(t.fee - kp)} ${KP} eksik`, 13, UI.cream, 800).setOrigin(0.5));
-  if (yeniMi(t.id)) {
-    const g = s.add.graphics();
-    const ty = y - H / 2 + 1;
-    g.fillStyle(0x06191b, 1);
-    g.fillRoundedRect(x + 26, ty - 12, 58, 24, 12);
-    g.fillStyle(0x21a957, 1);
-    g.fillRoundedRect(x + 28, ty - 10, 54, 20, 10);
-    const y0 = txt(s, x + 55, ty, 'YENİ', 13, '#ffffff', 900).setOrigin(0.5);
-    c.add([g, y0]);
-  }
-  return b;
-}
-
-/** MASA başlığının sağındaki "Masa seviyesi 3" (sağa yaslı). Sunucu saymıyorsa yok. */
-export function masaSeviyesi(s: Phaser.Scene, c: Phaser.GameObjects.Container, right: number, y: number) {
-  const v = onlineProgress();
-  if (!v) return;
-  const t = txt(s, right, y, `${MASA_SEVIYE} ${v.level}`, 14, UI.goldHex, 900).setOrigin(1, 0.5);
-  c.add(t);
-  c.add(s.add.image(right - t.width - 12, y, icon('globe')).setDisplaySize(16, 16).setTint(UI.gold));
 }
 
 export interface MasaPenceresi {

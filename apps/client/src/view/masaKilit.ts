@@ -2,7 +2,7 @@ import { TABLES, type LockState, type TableId } from '@kut/core';
 
 /**
  * Online masa kartlarının durumu (saf hesap): kilitli mi, KP mi yetmiyor, koşul satırları ne yazar; hangi masa
- * yeni açıldı. Eşikler ve sayım çekirdekte (masa.ts), çizim ui/masaKilidi.ts.
+ * yeni açıldı. Eşikler ve sayım çekirdekte (masa.ts), çizim ui/masaKilidi.ts ve ui/onlineMac.ts.
  */
 
 /** Sunucunun saydığı online seviyenin ekrandaki adı (profildeki "Seviye" ile karışmasın). */
@@ -25,6 +25,9 @@ export function kosullar(l: LockState): Kosul[] {
   const k = (kisa: string, uzun: string, have: number, need: number): Kosul => ({ kisa, uzun, var: Math.min(have, need), gerek: need });
   return [k(MASA_SEVIYE, MASA_SEVIYE, l.level.have, l.level.need), k(`${DE[l.wins.table]} kazan`, `${DE[l.wins.table]} galibiyet`, l.wins.have, l.wins.need)];
 }
+
+/** Dört gerçek oyuncuda pot; botlar giriş ödemez, o yüzden "en çok". */
+export const potEnCok = (fee: number): number => fee * 4;
 
 export type MasaDurum = 'acik' | 'kilitli' | 'kpaz';
 
