@@ -69,6 +69,7 @@ import { infoBadge } from '../ui/handsInfo';
 import { setThemePreview } from '../themePreview';
 import { backdropIn, backdropOut } from '../ui/backdrop';
 import { kpAlCiz, type KpAlSayfa } from '../ui/kpAl';
+import { kpAlGorunur } from '../paketler';
 import { rackPreview } from '../ui/rackArt';
 import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
@@ -240,6 +241,7 @@ export class ProfileScene extends Phaser.Scene {
     this.input.on('pointerdown', () => sfx.unlock());
     this.tab = data?.tab ?? 0;
     this.shopKind = data?.shopKind ?? 'tile';
+    if (this.shopKind === 'kpal' && !kpAlGorunur()) this.shopKind = 'tile';
     this.kpAlSayfa = 'kp';
     this.body = null;
     this.sheet = null;
@@ -276,7 +278,7 @@ export class ProfileScene extends Phaser.Scene {
     // Görevler sekmesinde alınacak ödül sayısı
     const gx = GAME_W / 2 - 60 + (1 - 1.5) * (tw + 6) + tw / 2 - 8;
     this.taskDot = this.add.container(gx, 20).setDepth(5);
-    this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), () => this.kpAlAc());
+    this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), kpAlGorunur() ? () => this.kpAlAc() : undefined);
     this.show(this.tab, false);
     // oda çağrısı kartı (menüdekinin aynısı) ekranın üstünde
     new DavetIzle(this, {
@@ -1134,7 +1136,8 @@ export class ProfileScene extends Phaser.Scene {
     // §72 A (Y1): "Setler" 6. alt sekme
     // Istaka'da "YENİ" etiketi dururken ayrıca nokta çizilmez
     const tabs: { key: ShopKind; label: string; yeni?: boolean }[] = SHOP_KINDS.map((k) => ({ key: k.kind, label: k.label, yeni: balon(k.kind) !== 0 && !(k.kind === 'rack' && rackTabIsNew()) }));
-    tabs.push({ key: 'set', label: 'Setler' }, { key: 'kpal', label: 'KP Al' });
+    tabs.push({ key: 'set', label: 'Setler' });
+    if (kpAlGorunur()) tabs.push({ key: 'kpal', label: 'KP Al' });
     this.subTabs(
       c,
       GAME_W / 2,

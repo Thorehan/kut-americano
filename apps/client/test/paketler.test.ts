@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { GORUNUM_PAKETLERI, ILK_ALIM, KP_PAKETLERI, fazlaYuzde, kpBirTl, paketTemasi, sendeOlan, tekTekToplam, tlYaz } from '../src/paketler';
+import { profile } from '../src/profile';
+import { GORUNUM_PAKETLERI, ILK_ALIM, KP_AL_ACIK, KP_PAKETLERI, fazlaYuzde, kpAlGorunur, kpAlOnizle, kpBirTl, paketTemasi, sendeOlan, tekTekToplam, tlYaz } from '../src/paketler';
 
 describe('KP Al paketleri', () => {
+  it('sekme gizli: yalnız test oyuncusu, kendisi açınca görür', () => {
+    const p = profile();
+    const eski = p.tester;
+    expect(KP_AL_ACIK).toBe(false);
+    p.tester = false;
+    kpAlOnizle(true);
+    expect(kpAlGorunur()).toBe(false);
+    p.tester = true;
+    expect(kpAlGorunur()).toBe(true);
+    kpAlOnizle(false);
+    expect(kpAlGorunur()).toBe(false);
+    p.tester = eski;
+  });
   it('KP paketleri: miktar, fiyat ve "fazla" oranı onaylı levhadaki gibi', () => {
     expect(KP_PAKETLERI.map((p) => [p.kp, tlYaz(p.kurus), fazlaYuzde(p), kpBirTl(p)])).toEqual([
       [5000, '29,99 TL', 0, 166],

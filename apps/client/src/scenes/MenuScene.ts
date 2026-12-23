@@ -74,6 +74,7 @@ import { silSonucu } from '../silSonuc';
 import { friendsBadge, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
+import { kpAlGorunur } from '../paketler';
 import { passMenuCard, showPass } from '../ui/pass';
 import { canInstall, onInstallChange, promptInstall } from '../pwa/install';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
@@ -579,7 +580,7 @@ export class MenuScene extends Phaser.Scene {
     // basınca koyulaşır, parmak kalkınca açılır, kayarsa iptal (diğer düğmelerle aynı kural)
     pressable(this.add.zone(162, 44, 292, 60).setInteractive({ useHandCursor: true }), () => this.scene.start('profile', { tab: PROFILE_TAB.profil }), 30);
 
-    // Küt Puanı: koyu hap + jeton + yeşil "+" (mağaza)
+    // Küt Puanı: koyu hap + jeton; "KP Al" açıkken yeşil "+" (mağaza)
     const kg = this.add.graphics();
     kg.fillStyle(0x06191b, 0.9);
     kg.fillRoundedRect(328, 22, 206, 44, 22);
@@ -587,9 +588,9 @@ export class MenuScene extends Phaser.Scene {
     kg.strokeRoundedRect(328, 22, 206, 44, 22);
     const coin = this.add.image(340, 44, 'coin').setScale(0.66);
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
-    this.setKp = kpCounter(this, this.kpText, coin, p.kp, 117); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda biter
+    this.setKp = kpCounter(this, this.kpText, coin, p.kp, kpAlGorunur() ? 117 : 148); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda, "+" yoksa hapın iç kenarında biter
     pressable(this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }), () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), 22);
-    new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: 'kpal' }), UI.green).setIcon(icon('plus'), 22);
+    if (kpAlGorunur()) new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: 'kpal' }), UI.green).setIcon(icon('plus'), 22);
 
     // ücretsiz KP (ödüllü video) + ayarlar
     this.videoBtn = new Button(this, 1100, 40, 176, 52, '', () => this.watchVideo(), UI.amber, 18).setIcon(icon('video'), 28);

@@ -4,6 +4,7 @@ import { checkTesterPass, fetchOwnerTesters, ownerNewTesters, ownerTesterAction,
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
+import { kpAlOnizle, kpAlOnizleniyor } from '../paketler';
 import {
   BADGES,
   EXPERIENCE_LABELS,
@@ -630,6 +631,21 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
                 forceUpdateCardForTest();
                 popOut(scene, c);
                 sfx.select();
+              },
+            },
+          ],
+        },
+        {
+          title: '"KP Al" sekmesi',
+          desc: 'Oyunculardan gizli. Açınca yalnız sende, ekrana yeniden girince görünür.',
+          acts: [
+            {
+              label: () => (kpAlOnizleniyor() ? 'Açık' : 'Gizli'),
+              color: () => (kpAlOnizleniyor() ? UI.green : UI.slate),
+              w: 150,
+              run: () => {
+                kpAlOnizle(!kpAlOnizleniyor());
+                done(kpAlOnizleniyor() ? 'KP Al sekmesi sende açık: Profil › Mağaza' : 'KP Al sekmesi gizli');
               },
             },
           ],
