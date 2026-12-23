@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { FONT } from '../layout';
 import { profile } from '../profile';
 import { TILE_H, TILE_W, tileKey } from '../textures';
 import { satirla, tasVar, type RenkliTas } from '../view/tasliYazi';
@@ -26,6 +27,14 @@ function kisaTas(scene: Phaser.Scene, t: RenkliTas): string {
   c.drawImage(im, 0, (TILE_H - ALT) * o, im.width, ALT * o, 0, UST, TILE_W, ALT);
   tex.refresh();
   return key;
+}
+
+let olcek: CanvasRenderingContext2D | null = null;
+/** Yazının çizileceği genişlik: 8 kat büyük ölçülür (Text'in tam sayıya yuvarladığı ölçü, taştan önceki boşluğu açardı). */
+function genislik(s: string, size: number, weight: Weight): number {
+  olcek ??= document.createElement('canvas').getContext('2d')!;
+  olcek.font = `${weight} ${size * 8}px ${FONT}`;
+  return olcek.measureText(s).width / 8;
 }
 
 export interface TasliStil {
@@ -127,7 +136,7 @@ export class TasliYazi extends Phaser.GameObjects.Container {
     } else {
       const olcer = yaz('Ay');
       const yaziH = olcer.height;
-      const olc = (s: string) => olcer.setText(s).width;
+      const olc = (s: string) => genislik(s, size, weight);
       const th = Math.round(size * kat);
       const tw = (th * TILE_W) / (UST + ALT);
       const satirlar = satirla(this.text, olc, tw, maxW || Infinity);

@@ -61,10 +61,7 @@ export function satirla(metin: string, olc: (s: string) => number, tw: number, m
         else ekle(q);
       }
   }
-  const bosluk = olc('a a') - olc('aa');
-  const genislik = (k: Kume) => k.reduce((a, p) => a + (typeof p === 'string' ? olc(p) : tw), 0);
-  const out: Satir[] = [];
-  const kapat = (kumeler: Kume[]) => {
+  const dizi = (kumeler: Kume[]): Satir => {
     const ogeler: Oge[] = [];
     let x = 0;
     let yazi = '';
@@ -87,23 +84,21 @@ export function satirla(metin: string, olc: (s: string) => number, tw: number, m
       }
     });
     bas();
-    out.push({ ogeler, w: x, tasli: ogeler.some((o) => 'tas' in o) });
+    return { ogeler, w: x, tasli: ogeler.some((o) => 'tas' in o) };
   };
+  const out: Satir[] = [];
   for (const par of paragraflar) {
     let satir: Kume[] = [];
-    let w = 0;
     for (const k of par) {
       if (!k.length) continue;
-      const kw = genislik(k);
-      if (satir.length && w + bosluk + kw > maxW) {
-        kapat(satir);
+      // sığıyor mu: sözcükler tek tek değil, satır bütün olarak ölçülür (yuvarlama birikmesin)
+      if (satir.length && dizi([...satir, k]).w > maxW) {
+        out.push(dizi(satir));
         satir = [];
-        w = 0;
       }
-      w += (satir.length ? bosluk : 0) + kw;
       satir.push(k);
     }
-    kapat(satir);
+    out.push(dizi(satir));
   }
   return out;
 }
