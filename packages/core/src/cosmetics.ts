@@ -21,6 +21,15 @@ export const RACK_IDS = [
   'rack-gul',
   // §72 B Küt Pass: Kış Masalı (pass'te kazanılır, satılmaz)
   'rack-kis',
+  // KP ile satılan sekiz yeni ıstaka (kimlikler kalıcıdır)
+  'rack-zeytin',
+  'rack-mermer',
+  'rack-celik',
+  'rack-telkari',
+  'rack-kehribar',
+  'rack-zumrut',
+  'rack-yakut',
+  'rack-samanyolu',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -106,8 +115,11 @@ export function isEarnedRack(id: string): boolean {
   return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis';
 }
 
-/** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar hariç). */
-export const BOT_RACKS: readonly RackId[] = RACK_IDS.filter((id) => !isEarnedRack(id));
+/** Satılan ama şimdilik botlara takılmayan ıstakalar. */
+const NOT_FOR_BOTS: readonly RackId[] = ['rack-zeytin', 'rack-mermer', 'rack-celik', 'rack-telkari', 'rack-kehribar', 'rack-zumrut', 'rack-yakut', 'rack-samanyolu'];
+
+/** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar ve NOT_FOR_BOTS hariç). */
+export const BOT_RACKS: readonly RackId[] = RACK_IDS.filter((id) => !isEarnedRack(id) && !NOT_FOR_BOTS.includes(id));
 
 export function cleanRackId(v: unknown): RackId | undefined {
   return typeof v === 'string' && (RACK_IDS as readonly string[]).includes(v) ? (v as RackId) : undefined;
