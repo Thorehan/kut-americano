@@ -10,6 +10,7 @@
  */
 import { PlayerCard, cleanCard } from './game';
 import { NAME_MAX_TESTER } from './nametext';
+import type { MasaView } from './masa';
 
 export interface MatchPlayer {
   name: string;
@@ -69,6 +70,8 @@ export type MMServerMsg =
   | { t: 'match'; seats: MatchSeat[]; you: number; msLeft: number }
   | { t: 'matchReady'; code: string; ticket: string }
   | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit' }
+  /** İstenen masa bu hesaba kilitli (masa.ts); sıraya alınmadı. Eski istemci yalnız `message`ı gösterir. */
+  | { t: 'matchFailed'; requeued: false; message: string; reason: 'kilit'; table: TableId; masa: MasaView }
   | { t: 'pong' };
 
 export interface MMClient {

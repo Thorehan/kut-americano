@@ -5,7 +5,8 @@
 import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
-import type { MatchPlayer } from './match';
+import { cleanTable, type MatchPlayer } from './match';
+import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
@@ -1028,15 +1029,34 @@ export class Room {
     if (this.paidOut || !g || g.state.phase !== 'gameOver' || this.fee <= 0 || !this.charged.length) return;
     this.paidOut = true;
     const pot = this.fee * this.charged.length;
-    const score = (i: number) => g.state.players[i].score;
-    const best = Math.min(...this.charged.map(score));
-    const winners = this.charged.filter((i) => score(i) === best);
+    const winners = this.potWinners(g);
     const share = Math.floor(pot / winners.length);
     for (const i of this.charged) {
       const c = this.seats[i]?.client;
       if (winners.includes(i)) c?.send({ t: 'economy', kind: 'pot', amount: share, table: this.table });
       else c?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
     }
+  }
+
+  /** Potu alan koltuklar: ücreti kesilenler içinde en düşük puan (eşitlikte hepsi). */
+  private potWinners(g: Game): number[] {
+    const score = (i: number) => g.state.players[i].score;
+    const best = Math.min(...this.charged.map(score));
+    return this.charged.filter((i) => score(i) === best);
+  }
+
+  /**
+   * Koltuğun online masa sayacına yazılacak özeti (masa.ts). Yalnız eşleşmeyle kurulmuş masanın ilk oyunu ve
+   * masaya başka bir gerçek oyuncu da oturduysa; yoksa undefined.
+   */
+  private masaGame(g: Game, seat: number, place: number): MasaGame | undefined {
+    if (!this.isMatch || this.paidOut || !this.table || !this.charged.includes(seat)) return undefined;
+    const acct = this.seats[seat]?.acct;
+    if (!this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct)) return undefined;
+    const { okeys, cifts, eli } = this.ownOkeys(seat);
+    const hands = g.state.history.length;
+    const won = g.state.history.filter((r) => r.winner === seat).length;
+    return { id: newToken(), table: cleanTable(this.table), win: this.potWinners(g).includes(seat), xp: onlineGameXp({ hands, won, place, okeyXp: okeyReward(okeys, cifts, eli).xp }) };
   }
 
   /** §61 Faz B: oyun bittiğinde (bir kez) koltuğu insan olan doğrulanmış hesaplar bildirilir. */
@@ -1056,6 +1076,8 @@ export class Room {
     this.seats.forEach((s, i) => {
       const r = s?.human && s.acct ? results.find((x) => x.id === s.acct && !x.mail && !x.cifts) : undefined;
       if (!r || this.seats.findIndex((x) => x?.human && x.acct === s!.acct) !== i) return;
+      const masa = this.masaGame(g, i, r.place);
+      if (masa) r.masa = masa;
       const { okeys, cifts, eli } = this.ownOkeys(i);
       if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts, ...(eli ? { eli } : {}) };
       if (!cifts) return;
@@ -2143,6 +2165,8 @@ export interface GameOverResult {
   cifts?: number;
   /** Bunlardan biri Çift Eli'ndeydi: rozet mor. */
   mor?: boolean;
+  /** Eşleşmeli masa oyunu: online XP ve masa galibiyeti (yalnız sunucu içinde). */
+  masa?: MasaGame;
   /** Masadaki öbür doğrulanmış hesaplar (yalnız sunucu içinde: arkadaşla biten oyun sayacı; oyunculara gitmez). */
   mates?: string[];
 }
