@@ -1,106 +1,67 @@
 import type Phaser from 'phaser';
 import { UI } from '../layout';
 import { Button } from './Button';
-import { IconName, icon } from './icons';
+import { listHeights } from './settingsPlan';
 import { fitText, pressable, txt } from './text';
-
-/** Ayarlar satırının sağı. Aç/kapa ve "git" satırlarında satırın tamamı dokunma alanıdır. */
-export type RowRight =
-  | { kind: 'toggle'; on: () => boolean; flip: () => void }
-  | { kind: 'choice'; labels: [string, string]; index: () => number; pick: (i: number) => void }
-  | { kind: 'status'; text: string; color: string }
-  | { kind: 'button'; text: string; run: () => void; color?: number; icon?: IconName };
 
 export interface RowSpec {
   title: string;
-  sub: string;
+  sub?: string;
   danger?: boolean;
-  /** Başlığın yanında küçük sarı etiket ("DENEME"). */
-  tag?: string;
-  right?: RowRight;
+  /** status: değer adın hemen yanında yazar · button: satırın sağında. */
+  right?: { kind: 'status'; text: string; color: string } | { kind: 'button'; text: string; run: () => void; color?: number };
   /** Satıra dokununca (sağda ok işareti çıkar). */
   run?: () => void;
-  /** Sağdaki parçanın solunda ek düğme. */
-  extra?: { text: string; run: () => void };
 }
 
-const BTN_H = 58;
+const PAD = 24;
+const BTN_H = 62;
 
-/** Bir ayar satırı çizer; dönen işlev aç/kapa ve seçim durumunu yeniden çizer. */
-export function settingRow(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, r: RowSpec): () => void {
-  const my = y + h / 2;
-  const bg = scene.add.graphics();
-  bg.fillStyle(0x0a2023, 1).fillRoundedRect(x, y, w, h, 16);
-  c.add(bg);
-  let repaint = () => {};
-  const flip = r.right?.kind === 'toggle' ? r.right : null;
-  const tap = r.run ?? (flip ? () => (flip.flip(), repaint()) : null);
-  // dokunma alanı düğmelerin altında kalır (satırdaki ek düğme kendi işini görür)
-  if (tap) {
-    const z = scene.add.zone(x + w / 2, my, w, h).setInteractive({ useHandCursor: true });
-    c.add(z);
-    pressable(z, tap, 16);
-  }
+/** Tek zeminde çizgilerle ayrılan satırlar (Ayarlar'ın alt sayfaları, Hesabım); dönen değer listenin boyu. */
+export function settingList(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, rows: RowSpec[], maxH = Infinity): number {
+  const g = scene.add.graphics();
+  c.add(g);
+  const parts = rows.map((r) => {
+    const btn = r.right?.kind === 'button' ? r.right : null;
+    const bw = btn ? (btn.text.length < 5 ? 132 : 164) : 0;
+    const room = w - 2 * PAD - (btn ? bw + 20 : r.run ? 36 : 0);
+    const title = txt(scene, x + PAD, 0, r.title, 30, r.danger ? UI.redHex : '#ffffff', 900);
+    const val = r.right?.kind === 'status' ? fitText(txt(scene, x + PAD + title.width + 18, 0, '', 24, r.right.color, 900).setOrigin(0, 0.5), r.right.text, room - title.width - 18, 24, 14, false) : null;
+    const sub = r.sub ? txt(scene, x + PAD, 0, r.sub, 22, UI.muted, 700, { wordWrap: { width: room, useAdvancedWrap: true }, lineSpacing: 1 }) : null;
+    if (sub) balance(sub, room);
+    return { r, btn, bw, title, val, sub, content: title.height + (sub ? sub.height + 1 : 0) };
+  });
+  const hs = listHeights(parts.map((p) => p.content), maxH);
+  const total = hs.reduce((a, b) => a + b, 0);
+  g.fillStyle(0x0a2023, 1).fillRoundedRect(x, y, w, total, 18);
+  let ry = y;
+  parts.forEach(({ r, btn, bw, title, val, sub, content }, i) => {
+    const h = hs[i];
+    const my = ry + h / 2;
+    if (i) g.fillStyle(0x2a6a70, 0.7).fillRect(x + PAD, ry - 1, w - 2 * PAD, 2);
+    if (r.run) {
+      const z = scene.add.zone(x + w / 2, my, w, h).setInteractive({ useHandCursor: true });
+      c.add(z);
+      pressable(z, r.run, 18);
+      const ax = x + w - PAD;
+      g.lineStyle(5, 0xa9d2cb, 1).beginPath().moveTo(ax - 12, my - 12).lineTo(ax, my).lineTo(ax - 12, my + 12).strokePath();
+    }
+    title.setY(my - content / 2);
+    val?.setY(title.y + title.height / 2 + 1);
+    sub?.setY(title.y + title.height + 1);
+    c.add([title, ...(val ? [val] : []), ...(sub ? [sub] : [])]);
+    if (btn) c.add(new Button(scene, x + w - PAD - bw / 2, my, bw, BTN_H, btn.text, btn.run, btn.color ?? UI.slate, 24).setHitSize(bw + 16, Math.min(h, 100)));
+    ry += h;
+  });
+  return total;
+}
 
-  let right = x + w - 22;
-  if (r.run) {
-    const a = scene.add.graphics();
-    a.lineStyle(5, 0xa9d2cb, 1).beginPath().moveTo(right - 14, my - 12).lineTo(right - 2, my).lineTo(right - 14, my + 12).strokePath();
-    c.add(a);
-    right -= 34;
-  }
-  const v = r.right;
-  if (v?.kind === 'toggle') {
-    const kw = 92;
-    const kh = 48;
-    const kx = right - kw;
-    const g = scene.add.graphics();
-    const t = txt(scene, kx - 16, my, '', 22, UI.muted, 900).setOrigin(1, 0.5);
-    c.add([g, t]);
-    repaint = () => {
-      const on = v.on();
-      g.clear();
-      g.fillStyle(0x06191b, 1).fillRoundedRect(kx - 3, my - kh / 2 - 3, kw + 6, kh + 6, 27);
-      g.fillStyle(on ? 0x3cbf72 : 0x4a6a6c, 1).fillRoundedRect(kx, my - kh / 2, kw, kh, 24);
-      g.fillStyle(0xfff4dc, 1).fillCircle(on ? kx + kw - 24 : kx + 24, my, 19);
-      t.setText(on ? 'Açık' : 'Kapalı').setColor(on ? UI.greenHex : UI.muted);
-    };
-    repaint();
-    right = kx - 16 - 84;
-  } else if (v?.kind === 'choice') {
-    const bw = 114;
-    const btns = v.labels.map((t, i) => new Button(scene, right - bw / 2 - (1 - i) * (bw + 8), my, bw, BTN_H, t, () => (v.pick(i), repaint()), UI.slate, 22).setHitSize(bw + 6, h));
-    c.add(btns);
-    repaint = () => btns.forEach((b, i) => b.setSelected(i === v.index(), UI.slate));
-    repaint();
-    right -= 2 * bw + 8;
-  } else if (v?.kind === 'status') {
-    const t = fitText(txt(scene, right, my, '', 23, v.color, 900).setOrigin(1, 0.5), v.text, 460, 23, 15, false);
-    c.add(t);
-    right -= t.width;
-  } else if (v?.kind === 'button') {
-    const bw = v.icon ? 214 : 170;
-    const b = new Button(scene, right - bw / 2, my, bw, BTN_H, v.text, v.run, v.color ?? UI.slate, 21).setHitSize(bw + 10, h);
-    if (v.icon) b.setIcon(icon(v.icon), 24);
-    c.add(b);
-    right -= bw;
-  }
-  if (r.extra) {
-    const bw = 190;
-    c.add(new Button(scene, right - 20 - bw / 2, my, bw, BTN_H, r.extra.text, r.extra.run, UI.slate, 20).setHitSize(bw + 10, h));
-    right -= bw + 20;
-  }
-
-  const room = right - 24 - (x + 26);
-  const title = txt(scene, x + 26, my - 17, r.title, 26, r.danger ? UI.redHex : '#ffffff', 900).setOrigin(0, 0.5);
-  const sub = fitText(txt(scene, x + 26, my + 18, '', 20, UI.muted, 700).setOrigin(0, 0.5), r.sub, room, 20, 15, false);
-  if (sub.width > room) sub.setWordWrapWidth(room, true); // çok uzun e-posta: kısaltılmaz, alt satıra iner
-  c.add([title, sub]);
-  if (r.tag) {
-    const t = txt(scene, x + 26 + title.width + 24, my - 16, r.tag, 15, '#2b2118', 900).setOrigin(0, 0.5);
-    const b = scene.add.graphics();
-    b.fillStyle(UI.gold, 1).fillRoundedRect(t.x - 10, my - 29, t.width + 20, 26, 13);
-    c.add([b, t]);
-  }
-  return repaint;
+/** Çok satırlı açıklamada satırlar dengelenir: son satırda tek sözcük kalmaz. */
+function balance(t: Phaser.GameObjects.Text, room: number) {
+  const n = t.getWrappedText().length;
+  // boşluksuz uzun yazı (e-posta) harften bölünür: satırlar dolu kalsın
+  if (n < 2 || t.text.split(/\s/).some((s) => s.length > 34)) return;
+  let w = room;
+  while (w > room / 2 && t.setWordWrapWidth(w - 8, true).getWrappedText().length === n) w -= 8;
+  t.setWordWrapWidth(w, true);
 }

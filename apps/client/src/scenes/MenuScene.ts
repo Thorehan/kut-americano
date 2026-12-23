@@ -805,7 +805,7 @@ export class MenuScene extends Phaser.Scene {
       this.settingsTop = null;
       return true;
     }
-    if (this.settings && this.overlay === this.settings.c && this.overlay.active && this.settings.back()) return true; // konudan kartlara
+    if (this.settings && this.overlay === this.settings.c && this.overlay.active && this.settings.back()) return true; // alt sayfadan kutulara
     if (!this.overlay) return false;
     popOut(this, this.overlay);
     this.overlay = null;
@@ -815,7 +815,7 @@ export class MenuScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ ayarlar
 
-  /** Ayarlar: konu kartları ve konuların satırları (ui/settings.ts); buradaki pencereler ve akışlar bağlanır. */
+  /** Ayarlar: aç/kapa kutuları, Hesap, Yardım, Hakkında (ui/settings.ts); buradaki pencereler ve akışlar bağlanır. */
   private showSettings() {
     this.overlay?.destroy();
     this.settings = openSettings(this, {
