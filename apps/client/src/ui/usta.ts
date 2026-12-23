@@ -47,9 +47,8 @@ export function themeThumb(scene: Phaser.Scene, c: Phaser.GameObjects.Container,
   }
 }
 
-/** Usta ışıltısı: kutunun üstünden ara ara geçen yumuşak ışık. Azaltılmış animasyonda hiç yok. */
-export function ustaSheen(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number) {
-  if (motionReduced()) return null;
+/** Yumuşak ışık çizgisinin dokusu (usta ışıltısı ve alım anı). */
+export function isikDokusu(scene: Phaser.Scene): string {
   if (!scene.textures.exists('usta-sheen')) {
     const tx = scene.textures.createCanvas('usta-sheen', 96, 8)!;
     const ctx = tx.getContext();
@@ -61,7 +60,13 @@ export function ustaSheen(scene: Phaser.Scene, c: Phaser.GameObjects.Container, 
     ctx.fillRect(0, 0, 96, 8);
     tx.refresh();
   }
-  const img = scene.add.image(x - 50, y + h / 2, 'usta-sheen').setDisplaySize(52, h * 1.7).setAngle(18).setBlendMode(Phaser.BlendModes.ADD);
+  return 'usta-sheen';
+}
+
+/** Usta ışıltısı: kutunun üstünden ara ara geçen yumuşak ışık. Azaltılmış animasyonda hiç yok. */
+export function ustaSheen(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number) {
+  if (motionReduced()) return null;
+  const img = scene.add.image(x - 50, y + h / 2, isikDokusu(scene)).setDisplaySize(52, h * 1.7).setAngle(18).setBlendMode(Phaser.BlendModes.ADD);
   const m = scene.make.graphics({}, false);
   m.fillStyle(0xffffff, 1);
   m.fillRoundedRect(x, y, w, h, 16);

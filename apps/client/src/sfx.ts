@@ -275,6 +275,12 @@ class Sfx {
     this.finish(true);
     this.coins(0.25, 8);
   }
+  /** Mağazada alım damgası: ahşaba basılan kısa, tok mühür (el kazanma ve okeyle bitiş seslerinden ayrı). */
+  alim() {
+    this.thump(0.55, 0, 104);
+    this.tap(1.5, 0, 0.8);
+    this.clack(0.32, 0.01, 0.82);
+  }
   lose() {
     this.thump(0.8, 0, 85);
   }

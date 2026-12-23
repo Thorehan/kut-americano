@@ -72,6 +72,8 @@ import { kpAlCiz, type KpAlSayfa } from '../ui/kpAl';
 import { rackPreview } from '../ui/rackArt';
 import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
+import { type AlimAni, alimAni } from '../ui/alimAni';
+import { harcamaTut } from '../ui/kpFly';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -207,6 +209,8 @@ export class ProfileScene extends Phaser.Scene {
   /** Rozetler sekmesinde alınmayı bekleyen rozet ödülü sayısı. */
   private badgeDot: Phaser.GameObjects.Container | null = null;
   private sheet: Phaser.GameObjects.Container | null = null;
+  /** Alım anı sürüyor (dokunma ve geri tuşu geçer; rozet şeritleri bitmesini bekler). */
+  private alim: AlimAni | null = null;
   /** §70 önizleme penceresi (açıkken örnek masa 'table' sahnesinde vitrin olarak çizilir). */
   private pv: { c: Phaser.GameObjects.Container; close: (then?: () => void) => void } | null = null;
   /** K8 N1: önizleme Küt Pass'ten açıldı; kapanınca pass ekranına dönülür. */
@@ -234,7 +238,8 @@ export class ProfileScene extends Phaser.Scene {
     this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
     createThemePreviews(this);
-    holdBanners(this); // önceki sahneden kalan rozet şeritleri (§26 C)
+    this.alim = null;
+    holdBanners(this, () => !!this.alim); // önceki sahneden kalan rozet şeritleri (§26 C)
     refreshTasks();
     menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
@@ -292,6 +297,10 @@ export class ProfileScene extends Phaser.Scene {
 
   /** Android geri tuşu: satın alma sayfası açıksa kapanır, yoksa ana menüye döner. */
   onBack(): boolean {
+    if (this.alim) {
+      this.alim.gec();
+      return true;
+    }
     if (ustaGeri(this)) return true;
     if (this.pv) this.pv.close();
     else if (this.sheet) {
@@ -1893,15 +1902,29 @@ export class ProfileScene extends Phaser.Scene {
     // çift dokunuş iki kez ödetmez: buySet ikinci çağrıda kalan parça bulamaz ('owned'); düğme de ilk dokunuşta kapanır
     const buy = new Button(this, GAME_W / 2 - 130, y0 + H - 60, 250, 60, `Al · ${fmt(pr.set)}`, () => {
       buy.setEnabled(false);
+      const yeni = pcs.filter((q) => !q.has).map((q) => q.id);
+      const harcama = harcamaTut(this);
       const r = buySet(st.id);
       if (r !== 'ok') {
+        harcama.birak();
         if (r === 'poor') showNotice(this, 'warn', 'KP yetmiyor');
         close();
         return;
       }
       close();
-      this.redraw();
-      showNotice(this, 'success', `${st.name} Seti senin · 5 parça`);
+      this.alim = alimAni(this, {
+        parcalar: pcs.map((q) => q.item),
+        yeni,
+        ad: `${st.name} Seti`,
+        alt: `${pcs.length} parça`,
+        damga: 'SET SENİN',
+        harcama,
+        bitince: () => {
+          this.alim = null;
+          this.redraw();
+          showNotice(this, 'success', `${st.name} Seti senin · 5 parça`);
+        },
+      });
     }, UI.green, 21);
     buy.setEnabled(enough);
     c.add(buy);
@@ -1954,17 +1977,30 @@ export class ProfileScene extends Phaser.Scene {
     sheet.add(txt(this, x0 + 298, y0 + 144, `${fmt(t.price)} ${KP} harcanacak`, 20, UI.goldHex, 900).setOrigin(0, 0.5));
     sheet.add(txt(this, x0 + 262, y0 + 172, `Kalan: ${fmt(p.kp - t.price)} ${KP} · açınca hemen kullanılır`, 16, UI.cream, 800));
     sheet.add(new Button(this, GAME_W / 2 - 150, y0 + 240, 270, 60, 'Vazgeç', close, UI.slate, 20));
+    let alindi = false;
     sheet.add(
       new Button(this, GAME_W / 2 + 150, y0 + 240, 270, 60, 'Aç', () => {
+        if (alindi) return; // çift dokunuş
+        alindi = true;
+        const harcama = harcamaTut(this);
         const r = buyTheme(t.id);
         if (r !== 'ok') {
+          harcama.birak();
           sfx.error();
           close();
           return;
         }
-        sfx.win();
-        haptic(HAPTIC.medium);
-        this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData);
+        // KP ve parça yazıldı: an yalnız gösterir, sonunda sahne yeni görünümle açılır
+        close();
+        this.alim = alimAni(this, {
+          parcalar: [t],
+          yeni: [t.id],
+          ad: t.name,
+          alt: kindName,
+          damga: 'SENİN',
+          harcama,
+          bitince: () => this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} açıldı ve kullanılıyor!` } satisfies ProfileData),
+        });
       }, UI.green, 22).setIcon(icon('check'), 26),
     );
     backdropIn(this, dim);
