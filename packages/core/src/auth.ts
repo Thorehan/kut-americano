@@ -65,9 +65,13 @@ export const AUTH_LIMITS = {
   resendMs: 60_000,
   sendsPerHour: 3,
   sendsPerDay: 10,
-  /** IP başına: saatte 10 gönderim, dakikada 10 giriş / sıfırlama denemesi (Worker belleğinde). */
-  ipSendsPerHour: 10,
-  ipLoginsPerMinute: 10,
+  /**
+   * Ağ başına sayaçlar (bellekte; türler: authTryKind). Aynı ağı (yurt, kafe, mobil ağ) çok oyuncu paylaşır: parola /
+   * kod denemeleri dar, sağlayıcının imzalı belgesini ya da uzun rastgele kod isteyenler geniş ve ayrı sayılır.
+   */
+  ip: { send: { max: 10, ms: 3_600_000 }, login: { max: 10, ms: 60_000 }, ext: { max: 120, ms: 60_000 } },
+  /** "Tarayıcıda devam et" bağlantısı alma: ağ değil oturum başına, dakikada. */
+  movesPerMinute: 5,
   /** Giriş adı canlı denetimi: hesap başına dakikada 30. */
   checksPerMinute: 30,
   /** E-posta başına "giriş adımı unuttum": saatte 3 (dizin kaydının belleğinde). */
@@ -563,10 +567,16 @@ export function authSends(op: AuthOp): boolean {
   return op === 'register' || op === 'password' || op === 'protect' || op === 'resend' || op === 'email' || op === 'forgot' || op === 'remind';
 }
 
-/** Ağ başına deneme sayacı: gönderen işlemler 'send', giriş denemeleri 'login', öbürleri sayılmaz. */
-export function authTryKind(op: AuthOp): 'send' | 'login' | null {
+export type AuthTry = keyof typeof AUTH_LIMITS.ip;
+
+/**
+ * Ağ başına deneme sayacı: gönderen işlemler 'send', parola / kod denemeleri 'login', dış kimlik ve taşıma 'ext',
+ * öbürleri sayılmaz (`move` oturum başına sayılır).
+ */
+export function authTryKind(op: AuthOp): AuthTry | null {
   if (authSends(op)) return 'send';
-  return (isPublicAuthOp(op) && op !== 'nonce') || op === 'link' || op === 'move' ? 'login' : null;
+  if (op === 'external' || op === 'link' || op === 'moveinfo' || op === 'moveend') return 'ext';
+  return isPublicAuthOp(op) && op !== 'nonce' ? 'login' : null;
 }
 
 /** Jetonlu giriş işlemi (kimlik doğrulanır). `who`: yalnız `link` için, sunucunun doğruladığı dış kimlik. */

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { AUTH_LIMITS } from '@kut/core';
 import { RunningServer, startServer } from '../src/server';
 
 /** Giriş sistemi uçları (yerel sunucu). Worker aynı çekirdeği kullanır: apps/worker/test-local-giris.mjs. */
@@ -165,5 +166,25 @@ describe('Google ile giriş', () => {
     expect((await call('GET', '/v1/profile', undefined, r.body.token as string)).body).toMatchObject({ reason: 'signedOut' });
     expect((await call('DELETE', '/v1/account', undefined, g.token)).status).toBe(200);
     expect(await call('POST', '/v1/auth/external', await proof())).toMatchObject({ status: 404, body: { reason: 'yok' } });
+
+    // deneme sayaçları ayrı: aynı ağdaki sağlayıcı / taşıma istekleri parolalı girişi durdurmaz, dolan parola sayacı da onları
+    const { login, ext } = AUTH_LIMITS.ip;
+    expect(ext.max).toBeGreaterThan(login.max);
+    const info = async () => (await call('POST', '/v1/auth/moveinfo', { code: 'x' })).status;
+    for (let i = 0; i <= login.max; i++) expect(await info()).toBe(410);
+    if (!keepOnly) {
+      const pw = async () => (await call('POST', '/v1/auth/login', { username: 'yok_boyle', password: 'yanlis-parola' })).status;
+      expect(await pw()).not.toBe(429);
+      for (let i = 1; i < login.max; i++) await pw();
+      expect(await pw()).toBe(429);
+      expect(await info()).toBe(410);
+    }
+    // bağlantı alma oturum başına: biri sınırı doldurunca aynı ağdaki öbür oyuncu etkilenmez
+    const [a, b] = await Promise.all([1, 2].map(async () => (await call('POST', '/v1/account')).body.token as string));
+    const move = async (t: string) => (await call('POST', '/v1/auth/move', {}, t)).status;
+    // geçersiz anahtarla gelen istekler hesabın hakkını harcamaz
+    for (let i = 0; i <= AUTH_LIMITS.movesPerMinute; i++) await move(`${a.split('.')[0]}.${'z'.repeat(40)}`);
+    for (let i = 0; i < AUTH_LIMITS.movesPerMinute; i++) expect(await move(a)).toBe(200);
+    expect([await move(a), await move(b)]).toEqual([429, 200]);
   });
 });

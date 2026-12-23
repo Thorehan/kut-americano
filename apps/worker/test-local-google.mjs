@@ -72,8 +72,7 @@ if (closed) {
   const c = await post('external', { ...q, create: true });
   ok(c.s === 201 && c.b.id !== t.split('.')[0], 'yeni hesap açıldı');
   ok((await call('DELETE', '/v1/account', null, c.b.token)).s === 200, 'deneme hesabı silindi');
-  // misafir hesabını başka tarayıcıda sürdürme; önceki adımlar dakikalık deneme sınırını doldurduğu için beklenir
-  await new Promise((r) => setTimeout(r, 61_000));
+  // misafir hesabını başka tarayıcıda sürdürme
   const mg = await guest();
   const code = (await call('POST', '/v1/auth/move', {}, mg)).b.code;
   ok((await call('POST', '/v1/auth/moveinfo', { code })).s === 200, 'taşıma kodu: onay bilgisi geldi');

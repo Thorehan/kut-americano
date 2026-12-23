@@ -218,7 +218,11 @@ describe('Google kimlik belgesi', () => {
       expect(authOpOf('POST', `/v1/auth/${o}`, true)).toBe(o);
       expect(authOpOf('GET', `/v1/auth/${o}`, true)).toBeNull();
     }
-    expect(['external', 'link', 'login', 'nonce', 'unlink', 'register', 'me'].map((o) => authTryKind(o as 'me'))).toEqual(['login', 'login', 'login', null, null, 'send', null]);
+    const kinds = (...ops: string[]) => ops.map((o) => authTryKind(o as 'me'));
+    expect(kinds('external', 'link', 'moveinfo', 'moveend')).toEqual(['ext', 'ext', 'ext', 'ext']);
+    expect(kinds('login', 'reset')).toEqual(['login', 'login']);
+    expect(kinds('register', 'forgot', 'remind', 'protect')).toEqual(['send', 'send', 'send', 'send']);
+    expect(kinds('nonce', 'unlink', 'move', 'me')).toEqual([null, null, null, null]);
   });
 });
 

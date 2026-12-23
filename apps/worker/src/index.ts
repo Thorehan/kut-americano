@@ -311,6 +311,7 @@ function authOpFor(req: Request, env: Env, path: string): AuthOp | null {
   return op && (env.GIRIS === '1' || isKeepOp(op)) ? op : null;
 }
 
+const TOO_FAST: ApiResult = { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
 const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
 
 /** Giriş sistemi uçları (yalnız `authOpFor` izin verirse çağrılır). */
@@ -321,9 +322,8 @@ async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unkno
   const ip = acc(`ip:${req.headers.get('CF-Connecting-IP') ?? 'yerel'}`);
   const kind = authTryKind(op);
   const cfg = providerConfig(env);
-  // sayaçlar bellekte (depoya yazmaz): gönderen işlemler saatte, giriş / sıfırlama denemeleri dakikada
-  if (kind && !(await (kind === 'send' ? ip.ipLimit('send', AUTH_LIMITS.ipSendsPerHour, 3_600_000) : ip.ipLimit('login', AUTH_LIMITS.ipLoginsPerMinute, 60_000))))
-    return { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+  // sayaçlar bellekte (depoya yazmaz)
+  if (kind && !(await ip.ipLimit(kind, AUTH_LIMITS.ip[kind].max, AUTH_LIMITS.ip[kind].ms))) return TOO_FAST;
   if (isPublicAuthOp(op)) {
     const penv: AuthPublicEnv = {
       pepper: env.AUTH_PEPPER,
@@ -1035,12 +1035,15 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Kullanıcı adı canlı denetimi: hesap başına dakikada 30 (bellekte). */
   private userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
+  /** Taşıma bağlantısı alma (bellekte); anahtar oturumdur: başkasının geçersiz istekleri hesabın hakkını harcamaz. */
+  private moves = new RateWindow(AUTH_LIMITS.movesPerMinute, 60_000);
 
   /** `who`: yalnız `link` için, Worker'ın doğruladığı dış kimlik. */
   async authOp(op: AuthTokenOp, id: string, secret: string, body: unknown, who?: ExternalId): Promise<ApiResult> {
     const env = this.authEnv();
     if (!env) return AUTH_CLOSED;
     if (op === 'check' && !this.userChecks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    if (op === 'move' && !this.moves.hit(secret)) return TOO_FAST;
     const r = await authRequest(this.store(), id, secret, op, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) this.kickPresence(id);
     return r;

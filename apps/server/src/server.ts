@@ -91,6 +91,7 @@ import {
   authExtLogin,
   authMoveEnd,
   authMoveInfo,
+  type AuthTry,
   authTryKind,
   identify,
   isKeepOp,
@@ -226,12 +227,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
   const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: providersOn(cfg) } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
-  const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
-  const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
+  const authTries = Object.fromEntries(Object.entries(AUTH_LIMITS.ip).map(([k, l]) => [k, new RateWindow(l.max, l.ms)])) as Record<AuthTry, RateWindow>;
+  const moves = new RateWindow(AUTH_LIMITS.movesPerMinute, 60_000);
   const authApi = async (env: AuthEnv, op: NonNullable<ReturnType<typeof authOpOf>>, auth: string | null, ip: string, body: unknown): Promise<ApiResult> => {
     const slow = { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
     const kind = authTryKind(op);
-    if (kind && !(kind === 'send' ? ipSends : ipLogins).hit(ip)) return slow;
+    if (kind && !authTries[kind].hit(ip)) return slow;
     if (isPublicAuthOp(op)) {
       const pub: AuthPublicEnv = {
         pepper: env.pepper,
@@ -286,6 +287,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     const who = op === 'link' && cfg ? await identify(body, cfg) : undefined;
     if (who && 'status' in who) return who;
     if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
+    if (op === 'move' && !moves.hit(t.secret)) return slow;
     const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) presence.kick(t.id);
     return r;
