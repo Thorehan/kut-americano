@@ -4,6 +4,7 @@ import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
+import { applyParca, forgetParca } from './parca';
 import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
@@ -358,6 +359,22 @@ function applyMail(body: Record<string, unknown>) {
   if (!got.length) return;
   grantQueue.push(...got.map(({ kp, title, text, gain }) => ({ kp, title, text, gain })));
   for (const l of [...grantListeners]) l();
+}
+
+/**
+ * Profil yanıtındaki parça kutuları. `fis`: henüz işlenmemiş KP (satın alınan eşyanın parçaları ya da yanıtı kaybolan
+ * kutu); kimliği `grantsDone`da olmayan bir kez eklenir. Alan yoksa özellik kapalıdır.
+ */
+function applyParcaReply(raw: unknown) {
+  const fis = (raw as { fis?: unknown } | null | undefined)?.fis;
+  for (const f of Array.isArray(fis) ? (fis as { id?: unknown; kp?: unknown }[]) : []) {
+    if (!f || typeof f.id !== 'string' || typeof f.kp !== 'number' || !(f.kp > 0) || !Number.isFinite(f.kp)) continue;
+    const p = profile();
+    if (p.grantsDone?.includes(f.id)) continue;
+    p.grantsDone = [...(p.grantsDone ?? []), f.id].slice(-50);
+    grant(Math.floor(f.kp));
+  }
+  applyParca(raw);
 }
 
 /** Menüye dönüldü (ör. online oyundan sonra): bekleyen ödül var mı bak. */
@@ -755,7 +772,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   const prev = acc;
   const prevState = state;
   acc = { id, token, rev: 0, dirty: false, ...(provider ? { linked: [provider] } : {}), ...(provider && !loginOn ? {} : { registered: true }), ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
-  const p = await api('GET', profilePath());
+  const p = await api('GET', `${profilePath()}&parca=1`);
   if (!p || p.status !== 200) {
     acc = prev;
     state = prevState;
@@ -781,6 +798,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyMasa(p.body.masa);
   applyMail(p.body);
   payGiftDebits(p.body.giftDebits);
+  applyParcaReply(p.body.parca);
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
   if (acc.dirty) await push();
@@ -821,6 +839,7 @@ function forgetAccount() {
   guest = null;
   resetProfile();
   forgetPosta();
+  forgetParca();
   forgetOfflineKp();
 }
 
@@ -1061,7 +1080,7 @@ async function sync(): Promise<void> {
   busy = (async () => {
     state = 'syncing';
     if (acc) {
-      const r = await api('GET', profilePath());
+      const r = await api('GET', `${profilePath()}&parca=1`);
       if (!r) {
         goOffline();
         return;
@@ -1088,6 +1107,7 @@ async function sync(): Promise<void> {
         applyMasa(r.body.masa);
         applyMail(r.body);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
+        applyParcaReply(r.body.parca);
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
@@ -1162,6 +1182,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyMasa(r.body.masa);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
+    applyParcaReply(r.body.parca);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin
     if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin
   } else if (r.status === 409) {
