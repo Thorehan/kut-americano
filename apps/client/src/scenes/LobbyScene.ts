@@ -28,6 +28,8 @@ import { openCustomList } from '../ui/customList';
 import { estimateMinutes, handsBrief, handsSummary, roomHands, shortOf } from '../ui/roomRules';
 import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
+import { DavetIzle } from '../ui/davetIzle';
+import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
 import { ustaTam } from '../ui/ustaCiz';
 import { friendsAvailable, setWhere } from '../net/friends';
@@ -190,6 +192,14 @@ export class LobbyScene extends Phaser.Scene {
       }),
     );
 
+    // oda çağrısı kartı (menüdekinin aynısı) ekranın üstünde; odaya ya da maça bağlanılırken çıkmaz
+    new DavetIzle(this, {
+      derinlik: DAVET_DERINLIK_EKRAN,
+      gizle: () => !!this.busy || !!this.lobby?.match || !!this.lobby?.started,
+      oda: () => this.lobby?.code,
+      katil: (c) => this.davetKatil(c),
+    });
+
     const code = data?.join ? normalizeCode(data.join) : '';
     const session = connection.session;
     if (session) {
@@ -308,6 +318,15 @@ export class LobbyScene extends Phaser.Scene {
     else if (this.busy) this.cancelBusy();
     else this.backToMenu();
     return true;
+  }
+
+  /** Karttan "Katıl": odadaysa önce o odadan çıkar (geri düğmesindeki gibi), sonra çağrıldığı odaya girer. */
+  private davetKatil(code: string) {
+    if (!this.lobby) return this.join(code);
+    this.leaving = true;
+    this.input.enabled = false;
+    connection.leave(); // bağlantıyı 150 ms sonra kapatır: yenisi ondan sonra açılır
+    this.time.delayedCall(300, () => this.scene.restart({ join: code } satisfies LobbyData));
   }
 
   private backToMenu() {

@@ -30,3 +30,12 @@ export function davetYeri(pencere: boolean, genislik: number): { x: number; y: n
   const { ust, olcek } = PENCEREDE;
   return { x: (genislik / 2) * (1 - olcek), y: ust - DAVET_Y * olcek, scale: olcek };
 }
+
+/** Oda, profil ve mağazada kartın derinliği: o ekranların pencerelerinin (en çok 4000) üstünde, uyarıların (4500) ve "bağlanıyor"un (5000) altında. */
+export const DAVET_DERINLIK_EKRAN = 4100;
+
+/** Gösterilecek çağrı: en son gelen; içinde olduğum odaya çağrı gösterilmez. */
+export function gosterilecekDavet(davetler: readonly Invite[], oda?: string): Invite | undefined {
+  const uygun = davetler.filter((d) => d.room.code !== oda);
+  return uygun[uygun.length - 1];
+}

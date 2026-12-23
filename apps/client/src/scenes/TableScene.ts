@@ -131,6 +131,7 @@ import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
 import { nextRoundView } from '../view/nextRound';
+import { pencereSeridi } from '../view/seritYeri';
 import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
@@ -3448,6 +3449,8 @@ export class TableScene extends Phaser.Scene {
    * masanın iç üst kenarı (üstteki oyuncunun per alanına kısa süre biner; kendi perine, raya değmez).
    */
   private noticeSpot(measure: (fs: number, maxW?: number) => { w: number; h: number }): { x: number; y: number; fs: number; maxW?: number } {
+    const alt = pencereSeridi(this.overlayKind);
+    if (alt) return alt;
     const m = measure(22);
     const right = this.railTilesRight();
     const maxX = RAIL.x + RAIL.w - 4;
@@ -5853,6 +5856,7 @@ export class TableScene extends Phaser.Scene {
     }
     this.overlay = null;
     this.overlayKind = 'none';
+    if (this.noticeOn) relayoutNotice(this);
   }
 
   /** Ortalanmış pencere; dim=true ise arkayı karartır ve tıklamayı keser. */
@@ -5877,6 +5881,7 @@ export class TableScene extends Phaser.Scene {
     else this.tweens.add({ targets: c, alpha: 1, duration: dur(DUR.base), ease: EASE.out });
     this.overlay = c;
     this.overlayKind = kind;
+    if (this.noticeOn) relayoutNotice(this);
     return c;
   }
 

@@ -48,6 +48,9 @@ import { haptic, sfx } from '../sfx';
 import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
+import { requireAccount } from '../ui/login';
+import { DavetIzle } from '../ui/davetIzle';
+import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { renamePlayer } from '../ui/rename';
 import { fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
@@ -56,7 +59,7 @@ import { netButton, netYok } from '../ui/internetsiz';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
+import { canPlayOnline, ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
@@ -272,6 +275,15 @@ export class ProfileScene extends Phaser.Scene {
     this.taskDot = this.add.container(gx, 20).setDepth(5);
     this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), () => this.kpAlAc());
     this.show(this.tab, false);
+    // oda çağrısı kartı (menüdekinin aynısı) ekranın üstünde
+    new DavetIzle(this, {
+      derinlik: DAVET_DERINLIK_EKRAN,
+      katil: (code) => {
+        const go = () => this.scene.start('lobby', { join: code });
+        if (canPlayOnline()) go();
+        else void requireAccount(this).then((ok) => ok && this.sys.isActive() && go());
+      },
+    });
     if (data?.toast) this.time.delayedCall(250, () => showNotice(this, 'success', data.toast!));
   }
 
