@@ -78,7 +78,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 background:linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.35) 13px,rgba(255,255,255,0) 14px),linear-gradient(180deg,#f6bd3a 0,#f6bd3a 33px,#b36a12 33px)}
 .kg.tel{font-size:14px;padding:22px 0 8px}.kg.tel .ana{gap:9px}.kg.tel .oluk{height:44px}.kg.tel .yan{width:200px;padding:12px;gap:10px}
 .kg.ufak{padding:20px 0 4px}.kg.ufak form{padding:24px 16px 8px}.kg.ufak .ana{gap:6px}.kg.ufak .oluk{height:38px}.kg.ufak .ust{margin-bottom:2px}.kg.ufak .yan{width:186px;padding:10px;font-size:13px}.kg.ufak .dgm{margin-top:2px}.kg.ufak .dgm button{height:40px!important;line-height:40px!important}.kg.ufak .krt div{padding:8px 12px}.kg.ufak .lnks{margin-top:0}
-.kg.tel.dar:not(.ufak) .ana{gap:5px}
+.kg.tel.dar:not(.ufak) .ana{gap:5px}.kg.tel.dar{padding-bottom:0}.kg.tel.dar .sagl{min-height:40px;margin:0 auto}.kg.tel.dar .dgm,.kg.tel.dar .lnks{margin-top:0}.kg.tel.dar .yada{line-height:14px}
 .kg.kisa{padding:8px 0 0}.kg.kisa form{margin:0 auto auto;width:min(640px,94vw)!important;padding:10px 18px 12px;background:linear-gradient(180deg,#153f44,#0e2f33)}
 .kg.kisa .bas,.kg.kisa .yan,.kg.kisa .ana>*:not(.f):not(.msj):not(.ikili),.kg.kisa .f:not(.acik) .ust,.kg.kisa .f:not(.acik) .lnk{display:none}
 .kg.kisa .f:not(.acik){position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
