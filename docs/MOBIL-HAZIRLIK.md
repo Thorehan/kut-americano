@@ -88,7 +88,7 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 | Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
 | Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Sezonluk/aylık. Abonelik olup olmayacağı karar. |
 
-KP satılmaz (e).
+KP de ileride satılacak (kullanıcı kararı, 21 Aralık 2026); ürünleri henüz tanımlı değil (e).
 
 ### Bağlantı ve sürüm
 
@@ -369,7 +369,7 @@ Kaynak: [Android test ads](https://developers.google.com/admob/android/test-ads)
 - **Reklamsız:** tüketilmeyen ürün.
 - **Kozmetik / hediye paketleri:** taş arkası, çerçeve. Tüketilmeyen ya da paket.
 - **Ücretli Küt Pass yolu:** sezonluk, tüketilmeyen ya da yenilenmeyen.
-- **KP asla satılmaz.**
+- **KP:** ileride satılacak (kullanıcı kararı, 21 Aralık 2026). Tüketilen ürün olur. Önce KP bakiyesi sunucu defterine geçmeli; paketler ve fiyatlar henüz karar değil.
 
 Apple 3.1.1: içerik veya işlev açan her satış IAP olmalı (kozmetik ve sezon kartı dahil) ([Guidelines](https://developer.apple.com/app-store/review/guidelines/)). "Reklamsız" sayfada adıyla geçmiyor; işlev açtığı için IAP olmalı (yorum).
 
@@ -415,7 +415,7 @@ Paket listesi (onaya gelir; kurulmadı): `@capacitor-community/admob@8.5.1` (~1,
 
 - Apple'da simüle kumar "gerçek para olmadan bahis/kumar" diye tanımlanır. Seyrekse **13+**, sıksa **18+** ([Apple age ratings](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions)).
 - Play/IARC'de simüle kumar ESRB Teen / PEGI 12 / IARC 12+ civarında geçer. Simüle kumar içeren uygulama kumar reklamı gösteremez ([Play 9877032](https://support.google.com/googleplay/android-developer/answer/9877032), [Play 188189](https://support.google.com/googleplay/android-developer/answer/188189)).
-- **Bizdeki risk (yorum):** online masalarda **KP giriş ücreti + pot** var (masa ekonomisi: ücret · pot · iade). KP satılmasa bile oyun içi parayla masaya girip kazananın potu alması "bahis" sayılabilir. Bu durumda:
+- **Bizdeki risk (yorum):** online masalarda **KP giriş ücreti + pot** var (masa ekonomisi: ücret · pot · iade). Oyun içi parayla masaya girip kazananın potu alması "bahis" sayılabilir; KP gerçek parayla satılınca bu risk artar, satış açılmadan mağaza kuralları ve hukuk yeniden bakılmalı. Bu durumda:
   - "Simüle kumar" beyanı gerekir: Apple'da 13+ ya da 18+, Play'de 12+/Teen;
   - AdMob'da kumar reklamı engellenmeli.
 - Okey/rummy oyunlarını resmî olarak sınıflayan bir sayfa bulunamadı: **DOĞRULANMADI**.
@@ -657,7 +657,7 @@ Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `
 
 ### 2. RevenueCat webhook → sunucuda hak yazma
 
-**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK. KP satılmaz.**
+**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK.** KP paketleri ileride eklenecek (kullanıcı kararı, 21 Aralık 2026).
 - `store.ts` iskeletinde `reklamsiz` ürünü ve hakkı duruyor → kodlamada kaldırılır.
 
 **Uç:** `POST /rc/webhook` (Worker; yerel sunucuda aynı çekirdek işlevi). Bayrak `RC_WEBHOOK=on` olmadıkça 404.
@@ -771,7 +771,7 @@ Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikle
 1. **KP defteri:** KP bakiyesi sunucuya taşınsın mı (4–6 gün)? Taşınmazsa SSV yalnız dürüst istemcide korur.
 2. **`oyun2x` üst sınırı:** yerel oyunun kazancını sunucu bilmiyor; iki katı için üst sınır kaç KP?
 3. **Pass ayı:** `kut_pass_ay` ayın 28'inde alınırsa: (a) yalnız o takvim ayı, (b) son N günde alınırsa sonraki ay da, (c) ayın son günlerinde satış kapalı?
-4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): "KP satılmaz" kararıyla çelişir mi? (Dolaylı KP satışı sayılabilir; kademeler başka ödülle değiştirilebilir.)
+4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): KP satışı kararıyla (21 Aralık 2026) engel kalktı; miktarlar KP paketleriyle birlikte yeniden bakılmalı.
 5. **İade:** ücretli yoldan alınmış ödüller geri alınsın mı (öneri: hayır)?
 6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
 7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
