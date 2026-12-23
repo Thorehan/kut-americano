@@ -21,7 +21,7 @@ export const RACK_IDS = [
   'rack-gul',
   // §72 B Küt Pass: Kış Masalı (pass'te kazanılır, satılmaz)
   'rack-kis',
-  // KP ile satılan sekiz yeni ıstaka (kimlikler kalıcıdır)
+  // KP ile satılan yeni ıstakalar, iki set (kimlikler kalıcıdır)
   'rack-zeytin',
   'rack-mermer',
   'rack-celik',
@@ -30,6 +30,12 @@ export const RACK_IDS = [
   'rack-zumrut',
   'rack-yakut',
   'rack-samanyolu',
+  'rack-hasir',
+  'rack-kundekari',
+  'rack-kilim',
+  'rack-ebru',
+  'rack-turkuaz',
+  'rack-tombak',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -115,8 +121,23 @@ export function isEarnedRack(id: string): boolean {
   return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis';
 }
 
-/** Satılan ama şimdilik botlara takılmayan ıstakalar. */
-const NOT_FOR_BOTS: readonly RackId[] = ['rack-zeytin', 'rack-mermer', 'rack-celik', 'rack-telkari', 'rack-kehribar', 'rack-zumrut', 'rack-yakut', 'rack-samanyolu'];
+/** Yalnız oyuncuların taktığı satılık ıstakalar: botlara verilmez. */
+const NOT_FOR_BOTS: readonly RackId[] = [
+  'rack-zeytin',
+  'rack-mermer',
+  'rack-celik',
+  'rack-telkari',
+  'rack-kehribar',
+  'rack-zumrut',
+  'rack-yakut',
+  'rack-samanyolu',
+  'rack-hasir',
+  'rack-kundekari',
+  'rack-kilim',
+  'rack-ebru',
+  'rack-turkuaz',
+  'rack-tombak',
+];
 
 /** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar ve NOT_FOR_BOTS hariç). */
 export const BOT_RACKS: readonly RackId[] = RACK_IDS.filter((id) => !isEarnedRack(id) && !NOT_FOR_BOTS.includes(id));
