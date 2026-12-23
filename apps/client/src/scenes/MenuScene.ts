@@ -1056,7 +1056,7 @@ export class MenuScene extends Phaser.Scene {
         const name = profile().name;
         const typed = await promptText({
           title: 'SON ONAY',
-          note: `Emin misin? Silmek için oyun adını aynen yaz: ${name}`,
+          note: `Emin misin? Silmek için adını aynen yaz: ${name}`,
           placeholder: name,
           maxLength: NAME_MAX_TESTER,
           okLabel: 'Hesabı Sil',
@@ -1794,7 +1794,7 @@ export class MenuScene extends Phaser.Scene {
     const y3 = y2 + 84;
     row(y1, 'Oyuncular');
     this.segSolo = seg(y1, 0, 2, 'Tekli', 'user', () => this.setMode('solo'));
-    this.segTeam = seg(y1, 1, 2, 'Takım', 'team', () => this.setMode('team'));
+    this.segTeam = seg(y1, 1, 2, 'Eşli', 'team', () => this.setMode('team'));
     row(y2, 'Uzunluk');
     // §54 K2: etiket sütununda "i" (dokunma 86×86: etiket 334'te biter, Kısa 441'de başlar)
     c.add(infoBadge(this, x0 + 163, y2, 20, () => this.showBotHandsInfo()));
@@ -1915,7 +1915,7 @@ export class MenuScene extends Phaser.Scene {
     const lenName = len === 'short' ? 'Kısa' : len === 'special' ? 'Özel Eller' : 'Tam';
     const mins = len === 'short' ? 15 : len === 'special' ? 12 : 50;
     const own = this.ownHands;
-    const who = team ? "2'ye 2 takım" : '1 kişi + 3 bot';
+    const who = team ? "2'ye 2 eşli" : '1 kişi + 3 bot';
     this.quickSub.setText(own.length ? `${who} · ${OWN_HANDS_NAME} · ${own.length} el` : `${who} · ${lenName} · ${rounds} el${random ? ' · Rastgele' : ''} · ~${mins} dk`);
     if (!this.segSolo) return;
     this.segSolo.setSelected(!team, UI.slate);
@@ -1998,7 +1998,7 @@ export class MenuScene extends Phaser.Scene {
     const mins = Math.max(1, Math.round((Date.now() - at) / 60000));
     const ago = mins < 60 ? `${mins} dk önce` : mins < 1440 ? `${Math.round(mins / 60)} saat önce` : `${Math.round(mins / 1440)} gün önce`;
     const lines = [
-      `${state.mode === 'team' ? 'Takım' : 'Tekli'} · ${state.ruleOrder === 'random' ? 'Rastgele' : 'Sıralı'} · ${total} el`,
+      `${state.mode === 'team' ? 'Eşli' : 'Tekli'} · ${state.ruleOrder === 'random' ? 'Rastgele' : 'Sıralı'} · ${total} el`,
       `El ${round} / ${total} · ${rule}`,
       `Puanın ${me.score} · ${state.mode === 'team' ? '' : `${place}. sıradasın · `}${ago}`,
     ];

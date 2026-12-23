@@ -403,7 +403,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       add(hit(new Button(scene, cx + 150, Y0 + 222, 250, 60, 'İstek Gönder', () => void sendTo({ code: invite }), UI.green, 20).setIcon(icon('plus'), 24), 250));
       resultLine(Y0 + 278, 'Arkadaşın kabul edince listende görünür');
     } else {
-      add(txt(scene, cx, Y0 + 122, 'OYUN ADIYLA EKLE', 15, UI.muted, 900).setOrigin(0.5, 0));
+      add(txt(scene, cx, Y0 + 122, 'ADIYLA EKLE', 15, UI.muted, 900).setOrigin(0.5, 0));
       const fx = X0 + 150;
       const fw = 560;
       const fy = Y0 + 148;
@@ -531,7 +531,7 @@ export function inviteCard(scene: Phaser.Scene, inv: Invite, y0: number, onJoin:
     title.setText(`${name.trimEnd()}… seni çağırıyor`);
   }
   c.add(title);
-  const info = `${inv.room.mode === 'team' ? 'Takım' : 'Tekli'} · ${inv.room.length === 'full' ? 'Tam' : 'Kısa'} · ${inv.room.n}/4 kişi`;
+  const info = `${inv.room.mode === 'team' ? 'Eşli' : 'Tekli'} · ${inv.room.length === 'full' ? 'Tam' : 'Kısa'} · ${inv.room.n}/4 kişi`;
   const sub = txt(scene, x0 + 98, y0 + 48, info, 16, UI.muted, 800);
   c.add(sub);
   const tick = () => {

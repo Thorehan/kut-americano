@@ -1300,7 +1300,7 @@ async function showRoomList(scene: Phaser.Scene, depth = 1300) {
 
 /** Satırın üst yazısı: oynanan odada el/kural, bekleyen odada mod ve seçilen eller. */
 function roomDetail(rm: RoomSummary): string {
-  const kind = rm.match ? `Maç${rm.table ? ` · ${rm.table}` : ''}` : rm.mode === 'team' ? 'Takım' : 'Tekli';
+  const kind = rm.match ? `Maç${rm.table ? ` · ${rm.table}` : ''}` : rm.mode === 'team' ? 'Eşli' : 'Tekli';
   if (rm.status !== 'waiting') return `${kind} · El ${rm.round}/${rm.total} · ${rm.contract}`;
   const hands = rm.custom ? `${rm.total} el` : rm.rules ? `Seçili ${rm.rules.length} el` : rm.ruleOrder === 'random' ? 'Rastgele kurallar' : `${rm.total} el`;
   const seated = rm.players.filter((p) => p.human).length;
