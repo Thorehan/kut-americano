@@ -28,6 +28,9 @@ function rotateResult(r: RoundResult, me: number): RoundResult {
     penalties: rotate(r.penalties, me),
     ...(r.held ? { held: rotate(r.held, me) } : {}),
     extras: rotate(r.extras ?? [0, 0, 0, 0], me),
+    ...(r.extraParts
+      ? { extraParts: { islek: rotate(r.extraParts.islek, me), okeyTaken: rotate(r.extraParts.okeyTaken, me), okeyHeld: rotate(r.extraParts.okeyHeld, me) } }
+      : {}),
     deltas: rotate(r.deltas, me),
   };
 }
@@ -58,6 +61,7 @@ export function viewFor(state: GameState, me: number, revealAll = false): GameSt
       ? { ...state.claim, from: toView(state.claim.from, me), queue: state.claim.queue.map((q) => toView(q, me)) }
       : null,
     extraPenalties: rotate(state.extraPenalties, me),
+    ...(state.penaltyParts ? { penaltyParts: { islek: rotate(state.penaltyParts.islek, me), okeyTaken: rotate(state.penaltyParts.okeyTaken, me) } } : {}),
     history: state.history.map((r) => rotateResult(r, me)),
     contractOrder: state.contractOrder.slice(),
     log: [],

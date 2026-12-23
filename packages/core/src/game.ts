@@ -127,6 +127,19 @@ export function claimsOpen(deckLength: number): boolean {
   return deckLength > CLAIM_CLOSED_AT;
 }
 
+/** El içinde yazılan cezalar, türüne göre (koltuk bazında, çarpansız). */
+export interface PenaltyParts {
+  /** İşlek atma cezaları. */
+  islek: number[];
+  /** Perindeki okeyi alınma (okey çaldırma) cezaları. */
+  okeyTaken: number[];
+}
+
+export interface ExtraParts extends PenaltyParts {
+  /** El sonunda elde kalan okey. Çift Eli'nde hep 0: orada `penalties` içindedir (bkz. `RoundResult.held`). */
+  okeyHeld: number[];
+}
+
 export interface RoundResult {
   roundIndex: number;
   contractName: string;
@@ -146,6 +159,11 @@ export interface RoundResult {
   held?: number[];
   /** Okeyi alınma / işlek atma gibi el içinde yazılan ek cezalar (koltuk bazında, çarpansız). Çift Eli dışında elde kalan okey de. */
   extras: number[];
+  /**
+   * `extras` toplamının dökümü (yalnız gösterim; puan hesabına girmez). Üçünün toplamı her koltukta `extras`'a eşittir.
+   * Ek ceza yoksa ya da döküm bilinmiyorsa (eski kayıt, eski sunucu) alan yoktur: o zaman yalnız `extras` yazılır.
+   */
+  extraParts?: ExtraParts;
   /** Bu elde her koltuğa yazılan puan. */
   deltas: number[];
 }
@@ -190,6 +208,8 @@ export interface GameState {
   turnJokers: number;
   /** Bu el içinde yazılan ek cezalar (okeyi alınma, işlek atma). */
   extraPenalties: number[];
+  /** extraPenalties'in türlerine göre dökümü. Eski kayıtta süren elde yoktur; sonraki elde başlar. */
+  penaltyParts?: PenaltyParts;
   /** Eli bitiren son taş(lar): yana değil ortaya vurulur (çift okeyde iki okey). */
   finishTiles: Tile[];
   history: RoundResult[];
@@ -276,6 +296,13 @@ export interface GameOptions {
 
 export function teamOf(seat: number): number {
   return seat % 2;
+}
+
+/** Ek cezaların dökümü; ek ceza yoksa ya da parçalar toplamı tutmuyorsa yok (yanlış döküm göstermektense hiç gösterme). */
+function extraPartsOf(extras: readonly number[], parts: PenaltyParts | undefined, okeyHeld: readonly number[]): ExtraParts | null {
+  if (!parts || !extras.some((x) => x)) return null;
+  if (extras.some((x, i) => x !== parts.islek[i] + parts.okeyTaken[i] + okeyHeld[i])) return null;
+  return { islek: parts.islek.slice(), okeyTaken: parts.okeyTaken.slice(), okeyHeld: okeyHeld.slice() };
 }
 
 /** Oyun sırasında gösterilecek puan (Game.liveScore); istemci görünüm durumunda da çalışır. */
@@ -648,6 +675,7 @@ export class Game {
     s.extraTile = extra;
     s.melds = [];
     s.extraPenalties = [0, 0, 0, 0];
+    s.penaltyParts = { islek: [0, 0, 0, 0], okeyTaken: [0, 0, 0, 0] };
     s.finishTiles = [];
     s.pendingDiscard = null;
     s.sideTaken = null;
@@ -921,7 +949,10 @@ export class Game {
     p.hand.push(swapped.joker);
     const owner = swapped.meld.owner;
     const penalize = this.isOpponent(seat, owner) && !foreign;
-    if (penalize) s.extraPenalties[owner] += OKEY_SWAP_PENALTY;
+    if (penalize) {
+      s.extraPenalties[owner] += OKEY_SWAP_PENALTY;
+      if (s.penaltyParts) s.penaltyParts.okeyTaken[owner] += OKEY_SWAP_PENALTY;
+    }
     const ownerName = owner === seat ? 'kendi' : possessive(s.players[owner].name);
     return [
       {
@@ -1006,6 +1037,7 @@ export class Game {
     if (this.isIslek(tile)) {
       // İşlek atan: taşı geri alır + ortadan 1 taş çeker, +50 ceza yer, sıra sonrakine geçer.
       s.extraPenalties[seat] += ISLEK_PENALTY;
+      if (s.penaltyParts) s.penaltyParts.islek[seat] += ISLEK_PENALTY;
       const extra = s.deck.pop();
       if (extra) p.hand.push(extra);
       const events: GameEvent[] = [
@@ -1062,8 +1094,8 @@ export class Game {
       const jokers = p.hand.filter((t) => t.joker).length;
       if (!counted || !jokers) return;
       const amount = OKEY_HELD_PENALTY * jokers;
+      held[i] = amount;
       if (cift) {
-        held[i] = amount;
         penalties[i] += amount;
       } else s.extraPenalties[i] += amount;
       heldEvents.push({
@@ -1073,6 +1105,7 @@ export class Game {
       });
     });
     const extras = s.extraPenalties.slice();
+    const extraParts = extraPartsOf(extras, s.penaltyParts, cift ? [0, 0, 0, 0] : held);
     if (s.mode === 'solo') {
       for (let i = 0; i < SEATS; i++) deltas[i] = (i === winner ? FINISH_BONUS * multiplier : penalties[i] * multiplier) + extras[i];
     } else {
@@ -1095,8 +1128,9 @@ export class Game {
       ciftEli: cift,
       ...(c.custom ? { custom: true } : {}),
       penalties,
-      ...(held.some((x) => x) ? { held } : {}),
+      ...(cift && held.some((x) => x) ? { held } : {}),
       extras,
+      ...(extraParts ? { extraParts } : {}),
       deltas,
     };
     s.history.push(result);
