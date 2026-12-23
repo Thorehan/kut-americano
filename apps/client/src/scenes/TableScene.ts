@@ -6270,8 +6270,8 @@ export class TableScene extends Phaser.Scene {
       });
     }
 
-    // tekli Çift Eli dipnotu iki satır: ikincisi düğmeye değmesin diye biraz yukarıda
-    const noteT = txt(this, cx, top + H - (team ? 112 : r.ciftEli ? 122 : 100), roundNote(r, team), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
+    // dipnot iki satır: ikincisi düğmeye değmesin
+    const noteT = txt(this, cx, top + H - (team ? 112 : 122), roundNote(r, team), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';
     const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)

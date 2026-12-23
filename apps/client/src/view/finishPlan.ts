@@ -52,15 +52,15 @@ export function noWinnerLine(r: RoundResult, name: string): string {
   return `${name} · kimse bitiremedi, herkes ${r.multiplier > 1 ? `elindekinin ${r.multiplier} katını` : 'elindekini'} yazar`;
 }
 
-/** El sonu tablosunun dipnotu. Çift Eli'nde elde kalan okey çarpana girer, işlek ve okey çaldırma girmez; öbür ellerde ikisi de çarpılmaz. */
+/** El sonu tablosunun dipnotu. Çift Eli'nde elde kalan okey çarpana girer, işlek ve okey çaldırma girmez; öbür ellerde hiçbiri çarpılmaz. */
 export function roundNote(r: RoundResult, team: boolean): string {
-  // takımda tek satıra sığmaz: son kelime düğmenin altında kalmasın diye anlamlı yerden iki satır
-  const head = team ? 'Takım puanı: karşı takım iki elin toplamını yazar.\n' : '';
+  // hep iki anlamlı satır: tek satıra sığmayan yazının son kelimesi düğmenin altında kalmasın
+  const takim = 'Takım puanı: karşı takım iki elin toplamını yazar. En düşük toplam kazanır.\n';
   if (r.ciftEli)
     return team
-      ? 'Takım puanı: karşı takım iki elin toplamını yazar. En düşük toplam kazanır.\nElde kalan her okey +50, çarpana dahil · işlek atma ve okey çaldırma +50, çarpılmaz'
+      ? `${takim}Elde kalan her okey +50, çarpana dahil · işlek atma ve okey çaldırma +50, çarpılmaz`
       : 'En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil\nİşlek atma ve okey çaldırma +50, çarpılmaz';
-  return `${head || 'Puanlar ceza puanıdır. '}En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)`;
+  return `${team ? takim : 'Puanlar ceza puanıdır. En düşük toplam kazanır\n'}İşlek atma, okey çaldırma ve elde kalan her okey +50, çarpılmaz`;
 }
 
 /** Puan tablosunda elin yanındaki "×N": kimsenin bitiremediği Çift Eli'nde de yazar. */
