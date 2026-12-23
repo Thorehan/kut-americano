@@ -114,6 +114,18 @@ export function passClaimable(v: PassView | null = view): number[] {
   return out;
 }
 
+/**
+ * Yol çizgisinin dolusu, sayfanın sol kenarından sütun olarak (sayfanın ilk dairesi 0,5'te). Oyuncu
+ * sayfanın hemen önündeki kademedeyse o kademenin puanı soldaki yarım sütuna yayılır: tam 6. kademede
+ * 7–12 sayfası ve ilk 100 puanda ilk sayfa boş görünmez. Önceki kademeden gelen yol hep biraz görünür.
+ */
+export function passFill(tier: number, pts: number, start: number): number {
+  const f = Math.max(0, Math.min(1, pts / PASS.step));
+  if (tier >= start) return tier - start + 0.5 + f;
+  if (tier < start - 1) return 0;
+  return Math.max(tier > 0 ? 0.07 : 0, 0.5 * f);
+}
+
 /** Ayın bitmesine kalan gün (bugün dahil, en az 1). */
 export function passDaysLeft(v: PassView | null = view, now = Date.now()): number {
   if (!v) return 0;

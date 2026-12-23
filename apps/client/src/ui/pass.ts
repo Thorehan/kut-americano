@@ -5,7 +5,7 @@ import { accountId, syncState } from '../account';
 import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { themeThumb } from './usta';
-import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
+import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passFill, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
@@ -227,9 +227,9 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? '';
     }
     name = r.label;
-    // içeriği belli olmayan kademe: başlık yolun adı, açıklama tek satır (aynı söz iki kez yazılmaz)
+    // içeriği belli olmayan kademe: başlık kademenin adı, açıklama tek satır (aynı söz iki kez yazılmaz)
     if (r.label === PAID_SOON) {
-      name = kind;
+      name = `Kademe ${tier}`;
       kind = `${PAID_SOON}.`;
     }
   }
@@ -498,8 +498,9 @@ function build(
   const track = scene.add.graphics();
   groove(track, X0, NY - 7, 846, 14, 7, 0.95);
   const lastVis = Math.min(start + 5, PASS.tiers - 1);
-  const fillTo = Math.min(846, Math.max(0, (tier - start + 0.5 + pts / PASS.step) * PITCH));
-  if (tier >= start) track.fillStyle(UI.gold, 1).fillRoundedRect(X0 + 2, NY - 5, Math.min(842, fillTo), 10, 5);
+  const fillTo = passFill(tier, pts, start) * PITCH;
+  // en az 10 px: yuvarlak uçlu çizgi daha kısa çizilemez
+  if (fillTo > 0) track.fillStyle(UI.gold, 1).fillRoundedRect(X0 + 2, NY - 5, Math.min(842, Math.max(10, fillTo)), 10, 5);
   c.add(track);
   for (let i = 0; i < 6; i++) {
     const n = start + i;
