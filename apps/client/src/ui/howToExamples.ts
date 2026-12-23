@@ -24,22 +24,9 @@ const ORNEK: Record<string, string[][]> = {
 };
 
 const RENK: Record<string, Color> = { k: 'red', s: 'yellow', m: 'blue', y: 'black' };
-const AD: Record<Color, string> = { red: 'kırmızı', yellow: 'sarı', blue: 'mavi', black: 'siyah' };
 
 /** Kuralın örnek perleri (taş kimlikleri yalnız görsel içindir); tanımsız kural için boş. */
 export function howToExample(name: string): Tile[][] {
   let id = 0;
   return (ORNEK[name] ?? []).map((p) => p.map((x) => ({ id: ++id, color: RENK[x[0]], value: Number(x.slice(1)), joker: false })));
-}
-
-/** Renk körü için kısa yazı: "kırmızı, sarı, mavi 7 · sarı 2–4 · 2× kırmızı 3". */
-export function howToExampleText(pers: readonly (readonly Tile[])[]): string {
-  return pers
-    .map((p) => {
-      const [a] = p;
-      if (p.length === 2 && p[1].color === a.color && p[1].value === a.value) return `2× ${AD[a.color!]} ${a.value}`;
-      if (p.every((t) => t.value === a.value)) return `${p.map((t) => AD[t.color!]).join(', ')} ${a.value}`;
-      return `${AD[a.color!]} ${a.value}–${p[p.length - 1].value}`;
-    })
-    .join(' · ');
 }

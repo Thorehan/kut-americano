@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RANDOM_MAX_REPEAT, RANDOM_WEIGHTS, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, testerConfirmed } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
@@ -16,8 +16,8 @@ const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; t
   elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt', time: '~12 dk' },
   cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy', time: '~12 dk' },
 };
-import { createTextures, tileKey } from '../textures';
-import { howToExample, howToExampleText } from '../ui/howToExamples';
+import { createTextures } from '../textures';
+import { kuralListesi } from '../ui/kurallar';
 import { Button } from '../ui/Button';
 import { fitName, fitText, header, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
 import { sheetIn, sheetOut } from '../ui/backdrop';
@@ -2448,80 +2448,28 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'NASIL OYNANIR'));
 
     const tabs = ['Temel', `Eller (${CONTRACTS.length})`, 'Kural & İşleme', 'Puan & Modlar'];
-    const body = txt(this, x0 + 44, y0 + 130, '', 21, UI.cream, 700, { lineSpacing: 8, wordWrap: { width: Math.floor(W * 0.88) } }); // N41: satır en çok %88
-    c.add(body);
+    // kayan liste sekmelerin altından düğmelerin üstündeki çizgiye kadar; düğmeler sabit, yazı altlarına girmez
+    const alt = y0 + H - 98;
+    const liste = kuralListesi(this, c, x0 + 36, y0 + 130, W - 86, alt - (y0 + 130), x0 + W - 24);
+    c.add(this.add.graphics().fillStyle(UI.gold, 0.35).fillRect(x0 + 24, alt + 3, W - 48, 1.5));
     const tabBtns: Button[] = [];
-    const pages = this.howToPages();
     // Eller sekmesi: başlık bandında "Liste | Örnekler" seçici; yalnız bu sekmede görünür. Her açılışta Liste.
     let ornek = false;
-    let oSayfa = 0;
-    const ex = this.add.container(0, 0);
     const sec = this.add.container(0, 0);
-    c.add([ex, sec]);
+    c.add(sec);
     const setOrnek = (on: boolean) => {
       ornek = on;
-      oSayfa = 0;
       show(1);
     };
     const listeBtn = new Button(this, x0 + W - 262, y0 + 40, 150, 44, 'Liste', () => setOrnek(false), UI.slate, 16);
     const ornekBtn = new Button(this, x0 + W - 104, y0 + 40, 150, 44, 'Örnekler', () => setOrnek(true), UI.slate, 16);
     sec.add([listeBtn, ornekBtn]);
-    const drawExamples = () => {
-      // 5 kural bir sayfa: solda ad, sağda taşlar, taşların altında renk körü için kısa yazı
-      const per = 5;
-      const n = Math.ceil(FULL_ORDER.length / per);
-      const k = 0.35;
-      const tw = 104 * k;
-      const th = 144 * k;
-      const rowH = 79;
-      const top0 = y0 + 128;
-      const nameX = x0 + 72;
-      const colX = x0 + 310;
-      const colR = x0 + W - 66;
-      FULL_ORDER.slice(oSayfa * per, oSayfa * per + per).forEach((ci, r) => {
-        const top = top0 + r * rowH;
-        const pers = howToExample(CONTRACTS[ci].name);
-        const nm = txt(this, nameX, top + 36, `${oSayfa * per + r + 1}.  ${CONTRACTS[ci].name}`, 18, UI.cream, 900).setOrigin(0, 0.5);
-        if (nm.width > colX - 12 - nameX) nm.setScale((colX - 12 - nameX) / nm.width);
-        ex.add(nm);
-        let gx = colX;
-        for (const p of pers) {
-          p.forEach((t, j) => ex.add(this.add.image(gx + tw / 2 + j * (tw + 2), top + th / 2, tileKey(t)).setScale(k)));
-          gx += p.length * (tw + 2) - 2 + 14;
-        }
-        const lt = txt(this, colX, top + th + 14, howToExampleText(pers), 14, UI.muted, 700).setOrigin(0, 0.5);
-        if (lt.width > colR - colX) lt.setScale(Math.max(13 / 14, (colR - colX) / lt.width));
-        ex.add(lt);
-      });
-      ex.add(txt(this, GAME_W / 2, y0 + H - 100, `${oSayfa + 1} / ${n}`, 17, UI.muted, 900).setOrigin(0.5));
-      const midY = top0 + (per * rowH) / 2;
-      const git = (d: number) => {
-        oSayfa += d;
-        show(1);
-      };
-      if (oSayfa > 0) ex.add(new Button(this, x0 + 32, midY, 52, 86, '‹', () => git(-1), UI.slate, 30));
-      if (oSayfa < n - 1) ex.add(new Button(this, x0 + W - 32, midY, 52, 86, '›', () => git(1), UI.slate, 30));
-    };
     const show = (p: number) => {
-      ex.removeAll(true);
       sec.setVisible(p === 1);
       listeBtn.setSelected(!ornek, UI.slate);
       ornekBtn.setSelected(ornek, UI.slate);
-      body.setVisible(!(p === 1 && ornek));
-      if (p === 1 && ornek) {
-        tabBtns.forEach((b, i) => b.setSelected(i === p, UI.slate));
-        drawExamples();
-        ex.setAlpha(0);
-        this.tweens.add({ targets: ex, alpha: 1, duration: 160 });
-        return;
-      }
-      let size = p === 1 ? 17 : 21;
-      body.setText(pages[p]).setFontSize(size).setLineSpacing(p === 1 ? 5 : 8);
-      // uzun sayfa düğmelerin altına girmesin: üstlerinde en az 14 px kalana dek küçülür
-      while (body.height > H - 82 - 14 - 130 && size > 15) body.setFontSize(--size).setLineSpacing(6);
       tabBtns.forEach((b, i) => b.setSelected(i === p, UI.slate));
-      body.setAlpha(0);
-      this.tweens.add({ targets: body, alpha: 1, duration: 160 });
+      liste.goster(p, ornek);
     };
     tabs.forEach((t, i) => {
       const b = new Button(this, GAME_W / 2 + (i - 1.5) * 232, y0 + 92, 220, 50, t, () => show(i), UI.slate, 17);
@@ -2540,40 +2488,5 @@ export class MenuScene extends Phaser.Scene {
     show(page);
     c.setAlpha(0);
     this.tweens.add({ targets: c, alpha: 1, duration: 180 });
-  }
-
-  private howToPages(): string[] {
-    const odds = FULL_ORDER.map((i) => `${CONTRACTS[i].name} %${RANDOM_WEIGHTS[i]}`).join(' · ');
-    return [
-      [
-        '•  Taşlar: 4 renk, 1–13, her taştan iki tane + sahte okey simgeli 2 okey (joker).',
-        '•  Küt: aynı sayı, farklı renk (kırmızı 7 · sarı 7 · mavi 7).',
-        '•  Seri: aynı renk, ardışık (mavi 4-5-6). Başa sarma yok: 12-13-1 olmaz. Yere en fazla 5 taşla dizilir (1–8 → 5\'li + 3\'lü).',
-        '•  Herkese 14 taş; başlayana 15. Başlayanın fazlalık taşı herkese gösterilir.',
-        '•  Sıran gelince ortadaki desteden ya da soldakinin attığı taştan çek, oyna, bir taş at. Yandan aldığın taşı aynı tur geri atamazsın.',
-        '•  İstek: sıradaki yan taşı almazsa diğerleri ortadaki üst taşla birlikte isteyebilir; sıradaki sonra ortadan çeker.',
-      ].join('\n'),
-      FULL_ORDER.map((c, n) => `${String(n + 1).padStart(2, '\u2007')}.  ${CONTRACTS[c].name} — ${CONTRACTS[c].description}`).join('\n'),
-      [
-        '•  Her elin bir kuralı var (ör. 3\'lü küt). Kuralı açmadan per dizemez, işleyemez, bitemezsin.',
-        '•  Kuralı açtığın sırada sadece kural iner; fazlalıklar sonraki sırada.',
-        '•  Sonraki sıralarında per dizer, yerdeki perlere taş işlersin; bitebiliyorsan bitersin.',
-        "•  Istakada bir taşa basılı tutunca yan yana duran per birlikte kalkar. Çift Eli'nde basılı tutunca yan yana duran çift kalkar.",
-        "•  Aynı sırada bir serinin aynı ucuna en fazla 2 taş işlenir (3-4-5'e 6-7 olur; 8 sonraki sırada).",
-        '•  Okeyi al: yerdeki okeyin yerini tutan taşı koy, okey senin olur, perin sahibine +50. Okeyi başkası işlediyse (yeşil ✓) ceza yazılmaz.',
-        '•  Okeyi seriye işlerken perin sol yarısına bırakırsan başa, sağ yarısına bırakırsan sona işlenir.',
-        '•  İşlek taş: pere işlenebilen ya da okeyin yerini tutan taş. Oyunda işaretlenmez (yalnız öğreticide parlar). Atarsan geri gelir, ortadan 1 taş daha çekersin, +50 ceza, sıra geçer.',
-        '•  Son taşın kalınca onu ortaya vur ve bit ("Bitir!"); son taş işlek olsa da ceza yok.',
-      ].join('\n'),
-      [
-        '•  Biten −50. Diğerleri elde kalanı yazar: 1–9 kendi sayısı, 10 ve üstü 10, okey 25.',
-        '•  Okey ile bitiş ×2 (−100), çift okey ×4 (−200). Çift Eli\'nde her şey ayrıca ×2.',
-        '•  Takım: karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.',
-        `•  ${CONTRACTS.length} el sonunda en düşük toplam puan kazanır.`,
-        `•  Sıralı mod: kurallar 1→${CONTRACTS.length}. Rastgele mod: her el oranlarla çekilir, aynı kural art arda gelmez, en fazla ${RANDOM_MAX_REPEAT} kez gelir.`,
-        `•  Uzunluk: Tam ${CONTRACTS.length} el · Kısa 5 el · Özel Eller 4 el (Çift Eli ve Elden Bitme sırayla). Rastgele yalnız Kısa modda.`,
-        `•  Oranlar: ${odds}`,
-      ].join('\n'),
-    ];
   }
 }
