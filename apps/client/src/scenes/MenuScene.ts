@@ -1211,7 +1211,10 @@ export class MenuScene extends Phaser.Scene {
       this.gateQueued = true;
       this.whenFree(500, () => {
         this.gateQueued = false;
-        if (firstGateDue()) return void firstGate(this).then(() => this.sys.isActive() && this.paintName());
+        if (firstGateDue()) {
+          this.accountShown = true; // misafir uyarısı hemen ardından çıkmasın
+          return void firstGate(this).then(() => this.sys.isActive() && this.paintName());
+        }
         if (!nickDue()) return;
         this.registry.set('nickAsked', true);
         void firstNick().then(() => this.sys.isActive() && this.paintName());
@@ -1224,7 +1227,7 @@ export class MenuScene extends Phaser.Scene {
   }
   private gateQueued = false;
 
-  /** Bu menü dönüşünde hesap penceresi (misafir uyarısı ya da Seviye 5) çıktı: ikincisi sonraki dönüşe kalır. */
+  /** Bu menü dönüşünde hesap penceresi (açılış, misafir uyarısı ya da Seviye 5) çıktı: ikincisi sonraki dönüşe kalır. */
   private accountShown = false;
 
   /** Misafirin son online maç hakkı kaldı: menüde bir kez. */
