@@ -115,6 +115,29 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Ek bölmeye ayrılan taşlara dizme dokunmaz | `TableScene.ts:490,3059` |
 | Sıra sana geçince ışıltı, ses, titreşim (elin ilk hamlesinde de) | `TableScene.ts:5297-5301` |
 
+**Oyunda canlı olup sitede eksik kalanlar, 2026-12-23** (satır numaraları e9124d3'e göre; adı yalın yazılan dosyalar `packages/core/src` ya da `apps/client/src` altındadır):
+
+| Cümle | Kaynak |
+|---|---|
+| Maç türleri: Kısa 5, Tam 15, yalnız Elden Bitme 4, yalnız Çift Eli 4 el; aynı masa + aynı tür eşleşir | `match.ts:60-63,194-202`; `MenuScene.ts` `PREF_INFO` |
+| Online oyunu bırakma: KP kesilir, online kilit, art arda büyür; onay penceresi uyarır | `TableScene.ts:7669-7704`; `profile.ts` `leavePenalty` |
+| Kopunca koltuk korunur, aynı yere dönülür | `room.ts:545-575` |
+| Oda kodu 4 karakter; çağrı 10 dakika; en çok 100 arkadaş; oyun adıyla ya da bağlantıyla ekleme | `protocol.ts:195-196`; `presence.ts:18`; `social.ts` `SOCIAL_LIMITS`; `ui/friends.ts:282,429-450` |
+| Davet: yeni oyuncu 3 online oyun bitirince davet eden 200, gelen 100 KP; aylık sınır (sayısı yazılmaz) | `referral.ts` `REFERRAL` |
+| Öner: inebilecek perleri hazırlar, tekrar basınca sıradaki seçenek | `TableScene.ts:4962-5006` |
+| Basılı tutunca per (Çift Eli'nde çift) kalkar; okey serinin sol yarısında başa, sağ yarısında sona | `view/kurallar.ts:29-32`; `TableScene.ts:4840-4849` |
+| Yakından bakma: basılı tut ya da iki parmak; Ayarlar'dan kapanır | `ui/settings.ts:175-176`; `yakinBak.ts` |
+| El sonu tablosunda "Cezalar" sütunu (İşlek atma, Okey çaldırma, Elde okey); Çift Eli'nde elde kalan okey taşların içinde | `TableScene.ts:6089-6100`; `view/finishPlan.ts:24-31`; `game.ts` `ExtraParts` |
+| Hazır ifadeler, serbest yazı yok; favori en çok 5; Ayarlar'dan kapanır | `emotes.ts:1-4`; `ui/favori.ts:7`; `ui/settings.ts:150-151` |
+| Uzun öğretici 12 bölüm, kısa öğretici ~3 dakika | `tutorial.ts:16-22`; `MenuScene.ts` öğretici seçimi |
+| İnternetsiz botlarla oyun; KP sonra posta kutusuna, günlük sınırla (sayısı yazılmaz) | `offlineKp.ts`; `posta.ts:207` |
+| Oyun sonu KP 300 / 150 / 75 / 25 (tekli); her yeni seviyede KP | `profile.ts` `PLACE_KP`, `grant`; `TableScene.ts:6848` |
+| Günlük ödül 100 → 7. gün 500 KP | `profile.ts` `DAILY_REWARDS`, `dailyAvailable` |
+| 3 günlük + 3 haftalık görev; haftalık pazartesi yenilenir | `progress.ts` `refreshTasks`; `profile.ts` `thisWeek` |
+| Rozet seviyeleri Bronz'dan başlar; ödül Rozetler sekmesinden alınır | `profile.ts` `TIER_NAMES`, `TIERED_BADGES`, `claimBadges` |
+| Mağaza fiyat aralıkları (KP ile alınanlar), 14 yeni ıstaka, setler (%25) | `profile.ts` `THEMES` (`added: 1`), `SETS`, `SET_DISCOUNT` |
+| Istaka ve çerçeve masada herkese görünür; öbürleri oyuncu kartında | `ProfileScene.ts:1436,1477`; `TableScene.ts:6368` |
+
 Yayında olmayan özellikler siteye yazılmaz.
 Fiyat ya da ödül değişirse `src/sik-sorulanlar.html`'deki tablo ve cümleler elle güncellenir; FAQPage görünen
 metinle aynı kalmalıdır.
