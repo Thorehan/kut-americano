@@ -1,4 +1,4 @@
-import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, secretMatches } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, addOwnerLog, secretMatches } from './account';
 import { isTesterRecord } from './spectate';
 import { nameKey } from './nametext';
 import type { NameIndexRec } from './social';
@@ -15,13 +15,11 @@ import { testerShortId } from './testers';
  *  - `confirm` adı aynen tekrar etmeli; etmezse 400.
  *  - Yapımcı hesapları (kendisi dahil) silinemez.
  *  - Silinen hesabın adı hemen boşa çıkar (30 günlük bekletme uygulanmaz: amaç adı geri kullanmak).
- *  - Her silme yapımcının kaydına işlenir (`ownerLog`: zaman, ad, kısa kimlik; tam kimlik yazılmaz).
+ *  - Her silme yapımcının kaydına işlenir (`ownerLog`: yalnız işlem türü ve zaman; hangi hesap olduğu yazılmaz).
  * Yanıtlarda tam kimlik ve gizli anahtar yoktur.
  */
 
 export const OWNER_REMOVE_PATH = '/v1/owner/account/remove';
-/** Yapımcının kaydında tutulan en çok işlem satırı. */
-export const OWNER_LOG_MAX = 100;
 
 /** Silinecek hesabın özeti (önizleme ve silme yanıtı). */
 export interface OwnerRemovePreview {
@@ -105,7 +103,6 @@ export async function ownerAccountRemove(store: AccountStore, id: string, secret
   await env.dropName(key, target);
   // işlem kaydı (RPC sırasında kayıt değişmiş olabilir: günceli alınır)
   const cur = (await store.load()) ?? rec;
-  const entry: OwnerLogEntry = { at: now, op: 'accountRemove', name: preview.name || name, short: preview.short };
-  await store.save({ ...cur, ownerLog: [...(cur.ownerLog ?? []), entry].slice(-OWNER_LOG_MAX) });
+  await store.save(addOwnerLog(cur, { at: now, op: 'accountRemove' }));
   return { status: 200, body: { ok: true, removed: preview } };
 }
