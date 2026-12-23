@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { EMOTES, FREE_SET_TIERS, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
+import { EMOTES, FREE_SET_TIERS, PAID_SOON, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { accountId, syncState } from '../account';
 import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
@@ -114,8 +114,7 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     if (r.slot) {
       drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot], true);
       sub = `Üstün set · ${r.piece}/5`;
-    } else if (r.label.startsWith('150')) c.add(scene.add.image(cx, ay, 'coin').setScale(0.62));
-    else {
+    } else {
       art.fillStyle(0x06191b, 1).fillRoundedRect(cx - 52, ay - 18, 104, 36, 16);
       art.fillStyle(UI.gold, 0.85).fillRoundedRect(cx - 50, ay - 16, 100, 32, 14);
       c.add(txt(scene, cx, ay, '?', 20, '#3a2400', 900).setOrigin(0.5));
@@ -146,6 +145,9 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     const b = new Button(scene, cx, y + h - 22, w - 24, 34, 'Al', onClaim, canClaim ? UI.green : UI.slate, 16);
     b.setName(`pass-al-${tier}`);
     c.add(b);
+  } else if (r.kind === 'paid' && r.label === PAID_SOON) {
+    // dar hücrede tek satıra sığmaz: "İçeriği" / "yakında açıklanır"
+    c.add(fitText(txt(scene, cx, y + 126, '', 14, '#ffffff', 900).setOrigin(0.5).setAlign('center').setLineSpacing(4), PAID_SOON.replace(' ', '\n'), w - 12, 14, 10, false));
   } else {
     c.add(fitText(txt(scene, cx, y + 116, '', 14, st === 'claimed' ? UI.muted : '#ffffff', 900).setOrigin(0.5), title, w - 12, 14, 10));
     if (sub) c.add(txt(scene, cx, y + 140, sub, 12, UI.muted, 800).setOrigin(0.5));
@@ -166,7 +168,6 @@ const PAID_USE: [RegExp, string][] = [
   [/söz/i, 'Ay sözü: masada gönderebileceğin bu aya özel kısa söz.'],
   [/avatar|profil resmi/i, 'Profil resmi: profilinde ve masada görünür.'],
   [/tepki|ifade/i, 'Ay ifadesi: masada gönderebileceğin bu aya özel ifade.'],
-  [/KP/, 'KP: mağazada görünüm almak için kullanılan oyun parası.'],
 ];
 
 /**
@@ -221,16 +222,21 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       kind = `${SLOT_KIND[r.slot]} · Üstün ${theme.name} seti ${r.piece}/5`;
       use = 'Setin daha süslü sürümü; pass yolunda açılır.';
     } else {
-      if (r.label.startsWith('150')) c.add(scene.add.image(cx, ay, 'coin').setScale(1.2));
-      else c.add(txt(scene, cx, ay, '?', 64, UI.goldHex, 900).setOrigin(0.5));
+      c.add(txt(scene, cx, ay, '?', 64, UI.goldHex, 900).setOrigin(0.5));
       kind = 'Pass yolu ödülü';
-      use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? 'İçeriği ay başında açıklanır.';
+      use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? '';
     }
     name = r.label;
+    // içeriği belli olmayan kademe: başlık yolun adı, açıklama tek satır (aynı söz iki kez yazılmaz)
+    if (r.label === PAID_SOON) {
+      name = kind;
+      kind = `${PAID_SOON}.`;
+    }
   }
   c.add(header(scene, cx, Y0, name.toLocaleUpperCase('tr')));
-  c.add(fitText(txt(scene, cx, Y0 + 240, '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
-  c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
+  // açıklaması olmayan kartta tek satır, iki satırlık yerin ortasında durur
+  c.add(fitText(txt(scene, cx, Y0 + (use ? 240 : 257), '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
+  if (use) c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
   const line = paid ? `Kademe ${tier} · Pass yolu · yakında` : `Kademe ${tier} · Ücretsiz yol · ${claimed ? 'alındı, senin' : 'kalıcı olarak senin'}`;
   const lg = scene.add.graphics();
   groove(lg, cx - 210, Y0 + 300, 420, 34, 17, 0.9);
