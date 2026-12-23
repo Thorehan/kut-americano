@@ -35,6 +35,7 @@ import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
 import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
+import { askProtect, openProtect, protectDue } from '../ui/koru';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../ustaIpucu';
 import { ustaGeri, ustaIpucu, ustaKarsilama } from '../ui/anlatici';
@@ -359,6 +360,7 @@ export class MenuScene extends Phaser.Scene {
       });
     }
     this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
+    this.watchProtect(); // Seviye 5'te misafire bir kez "ilerlemeni koru" (kapalıyken hiçbir şey çıkmaz)
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
@@ -818,6 +820,7 @@ export class MenuScene extends Phaser.Scene {
       },
       deleteAccount: () => this.confirmDeleteAccount(),
       signIn: () => void requireAccount(this),
+      protect: () => void openProtect(),
       // N40: düşmüş oturumun uyarısı yeniden açılır
       droppedInfo: () => {
         if (this.droppedC?.active) return;
@@ -1216,6 +1219,26 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
   }
   private gateQueued = false;
+
+  /** Misafire bir kez "ilerlemeni koru": açılış pencereleri bitince, yalnız menüde. Oturumda en çok bir kez açılır. */
+  private watchProtect() {
+    let queued = false;
+    const ask = () => {
+      if (queued || this.registry.get('koruAcildi') || !protectDue()) return;
+      queued = true;
+      this.whenFree(2000, () => {
+        queued = false;
+        // masaya geçiliyor ya da maç aranıyor: araya girilmez
+        if (this.cameras.main.fadeEffect.isRunning || matchQueue.active) return void this.time.delayedCall(3000, ask);
+        if (!protectDue()) return;
+        this.registry.set('koruAcildi', true);
+        void askProtect();
+      });
+    };
+    ask();
+    const off = onAuthState(() => this.sys.isActive() && ask());
+    this.events.once('shutdown', off);
+  }
 
   private onlineTap() {
     if (!connection.available) {

@@ -1,8 +1,9 @@
 import type Phaser from 'phaser';
-import { authStatus, sessionDropped, shortAccountId, syncState } from '../account';
+import { authStatus, loginName, sessionDropped, shortAccountId, syncState } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { giftsOn } from '../net/hediye';
 import { profile, saveProfile } from '../profile';
+import { saglayiciAdlari } from '../koruKural';
 import { sfx } from '../sfx';
 import { VERSION_LABEL } from '../update';
 import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
@@ -11,6 +12,7 @@ import { accountPanel } from './accountPanel';
 import { Button } from './Button';
 import { IconName, icon } from './icons';
 import { showNotice } from './notice';
+import { linkedProviders, providerName, shownProviders } from './saglayici';
 import { RowSpec, settingRow } from './settingRows';
 import { header, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, applyMotion, dur, motionReduced } from './tokens';
@@ -29,6 +31,8 @@ export interface SettingsHooks {
   friendPrivacy: () => void;
   deleteAccount: () => void;
   signIn: () => void;
+  /** "İlerlemeni koru" (Google ile isteğe bağlı koruma). */
+  protect: () => void;
   droppedInfo: () => void;
   howTo: () => void;
   tutorial: () => void;
@@ -80,6 +84,16 @@ function cloudRow(k: SettingsHooks): RowSpec {
   if (st === 'synced') return { title, sub, right: { kind: 'status', text: 'Açık ✓', color: UI.greenHex } };
   if (st === 'offline') return { title, sub: 'Bağlantı gelince yeniden denenecek', right: { kind: 'status', text: 'Bağlantı yok', color: UI.muted } };
   return { title, sub, right: { kind: 'status', text: st === 'none' ? 'Hazırlanıyor…' : 'Yedekleniyor…', color: UI.muted } };
+}
+
+/** Yalnız koruma açıkken (tam giriş sistemi kapalı) görünür; sağlayıcı yoksa satır hiç yok. */
+function protectRow(k: SettingsHooks): RowSpec[] {
+  if (authStatus() !== 'off' || sessionDropped()) return [];
+  const linked = linkedProviders().map(providerName);
+  if (linked.length) return [{ title: 'İlerlemen korunuyor', sub: saglayiciAdlari(linked, 've'), right: { kind: 'status', text: 'Bağlı ✓', color: UI.greenHex }, run: k.protect }];
+  const open = shownProviders().map(providerName);
+  if (!open.length) return [];
+  return [{ title: 'İlerlemeni koru', sub: `${saglayiciAdlari(open, 'ya da')} hesabını bağla, telefonun değişirse hesabına geri dön`, right: { kind: 'status', text: 'Bağlı değil', color: UI.goldHex }, run: k.protect }];
 }
 
 export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWindow {
@@ -165,7 +179,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
     if (page === 'hesap') {
       const st = authStatus();
       const account: RowSpec[] =
-        st === 'off'
+        st === 'off' || (st === 'signedOut' && !loginName()) // parolasız hesap: alttaki yedek satırı girişe götürür
           ? []
           : [
               {
@@ -178,6 +192,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       return [
         ...account,
         cloudRow(k),
+        ...protectRow(k),
         // ileride dağıtılacak kodlar + test oyuncusu kodu
         { title: 'Hediye kodu', sub: 'Sana verilen kodu yaz', run: k.giftCode },
         // §61: anahtarlar Arkadaşlar → Ekle'de; buradan kısayol
@@ -282,7 +297,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
   };
 
   // yedekleme ve oturum durumu pencere açıkken değişebilir ("Yedekleniyor…" → "Açık")
-  const stamp = () => `${syncState()}|${authStatus()}|${sessionDropped()}|${shortAccountId()}`;
+  const stamp = () => `${syncState()}|${authStatus()}|${sessionDropped()}|${shortAccountId()}|${shownProviders()}|${linkedProviders()}`;
   let last = stamp();
   const watch = scene.time.addEvent({
     delay: 1000,

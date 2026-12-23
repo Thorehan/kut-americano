@@ -26,6 +26,7 @@ import {
 import { checkName, claimName } from '../net/names';
 import { levelOf, profile, saveProfile } from '../profile';
 import { type Field, type FormWindow, formWindow } from './formWindow';
+import { providerReturn } from './koru';
 import { showNotice } from './notice';
 import { fmt } from './rewards';
 
@@ -227,7 +228,7 @@ async function registerFlow(pending: Promise<Sent | null>): Promise<boolean> {
 // ------------------------------------------------------------ giriş
 
 /** Oturum listesinde görünen kısa cihaz adı. */
-function deviceLabel(): string {
+export function deviceLabel(): string {
   const ua = navigator.userAgent;
   return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Tarayıcı';
 }
@@ -447,7 +448,7 @@ export async function nickFlow(): Promise<void> {
 // ------------------------------------------------------------ Hesabım (Ayarlar)
 
 /** Aynı anda tek akış; sürerken yeni basış yok sayılır. */
-async function alone(fn: () => Promise<void>): Promise<void> {
+export async function alone(fn: () => Promise<void>): Promise<void> {
   if (running) return;
   running = true;
   try {
@@ -661,7 +662,8 @@ export async function requireAccount(scene: Phaser.Scene): Promise<boolean> {
   running = true;
   try {
     if (authStatus() === 'signedOut') {
-      await loginFlow(true);
+      // giriş adı yoksa parolası da yoktur (yalnız Google / Apple): parola penceresi çıkmaz olurdu
+      if (loginName() || !(await providerReturn())) await loginFlow(true);
       return false;
     }
     const ok = await gate(scene, true);
