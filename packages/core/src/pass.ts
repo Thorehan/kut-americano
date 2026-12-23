@@ -207,7 +207,13 @@ export function freeReward(theme: PassTheme, tier: number): PassReward {
   return { kind: 'kp', kp: tier < 10 ? 60 : tier < 20 ? 80 : 100 };
 }
 
-/** Pass yolu (gösterim): üstün parçalar 3 · 9 · 15 · 21 · 30; aradakiler ay ifadesi / profil resmi / söz / KP. */
+/** Pass yolunda içeriği henüz kararlaştırılmamış kademenin yazısı. */
+export const PAID_SOON = 'İçeriği yakında açıklanır';
+
+/**
+ * Pass yolu (gösterim): üstün parçalar 3 · 9 · 15 · 21 · 30; aradakiler ay ifadesi / profil resmi / söz ya da
+ * `PAID_SOON`. Hiçbiri KP vermez; bu yolun ödülü alınamaz (`claimPass`).
+ */
 export function paidReward(tier: number): PassReward {
   const slot = PAID_SET_TIERS[tier];
   if (slot) return { kind: 'paid', slot, piece: pieceNo(PAID_SET_TIERS, tier), label: `Üstün ${PASS_PIECE_NAME[slot].toLocaleLowerCase('tr')}` };
@@ -215,7 +221,7 @@ export function paidReward(tier: number): PassReward {
   if (tier === 28) return { kind: 'paid', label: 'Unvan' };
   if (tier % 3 === 0) return { kind: 'paid', label: tier % 6 === 0 ? 'Ay ifadesi' : 'Profil resmi' };
   if (tier % 3 === 2) return { kind: 'paid', label: 'Ay sözü' };
-  return { kind: 'paid', label: '150 KP' };
+  return { kind: 'paid', label: PAID_SOON };
 }
 
 /** Ücretsiz yolun bütün eşyaları (parçalar + tepkiler). */

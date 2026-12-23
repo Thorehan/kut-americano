@@ -19,7 +19,7 @@ import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, ty
 import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
-import { grantsView, type ReferralData } from './referral';
+import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
@@ -271,7 +271,7 @@ export async function accountRequest(
   body: unknown,
   now = Date.now(),
   /** Silmeden önce (arkadaşlara haber, kodu bırakma); hata silmeyi durdurmaz. */
-  beforeDelete?: (rec: AccountRecord) => Promise<void>,
+  beforeDelete?: (rec: AccountRecord) => Promise<unknown>,
   /** Profil yazıldıktan sonra (§61 ad eşitlemesi); dönen alanlar yanıta eklenir. */
   afterPut?: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
   /** Test girişinin gizli ayarları (redeem ve testerPass); verilmezse test girişi kapalı. */
