@@ -107,6 +107,9 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Özel elli oyun istatistik, rozet, sıralama ve ödüle sayılmaz | `room.ts:1050,1088`; `profile.ts` `gameReward`; `TableScene.ts:6324` |
 | Online eşlide durdurma: takıma 2 istek (reddedilen de düşer), bir elde en çok 1 duruş, en çok 5 dakika, herkes hazırsa erken başlar | `pause.ts:7-23` |
 | Okeyle bitiş 50 KP, çift okey 150 KP, Çift Eli'nde çift okey 250 KP; rozet 7 gün (Çift Eli'nde mor) | `ciftOkey.ts:9-38`; yalnız online `room.ts:1085` |
+| Online masalar: girişler 100 / 500 / 2.000 / 10.000 KP; Esnaf = masa seviyesi 5 + 3 Çaylak galibiyeti, Usta = 10 + 5 Esnaf, Ağa = 15 + 8 Usta (1fb0039) | `match.ts` `TABLES`; `masa.ts:21-26,98-105` |
+| Masa seviyesini ve galibiyeti yalnız eşleşmeli, sonuna kadar oynanan online oyun ilerletir; arkadaş odası ve botlarla oyun ilerletmez; galibiyet = potu kazanmak (1fb0039) | `masa.ts:5-8`; `room.ts:1052-1060` |
+| Pot = girişi kesilen oyuncuların girişleri (en çok giriş × 4); en düşük puan alır, eşitlikte bölünür (1fb0039) | `room.ts:1023-1046`; ekranda "Pot en çok" `ui/onlineMac.ts:123` |
 | 12 hediye ve fiyatları; KP gönderenden düşer, alana gitmez; kapatan oyuncuya gönderilemez | `gifts.ts:13-26`; `room.ts:959-985` |
 | Seri diz / Küt diz / Çift diz (yalnız Çift Eli) | `diz.ts:24`; `TableScene.ts:4420-4425` |
 | Ek bölmeye ayrılan taşlara dizme dokunmaz | `TableScene.ts:490,3059` |
@@ -277,6 +280,7 @@ metinle aynı kalmalıdır.
   - Seçim radyo düğmesiyle: dokunma, fare, ok tuşları, ekran okuyucu ("1. el: 3'lü Küt"). Örnek alanı `aria-live`; her per bir kez okunur ("Küt: kırmızı 7, sarı 7, mavi 7"). Taşların adı ve rengi yazıyla da var.
   - Düğmelerin dokunma boyu telefonda 44,5 px, 760 px'ten sonra 56 px. Sayfa telefonda yaklaşık 405 px, 1280'de 501 px uzadı. 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0. Görüntüler `docs/ui-cila/kural-ornek/`.
 - **Çift Eli puanı (kullanıcı onayı 2026-12-23; dal site-cift-eli-puan, taban 00fa3cb; çekirdek `cift-eli-puan` 3634262):** yalnız Çift Eli'nde elde kalan okeyin +50'si de katlanır, kimse bitiremezse de ×2 yazılır. Nasıl oynanır, 15 el, Puan ve Eşli sayfalarındaki cümleler düzeltildi. Oyundan önce yayınlanmaz. Görüntüler `docs/ui-cila/site-cift-eli-puan/`.
+- **Online masalar sırayla açılır (istişare 2026-12-23; dal site-masa-kilidi, taban 1fb0039; oyunda yayında):** Sık sorulanlar'a "Online masalar" bölümü (`#online-masalar`, 4 soru + masa tablosu, FAQPage dahil), Terimler'e "Pot" ve "Masa seviyesi". Var olan metin değişmedi. Giriş ya da eşik değişirse tablo elle güncellenir. Görüntüler `docs/ui-cila/site-masa-kilidi/`.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
