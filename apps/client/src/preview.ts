@@ -18,7 +18,7 @@ export interface PreviewSpec {
 
 export const PREVIEWS: PreviewSpec[] = [
   { id: 'normal', title: 'Normal bitiş', mult: 1, ciftEli: false, hand: 'b11', how: 'Son taşı "Bitir!" ile ortaya vur' },
-  { id: 'okey', title: 'Okey ile bitiş', mult: 2, ciftEli: false, hand: 'J', how: 'Son taş okey: "Bitir!"' },
+  { id: 'okey', title: 'Okeyle bitiş', mult: 2, ciftEli: false, hand: 'J', how: 'Son taş okey: "Bitir!"' },
   { id: 'ciftOkey', title: 'Çift okey ile bitiş', mult: 4, ciftEli: false, hand: 'J J', how: 'Elde iki okey: "Çift Okey!"' },
   { id: 'ce-normal', title: 'Çift Eli · normal', mult: 2, ciftEli: true, hand: 'b11', how: 'Son taşı "Bitir!" ile ortaya vur' },
   { id: 'ce-okey', title: 'Çift Eli · okey', mult: 4, ciftEli: true, hand: 'J', how: 'Son taş okey: "Bitir!"' },

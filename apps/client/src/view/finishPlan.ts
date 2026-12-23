@@ -76,7 +76,7 @@ export function discardNote(count: number): string {
 /** ORTAYA VURDU kutusundaki bitiş satırı: tür + toplam kat. */
 export function finishLine(r: RoundResult, mode: ContractMode): string {
   const short = { normal: 'normal', okey: 'okey', ciftOkey: 'çift okey' } as const;
-  const long = { normal: 'Normal bitiş', okey: 'Okey ile bitiş', ciftOkey: 'Çift okey' } as const;
+  const long = { normal: 'Normal bitiş', okey: 'Okeyle bitiş', ciftOkey: 'Çift okey' } as const;
   const ft = r.finishType ?? 'normal';
   if (r.ciftEli || mode === 'ciftEli') return `Çift Eli · ${short[ft]} · ×${r.multiplier}`;
   if (mode === 'eldenBitme') return `Elden Bitme${ft === 'normal' ? '' : ` · ${short[ft]}`} · ×${r.multiplier}`;

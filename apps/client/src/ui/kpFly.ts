@@ -81,7 +81,7 @@ export function coinCount(kp: number): number {
   return Phaser.Math.Clamp(4 + Math.floor(Math.log2(Math.max(1, kp) / 25)), 3, 8);
 }
 
-/** Kalan jetonlardan biri indi: ekrandaki sayı gerçeğe bir adım yaklaşır, sonuncuda eşitlenir. */
+/** Kalan jetonlardan biri indi (harcarken: ayrıldı): ekrandaki sayı gerçeğe bir adım yaklaşır, sonuncuda eşitlenir. */
 export function nextShown(shown: number, real: number, left: number): number {
   return left <= 1 ? real : Math.round(shown + (real - shown) / left);
 }
@@ -206,4 +206,64 @@ export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number, lab
       },
     });
   }
+}
+
+// ------------------------------------------------------------ harcama: balondan alınan parçaya
+
+/** Harcanan KP'nin jetonları. Alımdan ÖNCE alınır: balon eski sayıda bekler, sayıyı ayrılan jetonlar düşürür. */
+export interface KpHarcama {
+  /** Jetonlar balondan (x, y) noktasına süzülür. */
+  ucur(x: number, y: number): void;
+  /** Alım olmadı ya da an geçildi: havadaki jetonlar silinir, balon gerçek KP'yi yazar. */
+  birak(): void;
+}
+
+const SPEND_COINS = 5;
+const SPEND_MS = 270;
+
+export function harcamaTut(scene: Phaser.Scene): KpHarcama {
+  const t = targets.get(scene);
+  // balon yok ya da kazanç jetonları havada: sayıya karışılmaz
+  if (!t?.coin.active || t.held || flights.has(scene)) return { ucur: () => undefined, birak: () => undefined };
+  t.held = true;
+  const coins = new Set<Phaser.GameObjects.Image>();
+  let done = false;
+  const birak = () => {
+    if (done) return;
+    done = true;
+    for (const img of coins) {
+      scene.tweens.killTweensOf(img);
+      img.destroy();
+    }
+    coins.clear();
+    if (flights.has(scene)) return; // bu arada kazanç geldi: sayıyı o bitirir
+    t.held = t.reserve > 0;
+    if (t.text.active) t.write(real(t));
+  };
+  const ucur = (x: number, y: number) => {
+    if (done) return;
+    if (!decorative()) return birak();
+    for (let i = 0; i < SPEND_COINS; i++) {
+      const img = scene.add.image(t.coin.x, t.coin.y, 'coin').setScale(0.5).setAlpha(0).setDepth(DEPTH + 1);
+      coins.add(img);
+      const dx = (i - (SPEND_COINS - 1) / 2) * 26;
+      scene.tweens.add({
+        targets: img,
+        x: { value: x + dx, ease: 'Sine.easeIn' },
+        y: { value: y, ease: 'Quad.easeOut' },
+        delay: i * COIN_GAP,
+        duration: SPEND_MS,
+        onStart: () => {
+          img.setAlpha(1);
+          if (t.text.active && !flights.has(scene)) t.write(nextShown(t.shown(), real(t), SPEND_COINS - i));
+        },
+        onComplete: () => {
+          coins.delete(img);
+          img.destroy();
+          if (!coins.size) birak();
+        },
+      });
+    }
+  };
+  return { ucur, birak };
 }

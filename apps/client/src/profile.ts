@@ -375,7 +375,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     rewards: [1000, 1500, 2500, 4000],
     desc: (n) => (n === 1 ? 'Her kuralda en az bir el bitir' : `${CONTRACTS.length} kuralın her birinde ${n} el bitir`),
   },
-  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Takım oyununu kazan' : `${n} takım oyunu kazan`) },
+  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Eşli bir oyun kazan' : `${n} eşli oyun kazan`) },
   {
     id: 'cleanT',
     set: 3,
@@ -387,7 +387,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     desc: (n) => (n === 1 ? 'Bir oyunu hiç işlek cezası almadan bitir' : `${n} oyunu işlek cezası almadan bitir`),
   },
   { id: 'loginT', set: 3, name: 'Sadık Oyuncu', icon: 'calendar', value: (p) => p.daily.streak, counts: [7, 30, 100], rewards: [500, 1500, 4000], desc: (n) => `${n} gün üst üste giriş yap` },
-  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir tema aç' : `Mağazadan ${n} tema aç`) },
+  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir görünüm aç' : `Mağazadan ${n} görünüm aç`) },
   // sunucu sayaçlı (sayaç doğrudan okunur, profile yazılmaz; sayı 0 görünse de kazanılan kademe kalır)
   { id: 'friendT', set: 3, name: 'Can Dost', icon: 'team', value: () => serverCount('friendGames'), counts: [1, 10, 50], rewards: [200, 600, 1500], desc: (n) => (n === 1 ? 'Bir arkadaşınla online oyun bitir' : `Arkadaşlarınla ${n} online oyun bitir`) },
   { id: 'inviteT', set: 3, name: 'Davetçi', icon: 'personPlus', value: () => serverCount('invites'), counts: [1, 5, 20], rewards: [200, 500, 1500], desc: (n) => (n === 1 ? 'Davetinle bir oyuncu gelsin' : `Davetinle ${n} oyuncu gelsin`) },
@@ -512,8 +512,8 @@ export const BADGES: Badge[] = [
   { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: 'sparkle', reward: 600 },
   { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: 'crown', reward: 2000 },
   // §72 A set rozetleri: usta setinin beş parçası açılınca (KP ödülü yok; ödül setin kendisi)
-  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş parçasını aç', icon: 'stars', reward: 0 },
-  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş parçasını aç', icon: 'crown', reward: 0 },
+  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş eşyasını aç', icon: 'stars', reward: 0 },
+  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş eşyasını aç', icon: 'crown', reward: 0 },
   // yeni rozet düzeni (badgeSet 3): tek rozetler (kartları listenin sonunda)
   { id: 'shopSet', set: 3, name: 'Set Sahibi', desc: 'Mağazadaki bir seti tamamla', icon: 'fiveSet', reward: 500 },
   { id: 'firstFriend', set: 3, name: 'İlk Arkadaş', desc: 'İlk arkadaşını ekle', icon: 'user', reward: 100 },
