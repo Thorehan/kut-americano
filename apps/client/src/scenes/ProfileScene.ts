@@ -1198,9 +1198,10 @@ export class ProfileScene extends Phaser.Scene {
       next.setEnabled(this.shopPage < pages - 1);
       c.add([prev, next]);
       const dots = this.add.graphics();
+      const adim = Math.min(24, 120 / (pages - 1)); // yedi sayfada noktalar oklara değmesin
       for (let i = 0; i < pages; i++) {
         dots.fillStyle(i === this.shopPage ? UI.gold : 0x3d5f63, 1);
-        dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * 24, y, i === this.shopPage ? 8 : 6);
+        dots.fillCircle(GAME_W / 2 + (i - (pages - 1) / 2) * adim, y, i === this.shopPage ? 8 : 6);
       }
       c.add(dots);
       this.pageSwipe(strip, () => this.shopPage, pages, 270, 664, (d) => {
@@ -1361,12 +1362,14 @@ export class ProfileScene extends Phaser.Scene {
         return;
       }
     }
-    if (!usta) c.add(txt(this, x + 18, y + 246, t.name, 22, '#ffffff', 900).setOrigin(0, 0.5));
     const priceText = owned ? 'Senin' : t.pass ? 'Küt Pass' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
     if (!usta) {
       const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
       c.add(pt);
       if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 17, y + 246, 'coin').setScale(0.38));
+      // uzun ad (Su Deseni Çelik) fiyata değmesin: yalnız sığmayan ad biraz küçülür
+      const yer = w - 36 - pt.width - (!owned && t.price > 0 ? 40 : 10);
+      c.add(fitText(txt(this, x + 18, y + 246, '', 22, '#ffffff', 900).setOrigin(0, 0.5), t.name, yer, 22, 16, false));
     }
 
     const a = this.themeAction(t);

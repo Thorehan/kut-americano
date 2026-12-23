@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOT_RACKS, Client, MatchPlayer, Matchmaker, MMClient, MMServerMsg, RACK_IDS, Room, ServerMsg, botRack, cleanCard, viewFor } from '../src';
+import { BOT_RACKS, Client, MatchPlayer, Matchmaker, MMClient, MMServerMsg, RACK_IDS, Room, ServerMsg, botRack, cleanCard, isEarnedRack, viewFor } from '../src';
 
 class FakeClient implements Client {
   msgs: ServerMsg[] = [];
@@ -35,7 +35,8 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   });
 
   it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
-    expect(BOT_RACKS).toHaveLength(RACK_IDS.length - 4);
+    // yeni satılık ıstakalar botlarda yok; eskilerin listesi ve sırası aynı
+    expect(BOT_RACKS).toEqual(['rack-ceviz', 'rack-mese', 'rack-kiraz', 'rack-kahvehane', 'rack-abanoz', 'rack-cini', 'rack-sedef', 'rack-bakir', 'rack-gul']);
     expect(BOT_RACKS).not.toContain('rack-kis');
     expect(BOT_RACKS).not.toContain('rack-altin');
     expect(BOT_RACKS).not.toContain('rack-usta-lale');
@@ -89,4 +90,13 @@ describe('maç bulma kartı odaya taşır (K11 için gerekli düzeltme)', () => 
     expect(created[0].map((p) => p.card?.level)).toEqual([1, 2, 3, 4]);
     expect(created[0].every((p) => p.card?.rack === 'rack-kiraz')).toBe(true);
   });
+});
+
+it('on dört yeni ıstaka oyuncu kartında kalır; satılan ıstakadır, rozetle açılan sayılmaz', () => {
+  for (const rack of ['zeytin', 'mermer', 'celik', 'telkari', 'kehribar', 'zumrut', 'yakut', 'samanyolu', 'hasir', 'kundekari', 'kilim', 'ebru', 'turkuaz', 'tombak'].map((n) => `rack-${n}`)) {
+    expect(cleanCard({ level: 3, badges: 0, games: 0, wins: 0, rack })?.rack).toBe(rack);
+    expect(isEarnedRack(rack)).toBe(false);
+    expect(BOT_RACKS).not.toContain(rack);
+  }
+  expect(new Set(RACK_IDS).size).toBe(RACK_IDS.length);
 });
