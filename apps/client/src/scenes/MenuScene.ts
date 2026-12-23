@@ -576,7 +576,7 @@ export class MenuScene extends Phaser.Scene {
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
     this.setKp = kpCounter(this, this.kpText, coin, p.kp, 117); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda biter
     pressable(this.add.zone(431, 44, 206, 44).setInteractive({ useHandCursor: true }), () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), 22);
-    new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza }), UI.green).setIcon(icon('plus'), 22);
+    new Button(this, 514, 44, 42, 42, '', () => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: 'kpal' }), UI.green).setIcon(icon('plus'), 22);
 
     // ücretsiz KP (ödüllü video) + ayarlar
     this.videoBtn = new Button(this, 1100, 40, 176, 52, '', () => this.watchVideo(), UI.amber, 18).setIcon(icon('video'), 28);

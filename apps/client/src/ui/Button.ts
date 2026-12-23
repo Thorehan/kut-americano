@@ -29,6 +29,7 @@ const FINISHES: Record<number, Finish> = {
   0x5b3f8f: { top: '#c39bff', bottom: '#8a55ec', lip: '#5a2fb0', text: '#ffffff' }, // lale moru
   0x7a4bb8: { top: '#c39bff', bottom: '#8a55ec', lip: '#5a2fb0', text: '#ffffff' },
   0xf5c451: { top: '#fff1b0', bottom: '#ffc845', lip: '#c58a0c', text: '#5a3300' }, // seçili: parlak safran
+  0x5f6c6d: { top: '#879495', bottom: '#5f6c6d', lip: '#343c3d', text: '#ffffff' }, // gri: kapalı satın alma (KP Al)
 };
 
 /** Butonun alt "dudağı" (basılabilirlik derinliği). */

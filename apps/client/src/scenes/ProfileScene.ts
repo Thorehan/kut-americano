@@ -64,6 +64,7 @@ import type { TableData, Vitrin } from './MenuScene';
 import { infoBadge } from '../ui/handsInfo';
 import { setThemePreview } from '../themePreview';
 import { backdropIn, backdropOut } from '../ui/backdrop';
+import { kpAlCiz, type KpAlSayfa } from '../ui/kpAl';
 import { rackPreview } from '../ui/rackArt';
 import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
@@ -148,6 +149,9 @@ const SHOP_KINDS: { kind: ThemeKind; label: string }[] = [
   { kind: 'rack', label: 'Istaka' },
 ];
 
+/** Mağazanın alt sekmesi: tema türleri, Setler ve KP Al. */
+type ShopKind = ThemeKind | 'set' | 'kpal';
+
 /** K11: Istaka sekmesi ilk görüldüğü günden 7 gün "YENİ" rozeti taşır. */
 const RACK_NEW_KEY = 'kut-istaka-yeni';
 function rackTabIsNew(): boolean {
@@ -171,7 +175,7 @@ const BADGES_PER_PAGE = 8;
 interface ProfileData {
   tab?: number;
   /** Mağazada açık alt sekme. */
-  shopKind?: ThemeKind;
+  shopKind?: ShopKind;
   shopPage?: number;
   /** Yeniden başlatma sonrası gösterilecek kısa bildirim (ör. tema açıldı). */
   toast?: string;
@@ -205,7 +209,9 @@ export class ProfileScene extends Phaser.Scene {
   private backToPass = false;
   private profileSub: 'genel' | 'kurallar' | 'gorunum' = 'genel';
   private badgePage = 0;
-  private shopKind: ThemeKind = 'tile';
+  private shopKind: ShopKind = 'tile';
+  /** KP Al sekmesinde açık paket türü. */
+  private kpAlSayfa: KpAlSayfa = 'kp';
   private shopPage = 0;
   /** K33: kaydırmayla sayfa değişti: yeni şerit bu yönden kayarak gelir (0: animasyon yok). */
   private shopEnter = 0;
@@ -230,6 +236,7 @@ export class ProfileScene extends Phaser.Scene {
     this.input.on('pointerdown', () => sfx.unlock());
     this.tab = data?.tab ?? 0;
     this.shopKind = data?.shopKind ?? 'tile';
+    this.kpAlSayfa = 'kp';
     this.body = null;
     this.sheet = null;
     this.pv = null;
@@ -263,7 +270,7 @@ export class ProfileScene extends Phaser.Scene {
     // Görevler sekmesinde alınacak ödül sayısı
     const gx = GAME_W / 2 - 60 + (1 - 1.5) * (tw + 6) + tw / 2 - 8;
     this.taskDot = this.add.container(gx, 20).setDepth(5);
-    this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), () => this.show(PROFILE_TAB.magaza));
+    this.kp = kpPill(this, GAME_W - 226, 44, profile().kp, () => this.show(PROFILE_TAB.magaza), () => this.kpAlAc());
     this.show(this.tab, false);
     if (data?.toast) this.time.delayedCall(250, () => showNotice(this, 'success', data.toast!));
   }
@@ -318,11 +325,19 @@ export class ProfileScene extends Phaser.Scene {
     // "yeni" noktası görülünce söner (N8)
     if (i === PROFILE_TAB.gorevler) sawBalon('gorevler');
     else if (i === PROFILE_TAB.rozetler) sawBalon('rozetler');
-    else if (i === PROFILE_TAB.magaza && (this.shopKind as string) !== 'set') sawBalon(this.shopKind);
+    else if (i === PROFILE_TAB.magaza && this.shopKind !== 'set' && this.shopKind !== 'kpal') sawBalon(this.shopKind);
     if (animate) {
       this.body.setAlpha(0).setX(24 * dir);
       this.tweens.add({ targets: this.body, alpha: 1, x: 0, duration: 180, ease: 'Cubic.easeOut' });
     }
+  }
+
+  /** KP sayacındaki "+": mağazanın KP Al sekmesi (mağaza zaten açıksa yalnız alt sekme değişir). */
+  private kpAlAc() {
+    this.shopKind = 'kpal';
+    this.kpAlSayfa = 'kp';
+    if (this.tab === PROFILE_TAB.magaza) this.redraw();
+    else this.show(PROFILE_TAB.magaza);
   }
 
   /** Aynı sekmeyi yeniden çizer (alt sekme değişimi, ödül alma). */
@@ -1087,16 +1102,16 @@ export class ProfileScene extends Phaser.Scene {
 
     // §72 A (Y1): "Setler" 6. alt sekme
     // Istaka'da "YENİ" etiketi dururken ayrıca nokta çizilmez
-    const tabs: { key: string; label: string; yeni?: boolean }[] = SHOP_KINDS.map((k) => ({ key: k.kind as string, label: k.label, yeni: balon(k.kind) !== 0 && !(k.kind === 'rack' && rackTabIsNew()) }));
-    tabs.push({ key: 'set', label: 'Setler' });
+    const tabs: { key: ShopKind; label: string; yeni?: boolean }[] = SHOP_KINDS.map((k) => ({ key: k.kind, label: k.label, yeni: balon(k.kind) !== 0 && !(k.kind === 'rack' && rackTabIsNew()) }));
+    tabs.push({ key: 'set', label: 'Setler' }, { key: 'kpal', label: 'KP Al' });
     this.subTabs(
       c,
       GAME_W / 2,
       232,
       tabs,
-      this.shopKind as string,
+      this.shopKind,
       (k) => {
-        this.shopKind = k as ThemeKind;
+        this.shopKind = k;
         this.shopPage = 0;
         this.redraw();
       },
@@ -1115,7 +1130,14 @@ export class ProfileScene extends Phaser.Scene {
       c.add(tag);
       c.add(txt(this, tx, 232 - 25, 'YENİ', 13, '#ffffff', 900).setOrigin(0.5));
     }
-    const isSet = (this.shopKind as string) === 'set';
+    if (this.shopKind === 'kpal') {
+      kpAlCiz(this, c, this.kpAlSayfa, (s) => {
+        this.kpAlSayfa = s;
+        this.redraw();
+      });
+      return;
+    }
+    const isSet = this.shopKind === 'set';
     const all = THEMES.filter((t) => t.kind === this.shopKind);
     const per = isSet ? 2 : 4;
     const pages = Math.ceil((isSet ? SETS.length : all.length) / per);
