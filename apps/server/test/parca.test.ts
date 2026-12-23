@@ -9,7 +9,7 @@ afterEach(async () => {
 });
 
 // Deneme değerleri: gerçek sunucu ayarı değildir.
-const PARCA_AYAR = JSON.stringify({ dagilim: { seyrek: 60, nadir: 30, efsane: 10 }, tekrar: 10, kp: { seyrek: 50, nadir: 200, efsane: 500 }, acik: { seyrek: 2, nadir: 1, efsane: 1 }, sira: [40, 30, 20, 10], gunluk: 2, bekleyen: 4, gunSaat: 100, fiyat: 800, hafta: 1 });
+const PARCA_AYAR = JSON.stringify({ dagilim: { seyrek: 60, nadir: 30, efsane: 10 }, tekrar: 10, kp: { seyrek: 50, nadir: 200, efsane: 500 }, acik: { seyrek: 2, nadir: 1, efsane: 1 }, sira: [40, 30, 20, 10], gunluk: 2, bekleyen: 4, gunAra: 6, fiyat: 800, hafta: 1 });
 const KOD = 'deneme-kodu-yalniz-bu-test-icin-1234';
 
 async function open(parca?: { PARCA?: string; PARCA_KUTU?: string; PARCA_AYAR?: string }) {

@@ -94,8 +94,11 @@ export interface ParcaDeger {
   gunluk: number;
   /** Bekleyen kutu sınırı. */
   bekleyen: number;
-  /** İki 7. gün kutusu arasında en az bu kadar saat. */
-  gunSaat: number;
+  /**
+   * 7. gün kutusu, hesabın açılışından ya da son kutudan en az bu kadar İstanbul takvim günü sonra. Yeni hesapta
+   * 1. günden 7. güne 6 gün geçer: saatle değil günle sayılır ki gün içindeki saat farkı kutuyu geciktirmesin.
+   */
+  gunAra: number;
   /** KP ile alınan kutunun fiyatı ve haftalık sayısı. */
   fiyat: number;
   hafta: number;
@@ -126,11 +129,11 @@ export function parcaDeger(raw: unknown): ParcaDeger | null {
   if (!dereceli(v.dagilim, (x) => sayi(x, 0, 100)) || Math.abs(PARCA_DERECE.reduce((n, d) => n + v.dagilim[d], 0) - 100) > 1e-6) return null;
   if (!sayi(v.tekrar, 0, 100) || !dereceli(v.kp, (x) => tam(x, 1, 1e6)) || !dereceli(v.acik, (x) => tam(x, 1, 100))) return null;
   if (!Array.isArray(v.sira) || v.sira.length !== 4 || !v.sira.every((x) => sayi(x, 0, 100))) return null;
-  if (!tam(v.gunluk, 1, 100) || !tam(v.bekleyen, 1, 100) || !sayi(v.gunSaat, 1, 24 * 60) || !tam(v.fiyat, 1, 1e6) || !tam(v.hafta, 1, 100)) return null;
+  if (!tam(v.gunluk, 1, 100) || !tam(v.bekleyen, 1, 100) || !tam(v.gunAra, 1, 60) || !tam(v.fiyat, 1, 1e6) || !tam(v.hafta, 1, 100)) return null;
   // kutudan çıkan KP kutunun fiyatını, bir eşyanın eksik parçaları da eşyanın fiyatını geçemez
   if (PARCA_DERECE.some((d) => v.kp[d] >= v.fiyat || v.kp[d] * (PARCA_GEREK - 1) >= PARCA_TABAN[d])) return null;
-  const { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunSaat, fiyat, hafta } = v;
-  return { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunSaat, fiyat, hafta };
+  const { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta } = v;
+  return { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta };
 }
 
 export interface ParcaEnv {
@@ -273,10 +276,14 @@ export function kutuAc(p: ParcaData, kutu: ParcaKutu, sahip: Set<string>, a: Par
   const t = kutu.t;
   const istenen = dereceOf(t?.esya);
   if (istenen && eksikler(p, sahip, istenen).includes(t!.esya!)) return ver(t!.esya!, istenen);
-  // karşılama kutusu: kesin bir Seyrek ıstaka parçası (hepsi tamamsa olağan kutu gibi açılır)
+  // karşılama kutusu: kesin bir Seyrek parça, olabildiğince ıstaka. Aynı anda toplanan eşya sınırı burada da geçerlidir:
+  // sınır başka eşyalarla dolduysa onlardan birinin parçası gelir. Seyreklerin hepsi tamamsa olağan kutu gibi açılır.
   if (kutu.k === 'hos' && !t?.derece && !t?.sonuc) {
-    const istaka = eksikler(p, sahip, 'seyrek').filter((id) => id.startsWith('rack-'));
-    if (istaka.length) return ver(esyaCek(p, istaka, a.acik.seyrek, rand), 'seyrek');
+    const aday = eksikler(p, sahip, 'seyrek');
+    const baslanan = aday.filter((id) => p.n?.[id]);
+    const istaka = (l: string[]) => l.filter((id) => id.startsWith('rack-'));
+    const liste = [istaka(baslanan), baslanan.length < a.acik.seyrek ? istaka(aday) : [], baslanan, aday].find((l) => l.length);
+    if (liste) return ver(sec(liste, rand), 'seyrek');
   }
   const derece = t?.derece ?? dereceCek(a, rand);
   const elde = HAVUZ[derece].filter((id) => p.n?.[id] && !sahip.has(id));
@@ -331,14 +338,14 @@ export async function oyunKutusu(store: AccountStore, oyun: KutuOyun, a: ParcaAy
 export function karsilamaKutusu(rec: AccountRecord, a: ParcaAyar | null, now: number): AccountRecord | null {
   if (!yeniKutu(rec, a) || rec.parca?.hos || (a.kayit && !isRegistered(rec))) return null;
   if (!Object.values(rec.masa?.tables ?? {}).some((t) => (t?.games ?? 0) > 0)) return null;
-  return addMail({ ...rec, parca: { ...rec.parca, hos: true } }, { id: `h:${yeniId()}`, k: 'bilgi', title: 'Hoş geldin kutun', text: 'İçinden bir ıstaka parçası çıkar. Yedi ayrı parçayı topla, ıstakayı birleştir.', at: now, kutu: true }, now);
+  return addMail({ ...rec, parca: { ...rec.parca, hos: true } }, { id: `h:${yeniId()}`, k: 'bilgi', title: 'Hoş geldin kutun', text: 'İçinden bir eşya parçası çıkar. Yedi ayrı parçayı topla, eşyayı birleştir.', at: now, kutu: true }, now);
 }
 
 // ------------------------------------------------------------------ profil yazımı ve görünüm
 
 /**
  * Profil yazılırken: KP'si işlenmiş fişler kapanır; satın alınmış eşyanın parçaları KP'ye döner. Yedisi de toplanmışsa
- * eşya birleştirilmiş sayılır, KP verilmez. Kaydı olmayan hesapta hiçbir şey oluşmaz.
+ * parçalar kalkar, KP verilmez (`acik` yalnız parçayla açılanları tutar). Kaydı olmayan hesapta hiçbir şey oluşmaz.
  */
 export function parcaYaz(rec: AccountRecord, profile: unknown, a: ParcaAyar | null, now: number): AccountRecord {
   let p = rec.parca;
@@ -349,18 +356,15 @@ export function parcaYaz(rec: AccountRecord, profile: unknown, a: ParcaAyar | nu
   const alinan = Object.keys(p.n ?? {}).filter((id) => p!.n![id] && sahip.has(id));
   if (alinan.length && parcaAcik(rec, a) && (p.fis?.length ?? 0) < FIS_MAX) {
     const n = { ...p.n };
-    const acik = [...(p.acik ?? [])];
     const donusen: ParcaDonusen[] = [];
     for (const esya of alinan) {
       const d = dereceOf(esya);
       const adet = bitSay(n[esya]);
-      if (n[esya] === TAM) {
-        if (!acik.includes(esya)) acik.push(esya);
-      } else if (d) donusen.push({ id: `s:${yeniId()}`, esya, adet, kp: adet * a.kp[d] });
+      if (n[esya] !== TAM && d) donusen.push({ id: `s:${yeniId()}`, esya, adet, kp: adet * a.kp[d] });
       delete n[esya];
     }
     const kp = donusen.reduce((t, x) => t + x.kp, 0);
-    p = { ...p, n, acik, ...(kp ? { fis: [...(p.fis ?? []), { id: `ps:${yeniId()}`, kp }], donusen: [...(p.donusen ?? []), ...donusen].slice(-DONUSEN_MAX) } : {}) };
+    p = { ...p, n, ...(kp ? { fis: [...(p.fis ?? []), { id: `ps:${yeniId()}`, kp }], donusen: [...(p.donusen ?? []), ...donusen].slice(-DONUSEN_MAX) } : {}) };
   }
   return p === rec.parca ? rec : { ...rec, parca: p };
 }
@@ -374,10 +378,11 @@ export interface ParcaView {
   kutular: { id: string; k: KutuTur; at: number }[];
   /** Çıkacak parçası kalmayan dereceler (o derece KP verir). */
   biten: ParcaDerece[];
-  /** 7. gün kutusu alınabilir. */
+  /** 7. gün kutusu alınabilir; sıradakinin en erken zamanı (ms). Yeni kutu verilmiyorsa zaman yok. */
   gunAcik: boolean;
-  /** Oyuncuya gösterilecek olasılıklar (yüzde) ve parçanın KP karşılığı. */
-  oran: Dereceli & { tekrar: number; kp: Dereceli };
+  gunAcilir?: number;
+  /** Oyuncuya gösterilecek olasılıklar (yüzde), parçanın KP karşılığı ve derece başına aynı anda toplanan en çok eşya. */
+  oran: Dereceli & { tekrar: number; kp: Dereceli; acik: Dereceli };
   /** KP ile alınan kutu; satış kapalıysa yok. yenilenme: haftalık hakkın yenileneceği an. */
   al?: { fiyat: number; kalan: number; neden?: KutuRet; yenilenme: number };
   donusen: ParcaDonusen[];
@@ -385,7 +390,8 @@ export interface ParcaView {
   fis: { id: string; kp: number }[];
 }
 
-const gunHazir = (rec: AccountRecord, a: ParcaDeger, now: number): boolean => now - (rec.parca?.gun7 ?? rec.createdAt) >= a.gunSaat * 3_600_000;
+/** Sıradaki 7. gün kutusunun en erken zamanı: o İstanbul gününün başı. */
+const gunAcilir = (rec: AccountRecord, a: ParcaDeger): number => (trDayNum(rec.parca?.gun7 ?? rec.createdAt) + a.gunAra) * DAY - TR_OFFSET_MS;
 const buHafta = (p: ParcaData, now: number): number => (p.al?.h === trWeekNum(now) ? p.al.k : 0);
 const bitenler = (p: ParcaData, sahip: Set<string>): ParcaDerece[] => PARCA_DERECE.filter((d) => !eksikler(p, sahip, d).length);
 
@@ -406,8 +412,9 @@ export function parcaView(rec: AccountRecord, a: ParcaAyar | null, now: number):
     acik: p.acik ?? [],
     kutular: (p.kutu ?? []).map(({ id, k, at }) => ({ id, k, at })),
     biten: bitenler(p, sahip),
-    gunAcik: a.mod !== 'dur' && gunHazir(rec, a, now),
-    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp },
+    gunAcik: a.mod !== 'dur' && now >= gunAcilir(rec, a),
+    ...(a.mod !== 'dur' ? { gunAcilir: gunAcilir(rec, a) } : {}),
+    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp, acik: a.acik },
     ...(a.satis ? { al: { fiyat: a.fiyat, kalan: Math.max(0, a.hafta - buHafta(p, now)), ...(neden ? { neden } : {}), yenilenme: (trWeekNum(now) + 7) * DAY - TR_OFFSET_MS } } : {}),
     donusen: p.donusen ?? [],
     fis: p.fis ?? [],
@@ -488,7 +495,7 @@ export async function parcaRequest(
   if (op === 'test') return isTesterRecord(rec) ? testIslemi(rec, b, a, now, tamam) : err(403, 'Bunu yapma yetkin yok.');
   if (a.mod === 'dur' || (op === 'al' && !a.satis)) return err(404, 'Bulunamadı.');
   if (op === 'gun') {
-    if (!gunHazir(rec, a, now)) return err(409, 'Yeni kutu için henüz erken.', { reason: 'erken' });
+    if (now < gunAcilir(rec, a)) return err(409, 'Yeni kutu için henüz erken.', { reason: 'erken' });
     const kutu: ParcaKutu = { id: `g:${yeniId()}`, k: 'gun', at: now };
     const next = kutuEkle(rec, kutu);
     return tamam({ ...next, parca: { ...next.parca, gun7: now } }, { kutu: kutu.id });
@@ -531,7 +538,7 @@ async function testIslemi(rec: AccountRecord, b: Record<string, unknown>, a: Par
     const { al: _al, gun: _gun, ...rest } = p;
     return tamam({ ...rec, parca: { ...rest, gun7: 0 } });
   }
-  // işlenmemiş KP durur: sıfırlama oyuncunun KP'sini götürmez
-  if (b.op === 'sifirla') return tamam({ ...rec, parca: p.fis?.length ? { fis: p.fis } : {} });
+  // işlenmemiş KP durur. geri: yalnız parçayla açılmış eşyalar; istemci bunları sahiplikten çıkarır, satın alınanlara dokunmaz
+  if (b.op === 'sifirla') return tamam({ ...rec, parca: p.fis?.length ? { fis: p.fis } : {} }, { geri: p.acik ?? [] });
   return BOZUK;
 }
