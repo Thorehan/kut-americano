@@ -289,12 +289,14 @@ function yakut({ ctx, w, h, k, lin, kutu, serit, uclar, mucevher, ah, bant }: Ar
 /** Samanyolu: gece camı, bulutsu, altın takımyıldızları, tabanda ayın evreleri. */
 function samanyolu({ ctx, w, h, k, rnd, lin, rad, kutu, daire, serit, alt, ah }: Arac) {
   kutu(lin(0, 0, w, h, [[0, '#120a2e'], [0.5, '#1c1048'], [1, '#0a0820']]));
+  // küçük kartta aynı 30 bulut dar yere sığışıp tahtayı açık mora çevirmesin; masadaki boyda 1'dir
+  const sis = 0.3 * Math.min(1, w / (700 * k * k));
   for (let i = 0; i < 30; i++) {
     const x = (i / 30) * w + rnd() * 30 * k;
     const y = h * (0.72 - 0.44 * (i / 30)) + (rnd() - 0.5) * 60 * k;
     const R = (34 + rnd() * 60) * k;
     const c = ['255,120,200', '120,150,255', '90,220,240', '190,120,255'][i % 4];
-    daire(x, y, R, rad(x, y, R, [[0, `rgba(${c},0.3)`], [1, `rgba(${c},0)`]]));
+    daire(x, y, R, rad(x, y, R, [[0, `rgba(${c},${sis})`], [1, `rgba(${c},0)`]]));
   }
   for (let i = 0; i < 420 * Math.max(0.15, (w * h) / 183000); i++) {
     const y = rnd() * h;
