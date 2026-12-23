@@ -274,7 +274,7 @@ describe('istekler', () => {
   });
 
   it('gösterilen olasılıklar ve eşya sınırları sunucu ayarından gelir', async () => {
-    expect(view(await (await hesap()).al()).oran).toEqual({ ...DEGER.dagilim, tekrar: DEGER.tekrar, kp: DEGER.kp, acik: DEGER.acik });
+    expect(view(await (await hesap()).al()).oran).toEqual({ ...DEGER.dagilim, tekrar: DEGER.tekrar, kp: DEGER.kp, sinir: DEGER.acik });
   });
 });
 
@@ -333,9 +333,11 @@ describe('karşılama kutusu', () => {
     const [m] = posta(await h.al());
     expect(m.kutu).toBe(true);
     expect(posta(await h.al())).toHaveLength(1);
-    const take = () => postaTake(h.store, h.secret, { id: m.id }, { general: async () => null }, NOW);
-    expect((await take()).body).toEqual({ kutu: `h:${m.id}` });
-    expect((await take()).body).toEqual({ already: true, kutu: `h:${m.id}` });
+    const take = () => postaTake(h.store, h.secret, { id: m.id }, { general: async () => null, parca: A }, NOW);
+    const kutu = `h:${m.id}`;
+    // yanıt görünümü de taşır: alan gelmezse istemci özelliği kapalı sayar
+    expect((await take()).body).toMatchObject({ kutu, parca: { kutular: [{ id: kutu, k: 'hos' }] } });
+    expect((await take()).body).toMatchObject({ already: true, kutu, parca: { kutular: [{ id: kutu }] } });
     expect((await h.rec()).parca!.kutu).toMatchObject([{ k: 'hos' }]);
   });
 
@@ -404,6 +406,21 @@ describe('kapalıyken iz yok', () => {
     for (const op of ['ac', 'gun', 'al', 'test'] as const) expect((await h.iste(op, {}, null)).status).toBe(404);
     expect(await h.rec()).not.toHaveProperty('parca');
     expect((await h.rec()).mail).toBeUndefined();
+  });
+
+  it('kaydında parça olan hesap da kapalıyken alan almaz; satış kapalıyken yalnız `al` yoktur', async () => {
+    const parca: ParcaData = { n: { 'rack-ebru': TAM }, kutu: [{ id: 'o:1', k: 'oyun', at: 1 }] };
+    const h = await hesap({ parca, profile: { kp: 5000 } });
+    for (const kapali of [parcaAyarOf({}, false), parcaAyarOf(env({}, '0'), false), parcaAyarOf({ ...env(), PARCA_AYAR: undefined }, false)]) {
+      expect((await h.al(kapali)).body).not.toHaveProperty('parca');
+      expect((await h.yaz({ kp: 5000 }, kapali)).body).not.toHaveProperty('parca');
+    }
+    expect((await h.rec()).parca).toEqual(parca);
+    for (const a of [ayar({}, '1', '0'), ayar({}, '1', ''), ayar({}, 'dur')])
+      for (const r of [await h.al(a), await h.yaz({ kp: 5000 }, a), await h.iste('goruldu', { ids: [] }, a)]) {
+        expect(r.body).toHaveProperty('parca');
+        expect(view(r)).not.toHaveProperty('al');
+      }
   });
 
   it('test kipi: test oyuncusu olmayan için de kapalı', async () => {

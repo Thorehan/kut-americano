@@ -10,7 +10,7 @@
  * - Alınmamış ödül hiçbir sınırla düşürülmez.
  *
  * Uç noktalar (JSON, Authorization: Bearer id.anahtar):
- *   POST /v1/posta/al { id }          → { receipt: { id, kp } } · { already: true } (kapanmış) · { kutu } (parça kutusu)
+ *   POST /v1/posta/al { id }          → { receipt: { id, kp } } · { already: true } (kapanmış) · { kutu, parca } (parça kutusu)
  *   POST /v1/posta/sil { ids }        → { deleted, taken }  ödüllü mesajları ödülüyle birlikte kalıcı siler;
  *                                       taken: AL daha önce işlendi, KP verilir
  *   GET  /v1/owner/posta              → { v, list }                    (yalnız yapımcı)
@@ -20,7 +20,7 @@
  */
 import { type AccountRecord, type AccountStore, type ApiResult, addOwnerLog, secretMatches } from './account';
 import { okeyReward } from './ciftOkey';
-import { kutuEkle } from './parca';
+import { type ParcaAyar, kutuEkle, parcaField } from './parca';
 import { trDayNum } from './pass';
 
 const DAY = 86_400_000;
@@ -279,7 +279,8 @@ export async function postaTake(
   store: AccountStore,
   secret: string,
   body: unknown,
-  env: { general(id: string): Promise<GeneralMail | null> },
+  /** parca: parça kutularının ayarı (kutulu mesajın yanıtına görünüm eklenir). */
+  env: { general(id: string): Promise<GeneralMail | null>; parca?: ParcaAyar | null },
   now = Date.now(),
   auth: (rec: AccountRecord, secret: string) => Promise<boolean> = (r, s) => secretMatches(r, s, now),
 ): Promise<ApiResult> {
@@ -306,10 +307,10 @@ export async function postaTake(
   if (item?.kutu) {
     // kutu bir kez eklenir: ekleme ve kapanış aynı yazmada
     const kutu = `h:${id}`;
-    if (item.closed) return { status: 200, body: { already: true, kutu } };
-    const next = kutuEkle(rec, { id: kutu, k: 'hos', at: now });
-    await store.save({ ...next, mail: { ...rec.mail, items: rec.mail!.items!.map((x) => (x.id === id ? { ...x, taken: now, closed: now } : x)) } });
-    return { status: 200, body: { kutu } };
+    if (item.closed) return { status: 200, body: { already: true, kutu, ...parcaField(rec, env.parca ?? null, now) } };
+    const next: AccountRecord = { ...kutuEkle(rec, { id: kutu, k: 'hos', at: now }), mail: { ...rec.mail, items: rec.mail!.items!.map((x) => (x.id === id ? { ...x, taken: now, closed: now } : x)) } };
+    await store.save(next);
+    return { status: 200, body: { kutu, ...parcaField(next, env.parca ?? null, now) } };
   }
   if (item) {
     if (!item.kp) return err(400, 'Bu mesajda ödül yok.');

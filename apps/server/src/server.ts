@@ -401,7 +401,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
               ? await ownerPosta(accounts.store(t.id), t.id, t.secret, ownerIds, ownerMail, body, general)
               : postaOp === 'sil'
                 ? await postaDrop(accounts.store(t.id), t.secret, body, { generals: async () => (await general.list()).list })
-                : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find });
+                : await postaTake(accounts.store(t.id), t.secret, body, { general: general.find, parca });
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;

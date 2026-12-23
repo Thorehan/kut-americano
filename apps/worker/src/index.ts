@@ -1076,7 +1076,7 @@ export class AccountDO extends DurableObject<Env> {
   /** N23: ödül alma / ödüllü mesajı silme (genel mesaj, tek kayıttan doğrulanır). */
   async posta(op: 'al' | 'sil', secret: string, body: unknown): Promise<ApiResult> {
     if (op === 'sil') return postaDrop(this.store(), secret, body, { generals: async () => (await generalStub(this.env).generalRead()).list });
-    return postaTake(this.store(), secret, body, { general: (mid) => generalStub(this.env).generalFind(mid) });
+    return postaTake(this.store(), secret, body, { general: (mid) => generalStub(this.env).generalFind(mid), parca: parcaOf(this.env) });
   }
 
   /** N23 yapımcı tarafı: yetki ve işlem kaydı burada, genel kayıt `posta:genel` nesnesinde. */

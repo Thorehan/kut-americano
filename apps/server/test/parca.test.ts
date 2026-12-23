@@ -26,6 +26,7 @@ it.each([['ayar yok', undefined], ['değerler yok', { PARCA: '1' }], ['değerler
   const t = (await call('POST', '/v1/account')).body.token as string;
   for (const op of ['ac', 'birlestir', 'gun', 'al', 'goruldu', 'test']) expect((await call('POST', `/v1/parca/${op}`, t, {})).status).toBe(404);
   expect((await call('GET', '/v1/profile?posta=0&parca=1', t)).body).not.toHaveProperty('parca');
+  expect((await call('PUT', '/v1/profile', t, { profile: { name: 'Deneme' }, baseRev: 0 })).body).not.toHaveProperty('parca');
   expect((await call('GET', '/v1/surum')).body.protokol).not.toContain('parca');
 });
 
@@ -35,7 +36,9 @@ it('açık: görünüm okuma ve yazma yanıtında, uçlar jeton ister', async ()
   expect((await call('GET', '/v1/surum')).body.protokol).not.toContain('parcaKutu');
   const t = (await call('POST', '/v1/account')).body.token as string;
   expect((await call('GET', '/v1/profile', t)).body.parca).toMatchObject({ kutular: [], gunAcik: false });
-  expect((await call('PUT', '/v1/profile', t, { profile: { name: 'Deneme' }, baseRev: 0 })).body.parca).toMatchObject({ kutular: [] });
+  const put = (await call('PUT', '/v1/profile', t, { profile: { name: 'Deneme' }, baseRev: 0 })).body.parca;
+  expect(put).toMatchObject({ kutular: [] });
+  expect(put).not.toHaveProperty('al'); // satış kapalı
   expect((await call('POST', '/v1/parca/gun', undefined, {})).status).toBe(401);
   expect((await call('POST', '/v1/parca/gun', t, {})).status).toBe(409);
   expect((await call('POST', '/v1/parca/test', t, { op: 'ver' })).status).toBe(403);
