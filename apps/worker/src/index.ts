@@ -118,6 +118,19 @@ import {
   type ReferralOp,
   AUTH_LIMITS,
   CAP_LOGIN,
+  CAP_GOOGLE,
+  ExtIndex,
+  ExternalId,
+  KeyCache,
+  NONCE_MS,
+  ProviderConfig,
+  authExtAttach,
+  authExtLogin,
+  authTryKind,
+  fetchJwks,
+  googleClientIds,
+  identify,
+  newNonce,
   LoginGate,
   NEED_ACCOUNT,
   type AuthEnv,
@@ -131,7 +144,6 @@ import {
   authPublic,
   authRequest,
   authReset,
-  authSends,
   authUserFor,
   deleteAllowed,
   isPublicAuthOp,
@@ -181,6 +193,13 @@ export interface Env extends SsvEnv {
   GIRIS?: string;
   /** Parola / kod özeti sırrı ("biber", Worker sırrı; depoya yazılmaz). Yoksa /v1/auth 503 döner. */
   AUTH_PEPPER?: string;
+  /**
+   * Google ile giriş: izinli istemci kimlikleri, virgülle (gizli değil; ilki web istemcisi). Yoksa Google uçları
+   * YOKTUR (404). Giriş sistemi (GIRIS) kapalıyken etkisizdir.
+   */
+  GOOGLE_CLIENT_IDS?: string;
+  /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte Google anahtarlarının adresi. */
+  GOOGLE_KEYS_URL?: string;
   /** Yalnız yerel geliştirme: '1' ise e-posta gönderilmez, sahte posta kutusuna yazılır (GET /v1/dev/outbox). */
   DEV_MAIL?: string;
 }
@@ -206,6 +225,31 @@ async function isRegisteredToken(env: Env, token: string): Promise<boolean> {
   return !!(await accountFacts(env, `Bearer ${token}`))?.registered;
 }
 
+/** Google'ın açık anahtarları: bu Worker kopyasının belleğinde. */
+let googleKeys: KeyCache | null = null;
+
+/** Google ile giriş ayarı; istemci kimliği tanımlı değilse null. */
+function providerConfig(env: Env): ProviderConfig | null {
+  const clientIds = googleClientIds(env.GOOGLE_CLIENT_IDS);
+  if (!env.AUTH_PEPPER || !clientIds.length) return null;
+  const url = env.DEV_MAIL === '1' ? env.GOOGLE_KEYS_URL : undefined;
+  googleKeys ??= new KeyCache(() => fetchJwks(url));
+  return { pepper: env.AUTH_PEPPER, google: { clientIds, keys: googleKeys } };
+}
+
+/** Kimlik sağlayıcı dizini: `ext:<HMAC>` adlı AccountDO kayıtları. */
+function extIndex(env: Env): ExtIndex {
+  const at = (key: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ext:${key}`));
+  return {
+    claim: (k, id) => at(k).extClaim(id),
+    lookup: (k) => at(k).extLookup(),
+    release: (k, id) => at(k).extRelease(id),
+    use: (k, nonce, until) => at(k).extUse(nonce, until),
+  };
+}
+
+const loginCaps = (env: Env) => (loginOpen(env) ? [CAP_LOGIN, ...(providerConfig(env) ? [CAP_GOOGLE] : [])] : []);
+
 const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
 
 /** Giriş sistemi uçları (yalnız GIRIS=1 iken çağrılır). */
@@ -214,9 +258,10 @@ async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unkno
   if (!env.AUTH_PEPPER || !send) return AUTH_CLOSED;
   const acc = (name: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(name));
   const ip = acc(`ip:${req.headers.get('CF-Connecting-IP') ?? 'yerel'}`);
-  const sends = authSends(op);
+  const kind = authTryKind(op);
+  const cfg = providerConfig(env);
   // sayaçlar bellekte (depoya yazmaz): gönderen işlemler saatte, giriş / sıfırlama denemeleri dakikada
-  if ((sends || isPublicAuthOp(op)) && !(await (sends ? ip.ipLimit('send', AUTH_LIMITS.ipSendsPerHour, 3_600_000) : ip.ipLimit('login', AUTH_LIMITS.ipLoginsPerMinute, 60_000))))
+  if (kind && !(await (kind === 'send' ? ip.ipLimit('send', AUTH_LIMITS.ipSendsPerHour, 3_600_000) : ip.ipLimit('login', AUTH_LIMITS.ipLoginsPerMinute, 60_000))))
     return { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
   if (isPublicAuthOp(op)) {
     const penv: AuthPublicEnv = {
@@ -230,18 +275,37 @@ async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unkno
       },
       account: (id) => ({
         protect: (token, b) => acc(id).authOp('protect', id, parseToken(`Bearer ${token}`)!.secret, b),
-        discard: () => acc(id).authDiscard(),
+        discard: () => acc(id).authDiscard(id),
         login: (u, b) => acc(id).authPublicOp('login', id, u, b),
         forgot: async (u) => void (await acc(id).authPublicOp('forgot', id, u, null)),
         reset: (u, b) => acc(id).authPublicOp('reset', id, u, b),
         userFor: (e) => acc(id).authUserFor(e),
       }),
       send,
+      ...(cfg
+        ? {
+            ext: {
+              ...extIndex(env),
+              clientId: cfg.google.clientIds[0],
+              validMs: NONCE_MS,
+              nonce: () => newNonce(cfg.pepper, Date.now()),
+              identify: (b) => identify(b, cfg),
+              login: (id, who, b) => acc(id).authExtLogin(id, who, b),
+              attach: (id, who) => acc(id).authExtAttach(id, who),
+            },
+          }
+        : {}),
     };
     return authPublic(op, body, penv);
   }
   const tok = parseToken(req.headers.get('Authorization'));
   if (!tok) return { status: 401, body: { error: 'Giriş gerekli.' } };
+  if (op === 'link') {
+    // belge burada doğrulanır; hesap nesnesine yalnız sonucu gider
+    const who = cfg ? await identify(body, cfg) : AUTH_CLOSED;
+    if ('status' in who) return who;
+    return acc(tok.id).authOp('link', tok.id, tok.secret, { password: (body as { password?: unknown }).password }, who);
+  }
   return acc(tok.id).authOp(op as AuthTokenOp, tok.id, tok.secret, op === 'check' ? { username: url.searchParams.get('username') ?? '' } : body);
 }
 
@@ -296,7 +360,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const postaOp = postaOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
-  const authOp = env.GIRIS === '1' ? authOpOf(req.method, path) : null;
+  const authOp = env.GIRIS === '1' ? authOpOf(req.method, path, !!googleClientIds(env.GOOGLE_CLIENT_IDS).length) : null;
   if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
@@ -395,7 +459,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const r = (await stub.request(passOp ?? (isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
-  if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true };
+  if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true, ...(providerConfig(env) ? { loginWith: ['google'] } : {}) };
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
   if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
   return json(r);
@@ -445,8 +509,8 @@ function newCode(): string {
 }
 
 /** `GET /v1/surum`: derleme kodu + protokol yetenekleri. Köken denetimi yok, gizli bilgi yok, önbelleğe alınmaz. */
-export function versionResponse(login = false): Response {
-  return new Response(JSON.stringify(versionInfo(DERLEME, login ? [CAP_LOGIN] : [])), {
+export function versionResponse(caps: readonly string[] = []): Response {
+  return new Response(JSON.stringify(versionInfo(DERLEME, caps)), {
     headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
   });
 }
@@ -455,7 +519,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(loginOpen(env));
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(loginCaps(env));
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -877,6 +941,7 @@ export class AccountDO extends DurableObject<Env> {
         remove: (k, id) => acc(`mail:${k}`).mailRemove(id),
         codeHit: (k) => acc(`mail:${k}`).mailCodeHit(),
       },
+      ...(providerConfig(this.env) ? { exts: extIndex(this.env) } : {}),
       names: this.social().names,
       send,
     };
@@ -885,11 +950,12 @@ export class AccountDO extends DurableObject<Env> {
   /** Kullanıcı adı canlı denetimi: hesap başına dakikada 30 (bellekte). */
   private userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
 
-  async authOp(op: AuthTokenOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+  /** `who`: yalnız `link` için, Worker'ın doğruladığı dış kimlik. */
+  async authOp(op: AuthTokenOp, id: string, secret: string, body: unknown, who?: ExternalId): Promise<ApiResult> {
     const env = this.authEnv();
     if (!env) return AUTH_CLOSED;
     if (op === 'check' && !this.userChecks.hit('me')) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
-    const r = await authRequest(this.store(), id, secret, op, body, env, secretMatches);
+    const r = await authRequest(this.store(), id, secret, op, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) this.kickPresence(id);
     return r;
   }
@@ -911,6 +977,50 @@ export class AccountDO extends DurableObject<Env> {
     }
     await authForgot(this.store(), id, user, env);
     return { status: 200, body: { ok: true } };
+  }
+
+  async authExtLogin(id: string, who: ExternalId, body: unknown): Promise<ApiResult | null> {
+    return this.authEnv() ? authExtLogin(this.store(), id, who, body) : AUTH_CLOSED;
+  }
+
+  async authExtAttach(id: string, who: ExternalId): Promise<void> {
+    const env = this.authEnv();
+    if (env) await authExtAttach(this.store(), id, who, env);
+  }
+
+  // Dış kimlik dizini: `ext:<HMAC>` adlı nesne hesap kimliğini ve kullanılmış tek kullanımlık değerleri tutar.
+  async extClaim(id: string): Promise<boolean> {
+    const cur = await this.ctx.storage.get<string>('ext');
+    if (cur && cur !== id) return false;
+    if (!cur) await this.ctx.storage.put('ext', id);
+    return true;
+  }
+
+  async extLookup(): Promise<string | null> {
+    return (await this.ctx.storage.get<string>('ext')) ?? null;
+  }
+
+  async extRelease(id: string): Promise<void> {
+    if ((await this.extLookup()) !== id) return;
+    await this.ctx.storage.delete('ext');
+    await this.extSweep();
+  }
+
+  async extUse(nonce: string, until: number): Promise<boolean> {
+    const now = Date.now();
+    const used = ((await this.ctx.storage.get<[string, number][]>('used')) ?? []).filter(([, t]) => t > now);
+    if (used.some(([n]) => n === nonce)) return false;
+    await this.ctx.storage.put('used', [...used, [nonce, until]]);
+    await this.extSweep();
+    return true;
+  }
+
+  /** Hesaba bağlı olmayan dizin nesnesi, son değerin süresi geçince tamamen boşaltılır. */
+  private async extSweep(): Promise<void> {
+    if (await this.extLookup()) return;
+    const last = Math.max(0, ...((await this.ctx.storage.get<[string, number][]>('used')) ?? []).map(([, t]) => t));
+    if (last > Date.now()) await this.ctx.storage.setAlarm(last + 1000);
+    else await this.ctx.storage.deleteAll();
   }
 
   async authUserFor(email: string): Promise<string | null> {
@@ -978,9 +1088,12 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** Kayıt başlatılamadı: yalnız hiç kullanılmamış (kayıtsız, profilsiz) yeni hesap silinir. */
-  async authDiscard(): Promise<void> {
+  async authDiscard(id: string): Promise<void> {
     const rec = await this.store().load();
-    if (rec && !rec.profile && !rec.auth?.user) await this.store().wipe();
+    if (!rec || rec.profile || rec.auth?.user) return;
+    const env = this.authEnv();
+    if (env && rec.auth) await authCleanup(rec, id, env);
+    await this.store().wipe();
   }
 
   // Yalnız yerel geliştirme (DEV_MAIL=1): `dev:outbox` nesnesinin belleğinde son 50 e-posta.
@@ -1025,6 +1138,7 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Kart iletim kuyruğundan bir parça; kalan varsa alarm yeniden kurulur. */
   async alarm() {
+    if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
     const more = await pushCardBatch(this.store(), this.social());
     if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }

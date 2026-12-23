@@ -217,7 +217,7 @@ Android karşılıkları (Variables): `KUT_ADMOB_APP_ID_ANDROID`, `VITE_ADMOB_RE
 
 Bugün:
 - Anonim cihaz hesabı. Belirteç cihazda, profil sunucuda.
-- Üçüncü taraf giriş (Google/Facebook) yok.
+- Google ile giriş: sunucu tarafı kodlu, kapalı bekliyor (aşağıda "Google ile giriş kurulumu").
 - E-postayla "Hesabını Koru" taslakta.
 
 | Kural | Bizdeki durum |
@@ -228,6 +228,29 @@ Bugün:
 | Apple bireysel hesapta mağazada satıcı adı = yasal ad ([enroll](https://developer.apple.com/programs/enroll/)) | Bilgi: kullanıcının adı mağazada görünür |
 
 ---
+
+### Google ile giriş kurulumu
+
+Sunucu kodu `packages/core/src/kimlik.ts` (doğrulama) ve `auth.ts` (uçlar; sözleşme dosyanın başında). Deneme: `apps/worker/test-local-google.mjs`.
+Açılması için giriş sistemi (`GIRIS`, `AUTH_PEPPER`, e-posta gönderici) ve `GOOGLE_CLIENT_IDS` gerekir. `GOOGLE_CLIENT_IDS` gizli değildir:
+virgülle ayrılmış istemci kimlikleri, **ilki web istemcisi**. Yoksa uçlar 404 verir.
+
+Google Cloud Console → tek proje → [Google Auth Platform](https://console.cloud.google.com/auth/overview):
+
+| Yer | Değer |
+|---|---|
+| Branding | Uygulama adı "Küt: Kural Okey", destek e-postası, ana sayfa `https://kuralokey.com`, gizlilik politikası adresi, yetkili alan `kuralokey.com` |
+| Audience | Harici (External); canlıya açılmadan önce "Publish app". Yalnız temel bilgiler (openid, e-posta, profil) istenir |
+| Clients → Web | Authorized JavaScript origins: `https://kuralokey.com`, `https://thorehan.github.io`, deneme için `http://localhost` ve `http://localhost:5173`. Yönlendirme adresi gerekmez |
+| Clients → Android | Paket adı `com.kuralokey.app` + SHA-1 parmak izi. Her imza için ayrı istemci: Play'in uygulama imzası (Play Console → uygulama imzalama sayfası), kendi yükleme anahtarımız (`keytool -list -v -keystore <dosya>`), istenirse deneme imzası |
+| Clients → iOS | Paket kimliği `com.kuralokey.app`; App Store kimliği ve Team ID varsa eklenir |
+
+- `GOOGLE_CLIENT_IDS`'e web ve iOS kimlikleri yazılır. Android'de belge web kimliği adına istenir; Android kimliği yalnız Google'da kayıtlı durur.
+- Web'in çalışması için Android ve iOS istemcileri gerekmez.
+- Uygulamada Google'ın web düğmesi gömülü görünümde çalışmaz: Android ve iOS için yerel eklenti (yeni paket) gerekir.
+- iOS'ta Google girişi sunulursa Apple ile giriş de gerekir (Apple 4.8). Sunucudaki yapı ikinci sağlayıcıya açıktır.
+
+Kaynak: [belge doğrulama](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [web istemcisi](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 
 ## (d) AdMob ödüllü video
 

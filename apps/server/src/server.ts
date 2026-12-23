@@ -76,6 +76,16 @@ import {
   syncNameAudit,
   AUTH_LIMITS,
   CAP_LOGIN,
+  CAP_GOOGLE,
+  KeyCache,
+  KeyReply,
+  NONCE_MS,
+  ProviderConfig,
+  authExtAttach,
+  authExtLogin,
+  authTryKind,
+  identify,
+  newNonce,
   LoginGate,
   NEED_ACCOUNT,
   type AuthEnv,
@@ -89,7 +99,6 @@ import {
   authPublic,
   authRequest,
   authReset,
-  authSends,
   authUserFor,
   deleteAllowed,
   isPublicAuthOp,
@@ -118,7 +127,7 @@ export interface ServerOptions {
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
    */
-  login?: { pepper: string; /** Yalnız testler. */ iterations?: number };
+  login?: { pepper: string; /** Yalnız testler. */ iterations?: number; /** Google ile giriş (Worker'daki GOOGLE_CLIENT_IDS); keys: testte sahte anahtarlar. */ google?: { clientIds: string[]; keys?: () => Promise<KeyReply> } };
 }
 
 export interface RunningServer {
@@ -188,14 +197,20 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const testTries = memoryTries();
   // giriş sistemi: dizinler ve posta kutusu bellekte
   const authIdx = memoryAuthIndex();
-  const authEnv: AuthEnv | null = opts.login ? { ...opts.login, users: authIdx.users, mails: authIdx.mails, names, send: authIdx.send } : null;
+  const google = opts.login?.google;
+  const cfg: ProviderConfig | null = google?.clientIds.length ? { pepper: opts.login!.pepper, google: { clientIds: google.clientIds, keys: new KeyCache(google.keys) } } : null;
+  const authEnv: AuthEnv | null = opts.login
+    ? { pepper: opts.login.pepper, iterations: opts.login.iterations, users: authIdx.users, mails: authIdx.mails, ...(cfg ? { exts: authIdx.exts } : {}), names, send: authIdx.send }
+    : null;
+  const loginFields = { login: true, ...(cfg ? { loginWith: ['google'] } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
   const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
   const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
   const authApi = async (env: AuthEnv, op: NonNullable<ReturnType<typeof authOpOf>>, auth: string | null, ip: string, body: unknown): Promise<ApiResult> => {
     const slow = { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+    const kind = authTryKind(op);
+    if (kind && !(kind === 'send' ? ipSends : ipLogins).hit(ip)) return slow;
     if (isPublicAuthOp(op)) {
-      if (!(authSends(op) ? ipSends : ipLogins).hit(ip)) return slow;
       const pub: AuthPublicEnv = {
         pepper: env.pepper,
         iterations: env.iterations,
@@ -211,7 +226,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const st = accounts.store(id);
           return {
             protect: (token, b) => authRequest(st, id, parseToken(`Bearer ${token}`)!.secret, 'protect', b, env, secretMatches),
-            discard: () => st.wipe(),
+            discard: async () => {
+              const rec = await st.load();
+              if (rec?.auth) await authCleanup(rec, id, env);
+              await st.wipe();
+            },
             login: (u, b) => authLogin(st, id, u, b, env),
             forgot: (u) => authForgot(st, id, u, env),
             reset: async (u, b) => {
@@ -222,14 +241,28 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
             userFor: (e) => authUserFor(st, e),
           };
         },
+        ...(cfg
+          ? {
+              ext: {
+                ...authIdx.exts,
+                clientId: cfg.google.clientIds[0],
+                validMs: NONCE_MS,
+                nonce: () => newNonce(cfg.pepper, Date.now()),
+                identify: (b) => identify(b, cfg),
+                login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b),
+                attach: (id, who) => authExtAttach(accounts.store(id), id, who, env),
+              },
+            }
+          : {}),
       };
       return authPublic(op, body, pub);
     }
     const t = parseToken(auth);
     if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
-    if (authSends(op) && !ipSends.hit(ip)) return slow;
+    const who = op === 'link' && cfg ? await identify(body, cfg) : undefined;
+    if (who && 'status' in who) return who;
     if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Çok sık denetlendi — biraz bekle.' } };
-    const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches);
+    const r = await authRequest(accounts.store(t.id), t.id, t.secret, op as AuthTokenOp, body, env, secretMatches, Date.now(), who);
     if (r.status === 200 && (op === 'logout' || op === 'password')) presence.kick(t.id);
     return r;
   };
@@ -238,7 +271,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, authEnv ? [CAP_LOGIN] : [])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, authEnv ? [CAP_LOGIN, ...(cfg ? [CAP_GOOGLE] : [])] : [])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -265,7 +298,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           body = null;
         }
         // giriş sistemi (kapalıyken bu yollar yok: aşağıda 404)
-        const authOp = authEnv ? authOpOf(req.method ?? 'GET', path) : null;
+        const authOp = authEnv ? authOpOf(req.method ?? 'GET', path, !!cfg) : null;
         const outbox = authEnv && path === '/v1/dev/outbox' && req.method === 'GET';
         if (authEnv && (authOp || outbox)) {
           const q = new URL(req.url ?? '/', 'http://x').searchParams;
@@ -379,7 +412,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
-          if (isPut && authEnv && out.status === 200) out.body = { ...(out.body as object), login: true };
+          if (isPut && authEnv && out.status === 200) out.body = { ...(out.body as object), ...loginFields };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -391,7 +424,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
-        if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), login: true };
+        if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), ...loginFields };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
