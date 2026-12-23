@@ -36,7 +36,7 @@ export function kuralSayfalari(): KuralSatiri[][] {
     [
       s('Puan', 'Biten −50. Diğerleri elde kalanı yazar: 1–9 kendi sayısı, 10 ve üstü 10, okey 25.'),
       s('Okeyle bitiş', "Okeyle bitiş ×2 (−100), çift okey ×4 (−200). Çift Eli'nde her şey ayrıca ×2."),
-      s('Takım', 'Karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.'),
+      s('Eşli', 'Karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.'),
       s('Kazanan', `${n} el sonunda en düşük toplam puan kazanır.`),
       s('Kural sırası', `Sıralı mod: kurallar 1→${n}. Rastgele mod: her el oranlarla çekilir, aynı kural art arda gelmez, en fazla ${RANDOM_MAX_REPEAT} kez gelir.`),
       s('Uzunluk', `Tam ${n} el · Kısa 5 el · Özel Eller 4 el (Çift Eli ve Elden Bitme sırayla). Rastgele yalnız Kısa modda.`),

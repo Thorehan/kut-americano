@@ -143,7 +143,7 @@ export function showOwnerRemove(scene: Phaser.Scene, depth: number, onRemoved?: 
       body.add(txt(scene, GAME_W / 2, y0 + 112, 'Cihazından düşmüş bir hesabı adıyla silersin.', 19, UI.cream, 800).setOrigin(0.5, 0));
       body.add(txt(scene, GAME_W / 2, y0 + 142, 'Ad, kayıtlı yazılışıyla (büyük/küçük harf dahil) yazılmalı.', 16, UI.muted, 800).setOrigin(0.5, 0));
       // ad alanı: dokununca yazı kutusu açılır
-      const field = new Button(scene, GAME_W / 2, y0 + 222, 460, 64, s.name || 'Oyun adını yaz', () => void askName(s.name), 0x06191b, 21).setIcon(icon('edit'), 22).setHitSize(470, 84);
+      const field = new Button(scene, GAME_W / 2, y0 + 222, 460, 64, s.name || 'Oyuncunun adını yaz', () => void askName(s.name), 0x06191b, 21).setIcon(icon('edit'), 22).setHitSize(470, 84);
       body.add(field);
       if (s.error) body.add(txt(scene, GAME_W / 2, y0 + 284, s.error, 17, s.error.endsWith('…') ? UI.muted : UI.redHex, 800, { align: 'center', wordWrap: { width: W - 96 } }).setOrigin(0.5, 0));
       if (s.suggest) {

@@ -443,7 +443,7 @@ export class LobbyScene extends Phaser.Scene {
         this,
         GAME_W / 2,
         290,
-        'Şimdilik botlarla tekli ya da takım oynayabilirsin.',
+        'Şimdilik botlarla tekli ya da eşli oynayabilirsin.',
         18,
         UI.cream,
         700,
@@ -484,7 +484,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(grooves);
     c.add(txt(this, 140, rows[0] - 46, 'MOD', 13, UI.muted, 900));
     const solo = new Button(this, 260, rows[0], 208, 50, 'Tekli', () => setMode('solo'), UI.slate, 17).setIcon(icon('user'), 22);
-    const team = new Button(this, 480, rows[0], 208, 50, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
+    const team = new Button(this, 480, rows[0], 208, 50, "Eşli 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
     c.add(txt(this, 140, rows[1] - 46, 'SIRA', 13, UI.muted, 900));
     const classic = new Button(this, 260, rows[1], 208, 50, 'Sıralı', () => setOrder('classic'), UI.slate, 17).setIcon(icon('list'), 22);
     const random = new Button(this, 480, rows[1], 208, 50, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
@@ -1115,7 +1115,7 @@ export class LobbyScene extends Phaser.Scene {
     };
     const [m1, m2] = seg(0, 'MOD');
     const solo = new Button(this, m1, by, bw, 46, 'Tekli', () => this.sendSettings({ mode: 'solo' }), UI.slate, 16);
-    const team = new Button(this, m2, by, bw, 46, 'Takım', () => this.sendSettings({ mode: 'team' }), UI.slate, 16);
+    const team = new Button(this, m2, by, bw, 46, 'Eşli', () => this.sendSettings({ mode: 'team' }), UI.slate, 16);
     solo.setSelected(l.mode === 'solo', UI.slate);
     team.setSelected(l.mode === 'team', UI.slate);
     const [o1, o2] = seg(1, 'SIRA');

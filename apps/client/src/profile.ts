@@ -375,7 +375,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     rewards: [1000, 1500, 2500, 4000],
     desc: (n) => (n === 1 ? 'Her kuralda en az bir el bitir' : `${CONTRACTS.length} kuralın her birinde ${n} el bitir`),
   },
-  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Takım oyununu kazan' : `${n} takım oyunu kazan`) },
+  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Eşli bir oyun kazan' : `${n} eşli oyun kazan`) },
   {
     id: 'cleanT',
     set: 3,
