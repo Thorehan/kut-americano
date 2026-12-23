@@ -354,7 +354,7 @@ export const YENI_ISTAKA_IDS = Object.keys(ISTAKALAR);
 export const yeniIstaka = (id: string | undefined): boolean => !!ISTAKALAR[id ?? ''];
 
 /** Desenin tohumu: kullanıcının onayladığı görüntüdeki damar ve yıldız dizilişi bu yazıyla çıkar; değiştirilmez. */
-export const istakaTohumu = (id: string): string => (yeniIstaka(id) ? id.replace('rack-', 'rack-y-') : id);
+export const istakaTohumu = (id: string): string => (yeniIstaka(id) ? id.replace('rack-', 'rack-y-') : id === 'rack-turkuaz' ? 'rack-koy' : id);
 
 /** Üstünden ara sıra ışık şeridi geçen ıstaka mı. */
 export const isikliIstaka = (id: string | undefined): boolean => yeniIstaka(id) && !!ISTAKALAR[id!].isik;

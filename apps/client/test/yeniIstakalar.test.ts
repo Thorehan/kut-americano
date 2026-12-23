@@ -5,21 +5,27 @@ import { THEMES } from '../src/profile';
 import { RACK_STYLES, rackVar } from '../src/textures';
 
 describe('yeni ıstakalar', () => {
-  const satilan = THEMES.filter((t) => YENI_ISTAKA_IDS.includes(t.id));
+  const satilan = THEMES.filter((t) => t.kind === 'rack' && t.added);
 
-  it('sekizi de onaylanan ad ve fiyatla, var olan ıstakaların arkasında', () => {
-    expect(satilan.map((t) => [t.name, t.price])).toEqual([
-      ['Zeytin Kökü', 3500],
-      ['Kara Mermer', 4500],
-      ['Su Deseni Çelik', 5500],
-      ['Gümüş Telkâri', 7000],
-      ['Kehribar', 9000],
-      ['Zümrüt Mine', 12000],
-      ['Yakut Hazine', 16000],
-      ['Samanyolu', 20000],
+  it('on dördü de onaylanan ad ve fiyatla, ucuzdan pahalıya, var olan ıstakaların arkasında', () => {
+    expect(satilan.map((t) => [t.id, t.name, t.price])).toEqual([
+      ['rack-zeytin', 'Zeytin Kökü', 3500],
+      ['rack-hasir', 'Hasır Örgü', 3500],
+      ['rack-mermer', 'Kara Mermer', 4500],
+      ['rack-kundekari', 'Kündekâri', 4500],
+      ['rack-celik', 'Su Deseni Çelik', 5500],
+      ['rack-kilim', 'Kilim', 5500],
+      ['rack-telkari', 'Gümüş Telkâri', 7000],
+      ['rack-ebru', 'Ebru', 7000],
+      ['rack-kehribar', 'Kehribar', 9000],
+      ['rack-turkuaz', 'Turkuaz Koy', 9000],
+      ['rack-zumrut', 'Zümrüt Mine', 12000],
+      ['rack-tombak', 'Tombak', 12000],
+      ['rack-yakut', 'Yakut Hazine', 16000],
+      ['rack-samanyolu', 'Samanyolu', 20000],
     ]);
-    expect(satilan.every((t) => t.kind === 'rack' && !t.requires && !t.usta && !t.pass)).toBe(true);
-    expect(THEMES.filter((t) => t.kind === 'rack').slice(-8)).toEqual(satilan);
+    expect(satilan.every((t) => !t.requires && !t.usta && !t.pass)).toBe(true);
+    expect(THEMES.filter((t) => t.kind === 'rack').slice(-14)).toEqual(satilan);
   });
 
   it('ışık şeridi yalnız en pahalı dördünde', () => {

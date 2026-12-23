@@ -5,6 +5,7 @@ import { profile } from './profile';
 import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
+import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
 type TilePattern = 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'nar' | 'kar';
@@ -1382,6 +1383,10 @@ interface RackStyle {
   deco?: 'worn' | 'gold' | 'sedef' | 'leaf' | 'telkari' | 'rose' | 'karAltin';
   /** Tabanlık: tahtanın üstünde ve çevresinde süs yoktur, kimlik taşların altındaki ince şeritten gelir. */
   base?: 'cini' | 'baklava' | 'dovme' | 'kizak';
+  /** Gövdenin tamamı desen (rackLux.ts). */
+  body?: RackBody;
+  /** Çift kenar, köşebent, sabit ışık çizgisi, raf çizgisi (rackLux.ts). */
+  lux?: RackLux;
 }
 
 export const RACK_STYLES: Record<string, RackStyle> = {
@@ -1400,6 +1405,13 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-kis': { top: '#8fb4dc', bottom: '#4f79ab', grain: '#22406a', grainA: 0.12, shelfTop: '#1d3f7a', shelfBot: '#122a57', rim: 'rgba(255,255,255,0.12)', base: 'kizak' },
   // §72 B üstün sürüm (pass yolu): gece laciverti tahta, altın kenar, altın kar taneleri
   'rack-kis-ustun': { top: '#34509a', bottom: '#14224f', grain: '#000000', grainA: 0.18, shelfTop: '#0b1430', shelfBot: '#050a1c', rim: 'rgba(236,196,98,0.95)', deco: 'karAltin' },
+  // gövdesi baştan başa desen olan altı ıstaka (hepsi durağan)
+  'rack-hasir': { top: '#b8904c', bottom: '#7a5622', grain: '#000000', grainA: 0, shelfTop: '#4a2810', shelfBot: '#2e1808', rim: 'rgba(240,223,184,0.6)', body: 'hasir', lux: { rim2: 'rgba(60,32,12,0.75)', caps: ['#9a6436', '#4a2810'], sheen: 0.05 } },
+  'rack-kundekari': { top: '#9a6234', bottom: '#5c3316', grain: '#2b1505', grainA: 0.1, shelfTop: '#2e1808', shelfBot: '#1c0d03', rim: 'rgba(255,226,180,0.45)', body: 'kundekari', lux: { rim2: 'rgba(239,227,200,0.55)', sheen: 0.05 } },
+  'rack-kilim': { top: '#9a2e20', bottom: '#74201a', grain: '#000000', grainA: 0, shelfTop: '#3a100c', shelfBot: '#240806', rim: 'rgba(236,220,184,0.75)', body: 'kilim', lux: { rim2: 'rgba(217,164,55,0.9)', shelfLine: 'rgba(217,164,55,0.85)' } },
+  'rack-ebru': { top: '#12525e', bottom: '#082c36', grain: '#000000', grainA: 0, shelfTop: '#06222a', shelfBot: '#03141a', rim: 'rgba(240,228,198,0.6)', body: 'ebru', lux: { rim2: 'rgba(226,168,62,0.85)', caps: ['#f0d08a', '#8a6420'], sheen: 0.1, shelfLine: 'rgba(226,168,62,0.8)' } },
+  'rack-turkuaz': { top: '#3ccfc4', bottom: '#0e6f92', grain: '#000000', grainA: 0, shelfTop: '#0a4460', shelfBot: '#062c40', rim: 'rgba(250,255,255,0.85)', body: 'koy', lux: { rim2: 'rgba(214,244,240,0.8)', caps: ['#fdfbff', '#b9cfe0'], sheen: 0.14, shelfLine: 'rgba(240,255,252,0.85)' } },
+  'rack-tombak': { top: '#eab45a', bottom: '#a8602a', grain: '#5a2410', grainA: 0, shelfTop: '#6a3412', shelfBot: '#46200a', rim: 'rgba(255,244,206,0.8)', body: 'tombak', lux: { rim2: 'rgba(110,50,12,0.7)', caps: ['#fff0c0', '#b8772a'], sheen: 0.16, shelfLine: 'rgba(255,232,170,0.9)' } },
   'rack-altin': { top: '#eccb63', bottom: '#b58a24', grain: '#8a6414', grainA: 0.12, shelfTop: '#8a6414', shelfBot: '#634610', rim: 'rgba(255,250,225,0.65)', deco: 'leaf' },
 };
 
@@ -1556,6 +1568,8 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  if (st.body) drawRackBody(ctx, w, h, st.body, k, rnd);
+  if (st.lux?.sheen) drawRackSheen(ctx, w, h, st.lux.sheen);
   const band = Math.max(3, Math.round(12 * k));
   if (st.deco === 'worn') {
     // boyası kenarlardan aşınmış: açık ahşap lekeleri
@@ -1701,6 +1715,10 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.fillStyle = sg;
     roundRect(ctx, Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), sh, Math.min(4, sh / 2));
     ctx.fill();
+    if (st.lux?.shelfLine) {
+      ctx.fillStyle = st.lux.shelfLine;
+      ctx.fillRect(Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), Math.max(1, sh * 0.18));
+    }
     if (st.deco === 'gold') {
       ctx.fillStyle = 'rgba(222,186,96,0.8)';
       ctx.fillRect(Math.max(3, 10 * k), sy, w - 2 * Math.max(3, 10 * k), Math.max(1, sh * 0.18));
@@ -1711,6 +1729,7 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.strokeStyle = st.rim;
   roundRect(ctx, 1, 1, w - 2, h - 2, r);
   ctx.stroke();
+  if (st.lux) drawRackLux(ctx, w, h, r, k, st.lux);
 }
 
 /**
