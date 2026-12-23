@@ -16,16 +16,20 @@ it('Çift Eli: elde kalan okey dahil ceza × çarpan; satırdaki sayı sunucunun
   expect(okeyHeldPenalty('Lale elinde 2 okey kaldı: +100 ceza (×4)!', 2)).toEqual({ count: 2, amount: 100, label: 'Elinde 2 okey kaldı' });
 });
 
-it('el sonu yazıları: Çift Eli\'nde okey çarpana dahil, kimse bitiremeyince 2 katı ve ×2; öbür ellerde bugünkü yazı', () => {
+it('el sonu yazıları: Çift Eli\'nde okey çarpana dahil, kimse bitiremeyince 2 katı ve ×2; öbür ellerde hiçbir ek ceza çarpılmaz', () => {
   const el = (x: Partial<RoundResult>) => ({ roundIndex: 0, contractName: '', winner: null, finishType: null, multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0], ...x }) as RoundResult;
   const cift = el({ ciftEli: true, multiplier: 2 });
   const kut = el({ ciftEli: false });
   expect(noWinnerLine(cift, 'Çift Eli')).toBe('Çift Eli · kimse bitiremedi, herkes elindekinin 2 katını yazar');
   expect(noWinnerLine(kut, "3'lü Küt")).toBe("3'lü Küt · kimse bitiremedi, herkes elindekini yazar");
-  const yeni = 'En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil · işlek +50 (çarpılmaz)';
-  const eski = 'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
-  const takim = 'Takım puanı: karşı takım iki elin toplamını yazar.\n';
-  expect([roundNote(cift, false), roundNote(cift, true)]).toEqual([yeni, takim + yeni]);
-  expect([roundNote(kut, false), roundNote(kut, true)]).toEqual([`Puanlar ceza puanıdır. ${eski}`, takim + eski]);
+  for (const n of [roundNote(cift, false), roundNote(cift, true)]) {
+    expect(n).toMatch(/elde kalan her okey \+50, çarpana dahil/i);
+    expect(n).toMatch(/[İi]şlek atma ve okey çaldırma \+50, çarpılmaz$/i);
+    expect(n.split('\n')).toHaveLength(2);
+  }
+  for (const n of [roundNote(kut, false), roundNote(kut, true)]) {
+    expect(n.split('\n')).toHaveLength(2);
+    expect(n).toMatch(/İşlek atma, okey çaldırma ve elde kalan her okey \+50, çarpılmaz$/);
+  }
   expect([cift, kut, el({ winner: 0, finishType: 'okey', multiplier: 2 }), el({ winner: 0, finishType: 'normal' })].map(roundMult)).toEqual(['×2', '', '×2', '']);
 });

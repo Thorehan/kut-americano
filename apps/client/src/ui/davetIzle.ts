@@ -5,6 +5,7 @@ import { sfx } from '../sfx';
 import { DAVET_Y, davetAnahtari, davetYeri, gosterilecekDavet } from '../view/davetKarti';
 import { inviteCard } from './friends';
 import { netYok } from './internetsiz';
+import { istekIzle } from './istekIzle';
 import { decorative } from './tokens';
 
 export interface DavetSecenek {
@@ -36,6 +37,8 @@ export class DavetIzle {
       this.tazele();
       scene.time.addEvent({ delay: 100, loop: true, callback: () => this.izle() });
     });
+    // arkadaşlık isteği kartı aynı yerde ve aynı ekranlarda; davet kartı dururken bekler
+    istekIzle(scene, { derinlik: o.derinlik, bekle: () => !!o.gizle?.() || !!this.kart?.active });
     scene.events.once('shutdown', () => {
       off();
       ilk.remove(false);

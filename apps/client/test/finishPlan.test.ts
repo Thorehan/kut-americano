@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FINISH_BONUS, Game, asKut, decideBotAction, teamOf, type RoundResult } from '@kut/core';
-import { discardNote, finishLine, flatRack, flowGroups, okeyHeldPenalty, seatPoints, stripFit } from '../src/view/finishPlan';
+import { discardNote, finishLine, flatRack, flowGroups, okeyHeldPenalty, penaltyRows, seatPoints, stripFit } from '../src/view/finishPlan';
 
 const res = (o: Partial<RoundResult>): RoundResult => ({
   roundIndex: 0, contractName: 'x', winner: 2, finishType: 'normal', multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0], ...o,
@@ -38,6 +38,37 @@ describe('§74 puanlar gerçek hesapla (el sonu tablosuyla aynı)', () => {
     expect(seatPoints(r, 2, false).calc).toBe(`${FINISH_BONUS} ×2`);
     expect(seatPoints(r, 0, false).calc).toBe('37 ×2');
     expect(seatPoints(r, 3, false)).toEqual({ own: 70, calc: '10 ×2 +50', extra: true });
+  });
+});
+
+describe('el sonu: cezalar tür tür, elde kalanın çarpanından ayrı', () => {
+  const parts = { islek: [0, 100, 0, 50], okeyTaken: [50, 50, 0, 0], okeyHeld: [0, 100, 0, 0] };
+  const extras = [50, 250, 0, 50];
+  it('tekli: elde kalan + cezalar = motorun yazdığı; bitirenin de cezası olabilir', () => {
+    const r = res({ winner: 0, multiplier: 2, penalties: [0, 85, 126, 74], extras, extraParts: parts, deltas: [-50, 420, 252, 198] });
+    expect(penaltyRows(r, 0, false)).toEqual({ hand: -100, calc: `${FINISH_BONUS} ×2`, rows: [{ name: 'Okey çaldırma', amount: 50 }] });
+    expect(penaltyRows(r, 1, false)).toEqual({
+      hand: 170,
+      calc: '85 ×2',
+      rows: [{ name: 'İşlek atma', amount: 100 }, { name: 'Okey çaldırma', amount: 50 }, { name: 'Elde okey', amount: 100 }],
+    });
+    expect(penaltyRows(r, 2, false)!.rows).toEqual([]);
+    [0, 1, 2, 3].forEach((i) => {
+      const c = penaltyRows(r, i, false)!;
+      expect(c.hand + c.rows.reduce((a, x) => a + x.amount, 0)).toBe(r.deltas[i]);
+    });
+  });
+  it('eşli: bitirenin eşinde elde kalan 0, cezası yine yazar; satırların toplamı takımın puanı', () => {
+    const r = res({ winner: 0, multiplier: 2, penalties: [0, 85, 0, 74], extras: [0, 50, 50, 0], extraParts: { islek: [0, 0, 50, 0], okeyTaken: [0, 50, 0, 0], okeyHeld: [0, 0, 0, 0] }, deltas: [-50, 368] });
+    expect(penaltyRows(r, 2, true)).toEqual({ hand: 0, calc: '', rows: [{ name: 'İşlek atma', amount: 50 }] });
+    for (const t of [0, 1]) {
+      const sum = [0, 1, 2, 3].filter((i) => teamOf(i) === t).map((i) => penaltyRows(r, i, true)!).reduce((a, c) => a + c.hand + c.rows.reduce((b, x) => b + x.amount, 0), 0);
+      expect(sum).toBe(r.deltas[t]);
+    }
+  });
+  it('çarpan yokken hesap satırı yazılmaz; döküm yoksa tablo eskisi gibi', () => {
+    expect(penaltyRows(res({ penalties: [37, 0, 0, 0], extras, extraParts: parts, deltas: [87, 0, 0, 0] }), 0, false)).toMatchObject({ hand: 37, calc: '' });
+    expect(penaltyRows(res({ extras }), 0, false)).toBeNull();
   });
 });
 

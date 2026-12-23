@@ -18,6 +18,25 @@ export function seatPoints(r: RoundResult, i: number, team: boolean): { own: num
 }
 
 /**
+ * El sonu tablosunun "Cezalar" sütunu: oyuncunun ek cezaları tür tür. Çarpılmazlar; `hand` (elde kalan, çarpanlı)
+ * ile toplamları `seatPoints().own` eder. Döküm yoksa (ek ceza yok, eski kayıt ya da eski sunucu) null: tablo
+ * sütunsuz çizilir, ek ceza eskisi gibi hesabın sonunda "+N" yazar.
+ */
+export function penaltyRows(r: RoundResult, i: number, team: boolean): { hand: number; calc: string; rows: { name: string; amount: number }[] } | null {
+  const p = r.extraParts;
+  if (!p) return null;
+  const rows = [
+    { name: 'İşlek atma', amount: p.islek[i] },
+    { name: 'Okey çaldırma', amount: p.okeyTaken[i] },
+    { name: 'Elde okey', amount: p.okeyHeld[i] },
+  ].filter((x) => x.amount > 0);
+  const base = i === r.winner ? FINISH_BONUS : r.penalties[i];
+  const hand = seatPoints(r, i, team).own - (r.extras[i] ?? 0);
+  // çarpan yoksa hesap satırı haptaki sayının aynısı olurdu
+  return { hand, calc: r.multiplier > 1 && hand ? `${base} ×${r.multiplier}` : '', rows };
+}
+
+/**
  * N42: "elinde okey kaldı" duyurusu. Ceza okey başına yazılır (iki okey = +100); tutar çekirdeğin olay
  * metnindeki "+N" (çevrimiçide de gelir), yoksa eldeki okey sayısından.
  */
@@ -33,12 +52,15 @@ export function noWinnerLine(r: RoundResult, name: string): string {
   return `${name} · kimse bitiremedi, herkes ${r.multiplier > 1 ? `elindekinin ${r.multiplier} katını` : 'elindekini'} yazar`;
 }
 
-/** El sonu tablosunun dipnotu. Çift Eli'nde elde kalan okey çarpana girer, işlek girmez; öbür ellerde ikisi de çarpılmaz. */
+/** El sonu tablosunun dipnotu. Çift Eli'nde elde kalan okey çarpana girer, işlek ve okey çaldırma girmez; öbür ellerde hiçbiri çarpılmaz. */
 export function roundNote(r: RoundResult, team: boolean): string {
-  // takımda tek satıra sığmaz: son kelime düğmenin altında kalmasın diye anlamlı yerden iki satır
-  const head = team ? 'Takım puanı: karşı takım iki elin toplamını yazar.\n' : '';
-  if (r.ciftEli) return `${head}En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil · işlek +50 (çarpılmaz)`;
-  return `${head || 'Puanlar ceza puanıdır. '}En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)`;
+  // hep iki anlamlı satır: tek satıra sığmayan yazının son kelimesi düğmenin altında kalmasın
+  const takim = 'Takım puanı: karşı takım iki elin toplamını yazar. En düşük toplam kazanır.\n';
+  if (r.ciftEli)
+    return team
+      ? `${takim}Elde kalan her okey +50, çarpana dahil · işlek atma ve okey çaldırma +50, çarpılmaz`
+      : 'En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil\nİşlek atma ve okey çaldırma +50, çarpılmaz';
+  return `${team ? takim : 'Puanlar ceza puanıdır. En düşük toplam kazanır\n'}İşlek atma, okey çaldırma ve elde kalan her okey +50, çarpılmaz`;
 }
 
 /** Puan tablosunda elin yanındaki "×N": kimsenin bitiremediği Çift Eli'nde de yazar. */
