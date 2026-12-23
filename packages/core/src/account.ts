@@ -89,7 +89,7 @@ export interface AccountRecord {
   hazir?: HazirData;
   /** K36: son günlerin kutuya yazılmış internetsiz bot oyunu KP'si (gün başına; tekrar gelen paket eklemez). */
   offline?: OfflineDay[];
-  /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
+  /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; hesap adı ve kimliği yazılmaz). */
   ownerLog?: OwnerLogEntry[];
   /** Giriş sistemi: kullanıcı adı, parola özeti, e-posta, oturumlar, bekleyen kodlar (bayrak kapalıyken hiç oluşmaz). */
   auth?: AuthData;
@@ -97,14 +97,31 @@ export interface AccountRecord {
   nick?: 'suggested' | 'chosen';
 }
 
-/** Yapımcı işlem kaydı satırı (N40). */
+/** Yapımcı işlem kaydı satırı (N40). Hesap işlemlerinde yalnız tür ve zaman: hangi hesap olduğu yazılmaz. */
 export interface OwnerLogEntry {
   at: number;
   op: 'accountRemove' | 'posta' | 'postaOff' | 'kutuYanit' | 'kutuAd';
-  /** Silinen hesabın adı / mesajın başlığı (gelen kutusu işlemlerinde boş). */
-  name: string;
-  /** Kısa kimlik (K-XXXX) / mesajdaki KP. */
-  short: string;
+  /** Genel mesajın başlığı (yalnız posta). */
+  name?: string;
+  /** Genel mesajdaki KP (yalnız posta). */
+  short?: string;
+}
+
+/** Yapımcının kaydında tutulan en çok işlem satırı. */
+export const OWNER_LOG_MAX = 100;
+
+const POSTA_OPS: readonly OwnerLogEntry['op'][] = ['posta', 'postaOff'];
+
+/** Eski satırlardaki hesap adı ve kısa kimlik çıkarılmış kayıt (değişiklik yoksa aynı nesne). */
+export function cleanOwnerLog(rec: AccountRecord): AccountRecord {
+  const bad = (x: OwnerLogEntry) => !POSTA_OPS.includes(x.op) && (x.name !== undefined || x.short !== undefined);
+  if (!rec.ownerLog?.some(bad)) return rec;
+  return { ...rec, ownerLog: rec.ownerLog.map((x) => (bad(x) ? { at: x.at, op: x.op } : x)) };
+}
+
+/** Yapımcının işlem kaydına satır ekler. */
+export function addOwnerLog(rec: AccountRecord, entry: OwnerLogEntry): AccountRecord {
+  return cleanOwnerLog({ ...rec, ownerLog: [...(rec.ownerLog ?? []), entry].slice(-OWNER_LOG_MAX) });
 }
 
 export interface NameReg {

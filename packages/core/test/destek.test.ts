@@ -241,6 +241,19 @@ describe('gelen kutusu', () => {
     expect((await w.list(o, { durum: 'kapali' })).list.map((x) => x.ref)).toEqual([a.list[0].ref]);
   });
 
+  it('veri başvurusu: hiç oynamamış hesap da gönderir; yapımcı yanıt için son günü görür, yanıt son günü silmez', async () => {
+    const w = world();
+    const o = await w.user('Yapan Kişi');
+    const u = await w.user('Yeni Gelen', 0);
+    const now = Date.now();
+    expect((await w.yaz(u, { ...MSG, tur: 'veri' }, now)).status).toBe(201);
+    const is = (await w.list(o)).list[0];
+    expect(is).toMatchObject({ k: 'mesaj', tur: 'veri', son: now + DESTEK.veriMs });
+    expect((await w.own(o, 'yanit', { ref: is.ref, text: 'Yanıt', key: 'yanit-1' })).body).toMatchObject({ is: { son: now + DESTEK.veriMs } });
+    await w.yaz(o, MSG);
+    expect((await w.list(o)).list.find((x) => x.k === 'mesaj' && x.tur === 'hata')).not.toHaveProperty('son');
+  });
+
   it('yanıt oyuncunun Posta kutusuna düşer, çift gönderim tek mesaj; bildirimde uyarı olur', async () => {
     const w = world();
     const o = await w.user('Yapan Kişi');
@@ -257,7 +270,9 @@ describe('gelen kutusu', () => {
     const items = (await u.st.load())!.mail!.items!.filter((x) => x.id.startsWith('y:'));
     expect(items.map((x) => x.text)).toEqual(['Düzelttik', 'Lütfen saygılı ol']);
     const log = (await o.st.load())!.ownerLog!;
-    expect(log.every((x) => x.op === 'kutuYanit' && x.name === '')).toBe(true);
+    // işlem kaydında kime yapıldığı yazmaz: yalnız tür ve zaman
+    expect(log.length).toBeGreaterThan(0);
+    for (const x of log) expect(x).toEqual({ at: expect.any(Number), op: 'kutuYanit' });
   });
 
   it('ad geri alınır: varsayılan ad, ücretsiz yeni seçim, aynı ad yeniden alınamaz', async () => {

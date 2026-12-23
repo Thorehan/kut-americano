@@ -17,7 +17,7 @@
  *   POST /v1/owner/kutu/yanit { ref, text, key }       → { ok, is }        (oyuncunun Posta kutusuna düşer)
  *   POST /v1/owner/kutu/ad { ref }                     → { ok, is }        (yalnız bildirimde)
  */
-import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, secretMatches, sha256Hex } from './account';
+import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, addOwnerLog, secretMatches, sha256Hex } from './account';
 import { nameKey } from './nametext';
 import { POSTA, addMail, plainText } from './posta';
 import { isTesterRecord } from './spectate';
@@ -35,6 +35,8 @@ export const DESTEK = {
   ipSaat: 20,
   /** Mesaj: iş KAPANDIKTAN sonra bu kadar (kullanıcı kararı). Açık mesaj silinmez. */
   mesajMs: 90 * DAY,
+  /** Veri başvurusu en geç bu sürede yanıtlanır. */
+  veriMs: 30 * DAY,
   /** Bildirim ve işteki işlem: YAPILDIĞI andan bu kadar; işin açık ya da kapalı olması değiştirmez. */
   bildirimMs: 90 * DAY,
   /** Kutudaki en çok iş; dolunca önce kapalı olanlar düşer. */
@@ -45,7 +47,8 @@ export const DESTEK = {
   sonMax: 5,
 } as const;
 
-export const DESTEK_TUR = ['hata', 'oneri', 'hesap', 'diger'] as const;
+/** `veri`: kişisel veri başvurusu (bilgi, düzeltme, silme); yapımcıya yanıt için son gün de gösterilir. */
+export const DESTEK_TUR = ['hata', 'oneri', 'hesap', 'veri', 'diger'] as const;
 export type DestekTur = (typeof DESTEK_TUR)[number];
 export const BILDIR_NEDEN = ['ad', 'taciz', 'bekletme', 'hile', 'diger'] as const;
 export type BildirNeden = (typeof BILDIR_NEDEN)[number];
@@ -82,6 +85,8 @@ export interface MesajRec extends IsBase {
   surum: string;
   cihaz: 'telefon' | 'bilgisayar';
   yanit?: { text: string; at: number };
+  /** Yalnız veri başvurusunda: yanıt için son gün. */
+  son?: number;
 }
 
 export interface BildirimRec extends IsBase {
@@ -283,14 +288,15 @@ export async function destekGonder(store: AccountStore, id: string, secret: stri
   // özetler hesaplanırken başka istek işlenmiş olabilir: kayıt yeniden okunur, hak gönderimden önce ayrılır
   const rec = await store.load();
   if (!rec) return err(401, GONE);
-  if ((rec.card?.games ?? 0) < 1 && !isTesterRecord(rec)) return err(403, 'Mesaj göndermek için önce bir oyun bitir.', { reason: 'erken' });
+  // veri başvurusu bir haktır: hiç oynamamış hesap da gönderebilir
+  if (b.tur !== 'veri' && (rec.card?.games ?? 0) < 1 && !isTesterRecord(rec)) return err(403, 'Mesaj göndermek için önce bir oyun bitir.', { reason: 'erken' });
   const d = destekOf(rec, now);
   if (!d.m.some((x) => x.key === key)) {
     if (d.m.length >= DESTEK.mesajGun) return err(429, 'Bugün çok mesaj gönderdin — yarın tekrar yazabilirsin.');
     await store.save({ ...rec, destek: { ...d, m: [...d.m, { key, at: now }] } });
   }
   const surum = typeof b.surum === 'string' ? b.surum.replace(/[^\w.+-]/g, '').slice(0, 24) : '';
-  const is: MesajRec = { k: 'mesaj', ref, acct: id, ad: nameOf(rec), at: now, durum: 'yeni', tur: b.tur as DestekTur, text, surum, cihaz: b.cihaz === 'telefon' ? 'telefon' : 'bilgisayar' };
+  const is: MesajRec = { k: 'mesaj', ref, acct: id, ad: nameOf(rec), at: now, durum: 'yeni', tur: b.tur as DestekTur, text, surum, cihaz: b.cihaz === 'telefon' ? 'telefon' : 'bilgisayar', ...(b.tur === 'veri' ? { son: now + DESTEK.veriMs } : {}) };
   const done = await put(is).catch(() => null);
   if (!done) return err(503, 'Şu an gönderilemedi — biraz sonra tekrar dene.');
   return { status: 201, body: { ok: true } };
@@ -360,6 +366,8 @@ export interface MesajView extends IsOrtak {
   surum: string;
   cihaz: 'telefon' | 'bilgisayar';
   yanit?: { text: string; at: number };
+  /** Yalnız veri başvurusunda: yanıt için son gün. */
+  son?: number;
 }
 
 export interface BildirimView extends IsOrtak {
@@ -382,7 +390,7 @@ export interface KutuListe {
 
 export function isView(is: IsRec, name?: string): IsView {
   const base: IsOrtak = { ref: is.ref, durum: is.durum, at: is.at, ad: is.ad, short: testerShortId(is.acct), ...(name && name !== is.ad ? { simdi: name } : {}) };
-  if (is.k === 'mesaj') return { ...base, k: 'mesaj', tur: is.tur, text: is.text, surum: is.surum, cihaz: is.cihaz, ...(is.yanit ? { yanit: is.yanit } : {}) };
+  if (is.k === 'mesaj') return { ...base, k: 'mesaj', tur: is.tur, text: is.text, surum: is.surum, cihaz: is.cihaz, ...(is.yanit ? { yanit: is.yanit } : {}), ...(is.son ? { son: is.son } : {}) };
   const nedenler: BildirimView['nedenler'] = {};
   for (const x of is.by) nedenler[x.neden] = (nedenler[x.neden] ?? 0) + 1;
   const son = is.by.slice(-DESTEK.sonMax).reverse().map(({ neden, at, oda }) => ({ neden, at, ...(oda ? { oda } : {}) }));
@@ -458,7 +466,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     if (!next) return err(404, IS_GONE);
     if (log) {
       const cur = (await store.load()) ?? rec;
-      await store.save({ ...cur, ownerLog: [...(cur.ownerLog ?? []), { at: now, op: log, name: '', short: testerShortId(next.acct) }].slice(-100) });
+      await store.save(addOwnerLog(cur, { at: now, op: log }));
     }
     const who = await env.peek(next.acct).catch(() => null);
     return { status: 200, body: { ok: true, is: isView(next, who?.name) } };
