@@ -56,14 +56,14 @@ import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
-import { inviteCard, openFriends } from '../ui/friends';
-import { DAVET_Y, davetAnahtari, davetYeri } from '../view/davetKarti';
+import { openFriends } from '../ui/friends';
+import { DavetIzle } from '../ui/davetIzle';
 import { showNameLost } from '../ui/nameLost';
 import { faceTexture } from '../ui/yuzCiz';
 import { isOldFace } from '../ui/yuzler';
 import { needsFacePick, showFacePick } from '../ui/yuzSec';
 import { showSessionDropped } from '../ui/sessionDropped';
-import { dismissInvite, friendsBadge, liveInvites, onFriends, refreshFriends, setWhere } from '../net/friends';
+import { friendsBadge, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
 import { passMenuCard, showPass } from '../ui/pass';
@@ -1415,7 +1415,7 @@ export class MenuScene extends Phaser.Scene {
     this.netFaded = off;
     this.botsBtn.setColor(off ? UI.green : UI.blue);
     for (const o of this.netLine) o.setVisible(off && !strip);
-    this.netKp.setVisible(off && !this.inviteC?.active); // çağrı kartı aynı bantta
+    this.netKp.setVisible(off && !this.davet?.kart?.active); // çağrı kartı aynı bantta
     const searching = matchQueue.active && left <= 0;
     if (searching && !this.searchOn) this.startSearchGlow();
     else if (!searching && this.searchOn) this.stopSearchGlow();
@@ -2075,19 +2075,22 @@ export class MenuScene extends Phaser.Scene {
   private friendsWin: { close: () => void; c: Phaser.GameObjects.Container } | null = null;
   private friendsBadgeG: Phaser.GameObjects.Container | null = null;
   private friendsBadgeAt = { x: 0, y: 0 };
-  private inviteC: Phaser.GameObjects.Container | null = null;
+  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); pencere açıkken ekranın en üstünde, pencerenin önünde. */
+  private davet: DavetIzle | null = null;
 
   private watchFriends() {
     this.friendsWin = null;
-    this.inviteC = null;
-    setWhere('menu');
-    const off = onFriends(() => {
-      this.paintFriendsBadge();
-      this.showInvite();
+    this.davet = new DavetIzle(this, {
+      ustte: () => this.modalOpen(),
+      katil: (code) => {
+        const go = () => this.scene.start('lobby', { join: code });
+        if (!this.askAccount(go)) go();
+      },
     });
+    setWhere('menu');
+    const off = onFriends(() => this.paintFriendsBadge());
     this.events.once('shutdown', off);
     this.paintFriendsBadge();
-    this.time.delayedCall(900, () => this.showInvite());
     // davet bağlantısı (§61: ?davet=KOD; eski ?arkadas=KOD da çalışır): Ekle sekmesi "istek gönder" ile açılır
     const params = new URLSearchParams(location.search);
     const q = params.get('davet') ?? params.get('arkadas');
@@ -2165,45 +2168,6 @@ export class MenuScene extends Phaser.Scene {
     bg.fillStyle(0xe8483c, 1);
     bg.fillCircle(x, y, 11);
     this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 13, '#fff', 900).setOrigin(0.5)]).setDepth(6);
-  }
-
-  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. Pencere açıkken ekranın en üstünde, pencerenin önünde. */
-  private showInvite() {
-    // K25a uyum: .at() iOS 15.4 öncesinde yok (15.0–15.3 Safari'de davet şeridi açılırken çökerdi)
-    const invites = liveInvites();
-    const inv = invites[invites.length - 1];
-    const key = davetAnahtari(inv);
-    if (this.inviteC?.active && this.inviteC.getData('key') === key) return;
-    this.inviteC?.destroy();
-    this.inviteC = null;
-    if (!inv) return;
-    const card = inviteCard(
-      this,
-      inv,
-      DAVET_Y,
-      (code) => {
-        if (netYok(this)) return;
-        dismissInvite(inv.ref);
-        sfx.select();
-        const go = () => this.scene.start('lobby', { join: code });
-        if (!this.askAccount(go)) go();
-      },
-      () => dismissInvite(inv.ref),
-    );
-    card.setData('key', key);
-    const place = () => {
-      const p = davetYeri(this.modalOpen(), GAME_W);
-      card.setPosition(p.x, p.y).setScale(p.scale);
-    };
-    place();
-    const watch = this.time.addEvent({ delay: 100, loop: true, callback: place });
-    card.once('destroy', () => watch.remove());
-    this.inviteC = card;
-    if (decorative()) {
-      card.setAlpha(0);
-      this.tweens.add({ targets: card, alpha: 1, duration: 220 });
-    }
-    sfx.select();
   }
 
   // ------------------------------------------------------------ alt sekme çubuğu
