@@ -1435,6 +1435,7 @@ export class MenuScene extends Phaser.Scene {
     for (const o of this.netLine) o.setVisible(off && !strip);
     this.netKp.setVisible(off && !this.davet?.kart?.active); // çağrı kartı aynı bantta
     const searching = matchQueue.active && left <= 0;
+    this.onlineSub.setY(searching ? 264 : 278); // aranırken düğmenin ışık çerçevesi (üst çizgisi 280) yazıdan geçmesin
     if (searching && !this.searchOn) this.startSearchGlow();
     else if (!searching && this.searchOn) this.stopSearchGlow();
   }
