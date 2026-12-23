@@ -1059,7 +1059,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(pb);
       c.add(txt(this, GAME_W / 2, py + 15, `${fmt(cur)} / ${fmt(goal)}`, 16, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       const left = goal - cur;
-      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı · ödülü bu karttan alınır' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
+      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} eşya kaldı`) : view.reward > 0 ? 'Tamamlandı · ödülü bu karttan alınır' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
       py += 82;
     }
     if (card.kind === 'tier') {
@@ -1340,7 +1340,7 @@ export class ProfileScene extends Phaser.Scene {
       chipT.setPosition(x + w - 18 - cw / 2, y + 240);
       c.add([chip, chipT]);
       c.add(fitText(txt(this, x + 18, y + 240, '', 22, '#ffffff', 900).setOrigin(0, 0.5), t.name, w - 36 - cw - 10, 22, 16));
-      c.add(txt(this, x + 18, y + 270, ustaLocked ? 'Satılmaz · rozetle açılır' : 'Usta parçası · satılmaz', 14, UI.muted, 900).setOrigin(0, 0.5));
+      c.add(txt(this, x + 18, y + 270, ustaLocked ? 'Satılmaz · rozetle açılır' : 'Usta eşyası · satılmaz', 14, UI.muted, 900).setOrigin(0, 0.5));
       if (ustaLocked) {
         // ilerleme: rozet adı + şu an / hedef; dokununca rozetin ayrıntısı
         // §72 A şartı: yazı çubuğun üstünde, dolgunun içinde değil
@@ -1488,7 +1488,7 @@ export class ProfileScene extends Phaser.Scene {
       chip.fillRoundedRect(RX, IY + 92 - 13, cw, 26, 13);
       chipT.setPosition(RX + cw / 2, IY + 92);
       c.add([chip, chipT]);
-      c.add(txt(this, RX + cw + 12, IY + 92, owned ? 'Usta parçası · senin' : 'Satılmaz · rozetle açılır', 16, UI.muted, 900).setOrigin(0, 0.5));
+      c.add(txt(this, RX + cw + 12, IY + 92, owned ? 'Usta eşyası · senin' : 'Satılmaz · rozetle açılır', 16, UI.muted, 900).setOrigin(0, 0.5));
     } else if (!owned && !t.requires && t.price > 0) {
       c.add(this.add.image(RX + 14, IY + 92, 'coin').setScale(0.5));
       c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
@@ -1642,7 +1642,7 @@ export class ProfileScene extends Phaser.Scene {
       }
       c.add(txt(this, x + 22, y + 155, done ? 'Set rozeti kazanıldı ✓' : 'Tamamla: set rozeti', 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
     } else if (st.type === 'pass') {
-      c.add(txt(this, x + 22, y + 155, done ? 'Hepsi senin ✓' : "Pass'te parça parça", 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
+      c.add(txt(this, x + 22, y + 155, done ? 'Hepsi senin ✓' : "Pass'te birer birer", 14, done ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5));
     } else {
       const pr = setPrice(st);
       if (pr.left > 0) {
@@ -1721,7 +1721,7 @@ export class ProfileScene extends Phaser.Scene {
     this.sheet?.destroy();
     this.sheet = null;
     this.redraw();
-    showNotice(this, 'success', `${st.name} Seti takıldı · ${n} parça`);
+    showNotice(this, 'success', `${st.name} Seti takıldı · ${n} eşya`);
   }
 
   /** §72 set önizlemesi (ⓘ): örnek masa beş parçayla; sağda parça listesi. */
@@ -1755,7 +1755,7 @@ export class ProfileScene extends Phaser.Scene {
     const RW = X0 + W - 24 - RX;
     c.add(fitText(txt(this, RX, IY + 4, '', 30, '#ffffff', 900).setOrigin(0, 0), `${st.name} Seti`, RW, 30, 20));
     c.add(txt(this, RX, IY + 46, st.type === 'usta' ? 'Usta seti · satılmaz' : st.type === 'pass' ? 'Küt Pass seti · satılmaz' : 'KP seti · %25 indirim', 17, UI.muted, 800).setOrigin(0, 0));
-    c.add(txt(this, RX, IY + 84, `${n} / ${pcs.length} parça senin`, 20, n === pcs.length ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
+    c.add(txt(this, RX, IY + 84, `${n} / ${pcs.length} eşya senin`, 20, n === pcs.length ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
     pcs.forEach((q, i) => {
       const ry = IY + 120 + i * 54;
       const rg = this.add.graphics();
@@ -1796,7 +1796,7 @@ export class ProfileScene extends Phaser.Scene {
     });
     const paint = () => {
       segs.forEach((b, i) => b.setSelected((i === 0) === cur, UI.slate));
-      note.setText(cur ? 'Şu an kullandığın' : 'Beş parça birlikte');
+      note.setText(cur ? 'Şu an kullandığın' : 'Beş eşya birlikte');
     };
     const fields: Record<string, string> = {};
     for (const q of pcs) if (q.item) fields[themeSlot(q.kind)] = q.id;
@@ -1879,7 +1879,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(txt(this, rx, y, b, size, col, 900).setOrigin(1, 0.5));
     };
     const off = pr.full - pr.set;
-    row(y0 + 230, `Kalan ${pr.left} parça, tek tek`, `${fmt(pr.full)} KP`, UI.cream);
+    row(y0 + 230, `Kalan ${pr.left} eşya, tek tek`, `${fmt(pr.full)} KP`, UI.cream);
     row(y0 + 264, `Set indirimi (%${Math.round(SET_DISCOUNT * 100)})`, `−${fmt(off)} KP`, UI.greenHex);
     const ln = this.add.graphics();
     ln.lineStyle(2, UI.stroke, 0.5).lineBetween(lx, y0 + 290, rx, y0 + 290);
@@ -1889,7 +1889,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add([pay, this.add.image(pay.x - pay.width - 22, y0 + 322, 'coin').setScale(0.46)]);
     const after = p.kp - pr.set;
     c.add(txt(this, rx, y0 + 358, enough ? `Sonra kalan: ${fmt(after)} KP` : `KP yetmiyor: ${fmt(-after)} eksik`, 15, enough ? UI.muted : UI.redHex, 900).setOrigin(1, 0.5));
-    c.add(txt(this, lx, y0 + 358, 'Sahip olduğun parçaya yeniden ödemezsin.', 15, UI.muted, 800).setOrigin(0, 0.5));
+    c.add(txt(this, lx, y0 + 358, 'Sahip olduğun eşyaya yeniden ödemezsin.', 15, UI.muted, 800).setOrigin(0, 0.5));
     // çift dokunuş iki kez ödetmez: buySet ikinci çağrıda kalan parça bulamaz ('owned'); düğme de ilk dokunuşta kapanır
     const buy = new Button(this, GAME_W / 2 - 130, y0 + H - 60, 250, 60, `Al · ${fmt(pr.set)}`, () => {
       buy.setEnabled(false);
@@ -1901,7 +1901,7 @@ export class ProfileScene extends Phaser.Scene {
       }
       close();
       this.redraw();
-      showNotice(this, 'success', `${st.name} Seti senin · 5 parça`);
+      showNotice(this, 'success', `${st.name} Seti senin · 5 eşya`);
     }, UI.green, 21);
     buy.setEnabled(enough);
     c.add(buy);
