@@ -110,6 +110,7 @@ import { avatar, avatarFace, creamTile } from '../ui/hud';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeyPillWidth, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { rackImage } from '../ui/rackArt';
+import { rackIsik } from '../ui/rackIsik';
 import { type Gorunum, gorunumVitrini } from '../ui/vitrin';
 import { HEDIYE_PENCERE, type HediyeYeri, hediyeEtiketi, hediyeSecimi, hediyeUcur } from '../ui/hediye';
 import { giftsSupported, sendGift, sendGiftPref, settleGift } from '../net/hediye';
@@ -788,6 +789,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.vitrin) this.time.delayedCall(2500, () => void loadHandFont());
     this.bgImg = this.add.image(0, 0, 'table-bg').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-20);
     this.add.image(RACK.board.x, RACK.board.y, 'rack').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10);
+    rackIsik(this, this.rackOf(0), RACK.board.x, RACK.board.y, RACK.board.w, RACK.board.h)?.setDepth(-9.9); // taşların altında
     this.buildRail();
 
     this.ctrl =

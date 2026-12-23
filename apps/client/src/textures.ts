@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, Color, Tile } from '@kut/core';
 import { FONT, GAME_H, GAME_W, RACK, RENDER_SCALE, TABLE } from './layout';
 import { profile } from './profile';
+import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 
@@ -1402,6 +1403,9 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-altin': { top: '#eccb63', bottom: '#b58a24', grain: '#8a6414', grainA: 0.12, shelfTop: '#8a6414', shelfBot: '#634610', rim: 'rgba(255,250,225,0.65)', deco: 'leaf' },
 };
 
+/** Bu kimliğin çizimi var mı (yoksa Ceviz çizilir). */
+export const rackVar = (id: string | undefined): boolean => !!RACK_STYLES[id ?? ''] || yeniIstaka(id);
+
 /** Desen sabit kalsın diye küçük tohumlu rastgele (ıstaka kimliğine göre). */
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -1527,8 +1531,9 @@ function drawRackBase(ctx: CanvasRenderingContext2D, w: number, h: number, base:
  * shelves: rafların üst kenarı (tahta içi y); küçük boylarda boş bırakılabilir.
  */
 export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: number, id: string | undefined, shelves: number[], r: number) {
+  const rnd = seeded([...istakaTohumu(id ?? 'x')].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+  if (yeniIstaka(id)) return yeniIstakaCiz(ctx, w, h, id!, shelves, rnd, (...a) => roundRect(ctx, ...a), r);
   const st = RACK_STYLES[id ?? ''] ?? RACK_STYLES['rack-ceviz'];
-  const rnd = seeded([...(id ?? 'x')].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   const k = Math.min(1, h / 198 + 0.25);
   roundRect(ctx, 0, 0, w, h, r);
   const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -1713,7 +1718,7 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
  * dünya birimine iner. shelves tahta içi y (dünya birimi).
  */
 export function rackTexture(scene: Phaser.Scene, id: string | undefined, w: number, h: number, shelves: number[] = [], r = 14): string {
-  const sid = RACK_STYLES[id ?? ''] ? (id as string) : 'rack-ceviz';
+  const sid = rackVar(id) ? (id as string) : 'rack-ceviz';
   const key = `rackbd-${sid}-${Math.round(w)}x${Math.round(h)}-${shelves.map((s) => Math.round(s)).join('.')}-${r}`;
   if (scene.textures.exists(key)) return key;
   const S = RENDER_SCALE;
@@ -1732,7 +1737,7 @@ const VITRIN_EL: [number, Color, number][][] = [
 
 /** Oyuncu penceresi: üstünde o oyuncunun taşları duran ıstaka, tek dokuda. */
 export function rackLookTexture(scene: Phaser.Scene, rackId: string | undefined, tileId: string, w: number, h: number): string {
-  const sid = RACK_STYLES[rackId ?? ''] ? (rackId as string) : 'rack-ceviz';
+  const sid = rackVar(rackId) ? (rackId as string) : 'rack-ceviz';
   const st = TILE_STYLES[tileId] ?? TILE_STYLES['tile-klasik'];
   const key = `look-${sid}-${tileId}-${Math.round(w)}x${Math.round(h)}`;
   if (scene.textures.exists(key)) return key;
