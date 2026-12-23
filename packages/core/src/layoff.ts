@@ -1,5 +1,6 @@
 import { AddPosition, MAX_SERI_LAY, MELD_NAMES, MeldShape, addPosition, jokerSlots, jokerSwapIndex, seriEnd, withJokerSwapped, withTile } from './melds';
-import { COLOR_NAMES, MAX_VALUE, Tile, tileName } from './tiles';
+import { Message, Piece, msg, tilePiece } from './mesaj';
+import { COLOR_NAMES, MAX_VALUE, Tile } from './tiles';
 
 /**
  * Birden çok taşı AYNI pere tek seferde işleme planı (N43).
@@ -123,47 +124,61 @@ export function planLayoff<T extends MeldShape>(meld: T, tiles: readonly Tile[],
 const lower = (s: string) => s.toLocaleLowerCase('tr');
 const colorName = (c: string | null) => (c ? lower(COLOR_NAMES[c as keyof typeof COLOR_NAMES]) : '');
 
+/** Taş bu pere neden işlenemiyor (düz metin); işlenebiliyorsa null. Parçalı biçimi: layoffRefusalMsg. */
+export function layoffRefusal(meld: MeldShape, tile: Tile, limits: LayoffLimits = {}): string | null {
+  return layoffRefusalMsg(meld, tile, limits)?.text ?? null;
+}
+
 /**
  * Taş bu pere neden işlenemiyor (ekleme de okey değişimi de olmuyorsa). İşlenebiliyorsa null.
- * Metin taşı adıyla anar ve neyin uyacağını söyler: "Sarı 12 bu küte girmez: kütte sarı zaten var."
+ * Metin taşı anar ve neyin uyacağını söyler: "Sarı 12 bu küte girmez: kütte sarı 12 zaten var."
+ * `parts`ta taşlar ayrı parçadır, renk adı geçmez.
  */
-export function layoffRefusal(meld: MeldShape, tile: Tile, limits: LayoffLimits = {}): string | null {
-  const name = tileName(tile);
+export function layoffRefusalMsg(meld: MeldShape, tile: Tile, limits: LayoffLimits = {}): Message | null {
+  const name = tilePiece(tile);
+  /** Perin rengindeki taş, cümle içinde. */
+  const own = (value: number) => tilePiece({ color: meld.color, value, joker: false }, true);
   const canSwap = jokerSwapIndex(meld, tile) !== null;
   const pos = addPosition(meld, tile);
   if (meld.kind === 'cift') {
     if (canSwap) return null;
-    return tile.joker ? `Okey çifte eklenmez.` : `${name} bu çifte işlenmez: çifte taş eklenmez${meld.tiles.some((t) => t.joker) && meld.color ? `; okeyin yerine yalnız ${colorName(meld.color)} ${meld.value} geçer` : ''}.`;
+    if (tile.joker) return msg`${name} çifte eklenmez.`;
+    return meld.tiles.some((t) => t.joker) && meld.color
+      ? msg`${name} bu çifte işlenmez: çifte taş eklenmez; okeyin yerine yalnız ${own(meld.value)} geçer.`
+      : msg`${name} bu çifte işlenmez: çifte taş eklenmez.`;
   }
   if (meld.kind === 'kut') {
     if (canSwap || pos) return null;
-    if (tile.joker) return `Okey bu küte girmez: küt dolu (4 taş).`;
-    if (tile.value !== meld.value) return `${name} bu küte girmez: küt ${meld.value}'lerden oluşuyor.`;
-    if (meld.tiles.some((t) => !t.joker && t.color === tile.color)) return `${name} bu küte girmez: kütte ${colorName(tile.color)} ${meld.value} zaten var.`;
-    return `${name} bu küte girmez: küt dolu (4 taş).`;
+    if (!tile.joker) {
+      if (tile.value !== meld.value) return msg`${name} bu küte girmez: küt ${meld.value}'lerden oluşuyor.`;
+      if (meld.tiles.some((t) => !t.joker && t.color === tile.color)) return msg`${name} bu küte girmez: kütte ${tilePiece(tile, true)} zaten var.`;
+    }
+    return msg`${name} bu küte girmez: küt dolu (4 taş).`;
   }
   // seri
   if (canSwap) return null;
   if (pos) {
-    if (limits.fresh && meld.tiles.length >= MAX_SERI_LAY) return `${name} şimdi işlenmez: bu seriyi bu sırada dizdin, ${MAX_SERI_LAY} taştan uzatamazsın.`;
+    if (limits.fresh && meld.tiles.length >= MAX_SERI_LAY) return msg`${name} şimdi işlenmez: bu seriyi bu sırada dizdin, ${MAX_SERI_LAY} taştan uzatamazsın.`;
     const used = limits.used;
     if (used && used[pos] >= LAYOFF_END_LIMIT) {
       const other: AddPosition = pos === 'end' ? 'start' : 'end';
-      if (!(tile.joker && addPosition(meld, tile, other) === other && used[other] < LAYOFF_END_LIMIT)) return `${name} şimdi işlenmez: bu serinin bu ucuna bu sırada ${LAYOFF_END_LIMIT} taş işledin.`;
+      if (!(tile.joker && addPosition(meld, tile, other) === other && used[other] < LAYOFF_END_LIMIT)) return msg`${name} şimdi işlenmez: bu serinin bu ucuna bu sırada ${LAYOFF_END_LIMIT} taş işledin.`;
     }
     return null;
   }
-  if (tile.joker) return `Okey bu seriye girmez: seri 1'den 13'e dolu.`;
-  const c = colorName(meld.color);
+  if (tile.joker) return msg`${name} bu seriye girmez: seri 1'den 13'e dolu.`;
   const end = seriEnd(meld);
-  const fits: string[] = [];
-  if (meld.value > 1) fits.push(`${c} ${meld.value - 1}`);
-  if (end < MAX_VALUE) fits.push(`${c} ${end + 1}`);
-  for (const s of jokerSlots(meld)) fits.push(`${c} ${s.value} (okeyin yerine)`);
-  const what = fits.length ? `bu seriye ${fits.join(' ya da ')} işlenir` : 'bu seri dolu';
-  if (tile.color !== meld.color) return `${name} bu seriye girmez: seri ${c}; ${what}.`;
-  return `${name} bu seriye girmez: ${what}.`;
+  const fits: Piece[][] = [];
+  if (meld.value > 1) fits.push([own(meld.value - 1)]);
+  if (end < MAX_VALUE) fits.push([own(end + 1)]);
+  for (const s of jokerSlots(meld)) fits.push([own(s.value), word(' (okeyin yerine)')]);
+  const what = fits.length ? [word('bu seriye '), ...fits.flatMap((f, i) => (i ? [word(' ya da '), ...f] : f)), word(' işlenir')] : [word('bu seri dolu')];
+  // serinin rengi yalnız düz metinde söylenir: parçalı biçimde taş resimleri zaten gösterir
+  const color: Piece[] = tile.color !== meld.color ? [{ text: `seri ${colorName(meld.color)}; ` }] : [];
+  return msg`${name} bu seriye girmez: ${color}${what}.`;
 }
+
+const word = (text: string): Piece => ({ text, part: text });
 
 /** Ret metinlerinde per türü adı ("küt" / "seri" / "çift"). */
 export function meldKindName(meld: MeldShape): string {

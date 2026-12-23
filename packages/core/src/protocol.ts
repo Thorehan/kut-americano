@@ -4,6 +4,7 @@ import type { RackLayout } from './spectate';
 import type { DealInfo } from './deal';
 import type { PauseCan, PauseInfo, PauseOp, PauseVoteInfo } from './pause';
 import type { GiftResult } from './gifts';
+import type { MsgPart } from './mesaj';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -162,7 +163,8 @@ export type ServerMsg =
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
   | { t: 'spectateLobby'; code: string; lobby: LobbyInfo }
   /** reason 'kayit': giriş sistemi açık, hesap kayıtlı değil (istemci "hesabını tamamla" ekranını açar). */
-  | { t: 'error'; message: string; fatal?: boolean; reason?: 'kayit' }
+  /** parts: `message`ın taşları ayrı parça olan biçimi (mesaj.ts); taş geçmeyen hatada ve eski sunucuda yoktur. */
+  | { t: 'error'; message: string; fatal?: boolean; reason?: 'kayit'; parts?: MsgPart[] }
   /** firstHand: ilk el bitmeden çıktı (maç bozuldu; ilk seferde ceza yok). */
   | { t: 'left'; firstHand?: boolean }
   /**

@@ -1,4 +1,5 @@
 export * from './tiles';
+export * from './mesaj';
 export * from './melds';
 export * from './layoff';
 export * from './contracts';

@@ -1142,7 +1142,7 @@ export class Room {
     if (action.type !== 'nextRound' && this.deal && !dealDone(this.deal)) this.finishDeal(true);
     const r = g.act(seat, action);
     if (!r.ok) {
-      client?.send({ t: 'error', message: r.error });
+      client?.send({ t: 'error', message: r.error, ...(r.parts ? { parts: r.parts } : {}) });
       return;
     }
     this.pinned = null;

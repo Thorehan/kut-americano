@@ -1,4 +1,5 @@
-import { COLORS, Color, MAX_VALUE, Tile, colorIndex, tileName } from './tiles';
+import { MsgPart, msg, tilePiece } from './mesaj';
+import { COLORS, Color, MAX_VALUE, Tile, colorIndex } from './tiles';
 
 /** kut: aynı sayı farklı renk · seri: aynı renk ardışık · cift: aynı renk aynı sayı (çift eli) */
 export type MeldKind = 'kut' | 'seri' | 'cift';
@@ -107,8 +108,9 @@ export function asCift(tiles: readonly Tile[]): MeldShape | null {
 /**
  * Geçersiz grubun nedeni (§59): genel "geçersiz per" yerine neyin eksik olduğu söylenir.
  * `text` hata kartında, `short` hazırlık etiketinde. cift: Çift Eli'nde açmış oyuncu (2 taşlık çift geçerli).
+ * Taş anan nedende `parts` da gelir (mesaj.ts).
  */
-export function meldProblem(tiles: readonly Tile[], cift = false): { short: string; text: string } {
+export function meldProblem(tiles: readonly Tile[], cift = false): { short: string; text: string; parts?: MsgPart[] } {
   const { reals } = split(tiles);
   const n = tiles.length;
   if (cift && n === 2) return { short: 'Çift olmadı', text: 'Çift aynı renk ve aynı sayıdan iki taş olur (biri okey olabilir).' };
@@ -124,7 +126,7 @@ export function meldProblem(tiles: readonly Tile[], cift = false): { short: stri
       if (seen.has(t.color))
         return {
           short: 'Küt olmadı · aynı renk',
-          text: `Kütte her taş farklı renk olmalı: iki ${tileName(t)} aynı küte girmez.${cift ? ' İkisini çift olarak koyabilirsin.' : ''}`,
+          ...msg`Kütte her taş farklı renk olmalı: iki ${tilePiece(t)} aynı küte girmez.${cift ? ' İkisini çift olarak koyabilirsin.' : ''}`,
         };
       seen.add(t.color);
     }
