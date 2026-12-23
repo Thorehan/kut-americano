@@ -10,7 +10,7 @@
  *   oyundaki alıcı kartı oyun bitince görür (istemci bekletir, süresi dolmuşsa göstermez).
  * - Canlı tutma: `{"t":"ping"}` → `{"t":"pong"}`; Worker'da otomatik yanıtla (nesneyi uyandırmaz).
  */
-import type { PresenceInfo, PublicCard } from './social';
+import type { PresenceInfo, PublicCard, RequestNotice } from './social';
 
 export type Where = 'menu' | 'room' | 'game';
 const WHERES: Where[] = ['menu', 'room', 'game'];
@@ -18,6 +18,8 @@ const WHERES: Where[] = ['menu', 'room', 'game'];
 export const INVITE_TTL_MS = 10 * 60_000;
 export const INVITE_SAME_FRIEND_MS = 2 * 60_000;
 export const INVITES_PER_HOUR = 30;
+/** Aynı kişinin yeni isteği bu süre içinde kart açmaz, yalnız listeye düşer. */
+export const REQUEST_QUIET_MS = 10 * 60_000;
 export const PRESENCE_PING = '{"t":"ping"}';
 export const PRESENCE_PONG = '{"t":"pong"}';
 
@@ -43,6 +45,8 @@ export type PresenceServerMsg =
   | { t: 'status'; ref: string; where: Where | null; card?: PublicCard | null }
   | { t: 'invite'; ref: string; card: PublicCard | null; room: InviteRoom; exp: number }
   | { t: 'inviteResult'; ref: string; ok: boolean; reason?: 'offline' | 'off' | 'rate' | 'notFriend' }
+  /** Arkadaşlık isteği geldi (kayıt listede hazır). quiet: kart gösterilmesin, yalnız liste yenilensin. */
+  | ({ t: 'friendRequest'; quiet?: 1 } & RequestNotice)
   | { t: 'error'; message: string; fatal?: boolean }
   | { t: 'pong' };
 
@@ -54,6 +58,8 @@ export interface PresenceAtt extends PresenceInfo {
   lastTo: Record<string, number>;
   /** Şu anki odama süren çağrılarım (alıcının ref'i → oda, bitiş); odadan çıkınca silinir. */
   open?: Record<string, { room: InviteRoom; exp: number }>;
+  /** Bana kart olarak gösterilen son istekler (gönderen → an). */
+  asked?: Record<string, number>;
 }
 
 export interface PresenceSocket {
@@ -186,7 +192,7 @@ export class PresenceHub {
         return;
       }
       const where = WHERES.includes(msg.where as Where) ? (msg.where as Where) : 'menu';
-      const next: PresenceAtt = { ...info, where, sentAt: att?.sentAt ?? [], lastTo: att?.lastTo ?? {} };
+      const next: PresenceAtt = { ...info, where, sentAt: att?.sentAt ?? [], lastTo: att?.lastTo ?? {}, ...(att?.asked ? { asked: att.asked } : {}) };
       sock.setAtt(next);
       // hesabın öbür bağlantıları da güncel listeyi taşısın (eski listeyle kalan bağlantı çağrıyı geri çevirmesin)
       for (const s of this.socketsOf(next.id)) if (s !== sock) s.setAtt({ ...s.att()!, ...info });
@@ -258,6 +264,24 @@ export class PresenceHub {
         sock.send({ t: 'inviteResult', ref, ok: true });
         return;
       }
+    }
+  }
+
+  /**
+   * `from` hesabının isteği `to` hesabının listesine yazıldı: açık bütün bağlantılarına bildir. Bağlı değilse
+   * bir şey yapılmaz (istek listede bekler). İletiye gönderenin hesap kimliği yazılmaz.
+   */
+  request(to: string, from: string, n: RequestNotice) {
+    const now = this.now();
+    const socks = this.socketsOf(to);
+    const quiet = socks.some((s) => now - (s.att()!.asked?.[from] ?? -Infinity) < REQUEST_QUIET_MS);
+    for (const s of socks) {
+      if (!quiet) {
+        const a = s.att()!;
+        const live = Object.entries(a.asked ?? {}).filter(([, t]) => now - t < REQUEST_QUIET_MS);
+        s.setAtt({ ...a, asked: Object.fromEntries([...live.slice(-19), [from, now]]) });
+      }
+      s.send({ t: 'friendRequest', ref: n.ref, at: n.at, card: n.card, ...(n.owner ? { owner: true } : {}), ...(quiet ? { quiet: 1 } : {}) });
     }
   }
 

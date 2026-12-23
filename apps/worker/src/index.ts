@@ -46,6 +46,7 @@ import {
   PresenceSocket,
   PRESENCE_PING,
   PRESENCE_PONG,
+  RequestNotice,
   SocialEnv,
   applyPeerOp,
   cleanPublicCard,
@@ -1002,6 +1003,7 @@ export class AccountDO extends DurableObject<Env> {
     const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
     return {
       peer: (id, op) => acc(id).peer(op),
+      notify: (to, from, n) => this.ctx.waitUntil(this.env.PRESENCE.get(this.env.PRESENCE.idFromName('global')).request(to, from, n).catch(() => {})),
       owners: ownerIdsOf(this.env.OWNER_IDS),
       codes: {
         claim: (code, id) => acc(`code:${code}`).codeClaim(id),
@@ -1180,6 +1182,11 @@ export class PresenceDO extends DurableObject<Env> {
   /** Hesabın oturumları değişti (çıkış / yeni parola). */
   async kick(id: string): Promise<void> {
     this.hub.kick(id);
+  }
+
+  /** Yalnız AccountDO'dan: `to` hesabına yeni arkadaşlık isteği yazıldı (istemci çağıramaz). */
+  async request(to: string, from: string, n: RequestNotice): Promise<void> {
+    this.hub.request(to, from, n);
   }
 
   private wrap(ws: WebSocket): PresenceSocket {

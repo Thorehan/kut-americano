@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 // Çevrimiçi bağlantının kurulması ve taşıdığı arkadaş bilgisi (sahte sunucu; ekran yok).
-const h = vi.hoisted(() => ({ list: null as null | { ref: string }[] }));
+const h = vi.hoisted(() => ({ list: null as null | { ref: string }[], inc: [] as { ref: string; at: number; card: null }[] }));
 vi.mock('../src/account', () => ({
   accountToken: () => 'jeton',
   publicCard: () => null,
-  accountApi: async () => (h.list ? { status: 200, body: { code: 'K', friends: h.list.map((f) => ({ ...f, card: null, since: 0 })), incoming: [], outgoing: [] } } : null),
+  accountApi: async () => (h.list ? { status: 200, body: { code: 'K', friends: h.list.map((f) => ({ ...f, card: null, since: 0 })), incoming: h.inc, outgoing: [] } } : null),
 }));
 
 class Sock {
@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.clearAllTimers(); // önceki testin yoklaması bu teste karışmasın
   Sock.all = [];
   h.list = [];
+  h.inc = [];
   doc.visibilityState = 'visible';
   Object.assign(globalThis, { WebSocket: Sock, document: doc, location: { hostname: 'localhost', protocol: 'http:', search: '', host: 'localhost' } });
 });
@@ -125,4 +126,63 @@ it('kapatılan çağrı yeniden bağlanınca gelirse gösterilmez; yeni çağrı
   expect(F.liveInvites()).toHaveLength(0);
   s.onmessage!(inv(exp + 1));
   expect(F.liveInvites()).toHaveLength(1);
+});
+
+const row = (ref: string) => ({ ref, at: 1, card: null });
+const ask = (ref: string, quiet?: 1) => ({ data: JSON.stringify({ t: 'friendRequest', ...row(ref), ...(quiet ? { quiet } : {}) }) });
+
+it('gelen istek anında listede ve kart kuyruğunda; kart kapanınca listede kalır', async () => {
+  const F = await start();
+  const s = Sock.all[0];
+  s.up([]);
+  let n = 0;
+  F.onFriends(() => n++);
+  h.inc = [row('q1')];
+  s.onmessage!(ask('q1'));
+  expect(n).toBe(1);
+  expect(F.liveRequests()).toEqual([row('q1')]); // liste yanıtı beklenmeden
+  expect(F.socialView()!.incoming).toEqual([row('q1')]);
+  expect(F.friendsBadge()).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  F.dismissRequest('q1');
+  s.onmessage!(ask('q1'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(F.liveRequests()).toEqual([]);
+  expect(F.socialView()!.incoming).toHaveLength(1);
+});
+
+it('yanıtlanan ya da geri çekilen isteğin kartı kuyruktan çıkar', async () => {
+  const F = await start();
+  Sock.all[0].up([]);
+  h.inc = [row('q1')];
+  Sock.all[0].onmessage!(ask('q1'));
+  h.inc = [];
+  await F.respond('q1', true);
+  expect(F.liveRequests()).toEqual([]);
+});
+
+it('sessiz istek yalnız listeye düşer', async () => {
+  const F = await start();
+  Sock.all[0].up([]);
+  h.inc = [row('q1')];
+  Sock.all[0].onmessage!(ask('q1', 1));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(F.liveRequests()).toEqual([]);
+  expect(F.socialView()!.incoming).toHaveLength(1);
+});
+
+it('bağlantı kopukken gelen istek dönünce kart olur; açılışta bekleyenler ve listeye bakarken görülenler olmaz', async () => {
+  h.inc = [row('eski')];
+  const F = await start();
+  const s = Sock.all[0];
+  s.up([]);
+  h.inc = [row('eski'), row('bakarken')];
+  await F.refreshFriends();
+  expect(F.liveRequests()).toEqual([]);
+  s.onclose!();
+  h.inc = [...h.inc, row('koptu')];
+  await vi.advanceTimersByTimeAsync(2100);
+  Sock.all[1].up([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(F.liveRequests().map((r) => r.ref)).toEqual(['koptu']);
 });

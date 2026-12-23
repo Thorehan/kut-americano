@@ -322,7 +322,18 @@ export interface NamesEnv {
   drop?(key: string, id: string): Promise<void>;
 }
 
+/** Alıcının listesine düşen istek (socialView'daki `incoming` satırı gibi; hesap kimliği yok, `at` birkaç ms farklı olabilir). */
+export interface RequestNotice {
+  ref: string;
+  at: number;
+  card: PublicCard | null;
+  /** Oyunun yapımcısı (§64). */
+  owner?: true;
+}
+
 export interface SocialEnv {
+  /** Yeni istek alıcının kaydına yazıldı: bağlıysa hemen haber ver. Yalnız gerçekten bırakılan istekte çağrılır; sonucu beklenmez. */
+  notify?: (to: string, from: string, n: RequestNotice) => void | Promise<void>;
   /** Karşı hesabın nesnesinde işlemi uygular (Worker'da RPC). */
   peer(id: string, op: PeerOp): Promise<PeerReply>;
   /** Ad dizini (§61; yoksa adla ekleme kapalı). */
@@ -481,6 +492,13 @@ export async function friendsRequest(
       // 'ok' ya da 'quiet': gönderen farkı bilmez (§K8 ret/engel söylenmez)
       s.outgoing = [...without(s.outgoing, target), { id: target, ref, at: now, card: reply.card ?? null }];
       await commit();
+      // kayıttan sonra (alıcı hemen kabul edebilir) ve beklemeden: gönderenin yanıtı her durumda aynıdır
+      if (reply.r === 'ok') {
+        const n: RequestNotice = { ref, at: now, card: rec0.card ?? null, ...(env.owners?.includes(selfId) ? { owner: true } : {}) };
+        void Promise.resolve()
+          .then(() => env.notify?.(target, selfId, n))
+          .catch(() => {});
+      }
       return ok({ state: 'sent', ref, card: reply.card ?? null });
     }
     case 'respond': {

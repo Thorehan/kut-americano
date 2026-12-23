@@ -1,5 +1,5 @@
 import { reportNet } from './online';
-import type { InviteRoom, PresenceServerMsg, PublicCard, SocialView, Where } from '@kut/core';
+import type { InviteRoom, PresenceServerMsg, PublicCard, RequestNotice, SocialView, Where } from '@kut/core';
 import { PRESENCE_PING } from '@kut/core';
 import { accountApi, accountToken, publicCard } from '../account';
 import { SERVER_URLS } from './connection';
@@ -11,6 +11,8 @@ import { SERVER_URLS } from './connection';
  * - Çevrimiçi durum ve çağrılar: uygulama görünürken tek WebSocket (`/presence`). Arka plana gidince
  *   kapanır (arkadaşlar çevrimdışı görür), öne gelince yeniden açılır.
  * - Eski sunucu (uç nokta yok): `available` false olur; menüdeki sekme "yakında" der, oyun etkilenmez.
+ * - Arkadaşlık isteği anında düşer: önce listeye (`socialView().incoming`), aynı anda `liveRequests()` kuyruğuna.
+ *   Ekran kartı kuyruktan gösterir; süresi dolunca `dismissRequest`, istek listede kalır.
  * - Oyundayken gelen çağrı bekletilir, oyun bitince (menüye dönünce) süresi dolmamışsa gösterilir.
  */
 
@@ -45,6 +47,12 @@ let view: SocialView | null = null;
 let available: boolean | null = null;
 const online = new Map<string, { where: Where; card: PublicCard | null }>();
 const invites: Invite[] = [];
+/** Kartı henüz gösterilmemiş / kapatılmamış yeni istekler (eskiden yeniye). */
+let requests: RequestNotice[] = [];
+/** Kuyruğa bir kez girmiş (ya da sessiz gelmiş) istekler: aynı istek ikinci kez kart açmaz. */
+const noticed = new Set<string>();
+/** Bağlantı koptu: o arada gelen istekler yeniden bağlanınca listeden öğrenilir. */
+let missed = false;
 /** Kapatılan ya da katılınan çağrılar (arkadaş → bitiş anı): yeniden bağlanınca bir daha gösterilmez. */
 const seen = new Map<string, number>();
 /** Açık bağlantıyı ölü say: bırakılır, yenisi kurulur. */
@@ -108,6 +116,24 @@ export function dismissInvite(ref: string) {
   emit();
 }
 
+/** Kartı gösterilecek yeni arkadaşlık istekleri (eskiden yeniye). Yanıtlanan ya da geri çekilen istek kendiliğinden çıkar. */
+export function liveRequests(): RequestNotice[] {
+  return requests.filter((r) => !view || view.incoming.some((x) => x.ref === r.ref));
+}
+
+function queueRequest(q: RequestNotice, quiet = false) {
+  if (noticed.has(q.ref)) return;
+  noticed.add(q.ref);
+  if (!quiet) requests.push(q);
+}
+
+/** Kart kapandı (süre doldu ya da kapatıldı): kart bir daha gösterilmez, istek listede bekler. */
+export function dismissRequest(ref: string) {
+  if (!requests.some((r) => r.ref === ref)) return;
+  requests = requests.filter((r) => r.ref !== ref);
+  emit();
+}
+
 // ------------------------------------------------------------------ HTTP
 
 type Result<T = Record<string, unknown>> = { ok: true; body: T } | { ok: false; message: string; status: number };
@@ -125,12 +151,19 @@ async function call<T = Record<string, unknown>>(method: string, path: string, b
 }
 
 /** Listeyi sunucudan yenile. Çevrimiçi bağlantı yoksa kurulur; yeni arkadaş varsa bağlantının bilgisi de yenilenir. */
-export async function refreshFriends(): Promise<boolean> {
+export function refreshFriends(): Promise<boolean> {
+  return pull(false);
+}
+
+/** notice: listede ilk kez görülen istekler kart kuyruğuna da girsin (oyuncu listeye bakmıyorken alınan yenileme). */
+async function pull(notice: boolean): Promise<boolean> {
   const r = await call<SocialView>('GET', '/v1/friends');
   if (!r.ok) return false;
   available = true;
   const known = view && new Set(view.friends.map((f) => f.ref));
+  const asked = view && new Set(view.incoming.map((x) => x.ref));
   view = r.body;
+  if (notice && asked) for (const x of view.incoming) if (!asked.has(x.ref)) queueRequest(x);
   emit();
   // davet bağlantısı, karşı tarafın kabulü: arkadaşlık bu cihazdan bir işlem yapılmadan kuruldu
   if (known && view.friends.some((f) => !known.has(f.ref))) send({ t: 'refresh' });
@@ -233,6 +266,8 @@ function onMessage(m: PresenceServerMsg) {
       for (const o of m.online) online.set(o.ref, { where: o.where, card: o.card });
       retry = 0;
       emit();
+      if (missed) void pull(true);
+      missed = false;
       return;
     case 'status':
       if (m.where) online.set(m.ref, { where: m.where, card: m.card ?? online.get(m.ref)?.card ?? null });
@@ -247,6 +282,15 @@ function onMessage(m: PresenceServerMsg) {
       if (i >= 0) invites.splice(i, 1);
       invites.push({ ref: m.ref, card: m.card, room: m.room, exp: m.exp });
       emit();
+      return;
+    }
+    case 'friendRequest': {
+      const q: RequestNotice = { ref: m.ref, at: m.at, card: m.card, ...(m.owner ? { owner: true } : {}) };
+      // liste yanıtı beklenmez: kart göründüğü an istek listede de vardır
+      if (view && !view.incoming.some((x) => x.ref === q.ref)) view = { ...view, incoming: [...view.incoming, q] };
+      queueRequest(q, !!m.quiet);
+      emit();
+      void pull(false);
       return;
     }
     case 'inviteResult': {
@@ -301,6 +345,7 @@ function open(i = 0) {
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = null;
     online.clear();
+    missed = true;
     emit();
     // açılamadıysa sıradaki adres; açılıp koptuysa artan beklemeyle yeniden
     if (!opened && i + 1 < PRESENCE_URLS.length) return open(i + 1);
@@ -344,7 +389,7 @@ function closeSocket() {
 
 /** Liste + çevrimiçi bağlantı. Liste alınamadıysa (o an bağlantı yok) artan beklemeyle yeniden denenir. */
 async function boot() {
-  if (!(await refreshFriends()) && available === null) scheduleReconnect();
+  if (!(await pull(true)) && available === null) scheduleReconnect();
 }
 
 /** Uygulama açılışında bir kez: liste + çevrimiçi bağlantı; görünürlüğe göre aç/kapa. */

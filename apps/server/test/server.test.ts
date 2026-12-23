@@ -348,6 +348,13 @@ describe('arkadaşlar ve çevrimiçi durum (§54 K8)', () => {
     expect(inv).toMatchObject({ ref, room: { code: 'ABCD' }, card: { name: 'Ayşe' } });
     pa.ws.send('{"t":"ping"}');
     expect(await until(pa.got, (m) => m.t === 'pong')).toBeTruthy();
+    // arkadaşlık isteği bağlı alıcıya anında düşer; bildirilen istek kabul edilebilir
+    const c = await make('Ece');
+    expect((await fetch(`${base}/v1/friends/request`, { method: 'POST', headers: c.auth, body: JSON.stringify({ code: bCode }) })).status).toBe(200);
+    const asked = await until(pb.got, (m) => m.t === 'friendRequest');
+    expect(asked).toMatchObject({ card: { name: 'Ece' }, ref: (await list(b)).incoming[0].ref });
+    expect(pa.got.some((m) => m.t === 'friendRequest')).toBe(false);
+    expect((await fetch(`${base}/v1/friends/respond`, { method: 'POST', headers: b.auth, body: JSON.stringify({ ref: asked!.ref, accept: true }) })).status).toBe(200);
     pb.ws.close();
     expect(await until(pa.got, (m) => m.t === 'status' && m.where === null)).toBeTruthy();
     pa.ws.close();

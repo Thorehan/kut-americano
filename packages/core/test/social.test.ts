@@ -5,6 +5,8 @@ import {
   PresenceHub,
   PresenceServerMsg,
   PresenceSocket,
+  REQUEST_QUIET_MS,
+  RequestNotice,
   SOCIAL_LIMITS,
   SocialEnv,
   accountRequest,
@@ -23,7 +25,9 @@ function world() {
   const accounts = memoryAccounts();
   const codes = memoryCodes();
   let down = new Set<string>();
+  const notices: { to: string; from: string; n: RequestNotice }[] = [];
   const env: SocialEnv = {
+    notify: (to, from, n) => void notices.push({ to, from, n }),
     peer: async (id, op) => {
       if (down.has(id)) throw new Error('ulaşılamadı');
       return applyPeerOp(accounts.store(id), op);
@@ -50,7 +54,7 @@ function world() {
       outgoing: { ref: string; card: { name: string } }[];
     };
   }
-  return { accounts, codes, env, users, user, call, view, setDown: (ids: string[]) => (down = new Set(ids)) };
+  return { notices, accounts, codes, env, users, user, call, view, setDown: (ids: string[]) => (down = new Set(ids)) };
 }
 
 describe('arkadaşlar (§54 K8)', () => {
@@ -189,6 +193,80 @@ describe('arkadaşlar (§54 K8)', () => {
   });
 });
 
+describe('arkadaşlık isteği anında bildirilir (sunucu)', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  async function two() {
+    const w = world();
+    await w.user('Ayşe');
+    await w.user('Can');
+    const code = (await w.view('Can')).code;
+    const ask = async () => {
+      const r = await w.call('Ayşe', 'request', { code });
+      await settle();
+      return r;
+    };
+    return { w, ask, ayse: w.users.get('Ayşe')!.id, can: w.users.get('Can')!.id };
+  }
+
+  it('kayıttan sonra bir kez haber verilir; bilgi listedeki satırla aynı, kimlik yok', async () => {
+    const { w, ask, ayse, can } = await two();
+    await ask();
+    expect(w.notices).toHaveLength(1);
+    expect(w.notices[0]).toMatchObject({ to: can, from: ayse });
+    // at iki kayıtta ayrı okunur (birkaç ms fark)
+    expect({ ...w.notices[0].n, at: 0 }).toEqual({ ...(await w.view('Can')).incoming[0], at: 0 });
+    expect(JSON.stringify(w.notices[0].n)).not.toContain(ayse);
+    await ask(); // zaten bekliyor
+    expect(w.notices).toHaveLength(1);
+  });
+
+  it('haber geldiği an istek kabul edilebilir', async () => {
+    const { w, ask } = await two();
+    let status = 0;
+    w.env.notify = async (_to, _from, n) => void (status = (await w.call('Can', 'respond', { ref: n.ref, accept: true })).status);
+    await ask();
+    await settle();
+    expect(status).toBe(200);
+    expect((await w.view('Ayşe')).friends).toHaveLength(1);
+  });
+
+  it('sessiz düşen istekte haber yok; gönderenin yanıtı aynı biçimde', async () => {
+    const plain = await two();
+    const open = await plain.ask();
+    for (const op of ['ret', 'engel']) {
+      const { w, ask } = await two();
+      await ask();
+      const ref = (await w.view('Can')).incoming[0].ref;
+      if (op === 'ret') await w.call('Can', 'respond', { ref, accept: false });
+      else await w.call('Can', 'block', { ref });
+      await w.call('Ayşe', 'withdraw', { ref });
+      w.notices.length = 0;
+      const r = await ask();
+      expect(w.notices).toHaveLength(0);
+      expect(r.status).toBe(open.status);
+      expect(Object.keys(r.body as object)).toEqual(Object.keys(open.body as object));
+    }
+  });
+
+  it('karşılıklı istek doğrudan arkadaşlıktır: istek haberi gitmez', async () => {
+    const { w, ask } = await two();
+    await w.call('Can', 'request', { code: (await w.view('Ayşe')).code });
+    await settle();
+    w.notices.length = 0;
+    expect(((await ask()).body as { state: string }).state).toBe('friends');
+    expect(w.notices).toHaveLength(0);
+  });
+
+  it('haber iletilemezse ya da takılırsa istek ve yanıt etkilenmez', async () => {
+    for (const bad of [() => Promise.reject(new Error('x')), () => new Promise<void>(() => {}), () => { throw new Error('x'); }]) {
+      const { w, ask } = await two();
+      w.env.notify = bad;
+      expect((await ask()).status).toBe(200);
+      expect((await w.view('Can')).incoming).toHaveLength(1);
+    }
+  });
+});
+
 // ------------------------------------------------------------------ çevrimiçi durum
 
 function presenceWorld(infos: Record<string, { friends: { id: string; ref: string }[]; noInvites?: boolean; hidden?: boolean }>) {
@@ -226,6 +304,32 @@ function presenceWorld(infos: Record<string, { friends: { id: string; ref: strin
   }
   return { hub, connect, drop, tick: (ms: number) => (t += ms), socks };
 }
+
+describe('arkadaşlık isteği anında bildirilir (bağlantı)', () => {
+  const n = (ref: string): RequestNotice => ({ ref, at: 5, card: { name: 'Ayşe', level: 3, badges: 1, games: 1, wins: 0 } });
+  const asks = (s: { got: PresenceServerMsg[] }) => s.got.filter((m) => m.t === 'friendRequest');
+
+  it('alıcının bütün cihazlarına gider, başkasına gitmez; gizli alıcıya da gider', async () => {
+    const w = presenceWorld({ a: { friends: [] }, b: { friends: [], hidden: true }, c: { friends: [] } });
+    const [a, b1, b2, c] = [await w.connect('a'), await w.connect('b'), await w.connect('b', 'game'), await w.connect('c')];
+    w.hub.request('b', 'a', n('r1'));
+    expect(asks(b1)).toEqual([{ t: 'friendRequest', ...n('r1') }]);
+    expect(asks(b2)).toHaveLength(1);
+    expect([...asks(a), ...asks(c)]).toHaveLength(0);
+    w.hub.request('yok', 'a', n('r2')); // bağlı değil: hata yok
+  });
+
+  it('aynı kişinin kısa arayla yeni isteği sessizdir; başka kişininki ve süre sonrası kart açar', async () => {
+    const w = presenceWorld({ b: { friends: [] } });
+    const b = await w.connect('b');
+    w.hub.request('b', 'a', n('r1'));
+    w.hub.request('b', 'a', n('r2'));
+    w.hub.request('b', 'c', n('r3'));
+    w.tick(REQUEST_QUIET_MS);
+    w.hub.request('b', 'a', n('r4'));
+    expect(asks(b).map((m) => (m as { quiet?: 1 }).quiet)).toEqual([undefined, 1, undefined, undefined]);
+  });
+});
 
 describe('çevrimiçi durum ve çağrı (§54 K8)', () => {
   const pair = { a: { friends: [{ id: 'b', ref: 'r1' }] }, b: { friends: [{ id: 'a', ref: 'r1' }] }, c: { friends: [] } };

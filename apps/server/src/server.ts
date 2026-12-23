@@ -163,7 +163,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
   const names = memoryNames();
   const ownerIds = opts.ownerIds ?? [];
-  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds };
+  const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds, notify: (to, from, n) => presence.request(to, from, n) };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
   const testers = memoryTesters();
   const audits = memoryNameAudit();
