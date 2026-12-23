@@ -631,19 +631,20 @@ export function signOutFlow(all: boolean): Promise<void> {
   });
 }
 
-/** Kayıtlı hesabı silmenin son adımı: parola. true: silindi (çağıran oyunu yeniden yükler). */
-export function deleteWithPassword(): Promise<boolean> {
-  return formWindow<boolean>('Son onay', { d: 480, t: 560 }, (w) => {
+/** Kayıtlı hesabı silmenin son adımı: parola. 'silindi': çağıran oyunu yeniden yükler · 'taninmadi': sunucu hesabı tanımıyor. */
+export function deleteWithPassword(): Promise<'silindi' | 'taninmadi' | 'vazgecti'> {
+  return formWindow<'silindi' | 'taninmadi' | 'vazgecti'>('Son onay', { d: 480, t: 560 }, (w) => {
     w.hiddenUser(loginName() ?? '');
     w.text(['Hesabın, giriş adın ve bütün ilerlemen ', { t: 'kalıcı olarak', tone: 'er', b: true }, ' silinir.', '\n', 'Silmek için parolanı yaz.']);
     const pass = w.field(oldPassword('Parola'));
     w.messageRow();
-    w.onBack = () => w.done(false);
+    w.onBack = () => w.done('vazgecti');
     w.buttons(
       w.button('Vazgeç', 'slate', () => w.back()),
       w.submitButton('Hesabı Sil', async () => {
         const r = await deleteAccountWith(pass.value());
-        if (r.ok) w.done(true);
+        if (r.ok) w.done('silindi');
+        else if (r.reason === 'taninmadi') w.done('taninmadi');
         else w.fail(r.message, r.status === 403 ? pass : undefined);
       }, 'red'),
     );

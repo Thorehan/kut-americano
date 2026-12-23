@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccountWith, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -69,6 +69,8 @@ import { faceTexture } from '../ui/yuzCiz';
 import { isOldFace } from '../ui/yuzler';
 import { needsFacePick, showFacePick } from '../ui/yuzSec';
 import { showSessionDropped } from '../ui/sessionDropped';
+import { showSilinemedi } from '../ui/silinemedi';
+import { silSonucu } from '../silSonuc';
 import { friendsBadge, onFriends, refreshFriends, setWhere } from '../net/friends';
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
@@ -1029,18 +1031,25 @@ export class MenuScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5, 0),
     );
-    const status = txt(this, GAME_W / 2, y0 + H - 108, '', 15, UI.redHex, 800).setOrigin(0.5);
+    const status = txt(this, GAME_W / 2, y0 + H - 108, '', 15, UI.redHex, 800, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5);
     c.add(status);
     let working = false;
+    // sunucu hesabı tanımadı: bu pencerenin yerine nedeni ve yolları yazan pencere gelir
+    const silinemedi = () => {
+      if (!this.scene.isActive()) return;
+      popOut(this, c);
+      this.settingsTop = showSilinemedi(this, () => this.confirmDeleteAccount());
+    };
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
         if (working) return;
         // kayıtlı hesap: ad yerine parola (sunucu denetler). Yalnız Google ile kaydolanın parolası yok: ad yazılır
         if (authStatus() === 'registered' && loginName()) {
           working = true;
-          const gone = await deleteWithPassword();
+          const son = await deleteWithPassword();
           working = false;
-          if (gone) location.reload();
+          if (son === 'silindi') location.reload();
+          else if (son === 'taninmadi') silinemedi();
           return;
         }
         // ikinci onay: oyuncu adını aynen yazmadan silinmez
@@ -1060,14 +1069,16 @@ export class MenuScene extends Phaser.Scene {
         }
         working = true;
         status.setColor(UI.muted).setText('Siliniyor…');
-        const ok = await deleteAccount();
-        if (ok) {
+        const son = silSonucu(await deleteAccountWith());
+        if (son === 'silindi') {
           // yeni oyuncu gibi baştan başla
           location.reload();
           return;
         }
         working = false;
-        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip yeniden dene.');
+        if (son === 'taninmadi') return silinemedi();
+        if (!c.active) return; // beklerken vazgeçildi
+        status.setColor(UI.redHex).setText(son.yazi);
       }, UI.red, 17),
     );
     c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => popOut(this, c), UI.slate, 18));
