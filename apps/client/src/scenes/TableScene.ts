@@ -1992,7 +1992,7 @@ export class TableScene extends Phaser.Scene {
     this.closeOnOutside(c, W, H, top + H / 2);
     const name = seat === 0 ? 'Senin' : possessive(this.s.players[seat].name);
     c.add(header(this, cx, top, `${name.toLocaleUpperCase('tr')} ATTIKLARI`));
-    c.add(txt(this, cx, top + 40, `${pile.length} taş · soldan sağa atılış sırası (en son atılan sağda)`, 15, UI.muted, 800).setOrigin(0.5, 0));
+    c.add(txt(this, cx, top + 40, `${pile.length} taş · en son atılan en sağda`, 15, UI.muted, 800).setOrigin(0.5, 0));
     pile.forEach((t, i) => {
       const row = Math.floor(i / perRow);
       const col = i % perRow;
@@ -2183,9 +2183,9 @@ export class TableScene extends Phaser.Scene {
     const text = {
       kapali: `${this.s.players[to]?.name ?? 'Oyuncu'} hediye kabul etmiyor.`,
       kp: 'Yeterli KP yok.',
-      hesap: 'Hediye göndermek için hesabın tanınmalı.',
+      hesap: 'Hesabına ulaşılamadı, hediye gönderilemedi.',
       bekle: 'Biraz bekle.',
-      hata: 'Hediye gönderilemedi, tekrar dene.',
+      hata: 'Hediye gönderilemedi, yeniden dene.',
       yanit: 'Gönderilmiş olabilir, bakiyeni kontrol et.',
     }[no];
     sfx.error();
@@ -6282,7 +6282,7 @@ export class TableScene extends Phaser.Scene {
     const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
     if (this.mode.preview) {
       const pv = this.mode.preview;
-      c.add(new Button(this, cx - 135, by, 240, 60, 'Tekrar Dene', () => this.scene.restart({ mode: 'solo', preview: pv }), UI.slate, 21));
+      c.add(new Button(this, cx - 135, by, 240, 60, 'Yeniden Dene', () => this.scene.restart({ mode: 'solo', preview: pv }), UI.slate, 21));
       c.add(new Button(this, cx + 135, by, 240, 60, 'Önizlemeler', () => this.scene.start('preview'), UI.green, 21));
       return;
     }

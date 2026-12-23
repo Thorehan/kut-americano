@@ -14,7 +14,7 @@ export function kuralSayfalari(): KuralSatiri[][] {
   const s = (bas: string, govde: string): KuralSatiri => ({ bas, govde });
   return [
     [
-      s('Taşlar', '4 renk, 1–13, her taştan iki tane + sahte okey simgeli 2 okey (joker).'),
+      s('Taşlar', '4 renk, 1–13, her taştan iki tane + 2 okey.'),
       s('Küt', 'Aynı sayı, farklı renk (kırmızı 7 · sarı 7 · mavi 7).'),
       s('Seri', "Aynı renk, ardışık (mavi 4-5-6). Başa sarma yok: 12-13-1 olmaz. Yere en fazla 5 taşla dizilir (1–8 → 5'li + 3'lü)."),
       s('Dağıtım', 'Herkese 14 taş; başlayana 15. Başlayanın fazlalık taşı herkese gösterilir.'),

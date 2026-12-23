@@ -488,7 +488,7 @@ export class ProfileScene extends Phaser.Scene {
     note.fillRoundedRect(64, ny, 352, nh, 16);
     c.add(note);
     c.add(
-      txt(this, cx, ny + nh / 2, 'Avatarın, rengin ve çerçeven online odalarda diğer oyunculara da görünür.\n\nProfil şimdilik bu cihazda saklanır.', dolu ? 14 : 16, SOFT, 800, {
+      txt(this, cx, ny + nh / 2, 'Profil resmin, rengin ve çerçeven online odalarda diğer oyunculara da görünür.', dolu ? 14 : 16, SOFT, 800, {
         align: 'center',
         wordWrap: { width: 320 },
       }).setOrigin(0.5),
@@ -576,7 +576,7 @@ export class ProfileScene extends Phaser.Scene {
 
   private renderLooks(c: Phaser.GameObjects.Container) {
     const p = profile();
-    c.add(sectionTitle(this, 494, 200, 'AVATAR'));
+    c.add(sectionTitle(this, 494, 200, 'PROFİL RESMİ'));
     // K13: 8 karakter, oyuncunun kendi renginde (eski resmi duruyorsa karşılığı seçili görünür)
     FACES.forEach((a, i) => {
       const x = 534 + (i % 4) * 172 + 86 / 2;

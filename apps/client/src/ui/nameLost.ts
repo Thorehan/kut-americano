@@ -96,7 +96,7 @@ export function showNameLost(scene: Phaser.Scene, onDone?: () => void): Phaser.G
     if (!c.active) return;
     const list = r.kind === 'bad' ? r.suggestions : r.kind === 'ok' ? [old] : [];
     sel = list[0] ?? '';
-    paint(list, r.kind === 'offline' ? 'Sunucuya ulaşılamadı · biraz sonra tekrar dene' : '');
+    paint(list, r.kind === 'offline' ? 'Sunucuya ulaşılamadı · biraz sonra yeniden dene' : '');
   });
   popIn(scene, c);
   return c;

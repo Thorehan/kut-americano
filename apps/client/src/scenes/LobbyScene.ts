@@ -389,9 +389,9 @@ export class LobbyScene extends Phaser.Scene {
         .setAlign('center')
         .setWordWrapWidth(540)
         .setLineSpacing(4)
-        .setText('İnternet bağlantını kontrol et.\nBazı internet sağlayıcıları oyun sunucusunu engelleyebilir; Wi-Fi ↔ mobil veri değiştirip tekrar dene.');
+        .setText('İnternet bağlantını kontrol et.\nBazı internet sağlayıcıları oyun sunucusunu engelleyebilir; Wi-Fi\'den mobil veriye ya da tersine geçip yeniden dene.');
       cancel.setPosition(cx - 100, cy + 100);
-      const again = new Button(this, cx + 100, cy + 100, 180, 50, 'Tekrar Dene', () => {
+      const again = new Button(this, cx + 100, cy + 100, 180, 50, 'Yeniden Dene', () => {
         const r = this.busyRetry;
         connection.close();
         if (r) {
@@ -437,13 +437,13 @@ export class LobbyScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, GAME_W / 2 - 360, 200, 720, 300, 24, UI.panel, 0.95, UI.gold, 0.7);
     c.add(g);
-    c.add(txt(this, GAME_W / 2, 236, 'Online sunucu henüz yayında değil', 26, UI.goldHex, 900).setOrigin(0.5, 0));
+    c.add(txt(this, GAME_W / 2, 236, 'Online oyun şu an kapalı', 26, UI.goldHex, 900).setOrigin(0.5, 0));
     c.add(
       txt(
         this,
         GAME_W / 2,
         290,
-        'Online oyun için sunucunun bir barındırma servisine kurulması gerekiyor.\nŞimdilik botlarla tekli ya da takım oynayabilirsin.',
+        'Şimdilik botlarla tekli ya da takım oynayabilirsin.',
         18,
         UI.cream,
         700,

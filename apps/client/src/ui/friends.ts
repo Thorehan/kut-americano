@@ -138,7 +138,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (!card) return;
     let lx = n.x + n.width + 12;
     if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 11)).getData('width') as number) + 10;
-    const lv = add(txt(scene, lx, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
+    const lv = add(txt(scene, lx, y + 18, `Seviye ${card.level}`, 15, UI.goldHex, 900));
     // §61: ad değiştiren arkadaş 14 gün eski adıyla da görünür
     if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));
   };
@@ -370,7 +370,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (!c.active) return;
     if (r.ok) {
       const card = r.body.card;
-      const who = card ? `${card.name} (Sv ${card.level})` : 'oyuncu';
+      const who = card ? `${card.name} (Seviye ${card.level})` : 'oyuncu';
       result = { ok: true, text: r.body.state === 'friends' ? `✓ Artık arkadaşsınız: ${who}` : `✓ İstek gitti: ${who}` };
       if ('code' in to) invite = '';
     } else result = { ok: false, text: r.message };

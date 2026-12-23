@@ -1067,7 +1067,7 @@ export class MenuScene extends Phaser.Scene {
           return;
         }
         working = false;
-        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip tekrar dene.');
+        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip yeniden dene.');
       }, UI.red, 17),
     );
     c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => popOut(this, c), UI.slate, 18));
@@ -1339,7 +1339,7 @@ export class MenuScene extends Phaser.Scene {
 
   private onlineTap() {
     if (!connection.available) {
-      showNotice(this, 'info', 'Online sunucu henüz yayında değil');
+      showNotice(this, 'info', 'Online oyun şu an kapalı');
       return;
     }
     if (!matchQueue.active && netYok(this)) return; // süren arama internetsizken de iptal edilebilir
@@ -1603,7 +1603,7 @@ export class MenuScene extends Phaser.Scene {
       else if (e.kind === 'reconnecting') this.closeMatchBox(); // sıraya kendiliğinden yeniden girilir
       else if (e.kind === 'closed') {
         this.closeMatchBox();
-        showNotice(this, 'warn', 'Sunucuya bağlanılamadı · biraz sonra tekrar dene');
+        showNotice(this, 'warn', 'Sunucuya bağlanılamadı · biraz sonra yeniden dene');
       }
       this.renderOnline();
       return;
@@ -2159,7 +2159,7 @@ export class MenuScene extends Phaser.Scene {
       if (locked) {
         sfx.error();
         haptic(HAPTIC.error);
-        showNotice(this, 'info', 'Online sunucu henüz yayında değil');
+        showNotice(this, 'info', 'Online oyun şu an kapalı');
         return;
       }
       pressed = true;

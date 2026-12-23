@@ -638,7 +638,7 @@ const LONG: Section[] = [
     steps: [
       {
         title: '1 · Taşlar',
-        text: "Okey taşlarla oynanır. Taşlar 4 renktir: {k3}{s3}{m3}{y3}. Her rengin 1'den 13'e sayıları var.",
+        text: "Küt, okey taşlarıyla oynanır. Taşlar 4 renktir: {k3}{s3}{m3}{y3}. Her rengin 1'den 13'e sayıları var.",
         why: 'Alttaki tahta senin ıstakan: elindeki taşlar orada durur, onları yalnız sen görürsün.',
         info: true,
         tiles: ['r3', 'y3', 'b3', 'k3'],
@@ -1213,7 +1213,7 @@ export class TutorialRunner {
     if (kind !== 'wrongDrop' && st.target !== 'rack') return;
     this.noteText =
       kind === 'groupMove'
-        ? 'Toplu taşıma sayılmaz: seçili taşlara dokunup bırak, sonra tek bir taşı sürükle.'
+        ? 'Taşları tek tek taşı: seçili taşlara dokunup bırak, sonra tek bir taşı sürükle.'
         : kind === 'sameSlot'
           ? 'Taş aynı yere döndü: onu başka bir boş yere bırak.'
           : 'Taş geri döndü: ışıklı yere bırak.';
@@ -1281,7 +1281,7 @@ export class TutorialRunner {
     c.add(g);
     c.add(txt(sc, GAME_W / 2, y0 + 30, 'Öğretici henüz bitmedi', 24, UI.goldHex, 900).setOrigin(0.5, 0));
     c.add(
-      txt(sc, GAME_W / 2, y0 + 76, 'Önce bu eli bitirmeni öneririz: son taşı ortaya vurmak\nyeter. Okeyle bitiş örneği bundan sonra daha kolay anlaşılır.', 16, UI.cream, 800, {
+      txt(sc, GAME_W / 2, y0 + 76, 'Önce bu eli bitir: son taşı ortaya vurman yeter.\nOkeyle bitiş örneği bundan sonra daha kolay anlaşılır.', 16, UI.cream, 800, {
         align: 'center',
         lineSpacing: 6,
       }).setOrigin(0.5, 0),
@@ -1676,7 +1676,7 @@ export class TutorialRunner {
     c.add(g);
     const title = last ? 'Uzun öğretici bitti!' : `Bölüm ${this.section + 1} tamam ✓`;
     const lines = last
-      ? ['Okeyin bütün temel hamlelerini kendi elinle yaptın:', 'taş almak, per dizmek, kuralı açmak, işlemek, yan çevirmek,', 'istemek, okeyi almak ve son taşla bitirmek.']
+      ? ["Küt'ün temel hamlelerini kendi elinle yaptın:", 'taş almak, per dizmek, kuralı açmak, işlemek, yan çevirmek,', 'istemek, okeyi almak ve son taşla bitirmek.']
       : [`"${LONG[this.section].title}" bitti.`, '', `Sıradaki: ${LONG[this.section + 1].title}`];
     const titleT = txt(sc, GAME_W / 2, 220, title, 30, UI.goldHex, 900).setOrigin(0.5, 0);
     c.add(titleT);
@@ -1736,7 +1736,7 @@ export class TutorialRunner {
     c.add(txt(sc, GAME_W / 2, 258, lines.join('\n'), 17, UI.cream, 700, { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0));
     if (this.stage === 'okey') {
       c.add(new Button(sc, GAME_W / 2 - 220, 480, 200, 62, 'Gerçek Oyun', () => this.onExit('play'), UI.green, 18));
-      c.add(new Button(sc, GAME_W / 2, 480, 200, 62, 'Tekrar Dene', () => this.onExit('again'), UI.amber, 18));
+      c.add(new Button(sc, GAME_W / 2, 480, 200, 62, 'Yeniden Dene', () => this.onExit('again'), UI.amber, 18));
       c.add(new Button(sc, GAME_W / 2 + 220, 480, 200, 62, 'Ana Menü', () => this.onExit('menu'), UI.slate, 18));
     } else {
       c.add(new Button(sc, GAME_W / 2 - 220, 480, 200, 62, 'Gerçek Oyun', () => this.onExit('play'), UI.green, 18));
