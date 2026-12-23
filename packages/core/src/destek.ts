@@ -5,7 +5,7 @@
  * - `mesaj`: oyuncunun yazdığı, her biri ayrı iş. `bildirim`: bildirilen oyuncu başına tek iş; yeni bildirim aynı işe
  *   eklenir, kapalıysa yeniden açar. Kendiliğinden yaptırım yok: kararı yapımcı verir.
  * - Bildirenin kimliği yazılmaz; yalnız aynı kişinin tekrarını tanıyan özet durur, hiçbir yanıtta yer almaz.
- * - Ağ adresi ve e-posta yazılmaz. Hesap silinince mesajları ve hakkındaki iş silinir; kapanan iş ve eskiyen
+ * - Ağ adresi ve e-posta yazılmaz. Hesap silinince mesajları, hakkındaki iş ve yaptığı bildirimler silinir; kapanan iş ve eskiyen
  *   bildirim süresi dolunca kendiliğinden silinir.
  * - İki özellik ayrı ayrı açılır (sunucu ayarı); kapalıyken uçlar yoktur (404), odadaki ileti yok sayılır.
  *
@@ -160,7 +160,7 @@ export async function kutuMesaj(store: KutuStore, is: MesajRec): Promise<boolean
 /** Bildirim: hedefin tek işine eklenir. Aynı kişinin yenisi eskisinin yerine geçer. */
 export async function kutuBildir(store: KutuStore, g: BildirimGirdi, now = Date.now()): Promise<void> {
   const ref = await refOf('bildirim', g.acct);
-  const h = await refOf('bildiren', `${ref}:${g.from}`);
+  const h = await bildirenOf(ref, g.from);
   const had = await store.get(ref);
   const cur = had && (fresh(had, now) as BildirimRec | null);
   if (!cur && !had && !(await room(store))) return;
@@ -168,10 +168,23 @@ export async function kutuBildir(store: KutuStore, g: BildirimGirdi, now = Date.
   await store.put({ k: 'bildirim', ref, acct: g.acct, ad: g.ad, at: now, durum: cur?.durum === 'acik' ? 'acik' : 'yeni', by, ...(cur?.islem ? { islem: cur.islem } : {}) });
 }
 
-/** Hesap silindi: mesajları ve hakkındaki iş silinir. */
+const bildirenOf = (ref: string, from: string) => refOf('bildiren', `${ref}:${from}`);
+
+/** Hesap silindi: mesajları, hakkındaki iş ve başkaları hakkındaki bildirimleri silinir. Bildirimi kalmayan iş de gider. */
 export async function kutuForget(store: KutuStore, acct: string): Promise<void> {
-  const refs = (await store.all()).filter((x) => x.acct === acct).map((x) => x.ref);
+  const all = await store.all();
+  const refs = all.filter((x) => x.acct === acct).map((x) => x.ref);
   if (refs.length) await store.del(refs);
+  const others = all.flatMap((x) => (x.k === 'bildirim' && x.acct !== acct ? [x.ref] : []));
+  const mine = await Promise.all(others.map(async (ref) => [ref, await bildirenOf(ref, acct)] as const));
+  for (const [ref, h] of mine) {
+    // özetler hesaplanırken iş değişmiş olabilir: güncel hâli okunur
+    const is = await store.get(ref);
+    if (is?.k !== 'bildirim' || !is.by.some((x) => x.h === h)) continue;
+    const by = is.by.filter((x) => x.h !== h);
+    if (by.length) await store.put({ ...is, by });
+    else await store.del([ref]);
+  }
 }
 
 /** İşin kimliği: tek yönlü özet (hesap kimliği okunmaz; aynı girdi aynı kimliği verir). */
