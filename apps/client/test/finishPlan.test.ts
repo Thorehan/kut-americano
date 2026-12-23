@@ -79,7 +79,7 @@ describe('§74 yazılar', () => {
     expect(discardNote(3)).toBe('ve 2 taş daha');
   });
   it('bitiş satırı: tür + kat', () => {
-    expect(finishLine(res({ finishType: 'okey', multiplier: 2 }), 'normal')).toBe('Okey ile bitiş · ×2');
+    expect(finishLine(res({ finishType: 'okey', multiplier: 2 }), 'normal')).toBe('Okeyle bitiş · ×2');
     expect(finishLine(res({ finishType: 'ciftOkey', multiplier: 4 }), 'normal')).toBe('Çift okey · ×4');
     expect(finishLine(res({ finishType: 'normal' }), 'eldenBitme')).toBe('Elden Bitme · ×1');
     expect(finishLine(res({ finishType: 'okey', multiplier: 4, ciftEli: true }), 'ciftEli')).toBe('Çift Eli · okey · ×4');

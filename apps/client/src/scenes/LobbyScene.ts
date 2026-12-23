@@ -522,7 +522,7 @@ export class LobbyScene extends Phaser.Scene {
 
     // Katıl kartı
     c.add(header(this, 930, 110, 'ODAYA KATIL', UI.blue));
-    c.add(txt(this, 930, 160, 'Arkadaşının verdiği 4 harfli kodu gir.', 15, UI.cream, 800).setOrigin(0.5, 0));
+    c.add(txt(this, 930, 160, 'Arkadaşının verdiği 4 haneli kodu gir.', 15, UI.cream, 800).setOrigin(0.5, 0));
     ['tile-red-1', 'tile-blue-2', 'tile-yellow-3', 'tile-black-4'].forEach((k, i) =>
       c.add(this.add.image(930 - 117 + i * 78, 330, k).setScale(0.5).setAngle((i - 1.5) * 4)),
     );
@@ -553,7 +553,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private join(code: string) {
     if (code.length !== 4) {
-      showNotice(this, 'warn', 'Oda kodu 4 karakter olmalı');
+      showNotice(this, 'warn', 'Oda kodu 4 haneli olmalı');
       return;
     }
     this.joinCode = code;
@@ -631,7 +631,7 @@ export class LobbyScene extends Phaser.Scene {
     const inviteX = codeT.x + codeT.width / 2 + 24 + 80;
     const share = async () => {
       const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
-      showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
+      showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
     };
     c.add(
       // §54 K8 karar 10: küçük seçim "Arkadaşını çağır" / "Bağlantıyı paylaş" (sunucu arkadaşları bilmiyorsa doğrudan paylaşım)
@@ -683,7 +683,7 @@ export class LobbyScene extends Phaser.Scene {
     if (l.startsIn !== undefined) {
       const until = Date.now() + l.startsIn;
       readyBtn.setColor(UI.amber).setCall(false);
-      hint.setText('Herkes hazır — oyun birazdan başlıyor · iptal etmek için butona bas').setColor(UI.goldHex);
+      hint.setText('Herkes hazır, oyun birazdan başlıyor · iptal etmek için düğmeye bas').setColor(UI.goldHex);
       const tick = () => {
         const sec = Math.max(1, Math.ceil((until - Date.now()) / 1000));
         readyBtn.setLabel(`Başlıyor ${sec}… · iptal`);

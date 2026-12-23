@@ -51,7 +51,7 @@ export function showNameLost(scene: Phaser.Scene, onDone?: () => void): Phaser.G
   const paint = (list: string[], msg = '') => {
     chips.removeAll(true);
     if (!list.length) {
-      chips.add(txt(scene, GAME_W / 2, y0 + 216, msg || 'Öneri bulunamadı — "Kendim yazayım" ile seç', 17, UI.muted, 800).setOrigin(0.5));
+      chips.add(txt(scene, GAME_W / 2, y0 + 216, msg || 'Öneri bulunamadı · "Kendim yazayım" ile seç', 17, UI.muted, 800).setOrigin(0.5));
     }
     list.slice(0, 3).forEach((s, i) => {
       const b = new Button(scene, GAME_W / 2 - 230 + i * 230, y0 + 216, 210, 58, s, () => {
@@ -96,7 +96,7 @@ export function showNameLost(scene: Phaser.Scene, onDone?: () => void): Phaser.G
     if (!c.active) return;
     const list = r.kind === 'bad' ? r.suggestions : r.kind === 'ok' ? [old] : [];
     sel = list[0] ?? '';
-    paint(list, r.kind === 'offline' ? 'Sunucuya ulaşılamadı — biraz sonra tekrar dene' : '');
+    paint(list, r.kind === 'offline' ? 'Sunucuya ulaşılamadı · biraz sonra tekrar dene' : '');
   });
   popIn(scene, c);
   return c;

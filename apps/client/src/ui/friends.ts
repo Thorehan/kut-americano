@@ -67,7 +67,7 @@ function ago(t: number): string {
   const m = Math.max(1, Math.round((Date.now() - t) / 60_000));
   if (m < 60) return `${m} dk önce`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} sa önce`;
+  if (h < 24) return `${h} saat önce`;
   return `${Math.round(h / 24)} gün önce`;
 }
 
@@ -455,7 +455,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
         ? `Küt'e gel, ${ref.need} online oyun bitirince ikimiz de ${KP} kazanalım! Oyun adım: ${profile().name}`
         : `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`;
       const r = await shareLink('Küt: Kural Okey', msg, link);
-      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı — Bağlantıyı Kopyala\'yı dene');
+      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı · Bağlantıyı Kopyala\'yı dene');
     }, UI.blue, 19).setIcon(icon('globe'), 22), 260));
     add(hit(new Button(scene, cx, Y0 + 428, 260, 58, 'Bağlantıyı Kopyala', async () => {
       if (!code) return;

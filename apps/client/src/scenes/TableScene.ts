@@ -4319,7 +4319,7 @@ export class TableScene extends Phaser.Scene {
   /** Birden çok taşı aynı pere işler; uygun sırayı önceden hesaplar. */
   private addGroupToMeld(ids: number[], meldId: number, okeyConfirmed = false) {
     if (!this.ctrl.game.canAddToMelds(0)) {
-      this.showError(this.me.opened ? 'Kuralı bu sırada açtın — işleme sonraki sırada.' : 'İşlemek için önce kuralı açmalısın.');
+      this.showError(this.me.opened ? 'Kuralı bu sırada açtın, işleme sonraki sırada.' : 'İşlemek için önce kuralı açmalısın.');
       return;
     }
     const { order, rest, swaps, ends } = this.groupAddOrder(ids.map((id) => this.tileById(id)).filter((t): t is Tile => !!t), meldId);
@@ -4432,7 +4432,7 @@ export class TableScene extends Phaser.Scene {
       }
       if (c.custom && !this.me.opened && asSeri(tiles)) this.showError(`Kuralda ${tiles.length} taşlık seri yok: ${tightName(c)}.`);
       else if (tiles.length > MAX_SERI_LAY && asSeri(tiles)) this.showError(`Seri en fazla ${MAX_SERI_LAY} taş: 5'li + 3'lü gibi ikiye böl (perleri ayrı ayrı bırak).`);
-      else if (tiles.length >= 6) this.showError('Taşlar tek ve kesin bir şekilde perlere ayrılamadı — perleri ayrı ayrı bırak.');
+      else if (tiles.length >= 6) this.showError('Taşlar tek ve kesin bir şekilde perlere ayrılamadı: perleri ayrı ayrı bırak.');
     }
     this.staged.push(ids);
   }
@@ -4772,7 +4772,7 @@ export class TableScene extends Phaser.Scene {
       'OKEYİ ELDE TUT',
       okeyStage
         ? 'Bu örnekte okeyle bitmeye çalışıyoruz:\nson taşın okey olursa el ×2 sayılır.\nOkeyi pere işlersen bu şansı kaybedersin;\nokey elde dururken onu işlemek önerilmez.'
-        : 'Okey her taşın yerine geçer; elde çok değerli.\nAz sonra {s12} ve {s13} ile seri yapacağız —\nokeyi şimdi bir pere işlersen elin zayıflar.',
+        : 'Okey her taşın yerine geçer; elde çok değerli.\nAz sonra {s12} ve {s13} ile seri yapacağız;\nokeyi şimdi bir pere işlersen elin zayıflar.',
       [{ label: 'Okeyi elde tut', color: UI.green, ic: 'check', onTap: () => this.sync() }],
     );
     this.sync();
@@ -5006,11 +5006,11 @@ export class TableScene extends Phaser.Scene {
     if (!melds || !melds.length) {
       this.showError(
         c.mode === 'normal' && openedNow
-          ? 'Kuralı bu sırada açtın — fazlalıklar sonraki sıranda iner.'
+          ? 'Kuralı bu sırada açtın, fazlalıklar sonraki sıranda iner.'
           : c.mode === 'ciftEli' && openedNow
-            ? 'Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner.'
+            ? 'Çiftleri bu sırada açtın, diğer perler sonraki sıranda iner.'
           : c.mode === 'normal' && me.opened
-            ? 'Dizilecek yeni per yok — tek taş seçip yerdeki bir pere işleyebilirsin.'
+            ? 'Dizilecek yeni per yok: tek taş seçip yerdeki bir pere işleyebilirsin.'
             : 'Şu an açılabilecek bir dizilim yok.',
       );
       return;
@@ -6686,7 +6686,7 @@ export class TableScene extends Phaser.Scene {
     // --- başlık
     const name = this.s.players[winner]?.name ?? '';
     const titleY = cy + 132;
-    const titleStr = double ? 'ÇİFT OKEY!' : 'OKEY İLE BİTTİ!';
+    const titleStr = double ? 'ÇİFT OKEY!' : 'OKEYLE BİTTİ!';
     const titleStyle = { stroke: royal ? '#3b0f5c' : '#5a3a00', strokeThickness: double ? 12 : 10 };
     const titleColor = royal ? '#ffe28a' : '#ffd56b';
     if (double) {
@@ -7271,7 +7271,7 @@ export class TableScene extends Phaser.Scene {
     c.add([titleG, title]);
     const g0 = this.ctrl.game;
     const total = s.ruleOrder === 'random' ? '' : ` · ${g0.totalRounds} el`;
-    c.add(txt(this, left + W - 30, top + 50, `${team ? 'Eşli' : 'Tekli'} oyun${total}`, 15, CETELE.ink2, 800).setOrigin(1, 0.5));
+    c.add(txt(this, left + W - 30, top + 50, `${team ? 'Takım oyunu' : 'Tekli oyun'}${total}`, 15, CETELE.ink2, 800).setOrigin(1, 0.5));
 
     // başlık satırı
     const noX = left + 52;
@@ -7661,7 +7661,7 @@ export class TableScene extends Phaser.Scene {
       else if (n.kind === 'pot') {
         showGain(this, { kp: n.amount, xp: 0, badges: [] });
         showNotice(this, 'success', `Pot senin! +${fmt(n.amount)} ${KP}`, { place: 'table' });
-      } else if (n.kind === 'refund') showNotice(this, 'success', `Maç bozuldu: masa ücretin iade (+${fmt(n.amount)} ${KP})`, { place: 'table' });
+      } else if (n.kind === 'refund') showNotice(this, 'success', `Maç bozuldu: masa ücretin iade edildi (+${fmt(n.amount)} ${KP})`, { place: 'table' });
     }
   }
 

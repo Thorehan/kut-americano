@@ -18,6 +18,9 @@ import { balonCiz } from './balonCiz';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 
+/** Yılın bulunma eki, son rakama göre: 2026'da, 2027'de, 2033'te. */
+const YIL_EKI = ['da', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
+
 /**
  * §72 B Küt Pass ekranı (ücretsiz yol; pass yolu "yakında"). İlerleme sunucuda (`pass.ts`): ekran
  * önbellekteki görünümle hemen açılır, açılınca sunucudan tazelenir. Parçalar oyundaki gerçek dokularla
@@ -356,7 +359,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   });
   c.add(fitText(txt(scene, 915, 476, '', 15, UI.cream, 800).setOrigin(0.5), `Aradaki kademelerde KP ödülleri · toplam ${PASS.tiers} kademe`, 600, 15, 12));
   c.add(txt(scene, 915, 516, 'PUAN NASIL TOPLANIR', 15, UI.goldHex, 900).setOrigin(0.5));
-  const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Çevrimiçi oyun', 170]];
+  const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Online oyun', 170]];
   let x = 915 - (chips.reduce((a, [, w]) => a + w, 0) + 2 * 12) / 2;
   for (const [label, w] of chips) {
     const hg = scene.add.graphics();
@@ -365,7 +368,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     c.add(fitText(txt(scene, x + w / 2, 558, '', 15, '#ffffff', 900).setOrigin(0.5), label, w - 20, 15, 12));
     x += w + 12;
   }
-  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur — internete bağlanınca açılır.', 600, 14, 12));
+  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur, internete bağlanınca açılır.', 600, 14, 12));
   c.add(new Button(scene, GAME_W / 2, 664, 260, 56, 'Tamam', close, UI.green, 20));
 }
 
@@ -400,7 +403,7 @@ function build(
     if (!accountId() || !v) {
       const b = new Button(scene, GAME_W / 2, 430, 300, 60, 'Bağlan', () => {
         sfx.select();
-        void refreshPass().then(() => (passState() ? rerender() : showNotice(scene, 'warn', 'Bağlantı kurulamadı — biraz sonra tekrar dene')));
+        void refreshPass().then(() => (passState() ? rerender() : showNotice(scene, 'warn', 'Bağlantı kurulamadı · biraz sonra tekrar dene')));
       }, UI.green, 20);
       c.add(b);
     }
@@ -464,7 +467,7 @@ function build(
   const claim = async (t: number) => {
     if (offline) {
       sfx.error();
-      showNotice(scene, 'warn', 'Bağlantı gerekli — internete bağlanınca al');
+      showNotice(scene, 'warn', 'Bağlantı gerekli · internete bağlanınca al');
       return;
     }
     const r = await claimPassTier(t);
@@ -599,7 +602,7 @@ export function showPassPoints(scene: Phaser.Scene, v: PassView | null = passSta
   });
   const bot = v?.bot ?? 0;
   c.add(txt(scene, x0 + 36, y0 + H - 104, 'Günde 2 kısa oyun + günlük görevler → ay ≈24 günde biter.', 16, UI.greenHex, 900).setOrigin(0, 0.5));
-  c.add(txt(scene, x0 + 36, y0 + H - 76, `Botlarla oyundan günde en çok ${PASS.botDayCap} puan (bugün ${bot} / ${PASS.botDayCap}); çevrimiçinde sınır yok.`, 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, x0 + 36, y0 + H - 76, `Botlarla oyundan günde en çok ${PASS.botDayCap} puan (bugün ${bot} / ${PASS.botDayCap}); online oyunda sınır yok.`, 14, UI.cream, 800).setOrigin(0, 0.5));
   c.add(txt(scene, x0 + 36, y0 + H - 50, 'KP ile puan alınmaz; puan yalnız oynayarak gelir. Puanlar sunucuda sayılır.', 14, UI.muted, 800).setOrigin(0, 0.5));
   popIn(scene, c);
   return c;
@@ -665,7 +668,7 @@ export function showPassSetWon(scene: Phaser.Scene, v: PassView) {
   c.add(txt(scene, GAME_W / 2, y0 + 330, `${theme.name} Seti`, 30, '#ffffff', 900).setOrigin(0.5));
   const kinds: PassPiece[] = ['tile', 'felt', 'back', 'frame', 'rack'];
   c.add(txt(scene, GAME_W / 2, y0 + 366, kinds.map((k) => PASS_PIECE_NAME[k]).join(' · '), 16, UI.goldHex, 900).setOrigin(0.5));
-  c.add(txt(scene, GAME_W / 2, y0 + 394, `5 / 5 parça · satılmaz · ${monthName(v.m)} ${year}'de yeniden kazanılabilir`, 14, UI.muted, 800).setOrigin(0.5));
+  c.add(txt(scene, GAME_W / 2, y0 + 394, `5 / 5 parça · satılmaz · ${monthName(v.m)} ${year}'${YIL_EKI[year % 10]} yeniden kazanılabilir`, 14, UI.muted, 800).setOrigin(0.5));
   const set = SETS.find((s) => s.type === 'pass' && s.items.includes(theme.set.frame));
   c.add(
     new Button(scene, GAME_W / 2 - 120, y0 + H - 56, 210, 58, 'Seti tak', () => {

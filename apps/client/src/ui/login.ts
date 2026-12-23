@@ -472,7 +472,7 @@ export async function nickFlow(): Promise<void> {
         run: async (f) => {
           const n = await suggestedNick();
           if (n) f.set(n);
-          else w.message('Sunucuya ulaşılamadı — biraz sonra tekrar dene.');
+          else w.message('Sunucuya ulaşılamadı, biraz sonra tekrar dene.');
         },
       },
       valid: text,

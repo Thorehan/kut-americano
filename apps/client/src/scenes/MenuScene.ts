@@ -886,7 +886,7 @@ export class MenuScene extends Phaser.Scene {
     sfx.win();
     // menü yeniden çizilir (profil çipinde işaret), sonuç açılışta gösterilir
     if (r.mail) this.registry.set('giftMail', r.mail);
-    this.registry.set('giftResult', r.already ? { ...r.reward, kp: 0, label: `${r.reward.label} (zaten kullanılmış — geri yüklendi)` } : r.reward);
+    this.registry.set('giftResult', r.already ? { ...r.reward, kp: 0, label: `${r.reward.label} (zaten kullanılmış, geri yüklendi)` } : r.reward);
     this.scene.restart();
   }
 
@@ -1022,7 +1022,7 @@ export class MenuScene extends Phaser.Scene {
         this,
         GAME_W / 2,
         y0 + 60,
-        'Hesabın ve bulut yedeğin kalıcı olarak silinir.\nBu cihazdaki ilerlemen de (Küt Puanı, seviye, rozetler,\naçtığın temalar, görevler) sıfırlanır.\nBu işlem geri alınamaz.',
+        'Hesabın ve bulut yedeğin kalıcı olarak silinir.\nBu cihazdaki ilerlemen de (Küt Puanı, seviye, rozetler,\naçtığın görünümler, görevler) sıfırlanır.\nBu işlem geri alınamaz.',
         17,
         UI.cream,
         800,
@@ -1047,7 +1047,7 @@ export class MenuScene extends Phaser.Scene {
         const name = profile().name;
         const typed = await promptText({
           title: 'SON ONAY',
-          note: `Emin misin? Silmek için oyuncu adını aynen yaz: ${name}`,
+          note: `Emin misin? Silmek için oyun adını aynen yaz: ${name}`,
           placeholder: name,
           maxLength: NAME_MAX_TESTER,
           okLabel: 'Hesabı Sil',
@@ -1055,7 +1055,7 @@ export class MenuScene extends Phaser.Scene {
         });
         if (typed === null) return;
         if (typed.trim() !== name) {
-          status.setColor(UI.redHex).setText('Ad eşleşmedi — hiçbir şey silinmedi.');
+          status.setColor(UI.redHex).setText('Ad eşleşmedi, hiçbir şey silinmedi.');
           return;
         }
         working = true;
@@ -1067,7 +1067,7 @@ export class MenuScene extends Phaser.Scene {
           return;
         }
         working = false;
-        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı — hiçbir şey silinmedi. İnternetini kontrol edip tekrar dene.');
+        status.setColor(UI.redHex).setText('Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip tekrar dene.');
       }, UI.red, 17),
     );
     c.add(new Button(this, GAME_W / 2 + 130, y0 + H - 54, 200, 58, 'Vazgeç', () => popOut(this, c), UI.slate, 18));
@@ -1079,14 +1079,14 @@ export class MenuScene extends Phaser.Scene {
     const amount = nextVideoReward();
     if (amount <= 0) {
       sfx.error();
-      showNotice(this, 'info', 'Bugünkü video ödülleri bitti — yarın yenilenir');
+      showNotice(this, 'info', 'Bugünkü video ödülleri bitti · yarın yenilenir');
       return;
     }
     const ok = await playRewardedVideo(this, `+${amount} ${KP}`);
     if (ok) showGain(this, grant(amount));
     this.refreshVideo();
     if (ok && videosLeft() > 0) showNotice(this, 'info', `Sıradaki video: +${nextVideoReward()} ${KP}`);
-    else if (ok) showNotice(this, 'success', 'Günün son video ödülünü aldın — yarın yenilenir');
+    else if (ok) showNotice(this, 'success', 'Günün son video ödülünü aldın · yarın yenilenir');
   }
 
   // ------------------------------------------------------------ başlık
@@ -1886,7 +1886,7 @@ export class MenuScene extends Phaser.Scene {
     }
     if (o === 'random' && this.lastLength !== 'short') {
       sfx.error();
-      const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz — Kısa'yı seç" : 'Özel eller sırayla oynanır';
+      const msg = this.lastLength === 'full' ? "Tam modda rastgele oynanmaz · Kısa'yı seç" : 'Özel eller sırayla oynanır';
       if (this.segRandom) showNotice(this, 'info', msg);
       return;
     }
@@ -2533,7 +2533,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'NASIL OYNANIR'));
 
-    const tabs = ['Temel', `Eller (${CONTRACTS.length})`, 'Kural & İşleme', 'Puan & Modlar'];
+    const tabs = ['Temel', `Eller (${CONTRACTS.length})`, 'Kural ve İşleme', 'Puan ve Modlar'];
     // kayan liste sekmelerin altından düğmelerin üstündeki çizgiye kadar; düğmeler sabit, yazı altlarına girmez
     const alt = y0 + H - 98;
     const liste = kuralListesi(this, c, x0 + 36, y0 + 130, W - 86, alt - (y0 + 130), x0 + W - 24);

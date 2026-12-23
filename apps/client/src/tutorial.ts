@@ -478,7 +478,7 @@ const BASIC: Step[] = [
   },
   {
     title: '2 · Kuralı aç',
-    text: "Işıklı üç 7'yi seç. İki yol var: birlikte kendi alanına sürükleyip bırak (kural hemen açılır) ya da Per Ekle → Kuralı Aç butonlarına bas.",
+    text: "Işıklı üç 7'yi seç. İki yol var: birlikte kendi alanına sürükleyip bırak (kural hemen açılır) ya da Per Ekle → Kuralı Aç düğmelerine bas.",
     why: "Kural açılmadan hiçbir per yere inmez, işleme de yapamazsın. {k7}{m7}{y7} aynı sayıda 3 farklı renk: tam 3'lü Küt, kuralı karşılıyor.",
     tiles: ['r7', 'b7', 'k7'],
     target: 'lay',
@@ -493,7 +493,7 @@ const BASIC: Step[] = [
     done: (s) => !myAction(s),
   },
   waitStep(
-    'Sıra sırayla döner: her oyuncu çeker, oynar ve bir taş atar.',
+    'Herkes sırayla oynar: taş çeker, oynar ve bir taş atar.',
     'Bir oyuncunun attığı taş, sıradakinin "yan taşı" olur. Sıradaki almazsa diğerlerine "ister misin?" diye sorulur.',
     claimToMe,
   ),
@@ -515,7 +515,7 @@ const BASIC: Step[] = [
   },
   {
     title: '6 · Istakayı diz',
-    text: '{s3} ıstakanın sonuna geldi. Istaka butonuna bas → Seri diz: taşlar renk ve sayıya göre yan yana dizilir.',
+    text: '{s3} ıstakanın sonuna geldi. Istaka düğmesine bas → Seri diz: taşlar renk ve sayıya göre yan yana dizilir.',
     why: 'Istaka menüsü taşları senin yerine düzenler (seri ya da küt düzeni). İstediğin zaman elle de taşıyabilirsin.',
     target: 'sort',
     done: (_s, c, b) => c.sorts().seri > b.sorts,
@@ -583,7 +583,7 @@ const OKEY: Step[] = [
     target: 'discard',
     done: (s) => !myAction(s),
   },
-  waitStep('Sıra sırayla döner. Bekle, sıra sana gelecek.', "Masada her bot kuralı (3'lü Küt) açmış; serilerini sonradan dizmişler. Sana gelecek taşları işleyebileceğin perler bunlar.", myDrawPhase),
+  waitStep('Herkes sırayla oynar. Bekle, sıra sana gelecek.', "Masada her bot kuralı (3'lü Küt) açmış; serilerini sonradan dizmişler. Sana gelecek taşları işleyebileceğin perler bunlar.", myDrawPhase),
   {
     title: '2 · Ortadan çek',
     text: 'Yan taş işine yaramıyor: almıyoruz, ortadaki desteye dokun.',
@@ -731,7 +731,7 @@ const LONG: Section[] = [
         target: 'discard',
         done: (s) => !myAction(s),
       },
-      waitStep('Sıra sırayla döner. Bekle, sıra sana gelecek.', 'Attığın taş sıradakinin yan taşı olur.', myDrawPhase),
+      waitStep('Herkes sırayla oynar. Bekle, sıra sana gelecek.', 'Attığın taş sıradakinin yan taşı olur.', myDrawPhase),
       {
         title: '4 · Ortadan çek',
         text: 'Bu sefer yan taş işine yaramıyor: ortadaki desteye dokun.',
@@ -839,9 +839,9 @@ const LONG: Section[] = [
         done: (s) => myAction(s),
       },
       {
-        title: '2 · Butonla aç',
-        text: "{y7} geldi, üç 7 tamam! Bu sefer butonla aç: {s7}{m7}{y7}'yi seç → Per Ekle → Kuralı Aç.",
-        why: 'Sürüklemek ya da butonlar: ikisi de aynı işi yapar. Butonla önce hazırlarsın, sonra onaylarsın.',
+        title: '2 · Düğmeyle aç',
+        text: "{y7} geldi, üç 7 tamam! Bu sefer düğmeyle aç: {s7}{m7}{y7}'yi seç → Per Ekle → Kuralı Aç.",
+        why: 'Sürüklemek ya da düğmeler: ikisi de aynı işi yapar. Düğmeyle önce hazırlarsın, sonra onaylarsın.',
         tiles: ['y7', 'b7', 'k7'],
         target: 'lay',
         done: (s) => s.players[0].opened,
@@ -1055,7 +1055,7 @@ const LONG: Section[] = [
       },
       {
         title: '3 · Elden Bitme',
-        text: "Son el (15.). Hiç açmadan, bütün elini tek seferde perlere dizip bitirirsin. Elin hazır olunca 'Elden Bit' butonu dizer ve son taşı ortaya vurur.",
+        text: "Son el (15.). Hiç açmadan, bütün elini tek seferde perlere dizip bitirirsin. Elin hazır olunca 'Elden Bit' düğmesi dizer ve son taşı ortaya vurur.",
         why: 'Bu elde yere tek tek per inmez, işleme de yoktur: taşlarını ıstakada hazırlarsın.',
         info: true,
         done: () => false,
@@ -1316,18 +1316,18 @@ export class TutorialRunner {
     const hand = s.players[0].hand;
     const info = 'Önce kutudaki "Devam"a bas.';
     const first = `önce bu adımı yap: ${st.title.replace(/^\d+ · /, '')}.`;
-    if (a.type === 'takeDiscard') return st.allow?.includes('takeDiscard') ? null : 'Bu adımda yan taşı almıyoruz — ortadaki desteye dokun.';
+    if (a.type === 'takeDiscard') return st.allow?.includes('takeDiscard') ? null : 'Bu adımda yan taşı almıyoruz: ortadaki desteye dokun.';
     // ortadan çekmek yalnız "ortadan çek" adımında: yan taş adımında çekilirse senaryo kilitlenirdi
     if (a.type === 'drawDeck') {
       if (st.target === 'deck') return null;
-      if (st.target === 'side') return 'Bu adımda yan taşı alıyoruz — sol alttaki taşa dokun.';
-      return st.info ? info : `Şimdi ortadan çekmiyoruz — ${first}`;
+      if (st.target === 'side') return 'Bu adımda yan taşı alıyoruz: sol alttaki taşa dokun.';
+      return st.info ? info : `Şimdi ortadan çekmiyoruz, ${first}`;
     }
     // per dizmek yalnız dizme adımında ve yalnız ışıklı taşlarla
     if (a.type === 'lay') {
       if (this.stageOnly()) return 'Bu bölümde perleri yere indirmiyoruz: kendi alanında görmen yeter.';
       if (st.info) return info;
-      if (st.target !== 'lay') return `Şimdi per dizmiyoruz — ${first}`;
+      if (st.target !== 'lay') return `Şimdi per dizmiyoruz, ${first}`;
       const ids = a.melds.flat();
       if (this.highlights.size && ids.some((id) => !this.highlights.has(id)))
         return "Yalnız ışıklı taşları diziyoruz: Geri Al'a bas, sonra ışıklı taşları hazırla.";
@@ -1339,8 +1339,8 @@ export class TutorialRunner {
     // işlemek / okeyi almak yalnız işleme adımında: ışıklı taş, ışıklı per
     if (a.type === 'swapJoker' || (a.type === 'addToMeld' && !(this.stage !== 'okey' && hand.find((x) => x.id === a.tileId)?.joker))) {
       if (st.info) return info;
-      if (st.target !== 'meld') return `Şimdi işlemiyoruz — ${first}`;
-      if (this.highlights.size && !this.highlights.has(a.tileId)) return 'Işıklı taşı işle — diğer taşlar sonraki adımlarda lazım.';
+      if (st.target !== 'meld') return `Şimdi işlemiyoruz, ${first}`;
+      if (this.highlights.size && !this.highlights.has(a.tileId)) return 'Işıklı taşı işle, diğer taşlar sonraki adımlarda lazım.';
       if (st.melds?.length && !st.melds.includes(a.meldId)) return 'Bu per değil: taşı ışıklı pere işle.';
       return null;
     }
@@ -1356,10 +1356,10 @@ export class TutorialRunner {
       if (st.target === 'discard') {
         // sadece ışıklı taş: diğerleri sonraki adımlarda lazım
         if (!this.highlights.size || this.highlights.has(a.tileId)) return null;
-        return 'Işıklı taşı at — elindeki diğer taşlar sonraki adımlarda lazım.';
+        return 'Işıklı taşı at, elindeki diğer taşlar sonraki adımlarda lazım.';
       }
       if (st.info) return info;
-      return `Şimdi taş atmıyoruz — ${first}`;
+      return `Şimdi taş atmıyoruz, ${first}`;
     }
     if (a.type === 'addToMeld' && this.stage !== 'okey') {
       const t = hand.find((x) => x.id === a.tileId);
@@ -1548,7 +1548,7 @@ export class TutorialRunner {
         return out;
       }
       out.push(...tileSpots(pick));
-      if (allSel) out.push(lbl(around(c.myZone(), -10), 'Sürükle, bırak'), lbl(around(c.button('group'), 6), 'ya da butonla'));
+      if (allSel) out.push(lbl(around(c.myZone(), -10), 'Sürükle, bırak'), lbl(around(c.button('group'), 6), 'ya da düğmeyle'));
       return out;
     }
     if (st.target === 'meld') {

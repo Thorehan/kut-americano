@@ -387,7 +387,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     desc: (n) => (n === 1 ? 'Bir oyunu hiç işlek cezası almadan bitir' : `${n} oyunu işlek cezası almadan bitir`),
   },
   { id: 'loginT', set: 3, name: 'Sadık Oyuncu', icon: 'calendar', value: (p) => p.daily.streak, counts: [7, 30, 100], rewards: [500, 1500, 4000], desc: (n) => `${n} gün üst üste giriş yap` },
-  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir tema aç' : `Mağazadan ${n} tema aç`) },
+  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir görünüm aç' : `Mağazadan ${n} görünüm aç`) },
   // sunucu sayaçlı (sayaç doğrudan okunur, profile yazılmaz; sayı 0 görünse de kazanılan kademe kalır)
   { id: 'friendT', set: 3, name: 'Can Dost', icon: 'team', value: () => serverCount('friendGames'), counts: [1, 10, 50], rewards: [200, 600, 1500], desc: (n) => (n === 1 ? 'Bir arkadaşınla online oyun bitir' : `Arkadaşlarınla ${n} online oyun bitir`) },
   { id: 'inviteT', set: 3, name: 'Davetçi', icon: 'personPlus', value: () => serverCount('invites'), counts: [1, 5, 20], rewards: [200, 500, 1500], desc: (n) => (n === 1 ? 'Davetinle bir oyuncu gelsin' : `Davetinle ${n} oyuncu gelsin`) },

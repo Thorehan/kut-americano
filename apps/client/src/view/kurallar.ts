@@ -18,7 +18,7 @@ export function kuralSayfalari(): KuralSatiri[][] {
       s('Küt', 'Aynı sayı, farklı renk (kırmızı 7 · sarı 7 · mavi 7).'),
       s('Seri', "Aynı renk, ardışık (mavi 4-5-6). Başa sarma yok: 12-13-1 olmaz. Yere en fazla 5 taşla dizilir (1–8 → 5'li + 3'lü)."),
       s('Dağıtım', 'Herkese 14 taş; başlayana 15. Başlayanın fazlalık taşı herkese gösterilir.'),
-      s('Sıran', 'Sıran gelince ortadaki desteden ya da soldakinin attığı taştan çek, oyna, bir taş at. Yandan aldığın taşı aynı tur geri atamazsın.'),
+      s('Sıran', 'Sıran gelince ortadaki desteden ya da soldakinin attığı taştan çek, oyna, bir taş at. Yandan aldığın taşı aynı sırada geri atamazsın.'),
       s('İstek', 'Sıradaki yan taşı almazsa diğerleri ortadaki üst taşla birlikte isteyebilir; sıradaki sonra ortadan çeker.'),
     ],
     FULL_ORDER.map((c, i) => s(`${i + 1}.  ${CONTRACTS[c].name}`, CONTRACTS[c].description)),
@@ -35,7 +35,7 @@ export function kuralSayfalari(): KuralSatiri[][] {
     ],
     [
       s('Puan', 'Biten −50. Diğerleri elde kalanı yazar: 1–9 kendi sayısı, 10 ve üstü 10, okey 25.'),
-      s('Okeyle bitiş', "Okey ile bitiş ×2 (−100), çift okey ×4 (−200). Çift Eli'nde her şey ayrıca ×2."),
+      s('Okeyle bitiş', "Okeyle bitiş ×2 (−100), çift okey ×4 (−200). Çift Eli'nde her şey ayrıca ×2."),
       s('Takım', 'Karşılıklı oturanlar ortaktır; karşı takım iki elin toplamını yazar.'),
       s('Kazanan', `${n} el sonunda en düşük toplam puan kazanır.`),
       s('Kural sırası', `Sıralı mod: kurallar 1→${n}. Rastgele mod: her el oranlarla çekilir, aynı kural art arda gelmez, en fazla ${RANDOM_MAX_REPEAT} kez gelir.`),

@@ -14,7 +14,7 @@ import { markSeen, seen } from './balon';
 const KEY = 'kut-posta';
 /** Tek ödülde en çok KP (en büyüğü: günlerce biriken internetsiz oyun ödülü). */
 const KP_MAX = Math.max(1000, OFFLINE_KP.day * OFFLINE_KP.days);
-const OFFLINE = 'Bağlantı gerekli — ödülün burada bekliyor.';
+const OFFLINE = 'Bağlantı gerekli, ödülün burada bekliyor.';
 
 interface Cached {
   /** Kutunun sahibi (genel liste hesaptan bağımsızdır). */
@@ -258,7 +258,7 @@ export async function hideMail(ids: string | string[], o: { rewards?: boolean } 
   if (loss.length && !o.rewards) return { ok: false, confirm: unclaimedIn(loss) };
   const late: string[] = [];
   if (loss.length) {
-    const off = { ok: false as const, message: 'Bağlantı gerekli — ödüllü mesaj internet olmadan silinemez.' };
+    const off = { ok: false as const, message: 'Bağlantı gerekli: ödüllü mesaj internet olmadan silinemez.' };
     if (!net) return off;
     if (!net.id()) await net.refresh(); // hesap henüz yok: önce açılır
     const me = net.id();
@@ -348,7 +348,7 @@ type OwnerResult<T> = ({ ok: true } & T) | { ok: false; message: string; field?:
 
 async function owner<T>(method: string, path: string, body: unknown, pick: (b: Record<string, unknown>) => T): Promise<OwnerResult<T>> {
   const r = net?.id() ? await net.api(method, path, body) : null;
-  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı, internetini kontrol et.' };
   if (r.status < 200 || r.status > 299) return { ok: false, message: String(r.body.error ?? 'İşlem yapılamadı.'), ...(typeof r.body.field === 'string' ? { field: r.body.field } : {}) };
   return { ok: true, ...pick(r.body) };
 }

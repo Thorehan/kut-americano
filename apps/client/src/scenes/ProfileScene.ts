@@ -571,7 +571,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(txt(this, cols[3], y, `${st.won}`, 16, st.won ? UI.goldHex : '#fff', 900).setOrigin(0.5));
       c.add(txt(this, cols[4], y, st.played ? `%${Math.round((100 * st.won) / st.played)}` : '—', 16, UI.muted, 900).setOrigin(0.5));
     });
-    if (!any) c.add(txt(this, 855, 690 - 22, 'Henüz el oynamadın — oynadıkça burası dolar.', 15, UI.muted, 800).setOrigin(0.5));
+    if (!any) c.add(txt(this, 855, 690 - 22, 'Henüz el oynamadın, oynadıkça burası dolar.', 15, UI.muted, 800).setOrigin(0.5));
   }
 
   private renderLooks(c: Phaser.GameObjects.Container) {
@@ -1059,7 +1059,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(pb);
       c.add(txt(this, GAME_W / 2, py + 15, `${fmt(cur)} / ${fmt(goal)}`, 16, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4));
       const left = goal - cur;
-      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı — ödülü bu kartta alınır' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
+      c.add(txt(this, GAME_W / 2, py + 44, left > 0 ? (view.reward > 0 ? `${fmt(left)} kaldı · ödül +${fmt(view.reward)} ${KP}` : `${fmt(left)} parça kaldı`) : view.reward > 0 ? 'Tamamlandı · ödülü bu karttan alınır' : 'Tamamlandı', 15, UI.cream, 800).setOrigin(0.5, 0));
       py += 82;
     }
     if (card.kind === 'tier') {
@@ -1114,7 +1114,7 @@ export class ProfileScene extends Phaser.Scene {
     c.add(txt(this, 128, 106, 'KÜT PUANIN', 14, UI.muted, 900));
     c.add(txt(this, 128, 156, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5));
     c.add(
-      txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nTemaları açmak için harcanır.', 16, UI.cream, 800, {
+      txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nGörünümleri açmak için harcanır.', 16, UI.cream, 800, {
         lineSpacing: 5,
       }).setOrigin(0, 0.5),
     );
