@@ -285,10 +285,10 @@ export async function postaTake(
   rec = await store.load();
   if (!rec) return err(401, 'Hesap bulunamadı.');
   const id = (body as { id?: unknown } | null)?.id;
-  if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Geçersiz istek.');
+  if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const give = (kp: number): ApiResult => ({ status: 200, body: { receipt: { id, kp } } });
   const already: ApiResult = { status: 200, body: { already: true } };
-  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önce alınan ödüllerin kaydedilmesi gerekiyor, biraz sonra tekrar dene.', { reason: 'sync' }) : null);
+  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önceki ödüllerin henüz kaydedilmedi, biraz sonra tekrar dene.', { reason: 'sync' }) : null);
 
   const grant = rec.referral?.grants?.find((g) => g.id === id);
   if (grant) {
@@ -351,7 +351,7 @@ export async function postaDrop(
   const first = await store.load();
   if (!first || !(await secretMatches(first, secret, now))) return err(401, 'Hesap bulunamadı.');
   const raw = (body as { ids?: unknown } | null)?.ids;
-  if (!Array.isArray(raw) || !raw.length || raw.length > 100 || raw.some((x) => typeof x !== 'string' || !x || x.length > 60)) return err(400, 'Geçersiz istek.');
+  if (!Array.isArray(raw) || !raw.length || raw.length > 100 || raw.some((x) => typeof x !== 'string' || !x || x.length > 60)) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const ids = new Set(raw as string[]);
   const own = new Set([POSTA.welcome.id, ...(first.referral?.grants ?? []).map((g) => g.id), ...(first.mail?.items ?? []).map((x) => x.id), ...(first.mail?.gen ?? []).map((g) => g.id)]);
   const list = [...ids].some((id) => !own.has(id)) ? await env.generals() : [];
@@ -462,7 +462,7 @@ export interface GeneralStore {
 
 /** Yapımcının genel mesaj işlemleri: yetki (OWNER_IDS + oturum), işlem, kendi kaydına satır. */
 export async function ownerPosta(store: AccountStore, id: string, secret: string, ownerIds: readonly string[], op: OwnerPostaOp, body: unknown, general: GeneralStore, now = Date.now()): Promise<ApiResult> {
-  if (!ownerIds.includes(id)) return err(403, 'Yetki yok.');
+  if (!ownerIds.includes(id)) return err(403, 'Bunu yapma yetkin yok.');
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return err(401, 'Hesap bulunamadı.');
   if (op === 'list') {

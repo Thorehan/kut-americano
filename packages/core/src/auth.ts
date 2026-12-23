@@ -330,7 +330,7 @@ function cleanLabel(raw: unknown): string {
 }
 
 function waitText(ms: number): string {
-  return ms >= HOUR ? `${Math.ceil(ms / HOUR)} sa` : `${Math.max(1, Math.ceil(ms / 60_000))} dk`;
+  return ms >= HOUR ? `${Math.ceil(ms / HOUR)} saat` : `${Math.max(1, Math.ceil(ms / 60_000))} dakika`;
 }
 
 // ------------------------------------------------------------------ e-posta metinleri
@@ -458,7 +458,7 @@ async function sendCode(
 ): Promise<ApiResult> {
   const g = sendGate(a, to, now);
   if ('wait' in g) return err(429, `Biraz bekle, ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
-  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi, 1 sa sonra tekrar dene.', { wait: HOUR });
+  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi, 1 saat sonra tekrar dene.', { wait: HOUR });
   const code = newCode();
   const c: AuthCode = { kind, h: await codeHash(env.pepper, selfId, kind, code), until: now + AUTH_LIMITS.codeMs, tries: 0, to, sent: now, ...extra };
   const next: AuthData = { ...a, sends: g.sends, ...(kind === 'reset' ? { reset: c } : { code: c }) };
@@ -736,7 +736,7 @@ export async function authRequest(
   const email = cleanEmail(b.email);
   const bad = checkEmailText(email);
   if (bad) return err(400, bad);
-  if (email === a.email) return err(400, 'Bu zaten kayıtlı e-postan.');
+  if (email === a.email) return err(400, 'Bu e-posta hesabında zaten kayıtlı.');
   return sendCode(store, rec, good, selfId, 'email', email, env, now);
 }
 

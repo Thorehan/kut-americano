@@ -278,7 +278,7 @@ export class RuleError extends Error {
 
 /** Açılış kuralı tutmadı; elin örneği varsa taşları ayrı parça olarak da taşır. */
 function contractMissed(c: Contract): { text: string; parts?: MsgPart[] } {
-  const head = `Kural sağlanmadı: ${c.name}. `;
+  const head = `Bu taşlar kuralı açmıyor: ${c.name}. `;
   const tail = ' (fazlalık taş o sırada inemez)';
   const [first, ...rest] = c.descriptionParts ?? [];
   // örnek hep yazıyla başlar ve biter: baş ve son bitişik yazıya eklenir

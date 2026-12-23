@@ -20,6 +20,7 @@
  *   GET  /v1/friends                 → … referral: ReferralView
  */
 import { type AccountRecord, type AccountStore, type ApiResult, bumpCount, sha256Hex } from './account';
+import { adin } from './tiles';
 import { addOkeyMail, type OkeyMail } from './posta';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
 import { applyMasaGame, type MasaGame } from './masa';
@@ -104,7 +105,9 @@ export function grantsView(rec: AccountRecord): { id: string; kp: number; text: 
 
 const INVITED = 'Davet ettiğin oyuncu';
 const inviterText = (who: string) => `Davetin tamamlandı: ${who} ${REFERRAL.games} online oyun bitirdi`;
-const inviteeText = (who: string) => `Davet tamamlandı: ${who} ile ${REFERRAL.games} online oyun · hoş geldin ödülü`;
+const inviteeText = (who?: string) => `Hoş geldin ödülün: ${who ? `${adin(who)} davetiyle` : 'davetle'} geldin ve ${REFERRAL.games} online oyun bitirdin`;
+/** Eskiden yazılmış ödüllerdeki metin: yalnız hesap silinince adı bulup çıkarmak için. */
+const inviteeTextEski = (who: string) => `Davet tamamlandı: ${who} ile ${REFERRAL.games} online oyun · hoş geldin ödülü`;
 
 /** Süresi geçen ağ özetleri ve kimlikler düşmüş kayıt (değişiklik yoksa aynı nesne). */
 export function pruneReferral(rec: AccountRecord, now: number): AccountRecord {
@@ -139,10 +142,10 @@ export function forgetReferral(r: ReferralData | undefined, from: string, ad: st
   const inviter = r.by?.id === from;
   const grants = r.grants?.map((g) => {
     // kimliği yazılmamış eski ödül: metin birebir o adla kurulmuşsa
-    const mine = g.from ? g.from === from : !!ad && ((invited && g.text === inviterText(ad)) || (inviter && g.text === inviteeText(ad)));
+    const mine = g.from ? g.from === from : !!ad && ((invited && g.text === inviterText(ad)) || (inviter && (g.text === inviteeText(ad) || g.text === inviteeTextEski(ad))));
     if (!mine) return g;
     const { from: _, ...rest } = g;
-    return { ...rest, text: g.text.startsWith('Davetin') ? inviterText(INVITED) : inviteeText('davet eden') };
+    return { ...rest, text: g.text.startsWith('Davetin') ? inviterText(INVITED) : inviteeText() };
   });
   return {
     ...r,
@@ -341,7 +344,7 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
   const rec = (await store.load()) ?? rec0;
   let next = referralOf(rec);
   next = { ...next, done: { r: res, at: now } };
-  if (res === 'paid') next = addGrant(next, REFERRAL.inviteeKp, inviteeText(by.name || 'davet eden'), by.id, now);
+  if (res === 'paid') next = addGrant(next, REFERRAL.inviteeKp, inviteeText(by.name), by.id, now);
   await store.save(pruneReferral({ ...rec, referral: next }, now));
 }
 

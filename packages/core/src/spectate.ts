@@ -29,7 +29,7 @@ export function isTesterRecord(rec: { redeemed?: string[]; testerRevoked?: unkno
 }
 
 /** §65: kaldırılan hesap test kodunu yeniden girince (açık ret metni; kullanıcı kararı). */
-export const TESTER_REVOKED_TEXT = 'Bu hesabın test oyunculuğu yapımcı tarafından kaldırıldı — kod kullanılamaz';
+export const TESTER_REVOKED_TEXT = 'Yapımcı bu hesabın test yetkisini kaldırdı, kod artık kullanılamaz.';
 
 /**
  * Bir oyuncunun ıstaka dizilimi: satır başına `cols` yuva, 2 satır; boş yuva null.

@@ -411,7 +411,7 @@ async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unkno
     return authPublic(op, body, penv);
   }
   const tok = parseToken(req.headers.get('Authorization'));
-  if (!tok) return { status: 401, body: { error: 'Giriş gerekli.' } };
+  if (!tok) return { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
   if (op === 'link') {
     // belge burada doğrulanır; hesap nesnesine yalnız sonucu gider
     const who = cfg ? await identify(body, cfg) : AUTH_CLOSED;
@@ -509,7 +509,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // arkadaşlar (§54 K8): işlem, işlemi yapanın AccountDO'sunda; karşı hesaplara oradan RPC
   if (friendsOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     // §61 adla ekleme: IP başına saatte 60 deneme (toplu ad taramasına karşı; sayaç bellekte, depoya yazmaz)
     if (friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string') {
       const ip = req.headers.get('CF-Connecting-IP') ?? 'yerel';
@@ -521,28 +521,28 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // oyun adı (§61): denetim (GET, ?name=) ve değiştirme (POST)
   if (nameOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     const b = nameOp === 'check' ? { name: url.searchParams.get('name') ?? '', free: url.searchParams.get('free') === '1', gift: url.searchParams.get('gift') === '1' } : body;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gameName(nameOp, tok.id, tok.secret, b));
   }
   // §61 Faz B: davet kaydı / ödül onayı. Ağ adresi saklanmaz: yalnız kısa özeti hesaba yazılır (ayda 2 sınırı)
   if (refOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     const ip = refOp === 'claim' ? await ipDigest(req.headers.get('CF-Connecting-IP')) : undefined;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).referral(refOp, tok.id, tok.secret, body, ip));
   }
   // N23: ödül alma ve silme, hesabın kendi nesnesinde
   if (postaOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).posta(postaOp, tok.secret, body));
   }
   // N23: yapımcının genel mesajı. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerMail) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
-    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerPosta(ownerMail, tok.id, tok.secret, body);
     if (ownerMail !== 'list') generalCache = null; // öteki Worker kopyaları en geç 5 dk sonra görür
     return json(r);
@@ -550,21 +550,21 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // yapımcıya mesaj / bildirme. Ağ sayacı yalnız bellekte; adres hiçbir kayda yazılmaz.
   if (destekOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${clientIp(req)}`)).ipLimit(`destek:${destekOp}`, DESTEK.ipSaat, 60 * 60_000))) return json(TOO_FAST);
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).destek(destekOp, tok.id, tok.secret, body));
   }
   // arkadaşlar arası hazır mesajlar: gönderenin nesnesinde, alıcıya oradan RPC
   if (hazirOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).hazirMesaj(hazirOp, tok.id, tok.secret, body));
   }
   // yapımcının gelen kutusu. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (kutuOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
-    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     const q = url.searchParams;
     const b = kutuOp === 'list' ? { tur: q.get('tur'), durum: q.get('durum'), sonra: q.get('sonra') } : body;
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerKutu(kutuOp, tok.id, tok.secret, b));
@@ -572,16 +572,16 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // N40: yapımcı hesap siler. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerRemove) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
-    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerAccountRemove(tok.id, tok.secret, body));
   }
   // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerOp) {
     const tok = parseToken(req.headers.get('Authorization'));
-    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     const owners = ownerIdsOf(env.OWNER_IDS);
-    if (!owners.includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    if (!owners.includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     const own = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
     if (ownerOp === 'testers') return json(await own.ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
     return json(await own.ownerTesterAction(ownerOp, tok.id, tok.secret, body));
@@ -591,7 +591,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const isRedeem = path === '/v1/redeem' && req.method === 'POST';
   if (!isProfile && !isDelete && !isRedeem && !passOp) return json({ status: 404, body: { error: 'Bulunamadı.' } });
   const tok = parseToken(req.headers.get('Authorization'));
-  if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+  if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
   // posta kutusunu bilen istemci sürümünü yazar; parametresiz istek (eski istemci) eskisi gibi yanıtlanır
   const posta = isProfile && req.method === 'GET' ? postaVersion(url.searchParams.get('posta')) : null;
@@ -631,7 +631,7 @@ function testTries(env: Env): TryCounter {
 /** Test araçları şifresi: hesap test oyuncusu olmalı, şifreyi ve hesap başına sınırı AccountDO denetler. 200: tamam. */
 async function testerPass(env: Env, auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
   const tok = parseToken(auth);
-  if (!tok || !(await accountFacts(env, auth))?.tester) return { status: 403, body: { error: 'Yetki yok.' } };
+  if (!tok || !(await accountFacts(env, auth))?.tester) return { status: 403, body: { error: 'Bunu yapma yetkin yok.' } };
   return limitedTry(testTries(env), 'sifre', ip, async () => (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('testerPass', tok.secret, { pass })) as ApiResult);
 }
 
@@ -792,7 +792,7 @@ export class RoomDO extends DurableObject<Env> {
         else this.onMessage(client, msg);
       } catch (err) {
         console.error('mesaj hatası', err);
-        client.send({ t: 'error', message: 'Sunucu hatası.' });
+        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra tekrar dene.' });
       }
     });
     const gone = () => {
@@ -852,7 +852,7 @@ export class RoomDO extends DurableObject<Env> {
 
   private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown; caps?: unknown }) {
     const t = await testerPass(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).catch(() => null);
-    if (t?.status !== 200) return client.send({ t: 'error', message: t?.status === 429 ? String((t.body as { error?: unknown }).error) : 'Yetki yok.', fatal: true });
+    if (t?.status !== 200) return client.send({ t: 'error', message: t?.status === 429 ? String((t.body as { error?: unknown }).error) : 'Bunu yapma yetkin yok.', fatal: true });
     if (!this.room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
     const err = this.room.spectate(client, msg.caps);
     if (err) client.send({ t: 'error', message: err, fatal: true });

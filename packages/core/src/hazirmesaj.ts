@@ -165,20 +165,20 @@ export async function hazirRequest(
   const b = (body ?? {}) as Record<string, unknown>;
   if (op === 'list') return { status: 200, body: hazirView(rec, now) };
   if (op === 'ayar') {
-    if (typeof b.kapali !== 'boolean') return err(400, 'Geçersiz istek.');
+    if (typeof b.kapali !== 'boolean') return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
     await store.save({ ...rec, hazir: { ...rec.hazir, off: b.kapali || undefined } });
     return { status: 200, body: { ok: true, kapali: b.kapali } };
   }
   const f = socialOf(rec).friends.find((x) => x.ref === b.ref);
   if (op === 'okundu') {
-    if (!f || typeof b.at !== 'number' || !Number.isFinite(b.at)) return err(400, 'Geçersiz istek.');
+    if (!f || typeof b.at !== 'number' || !Number.isFinite(b.at)) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
     // gösterilmemiş mesaj okunmuş sayılmasın: en çok kayıttaki son mesajın anı
     const last = Math.max(0, ...(rec.hazir?.list ?? []).filter((x) => x.r === f.ref && !x.o).map((x) => x.at));
     const at = Math.min(last, b.at);
     if (at > (rec.hazir?.seen?.[f.ref] ?? 0)) await store.save(pruneHazir({ ...rec, hazir: { ...rec.hazir, seen: { ...rec.hazir?.seen, [f.ref]: at } } }, now));
     return { status: 200, body: { ok: true } };
   }
-  if (!isHazirMesaj(b.m) || typeof b.key !== 'string' || !/^[\w-]{6,40}$/.test(b.key)) return err(400, 'Geçersiz istek.');
+  if (!isHazirMesaj(b.m) || typeof b.key !== 'string' || !/^[\w-]{6,40}$/.test(b.key)) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   if (!f) return err(404, 'Arkadaş bulunamadı.');
   const { m, key } = b as { m: string; key: string };
   const old = rec.hazir?.list?.find((x) => x.o && x.r === f.ref && x.k === key);

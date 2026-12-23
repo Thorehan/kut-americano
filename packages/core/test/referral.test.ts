@@ -11,7 +11,7 @@ import {
   memoryCodes,
   newAccountCredentials,
   onlineGameDone,
-  pruneReferral,
+  forgetReferral, pruneReferral,
   referralRequest,
   secretMatches,
   socialCleanup,
@@ -265,6 +265,21 @@ describe('davet ödülü (§61 Faz B)', () => {
     await w.games('Ayşe', 3, T0 + DAY);
     expect((await w.profile('Ayşe')).grants).toBeUndefined();
     expect((await w.claim('Ayşe', (await w.friends('Can')).code, T0 + DAY)).status).toBe(409);
+  });
+
+  it('hoş geldin ödülünün yazısı; hesap silinince ad eski ve yeni yazıdan çıkar', async () => {
+    const w = world();
+    await w.inviter('Kerem 07');
+    await w.user('Ayşe', T0);
+    await w.claim('Ayşe', (await w.friends('Kerem 07')).code, T0);
+    await w.games('Ayşe', 3, T0 + DAY);
+    const r = w.accounts.map.get(w.u('Ayşe').id)!.referral!;
+    const yeni = "Hoş geldin ödülün: Kerem 07'nin davetiyle geldin ve 3 online oyun bitirdin";
+    expect(r.grants!.map((g) => g.text)).toEqual([yeni]);
+    const kerem = w.u('Kerem 07').id;
+    const eski = { ...r, grants: ['Davet tamamlandı: Kerem 07 ile 3 online oyun · hoş geldin ödülü', yeni].map((text, i) => ({ id: `e${i}`, kp: 100, text, at: T0 })) };
+    const adsiz = 'Hoş geldin ödülün: davetle geldin ve 3 online oyun bitirdin';
+    expect(forgetReferral(eski, kerem, 'Kerem 07', T0 + DAY)!.grants!.map((g) => g.text)).toEqual([adsiz, adsiz]);
   });
 
   it('ağ özeti ay bitince, karşı kimlik 90 gün sonra düşer; ödüllü davet sayısı değişmez', async () => {

@@ -82,13 +82,13 @@ const err = (status: number, error: string, extra: Record<string, unknown> = {})
 
 /** Yapımcı tarafı: yetki, ad eşleşmesi, önizleme / onay, silme ve işlem kaydı. */
 export async function ownerAccountRemove(store: AccountStore, id: string, secret: string, body: unknown, env: OwnerRemoveEnv, now = Date.now()): Promise<ApiResult> {
-  if (!env.ownerIds.includes(id)) return err(403, 'Yetki yok.');
+  if (!env.ownerIds.includes(id)) return err(403, 'Bunu yapma yetkin yok.');
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret))) return err(401, 'Hesap bulunamadı.');
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const name = typeof b.name === 'string' ? b.name.trim() : '';
   if (!name || name.length > 40) return err(400, 'Silinecek hesabın adını yaz.');
-  if (b.confirm !== undefined && typeof b.confirm !== 'string') return err(400, 'Geçersiz istek.');
+  if (b.confirm !== undefined && typeof b.confirm !== 'string') return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const key = nameKey(name);
   const idx = key ? await env.lookup(key) : null;
   if (!idx || idx.owner === null) return err(404, 'Bu adla kayıtlı hesap yok.');

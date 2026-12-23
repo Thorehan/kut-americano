@@ -223,7 +223,7 @@ describe('giriş sistemi', () => {
     for (let i = 0; i < 5; i++) await login('yanlis-parola');
     const r = await login('gizli-parola-1');
     expect(r.status).toBe(429);
-    expect((r.body as { error: string }).error).toMatch(/1 sa/);
+    expect((r.body as { error: string }).error).toMatch(/1 saat sonra/);
     w.tick(60 * MIN + 1);
     expect((await login('gizli-parola-1')).status).toBe(200);
     // olmayan ad

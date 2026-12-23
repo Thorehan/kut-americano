@@ -190,7 +190,7 @@ export class PresenceHub {
     if (msg.t === 'hello') {
       const info = await this.deps.hello(String(msg.token ?? ''), msg.card).catch(() => null);
       if (!info) {
-        sock.send({ t: 'error', message: 'Giriş gerekli.', fatal: true });
+        sock.send({ t: 'error', message: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.', fatal: true });
         sock.close(4001, 'auth');
         return;
       }

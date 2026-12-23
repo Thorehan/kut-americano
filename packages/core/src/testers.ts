@@ -225,11 +225,11 @@ export async function ownerTesterAction(
   body: unknown,
   run: (target: string) => Promise<ApiResult>,
 ): Promise<ApiResult> {
-  if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Yetki yok.' } };
+  if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Bunu yapma yetkin yok.' } };
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret))) return { status: 401, body: { error: 'Hesap bulunamadı.' } };
   const ref = pick(body).ref;
-  if (typeof ref !== 'string' || !/^[0-9a-f]{16}$/.test(ref)) return { status: 400, body: { error: 'Geçersiz istek.' } };
+  if (typeof ref !== 'string' || !/^[0-9a-f]{16}$/.test(ref)) return { status: 400, body: { error: 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.' } };
   const ids = (action === 'remove' ? await dir.list() : await revoked.list()).map((e) => e.id).filter((t) => !ownerIds.includes(t));
   for (const t of ids) if ((await testerRef(t)) === ref) return run(t);
   return { status: 404, body: { error: 'Oyuncu bulunamadı, liste yenilendi.' } };
@@ -249,7 +249,7 @@ export async function ownerRequest(
   /** §65 "Kaldırılanlar" (verilmezse yanıtta `removed` ve satırlarda `ref` yok). */
   revoked?: RevokedDir,
 ): Promise<ApiResult> {
-  if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Yetki yok.' } };
+  if (!ownerIds.includes(id)) return { status: 403, body: { error: 'Bunu yapma yetkin yok.' } };
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret))) return { status: 401, body: { error: 'Hesap bulunamadı.' } };
   const list = await dir.list();

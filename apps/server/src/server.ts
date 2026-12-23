@@ -320,7 +320,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return authPublic(op, body, pub);
     }
     const t = parseToken(auth);
-    if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
+    if (!t) return { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
     const who = op === 'link' && cfg ? await identify(body, cfg) : undefined;
     if (who && 'status' in who) return who;
     if (op === 'check' && !userChecks.hit(t.id)) return { status: 429, body: { error: 'Adı çok sık denetledin, biraz bekle.' } };
@@ -387,7 +387,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (ownerMail || postaOp) {
           const t = parseToken(req.headers.authorization ?? null);
           const out = !t
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : ownerMail
               ? await ownerPosta(accounts.store(t.id), t.id, t.secret, ownerIds, ownerMail, body, general)
               : postaOp === 'sil'
@@ -404,7 +404,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (destekOp || kutuOp) {
           const t = parseToken(req.headers.authorization ?? null);
           const run = async (): Promise<ApiResult> => {
-            if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
+            if (!t) return { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
             const st = accounts.store(t.id);
             if (destekOp && !destekTries.hit(`${destekOp}:${req.socket.remoteAddress ?? 'yerel'}`)) return { status: 429, body: { error: 'Çok fazla deneme, biraz sonra tekrar dene.' } };
             if (destekOp === 'mesaj') return destekGonder(st, t.id, t.secret, body, (is) => kutuMesaj(kutu, is));
@@ -431,7 +431,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (hazirOp) {
           const t = parseToken(req.headers.authorization ?? null);
           const out: ApiResult = !t
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : await hazirRequest(accounts.store(t.id), t.id, t.secret, hazirOp, body, { peer: social.peer, notify: (to, n) => presence.hazir(to, n) }, secretMatches);
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
@@ -441,7 +441,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (isOwnerRemove(req.method ?? 'GET', path)) {
           const t = parseToken(req.headers.authorization ?? null);
           const out = !t
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : await ownerAccountRemove(accounts.store(t.id), t.id, t.secret, body, {
                 ownerIds,
                 lookup: (key) => names.lookup(key),
@@ -467,7 +467,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const t = parseToken(req.headers.authorization ?? null);
           const seen = new URL(req.url ?? '/', 'http://x').searchParams.get('seen') === '1';
           const out = !t
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : ownerOp === 'testers'
               ? await ownerRequest(accounts.store(t.id), t.id, t.secret, ownerIds, testers, seen, Date.now(), async () => nameAuditRows(await audits.list(), ownerIds), revoked)
               : // §65 elle kaldırma / geri verme: yetki önce, sonra hedef hesap
@@ -485,7 +485,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const refOp = referralOpOf(req.method ?? 'GET', path);
         if (refOp) {
           const out = !tok
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : await referralRequest(accounts.store(tok.id), tok.id, tok.secret, refOp, body, social, secretMatches, await ipDigest(req.socket.remoteAddress));
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
@@ -497,7 +497,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const ip = req.socket.remoteAddress ?? 'yerel';
           const byName = friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string';
           const out = !tok
-            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : byName && !ipTries.hit(ip)
               ? { status: 429, body: { error: 'Çok fazla ad denendi, biraz sonra tekrar dene.' } }
               : friendsOp
@@ -558,7 +558,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** Test araçları şifresi: test oyuncusu hesabı + şifre. 200: tamam. */
   async function testerPass(auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
     const t = parseToken(auth);
-    if (!t || !(await accountFacts(auth))?.tester) return { status: 403, body: { error: 'Yetki yok.' } };
+    if (!t || !(await accountFacts(auth))?.tester) return { status: 403, body: { error: 'Bunu yapma yetkin yok.' } };
     return limitedTry(testTries, 'sifre', ip, () => accountRequest(accounts.store(t.id), 'testerPass', t.secret, { pass }, Date.now(), undefined, undefined, opts.test));
   }
 
@@ -705,7 +705,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         else handle(client, msg);
       } catch (e) {
         console.error('mesaj hatası', e);
-        client.send({ t: 'error', message: 'Sunucu hatası.' });
+        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra tekrar dene.' });
       }
     });
     ws.on('close', () => client.room?.disconnect(client));
@@ -743,7 +743,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'spectate': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
         void testerPass(`Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).then((t) => {
-          if (t.status !== 200) return client.send({ t: 'error', message: t.status === 429 ? String((t.body as { error?: unknown }).error) : 'Yetki yok.', fatal: true });
+          if (t.status !== 200) return client.send({ t: 'error', message: t.status === 429 ? String((t.body as { error?: unknown }).error) : 'Bunu yapma yetkin yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
           const err = room.spectate(client, msg.caps);
           if (err) return client.send({ t: 'error', message: err, fatal: true });

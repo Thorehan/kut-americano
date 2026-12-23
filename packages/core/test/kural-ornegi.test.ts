@@ -34,7 +34,7 @@ it('özel elde alan yok', () => {
   expect(customContract({ reqs: [{ kind: 'kut', size: 3 }] })).not.toHaveProperty('descriptionParts');
 });
 
-it('"Kural sağlanmadı" uyarısı örneği taş parçalarıyla taşır; örneksiz elde yalnız yazı', () => {
+it('"Bu taşlar kuralı açmıyor" uyarısı örneği taş parçalarıyla taşır; örneksiz elde yalnız yazı', () => {
   CONTRACTS.forEach((c, i) => {
     if (c.mode !== 'normal') return;
     const g = new Game({ seed: 5, fixedOrder: [i], bots: [false, false, false, false] });
@@ -45,12 +45,12 @@ it('"Kural sağlanmadı" uyarısı örneği taş parçalarıyla taşır; örneks
     // elin istediği sayıda altı taşlık seri: geçerli perler, ama hiçbir elin açılışı değil
     const ids = s.players[0].hand.map((t) => t.id);
     const r = g.act(0, { type: 'lay', melds: [ids.slice(0, 6), ids.slice(6, 12)].slice(0, c.reqs.length) });
-    const error = `Kural sağlanmadı: ${c.name}. ${c.description} (fazlalık taş o sırada inemez)`;
+    const error = `Bu taşlar kuralı açmıyor: ${c.name}. ${c.description} (fazlalık taş o sırada inemez)`;
     if (!c.descriptionParts) return expect(r).toEqual({ ok: false, error });
     expect(r).toEqual({
       ok: false,
       error,
-      parts: [`Kural sağlanmadı: ${c.name}. ${c.descriptionParts[0]}`, ...c.descriptionParts.slice(1, -1), '). (fazlalık taş o sırada inemez)'],
+      parts: [`Bu taşlar kuralı açmıyor: ${c.name}. ${c.descriptionParts[0]}`, ...c.descriptionParts.slice(1, -1), '). (fazlalık taş o sırada inemez)'],
     });
     expect(JSON.stringify((r as { parts: MsgPart[] }).parts.filter((p) => typeof p === 'string'))).not.toMatch(/kırmızı|sarı|mavi|siyah/i);
   });

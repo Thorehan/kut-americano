@@ -46,6 +46,23 @@ export function sayiLerden(n: number): string {
   return `${n}'${n === 6 || n === 9 || n === 10 ? 'lardan' : 'lerden'}`;
 }
 
+/** Ada "-in" eki (Ayşe'nin, Ali'nin, Umut'un); ad rakamla bitiyorsa okunuşuna göre (Kerem 07'nin, Oyuncu 34'ün). */
+export function adin(ad: string): string {
+  const son = /[\p{L}\d](?=[^\p{L}\d]*$)/u.exec(ad)?.[0] ?? '';
+  if (/\d/.test(son)) {
+    const sayi = /(\d+)[^\p{L}\d]*$/u.exec(ad)![1];
+    const birler = ['ın', 'in', 'nin', 'ün', 'ün', 'in', 'nın', 'nin', 'in', 'un'];
+    const onlar = ['', 'un', 'nin', 'un', 'ın', 'nin', 'ın', 'in', 'in', 'ın'];
+    // sıfırla biten: 10–90 onluğun, 100 "yüz", 1000 "bin", 000 "sıfır"
+    const ek = son !== '0' ? birler[+son] : /[1-9]0$/.test(sayi) ? onlar[+sayi[sayi.length - 2]] : /[1-9]00$/.test(sayi) ? 'ün' : /[1-9]0{3,5}$/.test(sayi) ? 'in' : 'ın';
+    return `${ad}'${ek}`;
+  }
+  const kucuk = ad.toLocaleLowerCase('tr');
+  const unlu = kucuk.match(/[aeıioöuüâîû]/g)?.pop() ?? 'i';
+  const ek = 'aıâ'.includes(unlu) ? 'ın' : 'ouû'.includes(unlu) ? 'un' : 'öü'.includes(unlu) ? 'ün' : 'in';
+  return `${ad}'${/[aeıioöuüâîû]/.test(son.toLocaleLowerCase('tr')) ? 'n' : ''}${ek}`;
+}
+
 /** Ceza puanı: 1-9 kendi sayısı, 10 ve üstü 10, okey 25. */
 export function tilePenalty(t: Tile): number {
   return t.joker ? JOKER_PENALTY : Math.min(t.value, 10);

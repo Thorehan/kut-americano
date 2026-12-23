@@ -282,7 +282,7 @@ export async function destekGonder(store: AccountStore, id: string, secret: stri
   const text = plainText(b.text, true);
   if (!DESTEK_TUR.includes(b.tur as DestekTur)) return err(400, 'Konu seç.', { field: 'tur' });
   if (!text || [...text].length > DESTEK.textMax) return err(400, `Mesaj 1–${DESTEK.textMax} karakter olmalı.`, { field: 'text' });
-  if (!keyOk(b.key)) return err(400, 'Geçersiz istek.');
+  if (!keyOk(b.key)) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const key = b.key;
   const ref = await refOf('mesaj', `${id}:${key}`);
   // özetler hesaplanırken başka istek işlenmiş olabilir: kayıt yeniden okunur, hak gönderimden önce ayrılır
@@ -439,7 +439,7 @@ export async function kutuMail(store: AccountStore, item: { id: string; title: s
 
 /** Yapımcının gelen kutusu: yetki (OWNER_IDS + oturum), işlem, kendi kaydına satır. */
 export async function ownerKutu(store: AccountStore, id: string, secret: string, op: OwnerKutuOp, body: unknown, env: OwnerKutuEnv, now = Date.now()): Promise<ApiResult> {
-  if (!env.ownerIds.includes(id)) return err(403, 'Yetki yok.');
+  if (!env.ownerIds.includes(id)) return err(403, 'Bunu yapma yetkin yok.');
   const rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return err(401, GONE);
   const b = (body ?? {}) as Record<string, unknown>;
@@ -460,7 +460,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     return { status: 200, body: reply };
   }
   const ref = typeof b.ref === 'string' && /^[0-9a-f]{16}$/.test(b.ref) ? b.ref : '';
-  if (!ref) return err(400, 'Geçersiz istek.');
+  if (!ref) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const done = async (x: KutuIslem, log?: OwnerLogEntry['op']): Promise<ApiResult> => {
     const next = await env.isle(ref, x);
     if (!next) return err(404, IS_GONE);
@@ -471,7 +471,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     const who = await env.peek(next.acct).catch(() => null);
     return { status: 200, body: { ok: true, is: isView(next, who?.name) } };
   };
-  if (op === 'durum') return IS_DURUM.includes(b.durum as IsDurum) ? done({ ne: 'durum', durum: b.durum as IsDurum }) : err(400, 'Geçersiz istek.');
+  if (op === 'durum') return IS_DURUM.includes(b.durum as IsDurum) ? done({ ne: 'durum', durum: b.durum as IsDurum }) : err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const is = await env.get(ref);
   if (!is) return err(404, IS_GONE);
   const lost = async (): Promise<ApiResult> => {
@@ -481,7 +481,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
   if (op === 'yanit') {
     const text = plainText(b.text, true);
     if (!text || [...text].length > POSTA.textMax) return err(400, `Metin 1–${POSTA.textMax} karakter olmalı.`, { field: 'text' });
-    if (!keyOk(b.key)) return err(400, 'Geçersiz istek.');
+    if (!keyOk(b.key)) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
     const title = is.k === 'mesaj' ? 'Mesajına yanıt' : 'Oyun kuralları uyarısı';
     if (!(await env.mail(is.acct, { id: `y:${ref}:${b.key}`, title, text }))) return lost();
     return done({ ne: 'yanit', text }, 'kutuYanit');

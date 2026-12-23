@@ -282,7 +282,7 @@ export async function accountRequest(
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
   if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
   if (op === 'testerPass') {
-    if (!isTesterRecord(rec)) return err(403, 'Yetki yok.');
+    if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
     // özet hesaplanırken başka istek kaydı değiştirmiş olabilir: sayaç güncelinden
     rec = await store.load();
@@ -408,7 +408,7 @@ export async function routeAccountApi(
   const pass = passOpOf(method, path);
   if (!isProfile && !isDelete && !isRedeem && !pass) return null;
   const tok = parseToken(auth);
-  if (!tok) return err(401, 'Giriş gerekli.');
+  if (!tok) return err(401, 'Hesabın okunamadı, oyunu kapatıp yeniden aç.');
   return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets);
 }
 

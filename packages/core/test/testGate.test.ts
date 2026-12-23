@@ -75,7 +75,7 @@ describe('test girişi: hesap', () => {
 
   it('şifre: test oyuncusu olmayan hesapta denetlenmez ve sayılmaz; yanlışlar sayılır, doğru sıfırlar, sınır kilitler', async () => {
     const w = await world();
-    expect(await w.op('testerPass', { pass: S.pass })).toEqual({ status: 403, body: { error: 'Yetki yok.' } });
+    expect(await w.op('testerPass', { pass: S.pass })).toEqual({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     expect(w.rec().passFails).toBeUndefined();
     await w.op('redeem', { code: S.code });
     expect(await w.op('testerPass', { pass: 'x' })).toEqual({ status: 403, body: { error: 'Şifre yanlış.', reason: 'sifre' } });
