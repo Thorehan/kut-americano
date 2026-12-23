@@ -492,7 +492,7 @@ export async function friendsRequest(
       let target: string | null = null;
       if (byName) {
         const tries = now - s.nameTries.since < SOCIAL_LIMITS.nameTryMs ? s.nameTries : { count: 0, since: now };
-        if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin, biraz sonra tekrar dene.');
+        if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin, biraz sonra yeniden dene.');
         s.nameTries = { count: tries.count + 1, since: tries.since };
         const key = nameKey(String(b.name).slice(0, 40));
         const hit = key.length >= 2 && env.names ? await env.names.lookup(key) : null;
@@ -507,7 +507,7 @@ export async function friendsRequest(
         }
       } else {
         const fails = now - s.codeFails.since < SOCIAL_LIMITS.codeLockMs ? s.codeFails : { count: 0, since: now };
-        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denedin, bir saat sonra tekrar dene.');
+        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denedin, bir saat sonra yeniden dene.');
         const code = normalizeFriendCode(String(b.code ?? ''));
         target = isFriendCode(code) ? await env.codes.lookup(code) : null;
         if (!target || target === selfId) {
@@ -532,7 +532,7 @@ export async function friendsRequest(
       if ((rec0.card?.games ?? 0) < 1 && !isTesterRecord(rec0)) return save(err(403, 'İstek göndermek için önce bir oyun bitir.'));
       const ref = newRef();
       const reply = await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null, via: byName ? 'name' : 'code' }).catch(() => null);
-      if (!reply) return save(err(503, 'Şu an gönderilemedi, biraz sonra tekrar dene.'));
+      if (!reply) return save(err(503, 'Şu an gönderilemedi, biraz sonra yeniden dene.'));
       if (reply.r === 'noname') return save(err(403, 'Bu oyuncu adla istek almıyor · davet bağlantısı iste'));
       s.sent = { day: sent.day, n: sent.n + 1 };
       if (!byName) s.codeFails = { count: 0, since: 0 };

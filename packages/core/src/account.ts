@@ -329,7 +329,7 @@ export async function accountRequest(
     rec = await store.load();
     if (!rec) return authFail(rec);
     const fails = rec.redeemFails && now - rec.redeemFails.since < REDEEM_LOCK_MS ? rec.redeemFails : { count: 0, since: now };
-    if (fails.count >= REDEEM_MAX_FAILS) return err(429, 'Çok fazla yanlış deneme, biraz sonra tekrar dene.');
+    if (fails.count >= REDEEM_MAX_FAILS) return err(429, 'Çok fazla yanlış deneme, biraz sonra yeniden dene.');
     const entry: { hash: string; reward: RedeemReward } | undefined = tester ? { hash: TESTER_MARK, reward: { label: 'Test oyuncusu', tester: true } } : code.length >= 6 ? REDEEM_CODES.find((c) => c.hash === hash) : undefined;
     if (!entry) {
       await store.save({ ...rec, redeemFails: { count: fails.count + 1, since: fails.since } });

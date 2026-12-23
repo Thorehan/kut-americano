@@ -147,7 +147,7 @@ async function call<T = Record<string, unknown>>(method: string, path: string, b
     emit();
     return { ok: false, status: 404, message: 'Arkadaşlar yakında.' };
   }
-  if (r.status !== 200) return { ok: false, status: r.status, message: String(r.body.error ?? 'Olmadı, tekrar dene.') };
+  if (r.status !== 200) return { ok: false, status: r.status, message: String(r.body.error ?? 'Olmadı, yeniden dene.') };
   return { ok: true, body: r.body as T };
 }
 

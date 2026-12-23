@@ -288,7 +288,7 @@ export async function postaTake(
   if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const give = (kp: number): ApiResult => ({ status: 200, body: { receipt: { id, kp } } });
   const already: ApiResult = { status: 200, body: { already: true } };
-  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önceki ödüllerin henüz kaydedilmedi, biraz sonra tekrar dene.', { reason: 'sync' }) : null);
+  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önceki ödüllerin henüz kaydedilmedi, biraz sonra yeniden dene.', { reason: 'sync' }) : null);
 
   const grant = rec.referral?.grants?.find((g) => g.id === id);
   if (grant) {

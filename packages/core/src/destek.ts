@@ -298,7 +298,7 @@ export async function destekGonder(store: AccountStore, id: string, secret: stri
   const surum = typeof b.surum === 'string' ? b.surum.replace(/[^\w.+-]/g, '').slice(0, 24) : '';
   const is: MesajRec = { k: 'mesaj', ref, acct: id, ad: nameOf(rec), at: now, durum: 'yeni', tur: b.tur as DestekTur, text, surum, cihaz: b.cihaz === 'telefon' ? 'telefon' : 'bilgisayar', ...(b.tur === 'veri' ? { son: now + DESTEK.veriMs } : {}) };
   const done = await put(is).catch(() => null);
-  if (!done) return err(503, 'Şu an gönderilemedi, biraz sonra tekrar dene.');
+  if (!done) return err(503, 'Şu an gönderilemedi, biraz sonra yeniden dene.');
   return { status: 201, body: { ok: true } };
 }
 
@@ -307,7 +307,7 @@ export type BildirHak = 'ok' | 'bekle' | 'hesap' | 'hata';
 
 export function bildirYanit(r: BildirHak): { ok: boolean; message: string } {
   if (r === 'ok') return { ok: true, message: 'Bildirimin alındı.' };
-  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra tekrar dene.' : r === 'hesap' ? 'Hesabın okunamadı, sayfayı yenileyip tekrar dene.' : 'Şu an gönderilemedi, biraz sonra tekrar dene.' };
+  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra yeniden dene.' : r === 'hesap' ? 'Hesabın okunamadı, sayfayı yenileyip yeniden dene.' : 'Şu an gönderilemedi, biraz sonra yeniden dene.' };
 }
 
 /** Bir bildirim hakkı harcar (kimliği oda ya da jeton doğrulamıştır). */
@@ -489,7 +489,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
   if (is.k !== 'bildirim') return err(400, 'Bu işlem yalnız bildirimde yapılır.');
   if (env.ownerIds.includes(is.acct)) return err(403, 'Yapımcı hesabına uygulanmaz.');
   const r = await env.takeName(is.acct, nameKey(is.ad)).catch(() => null);
-  if (!r) return err(503, 'Şu an yapılamadı, biraz sonra tekrar dene.');
+  if (!r) return err(503, 'Şu an yapılamadı, biraz sonra yeniden dene.');
   if (r === 'gone') return lost();
   if (r === 'changed') return err(409, 'Oyuncu bu arada adını değiştirmiş.', { reason: 'degisti' });
   // ad çoktan değişti: haber mesajı yazılamasa da işlem sürer

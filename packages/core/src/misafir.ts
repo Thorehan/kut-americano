@@ -23,7 +23,7 @@ export interface GuestView {
 
 export const GUEST_OVER = 'Misafir maçların bitti. Online devam etmek için hesabını bağla, ilerlemen aynen kalır.';
 /** Hesap anahtarı gelmedi (eski sürüm) ya da tanınmadı. */
-export const GUEST_NO_ACCOUNT = 'Hesabın okunamadı, sayfayı yenileyip tekrar dene.';
+export const GUEST_NO_ACCOUNT = 'Hesabın okunamadı, sayfayı yenileyip yeniden dene.';
 
 /** Ayarın değeri: 1-99; başka her şey 0 (sınır yok). `canRegister`: en az bir kayıt yolu açık; değilse sınır da yok. */
 export function guestLimitOf(raw: unknown, canRegister: boolean): number {

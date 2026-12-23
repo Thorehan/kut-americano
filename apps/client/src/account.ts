@@ -759,7 +759,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   if (!p || p.status !== 200) {
     acc = prev;
     state = prevState;
-    return { ok: false, status: p?.status ?? 0, message: p ? 'Hesap açılamadı, tekrar dene.' : OFFLINE };
+    return { ok: false, status: p?.status ?? 0, message: p ? 'Hesap açılamadı, yeniden dene.' : OFFLINE };
   }
   const rev = Number(p.body.rev ?? 0);
   // aynı hesaba yeniden giriş ve bulut o günden beri değişmemiş: cihazda biriken ilerleme korunur

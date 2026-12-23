@@ -26,7 +26,7 @@ export const TEST_LIMITS = {
 };
 export type TestTry = 'kod' | 'sifre';
 
-export const TOO_MANY = 'Çok fazla yanlış deneme, biraz sonra tekrar dene.';
+export const TOO_MANY = 'Çok fazla yanlış deneme, biraz sonra yeniden dene.';
 
 async function matches(given: string, secret: string): Promise<boolean> {
   if (secret.length < TEST_SECRET_MIN) return false;

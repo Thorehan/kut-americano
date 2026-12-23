@@ -221,7 +221,7 @@ describe('masa kilidi: Maç Ara', () => {
     expect(w.ran).toEqual(['queue']);
   });
 
-  it('hesap okunamazsa kilit denmez: "sonra tekrar dene"; istemci takılmaz', async () => {
+  it('hesap okunamazsa kilit denmez: "sonra yeniden dene"; istemci takılmaz', async () => {
     const w = gate({ facts: () => Promise.reject(new Error('x')) });
     await w.g.receive(q('esnaf', 'k.x'));
     expect(w.sent).toHaveLength(1);

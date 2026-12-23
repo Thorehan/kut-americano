@@ -360,7 +360,7 @@ function authOpFor(req: Request, env: Env, path: string): AuthOp | null {
   return op && (env.GIRIS === '1' || isKeepOp(op)) ? op : null;
 }
 
-const TOO_FAST: ApiResult = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra tekrar dene.' } };
+const TOO_FAST: ApiResult = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra yeniden dene.' } };
 const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
 
 /** Giriş sistemi uçları (yalnız `authOpFor` izin verirse çağrılır). */
@@ -514,7 +514,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (friendsOp === 'request' && typeof (body as { name?: unknown } | null)?.name === 'string') {
       const ip = req.headers.get('CF-Connecting-IP') ?? 'yerel';
       if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${ip}`)).ipHit(NAME_LIMITS.ipTriesPerHour)))
-        return json({ status: 429, body: { error: 'Çok fazla ad denendi, biraz sonra tekrar dene.' } });
+        return json({ status: 429, body: { error: 'Çok fazla ad denendi, biraz sonra yeniden dene.' } });
     }
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).friends(friendsOp, tok.id, tok.secret, body));
   }
@@ -792,7 +792,7 @@ export class RoomDO extends DurableObject<Env> {
         else this.onMessage(client, msg);
       } catch (err) {
         console.error('mesaj hatası', err);
-        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra tekrar dene.' });
+        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra yeniden dene.' });
       }
     });
     const gone = () => {
@@ -882,7 +882,7 @@ export class RoomDO extends DurableObject<Env> {
       case 'create': {
         if (this.room && this.room.humans > 0) {
           // çok nadir: üretilen kod dolu bir odaya denk geldi
-          client.send({ t: 'error', message: 'Oda kurulamadı, tekrar dene.', fatal: true });
+          client.send({ t: 'error', message: 'Oda kurulamadı, yeniden dene.', fatal: true });
           return;
         }
         const cr = roomCreateRules(msg);

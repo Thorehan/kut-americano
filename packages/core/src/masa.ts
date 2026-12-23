@@ -115,7 +115,7 @@ export function lockText(table: TableId, v: MasaView): string {
   return `${name(table)} masası kilitli: ${miss.join(' · ')} · Çaylak masasını seçebilirsin`;
 }
 
-export const LOCK_CHECK_FAILED = 'Masa şu an denetlenemedi, biraz sonra tekrar dene.';
+export const LOCK_CHECK_FAILED = 'Masa şu an denetlenemedi, biraz sonra yeniden dene.';
 
 type Queue = Extract<MMClientMsg, { t: 'queue' }>;
 

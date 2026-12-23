@@ -267,7 +267,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const authTries = Object.fromEntries(Object.entries(AUTH_LIMITS.ip).map(([k, l]) => [k, new RateWindow(l.max, l.ms)])) as Record<AuthTry, RateWindow>;
   const moves = new RateWindow(AUTH_LIMITS.movesPerMinute, 60_000);
   const authApi = async (env: AuthEnv, op: NonNullable<ReturnType<typeof authOpOf>>, auth: string | null, ip: string, body: unknown): Promise<ApiResult> => {
-    const slow = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra tekrar dene.' } };
+    const slow = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra yeniden dene.' } };
     const kind = authTryKind(op);
     if (kind && !authTries[kind].hit(ip)) return slow;
     if (isPublicAuthOp(op)) {
@@ -406,7 +406,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const run = async (): Promise<ApiResult> => {
             if (!t) return { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
             const st = accounts.store(t.id);
-            if (destekOp && !destekTries.hit(`${destekOp}:${req.socket.remoteAddress ?? 'yerel'}`)) return { status: 429, body: { error: 'Çok fazla deneme, biraz sonra tekrar dene.' } };
+            if (destekOp && !destekTries.hit(`${destekOp}:${req.socket.remoteAddress ?? 'yerel'}`)) return { status: 429, body: { error: 'Çok fazla deneme, biraz sonra yeniden dene.' } };
             if (destekOp === 'mesaj') return destekGonder(st, t.id, t.secret, body, (is) => kutuMesaj(kutu, is));
             if (destekOp) return bildirArkadas(st, t.id, t.secret, body, (g) => kutuBildir(kutu, g));
             const q = new URL(req.url ?? '/', 'http://x').searchParams;
@@ -499,7 +499,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const out = !tok
             ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : byName && !ipTries.hit(ip)
-              ? { status: 429, body: { error: 'Çok fazla ad denendi, biraz sonra tekrar dene.' } }
+              ? { status: 429, body: { error: 'Çok fazla ad denendi, biraz sonra yeniden dene.' } }
               : friendsOp
                 ? await friendsRequest(accounts.store(tok.id), tok.id, tok.secret, friendsOp, body, envFor(tok.id), secretMatches)
                 : nameOp === 'check' && !nameChecks.hit(tok.id)
@@ -705,7 +705,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         else handle(client, msg);
       } catch (e) {
         console.error('mesaj hatası', e);
-        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra tekrar dene.' });
+        client.send({ t: 'error', message: 'Sunucuda bir sorun oldu, biraz sonra yeniden dene.' });
       }
     });
     ws.on('close', () => client.room?.disconnect(client));
@@ -718,7 +718,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         return;
       case 'create': {
         if (client.room) client.room.leave(client);
-        if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra tekrar dene.', fatal: true });
+        if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra yeniden dene.', fatal: true });
         const cr = roomCreateRules(msg);
         if ('error' in cr) return client.send({ t: 'error', message: cr.error, fatal: true });
         const code = makeCode((c) => rooms.has(c));

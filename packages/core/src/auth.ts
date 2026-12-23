@@ -427,7 +427,7 @@ function failed(a: AuthData, now: number): AuthData {
   return { ...a, fails: { count: 0, level, until: now + AUTH_LIMITS.lockSteps[level - 1] } };
 }
 
-const LOCK_TEXT = (ms: number) => `Çok fazla yanlış deneme, ${waitText(ms)} sonra tekrar dene.`;
+const LOCK_TEXT = (ms: number) => `Çok fazla yanlış deneme, ${waitText(ms)} sonra yeniden dene.`;
 const WRONG_LOGIN = 'Giriş adı ya da parola yanlış.';
 
 /** Yeni oturum: anahtar istemciye bir kez gider, sunucuda yalnız özeti kalır. */
@@ -458,7 +458,7 @@ async function sendCode(
 ): Promise<ApiResult> {
   const g = sendGate(a, to, now);
   if ('wait' in g) return err(429, `Biraz bekle, ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
-  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi, 1 saat sonra tekrar dene.', { wait: HOUR });
+  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi, 1 saat sonra yeniden dene.', { wait: HOUR });
   const code = newCode();
   const c: AuthCode = { kind, h: await codeHash(env.pepper, selfId, kind, code), until: now + AUTH_LIMITS.codeMs, tries: 0, to, sent: now, ...extra };
   const next: AuthData = { ...a, sends: g.sends, ...(kind === 'reset' ? { reset: c } : { code: c }) };
@@ -466,7 +466,7 @@ async function sendCode(
   try {
     await env.send(codeMail(to, code, kind));
   } catch {
-    return err(503, 'E-posta gönderilemedi, biraz sonra tekrar dene.');
+    return err(503, 'E-posta gönderilemedi, biraz sonra yeniden dene.');
   }
   return ok({ sent: true, to, resendIn: AUTH_LIMITS.resendMs });
 }

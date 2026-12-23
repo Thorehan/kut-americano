@@ -191,7 +191,7 @@ export async function hazirRequest(
   // hak, karşı tarafa sorulmadan ayrılır (aynı anda gelen istekler sınırı aşamasın)
   await store.save({ ...rec, hazir: { ...rec.hazir, sent: { son: [...son, now], day, n: n + 1 } } });
   const r = await env.peer(f.id, { k: 'hazir', from: selfId, ref: f.ref, m, key, at: now }).catch(() => null);
-  if (!r) return err(503, 'Şu an gönderilemedi, biraz sonra tekrar dene.');
+  if (!r) return err(503, 'Şu an gönderilemedi, biraz sonra yeniden dene.');
   if (r.r === 'off') return err(409, 'Arkadaşın şu an mesaj almıyor.', { reason: 'kapali' });
   const cur = (await store.load()) ?? rec;
   await store.save(add(cur, { r: f.ref, m, at: now, k: key, o: 1 }, now));
