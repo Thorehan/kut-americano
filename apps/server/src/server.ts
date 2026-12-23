@@ -89,6 +89,8 @@ import {
   ProviderConfig,
   authExtAttach,
   authExtLogin,
+  authMoveEnd,
+  authMoveInfo,
   authTryKind,
   identify,
   isKeepOp,
@@ -271,6 +273,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                 identify: (b) => identify(b, cfg),
                 login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b),
                 attach: (id, who) => authExtAttach(accounts.store(id), id, who, env),
+                moveInfo: (id, secret) => authMoveInfo(accounts.store(id), secret),
+                moveEnd: (id, secret, who, b) => authMoveEnd(accounts.store(id), id, secret, who, b, env),
               },
             }
           : {}),

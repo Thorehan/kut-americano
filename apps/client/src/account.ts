@@ -37,6 +37,8 @@ interface StoredAccount {
   signedOut?: boolean;
   /** Hesabın bağlı olduğu sağlayıcılar (sunucunun son söylediği). */
   linked?: AuthProvider[];
+  /** Bu cihazda "tarayıcıda devam et" bağlantısı alındı. */
+  move?: boolean;
 }
 
 /** signedOut: kayıtlı hesabın oturumu kapandı, giriş istenir (yalnız giriş sistemi açıkken olur). */
@@ -657,6 +659,92 @@ export async function unlinkProvider(provider: AuthProvider, password?: string):
   return { ok: true };
 }
 
+// ------------------------------------------------------------ misafir hesabını başka tarayıcıda sürdürme
+
+const MOVE_KEY = 'kut-devam';
+const MOVE_RE = /^#devam=(k[a-z2-9]{19}\.[A-Za-z0-9]{20,80})$/;
+/** Bu sayfa bir "tarayıcıda devam et" bağlantısıyla açıldı: bekleyen kod. */
+let moveCode: string | null = null;
+
+/** Adresteki kod alınır ve adresten silinir; sekme yenilenirse kaybolmasın diye oturum deposunda bekler. */
+function readMove() {
+  try {
+    const code = MOVE_RE.exec(location.hash ?? '')?.[1];
+    if (code) {
+      if (code.split('.')[0] === acc?.id) return; // bağlantının alındığı tarayıcı: adres olduğu gibi kalır
+      sessionStorage.setItem(MOVE_KEY, code);
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
+    moveCode = sessionStorage.getItem(MOVE_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+/**
+ * Bu cihazdaki misafir hesabını başka tarayıcıda sürdürme bağlantısı (tek kullanımlık, `validMs` geçerli). Önce son
+ * ilerleme buluta yazılır; yazılamazsa bağlantı verilmez. Bağlantı adres çubuğuna da konur: uygulamanın kendi
+ * "tarayıcıda aç" menüsü de onu taşır.
+ */
+export async function startMove(): Promise<AuthResult<{ url: string; validMs: number }>> {
+  if (!acc) await sync();
+  if (acc?.dirty) await push();
+  if (!acc || state !== 'synced') return { ok: false, status: 0, message: OFFLINE };
+  const r = await auth('POST', 'move', {});
+  if (!r.ok) return r;
+  const path = `${location.pathname}${location.search}#devam=${String(r.body.code)}`;
+  acc.move = true;
+  store();
+  try {
+    history.replaceState(history.state, '', path);
+  } catch {
+    /* adres değişmese de bağlantı kopyalanır */
+  }
+  return { ok: true, url: location.origin + path, validMs: Number(r.body.validMs) };
+}
+
+/** Bu cihazdaki hesap bağlantıyla başka tarayıcıya geçti (buradaki oturum kapandı). */
+export function movedAway(): boolean {
+  return !!(acc?.signedOut && acc.move);
+}
+
+/** Sayfa "tarayıcıda devam et" bağlantısıyla mı açıldı. */
+export function movePending(): boolean {
+  return !!moveCode;
+}
+
+/** Onay ekranı için hesabın adı, seviyesi, KP'si ve rozet sayısı. reason 'bitti': süresi doldu ya da kullanıldı (bekleyen kod düşer). */
+export async function moveInfo(): Promise<AuthResult<{ name: string; level: number; kp: number; badges: number }>> {
+  const r = moveReply(await auth('POST', 'moveinfo', { code: moveCode }, false));
+  return r.ok ? { ok: true, name: String(r.body.name), level: Number(r.body.level), kp: Number(r.body.kp), badges: Number(r.body.badges) } : r;
+}
+
+/**
+ * Onaydan sonra: hesap bu kimliğe bağlanır ve bu tarayıcıda açılır (signInWith gibi: buradaki misafir ilerleme
+ * BİRLEŞTİRİLMEZ, ekran önceden uyarır). reason 'baska': o kimlik başka oyun hesabına bağlı; aynı belgeyle `signInWith`
+ * o hesaba girer · 'bitti' · 'belge': baştan (`providerStart`).
+ */
+export async function finishMove(provider: AuthProvider, proof: LoginProof, label?: string): Promise<AuthResult> {
+  const r = moveReply(await auth('POST', 'moveend', { code: moveCode, provider, token: proof.token, nonce: proof.nonce, label }, false));
+  if (r.ok) dropMove(); // kod harcandı
+  return adoptLogin(r, provider);
+}
+
+/** Oyuncu vazgeçti: kod unutulur, bu tarayıcıdaki hesapla sürer. */
+export function dropMove() {
+  moveCode = null;
+  try {
+    sessionStorage.removeItem(MOVE_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+function moveReply<T>(r: AuthResult<T>): AuthResult<T> {
+  if (!r.ok && r.reason === 'bitti') dropMove();
+  return r;
+}
+
 async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, provider?: AuthProvider): Promise<AuthResult> {
   if (!r.ok) return r;
   const id = String(r.body.id);
@@ -918,6 +1006,7 @@ export function syncState(): SyncState {
 export function initAccount() {
   if (started) return;
   started = true;
+  readMove();
   onProfile(() => {
     if (!acc) return;
     acc.dirty = true;

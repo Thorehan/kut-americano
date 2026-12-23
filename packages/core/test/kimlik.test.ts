@@ -9,7 +9,10 @@ import {
   ProviderConfig,
   accountRequest,
   authCleanup,
+  AUTH_LIMITS,
   authExtAttach,
+  authMoveEnd,
+  authMoveInfo,
   authExtLogin,
   authForgot,
   authLogin,
@@ -96,6 +99,8 @@ function world() {
       identify: (b) => identify(b, cfg, T),
       login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b, T),
       attach: (id, who) => authExtAttach(accounts.store(id), id, who, env, T),
+      moveInfo: (id, s) => authMoveInfo(accounts.store(id), s, T),
+      moveEnd: (id, s, who, b) => authMoveEnd(accounts.store(id), id, s, who, b, env, T),
     },
   };
   /** Google'ın verdiği belge + nonce (istek gövdesi). */
@@ -208,7 +213,7 @@ describe('Google kimlik belgesi', () => {
   it('istemci kimlikleri ve yollar: tanımlı değilse uçlar yok', () => {
     expect(clientIdsOf('google', undefined)).toEqual([]);
     expect(clientIdsOf('google', ` ${WEB}, bozuk ,${IOS},`)).toEqual([WEB, IOS]);
-    for (const o of ['nonce', 'external', 'link', 'unlink']) {
+    for (const o of ['nonce', 'external', 'link', 'unlink', 'move', 'moveinfo', 'moveend']) {
       expect(authOpOf('POST', `/v1/auth/${o}`)).toBeNull();
       expect(authOpOf('POST', `/v1/auth/${o}`, true)).toBe(o);
       expect(authOpOf('GET', `/v1/auth/${o}`, true)).toBeNull();
@@ -428,5 +433,83 @@ describe('Apple ile giriş', () => {
     expect(await w.link(g, other)).toMatchObject({ status: 409, body: { reason: 'dolu', error: expect.stringContaining('önce onu kaldır') } });
     await accountRequest(w.accounts.store(g.id), 'delete', g.secret, null, w.now(), (rec) => authCleanup(rec, g.id, w.env));
     expect(w.idx.exts.map.size).toBe(0);
+  });
+});
+
+describe('misafir hesabını başka tarayıcıda sürdürme', () => {
+  const GONE = { status: 410, body: { reason: 'bitti' } };
+  async function start() {
+    const w = world();
+    const g = await w.guest();
+    const move = async (x = g) => ((await w.op(x, 'move')).body as { code: string }).code;
+    const info = (code: unknown) => authPublic('moveinfo', { code }, w.pub);
+    const end = async (code: unknown, sub = 'g1', over: object = {}) => authPublic('moveend', { code, ...(await w.proof(sub)), ...over }, w.pub);
+    return { ...w, g, move, info, end };
+  }
+
+  it('kod + Google: aynı hesap ve ilerleme, yeni oturum; eski anahtar kapanır, kod ikinci kez geçmez', async () => {
+    const w = await start();
+    await w.accounts.store(w.g.id).save({ ...(await w.rec(w.g.id))!, profile: { kp: 77 }, card: { name: 'Kerem', level: 6, badges: 3, games: 9, wins: 2 } });
+    const code = await w.move();
+    expect(await w.info(code)).toEqual({ status: 200, body: { name: 'Kerem', level: 6, kp: 77, badges: 3 } });
+    const r = await w.end(code);
+    expect(r.status).toBe(200);
+    const yeni = w.tok(r);
+    expect(yeni.id).toBe(w.g.id);
+    expect(await w.rec(w.g.id)).toMatchObject({ profile: { kp: 77 }, auth: { ids: [{ p: 'google', sub: 'g1' }] } });
+    expect((await w.op(yeni, 'me')).body).toMatchObject({ registered: true, sessions: 1 });
+    expect(await w.op(w.g, 'me')).toMatchObject({ status: 401, body: { reason: 'signedOut' } });
+    expect(await w.info(code)).toMatchObject(GONE);
+    expect(await w.end(code)).toMatchObject(GONE);
+    expect(w.tok(await w.signIn(await w.proof())).id).toBe(w.g.id); // sonra olağan Google girişi
+  });
+
+  it('kod tek başına hesabı açmaz: kimlik belgesi şart, kod oturum anahtarı değildir', async () => {
+    const w = await start();
+    const code = await w.move();
+    const [id, secret] = code.split('.');
+    expect(await w.op({ id, secret }, 'me')).toMatchObject({ status: 401 });
+    expect(await authPublic('moveend', { code, provider: 'google' }, w.pub)).toMatchObject({ status: 400 });
+    expect(await w.end(code, 'g1', { token: 'a.b.c' })).toMatchObject({ status: 400 });
+    expect((await w.op(w.g, 'me')).status).toBe(200);
+    expect((await w.end(code)).status).toBe(200); // başarısız denemeler kodu harcamadı
+  });
+
+  it('süresi geçen, yenisi alınan ya da bozuk kod geçmez', async () => {
+    const w = await start();
+    const eski = await w.move();
+    const code = await w.move();
+    expect(await w.info(eski)).toMatchObject(GONE);
+    expect((await w.info(code)).status).toBe(200);
+    for (const x of [undefined, 'x', `${w.g.id}.${'a'.repeat(40)}`, `k${'z'.repeat(19)}.${'a'.repeat(40)}`]) expect(await w.info(x)).toMatchObject(GONE);
+    w.tick(AUTH_LIMITS.moveMs + 1);
+    expect(await w.info(code)).toMatchObject(GONE);
+    expect(await w.end(code)).toMatchObject(GONE);
+  });
+
+  it('yalnız kayıtsız hesap: kayıtlı hesap kod alamaz, kod alındıktan sonra kaydolan hesapta kod geçmez', async () => {
+    const w = await start();
+    const code = await w.move();
+    expect((await w.link(w.g, await w.proof('g2'))).status).toBe(200);
+    expect(await w.end(code)).toMatchObject(GONE);
+    expect(await w.op(w.g, 'move')).toMatchObject({ status: 409, body: { reason: 'kayitli' } });
+    expect((await w.op(w.g, 'me')).status).toBe(200);
+  });
+
+  it('kimlik başka hesaba bağlıysa reddedilir, kod durur ve başka kimlikle sürer', async () => {
+    const w = await start();
+    await w.link(await w.guest(), await w.proof('dolu'));
+    const code = await w.move();
+    expect(await w.end(code, 'dolu')).toMatchObject({ status: 409, body: { reason: 'baska' } });
+    expect((await w.op(w.g, 'me')).body).toMatchObject({ registered: false });
+    expect((await w.end(code, 'bos')).status).toBe(200);
+  });
+
+  it('aynı anda iki deneme: yalnız biri geçer', async () => {
+    const w = await start();
+    const code = await w.move();
+    const rs = await Promise.all([w.end(code, 'a1'), w.end(code, 'a2')]);
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 410]);
+    expect((await w.rec(w.g.id))!.auth!.ids).toHaveLength(1);
   });
 });
