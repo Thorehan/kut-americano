@@ -142,7 +142,7 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
         govde!.add(new Button(scene, LX + LW - 24 - bw / 2, by, bw, 64, mesgul ? 'Alınıyor…' : 'Al', () => void al(), UI.green, 20).setEnabled(!mesgul));
       } else {
         yaz(cx, ICY + 232, 'Kutu al', 26, '#ffffff', LW - 48);
-        yaz(cx, ICY + 268, 'İçinden bir eşyanın parçası çıkar', 16, UI.muted, LW - 48);
+        yaz(cx, ICY + 268, neden === 'bitti' ? 'Seyrek eşyaların hepsi sende' : 'İçinden bir eşyanın parçası çıkar', 16, UI.muted, LW - 48);
         const kapali = neden === 'hafta' ? 'Pazartesi yenilenir' : neden === 'dolu' ? 'Önce kutularını aç' : neden === 'bitti' ? 'Yeni eşyalar gelince' : v.al.kalan <= 0 ? 'Pazartesi yenilenir' : eksik > 0 ? `${fmt(eksik)} ${KP} daha gerekli` : null;
         const b = new Button(scene, cx, by, LW - 48, 64, kapali ?? `Kutu al · ${fmt(fiyat)} ${KP}`, () => {
           onay = true;
@@ -235,10 +235,10 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
       yaz(x + 372, y, s, 17, biten.includes(d) ? UI.greenHex : UI.muted, w - 372 - 48, false);
     });
     const satirlar = [
-      ...(r.sinir ? [`Aynı anda en çok ${KUTU_DERECELERI.map((d) => `${r.sinir![d]} ${DERECE[d].ad}`).join(', ').replace(/, ([^,]*)$/, ' ve $1')} eşya toplarsın. Yenisi, biri tamamlanınca başlar.`] : ['Başladığın eşyaların parçaları önceliklidir.']),
+      ...(r.acik ? [`Aynı anda en çok ${KUTU_DERECELERI.map((d) => `${r.acik![d]} ${DERECE[d].ad}`).join(', ').replace(/, ([^,]*)$/, ' ve $1')} eşya toplarsın. Yenisi, biri tamamlanınca başlar.`] : ['Başladığın eşyaların parçaları önceliklidir.']),
       'Sende olan eşyanın parçası çıkmaz.',
       ...(r.tekrar > 0 ? [`Elindeki bir parçanın yeniden çıkma olasılığı %${fmt(r.tekrar)}.`] : []),
-      'Karşılama kutusundan her zaman Seyrek bir ıstaka parçası çıkar.',
+      'Karşılama kutusundan Seyrek bir eşyanın parçası çıkar.',
     ];
     satirlar.forEach((s, i) => yaz(x + 28, ICY + 276 + i * 30, s, 17, UI.cream, w - 56, false));
     govde!.add(new Button(scene, GAME_W / 2, ICY + ICH - 24 - 28, 220, 56, 'Geri', geri, UI.slate, 20).setIcon(icon('back'), 22));

@@ -1,3 +1,4 @@
+import { trDayNum } from '@kut/core';
 import { type Gain, type ThemeItem, THEMES, bindParcaHazir, grant, ownsTheme, profile, saveProfile, themeSlot } from './profile';
 
 /**
@@ -28,7 +29,7 @@ export interface ParcaOran {
   tekrar: number;
   kp: Record<KutuDerece, number>;
   /** Derece başına aynı anda toplanabilen eşya (sunucu göndermezse ekranda sayı yazılmaz). */
-  sinir?: Record<KutuDerece, number>;
+  acik?: Record<KutuDerece, number>;
 }
 
 export interface KutuSatis {
@@ -45,11 +46,13 @@ export interface ParcaView {
   kutular: Kutu[];
   biten: KutuDerece[];
   gunAcik: boolean;
-  /** Sıradaki 7. gün kutusunun en erken anı (sunucu göndermeyebilir). */
+  /** Sıradaki 7. gün kutusunun en erken anı; yeni kutu verilmiyorsa yok. */
   gunAcilir?: number;
   oran: ParcaOran | null;
   al: KutuSatis | null;
   donusen: Donusen[];
+  /** Profile henüz işlenmemiş KP (kopya, biten derece, satın alınan eşyanın parçaları). */
+  fis: { id: string; kp: number }[];
 }
 
 export type KutuSonuc =
@@ -127,7 +130,7 @@ export function temizParca(raw: unknown): ParcaView | null {
     biten: yazilar(o.biten).filter(kutuDerece),
     gunAcik: o.gunAcik === true,
     gunAcilir: typeof o.gunAcilir === 'number' ? o.gunAcilir : undefined,
-    oran: or ? { ...ucDerece(or), tekrar: sayi(or.tekrar), kp: ucDerece(or.kp), sinir: nesne(or.sinir) ? ucDerece(or.sinir) : undefined } : null,
+    oran: or ? { ...ucDerece(or), tekrar: sayi(or.tekrar), kp: ucDerece(or.kp), acik: nesne(or.acik) ? ucDerece(or.acik) : undefined } : null,
     al: al && sayi(al.fiyat) > 0 ? { fiyat: sayi(al.fiyat), kalan: sayi(al.kalan), neden: (['hafta', 'dolu', 'bitti'] as const).find((n) => n === al.neden) } : null,
     donusen: Array.isArray(o.donusen)
       ? o.donusen.flatMap((x): Donusen[] => {
@@ -136,18 +139,30 @@ export function temizParca(raw: unknown): ParcaView | null {
           return [{ id: d.id, esya: d.esya, adet: sayi(d.adet), kp: sayi(d.kp) || undefined, gecen: esyaVar(d.gecen) ? d.gecen : undefined }];
         })
       : [],
+    fis: Array.isArray(o.fis)
+      ? o.fis.flatMap((x) => {
+          const f = nesne(x);
+          return f && typeof f.id === 'string' && sayi(f.kp) > 0 ? [{ id: f.id, kp: sayi(f.kp) }] : [];
+        })
+      : [],
   };
 }
 
-/** Profil yanıtındaki `parca` alanı (account.ts, her okuma ve yazmadan sonra). Alan yoksa mekanik kapanır. */
-export function applyParca(raw: unknown) {
+/**
+ * Profil yanıtındaki `parca` alanı (account.ts, her okuma ve yazmadan sonra; buluttan gelen profil yerine konduktan
+ * SONRA: işlenmemiş KP burada eklenir). Alan yoksa mekanik kapanır. `haric`: KP'sini çağıranın ekleyeceği fiş.
+ */
+export function applyParca(raw: unknown, haric?: string) {
   const v = temizParca(raw);
   const id = net?.id() ?? null;
   // aynı yanıtta (her olağan eşitleme) açık ekranlar boşuna yeniden çizilmez
   const ayni = (id === sahibi || v === null) && JSON.stringify(v) === JSON.stringify(view);
   view = v;
   sahibi = id;
-  if (v) acilanlariEkle();
+  if (v) {
+    acilanlariEkle();
+    for (const f of v.fis) if (f.id !== haric) fisIsle(f.id, f.kp);
+  }
   if (!ayni) degisti();
   if (v) void bekleyenGun();
 }
@@ -209,17 +224,25 @@ export function parcaBalon(): number {
 
 // ------------------------------------------------------------------ işlemler
 
-export type Hata = 'baglanti' | 'yok' | 'kp' | 'hafta' | 'dolu' | 'bitti' | 'eksik' | 'erken';
+export type Hata = 'baglanti' | 'yok' | 'kp' | 'hafta' | 'dolu' | 'bitti' | 'eksik' | 'erken' | 'sync';
 export type Islem<T> = ({ ok: true } & T) | { ok: false; neden: Hata };
 
-const HATALAR: readonly Hata[] = ['yok', 'kp', 'hafta', 'dolu', 'bitti', 'eksik', 'erken'];
+const HATALAR: readonly Hata[] = ['yok', 'kp', 'hafta', 'dolu', 'bitti', 'eksik', 'erken', 'sync'];
 
-async function iste(yol: string, govde: unknown): Promise<Islem<{ body: Record<string, unknown> }>> {
+async function iste(yol: string, govde: unknown, tekrar = true): Promise<Islem<{ body: Record<string, unknown> }>> {
   const kim = net?.id() ?? null;
   const r = net ? await net.api('POST', `/v1/parca/${yol}`, govde) : null;
   if (!r || kim === null || kim !== net!.id()) return { ok: false, neden: 'baglanti' };
-  if (r.status !== 200) return { ok: false, neden: HATALAR.find((h) => h === r.body.reason) ?? 'baglanti' };
-  applyParca(r.body.parca);
+  if (r.status !== 200) {
+    // önceki KP'ler buluta yazılmamış: profil yazılır, istek bir kez yinelenir
+    if (r.body.reason === 'sync' && tekrar) {
+      await net!.flush();
+      return iste(yol, govde, false);
+    }
+    return { ok: false, neden: HATALAR.find((h) => h === r.body.reason) ?? (r.status === 404 ? 'yok' : 'baglanti') };
+  }
+  const fis = nesne(r.body.sonuc)?.fis;
+  applyParca(r.body.parca, typeof fis === 'string' ? fis : undefined);
   return { ok: true, body: r.body };
 }
 
@@ -271,11 +294,11 @@ export async function kutuAl(key: string): Promise<Islem<{ kutu: string }>> {
   return typeof r.body.kutu === 'string' ? { ok: true, kutu: r.body.kutu } : { ok: false, neden: 'baglanti' };
 }
 
-/** Oyun sonunda düşen kutu (oda iletisi): profil okunmadan da listede dursun. */
-export function kutuGeldi(id: string) {
+/** Oyun sonunda ya da Posta'dan gelen kutu: profil okunmadan da listede dursun. */
+export function kutuGeldi(id: string, k: KutuKaynak = 'oyun') {
   const s = v();
   if (!s || s.kutular.some((k) => k.id === id)) return;
-  s.kutular.push({ id, k: 'oyun' });
+  s.kutular.push({ id, k });
   degisti();
 }
 
@@ -307,11 +330,20 @@ function bekliyorMu(): boolean {
 }
 
 /**
+ * 7. gün `kalan` gün sonra (0: bugün): o gün kutu verilebiliyor mu? Ekran kutuyu yalnız bu doğruysa söyler. Gün sayısı
+ * sunucudaki gibi İstanbul takvimiyledir. Hesabı sonradan açılan ya da saati farklı cihazda kutu daha geç açılabilir.
+ */
+export function gunKutusuVar(kalan: number, now = Date.now()): boolean {
+  const an = v()?.gunAcilir;
+  return an !== undefined && trDayNum(now) + kalan >= trDayNum(an);
+}
+
+/**
  * 7. günün ödülü alındı: kutu istenir. Bağlantı yoksa ya da sunucuya göre süre dolmadıysa istek saklanır, kutu
  * alınabilir olunca (`gunAcik`) profil okumasında yinelenir: ekranda gösterilen kutu boşa çıkmaz.
  */
 export async function gunKutusu(): Promise<Islem<{ kutu: string }>> {
-  if (!parcaAcik()) return { ok: false, neden: 'yok' };
+  if (v()?.gunAcilir === undefined) return { ok: false, neden: 'yok' };
   bekleyenGunYaz(true);
   const r = await iste('gun', {});
   if (!r.ok) {
@@ -342,19 +374,19 @@ export type ParcaTest =
   | { op: 'sifirla' };
 
 /**
- * Test işlemi (sunucu test yetkisini yeniden denetler). Sıfırlamada yalnız parçayla açılmış eşyalar geri alınır;
- * KP ile alınanlar kalır. Alınmasaydı o eşyanın parçası bir daha gelmezdi.
+ * Test işlemi (sunucu test yetkisini yeniden denetler). Sıfırlamada sunucunun `geri` listesi (yalnız parçayla açılmış
+ * eşyalar) sahiplikten çıkarılır; satın alınanlar kalır. Alınmasaydı o eşyanın parçası bir daha gelmezdi.
  */
 export async function parcaTest(t: ParcaTest): Promise<boolean> {
-  const acik = t.op === 'sifirla' ? [...(v()?.acik ?? [])] : [];
   const r = await iste('test', t);
   if (!r.ok) return false;
-  if (acik.length) {
+  const geri = t.op === 'sifirla' ? yazilar(r.body.geri) : [];
+  if (geri.length) {
     const p = profile();
-    p.ownedThemes = p.ownedThemes.filter((id) => !acik.includes(id));
+    p.ownedThemes = p.ownedThemes.filter((id) => !geri.includes(id));
     for (const x of THEMES) {
       const slot = themeSlot(x.kind);
-      if (acik.includes(p[slot])) p[slot] = THEMES.find((y) => y.kind === x.kind && y.price === 0 && !y.requires && !y.pass)?.id ?? p[slot];
+      if (geri.includes(p[slot])) p[slot] = THEMES.find((y) => y.kind === x.kind && y.price === 0 && !y.requires && !y.pass)?.id ?? p[slot];
     }
     saveProfile();
   }
