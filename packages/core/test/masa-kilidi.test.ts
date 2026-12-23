@@ -47,7 +47,7 @@ describe('masa kilidi: eşikler', () => {
   });
 
   it('yazı yalnız eksik koşulları ve bugünkü sayıları söyler', () => {
-    expect(lockText('esnaf', at(2, { caylak: 1 }))).toBe('Esnaf masası kilitli: online seviye 2/5 · Çaylak galibiyeti 1/3 · Çaylak masasını seçebilirsin');
+    expect(lockText('esnaf', at(2, { caylak: 1 }))).toBe('Esnaf masası kilitli: masa seviyesi 2/5 · Çaylak galibiyeti 1/3 · Çaylak masasını seçebilirsin');
     expect(lockText('usta', at(12, { esnaf: 4 }))).toBe('Usta masası kilitli: Esnaf galibiyeti 4/5 · Çaylak masasını seçebilirsin');
   });
 

@@ -11,7 +11,7 @@ import { TABLES, cleanTable, type MMClientMsg, type MMServerMsg, type TableId } 
 import { NEED_ACCOUNT } from './auth';
 
 export interface TableLock {
-  /** Gereken online seviye. */
+  /** Gereken online seviye (ekrandaki adı "Masa seviyesi"). */
   level: number;
   /** Bu masada gereken galibiyet. */
   table: TableId;
@@ -108,7 +108,7 @@ export function lockText(table: TableId, v: MasaView): string {
   const name = (id: TableId) => TABLES.find((t) => t.id === id)!.name;
   const { level, wins } = tableLock(table, v);
   const miss = [
-    ...(level && level.have < level.need ? [`online seviye ${level.have}/${level.need}`] : []),
+    ...(level && level.have < level.need ? [`masa seviyesi ${level.have}/${level.need}`] : []),
     ...(wins && wins.have < wins.need ? [`${name(wins.table)} galibiyeti ${wins.have}/${wins.need}`] : []),
   ];
   return `${name(table)} masası kilitli: ${miss.join(' · ')} · Çaylak masasını seçebilirsin`;
