@@ -1,7 +1,7 @@
 /**
  * Ek bölme (arka ray) kilitli bölmedir: oraya taş yalnız oyuncunun eliyle girer ve çıkar. Istakayı kendiliğinden
- * düzenleyen hiçbir yol (Seri diz / Küt diz / Çift diz, Kendi dizilimim, Öner, elden bitme dizilimi, çekilen taş,
- * masaya geri dönüş) oyuncunun koyduğu taşların yerini değiştirmez. Alttaki iki sıraya sığmadığı için oyunun
+ * düzenleyen hiçbir yol (Seri diz / Küt diz / Çift diz, Kendi dizilimim, elden bitme dizilimi, çekilen taş,
+ * masaya geri dönüş) oyuncunun koyduğu taşların yerini değiştirmez. Öner bu taşları da kullanıp yere hazırlayabilir. Alttaki iki sıraya sığmadığı için oyunun
  * kendisinin raya koyduğu taş (31. ve sonrası) kilitli değildir: dizince yer varsa aşağı iner.
  *
  * Saf işlevler. slots: yuvalar · isRail: yuva ek bölmede mi · locked: oyuncunun ek bölmeye koyduğu taşlar.

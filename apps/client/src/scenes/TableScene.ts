@@ -35,14 +35,9 @@ import {
   compareByColor,
   compareByValue,
   findContractMelds,
-  findContractOptions,
-  findMeldPlans,
   arrangeMelds,
   findFullPartition,
   keepOneTile,
-  findGreedyMelds,
-  findPairs,
-  findCiftEliMelds,
   CIFT_OPEN_PAIRS,
   CLAIM_CLOSED_AT,
   claimsOpen,
@@ -129,7 +124,8 @@ import { accountToken, botOkeyReward } from '../account';
 import { keepRail, manualRack, railAfterMove, railLocked, railRestore, railSave } from '../view/railKeep';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
-import { blockedByFresh, meldDropIntent, splitLongRuns } from '../view/birakma';
+import { blockedByFresh, meldDropIntent } from '../view/birakma';
+import { onerPlans } from '../view/onerPlan';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
@@ -4967,49 +4963,13 @@ export class TableScene extends Phaser.Scene {
     return this.me.openedThisTurn && this.s.phase === 'action' && this.s.current === 0;
   }
 
-  /** Öner'in baktığı taşlar: oyuncunun ek bölmeye koydukları karışmaz. */
-  private suggestHand(): Tile[] {
-    const kept = this.railKept();
-    return kept.size ? this.me.hand.filter((t) => !kept.has(t.id)) : this.me.hand;
-  }
-
-  /** Kural açma / per dizme seçenekleri, iyiden kötüye (en fazla 3). */
-  private suggestOptions(): Tile[][][] {
-    const c = this.ctrl.game.contract;
-    const me = { ...this.me, hand: this.suggestHand() };
-    if (c.mode === 'normal' && !me.opened) {
-      // N20: el açılmadıysa okeysiz açılış varken okeyli seçenek hiç önerilmez (tekrar basınca da)
-      const all = findContractOptions(me.hand, c.reqs);
-      const clean = all.filter((o) => !o.some((m) => m.some((t) => t.joker)));
-      return (clean.length ? clean : all).slice(0, 3);
-    }
-    if (c.mode === 'normal' && !this.openedNow() && !ciftHand(c)) {
-      const plans = findMeldPlans(me.hand, me.hand.filter((t) => t.joker).length, 3);
-      if (!plans) {
-        const g = findGreedyMelds(me.hand, me.hand.filter((t) => t.joker).length);
-        return g.length ? splitLongRuns([g], me.hand) : [];
-      }
-      return splitLongRuns(plans.map((p) => p.melds).filter((m) => m.length), me.hand);
-    }
-    return [];
-  }
-
   private suggest() {
     const c = this.ctrl.game.contract;
     const me = this.me;
-    const pool = this.suggestHand();
     let melds: Tile[][] | null = null;
     let note = '';
     const openedNow = this.openedNow();
-    const ciftOpen = ciftHand(c) && me.opened; // Çift Eli ya da karma özel el, açıldıktan sonra: çift, seri, küt birlikte aranır
-    if (c.mode === 'normal' && !openedNow && !ciftOpen) {
-      const opts = this.suggestOptions();
-      const key = `${me.opened}|${pool.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
-      const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
-      this.suggestState = { key, idx };
-      melds = opts[idx] ?? null;
-      if (opts.length > 1) note = `Öneri ${idx + 1}/${opts.length} · tekrar bas: sonraki`;
-    } else if (c.mode === 'eldenBitme') {
+    if (c.mode === 'eldenBitme') {
       // yere dizme yok: elin bölünüşünü ıstakada gruplar halinde göster
       const r = this.eldenPartition();
       if (!r) return this.showError('Elin henüz tek seferde bitmiyor · biraz daha taş topla.');
@@ -5021,26 +4981,23 @@ export class TableScene extends Phaser.Scene {
       this.sync();
       return;
     }
-    else if (c.mode === 'ciftEli' && !me.opened) {
-      // tam 5 çift (gerçek çiftler önce)
-      const pairs = findPairs(pool).melds.sort((a, b) => Number(a.some((t) => t.joker)) - Number(b.some((t) => t.joker)));
-      melds = pairs.length >= CIFT_OPEN_PAIRS ? pairs.slice(0, CIFT_OPEN_PAIRS) : null;
-    } else if (ciftOpen && !openedNow) {
-      // §59 Ç1: ilk basış okeyi elde tutar (bugünkü gibi); tekrar basınca okeyi kullanan diziliş
-      const keep = findCiftEliMelds(pool);
-      const use = findCiftEliMelds(pool, true);
-      const opts = [keep, ...(use.some((m) => m.some((t) => t.joker)) ? [use] : [])].filter((m) => m.length);
-      const key = `${me.opened}|${pool.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
-      const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
-      this.suggestState = { key, idx };
-      melds = opts[idx] ?? null;
-      if (opts.length > 1) note = idx === 0 ? 'Öneri 1/2 · okey elde · tekrar bas: okeyi kullan' : 'Öneri 2/2 · okeyi kullan · tekrar bas: okeyi tut';
+    // ek bölmedeki taşlar da önerilir ve yere iner
+    const opts = onerPlans(me.hand, c, me.opened, openedNow);
+    const key = `${me.opened}|${me.hand.map((t) => t.id).sort((a, b) => a - b).join(',')}`;
+    const idx = this.suggestState?.key === key ? (this.suggestState.idx + 1) % Math.max(1, opts.length) : 0;
+    this.suggestState = { key, idx };
+    melds = opts[idx] ?? null;
+    if (opts.length > 1) {
+      // Çift Eli ya da karma özel el, açıldıktan sonra: okeyi tutan ve kullanan diziliş
+      note = !(ciftHand(c) && me.opened)
+        ? `Öneri ${idx + 1}/${opts.length} · tekrar bas: sonraki`
+        : idx === 0
+          ? 'Öneri 1/2 · okey elde · tekrar bas: okeyi kullan'
+          : 'Öneri 2/2 · okeyi kullan · tekrar bas: okeyi tut';
     }
     if (!melds || !melds.length) {
       this.showError(
-        !openedNow && pool.length < me.hand.length
-          ? 'Alttaki taşlarla dizilim çıkmadı · üst bölmeye ayırdıkların sayılmadı.'
-          : c.mode === 'normal' && openedNow
+        c.mode === 'normal' && openedNow
           ? 'Kuralı bu sırada açtın — fazlalıklar sonraki sıranda iner.'
           : c.mode === 'ciftEli' && openedNow
             ? 'Çiftleri bu sırada açtın — diğer perler sonraki sıranda iner.'
