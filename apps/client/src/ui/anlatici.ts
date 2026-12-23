@@ -11,7 +11,7 @@ import { type UstaYuz, ustaBust, ustaTam } from './ustaCiz';
 
 /** Usta'nın balonları: her ekrana ilk girişte bir kez, "Anladım" ile kapanır (masada hiç çıkmaz). */
 const METIN: Record<IpucuYeri, { yuz: UstaYuz; baslik: string; yazi: string }> = {
-  menu: { yuz: 'anlatan', baslik: 'Burası ana menü.', yazi: "Gerçek oyuncularla oynamak için Online Oyna'ya, alışmak için Botlarla Oyna'ya dokun." },
+  menu: { yuz: 'anlatan', baslik: 'Burası ana menü.', yazi: "Online oynamak için Online Oyna'ya, alışmak için Botlarla Oyna'ya dokun." },
   mac: { yuz: 'anlatan', baslik: 'Rakiplerini burada bulursun.', yazi: 'Oyun türünü ve masanı seç. Giriş ücretini herkes koyar, potu kazanan alır.' },
   bot: { yuz: 'neseli', baslik: 'Burada acele yok.', yazi: 'Botlarla istediğin kadar alış. Vaktin azsa Kısa oyunu seç, beş elde biter.' },
   lobi: { yuz: 'neseli', baslik: 'Arkadaşlarınla burada buluşursun.', yazi: 'Oda kurup kodunu gönder ya da sana gelen dört harfli kodu gir.' },

@@ -1501,7 +1501,7 @@ export class MenuScene extends Phaser.Scene {
       const t = Math.max(0, Math.ceil(ms / 1000));
       return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     };
-    let sub = 'Gerçek oyuncularla · türü sen seç';
+    let sub = 'Online masada oyna · türü sen seç';
     if (off) {
       this.onlineBtn.setLabel('ONLINE OYNA');
       this.onlineLook('globe', NET_GRI);
