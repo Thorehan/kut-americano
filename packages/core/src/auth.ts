@@ -664,7 +664,7 @@ export async function authRequest(
     return err(410, 'Bekleyen kod yok — baştan başla.');
   }
 
-  if (op === 'link' && !a.pw) return link(store, rec, a, selfId, who, env, now);
+  if (op === 'link' && !a.pw) return link(store, a, selfId, who, env, now);
   // tek giriş yolu kaldırılamaz: hesaba bir daha girilemezdi
   if (op === 'unlink' && (!a.user || !a.pw)) return err(409, 'Hesabına başka giriş yolun yok — önce giriş adı ve parola ekle.', { reason: 'tekYol' });
 
@@ -697,7 +697,7 @@ export async function authRequest(
   }
   const good: AuthData = { ...a, fails: { count: 0, level: 0, until: 0 } };
 
-  if (op === 'link') return link(store, rec, good, selfId, who, env, now);
+  if (op === 'link') return link(store, a, selfId, who, env, now);
 
   if (op === 'unlink') {
     const p = b.provider;
@@ -705,7 +705,7 @@ export async function authRequest(
     if (!gone.length) return err(404, 'Bu hesapta böyle bir bağlantı yok.');
     const ids = a.ids!.filter((x) => x.p !== p);
     // önce kayıt, sonra dizin: yarıda kalırsa dizindeki eski satır ilk girişte kendiliğinden düşer
-    await store.save({ ...rec, auth: { ...good, ids: ids.length ? ids : undefined } });
+    await patchAuth(store, now, (x) => ({ ...x, fails: good.fails, ids: ids.length ? ids : undefined }));
     for (const x of gone) await env.exts?.release(await extKey(env.pepper, x), selfId).catch(() => {});
     if (a.email) await env.send(linkMail(a.email, gone[0].p, false)).catch(() => {});
     return ok({ ok: true, providers: ids.map((x) => x.p) });
@@ -735,15 +735,43 @@ export async function authRequest(
 const extKey = (pepper: string, x: Pick<ProviderId, 'p' | 'sub'>) => hmacHex(pepper, `ext:${x.p}:${x.sub}`);
 const USED_PROOF = 'Google girişinin süresi doldu — yeniden dene.';
 
-/** Dış kimliği hesap verisine ekle; hesapta e-posta yoksa ve dizinde yer varsa kesin bilinen adres de yazılır. */
-async function withExt(a: AuthData, who: ExternalId, selfId: string, env: AuthEnv, now: number): Promise<AuthData> {
-  const next: AuthData = { ...a, ids: [...(a.ids ?? []), { p: who.p, sub: who.sub, at: now }], at: a.at ?? now };
-  if (a.email || !who.email || !(await env.mails.add(await mailKey(env.pepper, who.email), selfId, AUTH_LIMITS.mailAccounts))) return next;
-  return { ...next, email: who.email, emailAt: now };
+/**
+ * Kaydı yazmadan hemen önce yeniden okuyup yalnız giriş alanını değiştirir: dizinlere sorulurken araya giren profil
+ * yazımı (ilerleme) ezilmez. Hesap bu arada silindiyse false.
+ */
+async function patchAuth(store: AccountStore, now: number, change: (a: AuthData) => AuthData): Promise<boolean> {
+  const rec = await store.load();
+  if (!rec) return false;
+  await store.save({ ...rec, auth: change(authOf(rec, now)) });
+  return true;
+}
+
+/** Dış kimliği hesaba yaz; hesapta e-posta yoksa ve dizinde yer varsa kesin bilinen adres de yazılır. Geri alma işlevi döner. */
+async function attach(store: AccountStore, a: AuthData, who: ExternalId, selfId: string, env: AuthEnv, now: number): Promise<(() => Promise<void>) | null> {
+  const mail = !a.email && who.email ? await mailKey(env.pepper, who.email) : '';
+  const added = !!mail && (await env.mails.add(mail, selfId, AUTH_LIMITS.mailAccounts));
+  let wrote = false;
+  let used = false;
+  await patchAuth(store, now, (x) => {
+    if (x.ids?.some((y) => y.p === who.p)) return x;
+    wrote = true;
+    used = added && !x.email;
+    return { ...x, ids: [...(x.ids ?? []), { p: who.p, sub: who.sub, at: now }], at: x.at ?? now, ...(used ? { email: who.email, emailAt: now } : {}) };
+  });
+  const dropMail = async () => void (added && (await env.mails.remove(mail, selfId)));
+  if (!used) await dropMail();
+  if (!wrote) return null;
+  return async () => {
+    await patchAuth(store, now, (x) => {
+      const ids = x.ids?.filter((y) => y.p !== who.p || y.sub !== who.sub);
+      return { ...x, ids: ids?.length ? ids : undefined, ...(used && x.email === who.email ? { email: undefined, emailAt: undefined } : {}) };
+    });
+    if (used) await dropMail();
+  };
 }
 
 /** Bu hesaba (misafir dahil) dış kimlik bağla: hesap kimliği ve ilerleme aynı kalır. */
-async function link(store: AccountStore, rec: AccountRecord, a: AuthData, selfId: string, who: ExternalId | undefined, env: AuthEnv, now: number): Promise<ApiResult> {
+async function link(store: AccountStore, a: AuthData, selfId: string, who: ExternalId | undefined, env: AuthEnv, now: number): Promise<ApiResult> {
   if (!who || !env.exts) return err(400, 'Bu giriş yolu desteklenmiyor.');
   const cur = a.ids?.find((x) => x.p === who.p);
   if (cur && cur.sub !== who.sub) return err(409, `Hesabına başka bir ${PROVIDER_NAME[who.p]} hesabı bağlı — önce onu kaldır.`, { reason: 'dolu' });
@@ -751,16 +779,16 @@ async function link(store: AccountStore, rec: AccountRecord, a: AuthData, selfId
   const owner = await env.exts.lookup(who.key);
   if (owner && owner !== selfId) return taken();
   if (!(await env.exts.use(who.key, who.nonce, who.until))) return err(400, USED_PROOF, { reason: 'belge' });
-  const next = cur ? a : await withExt(a, who, selfId, env, now);
   // önce kayıt, sonra dizin: dizin hiçbir zaman bağlantıyı bilmeyen bir hesabı göstermez
-  await store.save({ ...rec, auth: next });
+  const undo = cur ? async () => {} : await attach(store, a, who, selfId, env, now);
+  if (!undo) return err(409, 'Hesap az önce değişti — yeniden dene.');
   if (!(await env.exts.claim(who.key, selfId))) {
-    await store.save({ ...rec, auth: a });
-    if (next.email && !a.email) await env.mails.remove(await mailKey(env.pepper, next.email), selfId);
+    await undo();
     return taken();
   }
+  if (a.pw && (a.fails.count || a.fails.level)) await patchAuth(store, now, (x) => ({ ...x, fails: { count: 0, level: 0, until: 0 } }));
   if (!cur && a.email) await env.send(linkMail(a.email, who.p, true)).catch(() => {});
-  return ok({ ok: true, providers: next.ids!.map((x) => x.p) });
+  return ok({ ok: true, providers: ((await store.load())?.auth?.ids ?? []).map((x) => x.p) });
 }
 
 /** Dış kimlikle giriş (hesabın kendi nesnesinde): yeni oturum. Hesap yoksa ya da bu kimliğe bağlı değilse null. */
@@ -775,7 +803,7 @@ export async function authExtLogin(store: AccountStore, selfId: string, who: Ext
 /** Az önce açılmış boş hesaba dış kimliği yaz. */
 export async function authExtAttach(store: AccountStore, selfId: string, who: ExternalId, env: AuthEnv, now = Date.now()): Promise<void> {
   const rec = await store.load();
-  if (rec) await store.save({ ...rec, auth: await withExt(authOf(rec, now), who, selfId, env, now) });
+  if (rec) await attach(store, authOf(rec, now), who, selfId, env, now);
 }
 
 // ------------------------------------------------------------------ jetonsuz işlemler (hesap tarafı)

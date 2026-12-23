@@ -312,6 +312,32 @@ describe('Google bağlama ve kaldırma', () => {
     expect([...w.idx.mails.map.values()].every((ids) => ids.length === 1)).toBe(true);
   });
 
+  it('bağlama sürerken yazılan ilerleme ezilmez', async () => {
+    const w = world();
+    const g = await w.guest();
+    const put = async (rev: number) => {
+      const rec = (await w.rec(g.id))!;
+      await w.accounts.store(g.id).save({ ...rec, rev });
+    };
+    const { lookup, claim } = w.env.exts!;
+    w.env.exts!.lookup = async (k) => (await put(7), lookup(k));
+    w.env.exts!.claim = async (k, id) => (await put(8), claim(k, id));
+    expect((await w.link(g, await w.proof())).status).toBe(200);
+    expect(await w.rec(g.id)).toMatchObject({ rev: 8, auth: { ids: [{ sub: 'g1' }] } });
+    // geri alınan bağlama da ezmez
+    const h = await w.guest();
+    w.env.exts!.lookup = async () => null;
+    w.env.exts!.claim = async (k, id) => {
+      const rec = (await w.rec(h.id))!;
+      await w.accounts.store(h.id).save({ ...rec, rev: 9 });
+      return claim(k, id);
+    };
+    expect(await w.link(h, await w.proof())).toMatchObject({ status: 409, body: { reason: 'baska' } });
+    const rec = (await w.rec(h.id))!;
+    expect([rec.rev, isRegistered(rec), rec.auth?.email]).toEqual([9, false, undefined]);
+    expect([...w.idx.mails.map.values()]).toEqual([[g.id]]);
+  });
+
   it('parolalı hesapta bağlama ve kaldırma parola ister; tek giriş yolu kaldırılamaz', async () => {
     const w = world();
     const g = await w.guest();
