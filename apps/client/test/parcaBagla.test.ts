@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { type ParcaAyar, memoryAccounts, parcaAyarOf, parseToken, routeAccountApi } from '@kut/core';
+import { PARCA_ESYA, type ParcaAyar, memoryAccounts, parcaAyarOf, parseToken, routeAccountApi } from '@kut/core';
 
 // Parça kutuları hesaba bağlı: görünüm profil yanıtından gelir, dönüşen parçaların KP'si bir kez eklenir (çekirdeğe karşı, bellekte).
 
@@ -16,12 +16,15 @@ const PARCA_AYAR = JSON.stringify({ dagilim: { seyrek: 60, nadir: 30, efsane: 10
 let accounts = memoryAccounts();
 let ayar: ParcaAyar | null = null;
 let okunan: string[] = [];
+/** Kutu açma sunucuda işlenir ama yanıtı kaybolur. */
+let yanitKaybi = false;
 g.fetch = async (url: string, init: RequestInit) => {
   const u = new URL(url);
   if (init.method === 'GET' && u.pathname === '/v1/profile') okunan.push(u.search);
   const auth = (init.headers as Record<string, string>).authorization ?? null;
   const body = init.body ? JSON.parse(init.body as string) : u.searchParams.has('posta') ? { posta: 1, ...(u.searchParams.get('parca') === '1' ? { parca: 1 } : {}) } : null;
   const r = (await routeAccountApi(init.method!, u.pathname, auth, body, (id) => accounts.store(id), Date.now(), undefined, ayar)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+  if (yanitKaybi && u.pathname === '/v1/parca/ac') throw new Error('yanıt kayboldu');
   return { status: r.status, json: async () => JSON.parse(JSON.stringify(r.body)) };
 };
 
@@ -41,6 +44,7 @@ beforeEach(() => {
   mem.clear();
   accounts = memoryAccounts();
   okunan = [];
+  yanitKaybi = false;
   ayar = parcaAyarOf({ PARCA: '1', PARCA_AYAR }, false);
 });
 
@@ -57,7 +61,7 @@ it('açıkken görünüm gelir; satış alanı yoksa satış yok; özellik kapan
   await d.A.refreshAccount();
   expect(okunan.at(-1)).toMatch(/[?&]posta=\d+&parca=1$/);
   expect(d.M.parcaAcik()).toBe(true);
-  expect(d.M.parcaView()).toMatchObject({ al: null, oran: { sinir: { seyrek: 2, nadir: 1, efsane: 1 } } });
+  expect(d.M.parcaView()).toMatchObject({ al: null, oran: { acik: { seyrek: 2, nadir: 1, efsane: 1 } } });
   ayar = null;
   await d.A.refreshAccount();
   expect(d.M.parcaAcik()).toBe(false);
@@ -74,6 +78,49 @@ it('satın alınan eşyanın parçaları KP olur: bir kez eklenir, sunucuda kapa
   await d.A.refreshAccount();
   expect(d.P.profile().kp).toBe(1150);
   expect(d.rec().profile).toMatchObject({ kp: 1150 });
+});
+
+// Bütün parçalı eşyalar sahiplikte: açılan her kutu KP verir.
+async function kpKutusu() {
+  const d = await open();
+  d.P.profile().kp = 1000;
+  d.P.profile().ownedThemes.push(...Object.keys(PARCA_ESYA));
+  d.P.saveProfile();
+  await vi.waitFor(() => expect(d.rec().profile).toMatchObject({ kp: 1000 }), WAIT);
+  accounts.map.set(d.id, { ...d.rec(), parca: { kutu: [{ id: 'o:1', k: 'oyun', at: 1 }] } });
+  await d.A.refreshAccount();
+  expect(d.M.parcaView()?.kutular).toHaveLength(1);
+  return d;
+}
+
+it('açılan kutunun KP\'si bir kez eklenir: yanıttaki sonuç, görünümdeki fiş ve sonraki okumalar birlikte', async () => {
+  const d = await kpKutusu();
+  const r = await d.M.kutuAcIstegi('o:1');
+  if (!r.ok || r.sonuc.tur !== 'biten') throw new Error('KP bekleniyordu');
+  const kp = 1000 + r.sonuc.kp;
+  expect(r.sonuc.kp).toBeGreaterThan(0);
+  expect(d.P.profile().kp).toBe(kp);
+  await d.A.refreshAccount();
+  await vi.waitFor(() => expect(d.rec().profile).toMatchObject({ kp }), WAIT);
+  await d.M.kutuAcIstegi('o:1'); // yinelenen istek aynı sonucu döner
+  await d.A.refreshAccount();
+  expect(d.P.profile().kp).toBe(kp);
+  expect(d.rec().parca?.fis ?? []).toEqual([]);
+});
+
+it('kutunun yanıtı kaybolursa KP sonraki okumada, buluttan gelen yeni profilin üstüne bir kez eklenir', async () => {
+  const d = await kpKutusu();
+  yanitKaybi = true;
+  expect(await d.M.kutuAcIstegi('o:1')).toMatchObject({ ok: false });
+  expect(d.P.profile().kp).toBe(1000);
+  const [fis] = d.rec().parca!.fis!;
+  // başka cihaz bu arada profili yazdı
+  const rec = d.rec();
+  accounts.map.set(d.id, { ...rec, rev: rec.rev + 1, profile: { ...(rec.profile as object), kp: 1200 } });
+  await d.A.refreshAccount();
+  expect(d.P.profile().kp).toBe(1200 + fis.kp);
+  await d.A.refreshAccount();
+  expect(d.P.profile().kp).toBe(1200 + fis.kp);
 });
 
 it('cihazdaki kayıt silinince parça görünümü de gider', async () => {
