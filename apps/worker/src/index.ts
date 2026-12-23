@@ -141,6 +141,11 @@ import {
   MasaGame,
   MasaView,
   QueueGate,
+  type RoomPlayer,
+  CAP_GUEST,
+  guestGameDone,
+  guestLimitOf,
+  withGuest,
   NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
@@ -215,6 +220,11 @@ export interface Env extends SsvEnv {
   /** Apple ile giriş: Google'daki ikisinin eşi. Kimlikler gizli değil; ilki web'in Services ID'si, sonra paket kimliği. */
   APPLE_CLIENT_IDS?: string;
   APPLE_KORU?: string;
+  /**
+   * Misafirin online maç hakkı (ör. '2'; core/misafir.ts). Yoksa sınır yok. Yalnız en az bir kayıt yolu açıkken
+   * (GIRIS ya da GOOGLE_KORU / APPLE_KORU) işler; GIRIS'in "online için kayıt şart" kuralının yerine geçer.
+   */
+  MISAFIR_MAC?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
   GOOGLE_KEYS_URL?: string;
   APPLE_KEYS_URL?: string;
@@ -281,7 +291,10 @@ function extIndex(env: Env): ExtIndex {
 /** "İlerlemeni koru" bir sağlayıcıyla açık mı (GOOGLE_KORU / APPLE_KORU). */
 const keepOpen = (env: Env) => !!providerConfig(env, true);
 
-const loginCaps = (env: Env) => [...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
+/** Misafirin online maç hakkı; 0: sınır yok. */
+const guestLimit = (env: Env) => guestLimitOf(env.MISAFIR_MAC, loginOpen(env) || keepOpen(env));
+
+const loginCaps = (env: Env) => [...(guestLimit(env) ? [CAP_GUEST] : []), ...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
 
 /** Gönderici yokken: yalnız bildirim iletileri düşer (çağıranlar hatayı yutar); kod isteyen yollar zaten kapalıdır. */
 const noMail: MailSender = async () => {
@@ -506,6 +519,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
   if (isProfile && r.status === 200) {
+    r.body = withGuest(r.body as object, guestLimit(env));
     if (loginOpen(env)) r.body = { ...(r.body as object), login: true };
     const on = providersOn(providerConfig(env));
     if (on.length) r.body = { ...(r.body as object), loginWith: on };
@@ -543,13 +557,13 @@ async function testerPass(env: Env, auth: string | null, pass: unknown, ip: stri
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
 }
 
 function newCode(): string {
@@ -646,7 +660,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
-  async prepareMatch(code: string, players: MatchPlayer[], pref: MatchPref = 'short', table: TableId = 'caylak'): Promise<string[]> {
+  async prepareMatch(code: string, players: RoomPlayer[], pref: MatchPref = 'short', table: TableId = 'caylak'): Promise<string[]> {
     if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
     this.code = code;
     this.room?.dispose();
@@ -664,7 +678,8 @@ export class RoomDO extends DurableObject<Env> {
     serverSide.accept();
     const client = new SocketClient(serverSide, clientIp(req));
     let closed = false;
-    const gate = loginOpen(this.env)
+    // misafir sınırı kayıt şartının yerine geçer: arkadaş odası serbest, maç odasına zaten biletle girilir
+    const gate = loginOpen(this.env) && !guestLimit(this.env)
       ? new LoginGate<ClientMsg>(
           (t) => isRegisteredToken(this.env, t),
           () => !closed,
@@ -716,6 +731,12 @@ export class RoomDO extends DurableObject<Env> {
     };
     // §61 Faz B: oyun bitti → koltuktaki doğrulanmış hesapların online oyun sayacı (en çok 4 alt istek)
     // §72 B: aynı çağrıyla oyun özeti (pass puanı; aynı yazma)
+    room.onGuestGame = (accts, game) => {
+      for (const id of accts) {
+        const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).guestGame(game);
+        void send().catch(send).catch(() => {});
+      }
+    };
     room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
@@ -1220,6 +1241,11 @@ export class AccountDO extends DurableObject<Env> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 
+  /** Yalnız RoomDO'dan: misafirin maçı hakkından sayılır (`game` tekil; istemci çağıramaz). */
+  async guestGame(game: string): Promise<void> {
+    await guestGameDone(this.store(), game);
+  }
+
   /** Yalnız RoomDO'dan: masada gönderilen hediyenin KP'si (istemci çağıramaz; anahtar tekil). */
   async giftSpend(key: string, kp: number): Promise<GiftResult> {
     return giftCharge(this.store(), key, kp, Date.now());
@@ -1508,9 +1534,10 @@ export class MatchmakerDO extends DurableObject<Env> {
     // giriş sistemi açıksa kayıtlı hesap, kilitli masada koşul aranır (Çaylak'ta hesap okunmaz)
     const gate = new QueueGate({
       login: loginOpen(this.env),
+      guests: guestLimit(this.env),
       facts: (t) => accountFacts(this.env, `Bearer ${t}`),
       alive: () => !closed,
-      run: (m) => this.mm.handle(client, m),
+      run: (m, guest) => this.mm.handle(client, m, guest),
       send: client.send,
     });
     serverSide.addEventListener('message', (e) => {

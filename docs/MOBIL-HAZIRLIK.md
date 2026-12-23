@@ -234,6 +234,7 @@ Bugün:
 Sunucu kodu `packages/core/src/kimlik.ts` (doğrulama) ve `auth.ts` (uçlar; sözleşme dosyanın başında). Deneme: `apps/worker/test-local-google.mjs`.
 İki açılış yolu var; ikisi de `AUTH_PEPPER` (Worker sırrı) ve `GOOGLE_CLIENT_IDS` ister:
 - `GOOGLE_KORU` = `1`: yalnız isteğe bağlı "ilerlemeni koru". E-posta göndericisi gerekmez, misafir online oynar, parolalı yollar 404.
+- `MISAFIR_MAC` = `2`: misafir 2 online maç oynar, sonra "Maç Ara" kayıt ister (`packages/core/src/misafir.ts`). Yoksa sınır yok. En az bir kayıt yolu açık değilse etkisizdir; `GIRIS`'in "online için kayıt şart" kuralının yerine geçer. Botlar ve arkadaş odası hep serbest. Mağaza uygulamasında kayıt düğmesi çalışmadan açılmaz: hakkı biten oyuncunun kaydolacak yeri olmaz.
 - `GIRIS` = `1` ve e-posta gönderici: tam giriş sistemi (online için kayıt şart).
 
 `GOOGLE_CLIENT_IDS` gizli değildir:

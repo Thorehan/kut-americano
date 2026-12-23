@@ -20,6 +20,7 @@ export * from './kimlik';
 export * from './posta';
 export * from './match';
 export * from './masa';
+export * from './misafir';
 export * from './redeem';
 export * from './spectate';
 export * from './testGate';

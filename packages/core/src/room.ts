@@ -5,7 +5,7 @@
 import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
-import { cleanTable, type MatchPlayer } from './match';
+import { cleanTable, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
@@ -43,6 +43,8 @@ interface Seat {
   owner?: boolean;
   /** Sunucunun doğruladığı hesap kimliği (§61 Faz B: oyun sonu online oyun sayacı). İstemciye gitmez. */
   acct?: string;
+  /** Maçı hakkından sayılacak misafir hesabı (misafir.ts); sayılınca silinir. İstemciye gitmez. */
+  guest?: string;
   /**
    * Dağıtma tercihi (§34): true = taşları kendisi dağıtır, false = otomatik. undefined: istemci dağıtmayı
    * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
@@ -148,6 +150,8 @@ export interface SeatSnapshot {
   owner?: boolean;
   /** Doğrulanmış hesap kimliği (§61 Faz B). */
   acct?: string;
+  /** Maçı henüz sayılmamış misafir hesabı. */
+  guest?: string;
   /** İstemcisi özel elleri biliyor (§82; eski kayıtlarda yok). */
   ozelEl?: boolean;
   /** İstemcisi okey ödülünü posta kutusundan alıyor. */
@@ -282,6 +286,8 @@ export class Room {
    * bellekteki hesaba gider.
    */
   onGameOver: ((results: GameOverResult[]) => void) | null = null;
+  /** Misafirlerin bu maçı haklarından sayılır (misafir.ts); `game`: maçın tekil kimliği. */
+  onGuestGame: ((accts: string[], game: string) => void) | null = null;
   /**
    * Hediye harcaması: hesabın KP'sinden `kp` düşülür (AccountDO; anahtar tekil, iki kez düşmez). Yoksa (sunucu
    * hesap bilmiyor) hediye gönderilemez.
@@ -459,7 +465,7 @@ export class Room {
    * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
    */
-  prepareMatch(players: MatchPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = ''): string[] {
+  prepareMatch(players: RoomPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = ''): string[] {
     this.isMatch = true;
     this.fee = fee;
     this.table = table;
@@ -467,7 +473,7 @@ export class Room {
     this.fixedOrder = fixedOrder ?? null;
     const tickets = players.map(() => newToken());
     players.slice(0, SEATS).forEach((p, i) => {
-      this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p) };
+      this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p), guest: p.guest };
     });
     this.hostSeat = 0;
     const ms = joinMs * this.timing.scale;
@@ -1038,6 +1044,20 @@ export class Room {
     }
   }
 
+  /** İlk el bitti: masadaki misafirlerin maçı sayılır (bir kez; başka gerçek oyuncu yoksa sayılmaz). */
+  private countGuests(g: Game) {
+    if (!this.isMatch || !g.state.history.length || !this.seats.some((s) => s?.guest)) return;
+    const accts = this.seats.flatMap((s) => (s?.guest ? [s.guest] : []));
+    for (const s of this.seats) if (s) s.guest = undefined;
+    this.requestPersist();
+    if (this.seats.filter((s) => s?.human).length < 2) return;
+    try {
+      this.onGuestGame?.([...new Set(accts)], newToken());
+    } catch {
+      /* sayaç oyunu etkilemez */
+    }
+  }
+
   /** Potu alan koltuklar: ücreti kesilenler içinde en düşük puan (eşitlikte hepsi). */
   private potWinners(g: Game): number[] {
     const score = (i: number) => g.state.players[i].score;
@@ -1216,6 +1236,7 @@ export class Room {
     this.timerKind = null;
     const g = this.game;
     if (!g) return;
+    this.countGuests(g);
     const s = g.state;
     const sc = this.timing.scale;
     if (this.pause) return this.runPause();
@@ -1870,7 +1891,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -2028,7 +2049,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {

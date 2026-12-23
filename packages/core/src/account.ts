@@ -25,6 +25,7 @@ import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
+import type { GuestData } from './misafir';
 import { DEFAULT_NAME_RE } from './nametext';
 import { closeGiftDebits, type GiftDebit } from './gifts';
 
@@ -42,6 +43,8 @@ export interface AccountRecord {
   counts?: { friendGames?: number; gifts?: number };
   /** Online masa kilidinin sayaçları: online XP, masa başına oyun / galibiyet (yalnız sunucu yazar). */
   masa?: MasaData;
+  /** Misafirin sayılan online maçları (yalnız MISAFIR_MAC açıkken yazılır). */
+  guest?: GuestData;
   /** Yanlış test şifresi denemeleri (yalnız test oyuncusunda). */
   passFails?: TryCount;
   /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
@@ -201,6 +204,9 @@ export function sameHash(a: string, b: string): boolean {
 
 const err = (status: number, message: string): ApiResult => ({ status, body: { error: message } });
 
+/** Kayıtsız hesabın sayılan maçları: sunucu kabı bunu istemciye `misafir` olarak çevirir (withGuest). */
+const guestField = (rec: AccountRecord) => (isRegistered(rec) ? {} : { guestGames: rec.guest?.games ?? 0 });
+
 /** Yeni hesap kaydı (kimlik ve anahtar çağıran tarafından üretilir; depo boş olmalı). */
 export async function createAccount(store: AccountStore, id: string, secret: string, now = Date.now()): Promise<ApiResult> {
   if (await store.load()) return err(409, 'Hesap zaten var.');
@@ -246,7 +252,7 @@ export async function accountRequest(
   const mor = cift ? ciftOkeyOn(rec.ciftOkeyMor, now) : undefined;
   const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
   if (op === 'testerPass') {
     if (!isTesterRecord(rec)) return err(403, 'Yetki yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
@@ -271,7 +277,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now), counts: countsView(rec), masa: masaView(rec.masa), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
@@ -333,7 +339,7 @@ export async function accountRequest(
   const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), counts: countsView(next), masa: masaView(next.masa), ...(off ? { offlineKp: off.reply } : {}) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

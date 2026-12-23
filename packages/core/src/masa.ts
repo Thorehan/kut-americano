@@ -9,6 +9,7 @@
  */
 import { TABLES, cleanTable, type MMClientMsg, type MMServerMsg, type TableId } from './match';
 import { NEED_ACCOUNT } from './auth';
+import { GUEST_NO_ACCOUNT, GUEST_OVER, guestView } from './misafir';
 
 export interface TableLock {
   /** Gereken online seviye (ekrandaki adı "Masa seviyesi"). */
@@ -120,7 +121,8 @@ type Queue = Extract<MMClientMsg, { t: 'queue' }>;
 
 /**
  * "Maç Ara" kapısı (bağlantı başına bir tane): giriş sistemi açıksa kayıtlı hesap, kilitli masada koşul aranır.
- * Çaylak'ta giriş sistemi kapalıyken hesap hiç okunmaz. Denetim sürerken gelen iletiler sırasını bekler;
+ * Misafir sınırı açıksa (`guests`) kayıt şartının yerine o geçer: hakkı kalan misafir de girer.
+ * Çaylak'ta ikisi de kapalıyken hesap hiç okunmaz. Denetim sürerken gelen iletiler sırasını bekler;
  * bağlantı bu arada kapandıysa hiçbiri işlenmez. Hesap anahtarı sıraya geçmez.
  */
 export class QueueGate {
@@ -130,24 +132,27 @@ export class QueueGate {
     private o: {
       /** Giriş sistemi açık: her masada kayıtlı hesap gerekir. */
       login: boolean;
+      /** Misafirin maç hakkı (misafir.ts); 0: sınır yok. */
+      guests?: number;
       /** Hesap anahtarı → kayıt durumu ve sayaçlar (tutmazsa null). */
-      facts(token: string): Promise<{ registered: boolean; masa?: MasaView } | null>;
+      facts(token: string): Promise<{ id?: string; registered: boolean; masa?: MasaView; guestGames?: number } | null>;
       alive(): boolean;
-      run(m: MMClientMsg): void;
+      /** `guest`: maçı hakkından sayılacak misafir hesabı. */
+      run(m: MMClientMsg, guest?: string): void;
       send(m: MMServerMsg): void;
     },
   ) {}
 
   receive(m: MMClientMsg): Promise<void> {
-    const check = m.t === 'queue' && (this.o.login || !!TABLE_LOCKS[cleanTable(m.table)]);
+    const check = m.t === 'queue' && (this.o.login || !!this.o.guests || !!TABLE_LOCKS[cleanTable(m.table)]);
     if (!check && !this.chain) {
       this.o.run(m);
       return Promise.resolve();
     }
     const job = (this.chain ?? Promise.resolve())
       .then(async () => {
-        const go = !check || (await this.allowed(m as Queue));
-        if (go && this.o.alive()) this.o.run(m);
+        const go = check ? await this.allowed(m as Queue) : {};
+        if (go && this.o.alive()) this.o.run(m, go.guest);
       })
       .catch((e) => console.error('mesaj hatası', e))
       .finally(() => {
@@ -157,19 +162,26 @@ export class QueueGate {
     return job;
   }
 
-  private async allowed(m: Queue): Promise<boolean> {
+  private async allowed(m: Queue): Promise<{ guest?: string } | null> {
     const table = cleanTable(m.table);
     let failed = false;
     const f = typeof m.acc === 'string' && m.acc ? await this.o.facts(m.acc).catch(() => ((failed = true), null)) : null;
-    if (!this.o.alive()) return false;
+    if (!this.o.alive()) return null;
     const no = (message: string, more: object = {}) => {
       this.o.send({ t: 'matchFailed', requeued: false, message, ...more });
-      return false;
+      return null;
     };
-    if (this.o.login && !f?.registered) return no(NEED_ACCOUNT, { reason: 'kayit' });
-    if (!TABLE_LOCKS[table]) return true;
+    const limit = this.o.guests ?? 0;
+    if (limit) {
+      if (failed) return no(LOCK_CHECK_FAILED);
+      if (!f) return no(GUEST_NO_ACCOUNT);
+      const misafir = guestView(limit, f.guestGames);
+      if (!f.registered && !misafir.left) return no(GUEST_OVER, { reason: 'kayit', misafir });
+    } else if (this.o.login && !f?.registered) return no(NEED_ACCOUNT, { reason: 'kayit' });
+    const go = limit && !f!.registered ? { guest: f!.id } : {};
+    if (!TABLE_LOCKS[table]) return go;
     if (failed) return no(LOCK_CHECK_FAILED);
     const masa = f?.masa ?? masaView(undefined);
-    return tableLock(table, masa).open || no(lockText(table, masa), { reason: 'kilit', table, masa });
+    return tableLock(table, masa).open ? go : no(lockText(table, masa), { reason: 'kilit', table, masa });
   }
 }
