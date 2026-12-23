@@ -88,9 +88,13 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 | Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
 | Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Tek seferlik sezon bileti, kendiliğinden yenilenmez (karar K4). |
 
-### Satış kararları (23 Aralık 2026)
+### Satış kararları (23–24 Aralık 2026)
 
-- **K1 · Satın alınan masaya girmez:** parayla alınan hiçbir şey masa girişine ya da pota dönüşemez. Masaya yalnız oynayarak kazanılan KP girer. 21 Aralık tarihli "KP satılacak" kararının biçimi budur: görünümler doğrudan parayla ya da yalnız görünüme harcanan ayrı bir birimle satılır; hangisi olacağı henüz karar değil.
+- **K1 · Satın alınan masaya girmez:** parayla alınan hiçbir şey masa girişine ya da pota dönüşemez. Masaya yalnız oynayarak kazanılan KP girer.
+- **Satış biçimi:** görünümler doğrudan parayla satılır (24 Aralık). Ayrı birim yok.
+- **KP paketi yok (24 Aralık):** 21 Aralık tarihli "KP satılacak" kararının yerini alır. "KP Al" ekranındaki KP paketleri, ilk alım KP'si ve görünüm paketlerinin içindeki KP satış açılmadan kaldırılır.
+- **Aynı görünüm KP ile de alınabilir (24 Aralık):** biriktirmek istemeyen parayla alır.
+- **Parayla alınan KP'ye dönmez:** "sende varsa yerine KP" kuralı yok; iade yalnız görünümü geri alır; parayla alınan parça KP ödüllü rozete (Koleksiyoncu) sayılmaz. Parçanın KP ile mi parayla mı alındığı ayrı tutulur; parayla alınanı yalnız sunucu yazar.
 - **K3 · Yaş beyanı:** yalnız ilk satın almadan önce istenir. Oyunun başka yerinde sorulmaz.
 - **K4 · Küt Pass:** tek seferlik sezon bileti; abonelik değil.
 - Bunun sonucu: satılan paketlerin ve ücretli Pass yolunun içinde masada kullanılabilen KP bulunmaz.
@@ -374,7 +378,7 @@ Kaynak: [Android test ads](https://developers.google.com/admob/android/test-ads)
 - **Reklamsız:** tüketilmeyen ürün.
 - **Kozmetik / hediye paketleri:** taş arkası, çerçeve. Tüketilmeyen ya da paket.
 - **Ücretli Küt Pass yolu:** sezonluk, tüketilmeyen ya da yenilenmeyen.
-- **KP:** satış biçimi K1'e bağlı (yukarıda "Satış kararları"): satın alınan değer masaya giremez. Ayrı birim seçilirse tüketilen ürün olur ve bakiyesi baştan sunucuda tutulur.
+- **KP:** satılmaz; KP paketi ve ayrı birim yok (yukarıda "Satış kararları").
 
 Apple 3.1.1: içerik veya işlev açan her satış IAP olmalı (kozmetik ve sezon kartı dahil) ([Guidelines](https://developer.apple.com/app-store/review/guidelines/)). "Reklamsız" sayfada adıyla geçmiyor; işlev açtığı için IAP olmalı (yorum).
 
@@ -662,7 +666,7 @@ Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `
 
 ### 2. RevenueCat webhook → sunucuda hak yazma
 
-**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK.** Satın alınan değer masaya giremez (karar K1).
+**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK.** Satın alınan değer masaya giremez (karar K1); KP paketi yok (24 Aralık 2026).
 - `store.ts` iskeletinde `reklamsiz` ürünü ve hakkı duruyor → kodlamada kaldırılır.
 
 **Uç:** `POST /rc/webhook` (Worker; yerel sunucuda aynı çekirdek işlevi). Bayrak `RC_WEBHOOK=on` olmadıkça 404.
