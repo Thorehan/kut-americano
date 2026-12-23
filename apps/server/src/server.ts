@@ -96,6 +96,10 @@ import {
   LoginGate,
   MasaView,
   QueueGate,
+  CAP_GUEST,
+  guestGameDone,
+  guestLimitOf,
+  withGuest,
   NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
@@ -136,7 +140,7 @@ export interface ServerOptions {
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
    */
-  login?: { pepper: string; /** Yalnız "ilerlemeni koru" (Worker'daki GOOGLE_KORU / APPLE_KORU; sağlayıcı ister): tam giriş sistemi kapalı kalır. */ keepOnly?: boolean; /** Yalnız testler. */ iterations?: number; /** Google / Apple ile giriş (Worker'daki …_CLIENT_IDS); keys: testte sahte anahtarlar. */ providers?: Partial<Record<AuthProvider, { clientIds: string[]; keys?: () => Promise<KeyReply> }>> };
+  login?: { pepper: string; /** Yalnız "ilerlemeni koru" (Worker'daki GOOGLE_KORU / APPLE_KORU; sağlayıcı ister): tam giriş sistemi kapalı kalır. */ keepOnly?: boolean; /** Misafirin online maç hakkı (Worker'daki MISAFIR_MAC). */ guestMatches?: string; /** Yalnız testler. */ iterations?: number; /** Google / Apple ile giriş (Worker'daki …_CLIENT_IDS); keys: testte sahte anahtarlar. */ providers?: Partial<Record<AuthProvider, { clientIds: string[]; keys?: () => Promise<KeyReply> }>> };
 }
 
 export interface RunningServer {
@@ -217,6 +221,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     : null;
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
+  const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
   const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: providersOn(cfg) } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
   const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
@@ -286,7 +291,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p])])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p])])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -428,7 +433,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
-          if (isPut && authEnv && out.status === 200) out.body = { ...(out.body as object), ...loginFields };
+          if (isPut && out.status === 200) out.body = { ...withGuest(out.body as object, guests), ...loginFields };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -440,7 +445,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
-        if (authEnv && path === '/v1/profile' && r.status === 200) r.body = { ...(r.body as object), ...loginFields };
+        if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
@@ -473,13 +478,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
   }
 
   const wss = new WebSocketServer({
@@ -492,6 +497,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
     room.onGiftCharge = (acct, key, kp) => giftCharge(accounts.store(acct), key, kp, Date.now());
+    room.onGuestGame = (accts, game) => {
+      for (const id of accts) void guestGameDone(accounts.store(id), game).catch(() => {});
+    };
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game).catch(() => {});
     };
@@ -566,9 +574,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
       const gate = new QueueGate({
         login: fullLogin,
+        guests,
         facts: (t) => accountFacts(`Bearer ${t}`),
         alive: () => ws.readyState === WebSocket.OPEN,
-        run: (m) => matchmaker.handle(mmc, m),
+        run: (m, guest) => matchmaker.handle(mmc, m, guest),
         send: mmc.send,
       });
       ws.on('message', (data) => {
@@ -584,7 +593,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws, req.socket.remoteAddress);
-    const gate = fullLogin
+    const gate = fullLogin && !guests
       ? new LoginGate<ClientMsg>(
           async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
           () => ws.readyState === WebSocket.OPEN,

@@ -1,4 +1,4 @@
-import { type AuthProvider, type OwnerTestersReply, type RoomSummary, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
+import { type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
@@ -384,6 +384,8 @@ export async function claimReferral(code: string): Promise<{ name: string; need:
 let loginOn = false;
 /** Google / Apple ile koruma / giriş: açık sağlayıcılar (profil yanıtındaki `loginWith`); giriş sisteminden bağımsız açılabilir. */
 let providersOpen: AuthProvider[] = [];
+/** Misafirin online maç hakkı (profil yanıtındaki `misafir`); null: sınır yok, hesap kayıtlı ya da henüz bilinmiyor. */
+let guest: GuestView | null = null;
 const providerList = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is AuthProvider => p === 'google' || p === 'apple') : []);
 /** Ücretsiz oyun adı hakkı: 'needed' ilk ad sorulmalı · 'gift' öneriyi değiştirmeden geçti, bir hak duruyor. */
 let nick: 'needed' | 'gift' | null = null;
@@ -406,10 +408,27 @@ export function authStatus(): AuthStatus {
   return acc?.registered ? 'registered' : 'guest';
 }
 
-/** Çevrimiçi oyuna girilebilir mi (sunucu da ayrıca denetler). */
+/**
+ * Çevrimiçi oyuna girilebilir mi (sunucu da ayrıca denetler). Misafir sınırı açıkken misafirde de true: arkadaş odası
+ * hep serbesttir, "Maç Ara"dan önce ayrıca guestMatches() sorulur.
+ */
 export function canPlayOnline(): boolean {
   const s = authStatus();
-  return s === 'off' || s === 'registered';
+  return s === 'off' || s === 'registered' || (s === 'guest' && !!guest);
+}
+
+/** Misafirin kalan online maç hakkı; null: sınır yok ya da hesap kayıtlı. `left` 0 iken "Maç Ara" kayıt ister. Değişince onAuthState. */
+export function guestMatches(): GuestView | null {
+  return acc?.registered || acc?.linked?.length ? null : guest;
+}
+
+/** Sunucunun bildirdiği hak (profil yanıtı ya da kayıt isteyen maç yanıtı). */
+export function applyGuest(raw: unknown) {
+  const v = raw as Partial<GuestView> | null | undefined;
+  const next = v && typeof v.limit === 'number' && typeof v.left === 'number' ? { limit: v.limit, left: v.left } : null;
+  if (JSON.stringify(next) === JSON.stringify(guest)) return;
+  guest = next;
+  authChanged();
 }
 
 /**
@@ -463,6 +482,7 @@ function applyAuthReply(body: Record<string, unknown>, full: boolean) {
     }
   }
   if (before !== stamp()) authChanged();
+  applyGuest(body.misafir);
 }
 
 function setLinked(raw: unknown) {
@@ -710,6 +730,7 @@ function forgetAccount() {
   store();
   state = 'none';
   nick = null;
+  guest = null;
   resetProfile();
   forgetPosta();
   forgetOfflineKp();

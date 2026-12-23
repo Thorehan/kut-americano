@@ -11,12 +11,18 @@
 import { PlayerCard, cleanCard } from './game';
 import { NAME_MAX_TESTER } from './nametext';
 import type { MasaView } from './masa';
+import type { GuestView } from './misafir';
 
 export interface MatchPlayer {
   name: string;
   avatar?: string;
   color?: number;
   card?: PlayerCard;
+}
+
+/** Odaya giden oyuncu. `guest`: hakkından sayılacak misafir hesabı (sunucu doğruladı; oyunculara gitmez). */
+export interface RoomPlayer extends MatchPlayer {
+  guest?: string;
 }
 
 export interface MatchSeat extends MatchPlayer {
@@ -69,7 +75,7 @@ export type MMServerMsg =
   | { t: 'queued'; waiting: number }
   | { t: 'match'; seats: MatchSeat[]; you: number; msLeft: number }
   | { t: 'matchReady'; code: string; ticket: string }
-  | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit' }
+  | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit'; /** Misafirin maç hakkı bitti (misafir.ts); yoksa kayıt baştan şart. */ misafir?: GuestView }
   /** İstenen masa bu hesaba kilitli (masa.ts); sıraya alınmadı. Eski istemci yalnız `message`ı gösterir. */
   | { t: 'matchFailed'; requeued: false; message: string; reason: 'kilit'; table: TableId; masa: MasaView }
   | { t: 'pong' };
@@ -91,9 +97,9 @@ export interface MatchTiming {
 export const DEFAULT_MATCH_TIMING: MatchTiming = { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 1000 };
 
 /** Maç odası açar; her insan oyuncu için bir bilet döner (sırası players ile aynı). */
-export type CreateMatchRoom = (players: MatchPlayer[], pref: MatchPref, table: TableId) => Promise<{ code: string; tickets: string[] }>;
+export type CreateMatchRoom = (players: RoomPlayer[], pref: MatchPref, table: TableId) => Promise<{ code: string; tickets: string[] }>;
 
-interface Entry extends MatchPlayer {
+interface Entry extends RoomPlayer {
   client: MMClient;
   since: number;
   pref: MatchPref;
@@ -123,14 +129,15 @@ export class Matchmaker {
     private now: () => number = () => Date.now(),
   ) {}
 
-  handle(client: MMClient, msg: MMClientMsg) {
+  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı (QueueGate). */
+  handle(client: MMClient, msg: MMClientMsg, guest?: string) {
     switch (msg.t) {
       case 'ping':
         client.send({ t: 'pong' });
         return;
       case 'queue': {
         if (this.find(client)) return;
-        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg) });
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest });
         this.broadcastQueue();
         this.tick();
         this.ensureTimer();
@@ -241,7 +248,7 @@ export class Matchmaker {
     p.starting = true;
     try {
       const { code, tickets } = await this.createRoom(
-        p.entries.map(({ name, avatar, color, card }) => ({ name, avatar, color, card })),
+        p.entries.map(({ name, avatar, color, card, guest }) => ({ name, avatar, color, card, ...(guest ? { guest } : {}) })),
         p.pref,
         p.table,
       );

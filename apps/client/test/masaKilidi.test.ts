@@ -83,11 +83,11 @@ it('profil yanıtındaki sayılar okunur, saklanır; eski sunucuda masa kilitli 
   expect(eski.A.tableLockOf('aga')).toEqual({ open: true });
 });
 
-it('Maç Ara: üst masada misafir anahtarını da taşır, Çaylak iletisi aynı kalır', async () => {
+it('Maç Ara: misafir her masada anahtarını taşır', async () => {
   const { q } = await open();
   q.join({ name: 'A' }, 'short', 'caylak');
   sock.onopen!();
-  expect(sent.pop()).toEqual({ t: 'queue', name: 'A', pref: 'short', table: 'caylak' });
+  expect(sent.pop()).toEqual({ t: 'queue', name: 'A', pref: 'short', table: 'caylak', acc: 'ka.x' });
   q.stop();
   q.join({ name: 'A' }, 'short', 'esnaf');
   sock.onopen!();
@@ -107,4 +107,24 @@ it('kilitli yanıt: arama biter, ekrana olay gider, sayılar güncellenir', asyn
   expect(got).toEqual([m]);
   expect(q.active).toBe(false);
   expect(A.onlineProgress()).toEqual(masa);
+});
+
+it('misafir hakkı: profil yanıtından okunur, kayıt isteyen yanıtla güncellenir, bağlanınca kalkar', async () => {
+  cloud = { login: true, misafir: { limit: 2, left: 1 } };
+  const { A, q } = await open();
+  expect([A.guestMatches(), A.canPlayOnline(), A.authStatus()]).toEqual([{ limit: 2, left: 1 }, true, 'guest']);
+  let changed = 0;
+  A.onAuthState(() => changed++);
+  q.join({ name: 'A' }, 'short', 'caylak');
+  sock.onopen!();
+  sock.onmessage!({ data: JSON.stringify({ t: 'matchFailed', requeued: false, message: 'x', reason: 'kayit', misafir: { limit: 2, left: 0 } }) });
+  expect([A.guestMatches()?.left, changed, q.active, A.canPlayOnline()]).toEqual([0, 1, false, true]);
+  cloud = { loginWith: ['google'], providers: ['google'] };
+  expect((await open()).A.guestMatches()).toBeNull();
+});
+
+it('sınır yoksa hak bilinmez; giriş sistemi açıkken misafir giremez', async () => {
+  expect((await open()).A.guestMatches()).toBeNull();
+  cloud = { login: true };
+  expect((await open()).A.canPlayOnline()).toBe(false);
 });
