@@ -134,6 +134,16 @@ describe('hazır mesajlar', () => {
     expect((await w.send(w.a)).status).toBe(404);
   });
 
+  it('arkadaşın hesabı silinince konuşma ve kimliği kayıttan çıkar', async () => {
+    const w = await world();
+    await w.send(w.a);
+    expect((await w.b.st.load())!.hazir!.list).toHaveLength(1);
+    await applyPeerOp(w.b.st, { k: 'deleted', from: w.a.id, ad: 'Ayşe' });
+    const rec = (await w.b.st.load())!;
+    expect(rec.hazir!.list).toEqual([]);
+    expect(JSON.stringify(rec)).not.toContain(w.a.id);
+  });
+
   it('alıcı arkadaşlığı bitirmiş ama gönderen henüz bilmiyorsa yanıt olağan başarıyla aynı', async () => {
     const w = await world();
     w.setDown(true); // gönderene haber ulaşmadı

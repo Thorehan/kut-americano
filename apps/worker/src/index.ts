@@ -54,6 +54,8 @@ import {
   friendsRequest,
   presenceInfo,
   secretMatches,
+  type SilmeKalan,
+  silmeParca,
   socialCleanup,
   NAME_LIMITS,
   NameClaim,
@@ -64,6 +66,7 @@ import {
   indexRelease,
   isOwnerRemove,
   nameDroppable,
+  nameExpired,
   ownerAccountRemove,
   ownerPeekOf,
   ownerPosta,
@@ -180,6 +183,9 @@ import {
   CAP_GUEST,
   guestGameDone,
   guestLimitOf,
+  HAREKETSIZ,
+  hareketsizDenet,
+  hesapGoruldu,
   withGuest,
   NEED_ACCOUNT,
   type AuthEnv,
@@ -267,6 +273,8 @@ export interface Env extends SsvEnv {
   BILDIR?: string;
   /** Arkadaşlar arası hazır mesajlar: yalnız '1' açar; tanımsızken uçları YOKTUR (404). */
   HAZIR_MESAJ?: string;
+  /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
+  HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
   GOOGLE_KEYS_URL?: string;
   APPLE_KEYS_URL?: string;
@@ -913,12 +921,25 @@ export class RoomDO extends DurableObject<Env> {
  * bu yüzden aynı hesaba gelen istekler sırayla işlenir ve kayıtlar birbirini ezmez.
  */
 export class AccountDO extends DurableObject<Env> {
+  /** Silinen hesabın henüz haber verilemeyen karşı hesapları (wipe ile birlikte yazılır). */
+  private kalan: SilmeKalan | null = null;
+
   private store(): AccountStore {
     const st = this.ctx.storage;
     return {
       load: async () => (await st.get<AccountRecord>('account')) ?? null,
       save: async (r) => st.put('account', r),
-      wipe: async () => st.deleteAll(),
+      wipe: async () => {
+        const kalan = this.kalan;
+        this.kalan = null;
+        await st.deleteAlarm();
+        await st.deleteAll();
+        // hesap kaydı gitti; yalnız haber listesi, alarm onu bitirene kadar kalır
+        if (kalan) {
+          await st.put('silme', kalan);
+          await st.setAlarm(Date.now() + 500);
+        }
+      },
     };
   }
 
@@ -949,7 +970,7 @@ export class AccountDO extends DurableObject<Env> {
             await dropRevoked(rec, id, this.revoked()).catch(() => {});
             await dropNameAudit(rec, id, this.audits()).catch(() => {});
             await kutuStub(this.env).kutuForget(id).catch(() => {});
-            await socialCleanup(rec, id, this.social());
+            this.kalan = await socialCleanup(rec, id, this.social());
             if (aenv) await authCleanup(rec, id, aenv);
           }
         : undefined,
@@ -962,6 +983,8 @@ export class AccountDO extends DurableObject<Env> {
       const joined = op === 'redeem' && !!rb.reward?.tester && !rb.already;
       if (op === 'put' || joined) await syncTesterDir(this.store(), id, this.testers(), Date.now(), joined).catch(() => false);
     }
+    // hareketsiz misafir hesap: son açılış ve ilk denetim anı (günde en çok bir yazma)
+    if (id && (op === 'get' || op === 'put') && r.status === 200 && (await hesapGoruldu(this.store(), id).catch(() => false))) await this.alarmAt(Date.now() + HAREKETSIZ.denetMs);
     // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
     if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
     return r;
@@ -1164,7 +1187,7 @@ export class AccountDO extends DurableObject<Env> {
       await dropRevoked(rec, id, this.revoked()).catch(() => {});
       await dropNameAudit(rec, id, this.audits()).catch(() => {});
       await kutuStub(this.env).kutuForget(id).catch(() => {});
-      await socialCleanup(rec, id, this.social());
+      this.kalan = await socialCleanup(rec, id, this.social());
       const aenv = this.authEnv();
       if (aenv) await authCleanup(rec, id, aenv);
     });
@@ -1401,13 +1424,22 @@ export class AccountDO extends DurableObject<Env> {
       },
       // kart iletimi: bu nesnenin alarmı 20'şerli parçalarla gönderir (Free: çağrı başına 50 alt istek)
       schedule: async () => {
-        if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 500);
+        await this.alarmAt(Date.now() + 500);
       },
     };
   }
 
   /** Kart iletim kuyruğundan bir parça; kalan varsa alarm yeniden kurulur. */
   async alarm() {
+    const kalan = await this.ctx.storage.get<SilmeKalan>('silme');
+    if (kalan) {
+      const next = await silmeParca(kalan, this.social());
+      if (!next) return this.ctx.storage.deleteAll();
+      await this.ctx.storage.put('silme', next);
+      return this.ctx.storage.setAlarm(Date.now() + (next.tur > kalan.tur ? 60 * 60_000 : 1000));
+    }
+    const ad = await this.ctx.storage.get<NameIndexRec>('name');
+    if (ad) return this.nameSweep(ad);
     if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
     if ((await this.ctx.storage.list({ prefix: 'is:', limit: 1 })).size) {
       const next = await kutuSweep(this.kutu());
@@ -1415,7 +1447,17 @@ export class AccountDO extends DurableObject<Env> {
       return;
     }
     const more = await pushCardBatch(this.store(), this.social());
-    if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (more) return this.ctx.storage.setAlarm(Date.now() + 1000);
+    const d = await hareketsizDenet(this.store(), this.env.HAREKETSIZ_SIL === '1', ownerIdsOf(this.env.OWNER_IDS));
+    if (!d) return;
+    if ('sil' in d) return this.ownerWipe(d.sil);
+    await this.alarmAt(d.sonra);
+  }
+
+  /** Nesnenin tek alarmı: daha erken kurulmuş bir alarm varsa ona dokunmaz (o çalışınca kalan işler yeniden bakılır). */
+  private async alarmAt(t: number): Promise<void> {
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur === null || cur > t) await this.ctx.storage.setAlarm(t);
   }
 
   /** Canlı ad denetimi: hesap başına saatte 120 (bellekte sayılır). */
@@ -1506,7 +1548,14 @@ export class AccountDO extends DurableObject<Env> {
 
   async nameLookup(): Promise<NameIndexRec | null> {
     const cur = (await this.ctx.storage.get<NameIndexRec>('name')) ?? null;
-    return cur && (cur.owner !== null || (cur.until ?? 0) > Date.now()) ? cur : null;
+    if (cur && cur.owner === null) await this.nameSweep(cur);
+    return nameExpired(cur, Date.now()) ? null : cur;
+  }
+
+  /** Bırakılmış ad: bekletme dolduysa kayıt silinir, dolmadıysa dolacağı ana alarm kurulur. Alınmış ada dokunmaz. */
+  private async nameSweep(cur: NameIndexRec): Promise<void> {
+    if (nameExpired(cur, Date.now())) return this.ctx.storage.deleteAll();
+    if (cur.owner === null && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(cur.until! + 1000);
   }
 
   /** N40: kayıt bu hesabınsa (ya da ondan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
@@ -1516,7 +1565,9 @@ export class AccountDO extends DurableObject<Env> {
 
   async nameRelease(id: string): Promise<void> {
     const next = indexRelease((await this.ctx.storage.get<NameIndexRec>('name')) ?? null, id, Date.now());
-    if (next) await this.ctx.storage.put('name', next);
+    if (!next) return;
+    await this.ctx.storage.put('name', next);
+    await this.ctx.storage.setAlarm(next.until! + 1000);
   }
 
   // IP sayacı (§61 adla ekleme): `ip:<adres>` adlı nesnede yalnız bellekte; depoya yazmaz.

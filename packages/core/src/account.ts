@@ -25,6 +25,7 @@ import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
+import type { GorulmeData } from './hareketsiz';
 import type { GuestData } from './misafir';
 import type { DestekData } from './destek';
 import type { HazirData } from './hazirmesaj';
@@ -47,6 +48,8 @@ export interface AccountRecord {
   masa?: MasaData;
   /** Misafirin sayılan online maçları (yalnız MISAFIR_MAC açıkken yazılır). */
   guest?: GuestData;
+  /** Misafir hesabın son açılışı ve silme uyarısı (hareketsiz.ts); kayıtlı hesapta durmaz. */
+  gorulme?: GorulmeData;
   /** Yanlış test şifresi denemeleri (yalnız test oyuncusunda). */
   passFails?: TryCount;
   /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
@@ -361,7 +364,7 @@ export async function accountRequest(
   const closed = closeGiftDebits(closeReceipts(rec, b.profile, now), b.profile);
   // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
   const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
-  const next: AccountRecord = { ...(off?.rec ?? closed), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
+  const next: AccountRecord = { ...pruneReferral(off?.rec ?? closed, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
   return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...(off ? { offlineKp: off.reply } : {}) } };

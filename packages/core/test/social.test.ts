@@ -18,6 +18,8 @@ import {
   newAccountCredentials,
   presenceInfo,
   secretMatches,
+  type SilmeKalan,
+  silmeParca,
   socialCleanup,
 } from '../src';
 
@@ -179,6 +181,70 @@ describe('arkadaşlar (§54 K8)', () => {
     await accountRequest(w.accounts.store(b.id), 'delete', b.secret, null, Date.now(), (rec) => socialCleanup(rec, b.id, w.env));
     expect((await w.view('A')).friends).toEqual([]);
     expect(w.codes.map.has(code)).toBe(false);
+  });
+
+  const sil = async (w: ReturnType<typeof world>, name: string) => {
+    const u = w.users.get(name)!;
+    let k: SilmeKalan | null = null;
+    await accountRequest(w.accounts.store(u.id), 'delete', u.secret, null, Date.now(), async (rec) => void (k = await socialCleanup(rec, u.id, w.env)));
+    return k as SilmeKalan | null;
+  };
+
+  it('silinen hesabın kimliği iki yönde engel listelerinden, istek ve ret kayıtlarından çıkar', async () => {
+    const w = world();
+    for (const n of ['A', 'B', 'C']) await w.user(n);
+    // A, B'yi engeller; B, C'nin isteğini reddeder
+    await w.call('B', 'request', { code: (await w.view('A')).code });
+    await w.call('A', 'block', { ref: (await w.view('A')).incoming[0].ref });
+    await w.call('C', 'request', { code: (await w.view('B')).code });
+    await w.call('B', 'respond', { ref: (await w.view('B')).incoming[0].ref, accept: false });
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => w.users.get(n)!.id);
+    expect(w.accounts.map.get(a)!.social!.blocked).toEqual([b]);
+    expect(JSON.stringify(await w.view('B'))).not.toContain('engel'); // engellenene söylenmez
+    await sil(w, 'C');
+    expect(JSON.stringify(w.accounts.map.get(b))).not.toContain(c);
+    await sil(w, 'B');
+    expect(JSON.stringify(w.accounts.map.get(a))).not.toContain(b);
+  });
+
+  it('eski engeller (karşı tarafta kaydı olmayan) liste açılınca bildirilir; hesabı kalmamış olan düşer', async () => {
+    const w = world();
+    await w.user('A');
+    await w.user('B');
+    const a = w.users.get('A')!.id;
+    const b = w.users.get('B')!.id;
+    await w.view('A');
+    const rec = w.accounts.map.get(a)!;
+    w.accounts.map.set(a, { ...rec, social: { ...rec.social!, blocked: ['kyokyokyokyokyokyoky', b] } });
+    for (let i = 0; i < 3; i++) await w.view('A');
+    expect(w.accounts.map.get(a)!.social!.blocked).toEqual([b]);
+    expect(w.accounts.map.get(b)!.social!.engelleyen).toEqual([a]);
+    await sil(w, 'B');
+    expect(w.accounts.map.get(a)!.social!.blocked).toEqual([]);
+  });
+
+  it('ilk parçaya sığmayan ve ulaşılamayan karşı hesaplar sonraki parçalarda bitirilir; denemeler sınırlı', async () => {
+    const seen: string[] = [];
+    let down = true;
+    const env = {
+      peer: async (id: string) => {
+        if (down && id === 'k1') throw new Error('ulaşılamadı');
+        seen.push(id);
+        return { r: 'ok' as const };
+      },
+    };
+    const ids = Array.from({ length: 45 }, (_, i) => `k${i}`);
+    let k: SilmeKalan | null = { self: 'ksilinen', ids, tur: 0 };
+    k = await silmeParca(k, env, 30);
+    expect(k!.ids).toHaveLength(16);
+    down = false;
+    while (k) k = await silmeParca(k, env, 30);
+    expect([...seen].sort()).toEqual([...ids].sort());
+    down = true;
+    let tur = 0;
+    k = { self: 'ksilinen', ids: ['k1'], tur: 0 };
+    while (k && tur < 100) (k = await silmeParca(k, env, 30)), tur++;
+    expect(tur).toBe(SOCIAL_LIMITS.silmeTur);
   });
 
   it('eski kayıt (social yok) ve kartsız profil yazımı bozulmaz', async () => {

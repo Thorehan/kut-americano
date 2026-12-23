@@ -22,6 +22,7 @@ export * from './destek';
 export * from './hazirmesaj';
 export * from './match';
 export * from './masa';
+export * from './hareketsiz';
 export * from './misafir';
 export * from './redeem';
 export * from './spectate';
