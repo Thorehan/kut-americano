@@ -152,12 +152,14 @@ describe('masadan bildirme', () => {
   }
   const T = { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000 };
   const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** Gerçek biçimde hesap kimliği (oda başkasını kabul etmez). */
+  const H = (i: number) => `khesap${'ab'[i]}`.padEnd(20, 'x');
   function table() {
     const room = new Room('BLDR', 'solo', 'classic', T);
     const cs = [new C(), new C()];
     cs.forEach((c, i) => {
       room.join(c, ['Ali', 'Banu'][i], {} as never);
-      room.markAccount(c, { id: `hesap${i}` });
+      room.markAccount(c, { id: H(i) });
     });
     room.start();
     const got = (i: number) => cs[i].msgs.filter((m) => m.t === 'reported');
@@ -173,8 +175,8 @@ describe('masadan bildirme', () => {
     room.handle(cs[0], { t: 'report', to: 2, neden: 'hile' });
     await tick();
     expect(calls).toEqual([
-      ['hesap0', { acct: 'hesap1', ad: 'Banu' }, 'hile', 'BLDR'],
-      ['hesap0', null, 'hile', 'BLDR'],
+      [H(0), { acct: H(1), ad: 'Banu' }, 'hile', 'BLDR'],
+      [H(0), null, 'hile', 'BLDR'],
     ]);
     const [x, y] = got(0) as { to: number }[];
     expect({ ...x, to: 0 }).toEqual({ ...y, to: 0 });
@@ -195,7 +197,7 @@ describe('masadan bildirme', () => {
     room.leave(cs[1]);
     room.handle(cs[0], { t: 'report', to: 1, neden: 'ad' });
     await tick();
-    expect(seen).toEqual([{ acct: 'hesap1', ad: 'Banu' }]);
+    expect(seen).toEqual([{ acct: H(1), ad: 'Banu' }]);
     room.onReport = () => Promise.reject(new Error('ulaşılamadı'));
     room.handle(cs[0], { t: 'report', to: 1, neden: 'ad' });
     await tick();
