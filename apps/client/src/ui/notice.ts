@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { GAME_W } from '../layout';
 import { NoticeStack } from './noticeStack';
+import { TasliYazi } from './tasliYazi';
 import { txt } from './text';
+import { tasVar } from '../view/tasliYazi';
 import { motionReduced } from './tokens';
 
 /**
@@ -301,7 +303,10 @@ function buildStrip(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Contain
   const g = scene.add.graphics();
   const ic = txt(scene, 0, -1, k.icon, 18, '#ffffff', 900).setOrigin(0.5);
   const amount = opts.amount ? txt(scene, 0, -1, opts.amount, 26, hex(k.color), 900).setOrigin(0, 0.5) : null;
-  const t = txt(scene, 0, 0, text, STRIP_FS, '#ffffff', 800, { wordWrap: { width: 600, useAdvancedWrap: true }, lineSpacing: -3 }).setOrigin(0, 0.5);
+  // yazıda taş varsa (`{k7}`) küçük taş resmiyle çizilir; şerit tek satırda yine 40
+  const t = tasVar(text)
+    ? new TasliYazi(scene, 0, 0, text, { size: STRIP_FS, color: '#ffffff', weight: 800, kat: 1.35, maxW: 600 }).setOrigin(0, 0.5)
+    : txt(scene, 0, 0, text, STRIP_FS, '#ffffff', 800, { wordWrap: { width: 600, useAdvancedWrap: true }, lineSpacing: -3 }).setOrigin(0, 0.5);
   const parts: Phaser.GameObjects.GameObject[] = [g, ic, t];
   if (amount) parts.push(amount);
   const c = scene.add.container(GAME_W / 2, 475, parts).setDepth(opts.depth ?? 4100);
@@ -314,7 +319,8 @@ function buildStrip(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Contain
     amount?.setFontSize(fs + 4);
     t.setFontSize(fs);
     const left = pad + r * 2 + gap + (amount ? amount.width + gap : 0);
-    t.setWordWrapWidth(maxW - left - pad - 4, true);
+    if (t instanceof TasliYazi) t.setWordWrapWidth(maxW - left - pad - 4);
+    else t.setWordWrapWidth(maxW - left - pad - 4, true);
     const w = Math.min(maxW, left + t.width + pad + 4);
     const h = t.height > fs * 1.6 ? Math.round(t.height + 6) : STRIP_H;
     g.clear();

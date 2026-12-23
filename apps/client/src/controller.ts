@@ -28,6 +28,7 @@ import { Connection } from './net/connection';
 import { TutorialStage, setupTutorialGame, tutorialBotAction } from './tutorial';
 import { playerCard, profile } from './profile';
 import { PreviewSpec, setupPreviewGame, CIFT_ELI_ROUND } from './preview';
+import { isaretle } from './view/tasliYazi';
 
 export type ChangeListener = (events: GameEvent[]) => void;
 export type ErrorListener = (message: string) => void;
@@ -79,7 +80,7 @@ export interface GameController {
   readonly online: boolean;
   /** Online: koltuk bağlı mı (görünüm sırasıyla). Yerelde hepsi true. */
   readonly presence: boolean[];
-  /** Hamle; yerelde hata hemen döner, online'da hata onError ile gelir. */
+  /** Hamle; yerelde hata hemen döner, online'da hata onError ile gelir. Nedendeki taşlar `{k7}` işaretlidir (view/tasliYazi). */
   act(action: Action): string | null;
   /** Online: el sonunda gelen ıstaka dizilimleri (görünüm sırasıyla). */
   readonly racks?: (RackLayout | null)[] | null;
@@ -237,7 +238,7 @@ export class LocalController implements GameController {
       this.afterDealStep();
     }
     const r = this.game.act(this.human, action);
-    if (!r.ok) return r.error;
+    if (!r.ok) return r.parts ? isaretle(r.parts) : r.error;
     this.emit(r.events);
     this.schedule();
     return null;
@@ -456,7 +457,7 @@ export class OnlineController implements GameController {
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
-        for (const l of this.errorListeners) l(m.message);
+        for (const l of this.errorListeners) l(m.parts ? isaretle(m.parts) : m.message);
       }
     });
   }
