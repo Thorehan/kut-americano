@@ -635,6 +635,15 @@ const MAX_MSG = 8 * 1024;
 /** Odanın deposundaki tek anahtar (RoomSnapshot). */
 const ROOM_KEY = 'room';
 
+/** Oyuncunun kapattığı bağlantı sunucudan da kapatılır; yoksa oyuncunun tarafında "kapanıyor" durumunda kalır. */
+function answerClose(ws: WebSocket) {
+  try {
+    ws.close(1000, 'bye');
+  } catch {
+    /* zaten kapalı */
+  }
+}
+
 /**
  * Bir oda. WebSocket'ler açık kaldıkça bellekte yaşar. Kayıt noktalarında (sıra değişimi, el sonu,
  * lobi değişikliği…; bkz. Room.onPersist) deposuna yazılır; her yayında Durable Object yeniden
@@ -713,6 +722,7 @@ export class RoomDO extends DurableObject<Env> {
       this.room?.disconnect(client);
     };
     serverSide.addEventListener('close', gone);
+    serverSide.addEventListener('close', () => answerClose(serverSide));
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });
   }
@@ -1572,6 +1582,7 @@ export class MatchmakerDO extends DurableObject<Env> {
       this.mm.disconnect(client);
     };
     serverSide.addEventListener('close', gone);
+    serverSide.addEventListener('close', () => answerClose(serverSide));
     serverSide.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: clientSide });
   }
