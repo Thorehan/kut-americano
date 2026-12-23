@@ -1083,7 +1083,7 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Alarm yoksa kurulur: hiçbir işin süresi bundan önce dolamaz. */
   private async kutuArm(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DESTEK.keepMs);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + Math.min(DESTEK.mesajMs, DESTEK.bildirimMs));
   }
 
   async kutuMesaj(is: MesajRec): Promise<boolean> {

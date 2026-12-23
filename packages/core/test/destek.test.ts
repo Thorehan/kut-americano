@@ -287,16 +287,29 @@ describe('gelen kutusu', () => {
     const { ref } = (await w.list(o)).list[0];
     await kutuIsle(w.kutu, ref, { ne: 'durum', durum: 'kapali' }, now);
     await kutuBildir(w.kutu, { from: 'a', acct: 'h', ad: 'H', neden: 'ad' }, now + 5);
-    expect(await kutuSweep(w.kutu, now + 10)).toBe(now + DESTEK.keepMs);
-    expect(await kutuSweep(w.kutu, now + DESTEK.keepMs)).toBe(now + 5 + DESTEK.keepMs);
-    expect(w.kutu.map.size).toBe(1);
-    expect(await kutuSweep(w.kutu, now + 5 + DESTEK.keepMs)).toBeNull();
+    expect(await kutuSweep(w.kutu, now + 10)).toBe(Math.min(now + DESTEK.mesajMs, now + 5 + DESTEK.bildirimMs));
+    await kutuSweep(w.kutu, now + DESTEK.mesajMs);
+    expect(w.kutu.map.has(ref)).toBe(false);
+    expect(await kutuSweep(w.kutu, now + 5 + Math.max(DESTEK.mesajMs, DESTEK.bildirimMs))).toBeNull();
     expect(w.kutu.map.size).toBe(0);
     // hesabı silinmiş oyuncunun işi listede görünmez, kutudan da silinir
     await w.yaz(u, { ...MSG, key: 'anahtar-2' });
     await u.st.wipe();
     expect(await w.list(o)).toEqual({ list: [], yeni: { mesaj: 0, bildirim: 0 } });
     expect(w.kutu.map.size).toBe(0);
+  });
+
+  it('bildirimin süresi yapıldığı andan işler: iş açık olsa da eski bildirim ve işlem düşer', async () => {
+    const w = world();
+    const g = { acct: 'h', ad: 'H', neden: 'ad' as const };
+    await kutuBildir(w.kutu, { ...g, from: 'a' }, 1000);
+    const ref = [...w.kutu.map.keys()][0];
+    await kutuIsle(w.kutu, ref, { ne: 'yanit', text: 'uyarı' }, 1001);
+    await kutuBildir(w.kutu, { ...g, from: 'b', neden: 'hile' }, 5000);
+    expect(await kutuSweep(w.kutu, 1001 + DESTEK.bildirimMs)).toBe(5000 + DESTEK.bildirimMs);
+    const is = w.kutu.map.get(ref)!;
+    expect(is).toMatchObject({ durum: 'acik', by: [{ neden: 'hile', at: 5000 }] });
+    expect('islem' in is).toBe(false);
   });
 
   it('bildiren hesabını silince yalnız kendi bildirimi gider; başka bildirimi olmayan iş de silinir', async () => {

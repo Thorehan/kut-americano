@@ -33,8 +33,10 @@ export const DESTEK = {
   bildirGun: 20,
   /** Ağ başına saatte (yalnız bellekte sayılır). */
   ipSaat: 20,
-  /** Kapanan iş ve eskiyen bildirim bu süre sonunda silinir (kullanıcı kararı). */
-  keepMs: 90 * DAY,
+  /** Mesaj: iş KAPANDIKTAN sonra bu kadar (kullanıcı kararı). Açık mesaj silinmez. */
+  mesajMs: 90 * DAY,
+  /** Bildirim ve işteki işlem: YAPILDIĞI andan bu kadar; işin açık ya da kapalı olması değiştirmez. */
+  bildirimMs: 90 * DAY,
   /** Kutudaki en çok iş; dolunca önce kapalı olanlar düşer. */
   max: 2000,
   /** Bir işte en çok bildiren. */
@@ -107,18 +109,22 @@ export interface BildirimGirdi {
   oda?: string;
 }
 
-/** Eskiyen bildirimleri düşmüş iş; tamamen süresi dolduysa null. */
+/** Eskiyen bildirim ve işlemleri düşmüş iş; tamamen süresi dolduysa null. */
 function fresh(is: IsRec, now: number): IsRec | null {
-  if (is.kapandi !== undefined && now - is.kapandi >= DESTEK.keepMs) return null;
-  if (is.k === 'mesaj') return is;
-  const by = is.by.filter((x) => now - x.at < DESTEK.keepMs);
-  return !by.length ? null : by.length === is.by.length ? is : { ...is, by };
+  if (is.k === 'mesaj') return is.kapandi !== undefined && now - is.kapandi >= DESTEK.mesajMs ? null : is;
+  const live = (x: { at: number }) => now - x.at < DESTEK.bildirimMs;
+  const by = is.by.filter(live);
+  if (!by.length) return null;
+  const islem = is.islem?.filter(live);
+  if (by.length === is.by.length && islem?.length === is.islem?.length) return is;
+  const { islem: _, ...rest } = is;
+  return { ...rest, by, ...(islem?.length ? { islem } : {}) };
 }
 
 /** İşin bir sonraki temizlik anı (yoksa null). */
 function dueAt(is: IsRec): number | null {
-  const t = [...(is.kapandi !== undefined ? [is.kapandi] : []), ...(is.k === 'bildirim' ? is.by.map((x) => x.at) : [])];
-  return t.length ? Math.min(...t) + DESTEK.keepMs : null;
+  if (is.k === 'mesaj') return is.kapandi !== undefined ? is.kapandi + DESTEK.mesajMs : null;
+  return Math.min(...[...is.by, ...(is.islem ?? [])].map((x) => x.at)) + DESTEK.bildirimMs;
 }
 
 /** Süresi dolanları siler; bir sonraki temizlik anını döner (yoksa null). */
