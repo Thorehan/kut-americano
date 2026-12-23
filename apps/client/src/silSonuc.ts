@@ -12,3 +12,22 @@ export function silSonucu(r: AuthResult): SilSonucu {
   if (r.status === 0) return { yazi: 'Sunucuya ulaşılamadı, hiçbir şey silinmedi. İnternetini kontrol edip yeniden dene.' };
   return { yazi: r.message };
 }
+
+/** account.ts'in bu işte kullanılan uçları (testte aynı modül verilir). */
+export interface HesapUclari {
+  sessionDropped(): boolean;
+  retryDroppedSession(): Promise<'ok' | 'dropped' | 'offline'>;
+  refreshAccount(): Promise<void>;
+  syncState(): string;
+}
+
+/**
+ * "Yeniden dene": hesap sunucuda duruyor mu, gerçekten sorulur. `retryDroppedSession` yalnız oturum düşmüşse
+ * sorar; silme isteği reddedildiğinde oturum henüz düşmüş sayılmadığı için önce eşitleme yapılır.
+ */
+export async function hesabiYenidenSor(h: HesapUclari): Promise<'ok' | 'dropped' | 'offline'> {
+  if (h.sessionDropped()) return h.retryDroppedSession();
+  await h.refreshAccount();
+  if (h.sessionDropped()) return 'dropped';
+  return h.syncState() === 'offline' ? 'offline' : 'ok';
+}
