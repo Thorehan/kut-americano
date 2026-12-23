@@ -229,6 +229,21 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-kis', kind: 'rack', name: 'Kızak', price: 0, pass: 'kis' },
   { id: 'felt-kis', kind: 'felt', name: 'Kış Gecesi', price: 0, pass: 'kis' },
   { id: 'frame-kis', kind: 'frame', name: 'Kış Halkası', price: 0, pass: 'kis' },
+  // on dört yeni ıstaka, ucuzdan pahalıya (çizimleri istakaCizim.ts ve rackLux.ts'te; core RACK_IDS ile aynı kimlikler)
+  { id: 'rack-zeytin', kind: 'rack', name: 'Zeytin Kökü', price: 3500, added: 1 },
+  { id: 'rack-hasir', kind: 'rack', name: 'Hasır Örgü', price: 3500, added: 1 },
+  { id: 'rack-mermer', kind: 'rack', name: 'Kara Mermer', price: 4500, added: 1 },
+  { id: 'rack-kundekari', kind: 'rack', name: 'Kündekâri', price: 4500, added: 1 },
+  { id: 'rack-celik', kind: 'rack', name: 'Su Deseni Çelik', price: 5500, added: 1 },
+  { id: 'rack-kilim', kind: 'rack', name: 'Kilim', price: 5500, added: 1 },
+  { id: 'rack-telkari', kind: 'rack', name: 'Gümüş Telkâri', price: 7000, added: 1 },
+  { id: 'rack-ebru', kind: 'rack', name: 'Ebru', price: 7000, added: 1 },
+  { id: 'rack-kehribar', kind: 'rack', name: 'Kehribar', price: 9000, added: 1 },
+  { id: 'rack-turkuaz', kind: 'rack', name: 'Turkuaz Koy', price: 9000, added: 1 },
+  { id: 'rack-zumrut', kind: 'rack', name: 'Zümrüt Mine', price: 12000, added: 1 },
+  { id: 'rack-tombak', kind: 'rack', name: 'Tombak', price: 12000, added: 1 },
+  { id: 'rack-yakut', kind: 'rack', name: 'Yakut Hazine', price: 16000, added: 1 },
+  { id: 'rack-samanyolu', kind: 'rack', name: 'Samanyolu', price: 20000, added: 1 },
 ];
 
 /** §72 A set: aynı temada beş türden birer parça (taş, masa, taş arkası, çerçeve, ıstaka). */
