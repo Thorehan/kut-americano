@@ -76,7 +76,13 @@ import {
   syncNameAudit,
   AUTH_LIMITS,
   CAP_LOGIN,
-  CAP_GOOGLE,
+  AuthProvider,
+  CAP_PROVIDER,
+  KEYS_URL,
+  PROVIDERS,
+  fetchJwks,
+  providersOn,
+  webClientIds,
   KeyCache,
   KeyReply,
   NONCE_MS,
@@ -128,7 +134,7 @@ export interface ServerOptions {
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
    */
-  login?: { pepper: string; /** Yalnız "ilerlemeni koru" (Worker'daki GOOGLE_KORU; google ister): tam giriş sistemi kapalı kalır. */ keepOnly?: boolean; /** Yalnız testler. */ iterations?: number; /** Google ile giriş (Worker'daki GOOGLE_CLIENT_IDS); keys: testte sahte anahtarlar. */ google?: { clientIds: string[]; keys?: () => Promise<KeyReply> } };
+  login?: { pepper: string; /** Yalnız "ilerlemeni koru" (Worker'daki GOOGLE_KORU / APPLE_KORU; sağlayıcı ister): tam giriş sistemi kapalı kalır. */ keepOnly?: boolean; /** Yalnız testler. */ iterations?: number; /** Google / Apple ile giriş (Worker'daki …_CLIENT_IDS); keys: testte sahte anahtarlar. */ providers?: Partial<Record<AuthProvider, { clientIds: string[]; keys?: () => Promise<KeyReply> }>> };
 }
 
 export interface RunningServer {
@@ -198,14 +204,18 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const testTries = memoryTries();
   // giriş sistemi: dizinler ve posta kutusu bellekte
   const authIdx = memoryAuthIndex();
-  const google = opts.login?.google;
-  const cfg: ProviderConfig | null = google?.clientIds.length ? { pepper: opts.login!.pepper, google: { clientIds: google.clientIds, keys: new KeyCache(google.keys) } } : null;
+  const on: ProviderConfig['on'] = {};
+  for (const p of PROVIDERS) {
+    const x = opts.login?.providers?.[p];
+    if (x?.clientIds.length) on[p] = { clientIds: x.clientIds, keys: new KeyCache(x.keys ?? (() => fetchJwks(KEYS_URL[p]))) };
+  }
+  const cfg: ProviderConfig | null = Object.keys(on).length ? { pepper: opts.login!.pepper, on } : null;
   const authEnv: AuthEnv | null = opts.login && (cfg || !opts.login.keepOnly)
     ? { pepper: opts.login.pepper, iterations: opts.login.iterations, users: authIdx.users, mails: authIdx.mails, ...(cfg ? { exts: authIdx.exts } : {}), names, send: authIdx.send }
     : null;
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
-  const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: ['google'] } : {}) };
+  const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: providersOn(cfg) } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
   const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
   const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
@@ -248,7 +258,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           ? {
               ext: {
                 ...authIdx.exts,
-                clientId: cfg.google.clientIds[0],
+                clientIds: webClientIds(cfg),
                 validMs: NONCE_MS,
                 nonce: () => newNonce(cfg.pepper, Date.now()),
                 identify: (b) => identify(b, cfg),
@@ -274,7 +284,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(fullLogin ? [CAP_LOGIN] : []), ...(cfg ? [CAP_GOOGLE] : [])])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p])])));
       return;
     }
     if (path.startsWith('/v1/')) {

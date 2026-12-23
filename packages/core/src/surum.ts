@@ -9,8 +9,8 @@ export const SERVER_CAPS: readonly string[] = [CAP_CUSTOM, CAP_PAUSE, CAP_OKEY_M
 /** Giriş sistemi açıksa (GIRIS bayrağı) protokol listesine eklenir. */
 export const CAP_LOGIN = 'giris';
 
-/** Google ile giriş açıksa (giriş sistemi + istemci kimlikleri) protokol listesine eklenir. */
-export const CAP_GOOGLE = 'googleGiris';
+/** Google / Apple ile giriş açıksa protokol listesine eklenir. */
+export const CAP_PROVIDER = { google: 'googleGiris', apple: 'appleGiris' } as const;
 
 /** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
 export const BUILD_UNKNOWN = 'yerel';

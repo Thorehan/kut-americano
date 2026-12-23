@@ -217,7 +217,7 @@ Android karşılıkları (Variables): `KUT_ADMOB_APP_ID_ANDROID`, `VITE_ADMOB_RE
 
 Bugün:
 - Anonim cihaz hesabı. Belirteç cihazda, profil sunucuda.
-- Google ile giriş: sunucu tarafı kodlu, kapalı bekliyor (aşağıda "Google ile giriş kurulumu").
+- Google ve Apple ile giriş: sunucu tarafı kodlu, kapalı bekliyor (aşağıda "Google ile giriş kurulumu" ve "Apple ile giriş kurulumu").
 - E-postayla "Hesabını Koru" taslakta.
 
 | Kural | Bizdeki durum |
@@ -252,9 +252,34 @@ Google Cloud Console → tek proje → [Google Auth Platform](https://console.cl
 - `GOOGLE_CLIENT_IDS`'e web ve iOS kimlikleri yazılır. Android'de belge web kimliği adına istenir; Android kimliği yalnız Google'da kayıtlı durur.
 - Web'in çalışması için Android ve iOS istemcileri gerekmez.
 - Uygulamada Google'ın web düğmesi gömülü görünümde çalışmaz: Android ve iOS için yerel eklenti (yeni paket) gerekir.
-- iOS'ta Google girişi sunulursa Apple ile giriş de gerekir (Apple 4.8). Sunucudaki yapı ikinci sağlayıcıya açıktır.
+- iOS'ta Google girişi sunulursa Apple ile giriş de gerekir (Apple 4.8). Sunucusu hazır (aşağıda).
 
 Kaynak: [belge doğrulama](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [web istemcisi](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+
+### Apple ile giriş kurulumu
+
+Uçlar, kurallar ve istemci işlevleri Google ile aynıdır (`provider: "apple"`). Google'dan bağımsız açılır:
+- `APPLE_CLIENT_IDS`: virgülle kimlikler, gizli değil, `wrangler.jsonc` `vars` içine. **İlki web'in Services ID'si**, sonra uygulamanın paket kimliği (`com.kuralokey.app`). Yoksa Apple kapalıdır.
+- `APPLE_KORU` = `1`: yalnız "ilerlemeni koru". Ya da `GIRIS` ile tam giriş sistemi.
+- `AUTH_PEPPER` ortaktır.
+
+Apple geliştirici hesabı (ücretli) açılınca, [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources):
+
+| Yer | Değer | Gizli mi |
+|---|---|---|
+| Identifiers → App ID | `com.kuralokey.app`; "Sign in with Apple" açık, birincil App ID | Hayır |
+| Identifiers → Services ID | Web için ayrı kimlik (öneri: `com.kuralokey.web`); üstteki App ID'ye bağlanır. Alan `kuralokey.com`, dönüş adresi `https://kuralokey.com/` (yerel adres ve IP kabul edilmez) | Hayır |
+| Keys → Sign in with Apple anahtarı (.p8), Key ID, Team ID | Yalnız hesap silmede Apple iznini iptal etmek seçilirse gerekir; doğrulama için gerekmez | **.p8 gizli: yalnız Cloudflare panelinden** |
+| Private Email Relay | Gizlenmiş adreslere ileti gidecekse gönderen alan adı kaydedilir (SPF/DKIM) | Hayır |
+
+- Belge, Apple'ın açık anahtarlarıyla doğrulanır (`https://appleid.apple.com/auth/keys`); bunun için sır gerekmez.
+- Web'de açılır pencere kipi (`usePopup`) belgeyi doğrudan sayfaya verir; yönlendirme ucu gerekmez. Yönlendirmeli akış seçilirse sunucuya POST alan yeni bir uç yazılmalıdır.
+- Ad istenmez (`name` kapsamı): Apple adı yalnız ilk izinde ve belgenin dışında verir; oyunda oyun adı kullanılır.
+- Apple'ın kullanıcı kimliği geliştirici takımına özeldir: uygulama sonradan başka hesaba taşınırsa kullanıcı taşıma işi (TN3159) çıkar.
+- Apple'ın web belgesi "App Store'da mevcut uygulama" ister: uygulama yayınlanmadan web'de açılabildiği **doğrulanmadı**.
+- Kullanıcı kararı bekleyen: gizlenmiş adresin kaydı, silmede Apple izninin iptali, Apple bildirimleri, Android'de Apple düğmesi.
+
+Kaynak: [belge doğrulama](https://developer.apple.com/documentation/signinwithapple/verifying-a-user), [web](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple), [ortam](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple), [silme ve iptal, TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple), [gizli e-posta](https://developer.apple.com/documentation/signinwithapple/communicating-using-the-private-email-relay-service), [bildirimler](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts).
 
 ## (d) AdMob ödüllü video
 

@@ -103,14 +103,16 @@ const AUD = '111-web.apps.googleusercontent.com';
 async function google(keepOnly: boolean) {
   const k = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
   const { n, e } = await crypto.subtle.exportKey('jwk', k.publicKey);
-  srv = await startServer({ port: 0, login: { pepper: 't', iterations: 1000, keepOnly, google: { clientIds: [AUD], keys: async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 }) } } });
+  const keys = async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 });
+  srv = await startServer({ port: 0, login: { pepper: 't', iterations: 1000, keepOnly, providers: { google: { clientIds: [AUD], keys }, apple: { clientIds: ['com.kuralokey.web'], keys } } } });
   const b64 = (x: string | ArrayBuffer) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return async (A: typeof import('../src/account'), sub = '1') => {
-    const r = await A.googleStart();
+  return async (A: typeof import('../src/account'), sub = '1', p: 'google' | 'apple' = 'google') => {
+    const aud = p === 'google' ? AUD : 'com.kuralokey.web';
+    const r = await A.providerStart(p);
     if (!r.ok) throw new Error(r.message);
-    expect([r.clientId, r.validMs]).toEqual([AUD, 600_000]);
+    expect([r.clientId, r.validMs]).toEqual([aud, 600_000]);
     const s = Math.floor(Date.now() / 1000);
-    const body = `${b64(JSON.stringify({ alg: 'RS256', kid: 'y' }))}.${b64(JSON.stringify({ iss: 'https://accounts.google.com', aud: AUD, sub, nonce: r.nonce, iat: s, exp: s + 3600 }))}`;
+    const body = `${b64(JSON.stringify({ alg: 'RS256', kid: 'y' }))}.${b64(JSON.stringify({ iss: p === 'google' ? 'https://accounts.google.com' : 'https://appleid.apple.com', aud, sub, nonce: r.nonce, iat: s, exp: s + 3600 }))}`;
     return { nonce: r.nonce, token: `${body}.${b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k.privateKey, new TextEncoder().encode(body)))}` };
   };
 }
@@ -118,74 +120,91 @@ async function google(keepOnly: boolean) {
 it('Google kapalı: düğme yok, uç yok', async () => {
   await start(true);
   const { A } = await device();
-  expect([A.googleOpen(), A.googleLinked()]).toEqual([false, false]);
-  expect(await A.googleStart()).toMatchObject({ ok: false, status: 404 });
+  expect([A.providerOpen('google'), A.providerLinked('google')]).toEqual([false, false]);
+  expect(await A.providerStart('google')).toMatchObject({ ok: false, status: 404 });
 });
 
 it('ilerlemeni koru: bağla → ikinci cihazda gir → çıkış → Google ile dön → silme', async () => {
   const proof = await google(true);
   let { A, C, P } = await device();
   const id = A.accountId();
-  expect([A.googleOpen(), A.googleLinked(), A.authStatus(), A.canPlayOnline()]).toEqual([true, false, 'off', true]);
+  expect([A.providerOpen('google'), A.providerLinked('google'), A.authStatus(), A.canPlayOnline()]).toEqual([true, false, 'off', true]);
   let told = 0;
   A.onAuthState(() => void told++);
   P.profile().xp = 700;
   P.saveProfile();
   // bağlı hesap yok: hiçbir şey değişmez, aynı belge bağlamaya yarar
   const p = await proof(A);
-  expect(await A.signInGoogle(p)).toMatchObject({ ok: false, status: 404, reason: 'yok' });
+  expect(await A.signInWith('google', p)).toMatchObject({ ok: false, status: 404, reason: 'yok' });
   expect([A.accountId(), P.profile().xp]).toEqual([id, 700]);
-  expect(await A.linkGoogle(p)).toEqual({ ok: true, saved: true });
-  expect([A.accountId(), A.googleLinked(), A.authStatus(), A.canPlayOnline()]).toEqual([id, true, 'off', true]);
+  expect(await A.linkProvider('google', p)).toEqual({ ok: true, saved: true });
+  expect([A.accountId(), A.providerLinked('google'), A.authStatus(), A.canPlayOnline()]).toEqual([id, true, 'off', true]);
   expect(told).toBeGreaterThan(0);
   // yalnız korumada odaya giriş iletisi bugünkü gibi
   expect(C.withAccount({ t: 'create' })).toEqual({ t: 'create' });
-  expect(await A.linkGoogle(await proof(A, '2'))).toMatchObject({ ok: false, status: 409, reason: 'dolu' });
-  expect(await A.unlinkGoogle('x')).toMatchObject({ ok: false, reason: 'tekYol' });
+  expect(await A.linkProvider('google', await proof(A, '2'))).toMatchObject({ ok: false, status: 409, reason: 'dolu' });
+  expect(await A.unlinkProvider('google', 'x')).toMatchObject({ ok: false, reason: 'tekYol' });
   const first = new Map(mem);
 
   // ikinci cihaz: başka hesaba bağlı → aynı belgeyle o hesaba girilir, misafir yedeklenir
   ({ A, C, P } = await device());
   const guest = A.accountId();
   const q = await proof(A);
-  expect(await A.linkGoogle(q)).toMatchObject({ ok: false, status: 409, reason: 'baska' });
-  expect([A.accountId(), A.googleLinked()]).toEqual([guest, false]);
-  expect(await A.signInGoogle(q, 'İkinci')).toEqual({ ok: true });
-  expect([A.accountId(), P.profile().xp, A.googleLinked(), A.authStatus()]).toEqual([id, 700, true, 'off']);
+  expect(await A.linkProvider('google', q)).toMatchObject({ ok: false, status: 409, reason: 'baska' });
+  expect([A.accountId(), A.providerLinked('google')]).toEqual([guest, false]);
+  expect(await A.signInWith('google', q, 'İkinci')).toEqual({ ok: true });
+  expect([A.accountId(), P.profile().xp, A.providerLinked('google'), A.authStatus()]).toEqual([id, 700, true, 'off']);
   expect(mem.get('kut-account-eski')).toContain(guest);
   expect(C.withAccount({ t: 'create' })).toEqual({ t: 'create' });
-  expect(await A.signInGoogle(q)).toMatchObject({ ok: false, status: 400, reason: 'belge' });
+  expect(await A.signInWith('google', q)).toMatchObject({ ok: false, status: 400, reason: 'belge' });
   expect(await A.signOut(true)).toEqual({ ok: true });
-  expect([A.accountId(), A.googleLinked()]).toEqual([null, false]);
+  expect([A.accountId(), A.providerLinked('google')]).toEqual([null, false]);
 
   // ilk cihaz: oturumu kapanmış; Google düğmesi yine görünür, cihazda biriken ilerleme korunur
   ({ A, P } = await device(first));
-  expect([A.authStatus(), A.googleOpen(), A.googleLinked()]).toEqual(['signedOut', true, true]);
+  expect([A.authStatus(), A.providerOpen('google'), A.providerLinked('google')]).toEqual(['signedOut', true, true]);
   P.profile().xp = 750;
   P.saveProfile();
-  expect(await A.signInGoogle(await proof(A))).toEqual({ ok: true });
+  expect(await A.signInWith('google', await proof(A))).toEqual({ ok: true });
   expect([A.accountId(), P.profile().xp, A.authStatus()]).toEqual([id, 750, 'off']);
   expect(await A.deleteAccountWith()).toEqual({ ok: true });
-  expect(A.googleLinked()).toBe(false);
+  expect(A.providerLinked('google')).toBe(false);
 });
 
 it('tam giriş sistemiyle: Google bağlı hesap kayıtlı sayılır; parolalı hesapta bağlama ve kaldırma parola ister', async () => {
   const proof = await google(false);
   let { A } = await device();
-  expect([A.authStatus(), A.googleOpen()]).toEqual(['guest', true]);
-  expect(await A.linkGoogle(await proof(A))).toMatchObject({ ok: true });
+  expect([A.authStatus(), A.providerOpen('google')]).toEqual(['guest', true]);
+  expect(await A.linkProvider('google', await proof(A))).toMatchObject({ ok: true });
   expect([A.authStatus(), A.canPlayOnline(), A.nickRight()]).toEqual(['registered', true, 'needed']);
   ({ A } = await device());
-  expect(await A.signInGoogle(await proof(A))).toEqual({ ok: true });
+  expect(await A.signInWith('google', await proof(A))).toEqual({ ok: true });
   expect(A.authStatus()).toBe('registered');
 
   ({ A } = await device());
   await A.completeAccount('Kerem_07', 'k@example.com', 'gizli-parola-1');
   expect(await A.confirmCode(await code())).toEqual({ ok: true });
   const p = await proof(A, '2');
-  expect(await A.linkGoogle(p)).toMatchObject({ ok: false, status: 403 });
-  expect(await A.linkGoogle(p, 'gizli-parola-1')).toMatchObject({ ok: true });
-  expect(A.googleLinked()).toBe(true);
-  expect(await A.unlinkGoogle('gizli-parola-1')).toEqual({ ok: true });
-  expect([A.googleLinked(), A.authStatus()]).toEqual([false, 'registered']);
+  expect(await A.linkProvider('google', p)).toMatchObject({ ok: false, status: 403 });
+  expect(await A.linkProvider('google', p, 'gizli-parola-1')).toMatchObject({ ok: true });
+  expect(A.providerLinked('google')).toBe(true);
+  expect(await A.unlinkProvider('google', 'gizli-parola-1')).toEqual({ ok: true });
+  expect([A.providerLinked('google'), A.authStatus()]).toEqual([false, 'registered']);
+});
+
+it('Apple aynı işlevlerle: iki sağlayıcı bir arada, biri kaldırılınca öbürüyle girilir', async () => {
+  const proof = await google(true);
+  let { A } = await device();
+  const id = A.accountId();
+  expect([A.providerOpen('apple'), A.providerLinked('apple')]).toEqual([true, false]);
+  expect(await A.linkProvider('google', await proof(A))).toMatchObject({ ok: true });
+  expect(await A.linkProvider('apple', await proof(A, '1', 'apple'))).toMatchObject({ ok: true });
+  expect([A.providerLinked('google'), A.providerLinked('apple')]).toEqual([true, true]);
+  expect(await A.unlinkProvider('google')).toEqual({ ok: true });
+  expect(await A.unlinkProvider('apple')).toMatchObject({ ok: false, reason: 'tekYol' });
+  expect([A.providerLinked('google'), A.providerLinked('apple')]).toEqual([false, true]);
+  ({ A } = await device());
+  expect(await A.signInWith('google', await proof(A))).toMatchObject({ ok: false, reason: 'yok' });
+  expect(await A.signInWith('apple', await proof(A, '1', 'apple'))).toEqual({ ok: true });
+  expect([A.accountId(), A.providerLinked('apple'), A.canPlayOnline()]).toEqual([id, true, true]);
 });

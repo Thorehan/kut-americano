@@ -21,7 +21,8 @@ import {
   authUserFor,
   createAccount,
   deleteAllowed,
-  googleClientIds,
+  clientIdsOf,
+  webClientIds,
   identify,
   isRegistered,
   memoryAccounts,
@@ -61,7 +62,7 @@ function world() {
   const idx = memoryAuthIndex(() => T);
   let loads = 0;
   const src = { reply: async (): Promise<KeyReply> => ({ keys: [A.jwk], maxAgeMs: 3_600_000 }) };
-  const cfg: ProviderConfig = { pepper: PEPPER, google: { clientIds: [WEB, IOS], keys: new KeyCache(() => (loads++, src.reply())) } };
+  const cfg: ProviderConfig = { pepper: PEPPER, on: { google: { clientIds: [WEB, IOS], keys: new KeyCache(() => (loads++, src.reply())) }, apple: { clientIds: ['com.kuralokey.web', 'com.kuralokey.app'], keys: new KeyCache(() => src.reply()) } } };
   const env: AuthEnv = { pepper: PEPPER, iterations: 1000, users: idx.users, mails: idx.mails, exts: idx.exts, send: idx.send };
   const auth = (rec: Parameters<typeof secretMatches>[0], s: string) => secretMatches(rec, s, T);
   const pub: AuthPublicEnv = {
@@ -89,7 +90,7 @@ function world() {
     send: idx.send,
     ext: {
       ...idx.exts,
-      clientId: WEB,
+      clientIds: webClientIds(cfg),
       validMs: NONCE_MS,
       nonce: () => newNonce(PEPPER, T),
       identify: (b) => identify(b, cfg, T),
@@ -166,7 +167,7 @@ describe('Google kimlik belgesi', () => {
       { ...ok, nonce: undefined },
     ];
     for (const [i, b] of bad.entries()) expect([i, await identify(b, w.cfg, w.now())]).toEqual([i, { status: 400, body: { error: expect.any(String), reason: 'belge' } }]);
-    for (const b of [null, {}, { ...ok, provider: 'apple' }]) expect(await identify(b, w.cfg, w.now())).toMatchObject({ status: 400 });
+    for (const b of [null, {}, { ...ok, provider: 'apple' }, { ...ok, provider: 'facebook' }]) expect(await identify(b, w.cfg, w.now())).toMatchObject({ status: 400 });
     expect(await identify(ok, w.cfg, w.now())).toMatchObject({ sub: 'g1' });
   });
 
@@ -205,8 +206,8 @@ describe('Google kimlik belgesi', () => {
   });
 
   it('istemci kimlikleri ve yollar: tanımlı değilse uçlar yok', () => {
-    expect(googleClientIds(undefined)).toEqual([]);
-    expect(googleClientIds(` ${WEB}, bozuk ,${IOS},`)).toEqual([WEB, IOS]);
+    expect(clientIdsOf('google', undefined)).toEqual([]);
+    expect(clientIdsOf('google', ` ${WEB}, bozuk ,${IOS},`)).toEqual([WEB, IOS]);
     for (const o of ['nonce', 'external', 'link', 'unlink']) {
       expect(authOpOf('POST', `/v1/auth/${o}`)).toBeNull();
       expect(authOpOf('POST', `/v1/auth/${o}`, true)).toBe(o);
@@ -370,5 +371,58 @@ describe('Google bağlama ve kaldırma', () => {
     // dizinde kalmış eski satır girişi engellemez
     await w.accounts.store(n.id).wipe();
     expect((await w.signIn({ ...(await w.proof()), create: true })).status).toBe(201);
+  });
+});
+
+describe('Apple ile giriş', () => {
+  const AP = { iss: 'https://appleid.apple.com', aud: 'com.kuralokey.web', email: undefined, email_verified: undefined };
+  const apple = async (w: ReturnType<typeof world>, sub = '001.a.1', over: object = {}) => ({ ...(await w.proof(sub, { ...AP, ...over })), provider: 'apple' });
+
+  it('belge: web ve uygulama kimliği geçer; Google belgesi ya da başka veren geçmez', async () => {
+    const w = world();
+    for (const aud of ['com.kuralokey.web', 'com.kuralokey.app']) expect(await identify(await apple(w, 'x', { aud }), w.cfg, w.now())).toMatchObject({ p: 'apple', sub: 'x' });
+    for (const over of [{ aud: WEB }, { aud: 'com.baska.app' }, { iss: 'https://accounts.google.com' }, { nonce: undefined }])
+      expect(await identify(await apple(w, 'x', over), w.cfg, w.now())).toMatchObject({ status: 400, body: { reason: 'belge', error: expect.stringContaining('Apple') } });
+    expect(await identify({ ...(await apple(w)), provider: 'google' }, w.cfg, w.now())).toMatchObject({ status: 400 });
+    expect(clientIdsOf('apple', 'com.kuralokey.web, bozuk ,com.kuralokey.app')).toEqual(['com.kuralokey.web', 'com.kuralokey.app']);
+    // yalnız biri açıksa öbürü desteklenmez
+    expect(await identify(await apple(w), { ...w.cfg, on: { google: w.cfg.on.google } }, w.now())).toMatchObject({ status: 400 });
+  });
+
+  it('e-posta: yalnız Apple’ın kendi adresleri; gizlenmiş adres ve başka alan adları kayda geçmez', async () => {
+    const w = world();
+    const mail = async (over: object) => ((await identify(await apple(w, 'x', over), w.cfg, w.now())) as { email?: string }).email;
+    expect(await mail({ email: 'Ali@icloud.com', email_verified: 'true' })).toBe('ali@icloud.com');
+    expect(await mail({ email: 'ali@me.com', email_verified: true, is_private_email: 'false' })).toBe('ali@me.com');
+    expect(await mail({ email: 'ab1@privaterelay.appleid.com', email_verified: 'true', is_private_email: 'true' })).toBeUndefined();
+    expect(await mail({ email: 'ab1@icloud.com', email_verified: true, is_private_email: true })).toBeUndefined();
+    expect(await mail({ email: 'ali@gmail.com', email_verified: true })).toBeUndefined();
+    expect(await mail({ email: 'ali@icloud.com' })).toBeUndefined();
+  });
+
+  it('aynı üç kural: sorulur, bağlanır, başka hesaba bağlı olan reddedilir; aynı sub iki sağlayıcıda ayrıdır', async () => {
+    const w = world();
+    expect((await authPublic('nonce', { provider: 'apple' }, w.pub)).body).toMatchObject({ clientId: 'com.kuralokey.web' });
+    const [a, b] = [await w.guest(), await w.guest()];
+    const p = await apple(w, 's');
+    expect(await w.signIn(p)).toMatchObject({ status: 404, body: { reason: 'yok', error: expect.stringContaining('Apple') } });
+    expect(await w.link(a, p)).toEqual({ status: 200, body: { ok: true, providers: ['apple'] } });
+    expect(await w.link(b, await apple(w, 's'))).toMatchObject({ status: 409, body: { reason: 'baska' } });
+    expect((await w.link(b, await w.proof('s'))).status).toBe(200);
+    expect(w.tok(await w.signIn(await apple(w, 's'))).id).toBe(a.id);
+    expect(w.tok(await w.signIn(await w.proof('s'))).id).toBe(b.id);
+  });
+
+  it('parolasız hesapta iki bağlantıdan biri kaldırılır, sonuncusu kalır; silince ikisi de gider', async () => {
+    const w = world();
+    const g = await w.guest();
+    await w.link(g, await w.proof('s'));
+    expect((await w.link(g, await apple(w, 's'))).body).toEqual({ ok: true, providers: ['google', 'apple'] });
+    expect((await w.op(g, 'unlink', { provider: 'google' })).body).toEqual({ ok: true, providers: ['apple'] });
+    expect(await w.op(g, 'unlink', { provider: 'google' })).toMatchObject({ status: 404 });
+    expect(await w.op(g, 'unlink', { provider: 'apple' })).toMatchObject({ status: 409, body: { reason: 'tekYol' } });
+    await w.link(g, await w.proof('s'));
+    await accountRequest(w.accounts.store(g.id), 'delete', g.secret, null, w.now(), (rec) => authCleanup(rec, g.id, w.env));
+    expect(w.idx.exts.map.size).toBe(0);
   });
 });

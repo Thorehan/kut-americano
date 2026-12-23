@@ -28,12 +28,12 @@
  *   POST /v1/auth/reset  { username, code, password, label? } → { id, token, username }
  *   POST /v1/auth/remind { email }           → { ok }  (her durumda aynı)
  *
- * Kimlik sağlayıcı (bkz. kimlik.ts; istemci kimlikleri tanımlı değilse bu yollar yok). provider: 'google'.
+ * Kimlik sağlayıcı (bkz. kimlik.ts; istemci kimlikleri tanımlı değilse bu yollar yok). provider: 'google' | 'apple'.
  *   POST /v1/auth/nonce    { provider }                          → { nonce, clientId, validMs }  (jetonsuz)
  *   POST /v1/auth/external { provider, token, nonce, label?, create? } → { id, token, username? } · 201 { …, created }  (jetonsuz)
  *                          bağlı hesap yoksa ve create gelmediyse 404 { reason: 'yok', mail? }: aynı belgeyle yeniden sorulabilir
  *   POST /v1/auth/link     { provider, token, nonce, password? } → { ok, providers }  (jetonlu; hesap kimliği değişmez)
- *   POST /v1/auth/unlink   { provider, password }                → { ok, providers }  (jetonlu)
+ *   POST /v1/auth/unlink   { provider, password? }               → { ok, providers }  (jetonlu; tek giriş yolu kaldırılamaz)
  */
 import { SESSION_MS, authFail, isRegistered, newAccountCredentials, nickRight, sameHash, sha256Hex, type AccountRecord, type AccountStore, type ApiResult } from './account';
 import { RateWindow, suggestNick } from './names';
@@ -110,7 +110,7 @@ export interface AuthCode {
   pw?: PwHash;
 }
 
-/** Kimlik sağlayıcılar. Bugün yalnız Google bağlanabilir (kimlik.ts); Apple'ın yeri hazır. */
+/** Kimlik sağlayıcılar (kimlik.ts). */
 export type AuthProvider = 'apple' | 'google';
 
 export interface ProviderId {
@@ -372,7 +372,7 @@ function linkMail(to: string, p: AuthProvider, on: boolean): Mail {
   };
 }
 
-const PROVIDER_NAME: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
+export const PROVIDER_NAME: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
 
 /** Parolası olmayan (yalnız Apple / Google ile girilen) hesaba "unuttum" yanıtı: kod yok, yalnız bilgi. */
 function noPasswordMail(to: string, ids: ProviderId[]): Mail {
@@ -665,8 +665,7 @@ export async function authRequest(
   }
 
   if (op === 'link' && !a.pw) return link(store, a, selfId, who, env, now);
-  // tek giriş yolu kaldırılamaz: hesaba bir daha girilemezdi
-  if (op === 'unlink' && (!a.user || !a.pw)) return err(409, 'Hesabına başka giriş yolun yok — önce giriş adı ve parola ekle.', { reason: 'tekYol' });
+  if (op === 'unlink' && (!a.user || !a.pw)) return unlink(store, a, selfId, b.provider, env, now);
 
   // aşağıdakiler kayıtlı hesap ister
   if (!isRegistered(rec)) return err(409, 'Önce hesabını tamamla.');
@@ -699,17 +698,7 @@ export async function authRequest(
 
   if (op === 'link') return link(store, a, selfId, who, env, now);
 
-  if (op === 'unlink') {
-    const p = b.provider;
-    const gone = (a.ids ?? []).filter((x) => x.p === p);
-    if (!gone.length) return err(404, 'Bu hesapta böyle bir bağlantı yok.');
-    const ids = a.ids!.filter((x) => x.p !== p);
-    // önce kayıt, sonra dizin: yarıda kalırsa dizindeki eski satır ilk girişte kendiliğinden düşer
-    await patchAuth(store, now, (x) => ({ ...x, fails: good.fails, ids: ids.length ? ids : undefined }));
-    for (const x of gone) await env.exts?.release(await extKey(env.pepper, x), selfId).catch(() => {});
-    if (a.email) await env.send(linkMail(a.email, gone[0].p, false)).catch(() => {});
-    return ok({ ok: true, providers: ids.map((x) => x.p) });
-  }
+  if (op === 'unlink') return unlink(store, a, selfId, b.provider, env, now);
 
   if (op === 'password') {
     const bad = checkPasswordText(b.password, a.user);
@@ -733,7 +722,7 @@ export async function authRequest(
 // ------------------------------------------------------------------ kimlik sağlayıcı (hesap tarafı)
 
 const extKey = (pepper: string, x: Pick<ProviderId, 'p' | 'sub'>) => hmacHex(pepper, `ext:${x.p}:${x.sub}`);
-const USED_PROOF = 'Google girişinin süresi doldu — yeniden dene.';
+const usedProof = (p: AuthProvider) => err(400, `${PROVIDER_NAME[p]} girişinin süresi doldu — yeniden dene.`, { reason: 'belge' });
 
 /**
  * Kaydı yazmadan hemen önce yeniden okuyup yalnız giriş alanını değiştirir: dizinlere sorulurken araya giren profil
@@ -778,7 +767,7 @@ async function link(store: AccountStore, a: AuthData, selfId: string, who: Exter
   const taken = () => err(409, `Bu ${PROVIDER_NAME[who.p]} hesabı başka bir oyun hesabına bağlı.`, { reason: 'baska' });
   const owner = await env.exts.lookup(who.key);
   if (owner && owner !== selfId) return taken();
-  if (!(await env.exts.use(who.key, who.nonce, who.until))) return err(400, USED_PROOF, { reason: 'belge' });
+  if (!(await env.exts.use(who.key, who.nonce, who.until))) return usedProof(who.p);
   // önce kayıt, sonra dizin: dizin hiçbir zaman bağlantıyı bilmeyen bir hesabı göstermez
   const undo = cur ? async () => {} : await attach(store, a, who, selfId, env, now);
   if (!undo) return err(409, 'Hesap az önce değişti — yeniden dene.');
@@ -789,6 +778,24 @@ async function link(store: AccountStore, a: AuthData, selfId: string, who: Exter
   if (a.pw && (a.fails.count || a.fails.level)) await patchAuth(store, now, (x) => ({ ...x, fails: { count: 0, level: 0, until: 0 } }));
   if (!cur && a.email) await env.send(linkMail(a.email, who.p, true)).catch(() => {});
   return ok({ ok: true, providers: ((await store.load())?.auth?.ids ?? []).map((x) => x.p) });
+}
+
+/** Bağlantıyı kaldır. Tek giriş yolu kaldırılamaz: hesaba bir daha girilemezdi. */
+async function unlink(store: AccountStore, a: AuthData, selfId: string, p: unknown, env: AuthEnv, now: number): Promise<ApiResult> {
+  const gone = (a.ids ?? []).filter((x) => x.p === p);
+  if (!gone.length) return err(404, 'Bu hesapta böyle bir bağlantı yok.');
+  let left: ProviderId[] | null = null;
+  // önce kayıt, sonra dizin: yarıda kalırsa dizindeki eski satır ilk girişte kendiliğinden düşer
+  await patchAuth(store, now, (x) => {
+    const ids = (x.ids ?? []).filter((y) => y.p !== p);
+    if (!ids.length && (!x.user || !x.pw)) return x;
+    left = ids;
+    return { ...x, fails: { count: 0, level: 0, until: 0 }, ids: ids.length ? ids : undefined };
+  });
+  if (!left) return err(409, 'Hesabına başka giriş yolun yok — bu bağlantı kaldırılamaz.', { reason: 'tekYol' });
+  for (const x of gone) await env.exts?.release(await extKey(env.pepper, x), selfId).catch(() => {});
+  if (a.email) await env.send(linkMail(a.email, gone[0].p, false)).catch(() => {});
+  return ok({ ok: true, providers: (left as ProviderId[]).map((x) => x.p) });
 }
 
 /** Dış kimlikle giriş (hesabın kendi nesnesinde): yeni oturum. Hesap yoksa ya da bu kimliğe bağlı değilse null. */
@@ -929,7 +936,8 @@ export interface AuthPublicEnv {
   send(m: Mail): Promise<void>;
   /** Kimlik sağlayıcı (açık değilse yok). */
   ext?: ExtIndex & {
-    clientId: string;
+    /** Açık sağlayıcılar ve web istemci kimlikleri. */
+    clientIds: Partial<Record<AuthProvider, string>>;
     nonce(): Promise<string>;
     validMs: number;
     identify(body: unknown): Promise<ExternalId | ApiResult>;
@@ -943,7 +951,7 @@ async function extSignIn(b: Record<string, unknown>, env: AuthPublicEnv): Promis
   const x = env.ext!;
   const who = await x.identify(b);
   if ('status' in who) return who;
-  const used = err(400, USED_PROOF, { reason: 'belge' });
+  const used = usedProof(who.p);
   let fresh = false;
   const id = await x.lookup(who.key);
   if (id) {
@@ -956,7 +964,7 @@ async function extSignIn(b: Record<string, unknown>, env: AuthPublicEnv): Promis
   if (b.create !== true) {
     // aynı adresle açılmış hesap varsa söylenir: adresin sahibi olduğu kanıtlandı
     const mail = !!who.email && (await env.mails.list(await mailKey(env.pepper, who.email))).length > 0;
-    return err(404, 'Bu Google hesabına bağlı bir oyun hesabı yok.', { reason: 'yok', ...(mail ? { mail: true } : {}) });
+    return err(404, `Bu ${PROVIDER_NAME[who.p]} hesabına bağlı bir oyun hesabı yok.`, { reason: 'yok', ...(mail ? { mail: true } : {}) });
   }
   if (!fresh && !(await x.use(who.key, who.nonce, who.until))) return used;
   const made = await env.create();
@@ -973,8 +981,9 @@ export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPubli
   if (op === 'nonce' || op === 'external') {
     if (!env.ext) return err(404, 'Bulunamadı.');
     if (op === 'external') return extSignIn(b, env);
-    if (b.provider !== 'google') return err(400, 'Bu giriş yolu desteklenmiyor.');
-    return ok({ nonce: await env.ext.nonce(), clientId: env.ext.clientId, validMs: env.ext.validMs });
+    const clientId = b.provider === 'google' || b.provider === 'apple' ? env.ext.clientIds[b.provider] : undefined;
+    if (!clientId) return err(400, 'Bu giriş yolu desteklenmiyor.');
+    return ok({ nonce: await env.ext.nonce(), clientId, validMs: env.ext.validMs });
   }
   if (op === 'register') {
     // kayıt = hesap aç + koru, tek adım. Cihazda misafir hesabı varsa istemci bunun yerine `protect` kullanır.

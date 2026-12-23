@@ -1,16 +1,16 @@
 /**
- * Kimlik sağlayıcıyla giriş (bugün Google; Apple aynı yapıya eklenir). Kitaplık ve Firebase yok: sağlayıcının
+ * Kimlik sağlayıcıyla giriş (Google, Apple). Kitaplık ve Firebase yok: sağlayıcının
  * verdiği kimlik belgesi (ID token) sunucuda, sağlayıcının açık anahtarlarıyla doğrulanır.
  *
  * Akış: istemci sunucudan tek kullanımlık değer (nonce) alır → sağlayıcının düğmesi bu değerle belge verir →
  * belge sunucuya gelir. İmza, veren, hedef istemci, süre ve nonce tutmadan hiçbir hesap işlemi yapılmaz.
  * Nonce'un kullanıldığı, sağlayıcı kimliğinin dizin kaydında tutulur: bir belge hep aynı kayda gider.
  */
-import { err, hmacHex, type AuthProvider } from './auth';
+import { PROVIDER_NAME, err, hmacHex, type AuthProvider } from './auth';
 import { sameHash, type ApiResult } from './account';
 
-export const GOOGLE_KEYS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
-const GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+export const PROVIDERS: readonly AuthProvider[] = ['google', 'apple'];
+export const KEYS_URL: Record<AuthProvider, string> = { google: 'https://www.googleapis.com/oauth2/v3/certs', apple: 'https://appleid.apple.com/auth/keys' };
 /** Tek kullanımlık değerin ömrü. */
 export const NONCE_MS = 10 * 60_000;
 /** Saat farkı payı. */
@@ -31,12 +31,15 @@ export interface ExternalId {
   until: number;
 }
 
+/** Google: `<sayı>-<ek>.apps.googleusercontent.com`. Apple: ters alan adı (web: Services ID, uygulama: paket kimliği). */
+const CLIENT_ID: Record<AuthProvider, RegExp> = { google: /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/, apple: /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/ };
+
 /** Virgülle ayrılmış istemci kimlikleri; ilki web istemcisidir. Biçimi tutmayan atlanır. */
-export function googleClientIds(raw: string | undefined): string[] {
+export function clientIdsOf(p: AuthProvider, raw: string | undefined): string[] {
   return (raw ?? '')
     .split(',')
     .map((s) => s.trim())
-    .filter((s) => /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(s));
+    .filter((s) => CLIENT_ID[p].test(s));
 }
 
 // ------------------------------------------------------------------ tek kullanımlık değer
@@ -67,7 +70,7 @@ export interface KeyReply {
   maxAgeMs: number;
 }
 
-export async function fetchJwks(url = GOOGLE_KEYS_URL): Promise<KeyReply> {
+export async function fetchJwks(url: string): Promise<KeyReply> {
   const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error('kimlik anahtarları ' + r.status);
   const age = /max-age=(\d+)/.exec(r.headers.get('cache-control') ?? '');
@@ -81,7 +84,7 @@ export class KeyCache {
   private asked = -Infinity;
   private busy: Promise<void> | null = null;
 
-  constructor(private load: () => Promise<KeyReply> = () => fetchJwks()) {}
+  constructor(private load: () => Promise<KeyReply>) {}
 
   /** Anahtar; yoksa null. Anahtarlar hiç alınamadıysa fırlatır. */
   async get(kid: string, now: number): Promise<VerifyKey | null> {
@@ -115,13 +118,30 @@ function fromB64url(s: string): Uint8Array {
 
 const parse = (part: string) => JSON.parse(new TextDecoder().decode(fromB64url(part))) as Record<string, unknown>;
 
-export interface GoogleClaims {
+/** Doğrulanmış belgeden alınanlar. */
+export interface Claims {
   sub: string;
   email?: string;
 }
 
-/** Google kimlik belgesi: geçerliyse kimlik, değilse null. Anahtarlara ulaşılamazsa fırlatır. */
-export async function verifyGoogle(token: unknown, nonce: string, clientIds: readonly string[], keys: KeyCache, now: number): Promise<GoogleClaims | null> {
+const yes = (v: unknown) => v === true || v === 'true';
+
+/** Sağlayıcıya özgü kurallar: belgeyi veren ve e-postanın ne zaman kesin sayıldığı. */
+const RULES: Record<AuthProvider, { issuers: string[]; sureMail(c: Record<string, unknown>, email: string): boolean }> = {
+  google: {
+    issuers: ['accounts.google.com', 'https://accounts.google.com'],
+    // Google yalnız Gmail ve kurumsal (hd) adreslerin sahibini kesin bilir; öbürleri kayda geçmez
+    sureMail: (c, email) => email.endsWith('@gmail.com') || (typeof c.hd === 'string' && !!c.hd),
+  },
+  apple: {
+    issuers: ['https://appleid.apple.com'],
+    // Aynı kural: Apple'ın kendi posta adresleri. Gizlenmiş (aktarma) adres şimdilik kayda geçmez (kullanıcı kararı bekliyor)
+    sureMail: (c, email) => !yes(c.is_private_email) && /@(icloud|me|mac)\.com$/.test(email),
+  },
+};
+
+/** Kimlik belgesi (ID token): geçerliyse kimlik, değilse null. Anahtarlara ulaşılamazsa fırlatır. */
+export async function verifyIdToken(p: AuthProvider, token: unknown, nonce: string, { clientIds, keys }: ProviderSettings, now: number): Promise<Claims | null> {
   if (typeof token !== 'string' || token.length > MAX_TOKEN) return null;
   const m = /^([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(token);
   if (!m) return null;
@@ -137,38 +157,45 @@ export async function verifyGoogle(token: unknown, nonce: string, clientIds: rea
   }
   if (head?.alg !== 'RS256' || typeof head.kid !== 'string' || !c) return null;
   // ucuz denetimler önce: bize ait olmayan belge için anahtar sorulmaz
-  if (!GOOGLE_ISSUERS.includes(c.iss as string) || !clientIds.includes(c.aud as string) || c.nonce !== nonce) return null;
+  if (!RULES[p].issuers.includes(c.iss as string) || !clientIds.includes(c.aud as string) || c.nonce !== nonce) return null;
   if (typeof c.exp !== 'number' || c.exp * 1000 + SKEW_MS <= now || typeof c.iat !== 'number' || c.iat * 1000 - SKEW_MS > now) return null;
   if (typeof c.sub !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(c.sub)) return null;
   const key = await keys.get(head.kid, now);
   if (!key) return null;
   type Bytes = Parameters<typeof crypto.subtle.digest>[1];
   if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig as Bytes, new TextEncoder().encode(`${m[1]}.${m[2]}`) as Bytes))) return null;
-  // Google yalnız Gmail ve kurumsal (hd) adreslerin sahibini kesin bilir; öbürleri kayda geçmez
   const email = typeof c.email === 'string' ? c.email.trim().toLowerCase() : '';
-  const sure = c.email_verified === true && (email.endsWith('@gmail.com') || (typeof c.hd === 'string' && !!c.hd));
-  return { sub: c.sub, ...(sure && email.length <= 254 ? { email } : {}) };
+  return { sub: c.sub, ...(email && email.length <= 254 && yes(c.email_verified) && RULES[p].sureMail(c, email) ? { email } : {}) };
 }
 
+export interface ProviderSettings {
+  clientIds: string[];
+  keys: KeyCache;
+}
+/** Açık sağlayıcılar (olmayan kapalıdır). */
 export interface ProviderConfig {
   pepper: string;
-  google: { clientIds: string[]; keys: KeyCache };
+  on: Partial<Record<AuthProvider, ProviderSettings>>;
 }
 
-export const BAD_PROOF = 'Google girişi doğrulanamadı — yeniden dene.';
+export const providersOn = (cfg: ProviderConfig | null) => PROVIDERS.filter((p) => cfg?.on[p]);
+/** Her açık sağlayıcının web istemci kimliği. */
+export const webClientIds = (cfg: ProviderConfig) => Object.fromEntries(providersOn(cfg).map((p) => [p, cfg.on[p]!.clientIds[0]])) as Partial<Record<AuthProvider, string>>;
 
 /** İstek gövdesi { provider, token, nonce } → doğrulanmış kimlik ya da hata yanıtı. */
 export async function identify(body: unknown, cfg: ProviderConfig, now = Date.now()): Promise<ExternalId | ApiResult> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  if (b.provider !== 'google') return err(400, 'Bu giriş yolu desteklenmiyor.');
+  const p = providersOn(cfg).find((x) => x === b.provider);
+  if (!p) return err(400, 'Bu giriş yolu desteklenmiyor.');
+  const bad = err(400, `${PROVIDER_NAME[p]} girişi doğrulanamadı — yeniden dene.`, { reason: 'belge' });
   const until = await nonceUntil(cfg.pepper, b.nonce, now);
-  if (!until) return err(400, BAD_PROOF, { reason: 'belge' });
-  let c: GoogleClaims | null;
+  if (!until) return bad;
+  let c: Claims | null;
   try {
-    c = await verifyGoogle(b.token, b.nonce as string, cfg.google.clientIds, cfg.google.keys, now);
+    c = await verifyIdToken(p, b.token, b.nonce as string, cfg.on[p]!, now);
   } catch {
-    return err(503, 'Google’a şu an ulaşılamıyor — biraz sonra tekrar dene.');
+    return err(503, `${PROVIDER_NAME[p]}’a şu an ulaşılamıyor — biraz sonra tekrar dene.`);
   }
-  if (!c) return err(400, BAD_PROOF, { reason: 'belge' });
-  return { p: 'google', sub: c.sub, key: await hmacHex(cfg.pepper, `ext:google:${c.sub}`), ...(c.email ? { email: c.email } : {}), nonce: (b.nonce as string).split('.')[1], until };
+  if (!c) return bad;
+  return { p, sub: c.sub, key: await hmacHex(cfg.pepper, `ext:${p}:${c.sub}`), ...(c.email ? { email: c.email } : {}), nonce: (b.nonce as string).split('.')[1], until };
 }

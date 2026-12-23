@@ -131,7 +131,7 @@ describe('Google ile giriş', () => {
     const aud = '111-web.apps.googleusercontent.com';
     const k = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])) as { privateKey: Parameters<typeof crypto.subtle.sign>[1]; publicKey: Parameters<typeof crypto.subtle.exportKey>[1] };
     const { n, e } = (await crypto.subtle.exportKey('jwk', k.publicKey)) as { n: string; e: string };
-    srv = await startServer({ port: 0, login: { pepper: 'test', iterations: 1000, keepOnly, google: { clientIds: [aud], keys: async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 }) } } });
+    srv = await startServer({ port: 0, login: { pepper: 'test', iterations: 1000, keepOnly, providers: { google: { clientIds: [aud], keys: async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 }) } } } });
     const call = async (method: string, path: string, body?: unknown, token?: string): Promise<Res> => {
       const r = await fetch(`http://localhost:${srv.port}${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       return { status: r.status, body: (await r.json()) as Record<string, unknown> };
