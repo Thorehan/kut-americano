@@ -763,7 +763,12 @@ async function attach(store: AccountStore, a: AuthData, who: ExternalId, selfId:
 async function link(store: AccountStore, a: AuthData, selfId: string, who: ExternalId | undefined, env: AuthEnv, now: number): Promise<ApiResult> {
   if (!who || !env.exts) return err(400, 'Bu giriş yolu desteklenmiyor.');
   const cur = a.ids?.find((x) => x.p === who.p);
-  if (cur && cur.sub !== who.sub) return err(409, `Hesabına başka bir ${PROVIDER_NAME[who.p]} hesabı bağlı — önce onu kaldır.`, { reason: 'dolu' });
+  if (cur && cur.sub !== who.sub) {
+    // kaldırılamayan tek bağlantı için "önce onu kaldır" denmez
+    const canDrop = (!!a.user && !!a.pw) || a.ids!.some((x) => x.p !== who.p);
+    const name = PROVIDER_NAME[who.p];
+    return err(409, canDrop ? `Hesabına başka bir ${name} hesabı bağlı — önce onu kaldır.` : `Bu oyun hesabı başka bir ${name} hesabına bağlı. Girişte o ${name} hesabını kullan.`, { reason: 'dolu' });
+  }
   const taken = () => err(409, `Bu ${PROVIDER_NAME[who.p]} hesabı başka bir oyun hesabına bağlı.`, { reason: 'baska' });
   const owner = await env.exts.lookup(who.key);
   if (owner && owner !== selfId) return taken();

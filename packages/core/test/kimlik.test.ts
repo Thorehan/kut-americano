@@ -421,7 +421,11 @@ describe('Apple ile giriş', () => {
     expect((await w.op(g, 'unlink', { provider: 'google' })).body).toEqual({ ok: true, providers: ['apple'] });
     expect(await w.op(g, 'unlink', { provider: 'google' })).toMatchObject({ status: 404 });
     expect(await w.op(g, 'unlink', { provider: 'apple' })).toMatchObject({ status: 409, body: { reason: 'tekYol' } });
+    // "önce onu kaldır" yalnız kaldırılabiliyorsa söylenir
+    const other = await apple(w, 'baska');
+    expect(await w.link(g, other)).toMatchObject({ status: 409, body: { reason: 'dolu', error: expect.not.stringContaining('kaldır') } });
     await w.link(g, await w.proof('s'));
+    expect(await w.link(g, other)).toMatchObject({ status: 409, body: { reason: 'dolu', error: expect.stringContaining('önce onu kaldır') } });
     await accountRequest(w.accounts.store(g.id), 'delete', g.secret, null, w.now(), (rec) => authCleanup(rec, g.id, w.env));
     expect(w.idx.exts.map.size).toBe(0);
   });
