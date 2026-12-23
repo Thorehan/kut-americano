@@ -22,10 +22,13 @@ it('el sonu yazıları: Çift Eli\'nde okey çarpana dahil, kimse bitiremeyince 
   const kut = el({ ciftEli: false });
   expect(noWinnerLine(cift, 'Çift Eli')).toBe('Çift Eli · kimse bitiremedi, herkes elindekinin 2 katını yazar');
   expect(noWinnerLine(kut, "3'lü Küt")).toBe("3'lü Küt · kimse bitiremedi, herkes elindekini yazar");
-  const yeni = 'En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil · işlek +50 (çarpılmaz)';
   const eski = 'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
   const takim = 'Takım puanı: karşı takım iki elin toplamını yazar.\n';
-  expect([roundNote(cift, false), roundNote(cift, true)]).toEqual([yeni, takim + yeni]);
+  for (const n of [roundNote(cift, false), roundNote(cift, true)]) {
+    expect(n).toMatch(/elde kalan her okey \+50, çarpana dahil/i);
+    expect(n).toMatch(/[İi]şlek atma ve okey çaldırma \+50, çarpılmaz$/i);
+    expect(n.split('\n')).toHaveLength(2);
+  }
   expect([roundNote(kut, false), roundNote(kut, true)]).toEqual([`Puanlar ceza puanıdır. ${eski}`, takim + eski]);
   expect([cift, kut, el({ winner: 0, finishType: 'okey', multiplier: 2 }), el({ winner: 0, finishType: 'normal' })].map(roundMult)).toEqual(['×2', '', '×2', '']);
 });

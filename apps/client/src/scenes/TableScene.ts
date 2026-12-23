@@ -114,7 +114,7 @@ import { HEDIYE_PENCERE, type HediyeYeri, hediyeEtiketi, hediyeSecimi, hediyeUcu
 import { giftsSupported, sendGift, sendGiftPref, settleGift } from '../net/hediye';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
-import { flatRack, noWinnerLine, okeyHeldPenalty, roundMult, roundNote, seatPoints } from '../view/finishPlan';
+import { flatRack, noWinnerLine, okeyHeldPenalty, roundMult, roundNote, penaltyRows, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
@@ -6081,7 +6081,14 @@ export class TableScene extends Phaser.Scene {
     const team = s.mode === 'team';
     const x0 = cx - 410;
     const hy = top + 176;
-    const X = { rack: x0 + 286, own: team ? x0 + 560 : x0 + 610, mate: x0 + 672, total: x0 + 770 };
+    // Bu elde ek ceza yazıldıysa "Cezalar" sütunu açılır: tür tür, elde kalanın çarpanından ayrı.
+    const cezali = !!r.extraParts;
+    const X = !cezali
+      ? { rack: x0 + 286, own: team ? x0 + 560 : x0 + 610, ceza: 0, mate: x0 + 672, total: x0 + 770 }
+      : team
+        ? { rack: x0 + 252, own: x0 + 468, ceza: x0 + 592, mate: x0 + 705, total: x0 + 780 }
+        : { rack: x0 + 286, own: x0 + 510, ceza: x0 + 646, mate: 0, total: x0 + 770 };
+    if (cezali) c.add(txt(this, X.ceza, hy, 'Cezalar', 14, UI.muted, 900).setOrigin(0.5));
     c.add(txt(this, X.rack + 75, hy, 'Istaka', 14, UI.muted, 900).setOrigin(0.5));
     c.add(txt(this, X.own, hy, 'Elde kalan', 14, UI.muted, 900).setOrigin(0.5));
     if (team) c.add(txt(this, X.mate, hy, 'Eşiyle bu el', 14, UI.muted, 900).setOrigin(0.5));
@@ -6214,8 +6221,17 @@ export class TableScene extends Phaser.Scene {
         C.add(z);
         pressable(z, () => this.openFinishView(), 12);
       }
-      const pt = seatPoints(r, i, team);
-      pill(X.own, y, pt.own, pt.calc, pt.extra);
+      const cz = penaltyRows(r, i, team);
+      if (cz) {
+        pill(X.own, y, cz.hand, cz.calc, false);
+        cz.rows.forEach((x, k) =>
+          C.add(txt(this, X.ceza, y + (k - (cz.rows.length - 1) / 2) * 17, `${x.name}  +${x.amount}`, 13, UI.redHex, 900).setOrigin(0.5)),
+        );
+        if (!cz.rows.length) C.add(txt(this, X.ceza, y, '–', 16, UI.muted, 900).setOrigin(0.5));
+      } else {
+        const pt = seatPoints(r, i, team);
+        pill(X.own, y, pt.own, pt.calc, pt.extra);
+      }
       if (!team) totalText(X.total, y, p.score, r.deltas[i], 24);
     };
 
@@ -6254,7 +6270,8 @@ export class TableScene extends Phaser.Scene {
       });
     }
 
-    const noteT = txt(this, cx, top + H - (team ? 112 : 100), roundNote(r, team), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
+    // tekli Çift Eli dipnotu iki satır: ikincisi düğmeye değmesin diye biraz yukarıda
+    const noteT = txt(this, cx, top + H - (team ? 112 : r.ciftEli ? 122 : 100), roundNote(r, team), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';
     const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
