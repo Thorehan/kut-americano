@@ -119,7 +119,7 @@ import { HEDIYE_PENCERE, type HediyeYeri, hediyeEtiketi, hediyeSecimi, hediyeUcu
 import { giftsSupported, sendGift, sendGiftPref, settleGift } from '../net/hediye';
 import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
-import { flatRack, okeyHeldPenalty, seatPoints } from '../view/finishPlan';
+import { flatRack, noWinnerLine, okeyHeldPenalty, roundMult, roundNote, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
@@ -6059,7 +6059,7 @@ export class TableScene extends Phaser.Scene {
           : `${team ? 'Bitiren takım' : 'Bitiren'}: ${FINISH_BONUS}  ·  elde kalan taşlar olduğu gibi yazılır`;
       c.add(txt(this, cx, top + 153, expl, 15, UI.muted, 800).setOrigin(0.5));
     } else {
-      c.add(txt(this, cx, top + 106, `${resultName(s, r, s.history.length - 1)} · kimse bitiremedi, herkes elindekini yazar`, 17, UI.cream, 800).setOrigin(0.5));
+      c.add(txt(this, cx, top + 106, noWinnerLine(r, resultName(s, r, s.history.length - 1)), 17, UI.cream, 800).setOrigin(0.5));
       // §74: deste bitti — masanın son hâli (bitiren şeridi olmadan aynı pencere)
       if (!this.mode.preview) c.add(new Button(this, cx, top + 143, 200, 34, 'Masayı gör ›', () => this.openFinishView(), UI.slate, 16));
     }
@@ -6242,11 +6242,7 @@ export class TableScene extends Phaser.Scene {
       });
     }
 
-    const note =
-      // takımda tek satıra sığmaz: son kelime düğmenin altında kalmasın diye anlamlı yerden iki satır
-      (team ? 'Takım puanı: karşı takım iki elin toplamını yazar.\n' : 'Puanlar ceza puanıdır. ') +
-      'En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)';
-    const noteT = txt(this, cx, top + H - (team ? 112 : 100), note, 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
+    const noteT = txt(this, cx, top + H - (team ? 112 : 100), roundNote(r, team), 15, UI.muted, 800, { align: 'center', wordWrap: { width: 800 } }).setOrigin(0.5);
     c.add(noteT);
     const last = s.phase === 'gameOver';
     const by = top + H - 56; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
@@ -6278,7 +6274,7 @@ export class TableScene extends Phaser.Scene {
         if (v.label !== label) nextBtn.setLabel((label = v.label));
         const col = v.tone === 'wait' ? UI.slate : v.tone === 'amber' ? 0xf59e0b : UI.green;
         if (col !== color) nextBtn.setColor((color = col));
-        if (v.info !== info) noteT.setText((info = v.info) || note).setColor(v.info ? UI.goldHex : UI.muted);
+        if (v.info !== info) noteT.setText((info = v.info) || roundNote(r, team)).setColor(v.info ? UI.goldHex : UI.muted);
       };
       tick();
       const ev = this.time.addEvent({ delay: 250, loop: true, callback: tick });
@@ -7269,7 +7265,7 @@ export class TableScene extends Phaser.Scene {
       });
       c.add(onBase(txt(this, noX, y, `${ri + 1}.`, 16, CETELE.ink2, 800).setOrigin(1, 0.5), nums[0]));
       c.add(onBase(txt(this, nameX, y, resultName(s, r, ri, true), 16, CETELE.ink, 800).setOrigin(0, 0.5), nums[0]));
-      if (r.finishType && r.multiplier > 1) c.add(onBase(txt(this, cx - 56, y, `×${r.multiplier}`, 14, CETELE.red, 900).setOrigin(1, 0.5), nums[0]));
+      if (roundMult(r)) c.add(onBase(txt(this, cx - 56, y, roundMult(r), 14, CETELE.red, 900).setOrigin(1, 0.5), nums[0]));
       c.add(nums);
     });
     // süren el

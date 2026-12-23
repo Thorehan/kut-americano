@@ -28,6 +28,24 @@ export function okeyHeldPenalty(text: string, handJokers: number): { count: numb
   return { count, amount, label: count > 1 ? `Elinde ${count} okey kaldı` : 'Elinde okey kaldı' };
 }
 
+/** Kimse bitiremedi: el sonu penceresinin açıklama satırı. Çift Eli'nde herkes elindekinin 2 katını yazar. */
+export function noWinnerLine(r: RoundResult, name: string): string {
+  return `${name} · kimse bitiremedi, herkes ${r.multiplier > 1 ? `elindekinin ${r.multiplier} katını` : 'elindekini'} yazar`;
+}
+
+/** El sonu tablosunun dipnotu. Çift Eli'nde elde kalan okey çarpana girer, işlek girmez; öbür ellerde ikisi de çarpılmaz. */
+export function roundNote(r: RoundResult, team: boolean): string {
+  // takımda tek satıra sığmaz: son kelime düğmenin altında kalmasın diye anlamlı yerden iki satır
+  const head = team ? 'Takım puanı: karşı takım iki elin toplamını yazar.\n' : '';
+  if (r.ciftEli) return `${head}En düşük toplam kazanır · elde kalan her okey +50, çarpana dahil · işlek +50 (çarpılmaz)`;
+  return `${head || 'Puanlar ceza puanıdır. '}En düşük toplam kazanır · işlek +50 · elde kalan her okey +50 (çarpılmaz)`;
+}
+
+/** Puan tablosunda elin yanındaki "×N": kimsenin bitiremediği Çift Eli'nde de yazar. */
+export function roundMult(r: RoundResult): string {
+  return r.multiplier > 1 ? `×${r.multiplier}` : '';
+}
+
 /** "ATTI" sütununda en üstteki taşın altındakiler: "+2" yerine okunur yazı. */
 export function discardNote(count: number): string {
   return count > 1 ? `ve ${count - 1} taş daha` : '';
