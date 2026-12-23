@@ -3,7 +3,7 @@ import { GAME_W, UI } from '../layout';
 import { currentWhere, onFriends, respond, socialView } from '../net/friends';
 import { sfx } from '../sfx';
 import { DAVET_DERINLIK, DAVET_H, DAVET_Y, davetYeri } from '../view/davetKarti';
-import { ISTEK_MS, IstekSirasi, istekAnahtari, type Istek } from '../view/istekKarti';
+import { ISTEK_MS, IstekSirasi, type Istek } from '../view/istekKarti';
 import { Button } from './Button';
 import { avatar } from './hud';
 import { icon } from './icons';
@@ -15,17 +15,21 @@ import { decorative } from './tokens';
 const SAKLA = 'kut-istek-gorulen';
 let sira: IstekSirasi | null = null;
 
-/** Ekranlar arasında ortak: ekran değişince kart kalan süresiyle sürer. Maçta gelen istek de burada "görüldü" olur. */
+/**
+ * Ekranlar arasında ortak: ekran değişince kart kalan süresiyle sürer. Maçta gelen istek de burada "görüldü" olur.
+ * Anlık istek (net/friends `friendRequest`) önce listeye yazılır, aynı anda haber verilir: kart için liste yeter;
+ * böylece oyun kapalıyken gelen istek ve bildirimi bilmeyen eski sunucu da aynı yoldan geçer.
+ */
 function siraAl(): IstekSirasi {
   if (sira) return sira;
-  let eski: string[] = [];
+  let eski: [string, number][] = [];
   try {
     const v: unknown = JSON.parse(localStorage.getItem(SAKLA) ?? '[]');
-    if (Array.isArray(v)) eski = v.filter((k): k is string => typeof k === 'string');
+    if (Array.isArray(v)) eski = v.filter((k): k is [string, number] => Array.isArray(k) && typeof k[0] === 'string' && typeof k[1] === 'number');
   } catch {
     /* depolama yok ya da bozuk */
   }
-  const s = (sira = new IstekSirasi(new Set(eski)));
+  const s = (sira = new IstekSirasi(new Map(eski)));
   const oku = () => {
     const v = socialView();
     if (!v) return s.temizle();
@@ -97,9 +101,9 @@ export function istekIzle(scene: Phaser.Scene, o: { bekle: () => boolean; derinl
   const adim = (ms: number) => {
     const r = o.bekle() ? null : s.aktif;
     if (!r) return kaldir();
-    if (key !== istekAnahtari(r) || !kart?.c.active) {
+    if (key !== r.ref || !kart?.c.active) {
       kaldir();
-      key = istekAnahtari(r);
+      key = r.ref;
       kart = istekKarti(scene, r, () => kabul(r), () => s.kapat());
       const p = davetYeri(true, GAME_W);
       kart.c.setName('istek-karti').setDepth(o.derinlik ?? DAVET_DERINLIK).setPosition(p.x, p.y).setScale(p.scale);

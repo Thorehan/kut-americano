@@ -1,16 +1,16 @@
-import type { SocialView } from '@kut/core';
+import { REQUEST_QUIET_MS, type SocialView } from '@kut/core';
 
 export type Istek = SocialView['incoming'][number];
 
 /** Kart bu kadar durur; sonra kendiliğinden kapanır, istek Arkadaşlar > İstekler'de kalır. */
 export const ISTEK_MS = 10_000;
 
-/** Aynı kişi isteğini geri çekip yeniden gönderirse anahtar değişir: kart yeniden çıkar. */
-export const istekAnahtari = (r: Istek): string => `${r.ref}|${r.at}`;
-
 /**
  * Gelen isteklerden hangisinin kartı çıkacak: her istek en çok bir kez. Birden çoğu birlikte geldiyse (ör. oyun
  * kapalıyken) yalnız en yenisi; maç sürerken gelenin kartı sonradan da çıkmaz. Hepsi zaten İstekler'de durur.
+ *
+ * İstek kişiye göre tanınır: anlık iletideki `at` ile listedeki birkaç ms ayrı olabilir. Aynı kişi geri çekip
+ * yeniden gönderirse kart ancak REQUEST_QUIET_MS sonra yeniden çıkar (sunucunun sessiz süresiyle aynı).
  */
 export class IstekSirasi {
   aktif: Istek | null = null;
@@ -18,23 +18,26 @@ export class IstekSirasi {
   kalan = 0;
   private sira: Istek[] = [];
 
-  constructor(private gorulen: Set<string> = new Set()) {}
+  /** gorulen: kişi → görülen isteğin anı. */
+  constructor(private gorulen: Map<string, number> = new Map()) {}
 
-  /** Liste yenilendi. Görülenler değiştiyse saklanacak anahtarları verir, yoksa null. */
-  guncelle(gelen: readonly Istek[], macta: boolean): string[] | null {
-    const simdi = new Set(gelen.map(istekAnahtari));
-    const yeni = gelen.filter((r) => !this.gorulen.has(istekAnahtari(r)));
-    const degisti = yeni.length > 0 || [...this.gorulen].some((k) => !simdi.has(k));
-    this.gorulen = simdi;
+  /** Liste yenilendi. Görülenler değiştiyse saklanacak çiftleri verir, yoksa null. */
+  guncelle(gelen: readonly Istek[], macta: boolean, simdi = Date.now()): [string, number][] | null {
+    const yeni = gelen.filter((r) => r.at - (this.gorulen.get(r.ref) ?? -Infinity) >= REQUEST_QUIET_MS);
+    const listede = new Set(gelen.map((r) => r.ref));
+    const eski = [...this.gorulen].filter(([ref, at]) => !listede.has(ref) && simdi - at >= REQUEST_QUIET_MS);
+    for (const [ref] of eski) this.gorulen.delete(ref);
+    for (const r of yeni) this.gorulen.set(r.ref, r.at);
+    const sakla = yeni.length || eski.length ? [...this.gorulen] : null;
     if (macta) {
       this.temizle();
-      return degisti ? [...simdi] : null;
+      return sakla;
     }
     if (yeni.length) this.sira.push(yeni.reduce((a, b) => (b.at > a.at ? b : a)));
-    this.sira = this.sira.filter((r) => simdi.has(istekAnahtari(r)));
-    if (this.aktif && !simdi.has(istekAnahtari(this.aktif))) this.aktif = null; // kabul edildi, reddedildi ya da geri çekildi
+    this.sira = this.sira.filter((r) => listede.has(r.ref));
+    if (this.aktif && !listede.has(this.aktif.ref)) this.aktif = null; // kabul edildi, reddedildi ya da geri çekildi
     if (!this.aktif) this.sonraki();
-    return degisti ? [...simdi] : null;
+    return sakla;
   }
 
   /** Kart `ms` daha göründü; süresi dolduysa kapanır. */
