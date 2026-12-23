@@ -15,6 +15,10 @@ export const CAP_PROVIDER = { google: 'googleGiris', apple: 'appleGiris' } as co
 /** Misafirin online maç sınırı açıksa (MISAFIR_MAC) protokol listesine eklenir. */
 export const CAP_GUEST = 'misafirMac';
 
+/** Yapımcıya mesaj formu (DESTEK) ve bildirme (BILDIR) açıksa protokol listesine eklenir. */
+export const CAP_DESTEK = 'destek';
+export const CAP_BILDIR = 'bildir';
+
 /** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
 export const BUILD_UNKNOWN = 'yerel';
 

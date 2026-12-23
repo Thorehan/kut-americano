@@ -18,6 +18,7 @@ export * from './account';
 export * from './auth';
 export * from './kimlik';
 export * from './posta';
+export * from './destek';
 export * from './match';
 export * from './masa';
 export * from './misafir';

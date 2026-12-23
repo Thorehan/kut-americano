@@ -19,6 +19,6 @@ if (process.env.KUT_PASS_PREVIEW) setPassPreview(process.env.KUT_PASS_PREVIEW);
 // Giriş sistemi (varsayılan KAPALI): GIRIS=1 ile yerelde açılır; e-postalar GET /v1/dev/outbox'ta
 const login = process.env.GIRIS === '1' ? { pepper: process.env.AUTH_PEPPER ?? 'yerel-gelistirme-biberi' } : undefined;
 
-startServer({ port, allowedOrigins, ownerIds, login, test }).then((s) => {
+startServer({ port, allowedOrigins, ownerIds, login, test, destek: process.env.DESTEK === '1', bildir: process.env.BILDIR === '1' }).then((s) => {
   console.log(`Küt sunucusu çalışıyor: ws://localhost:${s.port}${allowedOrigins.length ? ` · izinli kökenler: ${allowedOrigins.join(', ')}` : ''}`);
 });

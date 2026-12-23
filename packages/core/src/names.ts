@@ -35,6 +35,8 @@ export const NAME_LIMITS = {
   suggestTries: 8,
 } as const;
 
+const NAME_BANNED = 'Bu ad kullanılamaz — başka bir ad seç.';
+
 const err = (status: number, message: string, extra: Record<string, unknown> = {}): ApiResult => ({ status, body: { error: message, ...extra } });
 const ok = (body: Record<string, unknown>): ApiResult => ({ status: 200, body });
 
@@ -295,6 +297,7 @@ export async function checkName(store: AccountStore, selfId: string, env: Social
   const t = checkNameText(raw, { owner: isOwner(env, selfId), tester: isTesterRecord(rec) });
   if (!t.ok) return ok({ ok: false, reason: t.problem, message: t.message });
   const key = nameKey(t.name);
+  if (rec.nameBan?.includes(key)) return ok({ ok: false, reason: 'kural', message: NAME_BANNED });
   if (rec.nameReg?.key === key) return ok({ ok: true, mine: true, name: t.name });
   const wait = pick(body).gift === true && nickRight(rec) ? 0 : waitLeft(rec, now, pick(body).free === true);
   if (wait > 0) return ok({ ok: false, reason: 'wait', message: waitText(wait), wait });
@@ -324,6 +327,7 @@ export async function setName(store: AccountStore, selfId: string, env: SocialEn
   const t = checkNameText(String(b.name ?? '').slice(0, 40), { owner: isOwner(env, selfId), tester: isTesterRecord(rec) });
   if (!t.ok) return err(400, t.message, { reason: t.problem });
   const key = nameKey(t.name);
+  if (rec.nameBan?.includes(key)) return err(400, NAME_BANNED, { reason: 'kural' });
   const free = b.free === true && rec.nameLost !== undefined;
   const right = b.gift === true ? nickRight(rec) : null;
   // ilk seçimde öneri olduğu gibi kabul edildiyse hak bir kez daha kalır; başka her ad değişimi hakkı bitirir
@@ -344,6 +348,23 @@ export async function setName(store: AccountStore, selfId: string, env: SocialEn
   if (c.r !== 'ok') return err(409, 'Bu ad alınmış', { reason: 'taken', suggestions: await suggest(env, selfId, t.name, now) });
   const next = await commitName(store, selfId, env, t.name, free || suggested ? 0 : now, now, nick);
   return ok({ name: next.nameReg!.display });
+}
+
+/**
+ * Yapımcı adı geri alır (destek.ts): hesap boş bir varsayılan ada geçer, `nameLost` ile bir kez ücretsiz YENİ AD SEÇ
+ * görür ve geri alınan adı yeniden seçemez. `key`: bildirilen ad; oyuncu bu arada adını değiştirdiyse dokunulmaz.
+ */
+export async function takeBackName(store: AccountStore, selfId: string, env: SocialEnv, key: string, now = Date.now()): Promise<'ok' | 'gone' | 'changed'> {
+  const rec = await store.load();
+  if (!rec) return 'gone';
+  const cur = rec.nameReg?.key ?? nameKey(rec.card?.name ?? '');
+  if (!key || cur !== key) return 'changed';
+  if (!env.names) throw new Error('ad dizini yok');
+  // yasak önce yazılır: varsayılan ad alınırken oyuncu aynı adı yeniden seçemesin
+  const banned: AccountRecord = { ...rec, nameBan: [...(rec.nameBan ?? []).filter((x) => x !== key), key].slice(-20) };
+  await store.save(banned);
+  if (!(await assignDefault(store, selfId, env, banned, now, key))) throw new Error('ad verilemedi');
+  return 'ok';
 }
 
 /** İlk ad ekranının önerisi: dizinde boş bir "kutoyuncu####" (bulunamazsa 5–6 haneli). */

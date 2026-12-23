@@ -21,6 +21,7 @@ import type { OkeyMail } from './posta';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
+import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -293,6 +294,12 @@ export class Room {
    * hesap bilmiyor) hediye gönderilemez.
    */
   onGiftCharge: ((acct: string, key: string, kp: number) => Promise<GiftResult>) | null = null;
+  /**
+   * Bildirme (destek.ts): `from` bildirenin hesabı; `target` koltuğun doğrulanmış hesabı, yoksa null. Yanıt yalnız
+   * bildirene bağlıdır. Yoksa (özellik kapalı) ileti yok sayılır.
+   */
+  onReport: ((from: string, target: { acct: string; ad: string } | null, neden: BildirNeden, oda: string) => Promise<BildirHak>) | null = null;
+  private reportBusy = new Set<number>();
   private giftLimit = new GiftLimiter();
   private giftBusy = new Set<number>();
   /** Hediyeyi bilen gizli izleyiciler (CAP_GIFT); öbürlerine hediye iletisi gitmez. */
@@ -733,6 +740,9 @@ export class Room {
       case 'gift':
         this.gift(seat, msg.to, msg.id);
         return;
+      case 'report':
+        this.report(seat, msg.to, msg.neden);
+        return;
       case 'giftPref': {
         const s = this.seats[seat];
         if (s) s.giftOff = msg.off === true || undefined;
@@ -988,6 +998,25 @@ export class Room {
         if (res !== 'ok') return no(res);
         s.client?.send({ t: 'giftPaid', id: def.id, kp: def.kp, key });
         if (this.game === game) this.sendGift(seat, to, def.id);
+      });
+  }
+
+  /** Bildirme: oyundan çıkan oyuncunun koltuğu da bildirilebilir (hesap kaydı koltukta kalır). */
+  private report(seat: number, rel: unknown, neden: unknown) {
+    const send = this.onReport;
+    const s = this.seats[seat];
+    if (!send || !this.game || !s?.human || !isBildirNeden(neden) || typeof rel !== 'number' || !Number.isInteger(rel) || rel < 1 || rel >= SEATS) return;
+    const reply = (r: BildirHak) => this.seats[seat] === s && s.client?.send({ t: 'reported', to: rel, ...bildirYanit(r) });
+    if (!s.acct) return void reply('hesap');
+    if (this.reportBusy.has(seat)) return void reply('bekle');
+    const r = this.seats[(seat + rel) % SEATS];
+    const target = r?.acct && r.acct !== s.acct ? { acct: r.acct, ad: r.name } : null;
+    this.reportBusy.add(seat);
+    void send(s.acct, target, neden, this.code)
+      .catch((): BildirHak => 'hata')
+      .then((res) => {
+        this.reportBusy.delete(seat);
+        reply(res);
       });
   }
 

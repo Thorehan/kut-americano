@@ -407,7 +407,7 @@ export function generalFor(d: GeneralData | null, clientV: number, now: number):
 }
 
 /** Düz yazı: denetim karakterleri atılır; gövdede satır sonu kalır (en çok iki tane art arda). */
-function plain(raw: unknown, lines: boolean): string {
+export function plainText(raw: unknown, lines: boolean): string {
   if (typeof raw !== 'string') return '';
   const s = raw.replace(/\r\n?/g, '\n').replace(lines ? /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g : /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ');
   return s.replace(/\n{3,}/g, '\n\n').trim();
@@ -420,8 +420,8 @@ export function createGeneral(d: GeneralData, input: unknown, id: string, now: n
   const key = typeof b.key === 'string' && /^[\w-]{6,40}$/.test(b.key) ? b.key : undefined;
   const same = key && d.list.find((m) => m.key === key);
   if (same) return { data: d, result: { status: 200, body: { mail: same, already: true } } };
-  const title = plain(b.title, false);
-  const text = plain(b.text, true);
+  const title = plainText(b.title, false);
+  const text = plainText(b.text, true);
   if (!title || [...title].length > POSTA.titleMax) return no(400, `Başlık 1–${POSTA.titleMax} karakter olmalı.`, 'title');
   if (!text || [...text].length > POSTA.textMax) return no(400, `Metin 1–${POSTA.textMax} karakter olmalı.`, 'text');
   const kp = b.kp ?? 0;

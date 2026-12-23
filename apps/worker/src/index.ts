@@ -68,6 +68,34 @@ import {
   ownerPeekOf,
   ownerPosta,
   ownerPostaOpOf,
+  CAP_BILDIR,
+  CAP_DESTEK,
+  DESTEK,
+  type BildirHak,
+  type BildirimGirdi,
+  type DestekOp,
+  type IsRec,
+  type KutuFiltre,
+  type KutuIslem,
+  type KutuSayfa,
+  type KutuStore,
+  type MesajRec,
+  type OwnerKutuOp,
+  bildirArkadas,
+  bildirHak,
+  destekGonder,
+  destekOpOf,
+  kutuBildir,
+  kutuForget,
+  kutuIsle,
+  kutuList,
+  kutuMail,
+  kutuMesaj,
+  kutuPeek,
+  kutuSweep,
+  ownerKutu,
+  ownerKutuOpOf,
+  takeBackName,
   createGeneral,
   emptyGeneral,
   generalFor,
@@ -185,6 +213,7 @@ import { DERLEME } from './derleme';
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
  *   /v1/posta/al, /v1/posta/sil, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma, silme ve yapımcının genel mesajı (core/posta.ts)
+ *   /v1/destek, /v1/bildir, /v1/owner/kutu… → yapımcıya mesaj, oyuncu bildirme ve yapımcının gelen kutusu (DESTEK / BILDIR=1 iken; core/destek.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
@@ -227,6 +256,9 @@ export interface Env extends SsvEnv {
    * (GIRIS ya da GOOGLE_KORU / APPLE_KORU) işler; GIRIS'in "online için kayıt şart" kuralının yerine geçer.
    */
   MISAFIR_MAC?: string;
+  /** Yapımcıya mesaj formu / oyuncu bildirme: yalnız '1' açar. Tanımsızken uçları YOKTUR (404), odadaki bildirme yok sayılır. */
+  DESTEK?: string;
+  BILDIR?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
   GOOGLE_KEYS_URL?: string;
   APPLE_KEYS_URL?: string;
@@ -297,6 +329,7 @@ const keepOpen = (env: Env) => !!providerConfig(env, true);
 const guestLimit = (env: Env) => guestLimitOf(env.MISAFIR_MAC, loginOpen(env) || keepOpen(env));
 
 const loginCaps = (env: Env) => [...(guestLimit(env) ? [CAP_GUEST] : []), ...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
+const boxCaps = (env: Env) => [...(env.DESTEK === '1' ? [CAP_DESTEK] : []), ...(env.BILDIR === '1' ? [CAP_BILDIR] : [])];
 
 /** Gönderici yokken: yalnız bildirim iletileri düşer (çağıranlar hatayı yutar); kod isteyen yollar zaten kapalıdır. */
 const noMail: MailSender = async () => {
@@ -384,6 +417,8 @@ const GENERAL_CACHE_MS = 5 * 60_000;
 let generalCache: { at: number; data: GeneralData } | null = null;
 
 const generalStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('posta:genel'));
+/** Yapımcının gelen kutusu: tek nesne, her iş ayrı anahtarda. */
+const kutuStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('destek:kutu'));
 
 /** Okunamazsa eldeki eski kopya, o da yoksa null (profil yanıtı bu yüzden asla bozulmaz). */
 async function generalCached(env: Env): Promise<GeneralData | null> {
@@ -422,9 +457,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const ownerMail = ownerPostaOpOf(req.method, path);
   const postaOp = postaOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
+  // kapalı özelliğin yolu yoktur (aşağıda 404)
+  const anyDestek = destekOpOf(req.method, path);
+  const destekOp = anyDestek && (anyDestek === 'mesaj' ? env.DESTEK : env.BILDIR) === '1' ? anyDestek : null;
+  const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path);
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -490,6 +529,22 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerPosta(ownerMail, tok.id, tok.secret, body);
     if (ownerMail !== 'list') generalCache = null; // öteki Worker kopyaları en geç 5 dk sonra görür
     return json(r);
+  }
+  // yapımcıya mesaj / bildirme. Ağ sayacı yalnız bellekte; adres hiçbir kayda yazılmaz.
+  if (destekOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${clientIp(req)}`)).ipLimit(`destek:${destekOp}`, DESTEK.ipSaat, 60 * 60_000))) return json(TOO_FAST);
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).destek(destekOp, tok.id, tok.secret, body));
+  }
+  // yapımcının gelen kutusu. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (kutuOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Yetki yok.' } });
+    const q = url.searchParams;
+    const b = kutuOp === 'list' ? { tur: q.get('tur'), durum: q.get('durum'), sonra: q.get('sonra') } : body;
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerKutu(kutuOp, tok.id, tok.secret, b));
   }
   // N40: yapımcı hesap siler. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerRemove) {
@@ -587,7 +642,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse(loginCaps(env));
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env)]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -752,6 +807,12 @@ export class RoomDO extends DurableObject<Env> {
       }
     };
     room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
+    if (this.env.BILDIR === '1')
+      room.onReport = async (from, target, neden, oda) => {
+        const hak = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(from)).bildirHak();
+        if (hak === 'ok' && target) await kutuStub(this.env).kutuBildir({ from, ...target, neden, oda });
+        return hak;
+      };
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
@@ -872,6 +933,7 @@ export class AccountDO extends DurableObject<Env> {
             await dropTesterDir(rec, id, this.testers()).catch(() => {});
             await dropRevoked(rec, id, this.revoked()).catch(() => {});
             await dropNameAudit(rec, id, this.audits()).catch(() => {});
+            await kutuStub(this.env).kutuForget(id).catch(() => {});
             await socialCleanup(rec, id, this.social());
             if (aenv) await authCleanup(rec, id, aenv);
           }
@@ -961,6 +1023,96 @@ export class AccountDO extends DurableObject<Env> {
     });
   }
 
+  // ---------------------------------------------------------------- yapımcının gelen kutusu (core/destek.ts)
+
+  /** Oyuncu tarafı: yapımcıya mesaj ya da arkadaş listesinden bildirme. */
+  async destek(op: DestekOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    if (op === 'mesaj') return destekGonder(this.store(), id, secret, body, (is) => kutuStub(this.env).kutuMesaj(is));
+    return bildirArkadas(this.store(), id, secret, body, (g) => kutuStub(this.env).kutuBildir(g));
+  }
+
+  /** Odadan bildirme: kimliği oda doğruladı; yalnız hak düşer. */
+  async bildirHak(): Promise<BildirHak> {
+    return bildirHak(this.store());
+  }
+
+  /** Yapımcı tarafı: yetki ve işlem kaydı burada, işler `destek:kutu` nesnesinde, uyarı ve ad hedef hesapta. */
+  async ownerKutu(op: OwnerKutuOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
+    const kutu = kutuStub(this.env);
+    return ownerKutu(this.store(), id, secret, op, body, {
+      ownerIds: ownerIdsOf(this.env.OWNER_IDS),
+      list: (f) => kutu.kutuList(f),
+      get: (ref) => kutu.kutuGet(ref),
+      isle: (ref, x) => kutu.kutuIsle(ref, x),
+      forget: (a) => kutu.kutuForget(a),
+      peek: (a) => acc(a).kutuPeek(),
+      mail: (a, item) => acc(a).kutuMail(item),
+      takeName: (a, key) => acc(a).kutuAd(a, key),
+    });
+  }
+
+  // Hedef hesabın tarafı: yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır.
+  async kutuPeek(): Promise<{ name: string } | null> {
+    return kutuPeek(this.store());
+  }
+
+  async kutuMail(item: { id: string; title: string; text: string }): Promise<boolean> {
+    return kutuMail(this.store(), item);
+  }
+
+  async kutuAd(id: string, key: string): Promise<'ok' | 'gone' | 'changed'> {
+    const r = await takeBackName(this.store(), id, this.social(), key);
+    if (r === 'ok') await syncTesterDir(this.store(), id, this.testers()).catch(() => false);
+    return r;
+  }
+
+  // Yalnız `destek:kutu` nesnesi: `is:<ref>` → iş. Süresi dolanları alarm siler.
+  private kutu(): KutuStore {
+    const st = this.ctx.storage;
+    return {
+      all: async () => [...(await st.list<IsRec>({ prefix: 'is:' })).values()],
+      get: async (ref) => (await st.get<IsRec>(`is:${ref}`)) ?? null,
+      put: async (is) => st.put(`is:${is.ref}`, is),
+      // tek çağrıda en çok 128 anahtar silinir
+      del: async (refs) => {
+        for (let i = 0; i < refs.length; i += 100) await st.delete(refs.slice(i, i + 100).map((r) => `is:${r}`));
+      },
+    };
+  }
+
+  /** Alarm yoksa kurulur: hiçbir işin süresi bundan önce dolamaz. */
+  private async kutuArm(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DESTEK.keepMs);
+  }
+
+  async kutuMesaj(is: MesajRec): Promise<boolean> {
+    return kutuMesaj(this.kutu(), is);
+  }
+
+  async kutuBildir(g: BildirimGirdi): Promise<void> {
+    await kutuBildir(this.kutu(), g);
+    await this.kutuArm();
+  }
+
+  async kutuList(f: KutuFiltre): Promise<KutuSayfa> {
+    return kutuList(this.kutu(), f);
+  }
+
+  async kutuGet(ref: string): Promise<IsRec | null> {
+    return this.kutu().get(ref);
+  }
+
+  async kutuIsle(ref: string, x: KutuIslem): Promise<IsRec | null> {
+    const is = await kutuIsle(this.kutu(), ref, x);
+    if (is?.kapandi !== undefined) await this.kutuArm();
+    return is;
+  }
+
+  async kutuForget(acct: string): Promise<void> {
+    return kutuForget(this.kutu(), acct);
+  }
+
   // Yalnız `posta:genel` nesnesi: bütün genel mesajlar tek kayıtta.
   async generalRead(): Promise<GeneralData> {
     return (await this.ctx.storage.get<GeneralData>('genel')) ?? emptyGeneral();
@@ -996,6 +1148,7 @@ export class AccountDO extends DurableObject<Env> {
       await dropTesterDir(rec, id, this.testers()).catch(() => {});
       await dropRevoked(rec, id, this.revoked()).catch(() => {});
       await dropNameAudit(rec, id, this.audits()).catch(() => {});
+      await kutuStub(this.env).kutuForget(id).catch(() => {});
       await socialCleanup(rec, id, this.social());
       const aenv = this.authEnv();
       if (aenv) await authCleanup(rec, id, aenv);
@@ -1194,6 +1347,7 @@ export class AccountDO extends DurableObject<Env> {
     if (!rec || rec.profile || rec.auth?.user) return;
     const env = this.authEnv();
     if (env && rec.auth) await authCleanup(rec, id, env);
+    await kutuStub(this.env).kutuForget(id).catch(() => {});
     await this.store().wipe();
   }
 
@@ -1240,6 +1394,11 @@ export class AccountDO extends DurableObject<Env> {
   /** Kart iletim kuyruğundan bir parça; kalan varsa alarm yeniden kurulur. */
   async alarm() {
     if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
+    if ((await this.ctx.storage.list({ prefix: 'is:', limit: 1 })).size) {
+      const next = await kutuSweep(this.kutu());
+      if (next !== null) await this.ctx.storage.setAlarm(Math.max(next, Date.now()) + 1000);
+      return;
+    }
     const more = await pushCardBatch(this.store(), this.social());
     if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }

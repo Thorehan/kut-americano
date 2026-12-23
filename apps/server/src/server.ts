@@ -120,6 +120,24 @@ import {
   isPublicAuthOp,
   VERSION_PATH,
   versionInfo,
+  CAP_BILDIR,
+  CAP_DESTEK,
+  DESTEK,
+  bildirArkadas,
+  bildirHak,
+  destekGonder,
+  destekOpOf,
+  kutuBildir,
+  kutuForget,
+  kutuIsle,
+  kutuList,
+  kutuMail,
+  kutuMesaj,
+  kutuPeek,
+  memoryKutu,
+  ownerKutu,
+  ownerKutuOpOf,
+  takeBackName,
   type ApiResult,
   createAccount,
   newAccountCredentials,
@@ -139,6 +157,9 @@ export interface ServerOptions {
   ownerIds?: string[];
   /** Test girişi (Worker'daki TEST_KODU / TEST_SIFRESI gizli değişkenlerinin eşi); verilmezse kapalı. */
   test?: TestSecrets;
+  /** Yapımcıya mesaj formu / oyuncu bildirme (Worker'daki DESTEK ve BILDIR); verilmezse kapalı. */
+  destek?: boolean;
+  bildir?: boolean;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -183,6 +204,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Hesap / bulut profil: yerel geliştirmede bellekte (Cloudflare'de her hesap bir Durable Object)
   const accounts = memoryAccounts();
   const general = memoryGeneral();
+  // yapımcının gelen kutusu (Worker'daki `destek:kutu` nesnesinin eşi)
+  const kutu = memoryKutu();
+  const destekTries = new RateWindow(DESTEK.ipSaat);
+  const boxCaps = [...(opts.destek ? [CAP_DESTEK] : []), ...(opts.bildir ? [CAP_BILDIR] : [])];
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
@@ -297,7 +322,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p])])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -360,6 +385,35 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        // yapımcıya mesaj, bildirme ve yapımcının gelen kutusu (kapalıyken bu yollar yok: aşağıda 404)
+        const anyDestek = destekOpOf(req.method ?? 'GET', path);
+        const destekOp = anyDestek && (anyDestek === 'mesaj' ? opts.destek : opts.bildir) ? anyDestek : null;
+        const kutuOp = boxCaps.length ? ownerKutuOpOf(req.method ?? 'GET', path) : null;
+        if (destekOp || kutuOp) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const run = async (): Promise<ApiResult> => {
+            if (!t) return { status: 401, body: { error: 'Giriş gerekli.' } };
+            const st = accounts.store(t.id);
+            if (destekOp && !destekTries.hit(`${destekOp}:${req.socket.remoteAddress ?? 'yerel'}`)) return { status: 429, body: { error: 'Çok fazla deneme — biraz sonra tekrar dene.' } };
+            if (destekOp === 'mesaj') return destekGonder(st, t.id, t.secret, body, (is) => kutuMesaj(kutu, is));
+            if (destekOp) return bildirArkadas(st, t.id, t.secret, body, (g) => kutuBildir(kutu, g));
+            const q = new URL(req.url ?? '/', 'http://x').searchParams;
+            return ownerKutu(st, t.id, t.secret, kutuOp!, kutuOp === 'list' ? { tur: q.get('tur'), durum: q.get('durum'), sonra: q.get('sonra') } : body, {
+              ownerIds,
+              list: (f) => kutuList(kutu, f),
+              get: (ref) => kutu.get(ref),
+              isle: (ref, x) => kutuIsle(kutu, ref, x),
+              forget: (a) => kutuForget(kutu, a),
+              peek: (a) => kutuPeek(accounts.store(a)),
+              mail: (a, item) => kutuMail(accounts.store(a), item),
+              takeName: (a, key) => takeBackName(accounts.store(a), a, envFor(a), key),
+            });
+          };
+          const out = await run();
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         // N40: yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
         if (isOwnerRemove(req.method ?? 'GET', path)) {
           const t = parseToken(req.headers.authorization ?? null);
@@ -374,6 +428,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                     await dropTesterDir(rec, target, testers).catch(() => {});
                     await dropRevoked(rec, target, revoked).catch(() => {});
                     await dropNameAudit(rec, target, audits).catch(() => {});
+                    await kutuForget(kutu, target);
                     await socialCleanup(rec, target, social);
                     if (authEnv) await authCleanup(rec, target, authEnv);
                   }),
@@ -435,6 +490,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
                           await dropRevoked(rec, tok.id, revoked).catch(() => {});
                           await dropNameAudit(rec, tok.id, audits).catch(() => {});
+                          await kutuForget(kutu, tok.id);
                           await socialCleanup(rec, tok.id, social);
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
@@ -503,6 +559,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
     room.onGiftCharge = (acct, key, kp) => giftCharge(accounts.store(acct), key, kp, Date.now());
+    if (opts.bildir)
+      room.onReport = async (from, target, neden, oda) => {
+        const hak = await bildirHak(accounts.store(from));
+        if (hak === 'ok' && target) await kutuBildir(kutu, { from, ...target, neden, oda });
+        return hak;
+      };
     room.onGuestGame = (accts, game) => {
       for (const id of accts) void guestGameDone(accounts.store(id), game).catch(() => {});
     };

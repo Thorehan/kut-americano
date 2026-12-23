@@ -5,6 +5,7 @@ import type { DealInfo } from './deal';
 import type { PauseCan, PauseInfo, PauseOp, PauseVoteInfo } from './pause';
 import type { GiftResult } from './gifts';
 import type { MsgPart } from './mesaj';
+import type { BildirNeden } from './destek';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -139,6 +140,8 @@ export type ClientMsg =
   | { t: 'gift'; to: number; id: string }
   /** "Hediyeleri kapat" ayarı (bu masa için; cihazda saklanır, masaya girince gönderilir). */
   | { t: 'giftPref'; off: boolean }
+  /** Oyuncuyu bildir (destek.ts; sürüm yanıtında 'bildir' varsa). `to` gönderenin görünümünde koltuk (1..3). */
+  | { t: 'report'; to: number; neden: BildirNeden }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -187,6 +190,8 @@ export type ServerMsg =
   | { t: 'gift'; from: number; to: number; id: string }
   /** Yalnız gönderene: KP düşüldü; istemci `kp`yi düşer, `key`i profile (`giftsDone`) yazar. */
   | { t: 'giftPaid'; id: string; kp: number; key: string }
+  /** Yalnız gönderene: bildirim sonucu. Koltukta kim olduğuna göre değişmez; ret yalnız gönderenle ilgilidir. */
+  | { t: 'reported'; to: number; ok: boolean; message?: string }
   /** Yalnız gönderene: gönderilmedi, KP düşmedi. `to` gönderenin görünümünde. */
   | { t: 'giftNo'; id: string; to: number; reason: Exclude<GiftResult, 'ok'> }
   | { t: 'pong' };

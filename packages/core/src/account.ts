@@ -26,6 +26,7 @@ import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassE
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
 import type { GuestData } from './misafir';
+import type { DestekData } from './destek';
 import { DEFAULT_NAME_RE } from './nametext';
 import { closeGiftDebits, type GiftDebit } from './gifts';
 
@@ -55,6 +56,8 @@ export interface AccountRecord {
   nameReg?: NameReg;
   /** Ad daha eski bir hesaba geçti (anahtar): istemci bir kez ücretsiz YENİ AD SEÇ gösterir. */
   nameLost?: string;
+  /** Yapımcının geri aldığı adlar (anahtar): bu hesap yeniden seçemez. */
+  nameBan?: string[];
   /** Bırakılacak eski ad anahtarı (ad değişimi yarıda kesildiyse sonra tamamlanır). */
   nameFree?: string;
   /** §65: yapımcı test yetkisini kaldırdı (hesap silinmez; kod yeniden girilince reddedilir). */
@@ -79,6 +82,8 @@ export interface AccountRecord {
   ciftOkey?: number;
   /** Çift Eli'nde kazanılan (mor) rozetin bittiği an; süren rozet bu an geçene kadar mor çizilir. Yalnız sunucu yazar. */
   ciftOkeyMor?: number;
+  /** Son bir günde yapımcıya yazdıkları ve bildirimleri (yalnız sıklık sınırı için; içerik ve hedef yazılmaz). */
+  destek?: DestekData;
   /** K36: son günlerin kutuya yazılmış internetsiz bot oyunu KP'si (gün başına; tekrar gelen paket eklemez). */
   offline?: OfflineDay[];
   /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */
@@ -92,8 +97,8 @@ export interface AccountRecord {
 /** Yapımcı işlem kaydı satırı (N40). */
 export interface OwnerLogEntry {
   at: number;
-  op: 'accountRemove' | 'posta' | 'postaOff';
-  /** Silinen hesabın adı / mesajın başlığı. */
+  op: 'accountRemove' | 'posta' | 'postaOff' | 'kutuYanit' | 'kutuAd';
+  /** Silinen hesabın adı / mesajın başlığı (gelen kutusu işlemlerinde boş). */
   name: string;
   /** Kısa kimlik (K-XXXX) / mesajdaki KP. */
   short: string;
