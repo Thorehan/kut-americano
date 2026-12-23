@@ -154,7 +154,7 @@ if (step === 'r5') {
   const g = await call('GET', '/v1/profile', null, ayse.tok);
   ok(g.status === 200 && g.body.tester === false && g.body.profile?.name === `Ayşe ${tag}`, 'kaldırılanın GET yanıtı tester:false; hesap duruyor');
   const re = await call('POST', '/v1/redeem', { code: CODE }, ayse.tok);
-  ok(re.status === 403 && /yapımcı tarafından kaldırıldı/.test(re.body.error ?? ''), 'kod yeniden: açık ret 403', re.body.error);
+  ok(re.status === 403 && /test yetkisini kaldırdı/.test(re.body.error ?? ''), 'kod yeniden: açık ret 403', re.body.error);
   // oda: koltuktaki test işaretini sunucu yazar (R1 yolu) → kaldırılınca gelmez
   const seat = await seatOf(ayse.tok);
   ok(!!seat && seat.tester === false, 'odada test işareti yok', JSON.stringify(seat));
