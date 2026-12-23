@@ -57,6 +57,7 @@ import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { inviteCard, openFriends } from '../ui/friends';
+import { DAVET_Y, davetAnahtari, davetYeri } from '../view/davetKarti';
 import { showNameLost } from '../ui/nameLost';
 import { faceTexture } from '../ui/yuzCiz';
 import { isOldFace } from '../ui/yuzler';
@@ -2166,19 +2167,20 @@ export class MenuScene extends Phaser.Scene {
     this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 13, '#fff', 900).setOrigin(0.5)]).setDepth(6);
   }
 
-  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. */
+  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); menüde bir tane. Pencere açıkken ekranın en üstünde, pencerenin önünde. */
   private showInvite() {
     // K25a uyum: .at() iOS 15.4 öncesinde yok (15.0–15.3 Safari'de davet şeridi açılırken çökerdi)
     const invites = liveInvites();
     const inv = invites[invites.length - 1];
-    if (this.inviteC?.active && this.inviteC.getData('ref') === inv?.ref) return;
+    const key = davetAnahtari(inv);
+    if (this.inviteC?.active && this.inviteC.getData('key') === key) return;
     this.inviteC?.destroy();
     this.inviteC = null;
     if (!inv) return;
     const card = inviteCard(
       this,
       inv,
-      498,
+      DAVET_Y,
       (code) => {
         if (netYok(this)) return;
         dismissInvite(inv.ref);
@@ -2188,7 +2190,14 @@ export class MenuScene extends Phaser.Scene {
       },
       () => dismissInvite(inv.ref),
     );
-    card.setData('ref', inv.ref);
+    card.setData('key', key);
+    const place = () => {
+      const p = davetYeri(this.modalOpen(), GAME_W);
+      card.setPosition(p.x, p.y).setScale(p.scale);
+    };
+    place();
+    const watch = this.time.addEvent({ delay: 100, loop: true, callback: place });
+    card.once('destroy', () => watch.remove());
     this.inviteC = card;
     if (decorative()) {
       card.setAlpha(0);

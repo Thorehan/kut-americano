@@ -3,6 +3,7 @@ import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
 import { NAME_MAX_TESTER, ciftOkeyOn } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
+import { DAVET_DERINLIK, DAVET_H } from '../view/davetKarti';
 import { ustaIpucu } from './anlatici';
 import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
@@ -506,14 +507,15 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
 /** Çağrı kartı (§K8 ekran 5): "Ayşe seni odasına çağırıyor · Tekli · Kısa · 2/4 kişi · 9:42", Katıl, ×. */
 export function inviteCard(scene: Phaser.Scene, inv: Invite, y0: number, onJoin: (code: string) => void, onDismiss: () => void): Phaser.GameObjects.Container {
   const w = 620;
-  const hh = 88;
+  const hh = DAVET_H;
   const x0 = GAME_W / 2 - w / 2;
-  const c = scene.add.container(0, 0).setDepth(950);
+  const c = scene.add.container(0, 0).setDepth(DAVET_DERINLIK);
   const g = scene.add.graphics();
   g.fillStyle(0x000000, 0.35).fillRoundedRect(x0, y0 + 6, w, hh, 22);
   g.fillStyle(0x0c2c21, 0.98).fillRoundedRect(x0, y0, w, hh, 22);
   g.lineStyle(3, UI.gold, 1).strokeRoundedRect(x0, y0, w, hh, 22);
   c.add(g);
+  c.add(scene.add.zone(x0, y0, w, hh).setOrigin(0).setInteractive()); // kartın boş yerine dokunmak alttaki pencereye geçmez
   const ag = scene.add.graphics();
   c.add(ag);
   c.add(avatar(scene, ag, x0 + 52, y0 + hh / 2, 28, inv.card?.color ?? 0x3b8fe6, inv.card?.avatar ?? (inv.card?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr')));
