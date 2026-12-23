@@ -724,6 +724,7 @@ export class DealView {
     for (let j = 0; j < 4; j++) {
       const src = this.stacks[8 + j];
       const four = makeStack(sc, src.x, src.y - TH, 4, FLY);
+      this.objs.push(four); // dağıtma yarıda kesilirse (rakip oynadı) masada kalmasın
       setStackSize(src, 1);
       this.fly(four, (st + j) % SEATS, j * dep, dur, 4);
     }
