@@ -54,6 +54,8 @@ import {
   friendsRequest,
   presenceInfo,
   secretMatches,
+  type SilmeKalan,
+  silmeParca,
   socialCleanup,
   NAME_LIMITS,
   NameClaim,
@@ -64,6 +66,7 @@ import {
   indexRelease,
   isOwnerRemove,
   nameDroppable,
+  nameExpired,
   ownerAccountRemove,
   ownerPeekOf,
   ownerPosta,
@@ -837,12 +840,24 @@ export class RoomDO extends DurableObject<Env> {
  * bu yüzden aynı hesaba gelen istekler sırayla işlenir ve kayıtlar birbirini ezmez.
  */
 export class AccountDO extends DurableObject<Env> {
+  /** Silinen hesabın henüz haber verilemeyen karşı hesapları (wipe ile birlikte yazılır). */
+  private kalan: SilmeKalan | null = null;
+
   private store(): AccountStore {
     const st = this.ctx.storage;
     return {
       load: async () => (await st.get<AccountRecord>('account')) ?? null,
       save: async (r) => st.put('account', r),
-      wipe: async () => st.deleteAll(),
+      wipe: async () => {
+        const kalan = this.kalan;
+        this.kalan = null;
+        await st.deleteAll();
+        // hesap kaydı gitti; yalnız haber listesi, alarm onu bitirene kadar kalır
+        if (kalan) {
+          await st.put('silme', kalan);
+          await st.setAlarm(Date.now() + 500);
+        }
+      },
     };
   }
 
@@ -872,7 +887,7 @@ export class AccountDO extends DurableObject<Env> {
             await dropTesterDir(rec, id, this.testers()).catch(() => {});
             await dropRevoked(rec, id, this.revoked()).catch(() => {});
             await dropNameAudit(rec, id, this.audits()).catch(() => {});
-            await socialCleanup(rec, id, this.social());
+            this.kalan = await socialCleanup(rec, id, this.social());
             if (aenv) await authCleanup(rec, id, aenv);
           }
         : undefined,
@@ -996,7 +1011,7 @@ export class AccountDO extends DurableObject<Env> {
       await dropTesterDir(rec, id, this.testers()).catch(() => {});
       await dropRevoked(rec, id, this.revoked()).catch(() => {});
       await dropNameAudit(rec, id, this.audits()).catch(() => {});
-      await socialCleanup(rec, id, this.social());
+      this.kalan = await socialCleanup(rec, id, this.social());
       const aenv = this.authEnv();
       if (aenv) await authCleanup(rec, id, aenv);
     });
@@ -1239,6 +1254,15 @@ export class AccountDO extends DurableObject<Env> {
 
   /** Kart iletim kuyruğundan bir parça; kalan varsa alarm yeniden kurulur. */
   async alarm() {
+    const kalan = await this.ctx.storage.get<SilmeKalan>('silme');
+    if (kalan) {
+      const next = await silmeParca(kalan, this.social());
+      if (!next) return this.ctx.storage.deleteAll();
+      await this.ctx.storage.put('silme', next);
+      return this.ctx.storage.setAlarm(Date.now() + (next.tur > kalan.tur ? 60 * 60_000 : 1000));
+    }
+    const ad = await this.ctx.storage.get<NameIndexRec>('name');
+    if (ad) return this.nameSweep(ad);
     if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
     const more = await pushCardBatch(this.store(), this.social());
     if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
@@ -1327,7 +1351,14 @@ export class AccountDO extends DurableObject<Env> {
 
   async nameLookup(): Promise<NameIndexRec | null> {
     const cur = (await this.ctx.storage.get<NameIndexRec>('name')) ?? null;
-    return cur && (cur.owner !== null || (cur.until ?? 0) > Date.now()) ? cur : null;
+    if (cur && cur.owner === null) await this.nameSweep(cur);
+    return nameExpired(cur, Date.now()) ? null : cur;
+  }
+
+  /** Bırakılmış ad: bekletme dolduysa kayıt silinir, dolmadıysa dolacağı ana alarm kurulur. Alınmış ada dokunmaz. */
+  private async nameSweep(cur: NameIndexRec): Promise<void> {
+    if (nameExpired(cur, Date.now())) return this.ctx.storage.deleteAll();
+    if (cur.owner === null && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(cur.until! + 1000);
   }
 
   /** N40: kayıt bu hesabınsa (ya da ondan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
@@ -1337,7 +1368,9 @@ export class AccountDO extends DurableObject<Env> {
 
   async nameRelease(id: string): Promise<void> {
     const next = indexRelease((await this.ctx.storage.get<NameIndexRec>('name')) ?? null, id, Date.now());
-    if (next) await this.ctx.storage.put('name', next);
+    if (!next) return;
+    await this.ctx.storage.put('name', next);
+    await this.ctx.storage.setAlarm(next.until! + 1000);
   }
 
   // IP sayacı (§61 adla ekleme): `ip:<adres>` adlı nesnede yalnız bellekte; depoya yazmaz.

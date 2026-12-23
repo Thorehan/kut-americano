@@ -47,6 +47,8 @@ export const REFERRAL = {
   perIpMonth: 2,
   /** Davetle gelen ödülü bu süre içinde hak etmeli (bağlantıyı açtığı andan). */
   windowMs: 60 * DAY,
+  /** Sonuçlanan davette karşı hesabın kimliği bu süre sonunda silinir; davet yalnız sayı olarak kalır. */
+  izMs: 90 * DAY,
   /** Bekleyen davet listesi (davet eden) ve bekleyen ödül sınırı (toplam ödüllü davetten büyük: hiçbiri düşmez). */
   maxPending: 50,
   maxGrants: 60,
@@ -58,6 +60,8 @@ export interface Grant {
   kp: number;
   text: string;
   at: number;
+  /** Metinde adı geçen hesap (o hesap silinince ad çıkarılır). */
+  from?: string;
   /** Posta kutusunda AL'a basıldı (bkz. posta.ts); fiş kapanınca kayıttan çıkar. */
   taken?: number;
 }
@@ -71,7 +75,7 @@ export interface ReferralData {
   done?: { r: 'paid' | 'cap' | 'expired' | 'gone'; at: number };
   /** Davet eden tarafı: bağlantısıyla gelip henüz ödül hak etmemiş hesaplar. */
   pending?: { id: string; at: number }[];
-  /** Davet eden tarafı: ödüllü davetler (en çok `total`). */
+  /** Davet eden tarafı: ödüllü davetler (en çok `total`). Kimlik boşsa: hesap silindi ya da süre doldu, yalnız sayılır. */
   paid?: { id: string; at: number; ip?: string }[];
   grants?: Grant[];
 }
@@ -98,9 +102,60 @@ export function grantsView(rec: AccountRecord): { id: string; kp: number; text: 
   return (rec.referral?.grants ?? []).map((g) => ({ id: g.id, kp: g.kp, text: g.text }));
 }
 
-function addGrant(r: ReferralData, kp: number, text: string, now: number): ReferralData {
+const INVITED = 'Davet ettiğin oyuncu';
+const inviterText = (who: string) => `Davetin tamamlandı: ${who} ${REFERRAL.games} online oyun bitirdi`;
+const inviteeText = (who: string) => `Davet tamamlandı: ${who} ile ${REFERRAL.games} online oyun · hoş geldin ödülü`;
+
+/** Süresi geçen ağ özetleri ve kimlikler düşmüş kayıt (değişiklik yoksa aynı nesne). */
+export function pruneReferral(rec: AccountRecord, now: number): AccountRecord {
+  const r = rec.referral;
+  if (!r) return rec;
+  const month = monthOf(now);
+  let hit = false;
+  const paid = r.paid?.map((p) => {
+    const id = now - p.at < REFERRAL.izMs ? p.id : '';
+    // ağ özeti yalnız aylık sınır için gerekir
+    const ip = monthOf(p.at) === month ? p.ip : undefined;
+    if (id === p.id && ip === p.ip) return p;
+    hit = true;
+    return { id, at: p.at, ...(ip ? { ip } : {}) };
+  });
+  const pending = r.pending?.filter((p) => now - p.at < REFERRAL.windowMs);
+  if (pending?.length !== r.pending?.length) hit = true;
+  let by = r.by;
+  if (by?.ip && (r.done || now - by.at > REFERRAL.windowMs)) {
+    const { ip: _, ...rest } = by;
+    by = rest;
+  }
+  if (by?.id && r.done && now - r.done.at >= REFERRAL.izMs) by = { ...by, id: '' };
+  if (!hit && by === r.by) return rec;
+  return { ...rec, referral: { ...r, ...(paid ? { paid } : {}), ...(pending ? { pending } : {}), ...(by ? { by } : {}) } };
+}
+
+/** `from` hesabı silindi: davet kaydındaki kimliği, ağ özeti ve adı çıkar; ödüllü davet sayısı aynı kalır. */
+export function forgetReferral(r: ReferralData | undefined, from: string, ad: string | undefined, now: number): ReferralData | undefined {
+  if (!r) return r;
+  const invited = !!r.paid?.some((p) => p.id === from);
+  const inviter = r.by?.id === from;
+  const grants = r.grants?.map((g) => {
+    // kimliği yazılmamış eski ödül: metin birebir o adla kurulmuşsa
+    const mine = g.from ? g.from === from : !!ad && ((invited && g.text === inviterText(ad)) || (inviter && g.text === inviteeText(ad)));
+    if (!mine) return g;
+    const { from: _, ...rest } = g;
+    return { ...rest, text: g.text.startsWith('Davetin') ? inviterText(INVITED) : inviteeText('davet eden') };
+  });
+  return {
+    ...r,
+    ...(r.pending ? { pending: r.pending.filter((p) => p.id !== from) } : {}),
+    ...(r.paid ? { paid: r.paid.map((p) => (p.id === from ? { id: '', at: p.at } : p)) } : {}),
+    ...(r.by && inviter ? { by: { id: '', at: r.by.at }, done: r.done ?? { r: 'gone' as const, at: now } } : {}),
+    ...(grants ? { grants } : {}),
+  };
+}
+
+function addGrant(r: ReferralData, kp: number, text: string, from: string, now: number): ReferralData {
   const id = `g${now.toString(36)}${newRef().slice(0, 6)}`;
-  return { ...r, grants: [...(r.grants ?? []), { id, kp, text, at: now }].slice(-REFERRAL.maxGrants) };
+  return { ...r, grants: [...(r.grants ?? []), { id, kp, text, at: now, from }].slice(-REFERRAL.maxGrants) };
 }
 
 /** Arkadaşlar penceresindeki davet bölümü için (hesap kimlikleri yok). */
@@ -161,8 +216,9 @@ export async function applyRefJoin(store: AccountStore, op: Extract<PeerOp, { k:
  * değil ya da aylık / ağ hakkı dolu (sonra yeniden sorulur) · 'cap' toplam tavan · 'gone' hesap yok.
  */
 export async function applyRefDone(store: AccountStore, op: Extract<PeerOp, { k: 'refDone' }>, now = Date.now()): Promise<'paid' | 'wait' | 'cap' | 'gone'> {
-  const rec = await store.load();
-  if (!rec) return 'gone';
+  const had = await store.load();
+  if (!had) return 'gone';
+  const rec = pruneReferral(had, now);
   let r = referralOf(rec);
   const paid = r.paid ?? [];
   if (paid.some((p) => p.id === op.from)) return 'paid'; // aynı davet iki kez ödenmez
@@ -171,9 +227,10 @@ export async function applyRefDone(store: AccountStore, op: Extract<PeerOp, { k:
   const month = monthOf(now);
   const inMonth = paid.filter((p) => monthOf(p.at) === month);
   if (inMonth.length >= REFERRAL.perMonth) return 'wait';
-  if (op.ip && inMonth.filter((p) => p.ip === op.ip).length >= REFERRAL.perIpMonth) return 'wait';
-  const who = op.card?.name ? op.card.name : 'Davet ettiğin oyuncu';
-  r = addGrant(r, REFERRAL.inviterKp, `Davetin tamamlandı: ${who} ${REFERRAL.games} online oyun bitirdi`, now);
+  // bu ay silinmiş hesabın ağı bilinmez: aynı ağdan sayılır
+  if (op.ip && inMonth.filter((p) => p.ip === op.ip || !p.id).length >= REFERRAL.perIpMonth) return 'wait';
+  const who = op.card?.name ? op.card.name : INVITED;
+  r = addGrant(r, REFERRAL.inviterKp, inviterText(who), op.from, now);
   r = { ...r, pending: (r.pending ?? []).filter((p) => p.id !== op.from), paid: [...paid, { id: op.from, at: now, ...(op.ip ? { ip: op.ip } : {}) }] };
   await store.save({ ...rec, referral: r });
   return 'paid';
@@ -284,8 +341,8 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
   const rec = (await store.load()) ?? rec0;
   let next = referralOf(rec);
   next = { ...next, done: { r: res, at: now } };
-  if (res === 'paid') next = addGrant(next, REFERRAL.inviteeKp, `Davet tamamlandı: ${by.name || 'davet eden'} ile ${REFERRAL.games} online oyun · hoş geldin ödülü`, now);
-  await store.save({ ...rec, referral: next });
+  if (res === 'paid') next = addGrant(next, REFERRAL.inviteeKp, inviteeText(by.name || 'davet eden'), by.id, now);
+  await store.save(pruneReferral({ ...rec, referral: next }, now));
 }
 
 /** PeerReply ← applyRefDone sonucu (ağ üzerinden tek tip yanıt). */

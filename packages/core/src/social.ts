@@ -27,7 +27,7 @@
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { nameKey } from './nametext';
-import { applyRefDone, applyRefJoin, refDoneReply, referralView } from './referral';
+import { applyRefDone, applyRefJoin, forgetReferral, refDoneReply, referralView } from './referral';
 
 /** Herkese açık oyuncu özeti (profil yazılırken istemcinin gönderdiği; sunucu temizler). */
 export interface PublicCard {
@@ -72,6 +72,10 @@ export interface SocialData {
   incoming: RequestEntry[];
   outgoing: RequestEntry[];
   blocked: string[];
+  /** Beni engelleyenler: yalnız hesabım silinince onların listesinden çıkmak için; hiçbir yanıta yazılmaz. */
+  engelleyen?: string[];
+  /** Eski engellerden karşı tarafa henüz bildirilmeyenler (yoksa kuyruk hiç kurulmadı). */
+  engelKuyruk?: string[];
   /** Reddettiğim gönderenler (30 gün yeni istekleri sessizce düşer). */
   rejected: { id: string; at: number }[];
   /** Günlük gönderilen istek sayacı (UTC günü). */
@@ -110,8 +114,10 @@ export const SOCIAL_LIMITS = {
   prevNameMs: 14 * 24 * 60 * 60_000,
   /** Kart iletimi: bir alarmda en çok (Workers Free: çağrı başına 50 alt istek). */
   pushBatch: 20,
-  /** Hesap silinirken aynı çağrıda haber verilen en çok hesap (alt istek sınırı). */
-  cleanupPeers: 40,
+  /** Hesap silinirken aynı çağrıda haber verilen en çok hesap (alt istek sınırı); kalanlar silmeKalan ile parça parça. */
+  cleanupPeers: 30,
+  /** Haber verilemeyen hesaplar en çok bu kadar tur denenir. */
+  silmeTur: 24,
 } as const;
 
 export const FRIEND_CODE_LENGTH = 8;
@@ -201,7 +207,8 @@ export type PeerOp =
   | { k: 'withdraw'; from: string }
   | { k: 'remove'; from: string }
   | { k: 'block'; from: string }
-  | { k: 'deleted'; from: string }
+  /** Hesap silindi: bu kayıttaki bütün izleri çıkar. `ad`: silinen hesabın adı. */
+  | { k: 'deleted'; from: string; ad?: string }
   /** Arkadaşın kartı değişti (ad / görünüm); prev: eski ad (ad değiştiyse). */
   | { k: 'card'; from: string; card: PublicCard | null; prev?: string | null }
   /** Ad dizini: bu hesabın adı daha eski bir hesaba geçti (§61 A-2). */
@@ -268,9 +275,35 @@ export async function applyPeerOp(store: AccountStore, op: PeerOp, now = Date.no
       return { r: 'ok' };
     case 'remove':
     case 'block':
-    case 'deleted':
-      await save({ ...s, friends: without(s.friends, op.from), incoming: without(s.incoming, op.from), outgoing: without(s.outgoing, op.from) });
+      await save({
+        ...s,
+        friends: without(s.friends, op.from),
+        incoming: without(s.incoming, op.from),
+        outgoing: without(s.outgoing, op.from),
+        ...(op.k === 'block' ? { engelleyen: [...(s.engelleyen ?? []).filter((x) => x !== op.from), op.from].slice(-SOCIAL_LIMITS.blocked) } : {}),
+      });
       return { r: 'ok' };
+    case 'deleted': {
+      const drop = (a: string[]) => a.filter((x) => x !== op.from);
+      const referral = forgetReferral(rec.referral, op.from, op.ad, now);
+      await store.save({
+        ...rec,
+        social: {
+          ...s,
+          friends: without(s.friends, op.from),
+          incoming: without(s.incoming, op.from),
+          outgoing: without(s.outgoing, op.from),
+          rejected: without(s.rejected, op.from),
+          blocked: drop(s.blocked),
+          ...(s.engelleyen ? { engelleyen: drop(s.engelleyen) } : {}),
+          ...(s.engelKuyruk ? { engelKuyruk: drop(s.engelKuyruk) } : {}),
+          fix: without(s.fix, op.from),
+          ...(s.push ? { push: { ...s.push, ids: drop(s.push.ids) } } : {}),
+        },
+        ...(referral ? { referral } : {}),
+      });
+      return { r: 'ok' };
+    }
     case 'card': {
       const card = op.card;
       let hit = false;
@@ -423,6 +456,19 @@ export async function friendsRequest(
 
   switch (op) {
     case 'list': {
+      // eski engeller: karşı hesap silinince bu listeden çıkabilsin diye bir kez, parça parça bildirilir (engellenene söylenmez)
+      if (s.blocked.length && !s.engelKuyruk) s.engelKuyruk = [...s.blocked];
+      if (s.engelKuyruk?.length) {
+        const part = s.engelKuyruk.slice(0, SOCIAL_LIMITS.fixPerList);
+        for (const id of part) {
+          const r = await env.peer(id, { k: 'block', from: selfId }).catch(() => null);
+          if (!r) continue; // ulaşılamadı: kuyrukta kalır
+          s.engelKuyruk = s.engelKuyruk.filter((x) => x !== id);
+          // engellenen hesap artık yok: kimliği listede kalmasın
+          if (r.r === 'quiet') s.blocked = s.blocked.filter((x) => x !== id);
+        }
+        await commit();
+      }
       // önceki işlemlerde karşı tarafa ulaşamayanlar: birkaçını yeniden dene
       if (s.fix.length) {
         const tryNow = s.fix.slice(0, SOCIAL_LIMITS.fixPerList);
@@ -543,6 +589,8 @@ export async function friendsRequest(
       s.incoming = without(s.incoming, hit.id);
       s.outgoing = without(s.outgoing, hit.id);
       s.blocked = [...s.blocked.filter((x) => x !== hit.id), hit.id].slice(-SOCIAL_LIMITS.blocked);
+      // eski engel kuyruğu daha kurulmadıysa bu engel ona eklenip ikinci kez bildirilmesin
+      s.engelKuyruk ??= s.blocked.filter((x) => x !== hit.id);
       await tell(env, s, hit.id, { k: 'block', from: selfId });
       await commit();
       return ok();
@@ -566,17 +614,48 @@ export async function friendsRequest(
 
 /**
  * Hesap silinmeden önce: arkadaşlara / isteklere haber ver, kodu ve oyun adını bırak (hata olsa da
- * silme sürer). Aynı çağrıda en çok 40 hesaba haber verilir (Workers Free alt istek sınırı 50);
- * fazlasının listesinde silinen hesap çevrimdışı görünür, kendileri çıkarabilir.
+ * silme sürer). Aynı çağrıda sınırlı sayıda hesaba haber verilir (Workers Free alt istek sınırı); kalanlar
+ * döner, çağıran `silmeParca` ile bitirir. Kimliğimin durduğu bütün hesaplar: arkadaşlar, istekler, davetler,
+ * iki yönde engeller.
  */
-export async function socialCleanup(rec: AccountRecord, selfId: string, env: SocialEnv): Promise<void> {
+export async function socialCleanup(rec: AccountRecord, selfId: string, env: SocialEnv): Promise<SilmeKalan | null> {
   if (rec.nameReg && env.names) await env.names.release(rec.nameReg.key, selfId).catch(() => {});
-  if (!rec.social) return;
+  if (rec.nameFree && rec.nameFree !== rec.nameReg?.key && env.names) await env.names.release(rec.nameFree, selfId).catch(() => {});
   const s = socialOf(rec);
-  // önce arkadaşlar, sonra istekler
-  const ids = [...new Set([...s.friends, ...s.incoming, ...s.outgoing].map((x) => x.id))].slice(0, SOCIAL_LIMITS.cleanupPeers);
-  await Promise.all(ids.map((id) => env.peer(id, { k: 'deleted', from: selfId }).catch(() => null)));
+  const r = rec.referral;
+  // önce beni görenler (arkadaşlar, istekler), sonra yalnız kimliğimi tutanlar
+  const ids = [
+    ...new Set([
+      ...[...s.friends, ...s.incoming, ...s.outgoing].map((x) => x.id),
+      ...(r?.by ? [r.by.id] : []),
+      ...[...(r?.pending ?? []), ...(r?.paid ?? [])].map((x) => x.id),
+      ...(s.engelleyen ?? []),
+      ...s.blocked,
+      ...s.fix.map((x) => x.id),
+    ]),
+  ].filter((id) => id && id !== selfId);
+  const ad = rec.nameReg?.display ?? rec.card?.name;
+  const kalan = ids.length ? await silmeParca({ self: selfId, ...(ad ? { ad } : {}), ids, tur: 0 }, env, SOCIAL_LIMITS.cleanupPeers) : null;
   if (s.code) await env.codes.release(s.code, selfId).catch(() => {});
+  return kalan;
+}
+
+/** Silinen hesabın henüz haber verilemeyen karşı hesapları. */
+export interface SilmeKalan {
+  self: string;
+  ad?: string;
+  ids: string[];
+  /** Hiç kimseye ulaşılamayan tur sayısı. */
+  tur: number;
+}
+
+/** Bir parçaya haber verir; ulaşılamayanlar sona kalır. Kalan yoksa ya da denemeler bittiyse null. */
+export async function silmeParca(k: SilmeKalan, env: Pick<SocialEnv, 'peer'>, batch: number = SOCIAL_LIMITS.pushBatch): Promise<SilmeKalan | null> {
+  const part = k.ids.slice(0, batch);
+  const lost = (await Promise.all(part.map((id) => env.peer(id, { k: 'deleted', from: k.self, ...(k.ad ? { ad: k.ad } : {}) }).then(() => null, () => id)))).filter((x): x is string => x !== null);
+  const ids = [...k.ids.slice(batch), ...lost];
+  const tur = lost.length === part.length ? k.tur + 1 : k.tur;
+  return ids.length && tur < SOCIAL_LIMITS.silmeTur ? { ...k, ids, tur } : null;
 }
 
 /** Çevrimiçi durumu için (PresenceDO): arkadaşlar (kimlik + ortak ref), ayarlar, kart. */
