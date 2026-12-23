@@ -3,12 +3,16 @@ import { CONTRACTS, FULL_ORDER } from '@kut/core';
 import { UI } from '../layout';
 import { tileKey } from '../textures';
 import { kaydirma, kuralSayfalari } from '../view/kurallar';
-import { howToExample } from './howToExamples';
+import { sfx } from '../sfx';
+import { howToExample, ornekSayisi } from './howToExamples';
 import { txt } from './text';
+import { dur } from './tokens';
 
 const PUNTO = 20; // her sayfada aynı
 const ARA = 8;
 const SATIR = 0x06191b;
+/** Örnek satırının sağındaki yenile tuşunun dokunma genişliği (satır boyunca). */
+const YENILE_W = 64;
 
 /** Çok satırlı yazının son satırında tek kelime kalmasın: satır sayısı artmadan genişlik daralır. */
 function dulsuz(t: Phaser.GameObjects.Text, w: number): Phaser.GameObjects.Text {
@@ -22,6 +26,16 @@ function dulsuz(t: Phaser.GameObjects.Text, w: number): Phaser.GameObjects.Text 
     if (l[n - 1].trim().includes(' ')) return t;
   }
   return t.setWordWrapWidth(w);
+}
+
+/** Satır sonundaki yuvarlak yenile tuşu: başka bir örnek gösterir. */
+function yenileTusu(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics();
+  g.fillStyle(0x3a7f86, 1).fillCircle(x, y, 17);
+  g.lineStyle(2.5, 0xffffff, 1).beginPath();
+  g.arc(x, y, 8, -0.4, 4.6);
+  g.strokePath();
+  return g.fillStyle(0xffffff, 1).fillTriangle(x + 3, y - 12.5, x + 3, y - 3.5, x + 10, y - 8);
 }
 
 export interface KuralListesi {
@@ -61,8 +75,17 @@ export function kuralListesi(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     if (konum < k.enCok - 1) for (let j = 0; j < 9; j++) golge.fillStyle(0x0f3338, 0.11 * (j + 1)).fillRect(x - 4, y + h - 27 + j * 3, w + 8, 3);
   };
 
-  let tut: { y: number; konum: number; cubuk: boolean } | null = null;
-  alan.on('pointerdown', (p: Phaser.Input.Pointer) => (tut = { y: p.worldY, konum, cubuk: p.worldX > cubukX - 14 }));
+  let tut: { x: number; y: number; konum: number; cubuk: boolean } | null = null;
+  /** Yenile tuşları: listedeki yer ve basınca ne olacağı. Sürükleme alanı üstte olduğundan dokunuşu o iletir. */
+  let tuslar: { ust: number; alt: number; bas: () => void }[] = [];
+  alan.on('pointerdown', (p: Phaser.Input.Pointer) => (tut = { x: p.worldX, y: p.worldY, konum, cubuk: p.worldX > cubukX - 14 }));
+  alan.on('pointerup', (p: Phaser.Input.Pointer) => {
+    // kaydırma değil dokunma: aynı yerde basılıp kalkıldı
+    if (!tut || tut.cubuk || Math.abs(p.worldY - tut.y) > 10 || Math.abs(p.worldX - tut.x) > 14) return;
+    if (tut.x < x + w - YENILE_W || tut.x > x + w) return;
+    const ly = tut.y + konum;
+    tuslar.find((t) => ly >= t.ust && ly < t.alt)?.bas();
+  });
   alan.on('wheel', (_p: Phaser.Input.Pointer, _dx: number, dy: number) => git(konum + dy * 0.6));
   const move = (p: Phaser.Input.Pointer) => {
     if (!tut || !p.isDown) return;
@@ -89,28 +112,52 @@ export function kuralListesi(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     return o;
   };
 
+  /** Her elde hangi örnek açık (pencere açık kaldıkça hatırlanır). */
+  const acik: number[] = [];
+
   return {
     goster(sayfa, ornek) {
       scene.tweens.killTweensOf(list);
       list.removeAll(true);
       tut = null;
+      tuslar = [];
       let ust = y;
       if (sayfa === 1 && ornek) {
         // solda ad, sağda taşlar; renk adı yazılmaz (taş görünümüne göre renkler değişir)
         const k = 0.35;
         const tw = 104 * k;
         const th = 144 * k;
-        const sx = x + 300;
+        const sx = x + 286;
         FULL_ORDER.forEach((ci, n) => {
-          const pers = howToExample(CONTRACTS[ci].name);
+          const ad = CONTRACTS[ci].name;
           const boyu = th + 20;
+          const ust0 = ust;
           satir(ust, boyu);
           baslik(sayfalar[1][n].bas, ust + boyu / 2, 268).setOrigin(0, 0.5);
-          let gx = sx;
-          for (const p of pers) {
-            p.forEach((t, j) => list.add(scene.add.image(gx + tw / 2 + j * (tw + 2), ust + 10 + th / 2, tileKey(t)).setScale(k)));
-            gx += p.length * (tw + 2) + 12;
-          }
+          let taslar: Phaser.GameObjects.Image[] = [];
+          const ciz = () => {
+            scene.tweens.killTweensOf(taslar);
+            for (const o of taslar) o.destroy();
+            taslar = [];
+            let gx = sx;
+            for (const p of howToExample(ad, acik[n] ?? 0)) {
+              p.forEach((t, j) => taslar.push(scene.add.image(gx + tw / 2 + j * (tw + 2), ust0 + 10 + th / 2, tileKey(t)).setScale(k)));
+              gx += p.length * (tw + 2) + 12;
+            }
+            list.add(taslar);
+          };
+          ciz();
+          list.add(yenileTusu(scene, x + w - 26, ust + boyu / 2));
+          tuslar.push({
+            ust,
+            alt: ust + boyu,
+            bas: () => {
+              acik[n] = ((acik[n] ?? 0) + 1) % ornekSayisi(ad);
+              sfx.select();
+              ciz();
+              scene.tweens.add({ targets: taslar.map((o) => o.setAlpha(0)), alpha: 1, duration: dur(160) });
+            },
+          });
           ust += boyu + ARA;
         });
       } else {
