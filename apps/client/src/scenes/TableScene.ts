@@ -1541,7 +1541,8 @@ export class TableScene extends Phaser.Scene {
     star8(g, L.starX, h / 2 - 4, L.starR, 0.74);
     this.ruleChip = txt(this, L.starX, h / 2 - 5, '', L.chip, '#5a3300', 900, { align: 'center', lineSpacing: -4 }).setOrigin(0.5);
     this.ruleName = txt(this, L.textX, L.nameY, '', L.name, dark ? '#f3f6f8' : '#123c41', 900);
-    this.ruleDesc = new TasliYazi(this, L.textX, L.descY, '', { size: L.desc, color: dark ? '#b9c6cf' : '#4d6b68', weight: 800, kat: 1.5, maxW: L.descW, lineSpacing: L.descGap });
+    // öğreticinin büyütülmeyen kartında taş biraz kısa: ikinci satır kartın alt kalınlığına değmesin
+    this.ruleDesc = new TasliYazi(this, L.textX, L.descY, '', { size: L.desc, color: dark ? '#b9c6cf' : '#4d6b68', weight: 800, kat: this.ruleInner === RULE_INNER.tutorial ? 1.2 : 1.5, maxW: L.descW, lineSpacing: L.descGap });
     // fazlalık taşı ve yazısı kartın sağ ucunda; oyunda ▴ düğmesi onların üstünde (§30, hiçbir şeyi örtmez)
     // §60: yazı kartın krem yüzünde kalır (alt kalınlık bandı h-7…h)
     this.ruleExtra = this.add.image(L.extraX, h / 2 + L.extraDy, 'tile-back').setScale(L.extraScale);
