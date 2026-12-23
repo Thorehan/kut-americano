@@ -1,13 +1,13 @@
 import type { AuthProvider } from '@kut/core';
-import { type LoginProof, authStatus, linkProvider, sessionDropped, signInWith } from '../account';
+import { type AuthResult, type LoginProof, authStatus, guestMatches, linkProvider, sessionDropped, signInWith } from '../account';
 import { KORU_SEVIYE, koruSorulur, saglayiciAdlari } from '../koruKural';
 import { levelOf, profile } from '../profile';
 import { type FormWindow, formWindow } from './formWindow';
 import { alone, deviceLabel, guestProgress } from './login';
-import { BTN_H, BTN_W, drawProvider, linkedProviders, providerName, shownProviders } from './saglayici';
+import { BTN_W, drawProvider, linkedProviders, providerName, shownProviders } from './saglayici';
 
 /**
- * "İlerlemeni koru": misafir, hesabını Google'a (ileride Apple'a) isteğe bağlı bağlar; bağlamadan da her şeyi oynar.
+ * "İlerlemeni koru": misafir, hesabını Google'a (ileride Apple'a) isteğe bağlı bağlar (misafir maç hakkı: login.ts).
  * Yeri Ayarlar → Hesap; ayrıca Seviye 5'te misafire bir kez kendiliğinden çıkar. Sunucuda sağlayıcı kapalıyken hiçbiri yok.
  */
 
@@ -33,14 +33,21 @@ const names = (list: AuthProvider[], join: 've' | 'ya da') => saglayiciAdlari(li
 /**
  * Sağlayıcı düğmeleri + mesaj satırı. Hesap seçilince `use` çalışır; o sürerken `busy` true (pencere kapanmaz).
  * Olmadıysa düğme yeni belgeyle yeniden çizilir, mesaj kalır.
+ * `row`: giriş pencerelerindeki yerleşim (iki düğme yan yana); `ownMessage` false: pencerenin mesaj satırı zaten var.
  */
-function providerButtons(w: FormWindow<never>, use: (p: AuthProvider, proof: LoginProof) => Promise<void>, onReady = () => {}): { busy: () => boolean } {
+export function providerButtons<T>(
+  w: FormWindow<T>,
+  use: (p: AuthProvider, proof: LoginProof) => Promise<void>,
+  { onReady = () => {}, list = shownProviders(), row = false, ownMessage = true }: { onReady?: () => void; list?: AuthProvider[]; row?: boolean; ownMessage?: boolean } = {},
+): { busy: () => boolean } {
   const box = document.createElement('div');
-  box.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:${BTN_H + 4}px;width:${BTN_W}px;max-width:100%;margin:2px auto 0`;
+  const side = row && list.length > 1;
+  box.className = side ? 'sagl yatay' : 'sagl';
+  if (!side) box.style.width = `${BTN_W}px`;
   const line = document.createElement('span');
   line.style.color = '#a9d2cb';
   w.main.append(box);
-  w.messageRow();
+  if (ownMessage) w.messageRow();
   let busy = false;
   let round = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,13 +57,14 @@ function providerButtons(w: FormWindow<never>, use: (p: AuthProvider, proof: Log
     clearTimeout(timer);
     const live = () => my === round && w.wrap.isConnected;
     line.textContent = 'Hazırlanıyor…';
-    const hosts = shownProviders().map((p) => {
+    const width = side ? Math.floor((w.main.clientWidth - 14 * (list.length - 1)) / list.length) : BTN_W;
+    const hosts = list.map((p) => {
       const host = document.createElement('div');
-      host.style.cssText = `width:${BTN_W}px;max-width:100%;color-scheme:light`; // koyu sayfada çerçeve beyaz kutu çizmesin
+      host.style.cssText = `width:${width}px;max-width:100%;color-scheme:light`; // koyu sayfada çerçeve beyaz kutu çizmesin
       return { p, host };
     });
     box.replaceChildren(line, ...hosts.map((h) => h.host));
-    const done = await Promise.all(hosts.map(({ p, host }) => drawProvider(p, host, (proof) => live() && void take(p, proof))));
+    const done = await Promise.all(hosts.map(({ p, host }) => drawProvider(p, host, width, (proof) => live() && void take(p, proof))));
     if (!live()) return;
     const ok = done.filter((d) => d.ok);
     if (!ok.length) {
@@ -76,8 +84,9 @@ function providerButtons(w: FormWindow<never>, use: (p: AuthProvider, proof: Log
     timer = setTimeout(() => live() && !busy && void draw(), Math.max(30_000, Math.min(...ok.map((d) => d.validMs)) - 60_000));
   };
   const take = async (p: AuthProvider, proof: LoginProof) => {
-    if (busy) return;
+    if (busy || w.locked) return;
     busy = true;
+    w.lock(true);
     w.message('');
     line.textContent = 'Bağlanıyor…';
     box.replaceChildren(line);
@@ -85,6 +94,7 @@ function providerButtons(w: FormWindow<never>, use: (p: AuthProvider, proof: Log
       await use(p, proof);
     } finally {
       busy = false;
+      w.lock(false);
     }
     if (w.wrap.isConnected) void draw();
   };
@@ -92,7 +102,22 @@ function providerButtons(w: FormWindow<never>, use: (p: AuthProvider, proof: Log
   return { busy: () => busy };
 }
 
-type Ask = 'close' | 'linked' | { p: AuthProvider; proof: LoginProof };
+/** Bağlama denemesi: 'linked' · başka hesaba bağlı kimlik (o hesaba girilebilir) · hata metni. */
+export type LinkEnd = 'linked' | Taken | { error: string };
+export interface Taken {
+  p: AuthProvider;
+  proof: LoginProof;
+}
+
+export async function tryLink(p: AuthProvider, proof: LoginProof): Promise<LinkEnd> {
+  const r: AuthResult = await linkProvider(p, proof);
+  if (r.ok) return 'linked';
+  if (r.reason === 'baska') return { p, proof };
+  // sunucunun metni "önce onu kaldır" der; tek giriş yolu kaldırılamadığı için burada söylenmez
+  return { error: r.reason === 'dolu' ? `Bu hesap başka bir ${providerName(p)} hesabına bağlı.` : r.message };
+}
+
+type Ask = 'close' | 'linked' | Taken;
 
 function protectWindow(once: boolean, note: string): Promise<Ask> {
   const had = guestProgress();
@@ -104,27 +129,25 @@ function protectWindow(once: boolean, note: string): Promise<Ask> {
     else w.text([`${which} hesabını bağla. Telefonun değişirse ya da oyunu yeniden kurarsan bu hesaba geri dönersin${end}`]);
     if (had) w.chips(had);
     const b = providerButtons(
-      w as unknown as FormWindow<never>,
+      w,
       async (p, proof) => {
-        const r = await linkProvider(p, proof);
-        if (r.ok) w.done('linked');
-        else if (r.reason === 'baska') w.done({ p, proof });
-        // sunucunun metni "önce onu kaldır" der; tek giriş yolu kaldırılamadığı için burada söylenmez
-        else w.message(r.reason === 'dolu' ? `Bu hesap başka bir ${providerName(p)} hesabına bağlı.` : r.message);
+        const r = await tryLink(p, proof);
+        if (typeof r === 'object' && 'error' in r) w.message(r.error);
+        else w.done(r);
       },
-      () => once && markAsked(),
+      { onReady: () => once && markAsked() },
     );
     if (note) w.message(note);
     const close = () => !b.busy() && w.done('close');
     if (once) w.text(['İstediğin zaman Ayarlar → Hesap bölümünden de bağlayabilirsin.'], true);
-    else w.text([had ? 'Bağlamadan da her şeyi oynayabilirsin.' : `Daha önce bağladıysan aynı ${which} hesabını seç, eski hesabın açılır.`], true);
+    else w.text([had ? (guestMatches() ? 'Bağlamadan botlarla ve arkadaşlarınla oynayabilirsin.' : 'Bağlamadan da her şeyi oynayabilirsin.') : `Daha önce bağladıysan aynı ${which} hesabını seç, eski hesabın açılır.`], true);
     w.links(w.link('Şimdi değil', close));
     w.onBack = close;
   });
 }
 
 /** Seçilen kimlik başka oyun hesabına bağlı: o hesaba geçilebilir; bu cihazdaki ilerleme oraya geçmez, önceden söylenir. */
-function takenWindow(p: AuthProvider, proof: LoginProof): Promise<'back' | 'in' | { note: string }> {
+export function takenWindow(p: AuthProvider, proof: LoginProof): Promise<'back' | 'in' | { note: string }> {
   const had = guestProgress();
   return formWindow<'back' | 'in' | { note: string }>('Kayıtlı hesabın var', { d: 520, t: 540 }, (w) => {
     w.text([`Bu ${providerName(p)} hesabı başka bir oyun hesabına bağlı. O hesaba girebilirsin.`]);
@@ -189,7 +212,7 @@ export async function providerReturn(): Promise<boolean> {
   if (!list.length) return false;
   const ok = await formWindow<boolean>('Yeniden giriş yap', { d: 520, t: 540 }, (w) => {
     w.text(['Bu cihazdaki oturumun kapandı. Hesabın ve ilerlemen duruyor.', '\n', `Bağladığın ${names(list, 'ya da')} hesabını seç.`]);
-    const b = providerButtons(w as unknown as FormWindow<never>, async (p, proof) => {
+    const b = providerButtons(w, async (p, proof) => {
       const r = await signInWith(p, proof, deviceLabel());
       if (r.ok) w.done(true);
       else w.message(r.reason === 'yok' ? `Bu ${providerName(p)} hesabına bağlı oyun hesabı yok. Bağladığın hesabı seç.` : r.message);

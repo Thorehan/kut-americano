@@ -16,6 +16,10 @@ import {
   nickRight,
   refreshAccount,
   forgotPassword,
+  guestMatches,
+  providerLinked,
+  sessionDropped,
+  signInWith,
   remindLoginName,
   resendCode,
   resetPassword,
@@ -26,9 +30,11 @@ import {
 import { checkName, claimName } from '../net/names';
 import { levelOf, profile, saveProfile } from '../profile';
 import { type Field, type FormWindow, formWindow } from './formWindow';
-import { providerReturn } from './koru';
+import { misafirUyarilir } from '../koruKural';
+import { type Taken, providerButtons, providerReturn, takenWindow, tryLink } from './koru';
 import { showNotice } from './notice';
 import { fmt } from './rewards';
+import { providerName, shownProviders } from './saglayici';
 
 /**
  * Giriş ekranları (kayıt, giriş, oyun adı). Sunucudaki giriş sistemi kapalıyken (authStatus 'off') hiçbiri açılmaz.
@@ -62,22 +68,55 @@ export function guestProgress(): string[] | null {
   return [`Seviye ${levelOf(p.xp)}`, `${fmt(p.kp)} KP`, ...(p.badges.length ? [`${p.badges.length} rozet`] : [])];
 }
 
-type Choice = 'register' | 'login' | 'guest';
+type Choice = 'register' | 'login' | 'guest' | 'friends' | 'bots' | 'linked' | Taken;
 
-/** Kayıt ol / Giriş yap / kayıtsız. Kapatma yok: alttaki küçük satır botlarla sürdürür. */
-function gateWindow(online: boolean): Promise<Choice> {
+/**
+ * Pencerenin açıldığı an: 'first' uygulama açılışı · 'online' kayıt baştan şart · misafir maç hakkı (guestMatches)
+ * 'warn' son hak kaldı · 'over' hak bitti (arkadaş odası ve botlar açık kalır).
+ */
+type Gate = 'first' | 'online' | 'warn' | 'over';
+
+/** Kayıt ol / Giriş yap / Google, Apple / kayıtsız. E-postalı kayıt kapalıyken yalnız sağlayıcı düğmesi görünür. */
+function gateWindow(mode: Gate, note: string): Promise<Choice> {
   const had = guestProgress();
-  const fresh = !online && !had;
-  return formWindow<Choice>(fresh ? "Küt'e hoş geldin" : 'Hesabını tamamla', { d: 520, t: 560 }, (w) => {
-    if (fresh) w.text(['Hesabınla ilerlemen her cihazda seninle, online masalar açık.']);
+  const fresh = mode === 'first' && !had;
+  const mail = authStatus() === 'guest';
+  const list = shownProviders();
+  const end = had ? ':' : '.';
+  return formWindow<Choice>(fresh ? "Küt'e hoş geldin" : mode === 'warn' ? '1 misafir maçın kaldı' : 'Hesabını tamamla', { d: 520, t: 560 }, (w) => {
+    if (mode === 'warn') {
+      w.text(['Misafir olarak bir online maç daha oynayabilirsin.', '\n', 'Misafir hesabın yalnız bu cihazdan açılır.', '\n', `Kayıt olursan ilerlemen hesabında saklanır${end}`]);
+      if (had) w.chips(had);
+    } else if (mode === 'over') {
+      w.text(['Misafir maçların bitti. Online Maç için hesabını tamamla.', '\n', `İlerlemen korunur, hepsi hesabına geçer${end}`]);
+      if (had) w.chips(had);
+    } else if (had && guestMatches()) {
+      w.text(['Misafir hesabın yalnız bu cihazdan açılır.', '\n', 'Kayıt olursan ilerlemen hesabında saklanır:']);
+      w.chips(had);
+    } else if (fresh) w.text(['Hesabınla ilerlemen her cihazda seninle, online masalar açık.']);
     else if (had) {
       w.text(['Online oynamak için kısa bir kayıt gerekiyor.', '\n', 'İlerlemen korunur, hepsi hesabına geçer:']);
       w.chips(had);
     } else w.text(['Online oynamak için kısa bir kayıt gerekiyor.']);
-    w.buttons(w.button(fresh ? 'Giriş yap' : 'Hesabım var', 'slate', () => w.done('login')), w.button(fresh ? 'Kayıt ol' : 'Hesabımı tamamla', 'green', () => w.done('register')));
-    // Apple / Google düğmelerinin yeri burasıdır (hazır olunca): w.buttons(...)
-    w.links(w.link(fresh ? 'Kayıtsız dene (botlarla)' : 'Şimdilik botlarla oyna', () => w.done('guest')));
-    w.onBack = online ? () => w.done('guest') : null;
+    if (mail) w.buttons(w.button(fresh ? 'Giriş yap' : 'Hesabım var', 'slate', () => w.done('login')), w.button(fresh ? 'Kayıt ol' : 'Hesabımı tamamla', 'green', () => w.done('register')));
+    if (list.length) {
+      if (mail) w.or();
+      providerButtons(
+        w,
+        async (p, proof) => {
+          const r = await tryLink(p, proof);
+          if (typeof r === 'object' && 'error' in r) w.message(r.error);
+          else w.done(r);
+        },
+        { list, row: true },
+      );
+      if (note) w.message(note);
+    } else if (!mail) w.text(['Bu cihazda hesap bağlama henüz açık değil.'], true); // çıkmaz pencere olmasın
+    const later = () => w.done('guest');
+    if (mode === 'over') w.links(w.link('Arkadaşla oyna', () => w.done('friends')), w.link('Botlarla oyna', () => w.done('bots')));
+    // misafir hakkı varken kayıtsız oyuncu online da oynar: "botlarla" denmez
+    else w.links(w.link(mode === 'warn' ? 'Şimdi değil' : guestMatches() ? (fresh ? 'Kayıtsız dene' : 'Şimdi değil') : fresh ? 'Kayıtsız dene (botlarla)' : 'Şimdilik botlarla oyna', later));
+    w.onBack = mode === 'first' ? null : later;
   });
 }
 
@@ -286,6 +325,22 @@ function loginWindow(keep: { user: string }, closed: boolean): Promise<LoginEnd>
         w.fail(r.message, r.status === 0 ? undefined : pass);
       }),
     );
+    // oturumu kapanmış hesapta yalnız o hesaba bağlı olanlar
+    const list = shownProviders().filter((p) => !closed || providerLinked(p));
+    if (list.length) {
+      w.or();
+      w.wrap.classList.add('dar');
+      providerButtons(
+        w,
+        async (p, proof) => {
+          const r = await signInWith(p, proof, deviceLabel());
+          if (r.ok) return w.done('ok');
+          const none = closed ? 'Bağladığın hesabı seç.' : r.mail ? 'Giriş adın ve parolanla gir.' : 'Başka bir hesap seç.';
+          w.message(r.reason === 'yok' ? `Bu ${providerName(p)} hesabına bağlı oyun hesabı yok. ${none}` : r.message);
+        },
+        { list, row: true, ownMessage: false },
+      );
+    }
     w.links(w.link('Parolamı unuttum', leave('forgot')), w.link('Giriş adımı unuttum', leave('remind')));
     return keep.user ? pass : user;
   });
@@ -599,20 +654,59 @@ export function loginBusy(): boolean {
 }
 
 /** Seçimden sonuna dek akış; hesap tamamlandıysa true. */
-async function gate(scene: Phaser.Scene, online: boolean): Promise<boolean> {
+async function gate(scene: Phaser.Scene, mode: Gate): Promise<GateEnd> {
+  const ready = (): GateEnd => {
+    showNotice(scene, 'success', 'Hesabın hazır · online masalar açık');
+    return 'ok';
+  };
+  let note = '';
   for (;;) {
-    const pending = pendingCode();
-    const c = await gateWindow(online);
-    if (c === 'guest') return false;
+    const pending = authStatus() === 'guest' ? pendingCode() : Promise.resolve(null);
+    const c = await gateWindow(mode, note);
+    note = '';
+    if (c === 'guest') return 'no';
+    if (c === 'friends' || c === 'bots') return c;
+    if (c === 'linked') {
+      await nickFlow();
+      return ready();
+    }
+    if (typeof c === 'object') {
+      const t = await takenWindow(c.p, c.proof);
+      if (t === 'in') {
+        reloadGame();
+        return 'no';
+      }
+      if (t !== 'back') note = t.note;
+      continue;
+    }
     if (c === 'login') {
       const r = await loginFlow();
-      if (r === 'ok') return false; // oyun yeniden yükleniyor
+      if (r === 'ok') return 'no'; // oyun yeniden yükleniyor
       if (r === 'back') continue;
     }
-    if (await registerFlow(pending)) {
-      showNotice(scene, 'success', 'Hesabın hazır · online masalar açık');
-      return true;
-    }
+    if (await registerFlow(pending)) return ready();
+  }
+}
+
+/** 'ok' hesap hazır · 'no' vazgeçildi · hak bitti penceresinden arkadaş odası ya da botlar seçildi. */
+export type GateEnd = 'ok' | 'no' | 'friends' | 'bots';
+
+const GUEST_KEY = 'kut-misafir-uyari'; // resetProfile de siler (profile.ts)
+
+/** Misafirin son online maç hakkı kaldı: menüde bir kez söylenecek mi (sunucu ayarı kapalıyken hep false). */
+export function guestWarnDue(): boolean {
+  return misafirUyarilir({ hak: guestMatches(), kayitYolu: authStatus() === 'guest' || shownProviders().length > 0, status: authStatus(), dropped: sessionDropped(), asked: read(GUEST_KEY) === '1' });
+}
+
+/** Misafir hakkı penceresi: 'warn' son hak kaldı (bir kez) · 'over' hak bitti, online maç için kayıt gerekir. */
+export async function guestGate(scene: Phaser.Scene, mode: 'warn' | 'over'): Promise<GateEnd> {
+  if (running) return 'no';
+  running = true;
+  try {
+    if (mode === 'warn') write(GUEST_KEY, '1');
+    return await gate(scene, mode);
+  } finally {
+    running = false;
   }
 }
 
@@ -626,7 +720,7 @@ export async function firstGate(scene: Phaser.Scene): Promise<boolean> {
   if (running || !firstGateDue()) return false;
   running = true;
   try {
-    const ok = await gate(scene, false);
+    const ok = (await gate(scene, 'first')) === 'ok';
     write(ASKED_KEY, '1');
     return ok;
   } finally {
@@ -666,7 +760,7 @@ export async function requireAccount(scene: Phaser.Scene): Promise<boolean> {
       if (loginName() || !(await providerReturn())) await loginFlow(true);
       return false;
     }
-    const ok = await gate(scene, true);
+    const ok = (await gate(scene, 'online')) === 'ok';
     write(ASKED_KEY, '1');
     return ok && canPlayOnline();
   } finally {

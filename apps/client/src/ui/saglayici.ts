@@ -9,9 +9,8 @@ import { isNative } from '../native';
 
 const GOOGLE_JS = 'https://accounts.google.com/gsi/client';
 const LOAD_MS = 12_000;
-/** Google düğmesinin eni (en çok 400) ve boyu ("large"). */
+/** Google düğmesinin eni (en çok 400); boyu 40 ("large"). */
 export const BTN_W = 300;
-export const BTN_H = 40;
 
 interface GoogleId {
   initialize(o: { client_id: string; nonce: string; callback: (r: { credential?: string }) => void; auto_select: boolean; ux_mode: 'popup' }): void;
@@ -43,15 +42,15 @@ function loadGoogle(): Promise<boolean> {
   return loading;
 }
 
-type Draw = (host: HTMLElement, start: { nonce: string; clientId: string }, onProof: (p: LoginProof) => void) => Promise<boolean>;
+type Draw = (host: HTMLElement, start: { nonce: string; clientId: string }, width: number, onProof: (p: LoginProof) => void) => Promise<boolean>;
 
 /** Çizilebilen düğmeler. Apple'ınki eklenince (çekirdek ve sunucu hazır) buraya bir satır girer; o güne dek görünmez. */
 const DRAW: Partial<Record<AuthProvider, Draw>> = {
-  google: async (host, start, onProof) => {
+  google: async (host, start, width, onProof) => {
     if (!(await loadGoogle())) return false;
     const id = googleId()!;
     id.initialize({ client_id: start.clientId, nonce: start.nonce, auto_select: false, ux_mode: 'popup', callback: (r) => r.credential && onProof({ token: r.credential, nonce: start.nonce }) });
-    id.renderButton(host, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'center', width: BTN_W, locale: 'tr' });
+    id.renderButton(host, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'center', width, locale: 'tr' });
     return true;
   },
 };
@@ -74,9 +73,9 @@ export function linkedProviders(): AuthProvider[] {
 }
 
 /** Düğmeyi `host` içine çizer; oyuncu hesabını seçince `onProof`. validMs: düğmenin geçerli kaldığı süre. */
-export async function drawProvider(p: AuthProvider, host: HTMLElement, onProof: (proof: LoginProof) => void): Promise<{ ok: true; validMs: number } | { ok: false; message: string }> {
+export async function drawProvider(p: AuthProvider, host: HTMLElement, width: number, onProof: (proof: LoginProof) => void): Promise<{ ok: true; validMs: number } | { ok: false; message: string }> {
   const start = await providerStart(p);
   if (!start.ok) return { ok: false, message: start.message };
-  const drawn = await DRAW[p]!(host, start, onProof).catch(() => false);
+  const drawn = await DRAW[p]!(host, start, width, onProof).catch(() => false);
   return drawn ? { ok: true, validMs: start.validMs } : { ok: false, message: `${NAME[p]} düğmesi yüklenemedi. İnternetini kontrol et.` };
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -36,7 +36,7 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
-import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, loginBusy, requireAccount } from '../ui/login';
+import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, guestGate, guestWarnDue, loginBusy, requireAccount } from '../ui/login';
 import { askProtect, openProtect, protectDue } from '../ui/koru';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../ustaIpucu';
@@ -363,6 +363,7 @@ export class MenuScene extends Phaser.Scene {
       });
     }
     this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
+    this.watchGuest(); // misafirin son online maç hakkı (sunucu ayarı kapalıyken hiçbir şey çıkmaz)
     this.watchProtect(); // Seviye 5'te misafire bir kez "ilerlemeni koru" (kapalıyken hiçbir şey çıkmaz)
     const saved = loadSave();
     if (saved && !this.registry.get('resumeOffered')) {
@@ -1223,17 +1224,53 @@ export class MenuScene extends Phaser.Scene {
   }
   private gateQueued = false;
 
+  /** Bu menü dönüşünde hesap penceresi (misafir uyarısı ya da Seviye 5) çıktı: ikincisi sonraki dönüşe kalır. */
+  private accountShown = false;
+
+  /** Misafirin son online maç hakkı kaldı: menüde bir kez. */
+  private watchGuest() {
+    this.accountShown = false;
+    let queued = false;
+    const ask = () => {
+      if (queued || this.accountShown || !guestWarnDue()) return;
+      queued = true;
+      this.whenFree(1200, () => {
+        queued = false;
+        if (this.cameras.main.fadeEffect.isRunning || matchQueue.active) return void this.time.delayedCall(3000, ask);
+        if (this.accountShown || !guestWarnDue()) return;
+        this.accountShown = true;
+        void guestGate(this, 'warn').then(() => this.sys.isActive() && this.paintName());
+      });
+    };
+    ask();
+    const off = onAuthState(() => this.sys.isActive() && ask());
+    this.events.once('shutdown', off);
+  }
+
+  /** Misafir hakkı bitti: kayıt penceresi; botlar ve arkadaş odası oradan da açılır. */
+  private guestOver() {
+    void guestGate(this, 'over').then((r) => {
+      if (!this.sys.isActive()) return;
+      this.paintName();
+      if (r === 'ok') this.onlineTap();
+      else if (r === 'friends') this.friendsTap();
+      else if (r === 'bots') this.botsTap();
+    });
+  }
+
   /** Misafire bir kez "ilerlemeni koru": açılış pencereleri bitince, yalnız menüde. Oturumda en çok bir kez açılır. */
   private watchProtect() {
     let queued = false;
     const ask = () => {
-      if (queued || this.registry.get('koruAcildi') || !protectDue()) return;
+      // misafir uyarısıyla çakışırsa yalnız uyarı çıkar, bu soru sonraki menü dönüşüne kalır
+      if (queued || this.accountShown || guestWarnDue() || this.registry.get('koruAcildi') || !protectDue()) return;
       queued = true;
       this.whenFree(2000, () => {
         queued = false;
         // masaya geçiliyor ya da maç aranıyor: araya girilmez
         if (this.cameras.main.fadeEffect.isRunning || matchQueue.active) return void this.time.delayedCall(3000, ask);
-        if (!protectDue()) return;
+        if (this.accountShown || guestWarnDue() || !protectDue()) return;
+        this.accountShown = true;
         this.registry.set('koruAcildi', true);
         void askProtect();
       });
@@ -1262,6 +1299,7 @@ export class MenuScene extends Phaser.Scene {
       // güncelleme varken yeni maç eski sürümle aranmaz: önce güncellenir (§36 B5)
       if (this.updateFirst()) return;
       if (this.askAccount(() => this.onlineTap())) return;
+      if (guestMatches()?.left === 0) return this.guestOver();
       // önce ne oynamak istediğini seç, sonra ara
       return this.showOnlinePicker();
     }
@@ -1517,7 +1555,11 @@ export class MenuScene extends Phaser.Scene {
     else if (e.t === 'matchFailed') {
       this.closeMatchBox();
       // sunucu kayıt istedi (durum burada henüz bilinmiyorken basıldı): uyarı yerine "hesabını tamamla"
-      if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
+      if (e.reason === 'kayit' && e.misafir) {
+        // misafir hakkı bitti (sayı burada eskiydi)
+        if (guestMatches()?.left === 0) this.guestOver();
+        else showNotice(this, 'warn', e.message);
+      } else if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
       else if (e.reason === 'kilit' && !tableLockOf(e.table).open) this.showTableLock(e.table);
       else showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
@@ -1977,23 +2019,26 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
+  /** Arkadaşla: oda ekranı. */
+  private friendsTap() {
+    if (netYok(this)) return;
+    const left = onlineLockLeft();
+    if (left > 0) {
+      const m = Math.floor(left / 60_000);
+      const s = Math.ceil((left % 60_000) / 1000);
+      showNotice(this, 'penalty', `Çıkış cezası: ${m > 0 ? `${m} dk ` : ''}${s} sn`);
+      sfx.error();
+      return;
+    }
+    if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
+    const go = () => this.scene.start('lobby', {});
+    if (!this.askAccount(go)) go();
+  }
+
   private buildSideCards() {
     const online = connection.available;
     this.netPaint = [];
-    this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => {
-      if (netYok(this)) return;
-      const left = onlineLockLeft();
-      if (left > 0) {
-        const m = Math.floor(left / 60_000);
-        const s = Math.ceil((left % 60_000) / 1000);
-        showNotice(this, 'penalty', `Çıkış cezası: ${m > 0 ? `${m} dk ` : ''}${s} sn`);
-        sfx.error();
-        return;
-      }
-      if (this.updateFirst()) return; // §36 B5: oda eski sürümle kurulmaz
-      const go = () => this.scene.start('lobby', {});
-      if (!this.askAccount(go)) go();
-    }, undefined, online);
+    this.tileCard(146, 400, 'Arkadaşla', 'Oda kur ya da\nkodla katıl', 'team', 0x8a55ec, online ? undefined : 'YAKINDA', 0, () => this.friendsTap(), undefined, online);
     const done = load('kut-tutorial-done') === '1';
     this.tileCard(1134, 400, 'Öğretici', 'Adım adım\nöğren', 'cap', 0xffa928, undefined, 1, () => this.updateFirst() || this.showTutorialChoice(), done ? undefined : 'YENİ');
   }

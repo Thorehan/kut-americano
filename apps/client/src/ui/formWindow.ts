@@ -65,6 +65,8 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg .lnks{display:flex;flex-wrap:wrap;row-gap:14px;justify-content:space-around;gap:24px;margin-top:4px;padding-bottom:2px}
 .kg .dgm{display:flex;gap:14px;margin-top:4px;padding-bottom:7px}
 .kg button[disabled]{cursor:default}.kg .sol{opacity:.5;filter:saturate(.6)}
+.kg .yada{display:flex;align-items:center;gap:12px;color:#a9d2cb;font-size:14px;line-height:16px}.kg .yada::before,.kg .yada::after{content:"";flex:1;height:2px;border-radius:2px;background:#2a6a70}
+.kg .sagl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:44px;margin:2px auto 0;max-width:100%}.kg .sagl.yatay{flex-direction:row;gap:14px;margin:0;min-height:40px}
 .kg .cip{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.kg .cip span{background:#0a2428;border-radius:12px;padding:8px 14px;font-size:16px;font-weight:900}
 .kg .krt{display:flex;gap:14px}.kg .krt div{flex:1;background:#0a2428;border-radius:14px;padding:14px 16px;border:2px solid #2a6a70}.kg .krt b{display:block;font-size:16px;margin-bottom:4px}.kg .krt span{display:block}
 .kg .kod{position:relative;display:flex;gap:8px;justify-content:center;width:max-content;margin:0 auto}
@@ -76,6 +78,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 background:linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.35) 13px,rgba(255,255,255,0) 14px),linear-gradient(180deg,#f6bd3a 0,#f6bd3a 33px,#b36a12 33px)}
 .kg.tel{font-size:14px;padding:22px 0 8px}.kg.tel .ana{gap:9px}.kg.tel .oluk{height:44px}.kg.tel .yan{width:200px;padding:12px;gap:10px}
 .kg.ufak{padding:20px 0 4px}.kg.ufak form{padding:24px 16px 8px}.kg.ufak .ana{gap:6px}.kg.ufak .oluk{height:38px}.kg.ufak .ust{margin-bottom:2px}.kg.ufak .yan{width:186px;padding:10px;font-size:13px}.kg.ufak .dgm{margin-top:2px}.kg.ufak .dgm button{height:40px!important;line-height:40px!important}.kg.ufak .krt div{padding:8px 12px}.kg.ufak .lnks{margin-top:0}
+.kg.tel.dar:not(.ufak) .ana{gap:5px}
 .kg.kisa{padding:8px 0 0}.kg.kisa form{margin:0 auto auto;width:min(640px,94vw)!important;padding:10px 18px 12px;background:linear-gradient(180deg,#153f44,#0e2f33)}
 .kg.kisa .bas,.kg.kisa .yan,.kg.kisa .ana>*:not(.f):not(.msj):not(.ikili),.kg.kisa .f:not(.acik) .ust,.kg.kisa .f:not(.acik) .lnk{display:none}
 .kg.kisa .f:not(.acik){position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
@@ -418,6 +421,11 @@ export class FormWindow<T> {
     return row;
   }
 
+  /** İki giriş yolu arasındaki "ya da" çizgisi. */
+  or() {
+    this.main.append(div('yada', 'ya da'));
+  }
+
   button(t: string, color: 'green' | 'slate' | 'red', run: (() => void) | null, width = 0): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = run ? 'button' : 'submit';
@@ -481,6 +489,15 @@ export class FormWindow<T> {
     (b.firstElementChild as HTMLElement).textContent = on ? 'Bekle…' : this.submitLabel;
     this.next.classList.toggle('sol', on);
     this.center();
+  }
+
+  /** Pencere dışında bir iş (Google / Apple bağlama) sürerken düğmeler ve geri çalışmaz. */
+  lock(on: boolean) {
+    this.working = on;
+  }
+
+  get locked(): boolean {
+    return this.working;
   }
 
   back() {
