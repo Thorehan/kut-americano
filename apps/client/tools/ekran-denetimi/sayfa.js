@@ -126,8 +126,8 @@
     'masa-tekli': () => masa('solo', false),
     'masa-tanitim': () => masa('solo', true),
     'masa-takim': () => masa('team', false),
-    'pencere-ad': () => pencere({ title: 'Oyuncu adın', value: 'Oyuncu 3', maxLength: 16, okLabel: '2 video izle · Kaydet', note: 'İsim değiştirmek 2 kısa video ister (en fazla 3).', foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez', check: async () => ({ ok: false, text: 'Bu ad alınmış', suggestions: ['Oyuncu 07', 'Oyuncu TR', 'Oyuncu 34'] }) }),
-    'pencere-onay': () => pencere({ title: 'SON ONAY', note: 'Emin misin? Silmek için oyuncu adını aynen yaz: Oyuncu 3', placeholder: 'Oyuncu 3', maxLength: 16, okLabel: 'Hesabı Sil', danger: true }),
+    'pencere-ad': () => pencere({ title: 'Oyun adın', value: 'Oyuncu 3', maxLength: 16, okLabel: '2 video izle · Kaydet', note: 'Ad değiştirmek 2 kısa video ister (en fazla 3).', foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez', check: async () => ({ ok: false, text: 'Bu ad alınmış', suggestions: ['Oyuncu 07', 'Oyuncu TR', 'Oyuncu 34'] }) }),
+    'pencere-onay': () => pencere({ title: 'SON ONAY', note: 'Emin misin? Silmek için oyun adını aynen yaz: Oyuncu 3', placeholder: 'Oyuncu 3', maxLength: 16, okLabel: 'Hesabı Sil', danger: true }),
     // N41: bütün HTML pencere çağrıları (MenuScene, LobbyScene, SpectateScene, friends, tester, rename)
     'pencere-hediye': () => pencere({ title: 'HEDİYE KODU', note: 'Sana verilen kodu yaz (büyük/küçük harf fark etmez).', placeholder: 'KUT-XXXX-XXXX', maxLength: 32, upper: true, okLabel: 'Kullan' }),
     'pencere-oda': () => pencere({ title: 'Oda kodu', placeholder: 'ABCD', maxLength: 4, upper: true, okLabel: 'Katıl' }),
