@@ -164,7 +164,7 @@ describe('oylama', () => {
     for (const i of [0, 1]) {
       expect(cs[i].st.pauseCan).toEqual({ stop: i === 0, ask: false, why: 'tekli', team: 0, round: false });
       p(i, 'ask');
-      expect(cs[i].errors.at(-1)).toContain('takımlı');
+      expect(cs[i].errors.at(-1)).toContain('eşli oyunda');
       expect(cs[i].st.pauseVote).toBeUndefined();
     }
     p(0, 'stop');
