@@ -94,6 +94,8 @@ import {
   isKeepOp,
   newNonce,
   LoginGate,
+  MasaView,
+  QueueGate,
   NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
@@ -471,13 +473,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number; ciftOkeyMor?: number };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
   }
 
   const wss = new WebSocketServer({
@@ -561,21 +563,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     if ((req.url ?? '').startsWith('/mm')) {
-      const gate = fullLogin
-        ? new LoginGate<MMClientMsg>(
-            async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
-            () => ws.readyState === WebSocket.OPEN,
-            (m) => matchmaker.handle(mmc, m),
-            () => mmc.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
-          )
-        : null;
       const mmc = { send: (m: MMServerMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)) };
+      const gate = new QueueGate({
+        login: fullLogin,
+        facts: (t) => accountFacts(`Bearer ${t}`),
+        alive: () => ws.readyState === WebSocket.OPEN,
+        run: (m) => matchmaker.handle(mmc, m),
+        send: mmc.send,
+      });
       ws.on('message', (data) => {
         try {
           const m = JSON.parse(String(data)) as MMClientMsg;
           if (!m || typeof m !== 'object') return;
-          if (gate) void gate.receive(m);
-          else matchmaker.handle(mmc, m);
+          void gate.receive(m);
         } catch {
           /* bozuk mesaj */
         }

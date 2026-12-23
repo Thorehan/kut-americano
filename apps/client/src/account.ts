@@ -1,4 +1,4 @@
-import { type AuthProvider, type OwnerTestersReply, type RoomSummary, bindTesterPass, ciftOkeyOn } from '@kut/core';
+import { type AuthProvider, type OwnerTestersReply, type RoomSummary, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
@@ -177,6 +177,51 @@ function applyCounts(body: { counts?: unknown }) {
     /* depolama kapalı */
   }
   for (const l of [...countListeners]) l();
+}
+
+// ------------------------------------------------------------ online masa kilidi
+
+const MASA_KEY = 'kut-masa';
+const masaListeners = new Set<() => void>();
+
+/**
+ * Sunucunun saydığı online seviye ve masa galibiyetleri (son bilinen değer cihazda da durur). null: henüz bilinmiyor
+ * ya da sunucu kilidi bilmiyor; o zaman masa kilitli gösterilmez, "Maç Ara"da sunucu denetler.
+ */
+export function onlineProgress(): MasaView | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(MASA_KEY) ?? 'null') as { id?: string; v?: MasaView } | null;
+    if (c && acc && c.id === acc.id && c.v?.tables) return c.v;
+  } catch {
+    /* depolama kapalı ya da bozuk */
+  }
+  return null;
+}
+
+/** Masanın kilit durumu: açık mı, koşullar ve bugünkü değerler (eşikler çekirdekte: TABLE_LOCKS). */
+export function tableLockOf(table: TableId): LockState {
+  const v = onlineProgress();
+  return v ? tableLock(table, v) : { open: true };
+}
+
+/** Online seviye ya da galibiyet sayıları değişti; dönen işlev dinlemeyi bırakır. */
+export function onOnlineProgress(fn: () => void): () => void {
+  masaListeners.add(fn);
+  return () => void masaListeners.delete(fn);
+}
+
+/** Sunucudan gelen sayılar. Profil yanıtında yoksa sunucu kilidi bilmiyordur: eldeki değer bırakılır. */
+export function applyMasa(v: unknown) {
+  if (!acc) return;
+  const next = v && typeof v === 'object' && (v as MasaView).tables ? (v as MasaView) : null;
+  if (JSON.stringify(next) === JSON.stringify(onlineProgress())) return;
+  try {
+    if (next) localStorage.setItem(MASA_KEY, JSON.stringify({ id: acc.id, v: next }));
+    else localStorage.removeItem(MASA_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+  for (const l of [...masaListeners]) l();
 }
 
 function applyCiftOkey(body: { ciftOkey?: unknown; ciftOkeyMor?: unknown }) {
@@ -625,6 +670,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyTesterReply(p.body);
   applyCiftOkey(p.body);
   applyCounts(p.body);
+  applyMasa(p.body.masa);
   applyMail(p.body);
   payGiftDebits(p.body.giftDebits);
   applyPassView(p.body.pass);
@@ -916,6 +962,7 @@ async function sync(): Promise<void> {
         applyTesterReply(r.body);
         applyCiftOkey(r.body);
         applyCounts(r.body);
+        applyMasa(r.body.masa);
         applyMail(r.body);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
         applyAuthReply(r.body, true);
@@ -989,6 +1036,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyAuthReply(r.body, false);
     applyCiftOkey(r.body);
     applyCounts(r.body);
+    applyMasa(r.body.masa);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin

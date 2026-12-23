@@ -1,5 +1,6 @@
 import { reportNet } from './online';
-import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TableId } from '@kut/core';
+import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TABLE_LOCKS, TableId } from '@kut/core';
+import { accountToken, applyMasa } from '../account';
 import { SERVER_URLS, withAccount } from './connection';
 
 /**
@@ -84,7 +85,10 @@ export class MatchQueue {
       this.everOpened = true;
       this.retries = 0;
       clearTimeout(timeout);
-      this.send(withAccount({ t: 'queue', ...this.me!, pref: this.pref, table: this.table }));
+      const m = withAccount({ t: 'queue' as const, ...this.me!, pref: this.pref, table: this.table });
+      // kilitli olabilen masada sunucu sayaçlara bakar: misafir hesap da anahtarını gönderir
+      const acc = m.acc ?? (TABLE_LOCKS[this.table] && accountToken());
+      this.send(acc ? { ...m, acc } : m);
       this.ping = setInterval(() => this.send({ t: 'ping' }), 20_000);
     };
     ws.onmessage = (e) => {
@@ -97,6 +101,7 @@ export class MatchQueue {
       if (m.t === 'queued') this.emit({ kind: 'queued', waiting: m.waiting });
       else if (m.t === 'match' || m.t === 'matchReady') this.emit(m);
       else if (m.t === 'matchFailed') {
+        if (m.reason === 'kilit') applyMasa(m.masa); // sayılar ekrandan yeni: kilit kartı da düzelsin
         this.emit(m);
         if (!m.requeued) this.stop();
       }

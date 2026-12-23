@@ -138,6 +138,9 @@ import {
   isKeepOp,
   newNonce,
   LoginGate,
+  MasaGame,
+  MasaView,
+  QueueGate,
   NEED_ACCOUNT,
   type AuthEnv,
   type AuthPublicEnv,
@@ -540,13 +543,13 @@ async function testerPass(env: Env, auth: string | null, pass: unknown, ip: stri
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; ciftOkey?: number; ciftOkeyMor?: number };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; ciftOkey?: number; ciftOkeyMor?: number };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
 }
 
 function newCode(): string {
@@ -717,8 +720,8 @@ export class RoomDO extends DurableObject<Env> {
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
-        // okey ödülü varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
-        void send().catch(() => (game.mail ? send() : undefined)).catch(() => {});
+        // okey ödülü ya da masa sayacı varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
+        void send().catch(() => (game.mail || game.masa ? send() : undefined)).catch(() => {});
       }
     };
     return room;
@@ -1213,7 +1216,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number }): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
   }
 
@@ -1502,22 +1505,21 @@ export class MatchmakerDO extends DurableObject<Env> {
       },
     };
     let closed = false;
-    const gate = loginOpen(this.env)
-      ? new LoginGate<MMClientMsg>(
-          (t) => isRegisteredToken(this.env, t),
-          () => !closed,
-          (m) => this.mm.handle(client, m),
-          () => client.send({ t: 'matchFailed', requeued: false, message: NEED_ACCOUNT, reason: 'kayit' }),
-        )
-      : null;
+    // giriş sistemi açıksa kayıtlı hesap, kilitli masada koşul aranır (Çaylak'ta hesap okunmaz)
+    const gate = new QueueGate({
+      login: loginOpen(this.env),
+      facts: (t) => accountFacts(this.env, `Bearer ${t}`),
+      alive: () => !closed,
+      run: (m) => this.mm.handle(client, m),
+      send: client.send,
+    });
     serverSide.addEventListener('message', (e) => {
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
       try {
         const m = JSON.parse(data) as MMClientMsg;
         if (!m || typeof m !== 'object') return;
-        if (gate) void gate.receive(m);
-        else this.mm.handle(client, m);
+        void gate.receive(m);
       } catch {
         /* bozuk mesaj */
       }
