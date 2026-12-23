@@ -861,6 +861,19 @@ function backupDropped(a: StoredAccount) {
   }
 }
 
+/** Silinen hesabın yedeği cihazda kalmaz (başka hesapların yedeğine dokunulmaz). */
+function dropBackup(id: string) {
+  try {
+    const list = oldAccounts();
+    const keep = list.filter((o) => o.id !== id);
+    if (keep.length === list.length) return;
+    if (keep.length) localStorage.setItem(OLD_KEY, JSON.stringify(keep));
+    else localStorage.removeItem(OLD_KEY);
+  } catch {
+    /* depolama yok */
+  }
+}
+
 /** Sunucu 401 dedi: jeton silinmez, yedeklenir; durum 'dropped' olur ve dinleyicilere haber verilir. */
 function markDropped() {
   if (!acc) return;
@@ -1175,26 +1188,37 @@ async function upload(keepalive: boolean): Promise<boolean> {
 }
 
 /**
- * Hesabı kalıcı olarak sil: sunucudaki veri + cihazdaki ilerleme. Sunucuya ulaşılamazsa
- * hiçbir şey silinmez ve false döner (yarım silme olmasın).
+ * Hesabı kalıcı olarak sil: sunucudaki veri + cihazdaki ilerleme. Sunucuya ulaşılamazsa ya da sunucu
+ * hesabı tanımazsa cihazdan da bir şey silinmez ve false döner (yarım silme olmasın).
  */
 export async function deleteAccount(): Promise<boolean> {
   return (await deleteAccountWith()).ok;
 }
 
-/** Aynı silme; kayıtlı hesap parola ister (sunucu denetler), ret nedeni `message`dadır. */
+/**
+ * Aynı silme; kayıtlı hesap parola ister (sunucu denetler), ret nedeni `message`dadır.
+ * `reason: 'taninmadi'`: sunucu bu cihazdaki hesabı tanımıyor, silme yapılamadı (hesap sunucuda duruyor da olabilir,
+ * önceden silinmiş de). Ekran bunu söyler ve isterse `forgetDevice()` ile yalnız cihazdaki kaydı siler.
+ */
 export async function deleteAccountWith(password?: string): Promise<AuthResult> {
   if (timer) clearTimeout(timer);
   if (acc) {
     const r = await api('DELETE', '/v1/account', password !== undefined ? { password } : undefined);
     if (!r) return { ok: false, status: 0, message: OFFLINE };
     // oturumu kapanmış kayıtlı hesap silinmiş sayılmaz: önce giriş
-    if (r.status !== 200 && (r.status !== 401 || r.body.reason === 'signedOut')) return { ok: false, status: r.status, message: String(r.body.error ?? 'Hesap silinemedi.') };
+    if (r.status === 401 && r.body.reason !== 'signedOut') return { ok: false, status: 401, reason: 'taninmadi', message: 'Sunucu bu hesabı tanımıyor, silme yapılamadı.' };
+    if (r.status !== 200) return { ok: false, status: r.status, message: String(r.body.error ?? 'Hesap silinemedi.') };
   }
+  forgetDevice();
+  return { ok: true };
+}
+
+/** Yalnız bu cihazdaki kaydı siler (hesap, ilerleme, jeton yedeği); sunucudaki hesaba dokunmaz. */
+export function forgetDevice(): void {
+  if (acc) dropBackup(acc.id);
   const wasDropped = state === 'dropped';
   forgetAccount();
   if (wasDropped) dropListeners.forEach((fn) => fn());
-  return { ok: true };
 }
 
 /**
