@@ -299,6 +299,20 @@ describe('gelen kutusu', () => {
     expect(w.kutu.map.size).toBe(0);
   });
 
+  it('bildiren hesabını silince yalnız kendi bildirimi gider; başka bildirimi olmayan iş de silinir', async () => {
+    const w = world();
+    const g = { acct: 'h1', ad: 'H1', neden: 'ad' as const };
+    await kutuBildir(w.kutu, { ...g, from: 'a' }, 1);
+    await kutuBildir(w.kutu, { ...g, from: 'b', neden: 'hile' }, 2);
+    await kutuBildir(w.kutu, { ...g, acct: 'h2', ad: 'H2', from: 'a' }, 3);
+    await kutuForget(w.kutu, 'a');
+    const left = [...w.kutu.map.values()];
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ acct: 'h1', by: [{ neden: 'hile', at: 2 }] });
+    await kutuForget(w.kutu, 'b');
+    expect(w.kutu.map.size).toBe(0);
+  });
+
   it('yollar', () => {
     expect([destekOpOf('POST', '/v1/destek'), destekOpOf('POST', '/v1/bildir'), destekOpOf('GET', '/v1/destek')]).toEqual(['mesaj', 'bildir', null]);
     expect([ownerKutuOpOf('GET', '/v1/owner/kutu'), ownerKutuOpOf('POST', '/v1/owner/kutu/ad'), ownerKutuOpOf('POST', '/v1/owner/kutu'), ownerKutuOpOf('GET', '/v1/owner/kutu/ad')]).toEqual(['list', 'ad', null, null]);
