@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  PASS,
+  PASS_THEMES,
+  type PassView,
+  freeReward,
   type AccountRecord,
   type Client,
   type KutuOyun,
@@ -16,6 +20,7 @@ import {
   Room,
   accountRequest,
   createAccount,
+  emptyPass,
   kutuAc,
   memoryAccounts,
   mulberry32,
@@ -27,6 +32,7 @@ import {
   parcaNumaralari,
   parcaOpOf,
   parcaRequest,
+  passOf,
   postaDrop,
   postaTake,
   secretMatches,
@@ -558,5 +564,112 @@ describe('oda', () => {
     bitir(room, [0, 1, 2, 3]);
     await new Promise((r) => setTimeout(r, 0));
     expect(cs.flatMap((c) => c.msgs).some((m) => m.t === 'kutu')).toBe(false);
+  });
+});
+
+describe('Küt Pass kutuları', () => {
+  const KADEME = PASS_THEMES.kis.kutu!;
+  const GUN = 24 * HOUR;
+  const pass = (r: { body: unknown }) => (r.body as { pass: PassView }).pass;
+  async function dolu(over: Partial<AccountRecord> = {}) {
+    const h = await hesap({ pass: { ...emptyPass(NOW), pts: PASS.tiers * PASS.step }, ...over });
+    const kademe = (tier: number, a: ParcaAyar | null = A, at = NOW, lane = 'free') => accountRequest(h.store, 'passClaim', h.secret, { lane, tier }, at, undefined, undefined, undefined, a);
+    const kutular = async () => ((await h.rec()).parca?.kutu ?? []).map((x) => [x.id, x.k]);
+    return { ...h, kademe, kutular };
+  }
+
+  it('dört kademede KP yerinde durur, yanında bir kutu gelir; bekleyen sınırı dolu olsa da eklenir', async () => {
+    expect(KADEME).toEqual([3, 9, 21, 27]);
+    expect(KADEME.every((t) => freeReward(PASS_THEMES.kis, t).kind === 'kp')).toBe(true);
+    const bekleyen = Array.from({ length: DEGER.bekleyen }, (_, i): ParcaKutu => ({ id: `o:${i}`, k: 'oyun', at: 1 }));
+    const h = await dolu({ parca: { kutu: bekleyen } });
+    for (let t = 1; t <= PASS.tiers; t++) {
+      const r = await h.kademe(t);
+      expect(r).toMatchObject({ status: 200, body: { reward: freeReward(PASS_THEMES.kis, t) } });
+      const id = (r.body as { kutu?: string }).kutu;
+      if (KADEME.includes(t)) expect(view(r).kutular.at(-1)).toMatchObject({ id, k: 'pass' });
+      else expect(id).toBeUndefined();
+    }
+    expect((await h.kutular()).filter(([, k]) => k === 'pass')).toHaveLength(4);
+  });
+
+  it('yinelenen istek, yeniden okuma ve açılmış kutu ikinci kutu vermez', async () => {
+    const h = await dolu();
+    const [a, b] = [await h.kademe(3), await h.kademe(3)];
+    const id = (a.body as { kutu: string }).kutu;
+    expect(b.body).toMatchObject({ already: true, kutu: id });
+    expect((await h.iste('ac', { id })).status).toBe(200);
+    await h.al();
+    expect((await h.kademe(3)).body).not.toHaveProperty('kutu');
+    expect(await h.kutular()).toEqual([]);
+  });
+
+  it('ulaşılmamış kademe ve ücretli yol kutu vermez', async () => {
+    const h = await dolu({ pass: { ...emptyPass(NOW), pts: 200 } });
+    expect((await h.kademe(3)).status).toBe(403);
+    expect((await h.kademe(1, A, NOW, 'paid')).status).toBe(403);
+    expect((await h.rec()).parca).toBeUndefined();
+  });
+
+  it('kapalıyken ve durdurulmuşken bugünkü gibi: yalnız KP, alan yok', async () => {
+    for (const a of [null, ayar({}, 'dur')]) {
+      const h = await dolu();
+      const r = await h.kademe(3, a);
+      expect(r).toMatchObject({ status: 200, body: { reward: { kind: 'kp', kp: 60 } } });
+      expect(r.body).not.toHaveProperty('kutu');
+      expect(pass(r)).not.toHaveProperty('kutu');
+      expect(pass(await h.al(a))).not.toHaveProperty('kutu');
+      expect((await h.rec()).parca).toBeUndefined();
+    }
+  });
+
+  it('ay içinde açılırsa önceden alınan kademelerin kutusu bir kez gelir; geçen ayınki gelmez', async () => {
+    const h = await dolu();
+    for (const t of [3, 4, 9]) await h.kademe(t, null);
+    await h.al(A, { posta: 1 }); // parça kutusunu bilmeyen istemci okurken kayıt değişmez
+    expect(await h.kutular()).toEqual([]);
+    const r = await h.al();
+    expect(pass(r).kutu).toEqual(KADEME);
+    expect(view(r).kutular.map((x) => x.id)).toEqual(['pass:2027-01:3', 'pass:2027-01:9']);
+    await h.al();
+    expect(await h.kutular()).toHaveLength(2);
+
+    const gec = await dolu();
+    await gec.kademe(3, null);
+    const subat = await gec.al(A, { posta: 1, parca: 1 }, NOW + 30 * GUN);
+    expect(pass(subat)).not.toHaveProperty('kutu');
+    expect(await gec.kutular()).toEqual([]);
+  });
+
+  it('ertesi yıl aynı ayda kutular yeniden kazanılır', async () => {
+    const h = await dolu();
+    await h.kademe(3);
+    const sonra = NOW + 365 * GUN;
+    const yeni = passOf((await h.rec()).pass, sonra);
+    expect(yeni).toMatchObject({ m: '2028-01', pts: 0, claimed: [] });
+    expect(yeni).not.toHaveProperty('kutu');
+    await h.store.save({ ...(await h.rec()), pass: { ...yeni, pts: 300 } });
+    expect((await h.kademe(3, A, sonra)).body).toMatchObject({ kutu: 'pass:2028-01:3' });
+    expect(await h.kutular()).toHaveLength(2);
+  });
+
+  it('test kipinde yalnız test oyuncusu alır; sıfırlayınca kutular yeniden gelir', async () => {
+    const T = ayar({}, 'test');
+    const obur = await dolu();
+    expect((await obur.kademe(3, T)).body).not.toHaveProperty('kutu');
+    const h = await dolu(TESTER);
+    expect((await h.kademe(3, T)).body).toHaveProperty('kutu');
+    await h.iste('test', { op: 'sifirla' }, T);
+    expect(await h.kutular()).toEqual([]);
+    await h.al(T);
+    expect(await h.kutular()).toEqual([['pass:2027-01:3', 'pass']]);
+  });
+
+  it('eski istemcinin profil yazması kutuyu ve kaydını silmez', async () => {
+    const h = await dolu();
+    await h.kademe(3);
+    expect((await h.yaz({ kp: 60 })).status).toBe(200);
+    await h.al();
+    expect(await h.kutular()).toHaveLength(1);
   });
 });

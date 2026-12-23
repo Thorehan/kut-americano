@@ -22,8 +22,8 @@ import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
-import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
-import { karsilamaKutusu, parcaField, parcaYaz, type ParcaAyar, type ParcaData } from './parca';
+import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
+import { type ParcaAyar, type ParcaData, karsilamaKutusu, parcaField, parcaYaz, passKutuId, passKutuKademe, passKutulari } from './parca';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
 import type { GorulmeData } from './hareketsiz';
@@ -259,8 +259,9 @@ export function countsView(rec: AccountRecord): { friendGames: number; invites: 
 export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim';
 
 /** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
-export function passViewOf(rec: AccountRecord, now: number) {
-  return passView(passOf(rec.pass, now), rec.passItems ?? [], now);
+export function passViewOf(rec: AccountRecord, now: number, parca: ParcaAyar | null = null): PassView {
+  const kutu = passKutuKademe(rec, parca, now);
+  return { ...passView(passOf(rec.pass, now), rec.passItems ?? [], now), ...(kutu ? { kutu } : {}) };
 }
 
 /** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
@@ -311,27 +312,31 @@ export async function accountRequest(
   if (op === 'get') {
     const touched = await touchSession(rec, secret, now);
     if (touched) await store.save((rec = touched));
-    // parça kutusunu bilen istemci: hak ettiyse karşılama kutusu Posta'ya düşer (bir kez)
+    // parça kutusunu bilen istemci: hak ettiyse karşılama kutusu Posta'ya düşer (bir kez), Pass'in eksik kutuları eklenir
     const kutulu = !!parca && !!(body as { parca?: unknown } | null)?.parca;
     if (kutulu) {
       rec = (await store.load()) ?? rec;
-      const hos = karsilamaKutusu(rec, parca, now);
-      if (hos) await store.save((rec = hos));
+      const next = passKutulari(karsilamaKutusu(rec, parca, now) ?? rec, parca, now);
+      if (next !== rec) await store.save((rec = next));
     }
     const right = nickRight(rec);
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
-  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now) } };
+  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca) } };
   if (op === 'passClaim') {
     const b = (body ?? {}) as { lane?: unknown; tier?: unknown };
     const r = claimPass(passOf(rec.pass, now), rec.passItems ?? [], b.lane, b.tier);
     if (!r.ok) return err(r.status, r.error);
-    if (!r.already) await store.save({ ...rec, pass: r.pass, passItems: r.items });
-    return { status: 200, body: { reward: r.reward, pass: passView(r.pass, r.items, now), ...(r.already ? { already: true } : {}) } };
+    // kademede parça kutusu da varsa aynı yazmayla bekleyenlere eklenir
+    const next = passKutulari(r.already ? rec : { ...rec, pass: r.pass, passItems: r.items }, parca, now);
+    if (next !== rec) await store.save(next);
+    const alan = parcaField(next, parca, now);
+    const kutu = alan.parca?.kutular.find((x) => x.id === passKutuId(r.pass.m, b.tier as number))?.id;
+    return { status: 200, body: { reward: r.reward, pass: passViewOf(next, now, parca), ...(r.already ? { already: true } : {}), ...(kutu ? { kutu } : {}), ...alan } };
   }
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
@@ -385,7 +390,7 @@ export async function accountRequest(
   const next: AccountRecord = { ...pruneReferral(off?.rec ?? closed, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...parcaField(next, parca, now), ...(off ? { offlineKp: off.reply } : {}) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now, parca), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...parcaField(next, parca, now), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

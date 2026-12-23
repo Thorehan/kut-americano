@@ -19,7 +19,7 @@ import { type AccountRecord, type AccountStore, type ApiResult, isRegistered } f
 import { SHORT_ROUNDS } from './contracts';
 import { addKpDebit, giftBalance } from './gifts';
 import { addMail } from './posta';
-import { trDayNum, trWeekNum } from './pass';
+import { passOf, passThemeOf, trDayNum, trWeekNum } from './pass';
 import { type Rand, secureRand } from './rng';
 import { isTesterRecord } from './spectate';
 
@@ -163,8 +163,8 @@ const yeniKutu = (rec: AccountRecord, a: ParcaAyar | null): a is ParcaAyar => pa
 
 // ------------------------------------------------------------------ kayıt
 
-/** oyun: online oyun sonu · gun: 7. gün · hos: karşılama · kp: KP ile alınan. */
-export const KUTU_TUR = ['oyun', 'gun', 'hos', 'kp'] as const;
+/** oyun: online oyun sonu · gun: 7. gün · hos: karşılama · kp: KP ile alınan · pass: Küt Pass kademesi. */
+export const KUTU_TUR = ['oyun', 'gun', 'hos', 'kp', 'pass'] as const;
 export type KutuTur = (typeof KUTU_TUR)[number];
 
 export interface ParcaKutu {
@@ -339,6 +339,29 @@ export function karsilamaKutusu(rec: AccountRecord, a: ParcaAyar | null, now: nu
   if (!yeniKutu(rec, a) || rec.parca?.hos || (a.kayit && !isRegistered(rec))) return null;
   if (!Object.values(rec.masa?.tables ?? {}).some((t) => (t?.games ?? 0) > 0)) return null;
   return addMail({ ...rec, parca: { ...rec.parca, hos: true } }, { id: `h:${yeniId()}`, k: 'bilgi', title: 'Hoş geldin kutun', text: 'İçinden bir eşya parçası çıkar. Yedi ayrı parçayı topla, eşyayı birleştir.', at: now, kutu: true }, now);
+}
+
+// ------------------------------------------------------------------ Küt Pass
+
+/** Bu ay ücretsiz yolda parça kutusu da gelen kademeler; bu hesaba yeni kutu verilmiyorsa undefined. */
+export function passKutuKademe(rec: AccountRecord, a: ParcaAyar | null, now: number): readonly number[] | undefined {
+  return yeniKutu(rec, a) ? passThemeOf(passOf(rec.pass, now).m)?.kutu : undefined;
+}
+
+/** Kademenin kutusu: ay ve kademe başına tek kimlik. */
+export const passKutuId = (ay: string, kademe: number): string => `pass:${ay}:${kademe}`;
+
+/**
+ * Alınmış kademelerin verilmemiş kutularını bekleyenlere ekler (bekleyen sınırına bakılmaz: ödül kaybolmasın). Kademe
+ * alınırken ve profil okunurken çağrılır: özellik ay içinde açılırsa kademeyi önceden alan da kutusunu bir kez alır.
+ * Geçen ayın kutusu sonradan verilmez. Değişiklik yoksa aynı nesne.
+ */
+export function passKutulari(rec: AccountRecord, a: ParcaAyar | null, now: number): AccountRecord {
+  const pass = passOf(rec.pass, now);
+  const verilen = pass.kutu ?? [];
+  const eksik = (passKutuKademe(rec, a, now) ?? []).filter((t) => pass.claimed.includes(t) && !verilen.includes(t));
+  if (!eksik.length) return rec;
+  return eksik.reduce((r, t) => kutuEkle(r, { id: passKutuId(pass.m, t), k: 'pass', at: now }), { ...rec, pass: { ...pass, kutu: [...verilen, ...eksik] } });
 }
 
 // ------------------------------------------------------------------ profil yazımı ve görünüm
@@ -539,6 +562,7 @@ async function testIslemi(rec: AccountRecord, b: Record<string, unknown>, a: Par
     return tamam({ ...rec, parca: { ...rest, gun7: 0 } });
   }
   // işlenmemiş KP durur. geri: yalnız parçayla açılmış eşyalar; istemci bunları sahiplikten çıkarır, satın alınanlara dokunmaz
-  if (b.op === 'sifirla') return tamam({ ...rec, parca: p.fis?.length ? { fis: p.fis } : {} }, { geri: p.acik ?? [] });
+  // alınmış Pass kademelerinin kutuları sonraki profil okumasında yeniden gelir
+  if (b.op === 'sifirla') return tamam({ ...rec, parca: p.fis?.length ? { fis: p.fis } : {}, ...(rec.pass?.kutu ? { pass: { ...rec.pass, kutu: [] } } : {}) }, { geri: p.acik ?? [] });
   return BOZUK;
 }

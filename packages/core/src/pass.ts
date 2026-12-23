@@ -133,6 +133,8 @@ export interface PassTheme {
   set: Record<PassPiece, string>;
   /** 5 ve 15'te kazanılan ay tepkileri (EMOTES kimlikleri). */
   emotes: [string, string];
+  /** Ücretsiz yolda KP'nin yanında parça kutusu gelen kademeler (parça kutuları açıkken; parca.ts). */
+  kutu?: readonly number[];
 }
 
 export const PASS_THEMES: Record<string, PassTheme> = {
@@ -141,6 +143,7 @@ export const PASS_THEMES: Record<string, PassTheme> = {
     name: 'Kış Masalı',
     set: { tile: 'tile-kis', back: 'back-kis', rack: 'rack-kis', felt: 'felt-kis', frame: 'frame-kis' },
     emotes: ['kardan', 'kartanesi'],
+    kutu: [3, 9, 21, 27],
   },
 };
 
@@ -237,6 +240,8 @@ export interface PassData {
   pts: number;
   /** Ücretsiz yolda alınan kademeler. */
   claimed: number[];
+  /** Parça kutusu verilen kademeler (bu ay). */
+  kutu?: number[];
   /** Bu ay çevrimiçi oyunlardan gelen puan (H3 için veri). */
   online: number;
   /** Bot puanının sayıldığı istemci günü ve o güne yazılan puan (idempotent toplam). */
@@ -267,7 +272,10 @@ export function emptyPass(now: number): PassData {
 export function passOf(raw: PassData | undefined, now: number): PassData {
   const base = { ...emptyPass(now), ...(raw ?? {}) };
   const m = passMonthKey(now);
-  if (base.m !== m) return { ...base, m, pts: 0, claimed: [], online: 0 };
+  if (base.m !== m) {
+    const { kutu: _, ...rest } = base;
+    return { ...rest, m, pts: 0, claimed: [], online: 0 };
+  }
   return base;
 }
 
@@ -412,6 +420,8 @@ export interface PassView {
   /** Bugün bot oyunlarından yazılan / sınır. */
   bot: number;
   botCap: number;
+  /** KP'nin yanında parça kutusu gelen kademeler; bu hesapta kutu verilmiyorsa alan yok. */
+  kutu?: readonly number[];
   /** Pass yoksa: sıradaki pass ayı. */
   next?: string;
 }
