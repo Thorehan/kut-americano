@@ -80,6 +80,9 @@ export const CAP_GIFT = 'hediye';
 /** Sunucu arkadaşlık isteğini alıcıya anında bildirir (presence.ts `friendRequest`). Yalnız sürüm yanıtında görünür; odada bildirilmez. */
 export const CAP_FRIEND_LIVE = 'istekCanli';
 
+/** Sunucu online masa kilidini denetler ve sayaçları profil yanıtında verir (masa.ts). Yalnız sürüm yanıtında görünür. */
+export const CAP_TABLE_LOCK = 'masaKilidi';
+
 export function hasCap(caps: unknown, cap: string): boolean {
   return Array.isArray(caps) && caps.includes(cap);
 }

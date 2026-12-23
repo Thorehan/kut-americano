@@ -22,6 +22,7 @@
 import { type AccountRecord, type AccountStore, type ApiResult, bumpCount, sha256Hex } from './account';
 import { addOkeyMail, type OkeyMail } from './posta';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
+import { applyMasaGame, type MasaGame } from './masa';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
 import { applyPassGame, passOf, type PassGame } from './pass';
 
@@ -241,9 +242,14 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; mail?: OkeyMail; cifts?: number; mor?: boolean }): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean }): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
+  // online masa sayacı (aynı yazma); bu oyun zaten sayıldıysa bildirim ikinci kez gelmiştir
+  if (game?.masa) {
+    if (rec0.masa?.last === game.masa.id) return;
+    rec0 = { ...rec0, masa: applyMasaGame(rec0.masa, game.masa) };
+  }
   // okeyle bitiş ödülü aynı yazmayla kutuya düşer; kutuda duran kimlik = bu oyun sayılmış (tekrar gelen bildirim)
   const mail = game?.mail;
   if (mail) {
