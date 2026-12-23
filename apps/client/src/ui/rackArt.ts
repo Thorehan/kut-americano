@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Color } from '@kut/core';
 import { RENDER_SCALE } from '../layout';
 import { TILE_W, rackTexture, tileKey } from '../textures';
+import { rackIsik } from './rackIsik';
 
 /** Istaka tahtası görüntüsü (sol üst köşeden; dünya biriminde w×h). K11. */
 export function rackImage(scene: Phaser.Scene, id: string | undefined, x: number, y: number, w: number, h: number, shelves: number[] = [], r = 14): Phaser.GameObjects.Image {
@@ -16,6 +17,8 @@ export function rackPreview(scene: Phaser.Scene, id: string, cx: number, cy: num
   const rowH = h / 2;
   const shelves = [rowH - h * 0.06, h - h * 0.08];
   const out: Phaser.GameObjects.GameObject[] = [rackImage(scene, id, x0, y0, w, h, shelves, Math.max(6, w * 0.05))];
+  const isik = rackIsik(scene, id, x0, y0, w, h);
+  if (isik) out.push(isik);
   const tw = w / 6.3;
   const k = tw / TILE_W;
   const top: [Color, number][] = [
