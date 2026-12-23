@@ -40,7 +40,8 @@ export function showSilinemedi(scene: Phaser.Scene, tekrarSor: () => void): Phas
         if (busy) return;
         // onay açıkken bu pencere gizlenir (iki başlık üst üste görünmesin); vazgeçince geri gelir
         c.setVisible(false);
-        cihazdanSilOnayi(scene, id, () => c.active && c.setVisible(true));
+        const onay = cihazdanSilOnayi(scene, id, () => c.active && c.setVisible(true));
+        c.once('destroy', () => onay.destroy()); // geri tuşu alttaki pencereyi kapatır: onay tek başına kalmasın
       },
       UI.red,
       19,
@@ -75,7 +76,7 @@ export function showSilinemedi(scene: Phaser.Scene, tekrarSor: () => void): Phas
 }
 
 /** Son onay: silinen yalnız cihazdaki kayıttır; hesap numarası bundan sonra okunamaz. */
-function cihazdanSilOnayi(scene: Phaser.Scene, id: string | null, vazgec: () => void) {
+function cihazdanSilOnayi(scene: Phaser.Scene, id: string | null, vazgec: () => void): Phaser.GameObjects.Container {
   const w = 680;
   const h = 300;
   const { c, y0 } = pencere(scene, 1200, w, h, 'BU CİHAZDAN SİLİNSİN Mİ?');
@@ -104,6 +105,7 @@ function cihazdanSilOnayi(scene: Phaser.Scene, id: string | null, vazgec: () => 
     ).setHitSize(270, 88),
   );
   popIn(scene, c);
+  return c;
 }
 
 /** Ortak çatı: karartma, kırmızı çerçeveli panel, başlık şeridi. */
