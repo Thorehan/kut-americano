@@ -47,6 +47,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | 7 | `/kut-terimleri` | Küt terimleri: per, küt, seri, işlek, istek, açmak |
 | 8 | `/sik-sorulanlar` | Küt hakkında sık sorulanlar (+ `FAQPage` yapısal verisi) |
 | 9 | `/kutte-ne-var-ne-yok` | Küt'te ne var, ne yok: kısa liste |
+| 10 | `/hesap-silme` | Hesabını silmek (yalnız alt bilgide; menüde ve sonraki sayfalarda yok) |
 
 - Her sayfada şunlar var:
   - kendi `title`, `description`, `canonical` ve Open Graph etiketleri;
@@ -55,7 +56,26 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
   - sayfa sonunda "Kuralları oyunda dene" kutusu ve iki sonraki sayfa bağlantısı.
 - Rakip adı, metni ve görseli yok.
 - 101 ve düz okeyin kuralları yazılmadı (kodumuzda yok; karar "yalnız Küt").
-- Gizlilik, destek ve hesap silme sayfaları mağaza adımında ayrıca yazılır (ALAN_ADI.md).
+- Gizlilik ve destek sayfaları mağaza adımında ayrıca yazılır (ALAN_ADI.md).
+
+### Hesabını silmek (`/hesap-silme`)
+
+Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272, kod okuması (oyunda denenmedi).
+
+| Cümle | Kaynak |
+|---|---|
+| Sağ üstteki dişli, Ayarlar › Hesap › Hesabı sil | `apps/client/src/scenes/MenuScene.ts:594`; `apps/client/src/ui/settings.ts:53-59,201-207` |
+| Kalıcı Olarak Sil, sonra oyuncu adını aynen yazma; hata yazıları; bitince oyun baştan açılır | `apps/client/src/scenes/MenuScene.ts:949-1022` |
+| Sunucuya ulaşılamazsa hiçbir şey silinmez; hesaba ulaşılamıyorsa (401) yalnız cihaz temizlenir | `apps/client/src/account.ts:1176-1198` |
+| Cihazdan silinenler | `apps/client/src/profile.ts` `resetProfile` |
+| Ad 30 gün bekler, kayıt kendiliğinden silinmez | `packages/core/src/names.ts:29,42-65` |
+| Arkadaşlara haber (en çok 40 hesap), engel listeleri | `packages/core/src/social.ts:74,114,567-580` |
+| Davet kaydında kalanlar | `packages/core/src/referral.ts:65-91` |
+| Altyapı yedeği 30 güne kadar | Cloudflare belgesi; silinen hesabı kapsayıp kapsamadığı doğrulanmadı, bu yüzden "kalabilir" |
+
+- **Bugün yalnız misafir hesap var** (giriş sistemi kapalı), bu yüzden sayfa parolasız akışı anlatır. Giriş açılınca eklenecek: giriş adı ve parolası olan hesapta ad yerine parola istenir; yalnız Google ya da Apple ile bağlı hesapta ad yazılır; oturum kapandıysa önce giriş yapılır (`packages/core/src/auth.ts:977-987`, `MenuScene.ts:951-993`). "Parola istenmez" cümlesi o gün değişir.
+- **Yayından önce eksik:** cihazı elinde olmayanın başvuracağı adres. Sitede yayında bir iletişim sayfası yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
+- **Doğrudan silme bağlantısı:** ilk adımdaki "oyunu aç" bağlantısı şimdilik oyuna gider. Oyun, silme penceresini açan adresi verince yalnız o bağlantı değişir.
 
 ## Kural cümlelerinin kaynağı
 
