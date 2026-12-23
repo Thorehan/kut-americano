@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -983,8 +983,8 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 - 130, y0 + H - 54, 236, 58, 'Kalıcı Olarak Sil', async () => {
         if (working) return;
-        // kayıtlı hesap: ad yerine parola (sunucu denetler)
-        if (authStatus() === 'registered') {
+        // kayıtlı hesap: ad yerine parola (sunucu denetler). Yalnız Google ile kaydolanın parolası yok: ad yazılır
+        if (authStatus() === 'registered' && loginName()) {
           working = true;
           const gone = await deleteWithPassword();
           working = false;

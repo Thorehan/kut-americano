@@ -185,7 +185,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
           : [
               {
                 title: 'Hesabım',
-                sub: st === 'guest' ? 'Online oynamak için kısa bir kayıt yeter' : st === 'signedOut' ? 'İlerlemen duruyor, yeniden giriş yap' : 'Giriş adı, e-posta, parola, çıkış',
+                sub: st === 'guest' ? 'Online oynamak için kısa bir kayıt yeter' : st === 'signedOut' ? 'İlerlemen duruyor, yeniden giriş yap' : loginName() ? 'Giriş adı, e-posta, parola, çıkış' : 'Bağlı hesabın, oyun adın, çıkış',
                 right: st === 'registered' ? undefined : { kind: 'status', text: st === 'guest' ? 'Tamamlanmadı' : 'Oturum kapandı', color: UI.goldHex },
                 run: () => show('hesabim'),
               },
@@ -202,7 +202,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         {
           title: 'Hesabı sil',
           danger: true,
-          sub: st === 'registered' ? 'Hesabın ve ilerlemen silinir · parolan istenir' : 'Hesabın ve ilerlemen silinir',
+          sub: st === 'registered' && loginName() ? 'Hesabın ve ilerlemen silinir · parolan istenir' : 'Hesabın ve ilerlemen silinir',
           right: { kind: 'button', text: 'Hesabı Sil', run: k.deleteAccount, color: UI.red },
         },
       ];

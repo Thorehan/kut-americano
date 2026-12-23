@@ -5,6 +5,7 @@ import { profile } from '../profile';
 import { Button } from './Button';
 import { type AccountInfo, accountInfo, changeEmailFlow, changePasswordFlow, forgotNow, requireAccount, signOutFlow } from './login';
 import { RowSpec, settingRow } from './settingRows';
+import { linkedProviders, providerName } from './saglayici';
 import { onTap, txt } from './text';
 
 /**
@@ -50,8 +51,20 @@ export function accountPanel(scene: Phaser.Scene, x: number, y: number, w: numbe
       add(new Button(scene, cx, m.y + m.height + 64, 420, 66, 'Hesabımı tamamla', () => after(requireAccount(scene)), UI.green, 24).setHitSize(430, 88));
       return;
     }
-    row(0, { title: 'Giriş adı', sub: 'Yalnız girişte kullanılır', right: { kind: 'status', text: loginName() ?? info?.username ?? '—', color: UI.cream } });
+    const linked = linkedProviders().map(providerName);
+    // yalnız Google (ileride Apple) ile kaydolan: giriş adı, e-posta ve parola yok
+    const open = !loginName() && !info?.username && linked.length > 0;
+    if (open) row(0, { title: `${linked.join(' ve ')} hesabı`, sub: 'Yeniden girerken aynı hesabı seç', right: { kind: 'status', text: 'Bağlı ✓', color: UI.greenHex } });
+    else row(0, { title: 'Giriş adı', sub: 'Yalnız girişte kullanılır', right: { kind: 'status', text: loginName() ?? info?.username ?? '—', color: UI.cream } });
     row(1, { title: 'Oyun adı', sub: "Masada görünen adın, Profil'den değişir", right: { kind: 'status', text: profile().name, color: UI.cream } });
+    if (!open) mailAndPassword();
+    const by = y + (open ? 2 : 4) * (ROW_H + ROW_GAP) + 48;
+    const bw = w / 2 - 8;
+    add(new Button(scene, x + bw / 2, by, bw, 66, 'Bu cihazdan çık', () => after(signOutFlow(false)), UI.slate, 22).setHitSize(bw, 88));
+    add(new Button(scene, x + w - bw / 2, by, bw, 66, 'Bütün cihazlardan çık', () => after(signOutFlow(true)), UI.slate, 22).setHitSize(bw, 88));
+  };
+
+  const mailAndPassword = () => {
     const newMail = info?.pending?.kind === 'email' ? info.pending : undefined;
     row(2, {
       title: newMail ? 'E-posta · kod bekleniyor' : 'E-posta',
@@ -59,10 +72,6 @@ export function accountPanel(scene: Phaser.Scene, x: number, y: number, w: numbe
       right: info ? { kind: 'button', text: newMail ? 'Kodu yaz' : 'Değiştir', run: () => after(changeEmailFlow(scene, newMail)) } : undefined,
     });
     row(3, { title: 'Parola', sub: '••••••••', right: { kind: 'button', text: 'Değiştir', run: () => after(changePasswordFlow(scene)) } });
-    const by = y + 4 * (ROW_H + ROW_GAP) + 48;
-    const bw = w / 2 - 8;
-    add(new Button(scene, x + bw / 2, by, bw, 66, 'Bu cihazdan çık', () => after(signOutFlow(false)), UI.slate, 22).setHitSize(bw, 88));
-    add(new Button(scene, x + w - bw / 2, by, bw, 66, 'Bütün cihazlardan çık', () => after(signOutFlow(true)), UI.slate, 22).setHitSize(bw, 88));
   };
 
   /** E-posta ve bekleyen kod sunucudan sorulur (cihazda saklanmaz). */

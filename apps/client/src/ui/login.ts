@@ -35,7 +35,7 @@ import { misafirUyarilir } from '../koruKural';
 import { type Taken, providerButtons, providerReturn, takenWindow, tryLink } from './koru';
 import { showNotice } from './notice';
 import { fmt } from './rewards';
-import { providerName, shownProviders } from './saglayici';
+import { linkedProviders, providerName, shownProviders } from './saglayici';
 import { canMove, inApp, moveFlow, movedWindow } from './tasima';
 
 /**
@@ -607,9 +607,7 @@ export function signOutFlow(all: boolean): Promise<void> {
         '\n',
         'İlerlemen hesabında durur. Yeniden girmek için',
         '\n',
-        'giriş adın (',
-        { t: loginName() ?? '', b: true },
-        ') ve parolan gerekir.',
+        ...(loginName() ? ['giriş adın (', { t: loginName()!, b: true }, ') ve parolan gerekir.'] : [`aynı ${linkedProviders().map(providerName).join(' ya da ')} hesabını seçersin.`]),
       ]);
       w.messageRow();
       w.onBack = () => w.done(false);
