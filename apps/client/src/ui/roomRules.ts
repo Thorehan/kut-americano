@@ -95,7 +95,7 @@ export function roomHands(l: LobbyInfo): RoomHands {
 /** Tek satır özet: "Tekli · Tam · 15 el · ~50 dk". */
 export function handsSummary(l: LobbyInfo): string {
   const h = roomHands(l);
-  const mode = l.mode === 'team' ? "Takım 2'ye 2" : 'Tekli';
+  const mode = l.mode === 'team' ? "Eşli 2'ye 2" : 'Tekli';
   const len = h.length === 'short' ? 'Kısa' : 'Tam';
   const kind = h.customs.length ? 'Özel elli' : h.kind === 'advanced' ? 'Gelişmiş' : h.kind === 'picked' ? 'Seçili' : h.kind === 'random' ? `${len} · Rastgele` : len;
   return `${mode} · ${kind} · ${h.count} el · ~${estimateMinutes(h.count)} dk`;

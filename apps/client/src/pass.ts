@@ -172,7 +172,7 @@ export async function claimPassTier(tier: number): Promise<ClaimOutcome> {
   claiming = true;
   try {
     const r = await api('POST', '/v1/pass/claim', { lane: 'free', tier });
-    if (!r) return { ok: false, message: 'Bağlantı gerekli — internete bağlanınca al.' };
+    if (!r) return { ok: false, message: 'Bağlantı gerekli: internete bağlanınca al.' };
     if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Alınamadı.') };
     const reward = r.body.reward as PassReward;
     const already = r.body.already === true;

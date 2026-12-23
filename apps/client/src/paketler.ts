@@ -1,9 +1,26 @@
-import { THEMES, type ThemeItem } from './profile';
+import { THEMES, profile, type ThemeItem } from './profile';
 
 /**
  * Mağazadaki "KP Al" sekmesinin paketleri: fiyat, içerik ve adların TEK yeri.
  * Satın alma kapalı: burada ödeme, sipariş ya da KP verme yok (store.ts'e de bağlı değil); ekran yalnız gösterir.
  */
+
+/**
+ * "KP Al" sekmesi ve ona götüren iki "+" düğmesi, mağazanın yeni tasarımı bitene kadar gizli (kullanıcı kararı).
+ * true yapılınca herkeste geri gelir. Test oyuncusu test araçlarından yalnız kendinde açar (`kpAlOnizle`); uygulama
+ * yeniden açılınca yine gizlidir.
+ */
+export const KP_AL_ACIK: boolean = false;
+let onizleme = false;
+
+export function kpAlOnizle(v: boolean) {
+  onizleme = v;
+}
+
+export const kpAlOnizleniyor = () => onizleme;
+
+/** Sekme ve "+" düğmeleri bu oyuncuya çizilsin mi? */
+export const kpAlGorunur = (): boolean => KP_AL_ACIK || (onizleme && !!profile().tester);
 
 /** Gösterilen fiyat, kuruş olarak (ör. 2999 = 29,99 TL). */
 export type Kurus = number;

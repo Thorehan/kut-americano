@@ -389,9 +389,9 @@ export class LobbyScene extends Phaser.Scene {
         .setAlign('center')
         .setWordWrapWidth(540)
         .setLineSpacing(4)
-        .setText('İnternet bağlantını kontrol et.\nBazı internet sağlayıcıları oyun sunucusunu engelleyebilir; Wi-Fi ↔ mobil veri değiştirip tekrar dene.');
+        .setText('İnternet bağlantını kontrol et.\nBazı internet sağlayıcıları oyun sunucusunu engelleyebilir; Wi-Fi\'den mobil veriye ya da tersine geçip yeniden dene.');
       cancel.setPosition(cx - 100, cy + 100);
-      const again = new Button(this, cx + 100, cy + 100, 180, 50, 'Tekrar Dene', () => {
+      const again = new Button(this, cx + 100, cy + 100, 180, 50, 'Yeniden Dene', () => {
         const r = this.busyRetry;
         connection.close();
         if (r) {
@@ -437,13 +437,13 @@ export class LobbyScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, GAME_W / 2 - 360, 200, 720, 300, 24, UI.panel, 0.95, UI.gold, 0.7);
     c.add(g);
-    c.add(txt(this, GAME_W / 2, 236, 'Online sunucu henüz yayında değil', 26, UI.goldHex, 900).setOrigin(0.5, 0));
+    c.add(txt(this, GAME_W / 2, 236, 'Online oyun şu an kapalı', 26, UI.goldHex, 900).setOrigin(0.5, 0));
     c.add(
       txt(
         this,
         GAME_W / 2,
         290,
-        'Online oyun için sunucunun bir barındırma servisine kurulması gerekiyor.\nŞimdilik botlarla tekli ya da takım oynayabilirsin.',
+        'Şimdilik botlarla tekli ya da eşli oynayabilirsin.',
         18,
         UI.cream,
         700,
@@ -484,7 +484,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add(grooves);
     c.add(txt(this, 140, rows[0] - 46, 'MOD', 13, UI.muted, 900));
     const solo = new Button(this, 260, rows[0], 208, 50, 'Tekli', () => setMode('solo'), UI.slate, 17).setIcon(icon('user'), 22);
-    const team = new Button(this, 480, rows[0], 208, 50, "Takım 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
+    const team = new Button(this, 480, rows[0], 208, 50, "Eşli 2'ye 2", () => setMode('team'), UI.slate, 17).setIcon(icon('team'), 22);
     c.add(txt(this, 140, rows[1] - 46, 'SIRA', 13, UI.muted, 900));
     const classic = new Button(this, 260, rows[1], 208, 50, 'Sıralı', () => setOrder('classic'), UI.slate, 17).setIcon(icon('list'), 22);
     const random = new Button(this, 480, rows[1], 208, 50, 'Rastgele', () => setOrder('random'), UI.slate, 17).setIcon(icon('dice'), 22);
@@ -522,7 +522,7 @@ export class LobbyScene extends Phaser.Scene {
 
     // Katıl kartı
     c.add(header(this, 930, 110, 'ODAYA KATIL', UI.blue));
-    c.add(txt(this, 930, 160, 'Arkadaşının verdiği 4 harfli kodu gir.', 15, UI.cream, 800).setOrigin(0.5, 0));
+    c.add(txt(this, 930, 160, 'Arkadaşının verdiği 4 haneli kodu gir.', 15, UI.cream, 800).setOrigin(0.5, 0));
     ['tile-red-1', 'tile-blue-2', 'tile-yellow-3', 'tile-black-4'].forEach((k, i) =>
       c.add(this.add.image(930 - 117 + i * 78, 330, k).setScale(0.5).setAngle((i - 1.5) * 4)),
     );
@@ -553,7 +553,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private join(code: string) {
     if (code.length !== 4) {
-      showNotice(this, 'warn', 'Oda kodu 4 karakter olmalı');
+      showNotice(this, 'warn', 'Oda kodu 4 haneli olmalı');
       return;
     }
     this.joinCode = code;
@@ -631,7 +631,7 @@ export class LobbyScene extends Phaser.Scene {
     const inviteX = codeT.x + codeT.width / 2 + 24 + 80;
     const share = async () => {
       const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
-      showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Link kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
+      showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
     };
     c.add(
       // §54 K8 karar 10: küçük seçim "Arkadaşını çağır" / "Bağlantıyı paylaş" (sunucu arkadaşları bilmiyorsa doğrudan paylaşım)
@@ -683,7 +683,7 @@ export class LobbyScene extends Phaser.Scene {
     if (l.startsIn !== undefined) {
       const until = Date.now() + l.startsIn;
       readyBtn.setColor(UI.amber).setCall(false);
-      hint.setText('Herkes hazır — oyun birazdan başlıyor · iptal etmek için butona bas').setColor(UI.goldHex);
+      hint.setText('Herkes hazır, oyun birazdan başlıyor · iptal etmek için düğmeye bas').setColor(UI.goldHex);
       const tick = () => {
         const sec = Math.max(1, Math.ceil((until - Date.now()) / 1000));
         readyBtn.setLabel(`Başlıyor ${sec}… · iptal`);
@@ -1115,7 +1115,7 @@ export class LobbyScene extends Phaser.Scene {
     };
     const [m1, m2] = seg(0, 'MOD');
     const solo = new Button(this, m1, by, bw, 46, 'Tekli', () => this.sendSettings({ mode: 'solo' }), UI.slate, 16);
-    const team = new Button(this, m2, by, bw, 46, 'Takım', () => this.sendSettings({ mode: 'team' }), UI.slate, 16);
+    const team = new Button(this, m2, by, bw, 46, 'Eşli', () => this.sendSettings({ mode: 'team' }), UI.slate, 16);
     solo.setSelected(l.mode === 'solo', UI.slate);
     team.setSelected(l.mode === 'team', UI.slate);
     const [o1, o2] = seg(1, 'SIRA');

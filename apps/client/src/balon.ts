@@ -1,3 +1,4 @@
+import { parcaAcik, parcaBalon } from './parca';
 import { passClaimable, passState } from './pass';
 import { type SeenState, type ThemeKind, THEMES, badgesDue, profile, saveProfile } from './profile';
 import { claimableCount } from './progress';
@@ -48,12 +49,12 @@ export function markSeen(patch: Partial<SeenState>) {
   saveProfile();
 }
 
-export type BalonYeri = 'gorevler' | 'rozetler' | 'magaza' | 'pass' | 'kurallar' | ThemeKind;
+export type BalonYeri = 'gorevler' | 'rozetler' | 'magaza' | 'parca' | 'pass' | 'kurallar' | ThemeKind;
 
 const isKind = (y: BalonYeri): y is ThemeKind => (KINDS as string[]).includes(y);
 
 export function balon(yer: BalonYeri): Balon {
-  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : 0;
+  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : yer === 'magaza' || yer === 'parca' ? parcaBalon() : 0;
   if (n) return n;
   const s = seen();
   const p = profile();
@@ -63,7 +64,8 @@ export function balon(yer: BalonYeri): Balon {
     const [v0, o0] = s.shop[yer] ?? [0, 0];
     return dot(ver > v0 || open > o0);
   }
-  if (yer === 'magaza') return dot(KINDS.some((k) => balon(k) !== 0));
+  if (yer === 'parca') return dot(parcaAcik() && !s.parca);
+  if (yer === 'magaza') return dot(KINDS.some((k) => balon(k) !== 0) || balon('parca') !== 0);
   if (yer === 'gorevler') return dot((!!s.day && p.tasks.day !== s.day) || (!!s.week && p.tasks.week !== s.week));
   if (yer === 'rozetler') return dot(p.badges.length > s.badges);
   if (yer === 'pass') return dot(!!passState()?.active && passState()!.m !== s.pass);
@@ -80,6 +82,7 @@ export function sawBalon(yer: BalonYeri) {
   } else if (yer === 'rozetler') markSeen({ badges: p.badges.length });
   else if (yer === 'pass') markSeen({ pass: passState()?.m ?? seen().pass });
   else if (yer === 'kurallar') markSeen({ rules: RULES_VERSION });
+  else if (yer === 'parca') markSeen({ parca: true });
   // 'magaza': alt sekmeler tek tek söner
 }
 

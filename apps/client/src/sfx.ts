@@ -275,6 +275,18 @@ class Sfx {
     this.finish(true);
     this.coins(0.25, 8);
   }
+  /** Mağazada alım damgası: ahşaba basılan kısa, tok mühür (el kazanma ve okeyle bitiş seslerinden ayrı). */
+  alim() {
+    this.thump(0.55, 0, 104);
+    this.tap(1.5, 0, 0.8);
+    this.clack(0.32, 0.01, 0.82);
+  }
+  /** Parça kutusunun kapağı: ahşap oluğunda kayan tahta, sonunda tok bir durma (~0,5 sn). */
+  kapak() {
+    for (let i = 0; i < 6; i++) this.burst(i * 0.07, 0.11, 0.05 + i * 0.006, 'bandpass', 620 + i * 45, 1.1, 0.1);
+    this.partial(140, 0.44, 0.12, 0.1, 0.15, 0.002);
+    this.tap(1.4, 0.44, 0.7);
+  }
   lose() {
     this.thump(0.8, 0, 85);
   }

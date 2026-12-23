@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { PostaLink } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
-import { type PostaRow, hideMail, onPosta, postaList, readMail, takeMail, unclaimedIn } from '../posta';
+import { type Odul, type PostaRow, hideMail, onPosta, postaList, readMail, takeMail, unclaimedIn } from '../posta';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
@@ -10,6 +10,8 @@ import { balonCiz, zarfCiz } from './balonCiz';
 import { type IconName, icon } from './icons';
 import { flyKp } from './kpFly';
 import { showNotice } from './notice';
+import { kapaliKutu } from './parcaCiz';
+import { kutuAc } from './parcaKutusu';
 import { fitText, header, onTap, panel, popIn, popOut, txt } from './text';
 
 /**
@@ -51,7 +53,9 @@ const LINK: Record<PostaLink, [string, IconName, number]> = {
   site: ['Site', 'globe', UI.slate],
 };
 
-const look = (m: PostaRow): [IconName, number] => (m.kind === 'genel' && m.kp ? ['gift', 0x8a52d6] : LOOK[m.kind]);
+/** "+100 KP · 1 kutu" (olmayanı yazılmaz). */
+const odulYazi = (kp: number, kutu = 0, arti = '+') => [kp ? `${arti}${kp} KP` : '', kutu ? `${kutu} kutu` : ''].filter(Boolean).join(' · ');
+const look = (m: PostaRow): [IconName, number] => (m.kutu || (m.kind === 'genel' && m.kp) ? ['gift', 0x8a52d6] : LOOK[m.kind]);
 const readDone = (m: PostaRow) => m.read && m.reward !== 'al';
 
 /** Tek satıra sığmayan başlık: en çok iki satır (bölünecek boşluk yoksa harften bölünür). */
@@ -148,6 +152,7 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     render();
     let kp = 0;
     let already = false;
+    const kutular: string[] = [];
     let error = '';
     for (const id of ids) {
       const r = await takeMail(id);
@@ -156,6 +161,7 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
         break;
       }
       if ('kp' in r) kp += r.kp;
+      else if ('kutu' in r) kutular.push(r.kutu);
       else already = true;
     }
     busy = false;
@@ -165,6 +171,9 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
         flyKp(s, kp, x, y, 48); // 48: yazı pencerenin üst çizgisine değmez; balon eski sayıdan başlar; onKp'den önce
         opts.onKp();
       }
+      // tek kutulu mesaj: kutu hemen ortaya gelir · "Hepsini al": kutular mağazada bekler
+      if (kutular.length && ids.length === 1) kutuAc(s, { id: kutular[0], bitince: opts.onKp });
+      else if (kutular.length) showNotice(s, 'success', `${kutular.length === 1 ? 'Kutun' : `${kutular.length} kutun`} Mağaza'daki Parça kutusu'nda bekliyor`);
       if (error) showNotice(s, 'warn', kp ? `+${kp} KP alındı, kalanı alınamadı: ${error}` : error);
       else if (!kp && already) showNotice(s, 'info', 'Bu ödül daha önce alınmış');
     }
@@ -189,9 +198,9 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
   };
 
   /** Ödüllü silme: iki ayrı onay (hesap silmedeki gibi). */
-  const warnRewards = (ids: string[], k: { count: number; kp: number }) => {
+  const warnRewards = (ids: string[], k: Odul) => {
     const first: AskButton = { label: 'Önce ödülleri al', color: UI.green, act: () => void take(postaList().filter((m) => ids.includes(m.id) && m.reward === 'al').map((m) => m.id)) };
-    const lost = `${k.count} mesajda toplam ${k.kp} KP silinecek`;
+    const lost = `${k.count} mesajda toplam ${odulYazi(k.kp, k.kutu, '')} silinecek`;
     ask(s, 'ÖDÜL SİLİNECEK', 'Bu mesajlarda almadığın ödül var. Silersen ödül de gider.', [
       { label: 'Vazgeç', color: UI.slate },
       first,
@@ -260,7 +269,8 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     // önizleme: metnin ilk satırı (tamamı sağda okunur)
     body!.add(fitText(txt(s, x, y + (two ? 37 : 33), '', two ? 13 : 14, dim ? UI.muted : UI.cream, 700), m.text.split('\n')[0], w, two ? 13 : 14, 13));
     body!.add(txt(s, x, y + (two ? 57 : 56), when(m), 13, UI.muted, 800));
-    if (m.reward === 'al') {
+    if (m.reward === 'al' && m.kutu) body!.add(kapaliKutu(s, LX + LW - 16 - 22, y + 62, 44));
+    else if (m.reward === 'al') {
       const ry = y + (two ? 66 : 63);
       const t = txt(s, LX + LW - 16, ry, `+${m.kp}`, 17, UI.goldHex, 900).setOrigin(1, 0.5);
       body!.add([t, s.add.image(t.x - t.width - 15, ry, 'coin').setDisplaySize(20, 20)]);
@@ -311,8 +321,8 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     }, rows.length > 0);
     tool(1, 'Okunanları sil', () => removeMany(done.map((m) => m.id)), done.length > 0);
     if (sum.length) {
-      const kp = sum.reduce((n, m) => n + (m.kp ?? 0), 0);
-      body!.add(new Button(s, LX + LW / 2, MAIN_Y, LW, 56, busy ? 'Alınıyor…' : `Hepsini al · +${kp} KP`, () => void take(sum.map((m) => m.id), LX + LW / 2, MAIN_Y), UI.green, 19).setEnabled(!busy));
+      const toplam = odulYazi(sum.reduce((n, m) => n + (m.kp ?? 0), 0), sum.filter((m) => m.kutu).length);
+      body!.add(new Button(s, LX + LW / 2, MAIN_Y, LW, 56, busy ? 'Alınıyor…' : `Hepsini al · ${toplam}`, () => void take(sum.map((m) => m.id), LX + LW / 2, MAIN_Y), UI.green, 19).setEnabled(!busy));
     } else body!.add(txt(s, LX + LW / 2, MAIN_Y, 'Bekleyen hediye yok', 15, UI.muted, 800).setOrigin(0.5));
   };
 
@@ -343,10 +353,10 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
     if (m.reward !== 'yok') {
       const hy = end - 92;
       box(RX + 24, hy, RW - 48, 92, 0.8);
-      body!.add(s.add.image(RX + 72, hy + 46, 'coin').setDisplaySize(52, 52));
-      body!.add(txt(s, RX + 112, hy + 18, `+${m.kp} KP`, 24, UI.goldHex, 900));
-      body!.add(txt(s, RX + 112, hy + 54, m.reward === 'al' ? 'Bir kez alınır' : 'Hesabına eklendi', 15, UI.muted, 800));
-      if (m.reward === 'al') body!.add(new Button(s, RX + RW - 24 - 16 - 85, hy + 45, 170, 60, busy ? '…' : 'Al', () => void take([m.id], RX + RW - 24 - 16 - 85, hy + 45), UI.green, 22).setEnabled(!busy));
+      body!.add(m.kutu ? kapaliKutu(s, RX + 72, hy + 46, 72) : s.add.image(RX + 72, hy + 46, 'coin').setDisplaySize(52, 52));
+      body!.add(txt(s, RX + 112 + (m.kutu ? 10 : 0), hy + 18, m.kutu ? 'Parça kutusu' : `+${m.kp} KP`, 24, UI.goldHex, 900));
+      body!.add(txt(s, RX + 112 + (m.kutu ? 10 : 0), hy + 54, m.reward === 'al' ? 'Bir kez alınır' : 'Hesabına eklendi', 15, UI.muted, 800));
+      if (m.reward === 'al') body!.add(new Button(s, RX + RW - 24 - 16 - 85, hy + 45, 170, 60, busy ? '…' : m.kutu ? 'Kutuyu aç' : 'Al', () => void take([m.id], RX + RW - 24 - 16 - 85, hy + 45), UI.green, 22).setEnabled(!busy));
       else body!.add(txt(s, RX + RW - 48, hy + 46, 'Alındı ✓', 18, UI.greenHex, 900).setOrigin(1, 0.5));
       end = hy - 18;
     }

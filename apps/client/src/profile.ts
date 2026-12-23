@@ -134,6 +134,8 @@ export interface SeenState {
   shop: Partial<Record<ThemeKind, [number, number]>>;
   pass: string;
   rules: number;
+  /** Parça kutusu ilk açıldığında bir kez yanan nokta görüldü (K15). */
+  parca?: true;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
@@ -375,7 +377,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     rewards: [1000, 1500, 2500, 4000],
     desc: (n) => (n === 1 ? 'Her kuralda en az bir el bitir' : `${CONTRACTS.length} kuralın her birinde ${n} el bitir`),
   },
-  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Takım oyununu kazan' : `${n} takım oyunu kazan`) },
+  { id: 'teamT', set: 3, name: 'Ortaklık', icon: 'teamStar', stat: 'teamWins', counts: [1, 10, 50], rewards: [300, 800, 2000], desc: (n) => (n === 1 ? 'Eşli bir oyun kazan' : `${n} eşli oyun kazan`) },
   {
     id: 'cleanT',
     set: 3,
@@ -387,7 +389,7 @@ export const TIERED_BADGES: TieredBadge[] = [
     desc: (n) => (n === 1 ? 'Bir oyunu hiç işlek cezası almadan bitir' : `${n} oyunu işlek cezası almadan bitir`),
   },
   { id: 'loginT', set: 3, name: 'Sadık Oyuncu', icon: 'calendar', value: (p) => p.daily.streak, counts: [7, 30, 100], rewards: [500, 1500, 4000], desc: (n) => `${n} gün üst üste giriş yap` },
-  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir tema aç' : `Mağazadan ${n} tema aç`) },
+  { id: 'collectorT', set: 3, name: 'Koleksiyoncu', icon: 'shop', stat: 'themesBought', counts: [1, 5, 15, 30], rewards: [200, 400, 1000, 2500], desc: (n) => (n === 1 ? 'Mağazadan bir görünüm aç' : `Mağazadan ${n} görünüm aç`) },
   // sunucu sayaçlı (sayaç doğrudan okunur, profile yazılmaz; sayı 0 görünse de kazanılan kademe kalır)
   { id: 'friendT', set: 3, name: 'Can Dost', icon: 'team', value: () => serverCount('friendGames'), counts: [1, 10, 50], rewards: [200, 600, 1500], desc: (n) => (n === 1 ? 'Bir arkadaşınla online oyun bitir' : `Arkadaşlarınla ${n} online oyun bitir`) },
   { id: 'inviteT', set: 3, name: 'Davetçi', icon: 'personPlus', value: () => serverCount('invites'), counts: [1, 5, 20], rewards: [200, 500, 1500], desc: (n) => (n === 1 ? 'Davetinle bir oyuncu gelsin' : `Davetinle ${n} oyuncu gelsin`) },
@@ -512,8 +514,8 @@ export const BADGES: Badge[] = [
   { id: 'specialWin', name: 'Özel Eller Ustası', desc: 'Özel Eller oyununu birinci bitir', icon: 'sparkle', reward: 600 },
   { id: 'legend', name: 'Efsane', desc: "Çift Eli'nde çift okeyle bit", icon: 'crown', reward: 2000 },
   // §72 A set rozetleri: usta setinin beş parçası açılınca (KP ödülü yok; ödül setin kendisi)
-  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş parçasını aç', icon: 'stars', reward: 0 },
-  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş parçasını aç', icon: 'crown', reward: 0 },
+  { id: 'setLale', name: 'Lale Devri Ustası', desc: 'Lale Devri setinin beş eşyasını aç', icon: 'stars', reward: 0 },
+  { id: 'setSaray', name: 'Saray Ustası', desc: 'Saray setinin beş eşyasını aç', icon: 'crown', reward: 0 },
   // yeni rozet düzeni (badgeSet 3): tek rozetler (kartları listenin sonunda)
   { id: 'shopSet', set: 3, name: 'Set Sahibi', desc: 'Mağazadaki bir seti tamamla', icon: 'fiveSet', reward: 500 },
   { id: 'firstFriend', set: 3, name: 'İlk Arkadaş', desc: 'İlk arkadaşını ekle', icon: 'user', reward: 100 },
@@ -997,6 +999,12 @@ export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min
 
 // ------------------------------------------------------------------ temalar
 
+/** Yedi parçası tamam eşya KP ile alınmaz, birleştirilir (K15; parca.ts bağlar, özellik kapalıyken hep false). */
+let parcaHazir: (id: string) => boolean = () => false;
+export function bindParcaHazir(f: (id: string) => boolean) {
+  parcaHazir = f;
+}
+
 export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   const p = profile();
   const t = THEMES.find((x) => x.id === id);
@@ -1004,6 +1012,7 @@ export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   if (p.ownedThemes.includes(id)) return 'owned';
   if (t.requires && !p.badges.includes(t.requires)) return 'locked';
   if (t.pass) return 'locked'; // §72 B: yalnız pass'te kazanılır
+  if (parcaHazir(id)) return 'locked';
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);
   p.stats.themesBought++;
@@ -1073,7 +1082,7 @@ export function setOf(id: string): ThemeSet | undefined {
 
 /** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
 export function setPrice(st: ThemeSet, p: Profile = profile()): { full: number; set: number; left: ThemeItem[] } {
-  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p));
+  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p) && !parcaHazir(t.id));
   const full = left.reduce((a, t) => a + t.price, 0);
   return { full, set: Math.round((full * (1 - SET_DISCOUNT)) / 50) * 50, left };
 }

@@ -103,7 +103,7 @@ export class SpectateScene extends Phaser.Scene {
     };
     ws.onclose = () => {
       if (this.closed) return;
-      this.status.setText('Bağlantı kapandı — yeniden bağlanılıyor…').setVisible(true);
+      this.status.setText('Bağlantı kapandı, yeniden bağlanılıyor…').setVisible(true);
       this.time.delayedCall(2000, () => !this.closed && this.connect());
     };
   }

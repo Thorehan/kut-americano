@@ -10,6 +10,10 @@ import { BadgeIcon, badgeIcon } from './badgeIcons';
 import { flyKp, xpSpot } from './kpFly';
 import { playRewardedVideo } from './videoAd';
 import { netButton, netYok } from './internetsiz';
+import { gunKutusu, parcaAcik, parcaView } from '../parca';
+import { showNotice } from './notice';
+import { kapaliKutu } from './parcaCiz';
+import { HATA_YAZI, kutuAc } from './parcaKutusu';
 
 export function fmt(n: number): string {
   return n.toLocaleString('tr-TR');
@@ -105,9 +109,43 @@ function drawBanner(scene: Phaser.Scene, title: string, sub: string, ic: BadgeIc
 }
 
 /** Günlük ödül penceresi: al ya da video izleyip 2 kat al. */
+/** 7. gün kutusunun kaç gün sonra geleceği (0: bugün). Sunucu daha geç bir gün söylüyorsa o yazılır. */
+export function kutuyaGun(day: number): number {
+  const ms = (parcaView()?.gunAcilir ?? 0) - Date.now();
+  return Math.max(DAILY_REWARDS.length - day, ms > 0 ? Math.ceil(ms / 86_400_000) : 0);
+}
+
+/** Günlük ödülün altındaki şerit (K15): 7. günde parça kutusu var. */
+function kutuSeridi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, day: number) {
+  const w = 756;
+  const x = GAME_W / 2 - w / 2;
+  const y = 394;
+  const g = scene.add.graphics();
+  g.fillStyle(0x06191b, 0.8).fillRoundedRect(x, y, w, 62, 16);
+  c.add([g, kapaliKutu(scene, x + 58, y + 31, 76)]);
+  c.add(txt(scene, x + 112, y + 20, '7. günde bir parça kutusu', 18, '#ffffff', 900).setOrigin(0, 0.5));
+  c.add(txt(scene, x + 112, y + 43, 'Bir eşyanın 7 parçasını birleştir, eşya senin olsun', 15, UI.muted, 800).setOrigin(0, 0.5));
+  const n = kutuyaGun(day);
+  c.add(txt(scene, x + w - 24, y + 31, n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : `${n} gün kaldı`, 18, UI.goldHex, 900).setOrigin(1, 0.5));
+}
+
+/** 7. günün ödülü alındı: kutu istenir, KP jetonları indikten sonra ortaya gelir. */
+function gunKutusuAc(scene: Phaser.Scene, onDone?: () => void) {
+  const istek = gunKutusu();
+  scene.time.delayedCall(1100, () => {
+    void istek.then((r) => {
+      if (!scene.sys.isActive()) return;
+      if (r.ok) return kutuAc(scene, { id: r.kutu, bitince: onDone });
+      if (r.neden === 'baglanti') showNotice(scene, 'info', 'Parça kutun internet gelince eklenecek');
+      else if (r.neden === 'erken') showNotice(scene, 'info', HATA_YAZI.erken);
+    });
+  });
+}
+
 export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
   const d = dailyAvailable();
   if (!d) return;
+  const kutulu = parcaAcik();
   const c = scene.add.container(0, 0).setDepth(8000);
   c.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
   const g = scene.add.graphics();
@@ -133,13 +171,16 @@ export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
     c.add(bg);
     c.add(txt(scene, x, y - 42, big ? 'BÜYÜK' : `${i + 1}. gün`, 15, now ? '#5a3300' : UI.muted, 900).setOrigin(0.5, 0));
     if (past) c.add(txt(scene, x, y - 2, '✓', 34, '#fff', 900).setOrigin(0.5).setStroke('#11743a', 5));
+    else if (big && kutulu) c.add([scene.add.image(x - 25, y - 2, 'coin').setScale(0.46), kapaliKutu(scene, x + 19, y - 2, 46)]);
     else c.add(scene.add.image(x, y - 2, 'coin').setScale(big ? 0.72 : 0.6));
     c.add(txt(scene, x, y + 32, fmt(amt), 20, now ? '#5a3300' : '#ffffff', 900).setOrigin(0.5));
   });
+  if (kutulu) kutuSeridi(scene, c, d.day);
   const close = (gain: Gain | null) => {
     popOut(scene, c);
     showGain(scene, gain);
     onDone?.();
+    if (gain && kutulu && d.day === DAILY_REWARDS.length) gunKutusuAc(scene, onDone);
   };
   c.add(new Button(scene, GAME_W / 2 - 150, 500, 260, 62, `Al · +${fmt(d.amount)} ${KP}`, () => close(claimDaily(1)), UI.slate, 19));
   const dbl = new Button(scene, GAME_W / 2 + 150, 500, 280, 62, `2 Kat · +${fmt(d.amount * 2)} ${KP}`, async () => {

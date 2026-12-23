@@ -67,7 +67,7 @@ function ago(t: number): string {
   const m = Math.max(1, Math.round((Date.now() - t) / 60_000));
   if (m < 60) return `${m} dk önce`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} sa önce`;
+  if (h < 24) return `${h} saat önce`;
   return `${Math.round(h / 24)} gün önce`;
 }
 
@@ -138,7 +138,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (!card) return;
     let lx = n.x + n.width + 12;
     if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 11)).getData('width') as number) + 10;
-    const lv = add(txt(scene, lx, y + 18, `Sv ${card.level}`, 15, UI.goldHex, 900));
+    const lv = add(txt(scene, lx, y + 18, `Seviye ${card.level}`, 15, UI.goldHex, 900));
     // §61: ad değiştiren arkadaş 14 gün eski adıyla da görünür
     if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));
   };
@@ -370,7 +370,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (!c.active) return;
     if (r.ok) {
       const card = r.body.card;
-      const who = card ? `${card.name} (Sv ${card.level})` : 'oyuncu';
+      const who = card ? `${card.name} (Seviye ${card.level})` : 'oyuncu';
       result = { ok: true, text: r.body.state === 'friends' ? `✓ Artık arkadaşsınız: ${who}` : `✓ İstek gitti: ${who}` };
       if ('code' in to) invite = '';
     } else result = { ok: false, text: r.message };
@@ -403,7 +403,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       add(hit(new Button(scene, cx + 150, Y0 + 222, 250, 60, 'İstek Gönder', () => void sendTo({ code: invite }), UI.green, 20).setIcon(icon('plus'), 24), 250));
       resultLine(Y0 + 278, 'Arkadaşın kabul edince listende görünür');
     } else {
-      add(txt(scene, cx, Y0 + 122, 'OYUN ADIYLA EKLE', 15, UI.muted, 900).setOrigin(0.5, 0));
+      add(txt(scene, cx, Y0 + 122, 'ADIYLA EKLE', 15, UI.muted, 900).setOrigin(0.5, 0));
       const fx = X0 + 150;
       const fw = 560;
       const fy = Y0 + 148;
@@ -455,7 +455,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
         ? `Küt'e gel, ${ref.need} online oyun bitirince ikimiz de ${KP} kazanalım! Oyun adım: ${profile().name}`
         : `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`;
       const r = await shareLink('Küt: Kural Okey', msg, link);
-      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı — Bağlantıyı Kopyala\'yı dene');
+      note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı · Bağlantıyı Kopyala\'yı dene');
     }, UI.blue, 19).setIcon(icon('globe'), 22), 260));
     add(hit(new Button(scene, cx, Y0 + 428, 260, 58, 'Bağlantıyı Kopyala', async () => {
       if (!code) return;
@@ -531,7 +531,7 @@ export function inviteCard(scene: Phaser.Scene, inv: Invite, y0: number, onJoin:
     title.setText(`${name.trimEnd()}… seni çağırıyor`);
   }
   c.add(title);
-  const info = `${inv.room.mode === 'team' ? 'Takım' : 'Tekli'} · ${inv.room.length === 'full' ? 'Tam' : 'Kısa'} · ${inv.room.n}/4 kişi`;
+  const info = `${inv.room.mode === 'team' ? 'Eşli' : 'Tekli'} · ${inv.room.length === 'full' ? 'Tam' : 'Kısa'} · ${inv.room.n}/4 kişi`;
   const sub = txt(scene, x0 + 98, y0 + 48, info, 16, UI.muted, 800);
   c.add(sub);
   const tick = () => {

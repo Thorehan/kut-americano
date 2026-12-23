@@ -1,6 +1,7 @@
 import { OFFLINE_KP, POSTA, type GeneralMail, type MailKind, type MailView, type PostaLink, type Receipt } from '@kut/core';
 import { type Gain, grant, profile, saveProfile } from './profile';
 import { markSeen, seen } from './balon';
+import { applyParca } from './parca';
 
 /**
  * Posta kutusu, istemci mantığı (N23; docs/POSTA-PLAN.md). Ekran yok: ekran bu dosyadaki işlevleri çağırır.
@@ -14,7 +15,7 @@ import { markSeen, seen } from './balon';
 const KEY = 'kut-posta';
 /** Tek ödülde en çok KP (en büyüğü: günlerce biriken internetsiz oyun ödülü). */
 const KP_MAX = Math.max(1000, OFFLINE_KP.day * OFFLINE_KP.days);
-const OFFLINE = 'Bağlantı gerekli — ödülün burada bekliyor.';
+const OFFLINE = 'Bağlantı gerekli, ödülün burada bekliyor.';
 
 interface Cached {
   /** Kutunun sahibi (genel liste hesaptan bağımsızdır). */
@@ -171,6 +172,8 @@ export interface PostaRow {
   at: number;
   /** Mesajdaki ödül (bu hesap alamıyorsa yoktur). */
   kp?: number;
+  /** Mesajda parça kutusu var (K15): "Kutuyu aç" ile alınır. */
+  kutu?: true;
   /** al: alınabilir · alindi · yok: ödülsüz mesaj */
   reward: 'al' | 'alindi' | 'yok';
   read: boolean;
@@ -186,14 +189,15 @@ export const WELCOME_TEXT = { title: "Küt'e hoş geldin!", text: `Yenilikler, h
 export function postaList(now = Date.now()): PostaRow[] {
   const m = view();
   const s = seen();
-  const row = (x: { id: string; title: string; text: string; at: number; kp?: number }, kind: PostaRow['kind'], taken: boolean, more: Partial<PostaRow> = {}): PostaRow => ({
+  const row = (x: { id: string; title: string; text: string; at: number; kp?: number; kutu?: true }, kind: PostaRow['kind'], taken: boolean, more: Partial<PostaRow> = {}): PostaRow => ({
     id: x.id,
     kind,
     title: x.title,
     text: x.text,
     at: x.at,
     ...(x.kp ? { kp: x.kp } : {}),
-    reward: !x.kp ? 'yok' : taken ? 'alindi' : 'al',
+    ...(x.kutu ? { kutu: true as const } : {}),
+    reward: !x.kp && !x.kutu ? 'yok' : taken ? 'alindi' : 'al',
     read: s.mail.includes(x.id),
     ...more,
   });
@@ -236,14 +240,22 @@ export type HideResult =
   /** Silindi. late: ödülü silmeden hemen önce alınmış olanlar (KP'si hesaba geçer). */
   | { ok: true; deleted: string[]; late: string[] }
   /** Hiçbir şey silinmedi: içinde alınmamış ödül var; ekran sorar, sonra `{ rewards: true }` ile yeniden çağırır. */
-  | { ok: false; confirm: { count: number; kp: number } }
+  | { ok: false; confirm: Odul }
   | { ok: false; message: string };
 
-/** Silinecekler arasındaki alınmamış ödüller (onay sorusu için): kaç mesaj, toplam kaç KP. */
-export function unclaimedIn(ids: string | string[]): { count: number; kp: number } {
+/** Alınmamış ödüller: kaç mesaj, toplam kaç KP; kutulu mesaj varsa kaç kutu. */
+export interface Odul {
+  count: number;
+  kp: number;
+  kutu?: number;
+}
+
+/** Silinecekler arasındaki alınmamış ödüller (onay sorusu için). */
+export function unclaimedIn(ids: string | string[]): Odul {
   const set = new Set([ids].flat());
   const rows = postaList().filter((r) => set.has(r.id) && r.reward === 'al');
-  return { count: rows.length, kp: rows.reduce((n, r) => n + (r.kp ?? 0), 0) };
+  const kutu = rows.filter((r) => r.kutu).length;
+  return { count: rows.length, kp: rows.reduce((n, r) => n + (r.kp ?? 0), 0), ...(kutu ? { kutu } : {}) };
 }
 
 /**
@@ -258,7 +270,7 @@ export async function hideMail(ids: string | string[], o: { rewards?: boolean } 
   if (loss.length && !o.rewards) return { ok: false, confirm: unclaimedIn(loss) };
   const late: string[] = [];
   if (loss.length) {
-    const off = { ok: false as const, message: 'Bağlantı gerekli — ödüllü mesaj internet olmadan silinemez.' };
+    const off = { ok: false as const, message: 'Bağlantı gerekli: ödüllü mesaj internet olmadan silinemez.' };
     if (!net) return off;
     if (!net.id()) await net.refresh(); // hesap henüz yok: önce açılır
     const me = net.id();
@@ -278,6 +290,8 @@ export async function hideMail(ids: string | string[], o: { rewards?: boolean } 
 
 export type TakeResult =
   | { ok: true; kp: number; gain: Gain }
+  /** Kutulu mesaj alındı: kutu bekleyenlere eklendi, açılmadı. */
+  | { ok: true; kutu: string }
   /** Daha önce alınmış (başka cihazda); KP eklenmedi. */
   | { ok: true; already: true }
   | { ok: false; message: string };
@@ -305,6 +319,11 @@ async function take(id: string, retry = true): Promise<TakeResult> {
     shown.add(receipt.id);
     taken(id);
     return gain ? { ok: true, kp: receipt.kp, gain } : { ok: true, already: true };
+  }
+  if (r.status === 200 && typeof r.body.kutu === 'string') {
+    applyParca(r.body.parca);
+    taken(id);
+    return { ok: true, kutu: r.body.kutu };
   }
   if (r.status === 200 && r.body.already) {
     taken(id);
@@ -348,7 +367,7 @@ type OwnerResult<T> = ({ ok: true } & T) | { ok: false; message: string; field?:
 
 async function owner<T>(method: string, path: string, body: unknown, pick: (b: Record<string, unknown>) => T): Promise<OwnerResult<T>> {
   const r = net?.id() ? await net.api(method, path, body) : null;
-  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı, internetini kontrol et.' };
   if (r.status < 200 || r.status > 299) return { ok: false, message: String(r.body.error ?? 'İşlem yapılamadı.'), ...(typeof r.body.field === 'string' ? { field: r.body.field } : {}) };
   return { ok: true, ...pick(r.body) };
 }

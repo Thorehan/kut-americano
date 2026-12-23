@@ -43,6 +43,8 @@ export type IconName =
   | 'stars'
   | 'target'
   | 'sparkle'
+  | 'smile'
+  | 'zoom'
   | 'crown'
   | 'eagle'
   | 'tea'
@@ -669,6 +671,36 @@ const ICONS: Record<IconName, Draw> = {
     c.fill();
     starPath(c, 80, 74, 9, 0.3, 4);
     c.fill();
+  },
+  // gülen yüz (ifadeler): dolu yüz, gözler ve ağız oyuk
+  smile: (c) => {
+    c.beginPath();
+    c.arc(48, 48, 40, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(34, 39, 6, 0, Math.PI * 2);
+    c.arc(62, 39, 6, 0, Math.PI * 2);
+    c.fill();
+    c.lineWidth = 7;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(48, 50, 20, 0.35, Math.PI - 0.35);
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+  },
+  // büyüteç (yakından bakma)
+  zoom: (c) => {
+    c.lineWidth = 10;
+    c.beginPath();
+    c.arc(40, 40, 26, 0, Math.PI * 2);
+    c.stroke();
+    c.lineWidth = 13;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(60, 60);
+    c.lineTo(82, 82);
+    c.stroke();
   },
   crown: (c) => {
     c.lineJoin = 'round';
