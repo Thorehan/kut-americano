@@ -7271,7 +7271,7 @@ export class TableScene extends Phaser.Scene {
     c.add([titleG, title]);
     const g0 = this.ctrl.game;
     const total = s.ruleOrder === 'random' ? '' : ` · ${g0.totalRounds} el`;
-    c.add(txt(this, left + W - 30, top + 50, `${team ? 'Takım oyunu' : 'Tekli oyun'}${total}`, 15, CETELE.ink2, 800).setOrigin(1, 0.5));
+    c.add(txt(this, left + W - 30, top + 50, `${team ? 'Eşli' : 'Tekli'} oyun${total}`, 15, CETELE.ink2, 800).setOrigin(1, 0.5));
 
     // başlık satırı
     const noX = left + 52;
