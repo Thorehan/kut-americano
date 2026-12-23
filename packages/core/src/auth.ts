@@ -20,7 +20,7 @@
  *   POST /v1/auth/resend                     → { sent, to, resendIn }
  *   POST /v1/auth/email   { password, email } → { sent, to, resendIn }  (sonra verify)
  *   POST /v1/auth/password { old, password } → { ok }  (öbür oturumlar kapanır)
- *   POST /v1/auth/logout  { all? }           → { ok }
+ *   POST /v1/auth/logout  { all? }           → { ok }  (all: isteği yapan cihaz dahil bütün oturumlar kapanır)
  * Jetonsuz:
  *   POST /v1/auth/register { username, email, password } → { id, token, sent, to, resendIn }  (sonra verify)
  *   POST /v1/auth/login  { username, password, label? } → { id, token, username }
@@ -36,12 +36,13 @@
  *   POST /v1/auth/unlink   { provider, password? }               → { ok, providers }  (jetonlu; tek giriş yolu kaldırılamaz)
  * Misafir hesabını başka tarayıcıda sürdürme (yalnız kayıtsız hesap; kod tek başına hesabı açmaz, dış kimlik ister):
  *   POST /v1/auth/move                                           → { code, validMs }  (jetonlu; yenisi eskisini geçersiz kılar)
- *   POST /v1/auth/moveinfo { code }                              → { name }  (jetonsuz; onay ekranı için)
+ *   POST /v1/auth/moveinfo { code }                              → { name, level, kp, badges }  (jetonsuz; onay ekranı için)
  *   POST /v1/auth/moveend  { code, provider, token, nonce, label? } → { id, token }  (jetonsuz; hesap bağlanır, eski oturum kapanır)
  *                          kod geçersizse 410 { reason: 'bitti' }; kimlik başka hesaba bağlıysa 409 { reason: 'baska' }, kod durur
  */
 import { SESSION_MS, authFail, isRegistered, newAccountCredentials, nickRight, parseToken, sameHash, sha256Hex, type AccountRecord, type AccountStore, type ApiResult } from './account';
 import { RateWindow, suggestNick } from './names';
+import { giftBalance } from './gifts';
 import { isBadName, isReservedName } from './nametext';
 import type { SocialEnv } from './social';
 import type { ExternalId } from './kimlik';
@@ -683,8 +684,7 @@ export async function authRequest(
 
   if (op === 'logout') {
     if (b.all) {
-      const kept = await keepOnly(rec, a, secret);
-      await store.save({ ...kept.rec, auth: kept.auth });
+      await store.save({ ...rec, secretHash: 'kapali', auth: { ...a, sessions: [] } });
       return ok({ ok: true });
     }
     // yalnız bu cihaz
@@ -852,7 +852,9 @@ async function movable(store: AccountStore, secret: string, now: number): Promis
 /** Onay ekranı: hangi hesap. Kod harcanmaz. */
 export async function authMoveInfo(store: AccountStore, secret: string, now = Date.now()): Promise<ApiResult> {
   const m = await movable(store, secret, now);
-  return m ? ok({ name: m.rec.nameReg?.display ?? m.rec.card?.name ?? 'Misafir' }) : MOVE_GONE;
+  if (!m) return MOVE_GONE;
+  const { nameReg, card } = m.rec;
+  return ok({ name: nameReg?.display ?? card?.name ?? 'Misafir', level: card?.level ?? 1, kp: Math.max(0, giftBalance(m.rec)), badges: card?.badges ?? 0 });
 }
 
 /** Kodun hesabına doğrulanmış dış kimlik bağlanır ve yeni oturum açılır; önceki anahtarların hepsi kapanır. */

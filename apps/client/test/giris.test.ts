@@ -234,7 +234,7 @@ it('tarayıcıda devam et: bağlantı → öbür tarayıcıda Google → aynı h
     ({ A, P } = await device());
     const guest = A.accountId();
     expect([A.movePending(), guest === id]).toEqual([true, false]);
-    expect(await A.moveInfo()).toMatchObject({ ok: true, name: expect.any(String) });
+    expect(await A.moveInfo()).toEqual({ ok: true, name: expect.any(String), level: P.levelOf(700), kp: expect.any(Number), badges: expect.any(Number) });
     expect(await A.finishMove('google', await proof(A))).toEqual({ ok: true });
     expect([A.accountId(), P.profile().xp, A.providerLinked('google'), A.movePending()]).toEqual([id, 700, true, false]);
     expect(mem.get('kut-account-eski')).toContain(guest);

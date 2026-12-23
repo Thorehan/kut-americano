@@ -246,11 +246,11 @@ describe('giriş sistemi', () => {
     const gone = await w.profileGet(p);
     expect(gone).toEqual({ status: 401, body: { error: 'Oturum kapandı.', reason: 'signedOut' } });
     expect((await w.profileGet(q)).status).toBe(200);
-    // q bütün cihazlardan çıkar: ilk cihaz (misafir anahtarı) da kapanır, q kalır
+    // q bütün cihazlardan çıkar: ilk cihaz (misafir anahtarı) ve q'nun kendisi de kapanır
     expect((await w.op(q, 'logout', { all: true })).status).toBe(200);
     expect((await w.profileGet(g)).status).toBe(401);
-    expect((await w.profileGet(q)).status).toBe(200);
-    expect((await w.op(q, 'me')).body).toMatchObject({ sessions: 1 });
+    expect(await w.profileGet(q)).toEqual({ status: 401, body: { error: 'Oturum kapandı.', reason: 'signedOut' } });
+    expect((await w.profileGet(await sess())).status).toBe(200); // yeniden girilir, ilerleme durur
     // korunmamış hesap çıkamaz (çıkış = hesabı kaybetmek)
     const h = await w.guest();
     expect((await w.op(h, 'logout', {})).status).toBe(409);

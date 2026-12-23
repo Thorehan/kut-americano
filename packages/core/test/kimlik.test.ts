@@ -449,9 +449,9 @@ describe('misafir hesabını başka tarayıcıda sürdürme', () => {
 
   it('kod + Google: aynı hesap ve ilerleme, yeni oturum; eski anahtar kapanır, kod ikinci kez geçmez', async () => {
     const w = await start();
-    await w.accounts.store(w.g.id).save({ ...(await w.rec(w.g.id))!, profile: { kp: 77 }, card: { name: 'Kerem' } as never });
+    await w.accounts.store(w.g.id).save({ ...(await w.rec(w.g.id))!, profile: { kp: 77 }, card: { name: 'Kerem', level: 6, badges: 3, games: 9, wins: 2 } });
     const code = await w.move();
-    expect(await w.info(code)).toEqual({ status: 200, body: { name: 'Kerem' } });
+    expect(await w.info(code)).toEqual({ status: 200, body: { name: 'Kerem', level: 6, kp: 77, badges: 3 } });
     const r = await w.end(code);
     expect(r.status).toBe(200);
     const yeni = w.tok(r);

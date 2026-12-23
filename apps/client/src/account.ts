@@ -713,10 +713,10 @@ export function movePending(): boolean {
   return !!moveCode;
 }
 
-/** Onay ekranı için hesabın adı. reason 'bitti': süresi doldu ya da kullanıldı (bekleyen kod düşer). */
-export async function moveInfo(): Promise<AuthResult<{ name: string }>> {
+/** Onay ekranı için hesabın adı, seviyesi, KP'si ve rozet sayısı. reason 'bitti': süresi doldu ya da kullanıldı (bekleyen kod düşer). */
+export async function moveInfo(): Promise<AuthResult<{ name: string; level: number; kp: number; badges: number }>> {
   const r = moveReply(await auth('POST', 'moveinfo', { code: moveCode }, false));
-  return r.ok ? { ok: true, name: String(r.body.name) } : r;
+  return r.ok ? { ok: true, name: String(r.body.name), level: Number(r.body.level), kp: Number(r.body.kp), badges: Number(r.body.badges) } : r;
 }
 
 /**
