@@ -60,11 +60,12 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 
 ### Hesabını silmek (`/hesap-silme`)
 
-Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272, kod okuması (oyunda denenmedi).
+Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `ayarlar-b` 8eab7c3 adayı, kod okuması (oyunda denenmedi). Sürüm yazmayan satırlar 86b3272.
 
 | Cümle | Kaynak |
 |---|---|
-| Sağ üstteki dişli, Ayarlar › Hesap › Hesabı sil | `apps/client/src/scenes/MenuScene.ts:594`; `apps/client/src/ui/settings.ts:53-59,201-207` |
+| Sağ üstteki dişli, Hesap, "Hesabı sil" satırında Sil | `apps/client/src/scenes/MenuScene.ts:597`; `apps/client/src/ui/settingsPlan.ts` `accountRows` (8eab7c3) |
+| `?hesap=sil` silme penceresini açar, kendi başına silmez; oynanmamış tarayıcıda "Burada oynanmış bir oyun görünmüyor" | `apps/client/src/silBaglanti.ts`; `MenuScene.ts:952-999` (8eab7c3) |
 | Kalıcı Olarak Sil, sonra oyuncu adını aynen yazma; hata yazıları; bitince oyun baştan açılır | `apps/client/src/scenes/MenuScene.ts:949-1022` |
 | Sunucuya ulaşılamazsa hiçbir şey silinmez; hesaba ulaşılamıyorsa (401) yalnız cihaz temizlenir | `apps/client/src/account.ts:1176-1198` |
 | Cihazdan silinenler | `apps/client/src/profile.ts` `resetProfile` |
@@ -75,7 +76,8 @@ Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272, kod okumas
 
 - **Bugün yalnız misafir hesap var** (giriş sistemi kapalı), bu yüzden sayfa parolasız akışı anlatır. Giriş açılınca eklenecek: giriş adı ve parolası olan hesapta ad yerine parola istenir; yalnız Google ya da Apple ile bağlı hesapta ad yazılır; oturum kapandıysa önce giriş yapılır (`packages/core/src/auth.ts:977-987`, `MenuScene.ts:951-993`). "Parola istenmez" cümlesi o gün değişir.
 - **Yayından önce eksik:** cihazı elinde olmayanın başvuracağı adres. Sitede yayında bir iletişim sayfası yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
-- **Doğrudan silme bağlantısı:** ilk adımdaki "oyunu aç" bağlantısı şimdilik oyuna gider. Oyun, silme penceresini açan adresi verince yalnız o bağlantı değişir.
+- **Yayın sırası:** bu sayfa, oyunun `ayarlar-b` 8eab7c3 sürümünden ÖNCE yayınlanmaz. Bağlantı (`?hesap=sil`) ve "Sil" düğmesinin adı o sürümle gelir; bugün canlıda düğme "Hesabı Sil", bağlantı ise yalnız oyunu açar.
+- **Uygulama çıkınca eklenecek:** uygulamada oynayan hesabını uygulamanın içinden siler (Ayarlar › Hesap › Hesabı sil); sayfadaki bağlantı uygulamayı açmaz.
 
 ## Kural cümlelerinin kaynağı
 
