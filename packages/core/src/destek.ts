@@ -307,7 +307,7 @@ export type BildirHak = 'ok' | 'bekle' | 'hesap' | 'hata';
 
 export function bildirYanit(r: BildirHak): { ok: boolean; message: string } {
   if (r === 'ok') return { ok: true, message: 'Bildirimin alındı.' };
-  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra yeniden dene.' : r === 'hesap' ? 'Hesabın okunamadı, sayfayı yenileyip yeniden dene.' : 'Şu an gönderilemedi, biraz sonra yeniden dene.' };
+  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra yeniden dene.' : r === 'hesap' ? 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' : 'Şu an gönderilemedi, biraz sonra yeniden dene.' };
 }
 
 /** Bir bildirim hakkı harcar (kimliği oda ya da jeton doğrulamıştır). */
