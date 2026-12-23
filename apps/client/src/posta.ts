@@ -1,7 +1,7 @@
 import { OFFLINE_KP, POSTA, type GeneralMail, type MailKind, type MailView, type PostaLink, type Receipt } from '@kut/core';
 import { type Gain, grant, profile, saveProfile } from './profile';
 import { markSeen, seen } from './balon';
-import { applyParca } from './parca';
+import { kutuGeldi } from './parca';
 
 /**
  * Posta kutusu, istemci mantığı (N23; docs/POSTA-PLAN.md). Ekran yok: ekran bu dosyadaki işlevleri çağırır.
@@ -106,9 +106,9 @@ export function onPosta(fn: () => void): () => void {
 
 // ------------------------------------------------------------------ account.ts'in çağırdıkları
 
-/** Profil okuma yolu: elimizdeki genel liste sürümüyle (eski sunucu parametreyi yok sayar). */
+/** Profil okuma yolu: elimizdeki genel liste sürümüyle; `parca`: kutulu mesajı tanıyoruz (eski sunucu yok sayar). */
 export function profilePath(): string {
-  return `/v1/profile?posta=${box.v}`;
+  return `/v1/profile?posta=${box.v}&parca=1`;
 }
 
 export interface AppliedReward {
@@ -321,8 +321,10 @@ async function take(id: string, retry = true): Promise<TakeResult> {
     return gain ? { ok: true, kp: receipt.kp, gain } : { ok: true, already: true };
   }
   if (r.status === 200 && typeof r.body.kutu === 'string') {
-    applyParca(r.body.parca);
+    // `already`: kutu başka cihazda alınmış; açılmış da olabilir, listeye sunucudan gelir
+    if (!r.body.already) kutuGeldi(r.body.kutu, 'hos');
     taken(id);
+    void net.refresh();
     return { ok: true, kutu: r.body.kutu };
   }
   if (r.status === 200 && r.body.already) {

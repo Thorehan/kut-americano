@@ -17,7 +17,7 @@ const M = await import('../src/parca');
 type Yanit = { status: number; body: Record<string, unknown> } | null;
 const ESYA = P.THEMES.filter((t) => t.kind === 'rack' && t.price > 0).slice(0, 3);
 const [A, B] = ESYA.map((t) => t.id);
-const gorunum = (o: Record<string, unknown> = {}) => ({ sahip: {}, acik: [], kutular: [], biten: [], gunAcik: false, ...o });
+const gorunum = (o: Record<string, unknown> = {}) => ({ sahip: {}, acik: [], kutular: [], biten: [], gunAcik: false, gunAcilir: 0, ...o });
 
 let hesap: string | null = 'h1';
 let istekler: [string, unknown][] = [];
@@ -133,6 +133,55 @@ describe('parça kutuları: işlemler', () => {
     istekler = [];
     M.applyParca(gorunum({ gunAcik: true }));
     expect(istekler).toEqual([]);
+  });
+
+  it('7. gün kutusu yalnız o gün açılabiliyorsa söylenir (İstanbul günü)', () => {
+    const gun = 86_400_000;
+    const simdi = 20_000 * gun + 20 * 3_600_000; // İstanbul'da 23.00
+    const an = 20_003 * gun - 3 * 3_600_000; // üç gün sonra 00.00
+    M.applyParca(gorunum({ gunAcilir: an }));
+    expect([2, 3, 4].map((k) => M.gunKutusuVar(k, simdi))).toEqual([false, true, true]);
+    M.applyParca(gorunum({ gunAcilir: undefined }));
+    expect(M.gunKutusuVar(6, simdi)).toBe(false);
+  });
+
+  it('yeni kutu verilmiyorken 7. gün isteği gitmez', async () => {
+    M.applyParca(gorunum({ gunAcilir: undefined }));
+    expect(await M.gunKutusu()).toEqual({ ok: false, neden: 'yok' });
+    expect(istekler).toEqual([]);
+  });
+
+  it('görünümdeki işlenmemiş KP bir kez eklenir', () => {
+    const kp = P.profile().kp;
+    M.applyParca(gorunum({ fis: [{ id: 'ps:1', kp: 300 }] }));
+    M.applyParca(gorunum({ fis: [{ id: 'ps:1', kp: 300 }] }));
+    expect(P.profile().kp).toBe(kp + 300);
+  });
+
+  it('açılan kutunun fişi görünümde de gelse KP çağırana döner, bir kez eklenir', async () => {
+    M.applyParca(gorunum());
+    const fis = { id: 'pk:k1', kp: 40 };
+    yanit = () => ({ status: 200, body: { parca: gorunum({ fis: [fis] }), sonuc: { tur: 'biten', derece: 'seyrek', kp: 40, fis: fis.id } } });
+    const kp = P.profile().kp;
+    expect(await M.kutuAcIstegi('k1')).toMatchObject({ ok: true, kazanc: { kp: 40 } });
+    M.applyParca(gorunum({ fis: [fis] }));
+    expect(P.profile().kp).toBe(kp + 40);
+  });
+
+  it('sync yanıtında profil yazılır, istek bir kez yinelenir', async () => {
+    M.applyParca(gorunum());
+    yanit = () => ({ status: 409, body: { reason: 'sync' } });
+    expect(await M.kutuAcIstegi('k1')).toEqual({ ok: false, neden: 'sync' });
+    expect(istekler).toHaveLength(2);
+  });
+
+  it('sıfırlama yalnız sunucunun geri listesini sahiplikten çıkarır', async () => {
+    M.applyParca(gorunum({ acik: [A] }));
+    P.profile().ownedThemes.push(B);
+    yanit = () => ({ status: 200, body: { parca: gorunum(), geri: [A] } });
+    expect(await M.parcaTest({ op: 'sifirla' })).toBe(true);
+    expect(P.profile().ownedThemes).not.toContain(A);
+    expect(P.profile().ownedThemes).toContain(B);
   });
 
   it('oyun sonu iletisi aynı kutuyu iki kez eklemez', () => {

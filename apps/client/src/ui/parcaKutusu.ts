@@ -42,9 +42,10 @@ export const HATA_YAZI: Record<Hata, string> = {
   kp: `${KP} yetmiyor.`,
   hafta: 'Bu haftaki kutunu aldın. Pazartesi yenilenir.',
   dolu: 'Önce bekleyen kutularını aç.',
-  bitti: 'Yeni eşyalar gelince yeniden açılır.',
+  bitti: 'Seyrek eşyaların hepsi sende. Yeni eşyalar gelince yeniden açılır.',
   eksik: 'Parçalar henüz tamam değil.',
-  erken: 'Kutun birkaç gün sonra eklenecek.',
+  erken: 'Kutun hazır olunca eklenecek.',
+  sync: 'Önceki ödüllerin kaydediliyor, biraz sonra yeniden dene.',
 };
 
 export interface KutuAcSecenek {

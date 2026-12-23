@@ -75,7 +75,7 @@ import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
 import { type AlimAni, alimAni } from '../ui/alimAni';
 import { harcamaTut } from '../ui/kpFly';
-import { PARCA_GEREK, birlestirilebilir, derece, onParca, parcaAcik, parcaView, parcalar } from '../parca';
+import { PARCA_GEREK, birlestirilebilir, derece, gunKutusuVar, onParca, parcaAcik, parcaView, parcalar } from '../parca';
 import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliDoku, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
 import { parcaGeri, parcaPencereAcik } from '../ui/parcaGeri';
 import { birlestirAni } from '../ui/parcaKutusu';
@@ -704,7 +704,7 @@ export class ProfileScene extends Phaser.Scene {
       const past = i + 1 < streakDay || (!d && i + 1 === streakDay);
       const now = !!d && i + 1 === streakDay;
       // K15: 7. gün kutusu sağındaki boş yere genişler, jetonun yanında kapalı parça kutusu durur
-      const kutulu = i === DAILY_REWARDS.length - 1 && parcaAcik();
+      const kutulu = i === DAILY_REWARDS.length - 1 && gunKutusuVar(DAILY_REWARDS.length - streakDay);
       const gen = kutulu ? 164 : 76;
       const bg = this.add.graphics();
       bg.fillStyle(0x06191b, 1);
