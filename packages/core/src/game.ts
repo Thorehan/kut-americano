@@ -1,6 +1,7 @@
 import { CONTRACTS, CUSTOM_BASE, Contract, CustomContract, FULL_ORDER, GameLength, Requirement, RuleOrder, SHORT_ORDER, SHORT_ROUNDS, SPECIAL_ORDER, hasCift, playRank, randomContractOrder, validContractIndex } from './contracts';
 import { cleanCustomContracts, contractAt } from './custom';
-import { LayoffLimits, LayoffPlan, layoffRefusal, planLayoff } from './layoff';
+import { LayoffLimits, LayoffPlan, layoffRefusalMsg, planLayoff } from './layoff';
+import { Message, MsgPart, msg, tilePiece } from './mesaj';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, tileName, tilePenalty } from './tiles';
@@ -264,9 +265,16 @@ export interface GameEvent {
   pair?: boolean;
 }
 
-export type ActResult = { ok: true; events: GameEvent[] } | { ok: false; error: string };
+export type ActResult = { ok: true; events: GameEvent[] } | { ok: false; error: string; parts?: MsgPart[] };
 
-export class RuleError extends Error {}
+/** Kural dışı hamle. Nedende taş geçiyorsa parçalı biçimi de taşınır (mesaj.ts). */
+export class RuleError extends Error {
+  readonly parts?: MsgPart[];
+  constructor(m: string | { text: string; parts?: MsgPart[] }) {
+    super(typeof m === 'string' ? m : m.text);
+    if (typeof m !== 'string') this.parts = m.parts;
+  }
+}
 
 export interface GameOptions {
   mode?: GameMode;
@@ -502,7 +510,7 @@ export class Game {
       if (this.state.log.length > 60) this.state.log.splice(0, this.state.log.length - 60);
       return { ok: true, events };
     } catch (e) {
-      if (e instanceof RuleError) return { ok: false, error: e.message };
+      if (e instanceof RuleError) return { ok: false, error: e.message, ...(e.parts ? { parts: e.parts } : {}) };
       throw e;
     }
   }
@@ -557,7 +565,12 @@ export class Game {
 
   /** Taş bu pere şimdi neden işlenemiyor (işlenebiliyorsa null); oyuncuya gösterilecek metin. */
   layoffRefusal(tile: Tile, m: Meld): string | null {
-    return layoffRefusal(m, tile, this.layoffLimits(m));
+    return this.layoffRefusalMsg(tile, m)?.text ?? null;
+  }
+
+  /** Aynı neden, taşları ayrı parça olarak da verir (`parts`): ekran taş resmi çizer. */
+  layoffRefusalMsg(tile: Tile, m: Meld): Message | null {
+    return layoffRefusalMsg(m, tile, this.layoffLimits(m));
   }
 
   /**
@@ -840,7 +853,7 @@ export class Game {
         if (sh) return sh;
       }
       const usual = (cift ? asCift(g) : null) ?? asSeri(g, placed) ?? asKut(g);
-      if (!usual) throw new RuleError(meldProblem(g, cift).text);
+      if (!usual) throw new RuleError(meldProblem(g, cift));
       if (k) throw new RuleError(`Bu taşlar ${MELD_NAMES[k].toLowerCase()} olarak dizilemez.`);
       return usual;
     };
@@ -941,7 +954,7 @@ export class Game {
     const idx = s.melds.findIndex((m) => m.id === meldId);
     if (idx < 0) throw new RuleError('Per bulunamadı.');
     const swapped = withJokerSwapped(s.melds[idx], tile);
-    if (!swapped) throw new RuleError(`${tileName(tile)} bu perdeki okeyin yerine geçmez.`);
+    if (!swapped) throw new RuleError(msg`${tilePiece(tile)} bu perdeki okeyin yerine geçmez.`);
     // başkasının işlediği okey: alınınca perin sahibine ceza yazılmaz
     const foreign = !!s.melds[idx].foreignJokers?.includes(swapped.joker.id);
     s.melds[idx] = { ...swapped.meld, foreignJokers: s.melds[idx].foreignJokers?.filter((id) => id !== swapped.joker.id) };
@@ -978,12 +991,12 @@ export class Game {
     const meld = s.melds[idx];
     if (this.freshFullSeri(meld)) throw new RuleError(`Bu seriyi bu sırada dizdin: ${MAX_SERI_LAY} taştan uzatamazsın, sonraki sıranda işleyebilirsin.`);
     const prefer = at === 'start' || at === 'end' ? at : undefined;
-    if (!addPosition(meld, tile, prefer)) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
+    if (!addPosition(meld, tile, prefer)) throw new RuleError(msg`${tilePiece(tile)} bu pere işlenemez.`);
     // §31: aynı sırada aynı uca en fazla LAYOFF_END_LIMIT taş (uç seçilmediyse okey boş uca kayar)
     const pos = this.addSpot(meld, tile, prefer);
     if (!pos) throw new RuleError(LAYOFF_LIMIT_ERROR);
     const updated = withTile(meld, tile, pos);
-    if (!updated) throw new RuleError(`${tileName(tile)} bu pere işlenemez.`);
+    if (!updated) throw new RuleError(msg`${tilePiece(tile)} bu pere işlenemez.`);
     if (meld.kind === 'seri') {
       // taşın düştüğü uç: başa eklenince serinin başlangıç sayısı küçülür
       const landed: AddPosition = updated.value < meld.value ? 'start' : 'end';
