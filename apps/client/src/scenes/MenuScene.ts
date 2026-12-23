@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, testerConfirmed } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccount, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
@@ -8,6 +8,7 @@ import { QueueEvent, matchQueue } from '../net/matchmaking';
 import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
 import type { MatchPref, MatchSeat, TableId } from '@kut/core';
 import { tableName } from '../net/economy';
+import { kilitPenceresi, masaGoruldu, masaKartH, masaKarti, masaSeviyesi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
 
 /** Online maç türleri (ad · açıklama · ikon · bilgi penceresindeki tahmini süre, §53). */
 const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; time: string }> = {
@@ -342,6 +343,7 @@ export class MenuScene extends Phaser.Scene {
     // §72 A: açılan usta parçaları ve tamamlanan usta setleri — toplu kutlama, bir kez; yalnız menüde
     // (oyun ortasında asla). Açılıştaki diğer pencereler açıksa onlar kapanınca gelir.
     if (hasUstaCelebration()) this.whenFree(1100, () => hasUstaCelebration() && showUstaCelebration(this, () => this.repaintFrame()));
+    this.watchTables();
     const gift = this.registry.get('giftResult') as { label: string; tester?: boolean; kp?: number } | undefined;
     if (gift) {
       this.registry.remove('giftResult');
@@ -1243,7 +1245,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** Online maç türü seçimi: Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli → Maç Ara. */
-  private showOnlinePicker() {
+  private showOnlinePicker(sec?: { pref?: MatchPref; table?: TableId; yerinde?: boolean }) {
     this.overlay?.destroy();
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
@@ -1254,13 +1256,17 @@ export class MenuScene extends Phaser.Scene {
       popOut(this, c);
       this.overlay = null;
     };
+    c.once('destroy', () => this.pickerRedraw === redraw && (this.pickerRedraw = null));
     const dim = this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
     onTap(dim, close);
     c.add(dim);
     const W = 760;
-    const H = 530;
+    const kp = profile().kp;
+    // kart yüksekliği duruma göre: 64 (hepsi açık) · 84 (KP'si yetmeyen var) · 108 (kilitli var); pencere onunla uzar
+    const CH = masaKartH(kp);
+    const H = 530 + (CH > 64 ? CH - 60 : 0);
     const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H / 2 - H / 2 - 16;
+    const y0 = GAME_H / 2 - H / 2 - (CH === 108 ? 2 : 16);
     c.add(this.add.zone(GAME_W / 2, y0 + H / 2, W, H).setInteractive());
     const g = this.add.graphics();
     panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
@@ -1268,7 +1274,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(header(this, GAME_W / 2, y0, 'ONLINE MAÇ'));
     c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
     c.add(txt(this, GAME_W / 2, y0 + 46, 'Ne oynamak istiyorsun? Aynı türü seçenlerle eşleşirsin.', 16, UI.cream, 800).setOrigin(0.5, 0));
-    let pref: MatchPref = (load('kut-online-pref') as MatchPref) || 'short';
+    let pref: MatchPref = sec?.pref ?? ((load('kut-online-pref') as MatchPref) || 'short');
     if (!PREF_INFO[pref]) pref = 'short';
     const order: MatchPref[] = ['short', 'full', 'elden', 'cift'];
     const btns: Button[] = [];
@@ -1292,30 +1298,28 @@ export class MenuScene extends Phaser.Scene {
     });
     paint();
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
-    const kp = profile().kp;
-    let table: TableId = (load('kut-online-table') as TableId) || 'caylak';
-    if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp) table = 'caylak';
+    let table: TableId = sec?.table ?? ((load('kut-online-table') as TableId) || 'caylak');
+    if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp || !tableLockOf(table).open) table = 'caylak';
     c.add(txt(this, GAME_W / 2, y0 + 296, 'MASA · giriş ücreti, kazanan potu alır', 14, UI.muted, 900).setOrigin(0.5));
+    masaSeviyesi(this, c, x0 + W - 32, y0 + 296);
     const tbtns: Button[] = [];
     const tpaint = () => tbtns.forEach((b, i) => b.setSelected(TABLES[i].id === table, UI.slate));
     TABLES.forEach((t, i) => {
-      const bx = GAME_W / 2 + (i - 1.5) * 172;
-      const by = y0 + 348;
-      const poor = t.fee > kp;
-      const b = new Button(this, bx, by, 160, 64, '', () => {
-        if (poor) {
+      const card = masaKarti(this, c, GAME_W / 2 + (i - 1.5) * 178, y0 + 316 + CH / 2, CH, t, kp, () => {
+        if (!tableLockOf(t.id).open) return this.showTableLock(t.id);
+        masaGoruldu(t.id);
+        if (t.fee > kp) {
           showNotice(this, 'warn', `${fmt(t.fee - kp)} ${KP} daha gerekli`);
           return;
         }
         table = t.id;
         tpaint();
-      }, UI.slate, 16);
-      tbtns.push(b);
-      c.add(b);
-      c.add(txt(this, bx, by - 11, t.name, 18, '#ffffff', 900).setOrigin(0.5).setStroke('#06191b', 4).setAlpha(poor ? 0.5 : 1));
-      c.add(txt(this, bx, by + 13, `${fmt(t.fee)} ${KP}`, 14, UI.goldHex, 900).setOrigin(0.5).setStroke('#06191b', 3).setAlpha(poor ? 0.5 : 1));
-      if (poor) c.add(this.add.image(bx + 62, by - 20, icon('lock')).setScale(0.18));
+      });
+      tbtns.push(card);
     });
+    // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (seçim korunur)
+    const redraw = () => this.showOnlinePicker({ pref, table, yerinde: true });
+    this.pickerRedraw = redraw;
     tpaint();
     c.add(
       new Button(this, GAME_W / 2, y0 + H - 62, 300, 70, 'Maç Ara', () => {
@@ -1334,8 +1338,45 @@ export class MenuScene extends Phaser.Scene {
         this.renderOnline();
       }, UI.green, 26).setIcon(icon('globe'), 30),
     );
-    popIn(this, c);
+    if (!sec?.yerinde) popIn(this, c);
     ustaIpucu(this, 'mac', { kap: c });
+  }
+
+  /** Açık seçim penceresini yeniden çizer; pencere yoksa null. */
+  private pickerRedraw: (() => void) | null = null;
+
+  /** Kilitli masanın açıklaması (seçim penceresinin üstünde ya da tek başına). */
+  private showTableLock(table: TableId) {
+    popOut(this, this.prefInfo);
+    const w = kilitPenceresi(this, table, tableLockOf(table), 1100, () => {
+      if (this.prefInfo !== w.c) return;
+      this.prefInfo = null;
+      this.prefInfoClose = null;
+    });
+    this.prefInfo = w.c;
+    this.prefInfoClose = w.close;
+  }
+
+  /** Yeni açılan masa: menüdeki öbür pencereler kapanınca bir kez kutlanır. */
+  private watchTables() {
+    const bak = () => {
+      if (!yeniMasa()) return;
+      this.whenFree(700, () => {
+        const t = yeniMasa(true);
+        if (!t) return;
+        haptic(HAPTIC.medium);
+        sfx.win();
+        const w = yeniMasaPenceresi(this, t, 1000, () => this.overlay === w.c && (this.overlay = null), () => connection.available && this.onlineTap());
+        this.overlay = w.c;
+      });
+    };
+    bak();
+    const off = onOnlineProgress(() => {
+      if (!this.sys.isActive()) return;
+      if (this.overlay) this.pickerRedraw?.();
+      bak();
+    });
+    this.events.once('shutdown', off);
   }
 
   /**
@@ -1499,6 +1540,7 @@ export class MenuScene extends Phaser.Scene {
       this.closeMatchBox();
       // sunucu kayıt istedi (durum burada henüz bilinmiyorken basıldı): uyarı yerine "hesabını tamamla"
       if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
+      else if (e.reason === 'kilit' && !tableLockOf(e.table).open) this.showTableLock(e.table);
       else showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
     } else if (e.t === 'matchReady') {

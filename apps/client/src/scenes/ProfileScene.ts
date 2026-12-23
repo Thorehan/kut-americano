@@ -59,7 +59,8 @@ import { netButton, netYok } from '../ui/internetsiz';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { canPlayOnline, ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey } from '../account';
+import { canPlayOnline, ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey, onOnlineProgress, onlineProgress } from '../account';
+import { MASA_SEVIYE } from '../view/masaKilit';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
 import { showNotice } from '../ui/notice';
@@ -246,8 +247,10 @@ export class ProfileScene extends Phaser.Scene {
     // §70: sahne önizleme açıkken kapanırsa vitrin masası da kapanır, önizlenen görünüm bırakılır
     // haftalık çift okey rozeti sunucunun profil yanıtıyla gelir: değişince profil sekmesi yeniden çizilir
     const offCift = onCiftOkey(() => this.sys.isActive() && this.tab === 0 && this.redraw());
+    const offMasa = onOnlineProgress(() => this.sys.isActive() && this.tab === 0 && this.redraw());
     this.events.once('shutdown', () => {
       offCift();
+      offMasa();
       if (!this.pv) return;
       this.pv = null;
       this.scene.stop('table');
@@ -464,12 +467,28 @@ export class ProfileScene extends Phaser.Scene {
     }
     if (hap) c.add(hap.setX(rx));
 
+    // masa seviyesi (online masaları açar): seviye bloğunun altındaki boşlukta; orası doluysa not kutusu biraz kısalır
+    const masa = onlineProgress();
+    const dolu = !!masa && (!!rb || !!hap || dy > 0);
+    if (masa) {
+      const my = dolu ? 535 : 495;
+      const h = dolu ? 30 : 34;
+      const mg = this.add.graphics();
+      mg.fillStyle(0x123c41, 0.1);
+      mg.fillRoundedRect(70, my - h / 2, 340, h, h / 2);
+      c.add(mg);
+      c.add(this.add.image(90, my, icon('globe')).setDisplaySize(20, 20).setTint(0x1c6f8c));
+      c.add(txt(this, 106, my, `${MASA_SEVIYE} ${masa.level}`, 17, DARK, 900).setOrigin(0, 0.5));
+      c.add(txt(this, 396, my, 'masaları açar', 14, SOFT, 800).setOrigin(1, 0.5));
+    }
+    const ny = dolu ? 556 : 520;
+    const nh = dolu ? 110 : 136;
     const note = this.add.graphics();
     note.fillStyle(0x123c41, 0.08);
-    note.fillRoundedRect(64, 520, 352, 136, 16);
+    note.fillRoundedRect(64, ny, 352, nh, 16);
     c.add(note);
     c.add(
-      txt(this, cx, 588, 'Avatarın, rengin ve çerçeven online odalarda diğer oyunculara da görünür.\n\nProfil şimdilik bu cihazda saklanır.', 16, SOFT, 800, {
+      txt(this, cx, ny + nh / 2, 'Avatarın, rengin ve çerçeven online odalarda diğer oyunculara da görünür.\n\nProfil şimdilik bu cihazda saklanır.', dolu ? 14 : 16, SOFT, 800, {
         align: 'center',
         wordWrap: { width: 320 },
       }).setOrigin(0.5),
