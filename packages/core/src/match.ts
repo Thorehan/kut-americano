@@ -151,7 +151,7 @@ export class Matchmaker {
         const p = this.pending.find((x) => x.entries.some((e) => e.client === client));
         if (!p || p.starting) return;
         const i = p.entries.findIndex((e) => e.client === client);
-        if (msg.t === 'decline') return this.fail(p, i, 'Biri maçı reddetti — sıraya geri döndün.');
+        if (msg.t === 'decline') return this.fail(p, i, 'Biri maçı reddetti, sıraya geri döndün.');
         p.accepted[i] = true;
         this.sendMatch(p);
         if (p.accepted.every((a) => a)) void this.launch(p);
@@ -173,7 +173,7 @@ export class Matchmaker {
       this.broadcastQueue();
     }
     const p = this.pending.find((x) => x.entries.some((e) => e.client === client));
-    if (p && !p.starting) this.fail(p, p.entries.findIndex((e) => e.client === client), 'Bir oyuncu ayrıldı — sıraya geri döndün.');
+    if (p && !p.starting) this.fail(p, p.entries.findIndex((e) => e.client === client), 'Bir oyuncu ayrıldı, sıraya geri döndün.');
     this.stopTimerIfIdle();
   }
 
@@ -187,7 +187,7 @@ export class Matchmaker {
     for (const p of [...this.pending]) {
       if (!p.starting && now >= p.deadline) {
         const late = p.accepted.findIndex((a) => a !== true);
-        this.fail(p, late, 'Herkes zamanında kabul etmedi — sıraya geri döndün.', true);
+        this.fail(p, late, 'Herkes zamanında kabul etmedi, sıraya geri döndün.', true);
       }
     }
     // her maç türü kendi sırasında eşleşir
@@ -233,7 +233,7 @@ export class Matchmaker {
     const back: Entry[] = [];
     p.entries.forEach((e, i) => {
       const out = timeout ? p.accepted[i] !== true : i === who;
-      if (out) e.client.send({ t: 'matchFailed', requeued: false, message: timeout ? 'Süre doldu — sıradan çıktın.' : 'Maçı reddettin.' });
+      if (out) e.client.send({ t: 'matchFailed', requeued: false, message: timeout ? 'Süre doldu, sıradan çıktın.' : 'Maçı reddettin.' });
       else {
         back.push(e);
         e.client.send({ t: 'matchFailed', requeued: true, message });
@@ -254,7 +254,7 @@ export class Matchmaker {
       );
       p.entries.forEach((e, i) => e.client.send({ t: 'matchReady', code, ticket: tickets[i] }));
     } catch {
-      p.entries.forEach((e) => e.client.send({ t: 'matchFailed', requeued: true, message: 'Masa kurulamadı — sıraya geri döndün.' }));
+      p.entries.forEach((e) => e.client.send({ t: 'matchFailed', requeued: true, message: 'Masa kurulamadı, sıraya geri döndün.' }));
       this.queue.unshift(...p.entries);
     }
     this.pending = this.pending.filter((x) => x !== p);

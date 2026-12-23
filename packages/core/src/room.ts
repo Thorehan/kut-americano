@@ -116,7 +116,7 @@ export const DEFAULT_TIMING: RoomTiming = {
 export const PAUSED_TEXT = 'Oyun durduruldu.';
 /** Durdurma isteği kabul edilmeyince gelen yanıt. */
 const PAUSE_WHY_TEXT: Record<Exclude<PauseWhy, 'durdu'>, string> = {
-  tekli: 'Durdurma oylaması yalnız takımlı oyunda var.',
+  tekli: 'Durdurma oylaması yalnız eşli oyunda var.',
   oylama: 'Zaten bir durdurma oylaması var.',
   hak: 'Takımının bu oyunda durdurma hakkı kalmadı.',
   el: 'Bu elde oyun bir kez durduruldu; yeni elde yeniden isteyebilirsin.',
@@ -601,7 +601,7 @@ export class Room {
       this.charged = [];
       client.send({ t: 'left', firstHand: true });
       this.seats[seat]!.client = null;
-      for (const other of this.seats) other?.client?.send({ t: 'cancelled', message: 'Bir oyuncu ilk elde çıktı — maç bozuldu, sıraya dönüyorsun.' });
+      for (const other of this.seats) other?.client?.send({ t: 'cancelled', message: 'Bir oyuncu ilk elde çıktı: maç bozuldu, sıraya dönüyorsun.' });
       this.seats.forEach((x) => x && (x.client = null));
       this.dispose();
       this.pause = null;

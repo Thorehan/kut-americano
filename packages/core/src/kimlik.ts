@@ -187,14 +187,14 @@ export async function identify(body: unknown, cfg: ProviderConfig, now = Date.no
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const p = providersOn(cfg).find((x) => x === b.provider);
   if (!p) return err(400, 'Bu giriş yolu desteklenmiyor.');
-  const bad = err(400, `${PROVIDER_NAME[p]} girişi doğrulanamadı — yeniden dene.`, { reason: 'belge' });
+  const bad = err(400, `${PROVIDER_NAME[p]} girişi doğrulanamadı, yeniden dene.`, { reason: 'belge' });
   const until = await nonceUntil(cfg.pepper, b.nonce, now);
   if (!until) return bad;
   let c: Claims | null;
   try {
     c = await verifyIdToken(p, b.token, b.nonce as string, cfg.on[p]!, now);
   } catch {
-    return err(503, `${PROVIDER_NAME[p]}'a şu an ulaşılamıyor — biraz sonra tekrar dene.`);
+    return err(503, `${PROVIDER_NAME[p]}'a şu an ulaşılamıyor, biraz sonra tekrar dene.`);
   }
   if (!c) return bad;
   return { p, sub: c.sub, key: await hmacHex(cfg.pepper, `ext:${p}:${c.sub}`), ...(c.email ? { email: c.email } : {}), nonce: (b.nonce as string).split('.')[1], until };

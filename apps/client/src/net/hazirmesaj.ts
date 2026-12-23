@@ -7,7 +7,7 @@ import { sunucuYetenek } from './yetenek';
  * Arkadaşlar arası hazır mesajlar, istemci tarafı (sunucu: core/hazirmesaj.ts). Liste çevrimiçi bağlantı
  * kurulunca okunur (friends.ts), sonra yeni mesajlar o bağlantıdan düşer. Sunucuda kapalıysa hiçbir şey çizilmez.
  */
-const OFF = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+const OFF = 'Sunucuya ulaşılamadı, internetini kontrol et.';
 let view: HazirView | null = null;
 /** Son okumadan beri değişti: geç gelen eski yanıt yeni satırı silmesin. */
 let changes = 0;

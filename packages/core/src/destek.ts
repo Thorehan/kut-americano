@@ -292,13 +292,13 @@ export async function destekGonder(store: AccountStore, id: string, secret: stri
   if (b.tur !== 'veri' && (rec.card?.games ?? 0) < 1 && !isTesterRecord(rec)) return err(403, 'Mesaj göndermek için önce bir oyun bitir.', { reason: 'erken' });
   const d = destekOf(rec, now);
   if (!d.m.some((x) => x.key === key)) {
-    if (d.m.length >= DESTEK.mesajGun) return err(429, 'Bugün çok mesaj gönderdin — yarın tekrar yazabilirsin.');
+    if (d.m.length >= DESTEK.mesajGun) return err(429, 'Bugün çok mesaj gönderdin, yarın tekrar yazabilirsin.');
     await store.save({ ...rec, destek: { ...d, m: [...d.m, { key, at: now }] } });
   }
   const surum = typeof b.surum === 'string' ? b.surum.replace(/[^\w.+-]/g, '').slice(0, 24) : '';
   const is: MesajRec = { k: 'mesaj', ref, acct: id, ad: nameOf(rec), at: now, durum: 'yeni', tur: b.tur as DestekTur, text, surum, cihaz: b.cihaz === 'telefon' ? 'telefon' : 'bilgisayar', ...(b.tur === 'veri' ? { son: now + DESTEK.veriMs } : {}) };
   const done = await put(is).catch(() => null);
-  if (!done) return err(503, 'Şu an gönderilemedi — biraz sonra tekrar dene.');
+  if (!done) return err(503, 'Şu an gönderilemedi, biraz sonra tekrar dene.');
   return { status: 201, body: { ok: true } };
 }
 
@@ -307,7 +307,7 @@ export type BildirHak = 'ok' | 'bekle' | 'hesap' | 'hata';
 
 export function bildirYanit(r: BildirHak): { ok: boolean; message: string } {
   if (r === 'ok') return { ok: true, message: 'Bildirimin alındı.' };
-  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin — biraz sonra tekrar dene.' : r === 'hesap' ? 'Hesabın okunamadı — sayfayı yenileyip tekrar dene.' : 'Şu an gönderilemedi — biraz sonra tekrar dene.' };
+  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra tekrar dene.' : r === 'hesap' ? 'Hesabın okunamadı, sayfayı yenileyip tekrar dene.' : 'Şu an gönderilemedi, biraz sonra tekrar dene.' };
 }
 
 /** Bir bildirim hakkı harcar (kimliği oda ya da jeton doğrulamıştır). */
@@ -419,7 +419,7 @@ export interface OwnerKutuEnv {
   takeName(acct: string, key: string): Promise<'ok' | 'gone' | 'changed'>;
 }
 
-const IS_GONE = 'Bu kayıt artık yok — liste yenilendi.';
+const IS_GONE = 'Bu kayıt artık yok, liste yenilendi.';
 export const AD_ALINDI = { title: 'Oyun adın kaldırıldı', text: 'Oyun adın kurallara uymadığı için kaldırıldı. Yeni bir ad seçebilirsin; ilerlemen aynen duruyor.' } as const;
 
 /** Hedef hesap tarafı: bugünkü ad. */
@@ -489,7 +489,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
   if (is.k !== 'bildirim') return err(400, 'Bu işlem yalnız bildirimde yapılır.');
   if (env.ownerIds.includes(is.acct)) return err(403, 'Yapımcı hesabına uygulanmaz.');
   const r = await env.takeName(is.acct, nameKey(is.ad)).catch(() => null);
-  if (!r) return err(503, 'Şu an yapılamadı — biraz sonra tekrar dene.');
+  if (!r) return err(503, 'Şu an yapılamadı, biraz sonra tekrar dene.');
   if (r === 'gone') return lost();
   if (r === 'changed') return err(409, 'Oyuncu bu arada adını değiştirmiş.', { reason: 'degisti' });
   // ad çoktan değişti: haber mesajı yazılamasa da işlem sürer

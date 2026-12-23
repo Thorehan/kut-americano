@@ -10,7 +10,7 @@ import { sunucuYetenek } from './yetenek';
  * Yapımcıya mesaj, oyuncu bildirme ve yapımcının gelen kutusu, istemci tarafı (sunucu: core/destek.ts).
  * İki özellik sunucuda ayrı ayrı açılır; kapalıysa düğmeleri çizilmez.
  */
-const OFF = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+const OFF = 'Sunucuya ulaşılamadı, internetini kontrol et.';
 const REPORT_WAIT_MS = 8000;
 
 export type DestekSonuc = { ok: true; message?: string } | { ok: false; message: string };

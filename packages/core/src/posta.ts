@@ -288,7 +288,7 @@ export async function postaTake(
   if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Geçersiz istek.');
   const give = (kp: number): ApiResult => ({ status: 200, body: { receipt: { id, kp } } });
   const already: ApiResult = { status: 200, body: { already: true } };
-  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önce alınan ödüllerin kaydedilmesi gerekiyor — biraz sonra tekrar dene.', { reason: 'sync' }) : null);
+  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önce alınan ödüllerin kaydedilmesi gerekiyor, biraz sonra tekrar dene.', { reason: 'sync' }) : null);
 
   const grant = rec.referral?.grants?.find((g) => g.id === id);
   if (grant) {
@@ -430,7 +430,7 @@ export function createGeneral(d: GeneralData, input: unknown, id: string, now: n
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > POSTA.days) return no(400, `Süre 1–${POSTA.days} gün olmalı.`, 'days');
   if (b.link !== undefined && !POSTA_LINKS.includes(b.link as PostaLink)) return no(400, 'Geçersiz bağlantı.', 'link');
   const list = d.list.filter((m) => now < m.until);
-  if (list.filter((m) => !m.off).length >= POSTA.liveMax) return no(409, `Yayında en çok ${POSTA.liveMax} mesaj olabilir — önce birini geri çek.`);
+  if (list.filter((m) => !m.off).length >= POSTA.liveMax) return no(409, `Yayında en çok ${POSTA.liveMax} mesaj olabilir, önce birini geri çek.`);
   const sent = d.sent.filter((t) => now - t < DAY);
   if (sent.length >= POSTA.sendsPerDay) return no(429, `Günde en çok ${POSTA.sendsPerDay} mesaj gönderilebilir.`);
   const mail: GeneralMail = { id, at: now, until: now + days * DAY, title, text, ...(kp ? { kp } : {}), ...(b.link ? { link: b.link as PostaLink } : {}), ...(key ? { key } : {}) };

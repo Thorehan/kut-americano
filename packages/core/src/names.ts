@@ -35,7 +35,7 @@ export const NAME_LIMITS = {
   suggestTries: 8,
 } as const;
 
-const NAME_BANNED = 'Bu ad kullanılamaz — başka bir ad seç.';
+const NAME_BANNED = 'Bu ad kullanılamaz, başka bir ad seç.';
 
 const err = (status: number, message: string, extra: Record<string, unknown> = {}): ApiResult => ({ status, body: { error: message, ...extra } });
 const ok = (body: Record<string, unknown>): ApiResult => ({ status: 200, body });

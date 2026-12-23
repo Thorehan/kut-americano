@@ -278,7 +278,7 @@ export async function referralRequest(
   if (target === selfId) return err(400, 'Bu senin kendi davet bağlantın.', { reason: 'self' });
   const ref = newRef();
   const reply = await env.peer(target, { k: 'refJoin', from: selfId, ref, card: rec0.card ?? null }).catch(() => null);
-  if (!reply) return err(503, 'Şu an kaydedilemedi — biraz sonra tekrar dene.');
+  if (!reply) return err(503, 'Şu an kaydedilemedi, biraz sonra tekrar dene.');
   if (reply.r === 'quiet') return err(404, 'Bu bağlantının sahibi bulunamadı (bağlantı yenilenmiş olabilir).', { reason: 'nocode' });
   const name = reply.card?.name ?? '';
   // arada başka yazım olmuş olabilir: kayıt yeniden okunur

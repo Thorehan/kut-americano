@@ -211,8 +211,8 @@ export const NAME_PROBLEM_TEXT: Record<NameProblem, string> = {
   length: `Ad ${NAME_MIN}–${NAME_MAX} karakter olmalı`,
   chars: 'Yalnız harf, rakam, boşluk ve _ kullanılabilir',
   letters: 'Adda en az 2 harf olmalı',
-  reserved: 'Bu ad ayrılmış — başka bir ad seç',
-  bad: 'Bu ad uygun değil — başka bir ad seç',
+  reserved: 'Bu ad ayrılmış, başka bir ad seç',
+  bad: 'Bu ad uygun değil, başka bir ad seç',
 };
 
 /** Oyuncunun seçtiği ad kurallara uyuyor mu (boşluklar toparlanmış adla döner). */

@@ -42,8 +42,8 @@ it('doğru, yanlış, çok deneme ve bağlantı yok ayrı ayrı bildirilir; eski
   rooms = { status: 403, body: { error: 'Yetki yok.' } }; // eski sunucu
   expect(await A.checkTesterPass('x')).toMatchObject({ ok: false, reason: 'sifre' });
 
-  rooms = { status: 429, body: { error: 'Çok fazla yanlış deneme — biraz sonra tekrar dene.' } };
-  expect(await A.checkTesterPass('x')).toEqual({ ok: false, reason: 'sinir', message: 'Çok fazla yanlış deneme — biraz sonra tekrar dene.' });
+  rooms = { status: 429, body: { error: 'Çok fazla yanlış deneme, biraz sonra tekrar dene.' } };
+  expect(await A.checkTesterPass('x')).toEqual({ ok: false, reason: 'sinir', message: 'Çok fazla yanlış deneme, biraz sonra tekrar dene.' });
   rooms = null;
   expect(await A.checkTesterPass('x')).toEqual({ ok: false, reason: 'baglanti', message: 'Sunucuya ulaşılamadı.' });
   expect(await testerPassOk('x')).toBe(false);

@@ -31,7 +31,7 @@ export type NameSet = { ok: true; name: string } | { ok: false; message: string;
 
 export async function claimName(name: string, free = false, gift = false): Promise<NameSet> {
   const r = await accountApi('POST', '/v1/name', { name, ...(free ? { free: true } : {}), ...(gift ? { gift: true } : {}) });
-  if (!r) return { ok: false, status: 0, message: 'Sunucuya ulaşılamadı — ad değiştirmek için bağlantı gerekli.', suggestions: [] };
+  if (!r) return { ok: false, status: 0, message: 'Sunucuya ulaşılamadı · ad değiştirmek için bağlantı gerekli.', suggestions: [] };
   if (r.status === 200) {
     if (gift) await refreshAccount(); // hak durumu ve ad tazelensin
     return { ok: true, name: String(r.body.name ?? name) };

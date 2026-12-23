@@ -492,7 +492,7 @@ export async function friendsRequest(
       let target: string | null = null;
       if (byName) {
         const tries = now - s.nameTries.since < SOCIAL_LIMITS.nameTryMs ? s.nameTries : { count: 0, since: now };
-        if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin — biraz sonra tekrar dene.');
+        if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin, biraz sonra tekrar dene.');
         s.nameTries = { count: tries.count + 1, since: tries.since };
         const key = nameKey(String(b.name).slice(0, 40));
         const hit = key.length >= 2 && env.names ? await env.names.lookup(key) : null;
@@ -507,7 +507,7 @@ export async function friendsRequest(
         }
       } else {
         const fails = now - s.codeFails.since < SOCIAL_LIMITS.codeLockMs ? s.codeFails : { count: 0, since: now };
-        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denedin — bir saat sonra tekrar dene.');
+        if (fails.count >= SOCIAL_LIMITS.codeFails) return err(429, 'Çok fazla yanlış kod denedin, bir saat sonra tekrar dene.');
         const code = normalizeFriendCode(String(b.code ?? ''));
         target = isFriendCode(code) ? await env.codes.lookup(code) : null;
         if (!target || target === selfId) {
@@ -526,13 +526,13 @@ export async function friendsRequest(
       const pending = s.outgoing.find((r) => r.id === target);
       if (pending) return save(ok({ state: 'sent', card: pending.card }));
       if (s.friends.length >= SOCIAL_LIMITS.friends) return save(err(409, `En çok ${SOCIAL_LIMITS.friends} arkadaşın olabilir.`));
-      if (s.outgoing.length >= SOCIAL_LIMITS.outgoing) return save(err(429, 'Bekleyen isteklerin çok — biraz bekle ya da geri çek.'));
+      if (s.outgoing.length >= SOCIAL_LIMITS.outgoing) return save(err(429, 'Bekleyen isteklerin çok, biraz bekle ya da geri çek.'));
       const sent = s.sent.day === dayOf(now) ? s.sent : { day: dayOf(now), n: 0 };
       if (sent.n >= SOCIAL_LIMITS.requestsPerDay) return save(err(429, `Günde en çok ${SOCIAL_LIMITS.requestsPerDay} istek gönderebilirsin.`));
       if ((rec0.card?.games ?? 0) < 1 && !isTesterRecord(rec0)) return save(err(403, 'İstek göndermek için önce bir oyun bitir.'));
       const ref = newRef();
       const reply = await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null, via: byName ? 'name' : 'code' }).catch(() => null);
-      if (!reply) return save(err(503, 'Şu an gönderilemedi — biraz sonra tekrar dene.'));
+      if (!reply) return save(err(503, 'Şu an gönderilemedi, biraz sonra tekrar dene.'));
       if (reply.r === 'noname') return save(err(403, 'Bu oyuncu adla istek almıyor · davet bağlantısı iste'));
       s.sent = { day: sent.day, n: sent.n + 1 };
       if (!byName) s.codeFails = { count: 0, since: 0 };

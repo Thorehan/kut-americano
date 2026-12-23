@@ -393,7 +393,7 @@ const providerList = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is Auth
 let nick: 'needed' | 'gift' | null = null;
 const authListeners = new Set<() => void>();
 
-const OFFLINE = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+const OFFLINE = 'Sunucuya ulaşılamadı, internetini kontrol et.';
 
 export type AuthStatus =
   /** Giriş sistemi yok / kapalı: bugünkü oyun. */
@@ -1250,10 +1250,10 @@ export async function redeemCode(
   code: string,
 ): Promise<{ ok: true; already: boolean; reward: { label: string; tester?: boolean; kp?: number }; mail?: string } | { ok: false; message: string }> {
   if (!acc) await sync();
-  if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  if (!acc) return { ok: false, message: 'Sunucuya ulaşılamadı, internetini kontrol et.' };
   // kutu ekranı açıksa KP'li kod kutuya düşer (yanıt kaybolsa da ödül durur)
   const r = await api('POST', '/v1/redeem', { code, ...(postaActive() ? { posta: 1 } : {}) });
-  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı — internetini kontrol et.' };
+  if (!r) return { ok: false, message: 'Sunucuya ulaşılamadı, internetini kontrol et.' };
   if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Kod kullanılamadı.') };
   const reward = r.body.reward as { label: string; tester?: boolean; kp?: number };
   if (reward.tester) testerTruth = true; // sunucu kodu az önce doğruladı (§64 R2: hediye hemen verilir)
@@ -1386,7 +1386,7 @@ export async function fetchOwnerTesters(seen = false): Promise<OwnerTestersReply
  * anahtarı. Yetkiyi sunucu denetler (OWNER_IDS + oturum); burada yalnız sonuç metni.
  */
 export async function ownerTesterAction(action: 'remove' | 'restore', ref: string): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
-  const off = 'Sunucuya ulaşılamadı — internetini kontrol et.';
+  const off = 'Sunucuya ulaşılamadı, internetini kontrol et.';
   if (!acc) return { ok: false, message: off };
   const r = await api('POST', `/v1/owner/testers/${action}`, { ref });
   if (!r) return { ok: false, message: off };

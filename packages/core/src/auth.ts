@@ -295,8 +295,8 @@ export function cleanUser(raw: unknown): string {
 export function checkUserText(user: string): string | null {
   if (user.length < AUTH_LIMITS.userMin || user.length > AUTH_LIMITS.userMax) return `Giriş adı ${AUTH_LIMITS.userMin}–${AUTH_LIMITS.userMax} karakter olmalı`;
   if (!/^[a-z0-9_]+$/.test(user)) return 'Yalnız a–z, 0–9 ve _ kullanılabilir (Türkçe harf yok)';
-  if (isReservedName(user)) return 'Bu ad ayrılmış — başka bir ad seç';
-  if (isBadName(user)) return 'Bu ad uygun değil — başka bir ad seç';
+  if (isReservedName(user)) return 'Bu ad ayrılmış, başka bir ad seç';
+  if (isBadName(user)) return 'Bu ad uygun değil, başka bir ad seç';
   return null;
 }
 
@@ -427,7 +427,7 @@ function failed(a: AuthData, now: number): AuthData {
   return { ...a, fails: { count: 0, level, until: now + AUTH_LIMITS.lockSteps[level - 1] } };
 }
 
-const LOCK_TEXT = (ms: number) => `Çok fazla yanlış deneme — ${waitText(ms)} sonra tekrar dene.`;
+const LOCK_TEXT = (ms: number) => `Çok fazla yanlış deneme, ${waitText(ms)} sonra tekrar dene.`;
 const WRONG_LOGIN = 'Giriş adı ya da parola yanlış.';
 
 /** Yeni oturum: anahtar istemciye bir kez gider, sunucuda yalnız özeti kalır. */
@@ -457,8 +457,8 @@ async function sendCode(
   extra: Partial<AuthCode> = {},
 ): Promise<ApiResult> {
   const g = sendGate(a, to, now);
-  if ('wait' in g) return err(429, `Biraz bekle — ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
-  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi — 1 sa sonra tekrar dene.', { wait: HOUR });
+  if ('wait' in g) return err(429, `Biraz bekle, ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
+  if (kind !== 'reset' && !(await env.mails.codeHit(await mailKey(env.pepper, to)))) return err(429, 'Bu adrese çok fazla kod gönderildi, 1 sa sonra tekrar dene.', { wait: HOUR });
   const code = newCode();
   const c: AuthCode = { kind, h: await codeHash(env.pepper, selfId, kind, code), until: now + AUTH_LIMITS.codeMs, tries: 0, to, sent: now, ...extra };
   const next: AuthData = { ...a, sends: g.sends, ...(kind === 'reset' ? { reset: c } : { code: c }) };
@@ -466,7 +466,7 @@ async function sendCode(
   try {
     await env.send(codeMail(to, code, kind));
   } catch {
-    return err(503, 'E-posta gönderilemedi — biraz sonra tekrar dene.');
+    return err(503, 'E-posta gönderilemedi, biraz sonra tekrar dene.');
   }
   return ok({ sent: true, to, resendIn: AUTH_LIMITS.resendMs });
 }
@@ -475,15 +475,15 @@ async function sendCode(
 async function codeOk(store: AccountStore, rec: AccountRecord, a: AuthData, slot: 'code' | 'reset', selfId: string, raw: unknown, env: AuthEnv, now: number): Promise<ApiResult | true> {
   const c = a[slot];
   const generic = slot === 'reset';
-  if (!c || now > c.until) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Kodun süresi doldu — yeniden gönder.');
-  if (c.tries >= AUTH_LIMITS.codeTries) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Çok fazla yanlış deneme — yeni kod iste.');
+  if (!c || now > c.until) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Kodun süresi doldu, yeniden gönder.');
+  if (c.tries >= AUTH_LIMITS.codeTries) return generic ? err(400, 'Kod yanlış ya da süresi dolmuş.') : err(410, 'Çok fazla yanlış deneme, yeni kod iste.');
   const code = typeof raw === 'string' ? raw.replace(/\D/g, '') : '';
   if (code.length === 6 && sameHash(c.h, await codeHash(env.pepper, selfId, c.kind, code))) return true;
   const tries = c.tries + 1;
   await store.save({ ...rec, auth: { ...a, [slot]: { ...c, tries } } });
   const left = AUTH_LIMITS.codeTries - tries;
   if (generic) return err(400, 'Kod yanlış ya da süresi dolmuş.');
-  return left > 0 ? err(400, `Kod yanlış · ${left} hakkın kaldı.`, { left }) : err(410, 'Çok fazla yanlış deneme — yeni kod iste.');
+  return left > 0 ? err(400, `Kod yanlış · ${left} hakkın kaldı.`, { left }) : err(410, 'Çok fazla yanlış deneme, yeni kod iste.');
 }
 
 // ------------------------------------------------------------------ jetonlu işlemler (hesabın kendi nesnesinde)
@@ -634,14 +634,14 @@ export async function authRequest(
     if (owner && owner !== selfId) return err(409, 'Bu giriş adı alınmış', { field: 'username' });
     // gönderim sınırı parola özetinden önce (CPU boşa harcanmasın)
     const g = sendGate(a, email, now);
-    if ('wait' in g) return err(429, `Biraz bekle — ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
+    if ('wait' in g) return err(429, `Biraz bekle, ${waitText(g.wait)} sonra yeniden gönderebilirsin.`, { wait: g.wait });
     const pw = await hashPassword(b.password as string, env.pepper, it);
     return sendCode(store, rec, a, selfId, 'protect', email, env, now, { user, pw });
   }
 
   if (op === 'resend') {
     const c = a.code;
-    if (!c) return err(410, 'Bekleyen kod yok — baştan başla.');
+    if (!c) return err(410, 'Bekleyen kod yok, baştan başla.');
     return sendCode(store, rec, a, selfId, c.kind, c.to, env, now, c.kind === 'protect' ? { user: c.user, pw: c.pw } : {});
   }
 
@@ -651,17 +651,17 @@ export async function authRequest(
     const c = a.code!;
     if (c.kind === 'protect') {
       if (a.user) return err(409, 'Hesabın zaten tamamlanmış.');
-      if (!c.user || !c.pw) return err(410, 'Bekleyen kayıt yok — baştan başla.');
+      if (!c.user || !c.pw) return err(410, 'Bekleyen kayıt yok, baştan başla.');
       if (!(await env.users.claim(c.user, selfId))) {
         await store.save({ ...rec, auth: { ...a, code: undefined } });
-        return err(409, 'Bu giriş adı az önce alındı — başka bir ad seç.', { field: 'username' });
+        return err(409, 'Bu giriş adı az önce alındı, başka bir ad seç.', { field: 'username' });
       }
       // e-posta artık kanıtlandı: sınır dolduysa söylemek adres varlığını yabancıya sızdırmaz
       const key = await mailKey(env.pepper, c.to);
       if (!(await env.mails.add(key, selfId, AUTH_LIMITS.mailAccounts))) {
         await env.users.release(c.user, selfId);
         await store.save({ ...rec, auth: { ...a, code: undefined } });
-        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir — başka bir adres yaz.`, { field: 'email' });
+        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir, başka bir adres yaz.`, { field: 'email' });
       }
       // dış kimlikten gelmiş başka adres varsa dizinden düşer
       if (a.email && a.email !== c.to) await env.mails.remove(await mailKey(env.pepper, a.email), selfId);
@@ -674,7 +674,7 @@ export async function authRequest(
       const key = await mailKey(env.pepper, c.to);
       if (!(await env.mails.add(key, selfId, AUTH_LIMITS.mailAccounts))) {
         await store.save({ ...rec, auth: { ...a, code: undefined } });
-        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir — başka bir adres yaz.`, { field: 'email' });
+        return err(409, `Bu e-posta en çok ${AUTH_LIMITS.mailAccounts} hesapta kullanılabilir, başka bir adres yaz.`, { field: 'email' });
       }
       const old = a.email;
       if (old && old !== c.to) await env.mails.remove(await mailKey(env.pepper, old), selfId);
@@ -682,7 +682,7 @@ export async function authRequest(
       if (old && old !== c.to) await env.send(emailChangedMail(old, a.user)).catch(() => {});
       return ok({ ok: true, username: a.user, email: maskEmail(c.to) });
     }
-    return err(410, 'Bekleyen kod yok — baştan başla.');
+    return err(410, 'Bekleyen kod yok, baştan başla.');
   }
 
   if (op === 'move') return startMove(store, rec, a, selfId, now);
@@ -743,7 +743,7 @@ export async function authRequest(
 // ------------------------------------------------------------------ kimlik sağlayıcı (hesap tarafı)
 
 const extKey = (pepper: string, x: Pick<ProviderId, 'p' | 'sub'>) => hmacHex(pepper, `ext:${x.p}:${x.sub}`);
-const usedProof = (p: AuthProvider) => err(400, `${PROVIDER_NAME[p]} girişinin süresi doldu — yeniden dene.`, { reason: 'belge' });
+const usedProof = (p: AuthProvider) => err(400, `${PROVIDER_NAME[p]} girişinin süresi doldu, yeniden dene.`, { reason: 'belge' });
 
 /**
  * Kaydı yazmadan hemen önce yeniden okuyup yalnız giriş alanını değiştirir: dizinlere sorulurken araya giren profil
@@ -788,7 +788,7 @@ async function link(store: AccountStore, a: AuthData, selfId: string, who: Exter
     // kaldırılamayan tek bağlantı için "önce onu kaldır" denmez
     const canDrop = (!!a.user && !!a.pw) || a.ids!.some((x) => x.p !== who.p);
     const name = PROVIDER_NAME[who.p];
-    return err(409, canDrop ? `Hesabına başka bir ${name} hesabı bağlı — önce onu kaldır.` : `Bu oyun hesabı başka bir ${name} hesabına bağlı. Girişte o ${name} hesabını kullan.`, { reason: 'dolu' });
+    return err(409, canDrop ? `Hesabına başka bir ${name} hesabı bağlı, önce onu kaldır.` : `Bu oyun hesabı başka bir ${name} hesabına bağlı. Girişte o ${name} hesabını kullan.`, { reason: 'dolu' });
   }
   const taken = () => err(409, `Bu ${PROVIDER_NAME[who.p]} hesabı başka bir oyun hesabına bağlı.`, { reason: 'baska' });
   const owner = await env.exts.lookup(who.key);
@@ -796,7 +796,7 @@ async function link(store: AccountStore, a: AuthData, selfId: string, who: Exter
   if (!(await env.exts.use(who.key, who.nonce, who.until))) return usedProof(who.p);
   // önce kayıt, sonra dizin: dizin hiçbir zaman bağlantıyı bilmeyen bir hesabı göstermez
   const undo = cur ? async () => {} : await attach(store, a, who, selfId, env, now);
-  if (!undo) return err(409, 'Hesap az önce değişti — yeniden dene.');
+  if (!undo) return err(409, 'Hesap az önce değişti, yeniden dene.');
   if (!(await env.exts.claim(who.key, selfId))) {
     await undo();
     return taken();
@@ -818,7 +818,7 @@ async function unlink(store: AccountStore, a: AuthData, selfId: string, p: unkno
     left = ids;
     return { ...x, fails: { count: 0, level: 0, until: 0 }, ids: ids.length ? ids : undefined };
   });
-  if (!left) return err(409, 'Hesabına girmek için başka yolun yok — bu bağlantı kaldırılamaz.', { reason: 'tekYol' });
+  if (!left) return err(409, 'Hesabına girmek için başka yolun yok, bu bağlantı kaldırılamaz.', { reason: 'tekYol' });
   for (const x of gone) await env.exts?.release(await extKey(env.pepper, x), selfId).catch(() => {});
   if (a.email) await env.send(linkMail(a.email, gone[0].p, false)).catch(() => {});
   return ok({ ok: true, providers: (left as ProviderId[]).map((x) => x.p) });
@@ -841,10 +841,10 @@ export async function authExtAttach(store: AccountStore, selfId: string, who: Ex
 
 // ------------------------------------------------------------------ misafir hesabını başka tarayıcıda sürdürme
 
-const MOVE_GONE = err(410, 'Bu bağlantının süresi doldu ya da kullanıldı — ilk tarayıcından yenisini al.', { reason: 'bitti' });
+const MOVE_GONE = err(410, 'Bu bağlantının süresi doldu ya da kullanıldı, ilk tarayıcından yenisini al.', { reason: 'bitti' });
 
 async function startMove(store: AccountStore, rec: AccountRecord, a: AuthData, selfId: string, now: number): Promise<ApiResult> {
-  if (isRegistered(rec)) return err(409, 'Hesabın zaten bağlı — öbür tarayıcıda aynı girişi kullan.', { reason: 'kayitli' });
+  if (isRegistered(rec)) return err(409, 'Hesabın zaten bağlı, öbür tarayıcıda aynı girişi kullan.', { reason: 'kayitli' });
   const { secret } = newAccountCredentials();
   await store.save({ ...rec, auth: { ...a, move: { h: await sha256Hex(secret), until: now + AUTH_LIMITS.moveMs } } });
   return ok({ code: `${selfId}.${secret}`, validMs: AUTH_LIMITS.moveMs });

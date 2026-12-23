@@ -29,8 +29,8 @@ export type FinishType = 'normal' | 'okey' | 'ciftOkey';
 
 export const FINISH_NAMES: Record<FinishType, string> = {
   normal: 'Normal bitiş',
-  okey: 'Okey ile bitiş',
-  ciftOkey: 'Çift okey ile bitiş',
+  okey: 'Okeyle bitiş',
+  ciftOkey: 'Çift okeyle bitiş',
 };
 export const FINISH_MULT: Record<FinishType, number> = { normal: 1, okey: 2, ciftOkey: 4 };
 
@@ -607,8 +607,8 @@ export class Game {
     if (st && st.seat === seat) {
       const same = tile.id === st.tileId;
       const twin = !tile.joker && st.value !== undefined && tile.color === st.color && tile.value === st.value;
-      if (same) return 'Yandan aldığın taşı bu tur geri atamazsın; başka bir taş at.';
-      if (twin) return 'Yandan aldığın taşın eşini bu tur atamazsın; başka bir taş at.';
+      if (same) return 'Yandan aldığın taşı bu sırada geri atamazsın; başka bir taş at.';
+      if (twin) return 'Yandan aldığın taşın eşini bu sırada atamazsın; başka bir taş at.';
     }
     if (tile.joker) return 'Okey yana atılamaz: elindeki okeyi atmaya çalışıyorsun.';
     return null;

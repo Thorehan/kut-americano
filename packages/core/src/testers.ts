@@ -232,7 +232,7 @@ export async function ownerTesterAction(
   if (typeof ref !== 'string' || !/^[0-9a-f]{16}$/.test(ref)) return { status: 400, body: { error: 'Geçersiz istek.' } };
   const ids = (action === 'remove' ? await dir.list() : await revoked.list()).map((e) => e.id).filter((t) => !ownerIds.includes(t));
   for (const t of ids) if ((await testerRef(t)) === ref) return run(t);
-  return { status: 404, body: { error: 'Oyuncu bulunamadı — liste yenilendi.' } };
+  return { status: 404, body: { error: 'Oyuncu bulunamadı, liste yenilendi.' } };
 }
 
 /** Sahibin listesi. `ownerIds`: sunucunun gizli değişkeninden. */
