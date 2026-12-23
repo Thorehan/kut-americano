@@ -2,7 +2,8 @@
 //   apps/worker içinde: npx wrangler dev -c ../../wrangler.jsonc --local --port <kapı> --persist-to <geçici dizin> \
 //                         --var ALLOWED_ORIGINS: --var GIRIS:1 --var DEV_MAIL:1 --var AUTH_PEPPER:yerel \
 //                         [--var GOOGLE_CLIENT_IDS:111-web.apps.googleusercontent.com --var GOOGLE_KEYS_URL:http://127.0.0.1:<anahtar kapısı>/]
-//   sonra:              node apps/worker/test-local-google.mjs http://127.0.0.1:<kapı> <anahtar kapısı> | kapali
+//   sonra:              node apps/worker/test-local-google.mjs http://127.0.0.1:<kapı> <anahtar kapısı> [koru] | kapali
+//   koru: GIRIS:1 yerine GOOGLE_KORU:1 ile (yalnız "ilerlemeni koru")
 import { createServer } from 'node:http';
 const BASE = process.argv[2] ?? 'http://127.0.0.1:8787';
 const closed = process.argv[3] === 'kapali';
@@ -35,6 +36,18 @@ if (closed) {
     return { token: `${body}.${b64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k.privateKey, Buffer.from(body))))}`, nonce };
   };
   ok(caps.includes('googleGiris'), 'sürüm: googleGiris var');
+  if (process.argv[4] === 'koru') {
+    const rs = await Promise.all(['register', 'login', 'forgot', 'reset', 'remind', 'protect', 'verify', 'resend', 'email', 'password'].map((o) => post(o, {})));
+    ok(!caps.includes('giris') && rs.every((r) => r.s === 404), 'yalnız koruma: parolalı / e-postalı yollar 404');
+    ok(!('login' in (await call('GET', '/v1/profile', null, await guest())).b), 'yalnız koruma: kayıt istenmez');
+    const first = await new Promise((res) => {
+      const s = new WebSocket(BASE.replace(/^http/, 'ws') + '/mm');
+      s.onopen = () => s.send(JSON.stringify({ t: 'queue', name: 'A' }));
+      s.onmessage = (m) => (res(JSON.parse(m.data)), s.close());
+      setTimeout(() => res({}), 5000);
+    });
+    ok(first.t === 'queued', 'yalnız koruma: misafir çevrimiçi girer');
+  }
   const t = await guest();
   ok((await call('GET', '/v1/profile', null, t)).b.loginWith?.[0] === 'google', 'profil yanıtında loginWith');
   ok((await post('nonce', {})).b.clientId === AUD, 'nonce yanıtında istemci kimliği');

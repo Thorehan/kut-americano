@@ -127,11 +127,11 @@ describe('Google ile giriş', () => {
     }
   });
 
-  it('bağla → başka cihazda gir → çevrimiçi → sil', async () => {
+  it.each([false, true])('bağla → başka cihazda gir → çevrimiçi → sil (yalnız koruma: %s)', async (keepOnly) => {
     const aud = '111-web.apps.googleusercontent.com';
     const k = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])) as { privateKey: Parameters<typeof crypto.subtle.sign>[1]; publicKey: Parameters<typeof crypto.subtle.exportKey>[1] };
     const { n, e } = (await crypto.subtle.exportKey('jwk', k.publicKey)) as { n: string; e: string };
-    srv = await startServer({ port: 0, login: { pepper: 'test', iterations: 1000, google: { clientIds: [aud], keys: async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 }) } } });
+    srv = await startServer({ port: 0, login: { pepper: 'test', iterations: 1000, keepOnly, google: { clientIds: [aud], keys: async () => ({ keys: [{ kid: 'y', kty: 'RSA', n, e }], maxAgeMs: 60_000 }) } } });
     const call = async (method: string, path: string, body?: unknown, token?: string): Promise<Res> => {
       const r = await fetch(`http://localhost:${srv.port}${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       return { status: r.status, body: (await r.json()) as Record<string, unknown> };
@@ -143,13 +143,26 @@ describe('Google ile giriş', () => {
       const body = `${b64(JSON.stringify({ alg: 'RS256', kid: 'y' }))}.${b64(JSON.stringify({ iss: 'https://accounts.google.com', aud, sub: '42', nonce, iat: s, exp: s + 3600 }))}`;
       return { provider: 'google', nonce, token: `${body}.${b64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k.privateKey, Buffer.from(body))))}` };
     };
-    expect((await call('GET', '/v1/surum')).body.protokol).toContain('googleGiris');
+    const caps = (await call('GET', '/v1/surum')).body.protokol as string[];
+    expect([caps.includes('googleGiris'), caps.includes('giris')]).toEqual([true, !keepOnly]);
+    if (keepOnly) {
+      // parolalı / e-postalı yollar yok; kayıtsız oyuncu çevrimiçi oynar
+      const nf = { status: 404, body: { error: 'Bulunamadı.' } };
+      for (const op of ['register', 'login', 'forgot', 'reset', 'remind', 'protect', 'verify', 'resend', 'email', 'password']) expect(await call('POST', `/v1/auth/${op}`, REG)).toEqual(nf);
+      for (const p of ['/v1/auth/nick', '/v1/auth/check?username=x', '/v1/dev/outbox']) expect(await call('GET', p)).toEqual(nf);
+      expect((await ws('/ws?new=1', [{ t: 'create', name: 'A', mode: 'solo', ruleOrder: 'classic' }]))[0]).toMatchObject({ t: 'joined' });
+      expect((await ws('/mm', [{ t: 'queue', name: 'A' }]))[0]).toMatchObject({ t: 'queued' });
+    }
     const g = (await call('POST', '/v1/account')).body as { id: string; token: string };
-    expect((await call('GET', '/v1/profile', undefined, g.token)).body).toMatchObject({ login: true, loginWith: ['google'] });
+    const prof = (await call('GET', '/v1/profile', undefined, g.token)).body;
+    expect([prof.loginWith, prof.login]).toEqual([['google'], keepOnly ? undefined : true]);
     expect((await call('POST', '/v1/auth/link', await proof(), g.token)).body).toEqual({ ok: true, providers: ['google'] });
     const r = await call('POST', '/v1/auth/external', await proof());
     expect(r).toMatchObject({ status: 200, body: { id: g.id } });
     expect((await ws('/mm', [{ t: 'queue', name: 'A', acc: r.body.token as string }]))[0]).toMatchObject({ t: 'queued' });
+    expect((await call('GET', '/v1/auth/me', undefined, g.token)).body).toMatchObject({ registered: true, providers: ['google'] });
+    expect((await call('POST', '/v1/auth/logout', {}, r.body.token as string)).status).toBe(200);
+    expect((await call('GET', '/v1/profile', undefined, r.body.token as string)).body).toMatchObject({ reason: 'signedOut' });
     expect((await call('DELETE', '/v1/account', undefined, g.token)).status).toBe(200);
     expect(await call('POST', '/v1/auth/external', await proof())).toMatchObject({ status: 404, body: { reason: 'yok' } });
   });

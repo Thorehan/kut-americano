@@ -130,6 +130,7 @@ import {
   fetchJwks,
   googleClientIds,
   identify,
+  isKeepOp,
   newNonce,
   LoginGate,
   NEED_ACCOUNT,
@@ -164,7 +165,7 @@ import { DERLEME } from './derleme';
  *   /v1/account, /v1/profile → hesap ve bulut profil (her hesap bir AccountDO; bkz. core/account.ts)
  *   /v1/friends…   → arkadaşlar (hesabın AccountDO'sunda; bkz. core/social.ts)
  *   /v1/name…      → oyun adı denetimi / değiştirme (§61; ad dizini `name:<anahtar>` AccountDO kayıtları)
- *   /v1/auth/…     → giriş sistemi (GIRIS=1 iken; kullanıcı adı / e-posta dizini `user:<ad>` / `mail:<HMAC>`; bkz. core/auth.ts)
+ *   /v1/auth/…     → giriş sistemi (GIRIS=1 iken; GOOGLE_KORU=1 iken yalnız Google ile koruma; kullanıcı adı / e-posta dizini `user:<ad>` / `mail:<HMAC>`; bkz. core/auth.ts)
  *   /presence      → çevrimiçi durum ve çağrılar (tek PresenceDO, Hibernation API; bkz. core/presence.ts)
  *   /v1/owner/testers → yalnız sahibe test oyuncusu listesi (K10; OWNER_IDS gizli değişkeni, bkz. core/testers.ts)
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
@@ -195,9 +196,14 @@ export interface Env extends SsvEnv {
   AUTH_PEPPER?: string;
   /**
    * Google ile giriş: izinli istemci kimlikleri, virgülle (gizli değil; ilki web istemcisi). Yoksa Google uçları
-   * YOKTUR (404). Giriş sistemi (GIRIS) kapalıyken etkisizdir.
+   * YOKTUR (404). Tek başına bir şey açmaz: GIRIS ya da GOOGLE_KORU gerekir.
    */
   GOOGLE_CLIENT_IDS?: string;
+  /**
+   * "İlerlemeni koru": '1' ise Google ile isteğe bağlı koruma açılır, GIRIS'ten bağımsız. Parolalı/e-postalı yollar
+   * kapalı kalır, kayıtsız oyuncu çevrimiçi oynar, e-posta göndericisi gerekmez. AUTH_PEPPER + GOOGLE_CLIENT_IDS ister.
+   */
+  GOOGLE_KORU?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte Google anahtarlarının adresi. */
   GOOGLE_KEYS_URL?: string;
   /** Yalnız yerel geliştirme: '1' ise e-posta gönderilmez, sahte posta kutusuna yazılır (GET /v1/dev/outbox). */
@@ -248,13 +254,31 @@ function extIndex(env: Env): ExtIndex {
   };
 }
 
-const loginCaps = (env: Env) => (loginOpen(env) ? [CAP_LOGIN, ...(providerConfig(env) ? [CAP_GOOGLE] : [])] : []);
+/** Yalnız "ilerlemeni koru" (GOOGLE_KORU) açık mı. */
+const keepOpen = (env: Env) => env.GOOGLE_KORU === '1' && !!providerConfig(env);
+/** Google ile giriş çalışıyor mu: tam giriş sistemiyle ya da yalnız koruma olarak. */
+const googleOpen = (env: Env) => keepOpen(env) || (loginOpen(env) && !!providerConfig(env));
+
+const loginCaps = (env: Env) => [...(loginOpen(env) ? [CAP_LOGIN] : []), ...(googleOpen(env) ? [CAP_GOOGLE] : [])];
+
+/** Gönderici yokken: yalnız bildirim iletileri düşer (çağıranlar hatayı yutar); kod isteyen yollar zaten kapalıdır. */
+const noMail: MailSender = async () => {
+  throw new Error('e-posta göndericisi yok');
+};
+
+/** İstek yolu → açık olan giriş işlemi (yoksa null: 404). */
+function authOpFor(req: Request, env: Env, path: string): AuthOp | null {
+  const keep = keepOpen(env);
+  if (env.GIRIS !== '1' && !keep) return null;
+  const op = authOpOf(req.method, path, !!googleClientIds(env.GOOGLE_CLIENT_IDS).length);
+  return op && (env.GIRIS === '1' || isKeepOp(op)) ? op : null;
+}
 
 const AUTH_CLOSED: ApiResult = { status: 503, body: { error: 'Giriş sistemi henüz açık değil.' } };
 
-/** Giriş sistemi uçları (yalnız GIRIS=1 iken çağrılır). */
+/** Giriş sistemi uçları (yalnız `authOpFor` izin verirse çağrılır). */
 async function authApi(req: Request, env: Env, url: URL, op: AuthOp, body: unknown): Promise<ApiResult> {
-  const send = mailerFor(env);
+  const send = mailerFor(env) ?? (keepOpen(env) && isKeepOp(op) ? noMail : null);
   if (!env.AUTH_PEPPER || !send) return AUTH_CLOSED;
   const acc = (name: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(name));
   const ip = acc(`ip:${req.headers.get('CF-Connecting-IP') ?? 'yerel'}`);
@@ -360,7 +384,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const postaOp = postaOpOf(req.method, path);
   const refOp = referralOpOf(req.method, path);
   const passOp = passOpOf(req.method, path);
-  const authOp = env.GIRIS === '1' ? authOpOf(req.method, path, !!googleClientIds(env.GOOGLE_CLIENT_IDS).length) : null;
+  const authOp = authOpFor(req, env, path);
   if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
@@ -371,7 +395,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
   // kayıtlı hesabı silmek parola ister; misafir hesabın (eski istemcinin) isteği gövdesizdir
-  if (env.GIRIS === '1' && path === '/v1/account' && req.method === 'DELETE')
+  if ((env.GIRIS === '1' || keepOpen(env)) && path === '/v1/account' && req.method === 'DELETE')
     body = await req.text().then((t) => (t && t.length < 1024 ? JSON.parse(t) : null)).catch(() => null);
   if (authOp) return json(await authApi(req, env, url, authOp, body));
   // yalnız yerel geliştirme: sahte posta kutusu
@@ -459,7 +483,10 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const r = (await stub.request(passOp ?? (isDelete ? 'delete' : req.method === 'GET' ? 'get' : 'put'), tok.secret, body, tok.id)) as ApiResult;
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
-  if (isProfile && r.status === 200 && loginOpen(env)) r.body = { ...(r.body as object), login: true, ...(providerConfig(env) ? { loginWith: ['google'] } : {}) };
+  if (isProfile && r.status === 200) {
+    if (loginOpen(env)) r.body = { ...(r.body as object), login: true };
+    if (googleOpen(env)) r.body = { ...(r.body as object), loginWith: ['google'] };
+  }
   // §64: kendi ekranındaki yapımcı işareti — anahtar doğrulandıysa (200) ve kimlik OWNER_IDS'teyse
   if (isProfile && req.method === 'GET' && r.status === 200 && ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ ...r, body: { ...(r.body as object), owner: true } });
   return json(r);
@@ -925,8 +952,9 @@ export class AccountDO extends DurableObject<Env> {
   // ---------------------------------------------------------------- giriş sistemi
 
   private authEnv(): AuthEnv | null {
-    const send = mailerFor(this.env);
-    if (this.env.GIRIS !== '1' || !this.env.AUTH_PEPPER || !send) return null;
+    const keep = keepOpen(this.env);
+    const send = mailerFor(this.env) ?? (keep ? noMail : null);
+    if ((this.env.GIRIS !== '1' && !keep) || !this.env.AUTH_PEPPER || !send) return null;
     const acc = (name: string) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(name));
     return {
       pepper: this.env.AUTH_PEPPER,

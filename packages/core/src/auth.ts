@@ -481,6 +481,12 @@ const TOKEN_OPS: AuthTokenOp[] = ['me', 'nick', 'check', 'protect', 'verify', 'r
 const PUBLIC_OPS: AuthPublicOp[] = ['register', 'login', 'forgot', 'reset', 'remind', 'nonce', 'external'];
 /** Yalnız bir kimlik sağlayıcı açıkken var olan işlemler. */
 const EXT_OPS: AuthOp[] = ['nonce', 'external', 'link', 'unlink'];
+/**
+ * "İlerlemeni koru" (giriş sistemi kapalı, yalnız dış kimlikle isteğe bağlı koruma): açık olan işlemler. Parola ve
+ * e-posta isteyenler yoktur; çevrimiçi oyun kayıt istemez.
+ */
+const KEEP_OPS: AuthOp[] = [...EXT_OPS, 'me', 'logout'];
+export const isKeepOp = (op: AuthOp) => KEEP_OPS.includes(op);
 
 /** HTTP yolu → giriş işlemi (yoksa null). ext: bir kimlik sağlayıcı açık mı. */
 export function authOpOf(method: string, path: string, ext = false): AuthOp | null {

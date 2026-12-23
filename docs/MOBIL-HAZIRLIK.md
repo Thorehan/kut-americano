@@ -232,7 +232,11 @@ Bugün:
 ### Google ile giriş kurulumu
 
 Sunucu kodu `packages/core/src/kimlik.ts` (doğrulama) ve `auth.ts` (uçlar; sözleşme dosyanın başında). Deneme: `apps/worker/test-local-google.mjs`.
-Açılması için giriş sistemi (`GIRIS`, `AUTH_PEPPER`, e-posta gönderici) ve `GOOGLE_CLIENT_IDS` gerekir. `GOOGLE_CLIENT_IDS` gizli değildir:
+İki açılış yolu var; ikisi de `AUTH_PEPPER` (Worker sırrı) ve `GOOGLE_CLIENT_IDS` ister:
+- `GOOGLE_KORU` = `1`: yalnız isteğe bağlı "ilerlemeni koru". E-posta göndericisi gerekmez, misafir online oynar, parolalı yollar 404.
+- `GIRIS` = `1` ve e-posta gönderici: tam giriş sistemi (online için kayıt şart).
+
+`GOOGLE_CLIENT_IDS` gizli değildir:
 virgülle ayrılmış istemci kimlikleri, **ilki web istemcisi**. Yoksa uçlar 404 verir.
 
 Google Cloud Console → tek proje → [Google Auth Platform](https://console.cloud.google.com/auth/overview):

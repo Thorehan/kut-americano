@@ -85,6 +85,7 @@ import {
   authExtLogin,
   authTryKind,
   identify,
+  isKeepOp,
   newNonce,
   LoginGate,
   NEED_ACCOUNT,
@@ -127,7 +128,7 @@ export interface ServerOptions {
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
    */
-  login?: { pepper: string; /** Yalnız testler. */ iterations?: number; /** Google ile giriş (Worker'daki GOOGLE_CLIENT_IDS); keys: testte sahte anahtarlar. */ google?: { clientIds: string[]; keys?: () => Promise<KeyReply> } };
+  login?: { pepper: string; /** Yalnız "ilerlemeni koru" (Worker'daki GOOGLE_KORU; google ister): tam giriş sistemi kapalı kalır. */ keepOnly?: boolean; /** Yalnız testler. */ iterations?: number; /** Google ile giriş (Worker'daki GOOGLE_CLIENT_IDS); keys: testte sahte anahtarlar. */ google?: { clientIds: string[]; keys?: () => Promise<KeyReply> } };
 }
 
 export interface RunningServer {
@@ -199,10 +200,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const authIdx = memoryAuthIndex();
   const google = opts.login?.google;
   const cfg: ProviderConfig | null = google?.clientIds.length ? { pepper: opts.login!.pepper, google: { clientIds: google.clientIds, keys: new KeyCache(google.keys) } } : null;
-  const authEnv: AuthEnv | null = opts.login
+  const authEnv: AuthEnv | null = opts.login && (cfg || !opts.login.keepOnly)
     ? { pepper: opts.login.pepper, iterations: opts.login.iterations, users: authIdx.users, mails: authIdx.mails, ...(cfg ? { exts: authIdx.exts } : {}), names, send: authIdx.send }
     : null;
-  const loginFields = { login: true, ...(cfg ? { loginWith: ['google'] } : {}) };
+  /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
+  const fullLogin = !!authEnv && !opts.login?.keepOnly;
+  const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: ['google'] } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
   const ipLogins = new RateWindow(AUTH_LIMITS.ipLoginsPerMinute, 60_000);
   const ipSends = new RateWindow(AUTH_LIMITS.ipSendsPerHour);
@@ -271,7 +274,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, authEnv ? [CAP_LOGIN, ...(cfg ? [CAP_GOOGLE] : [])] : [])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(fullLogin ? [CAP_LOGIN] : []), ...(cfg ? [CAP_GOOGLE] : [])])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -298,8 +301,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           body = null;
         }
         // giriş sistemi (kapalıyken bu yollar yok: aşağıda 404)
-        const authOp = authEnv ? authOpOf(req.method ?? 'GET', path, !!cfg) : null;
-        const outbox = authEnv && path === '/v1/dev/outbox' && req.method === 'GET';
+        const anyOp = authEnv ? authOpOf(req.method ?? 'GET', path, !!cfg) : null;
+        const authOp = anyOp && (fullLogin || isKeepOp(anyOp)) ? anyOp : null;
+        const outbox = fullLogin && path === '/v1/dev/outbox' && req.method === 'GET';
         if (authEnv && (authOp || outbox)) {
           const q = new URL(req.url ?? '/', 'http://x').searchParams;
           const out = authOp
@@ -547,7 +551,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     if ((req.url ?? '').startsWith('/mm')) {
-      const gate = authEnv
+      const gate = fullLogin
         ? new LoginGate<MMClientMsg>(
             async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
             () => ws.readyState === WebSocket.OPEN,
@@ -570,7 +574,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
     const client = new WsClient(ws, req.socket.remoteAddress);
-    const gate = authEnv
+    const gate = fullLogin
       ? new LoginGate<ClientMsg>(
           async (t) => !!(await accountFacts(`Bearer ${t}`))?.registered,
           () => ws.readyState === WebSocket.OPEN,
