@@ -37,7 +37,9 @@ import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
 import { moveArrived } from '../ui/tasima';
-import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, guestGate, guestWarnDue, loginBusy, requireAccount } from '../ui/login';
+import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, guestGate, guestProgress, guestWarnDue, loginBusy, requireAccount } from '../ui/login';
+import { silAdimi, silIstendi, silsizAdres } from '../silBaglanti';
+import { linkedProviders } from '../ui/saglayici';
 import { askProtect, openProtect, protectDue } from '../ui/koru';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../ustaIpucu';
@@ -364,6 +366,7 @@ export class MenuScene extends Phaser.Scene {
       });
     }
     if (movePending()) void moveArrived(() => this.sys.isActive()); // "tarayıcıda devam et" bağlantısı: öbür açılış pencereleri bunu bekler
+    else this.silBaglantisi(); // sitedeki hesap silme sayfasından gelindiyse
     this.watchLogin(); // giriş sistemi (kapalıyken hiçbir şey çıkmaz)
     this.watchGuest(); // misafirin son online maç hakkı (sunucu ayarı kapalıyken hiçbir şey çıkmaz)
     this.watchProtect(); // Seviye 5'te misafire bir kez "ilerlemeni koru" (kapalıyken hiçbir şey çıkmaz)
@@ -943,6 +946,55 @@ export class MenuScene extends Phaser.Scene {
     c.add(txt(this, GAME_W / 2, y0 + 166, label, 18, UI.goldHex, 900, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5, 0));
     c.add(new Button(this, GAME_W / 2 - 140, y0 + H - 61, 256, 58, 'Sonra', () => popOut(this, c), UI.slate, 19));
     c.add(new Button(this, GAME_W / 2 + 140, y0 + H - 61, 256, 58, 'Posta kutusunu aç', () => popOut(this, c, () => this.openMail(mail)), UI.green, 19));
+    popIn(this, c);
+  }
+
+  /** `?hesap=sil`: silme penceresi öbür açılış pencerelerinden önce, bir kez açılır; onay adımları aynıdır. */
+  private silBaglantisi() {
+    if (!silIstendi(location.search) || this.registry.get('silBaglantisi')) return;
+    this.registry.set('silBaglantisi', true);
+    const temizle = () => history.replaceState(history.state, '', silsizAdres(location.href));
+    this.whenFree(300, () => {
+      const adim = silAdimi(authStatus(), linkedProviders().length > 0, !!guestProgress());
+      if (adim !== 'giris') {
+        temizle();
+        if (adim === 'onay') this.confirmDeleteAccount();
+        else this.silinecekYok();
+        return;
+      }
+      // giriş yapılırsa oyun yeniden yüklenir ve bağlantı bu kez onaya gelir; vazgeçilirse bağlantı biter
+      if (!movedAway()) showNotice(this, 'info', 'Hesabı silmek için önce yeniden giriş yap');
+      void requireAccount(this).then(() => authStatus() === 'signedOut' && temizle());
+    });
+  }
+
+  /** Silme bağlantısı hiç oynanmamış bir tarayıcıda açıldı: silinmiş sanılmasın diye söylenir. */
+  private silinecekYok() {
+    const c = this.add.container(0, 0).setDepth(1100);
+    this.settingsTop = c;
+    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
+    const W = 680;
+    const H = 330;
+    const x0 = GAME_W / 2 - W / 2;
+    const y0 = GAME_H / 2 - H / 2;
+    const g = this.add.graphics();
+    panel(g, x0, y0, W, H, 22, UI.panel, 0.99, UI.stroke, 1);
+    c.add(g);
+    c.add(header(this, GAME_W / 2, y0, 'HESABI SİL', UI.red));
+    c.add(
+      txt(this, GAME_W / 2, y0 + 62, 'Burada oynanmış bir oyun görünmüyor.\nHesabını silmek için oyunu oynadığın\ntelefonda ya da tarayıcıda aç:\nAyarlar, Hesap, Hesabı sil.', 22, UI.cream, 800, {
+        align: 'center',
+        lineSpacing: 6,
+      }).setOrigin(0.5, 0),
+    );
+    const kapat = () => popOut(this, c);
+    c.add(
+      new Button(this, GAME_W / 2 - 150, y0 + H - 56, 270, 64, 'Buradakini sil', () => {
+        kapat();
+        this.confirmDeleteAccount();
+      }, UI.slate, 21),
+    );
+    c.add(new Button(this, GAME_W / 2 + 150, y0 + H - 56, 270, 64, 'Tamam', kapat, UI.green, 22));
     popIn(this, c);
   }
 
