@@ -274,7 +274,7 @@ describe('istekler', () => {
   });
 
   it('gösterilen olasılıklar ve eşya sınırları sunucu ayarından gelir', async () => {
-    expect(view(await (await hesap()).al()).oran).toEqual({ ...DEGER.dagilim, tekrar: DEGER.tekrar, kp: DEGER.kp, sinir: DEGER.acik });
+    expect(view(await (await hesap()).al()).oran).toEqual({ ...DEGER.dagilim, tekrar: DEGER.tekrar, kp: DEGER.kp, acik: DEGER.acik });
   });
 });
 

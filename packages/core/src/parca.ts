@@ -382,7 +382,7 @@ export interface ParcaView {
   gunAcik: boolean;
   gunAcilir?: number;
   /** Oyuncuya gösterilecek olasılıklar (yüzde), parçanın KP karşılığı ve derece başına aynı anda toplanan en çok eşya. */
-  oran: Dereceli & { tekrar: number; kp: Dereceli; sinir: Dereceli };
+  oran: Dereceli & { tekrar: number; kp: Dereceli; acik: Dereceli };
   /** KP ile alınan kutu; satış kapalıysa yok. yenilenme: haftalık hakkın yenileneceği an. */
   al?: { fiyat: number; kalan: number; neden?: KutuRet; yenilenme: number };
   donusen: ParcaDonusen[];
@@ -414,7 +414,7 @@ export function parcaView(rec: AccountRecord, a: ParcaAyar | null, now: number):
     biten: bitenler(p, sahip),
     gunAcik: a.mod !== 'dur' && now >= gunAcilir(rec, a),
     ...(a.mod !== 'dur' ? { gunAcilir: gunAcilir(rec, a) } : {}),
-    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp, sinir: a.acik },
+    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp, acik: a.acik },
     ...(a.satis ? { al: { fiyat: a.fiyat, kalan: Math.max(0, a.hafta - buHafta(p, now)), ...(neden ? { neden } : {}), yenilenme: (trWeekNum(now) + 7) * DAY - TR_OFFSET_MS } } : {}),
     donusen: p.donusen ?? [],
     fis: p.fis ?? [],
