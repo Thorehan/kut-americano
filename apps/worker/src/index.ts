@@ -150,6 +150,9 @@ import {
   CAP_GUEST,
   guestGameDone,
   guestLimitOf,
+  HAREKETSIZ,
+  hareketsizDenet,
+  hesapGoruldu,
   withGuest,
   NEED_ACCOUNT,
   type AuthEnv,
@@ -230,6 +233,8 @@ export interface Env extends SsvEnv {
    * (GIRIS ya da GOOGLE_KORU / APPLE_KORU) işler; GIRIS'in "online için kayıt şart" kuralının yerine geçer.
    */
   MISAFIR_MAC?: string;
+  /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
+  HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
   GOOGLE_KEYS_URL?: string;
   APPLE_KEYS_URL?: string;
@@ -851,6 +856,7 @@ export class AccountDO extends DurableObject<Env> {
       wipe: async () => {
         const kalan = this.kalan;
         this.kalan = null;
+        await st.deleteAlarm();
         await st.deleteAll();
         // hesap kaydı gitti; yalnız haber listesi, alarm onu bitirene kadar kalır
         if (kalan) {
@@ -900,6 +906,8 @@ export class AccountDO extends DurableObject<Env> {
       const joined = op === 'redeem' && !!rb.reward?.tester && !rb.already;
       if (op === 'put' || joined) await syncTesterDir(this.store(), id, this.testers(), Date.now(), joined).catch(() => false);
     }
+    // hareketsiz misafir hesap: son açılış ve ilk denetim anı (günde en çok bir yazma)
+    if (id && (op === 'get' || op === 'put') && r.status === 200 && (await hesapGoruldu(this.store(), id).catch(() => false))) await this.alarmAt(Date.now() + HAREKETSIZ.denetMs);
     // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
     if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
     return r;
@@ -1247,7 +1255,7 @@ export class AccountDO extends DurableObject<Env> {
       },
       // kart iletimi: bu nesnenin alarmı 20'şerli parçalarla gönderir (Free: çağrı başına 50 alt istek)
       schedule: async () => {
-        if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 500);
+        await this.alarmAt(Date.now() + 500);
       },
     };
   }
@@ -1265,7 +1273,17 @@ export class AccountDO extends DurableObject<Env> {
     if (ad) return this.nameSweep(ad);
     if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
     const more = await pushCardBatch(this.store(), this.social());
-    if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (more) return this.ctx.storage.setAlarm(Date.now() + 1000);
+    const d = await hareketsizDenet(this.store(), this.env.HAREKETSIZ_SIL === '1', ownerIdsOf(this.env.OWNER_IDS));
+    if (!d) return;
+    if ('sil' in d) return this.ownerWipe(d.sil);
+    await this.alarmAt(d.sonra);
+  }
+
+  /** Nesnenin tek alarmı: daha erken kurulmuş bir alarm varsa ona dokunmaz (o çalışınca kalan işler yeniden bakılır). */
+  private async alarmAt(t: number): Promise<void> {
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur === null || cur > t) await this.ctx.storage.setAlarm(t);
   }
 
   /** Canlı ad denetimi: hesap başına saatte 120 (bellekte sayılır). */

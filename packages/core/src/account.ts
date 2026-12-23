@@ -25,6 +25,7 @@ import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents } from './pass';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
+import type { GorulmeData } from './hareketsiz';
 import type { GuestData } from './misafir';
 import { DEFAULT_NAME_RE } from './nametext';
 import { closeGiftDebits, type GiftDebit } from './gifts';
@@ -45,6 +46,8 @@ export interface AccountRecord {
   masa?: MasaData;
   /** Misafirin sayılan online maçları (yalnız MISAFIR_MAC açıkken yazılır). */
   guest?: GuestData;
+  /** Misafir hesabın son açılışı ve silme uyarısı (hareketsiz.ts); kayıtlı hesapta durmaz. */
+  gorulme?: GorulmeData;
   /** Yanlış test şifresi denemeleri (yalnız test oyuncusunda). */
   passFails?: TryCount;
   /** Arkadaşlar (§54 K8; sunucunun yönettiği, profilden ayrı). */
