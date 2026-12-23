@@ -27,6 +27,7 @@
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { nameKey } from './nametext';
+import { applyHazir, pruneHazir } from './hazirmesaj';
 import { applyRefDone, applyRefJoin, refDoneReply, referralView } from './referral';
 
 /** Herkese açık oyuncu özeti (profil yazılırken istemcinin gönderdiği; sunucu temizler). */
@@ -209,7 +210,9 @@ export type PeerOp =
   /** §61 Faz B: davet bağlantısıyla yeni hesap geldi (davet edenin kaydına; arkadaşlık + bekleyen davet). */
   | { k: 'refJoin'; from: string; ref: string; card: PublicCard | null }
   /** §61 Faz B: davetle gelen koşulu tamamladı (davet edene; ödül + tavanlar orada). ip: gelenin ağ özeti. */
-  | { k: 'refDone'; from: string; card: PublicCard | null; ip?: string };
+  | { k: 'refDone'; from: string; card: PublicCard | null; ip?: string }
+  /** Hazır mesaj (hazirmesaj.ts). */
+  | { k: 'hazir'; from: string; ref: string; m: string; key: string; at: number };
 
 export interface PeerReply {
   /**
@@ -217,9 +220,10 @@ export interface PeerReply {
    * 'friends' zaten arkadaşsınız · 'quiet' sessizce düştü (engel, yakın ret, dolu ya da hesap yok).
    * 'noname' adla istek kapalı (§61; engel yine 'quiet').
    * accept: 'ok' · 'gone' (istek geri çekilmiş). Diğerleri: 'ok'.
+   * hazir: 'ok' · 'quiet' arkadaş değil · 'off' mesaj almıyor.
    * refDone (§61 Faz B): 'ok' ödendi · 'wait' sonra yeniden sor · 'quiet' toplam tavan · 'gone' hesap yok.
    */
-  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone' | 'noname' | 'wait';
+  r: 'ok' | 'mutual' | 'friends' | 'quiet' | 'gone' | 'noname' | 'wait' | 'off';
   /** mutual / friends: iki tarafın kullanacağı ref. */
   ref?: string;
   /** Karşı tarafın kartı (gönderdiklerin listesinde ad görünsün). */
@@ -232,11 +236,12 @@ const without = <T extends { id: string }>(a: T[], id: string) => a.filter((x) =
 export async function applyPeerOp(store: AccountStore, op: PeerOp, now = Date.now()): Promise<PeerReply> {
   if (op.k === 'refJoin') return applyRefJoin(store, op, now);
   if (op.k === 'refDone') return refDoneReply(await applyRefDone(store, op, now));
+  if (op.k === 'hazir') return applyHazir(store, op, now);
   const rec = await store.load();
   if (!rec) return { r: 'quiet' };
   const s = pruneSocial(socialOf(rec), now);
   const me = rec.card ?? null;
-  const save = (next: SocialData) => store.save({ ...rec, social: next });
+  const save = (next: SocialData) => store.save(pruneHazir({ ...rec, social: next }, now));
   switch (op.k) {
     case 'req': {
       if (s.blocked.includes(op.from)) return { r: 'quiet', card: me };
@@ -413,7 +418,7 @@ export async function friendsRequest(
   const b = (body ?? {}) as Record<string, unknown>;
   const commit = async () => {
     const cur = (await store.load()) ?? rec0;
-    await store.save({ ...cur, social: s });
+    await store.save(pruneHazir({ ...cur, social: s }, now));
   };
 
   if (!s.code) {

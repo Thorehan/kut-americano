@@ -27,6 +27,7 @@ import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
 import type { GuestData } from './misafir';
 import type { DestekData } from './destek';
+import type { HazirData } from './hazirmesaj';
 import { DEFAULT_NAME_RE } from './nametext';
 import { closeGiftDebits, type GiftDebit } from './gifts';
 
@@ -84,6 +85,8 @@ export interface AccountRecord {
   ciftOkeyMor?: number;
   /** Son bir günde yapımcıya yazdıkları ve bildirimleri (yalnız sıklık sınırı için; içerik ve hedef yazılmaz). */
   destek?: DestekData;
+  /** Arkadaşlarla hazır mesajlar (30 gün). */
+  hazir?: HazirData;
   /** K36: son günlerin kutuya yazılmış internetsiz bot oyunu KP'si (gün başına; tekrar gelen paket eklemez). */
   offline?: OfflineDay[];
   /** N40: yapımcının işlem kaydı: hesap silme, genel mesaj (yalnız yapımcı hesabında; tam kimlik yazılmaz). */

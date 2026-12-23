@@ -70,6 +70,11 @@ import {
   ownerPostaOpOf,
   CAP_BILDIR,
   CAP_DESTEK,
+  CAP_HAZIR,
+  type HazirNotice,
+  type HazirOp,
+  hazirOpOf,
+  hazirRequest,
   DESTEK,
   type BildirHak,
   type BildirimGirdi,
@@ -214,6 +219,7 @@ import { DERLEME } from './derleme';
  *   /v1/owner/testers/remove|restore → §65 yapımcı test yetkisini elle kaldırır / geri verir
  *   /v1/posta/al, /v1/posta/sil, /v1/owner/posta(/off) → posta kutusu (N23): ödül alma, silme ve yapımcının genel mesajı (core/posta.ts)
  *   /v1/destek, /v1/bildir, /v1/owner/kutu… → yapımcıya mesaj, oyuncu bildirme ve yapımcının gelen kutusu (DESTEK / BILDIR=1 iken; core/destek.ts)
+ *   /v1/mesaj… → arkadaşlar arası hazır mesajlar (HAZIR_MESAJ=1 iken; core/hazirmesaj.ts)
  *   /v1/owner/account/remove → N40 yapımcı, cihazından düşmüş bir hesabı adıyla siler (önizleme + adı yazarak onay)
  *   /v1/referral/claim|ack → §61 Faz B davet ödülü (davet kaydı, bekleyen ödül onayı; bkz. core/referral.ts)
  * Her oda tek bir Durable Object'tir; oyun durumu onun belleğinde tutulur ve kayıt noktalarında
@@ -259,6 +265,8 @@ export interface Env extends SsvEnv {
   /** Yapımcıya mesaj formu / oyuncu bildirme: yalnız '1' açar. Tanımsızken uçları YOKTUR (404), odadaki bildirme yok sayılır. */
   DESTEK?: string;
   BILDIR?: string;
+  /** Arkadaşlar arası hazır mesajlar: yalnız '1' açar; tanımsızken uçları YOKTUR (404). */
+  HAZIR_MESAJ?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
   GOOGLE_KEYS_URL?: string;
   APPLE_KEYS_URL?: string;
@@ -460,10 +468,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   // kapalı özelliğin yolu yoktur (aşağıda 404)
   const anyDestek = destekOpOf(req.method, path);
   const destekOp = anyDestek && (anyDestek === 'mesaj' ? env.DESTEK : env.BILDIR) === '1' ? anyDestek : null;
+  const hazirOp = env.HAZIR_MESAJ === '1' ? hazirOpOf(req.method, path) : null;
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path);
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -536,6 +545,12 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
     if (!(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${clientIp(req)}`)).ipLimit(`destek:${destekOp}`, DESTEK.ipSaat, 60 * 60_000))) return json(TOO_FAST);
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).destek(destekOp, tok.id, tok.secret, body));
+  }
+  // arkadaşlar arası hazır mesajlar: gönderenin nesnesinde, alıcıya oradan RPC
+  if (hazirOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Giriş gerekli.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).hazirMesaj(hazirOp, tok.id, tok.secret, body));
   }
   // yapımcının gelen kutusu. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (kutuOp) {
@@ -642,7 +657,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env)]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : [])]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -1415,6 +1430,11 @@ export class AccountDO extends DurableObject<Env> {
     return r;
   }
 
+  async hazirMesaj(op: HazirOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    const notify = (to: string, n: HazirNotice) => this.ctx.waitUntil(this.env.PRESENCE.get(this.env.PRESENCE.idFromName('global')).hazir(to, n).catch(() => {}));
+    return hazirRequest(this.store(), id, secret, op, body, { peer: this.social().peer, notify }, secretMatches);
+  }
+
   async friends(op: FriendsOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
     return friendsRequest(this.store(), id, secret, op, body, this.social(), secretMatches);
   }
@@ -1566,6 +1586,10 @@ export class PresenceDO extends DurableObject<Env> {
   /** Yalnız AccountDO'dan: `to` hesabına yeni arkadaşlık isteği yazıldı (istemci çağıramaz). */
   async request(to: string, from: string, n: RequestNotice): Promise<void> {
     this.hub.request(to, from, n);
+  }
+
+  async hazir(to: string, n: HazirNotice): Promise<void> {
+    this.hub.hazir(to, n);
   }
 
   private wrap(ws: WebSocket): PresenceSocket {

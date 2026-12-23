@@ -19,6 +19,7 @@ export * from './auth';
 export * from './kimlik';
 export * from './posta';
 export * from './destek';
+export * from './hazirmesaj';
 export * from './match';
 export * from './masa';
 export * from './misafir';

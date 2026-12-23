@@ -3,6 +3,7 @@ import type { InviteRoom, PresenceServerMsg, PublicCard, RequestNotice, SocialVi
 import { PRESENCE_PING } from '@kut/core';
 import { accountApi, accountToken, publicCard } from '../account';
 import { SERVER_URLS } from './connection';
+import { hazirGeldi, hazirYenile } from './hazirmesaj';
 
 /**
  * Arkadaşlar (§54 K8 Faz A), istemci tarafı.
@@ -266,6 +267,7 @@ function onMessage(m: PresenceServerMsg) {
       for (const o of m.online) online.set(o.ref, { where: o.where, card: o.card });
       retry = 0;
       emit();
+      void hazirYenile();
       if (missed) void pull(true);
       missed = false;
       return;
@@ -293,6 +295,9 @@ function onMessage(m: PresenceServerMsg) {
       void pull(false);
       return;
     }
+    case 'hazirMesaj':
+      hazirGeldi(m);
+      return;
     case 'inviteResult': {
       const w = inviteWaiters.get(m.ref);
       inviteWaiters.delete(m.ref);

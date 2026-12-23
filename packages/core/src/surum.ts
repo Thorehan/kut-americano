@@ -18,6 +18,8 @@ export const CAP_GUEST = 'misafirMac';
 /** Yapımcıya mesaj formu (DESTEK) ve bildirme (BILDIR) açıksa protokol listesine eklenir. */
 export const CAP_DESTEK = 'destek';
 export const CAP_BILDIR = 'bildir';
+/** Arkadaşlar arası hazır mesajlar (HAZIR_MESAJ) açıksa listeye eklenir. */
+export const CAP_HAZIR = 'hazirmesaj';
 
 /** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
 export const BUILD_UNKNOWN = 'yerel';

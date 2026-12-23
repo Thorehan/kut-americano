@@ -1,9 +1,10 @@
-import { CAP_BILDIR, CAP_DESTEK, VERSION_PATH } from '@kut/core';
+import { CAP_BILDIR, CAP_DESTEK } from '@kut/core';
 import type { BildirNeden, DestekTur, IsDurum, IsView, KutuListe } from '@kut/core';
 import { accountApi } from '../account';
 import { isNative } from '../native';
 import { APP_ID } from '../update';
 import { connection } from './connection';
+import { sunucuYetenek } from './yetenek';
 
 /**
  * Yapımcıya mesaj, oyuncu bildirme ve yapımcının gelen kutusu, istemci tarafı (sunucu: core/destek.ts).
@@ -14,15 +15,10 @@ const REPORT_WAIT_MS = 8000;
 
 export type DestekSonuc = { ok: true; message?: string } | { ok: false; message: string };
 
-let caps: { destek: boolean; bildir: boolean } | null = null;
-
-/** Hangileri açık (öğrenilince oturum boyu saklanır; ulaşılamazsa ikisi de kapalı sayılır, sonra yine sorulur). */
+/** Hangileri açık (ulaşılamazsa ikisi de kapalı sayılır, sonra yine sorulur). */
 export async function destekAcik(): Promise<{ destek: boolean; bildir: boolean }> {
-  if (caps) return caps;
-  const r = await accountApi('GET', VERSION_PATH);
-  const p = r?.status === 200 && Array.isArray(r.body.protokol) ? (r.body.protokol as unknown[]) : null;
-  if (!p) return { destek: false, bildir: false };
-  return (caps = { destek: p.includes(CAP_DESTEK), bildir: p.includes(CAP_BILDIR) });
+  const p = await sunucuYetenek();
+  return { destek: !!p?.includes(CAP_DESTEK), bildir: !!p?.includes(CAP_BILDIR) };
 }
 
 /** Form açılınca bir kez üretilir: aynı anahtarla yeniden gönderim ikinci mesaj açmaz. */

@@ -9,7 +9,7 @@ afterEach(async () => {
 });
 
 const owners: string[] = [];
-async function open(o: { destek?: boolean; bildir?: boolean }) {
+async function open(o: { destek?: boolean; bildir?: boolean; hazirMesaj?: boolean }) {
   srv = await startServer({ port: 0, ownerIds: owners, ...o });
   const base = `http://localhost:${srv.port}`;
   return async (method: string, path: string, token?: string, body?: unknown) => {
@@ -22,11 +22,21 @@ const MSG = { tur: 'oneri', text: 'Merhaba', key: 'anahtar-1' };
 it('ayar yokken uçlar 404 ve yetenek duyurulmaz', async () => {
   const call = await open({});
   const t = (await call('POST', '/v1/account')).body.token as string;
-  for (const [m, p, b] of [['POST', '/v1/destek', MSG], ['POST', '/v1/bildir', { ref: 'x', neden: 'ad' }], ['GET', '/v1/owner/kutu', undefined], ['POST', '/v1/owner/kutu/durum', { ref: 'x' }]] as const)
+  for (const [m, p, b] of [['POST', '/v1/destek', MSG], ['POST', '/v1/bildir', { ref: 'x', neden: 'ad' }], ['GET', '/v1/owner/kutu', undefined], ['POST', '/v1/owner/kutu/durum', { ref: 'x' }], ['GET', '/v1/mesaj', undefined], ['POST', '/v1/mesaj', { ref: 'x' }]] as const)
     expect((await call(m, p, t, b)).status).toBe(404);
   const caps = (await call('GET', '/v1/surum')).body.protokol as string[];
   expect(caps).not.toContain('destek');
   expect(caps).not.toContain('bildir');
+  expect(caps).not.toContain('hazirmesaj');
+});
+
+it('hazır mesaj açık: uç yanıt verir, tanınmayan arkadaşa gitmez', async () => {
+  const call = await open({ hazirMesaj: true });
+  expect((await call('GET', '/v1/surum')).body.protokol).toContain('hazirmesaj');
+  const t = (await call('POST', '/v1/account')).body.token as string;
+  expect((await call('GET', '/v1/mesaj')).status).toBe(401);
+  expect(await call('GET', '/v1/mesaj', t)).toEqual({ status: 200, body: { kapali: false, list: [], yeni: {} } });
+  expect((await call('POST', '/v1/mesaj', t, { ref: 'yok', m: 'mac', key: 'anahtar-1' })).status).toBe(404);
 });
 
 it('yalnız mesaj formu açık: bildirme kapalı kalır; mesaj kutuya düşer, hesap silinince gider', async () => {

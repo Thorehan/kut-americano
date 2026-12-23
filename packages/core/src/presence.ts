@@ -10,6 +10,7 @@
  *   oyundaki alıcı kartı oyun bitince görür (istemci bekletir, süresi dolmuşsa göstermez).
  * - Canlı tutma: `{"t":"ping"}` → `{"t":"pong"}`; Worker'da otomatik yanıtla (nesneyi uyandırmaz).
  */
+import type { HazirNotice } from './hazirmesaj';
 import type { PresenceInfo, PublicCard, RequestNotice } from './social';
 
 export type Where = 'menu' | 'room' | 'game';
@@ -47,6 +48,8 @@ export type PresenceServerMsg =
   | { t: 'inviteResult'; ref: string; ok: boolean; reason?: 'offline' | 'off' | 'rate' | 'notFriend' }
   /** Arkadaşlık isteği geldi (kayıt listede hazır). quiet: kart gösterilmesin, yalnız liste yenilensin. */
   | ({ t: 'friendRequest'; quiet?: 1 } & RequestNotice)
+  /** Arkadaştan hazır mesaj (kayda yazıldı; eski istemci yok sayar). */
+  | ({ t: 'hazirMesaj' } & HazirNotice)
   | { t: 'error'; message: string; fatal?: boolean }
   | { t: 'pong' };
 
@@ -283,6 +286,11 @@ export class PresenceHub {
       }
       s.send({ t: 'friendRequest', ref: n.ref, at: n.at, card: n.card, ...(n.owner ? { owner: true } : {}), ...(quiet ? { quiet: 1 } : {}) });
     }
+  }
+
+  /** Hazır mesaj `to` hesabının kaydına yazıldı: açık bağlantılarına bildir. */
+  hazir(to: string, n: HazirNotice) {
+    for (const s of this.socketsOf(to)) s.send({ t: 'hazirMesaj', ref: n.ref, m: n.m, at: n.at });
   }
 
   /**

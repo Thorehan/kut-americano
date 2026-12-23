@@ -319,6 +319,14 @@ describe('arkadaşlık isteği anında bildirilir (bağlantı)', () => {
     w.hub.request('yok', 'a', n('r2')); // bağlı değil: hata yok
   });
 
+  it('hazır mesaj yalnız alıcının bağlantılarına gider', async () => {
+    const w = presenceWorld({ a: { friends: [] }, b: { friends: [] } });
+    const [a, b1, b2] = [await w.connect('a'), await w.connect('b'), await w.connect('b', 'game')];
+    w.hub.hazir('b', { ref: 'r1', m: 'mac', at: 7 });
+    for (const s of [b1, b2]) expect(s.got.at(-1)).toEqual({ t: 'hazirMesaj', ref: 'r1', m: 'mac', at: 7 });
+    expect(a.got.some((m) => m.t === 'hazirMesaj')).toBe(false);
+  });
+
   it('aynı kişinin kısa arayla yeni isteği sessizdir; başka kişininki ve süre sonrası kart açar', async () => {
     const w = presenceWorld({ b: { friends: [] } });
     const b = await w.connect('b');

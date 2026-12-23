@@ -122,6 +122,9 @@ import {
   versionInfo,
   CAP_BILDIR,
   CAP_DESTEK,
+  CAP_HAZIR,
+  hazirOpOf,
+  hazirRequest,
   DESTEK,
   bildirArkadas,
   bildirHak,
@@ -160,6 +163,8 @@ export interface ServerOptions {
   /** Yapımcıya mesaj formu / oyuncu bildirme (Worker'daki DESTEK ve BILDIR); verilmezse kapalı. */
   destek?: boolean;
   bildir?: boolean;
+  /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
+  hazirMesaj?: boolean;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -322,7 +327,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : [])])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -410,6 +415,17 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
             });
           };
           const out = await run();
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        // arkadaşlar arası hazır mesajlar (kapalıyken yol yok: aşağıda 404)
+        const hazirOp = opts.hazirMesaj ? hazirOpOf(req.method ?? 'GET', path) : null;
+        if (hazirOp) {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out: ApiResult = !t
+            ? { status: 401, body: { error: 'Giriş gerekli.' } }
+            : await hazirRequest(accounts.store(t.id), t.id, t.secret, hazirOp, body, { peer: social.peer, notify: (to, n) => presence.hazir(to, n) }, secretMatches);
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
