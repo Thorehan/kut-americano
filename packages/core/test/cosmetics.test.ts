@@ -35,7 +35,7 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   });
 
   it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
-    // sekiz yeni ıstaka botlarda yok; eskilerin listesi ve sırası aynı
+    // yeni satılık ıstakalar botlarda yok; eskilerin listesi ve sırası aynı
     expect(BOT_RACKS).toEqual(['rack-ceviz', 'rack-mese', 'rack-kiraz', 'rack-kahvehane', 'rack-abanoz', 'rack-cini', 'rack-sedef', 'rack-bakir', 'rack-gul']);
     expect(BOT_RACKS).not.toContain('rack-kis');
     expect(BOT_RACKS).not.toContain('rack-altin');
@@ -92,8 +92,8 @@ describe('maç bulma kartı odaya taşır (K11 için gerekli düzeltme)', () => 
   });
 });
 
-it('sekiz yeni ıstaka oyuncu kartında kalır; satılan ıstakadır, rozetle açılan sayılmaz', () => {
-  for (const rack of ['zeytin', 'mermer', 'celik', 'telkari', 'kehribar', 'zumrut', 'yakut', 'samanyolu'].map((n) => `rack-${n}`)) {
+it('on dört yeni ıstaka oyuncu kartında kalır; satılan ıstakadır, rozetle açılan sayılmaz', () => {
+  for (const rack of ['zeytin', 'mermer', 'celik', 'telkari', 'kehribar', 'zumrut', 'yakut', 'samanyolu', 'hasir', 'kundekari', 'kilim', 'ebru', 'turkuaz', 'tombak'].map((n) => `rack-${n}`)) {
     expect(cleanCard({ level: 3, badges: 0, games: 0, wins: 0, rack })?.rack).toBe(rack);
     expect(isEarnedRack(rack)).toBe(false);
     expect(BOT_RACKS).not.toContain(rack);
