@@ -424,6 +424,8 @@ export class OnlineController implements GameController {
   ciftOkey: number | undefined;
   /** Çift okeyli ellerin Çift Eli'nde olanları (yalnız varsa): ödül kartı ve rozet mor. */
   ciftEliOkey: number | undefined;
+  /** Oyun bitince: hesaba yazılan Küt Pass puanı (yalnız gösterilir, puana eklenmez: puan profil yanıtındaki `pass` ile gelir); yazılmadıysa yok. */
+  passPts: number | undefined;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -454,6 +456,7 @@ export class OnlineController implements GameController {
         this.okeyXp = m.okeyXp;
         this.ciftOkey = m.ciftOkey;
         this.ciftEliOkey = m.ciftEliOkey;
+        this.passPts = m.passPts;
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {

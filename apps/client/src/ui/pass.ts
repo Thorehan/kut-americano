@@ -800,7 +800,7 @@ function ayinSeridi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: Pas
   if (dolu > 0) g.fillStyle(UI.gold, 1).fillRoundedRect(X, Y - 5, Math.max(10, dolu), 10, 5);
   for (const t of passClaimable(v)) g.fillStyle(0x06191b, 1).fillCircle(X + (t - 0.5) * D, Y, 5).fillStyle(0x7ee2a0, 1).fillCircle(X + (t - 0.5) * D, Y, 4);
   c.add(g);
-  for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 603 - (kind === 'frame' ? 2 : 0), kind === 'frame' ? 30 : 34);
+  for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 603 - (kind === 'frame' ? 8 : 0), kind === 'frame' ? 30 : 34);
   if (SERIT_KUTU) for (const t of v.kutu ?? []) c.add(kapaliKutu(scene, X + (t - 0.5) * D, 606, 18));
   const cerceve = scene.add.graphics();
   const yazi = txt(scene, X + (PASS.tiers * D) / 2, 662, '', 17, '#ffffff', 900).setOrigin(0.5);
@@ -1110,7 +1110,9 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   g.fillStyle(0x10305a, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 22);
   g.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 18);
   g.fillStyle(SNOW, 0.5);
-  for (const [dx, dy, r] of [[-80, 44, 4], [80, 40, 4], [-84, -62, 3], [84, -60, 3]]) star8(g, dx, dy, r, 0.35);
+  // alttaki iki kar noktası ilerleme kartında yok: "Kademe 8 · 40 puan kaldı" satırının uçlarına biner
+  const ilerleme = !tease && !noAcc && !!v;
+  for (const [dx, dy, r] of [[-84, -62, 3], [84, -60, 3], ...(ilerleme ? [] : [[-80, 44, 4], [80, 40, 4]])]) star8(g, dx, dy, r, 0.35);
   g.fillStyle(UI.gold, 1);
   star8(g, -66, -44, 8, 0.5);
   star8(g, 66, -44, 8, 0.5);
