@@ -659,7 +659,7 @@ export class TableScene extends Phaser.Scene {
     levelKp: number;
     /** İnternetsiz bitti: KP (kp + okeyKp; günlük sınır dolduysa 0) posta kutusuna düşecek, hesaba işlenmedi. */
     mailed: boolean;
-    /** Bu oyunun Küt Pass puanı (pass yoksa ya da günlük sınır dolduysa 0: yazılmaz). */
+    /** Bu oyunun Küt Pass puanı; yalnız yazılır, puana eklenmez (pass yoksa ya da günlük sınır dolduysa 0: yazılmaz). */
     pass: number;
     doubled: boolean;
     /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
@@ -6877,8 +6877,8 @@ export class TableScene extends Phaser.Scene {
       const r = mailed ? mailedReward(all, pay.later) : all;
       const now = mailed ? 0 : r.kp + r.okeyKp;
       const g = grant(now, r.xp);
-      // çevrimiçinde puanı sunucu sayar; oyun sonunda göndermediği için orada satır çıkmaz
-      const pass = this.ctrl.online ? 0 : passBotPoints(PASS.game + (place === 0 ? PASS.first : 0), key);
+      // online oyunda puanı sunucu yazar ve bildirir; bildirmediyse (özel eller, misafir, eski sunucu) satır çıkmaz
+      const pass = this.ctrl.online ? (oc?.passPts ?? 0) : passBotPoints(PASS.game + (place === 0 ? PASS.first : 0), key);
       this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, pass, doubled: false, shown: false, cardShown: false };
     }
     badges.push(...checkBadges());

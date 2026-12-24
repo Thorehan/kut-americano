@@ -36,3 +36,21 @@ describe('ret nedeninde taş resmi işareti', () => {
     c.destroy();
   });
 });
+
+describe('online oyun sonunda Küt Pass puanı', () => {
+  it('sunucunun bildirdiği sayı okunur; bildirmediyse yok (istemci kendisi hesaplamaz)', () => {
+    let gonder: (m: ServerMsg) => void = () => {};
+    const conn = { on: (fn: (m: ServerMsg) => void) => ((gonder = fn), () => {}), send: () => {} } as unknown as Connection;
+    const view = new Game({ mode: 'solo', names: ['A', 'B', 'C', 'D'], seed: 7 }).state;
+    const online = [true, true, true, true];
+    const c = new OnlineController(conn, { view, online });
+    expect(c.passPts).toBeUndefined();
+    // dinleyen (masa sahnesi) olayı işlerken sayı yerinde olmalı
+    const gorulen: (number | undefined)[] = [];
+    c.onChange(() => gorulen.push(c.passPts));
+    gonder({ t: 'state', view, events: [], online, passPts: 30 });
+    gonder({ t: 'state', view, events: [], online });
+    expect(gorulen).toEqual([30, undefined]);
+    c.destroy();
+  });
+});
