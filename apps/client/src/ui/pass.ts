@@ -7,9 +7,11 @@ import { createThemePreviews } from '../textures';
 import { sarayIsik } from '../kisSarayi';
 import { themeThumb } from './usta';
 import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passKutulu, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
+import { ikiSatir, passSozSayisi, passSozu } from '../passSoz';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
+import { EMOTE_BUBBLE } from './emotes';
 import { groove } from './hud';
 import { icon } from './icons';
 import { WINTER_NAME, winterImage } from './kisCiz';
@@ -91,6 +93,22 @@ function emotePic(scene: Phaser.Scene, id: string, x: number, y: number, h: numb
   return winterImage(scene, id, x, y, h) ?? txt(scene, x, y, EMOTES.find((e) => e.id === id)?.text ?? '', Math.round(h * 0.6), '#ffffff', 900).setOrigin(0.5);
 }
 
+/** Ay sözü: masadaki krem konuşma balonunda, tırnaksız. (x, y) balonun ortası; `boy`: yazı boyu. */
+function sozBalonu(scene: Phaser.Scene, c: Phaser.GameObjects.Container, s: string, x: number, y: number, boy: number, tekSatir = false) {
+  const t = txt(scene, x, y, tekSatir ? s : ikiSatir(s), boy, '#3a2400', 900).setOrigin(0.5).setAlign('center');
+  const w = Math.ceil(t.width) + boy * 1.5;
+  const h = Math.ceil(t.height) + boy * 0.7;
+  const r = Math.min(h / 2, boy);
+  const g = scene.add.graphics();
+  const ciz = (renk: number, k: number) => {
+    g.fillStyle(renk, 1).fillRoundedRect(x - w / 2 - k, y - h / 2 - k, w + 2 * k, h + 2 * k, r + k);
+    g.fillTriangle(x - boy * 0.5 - k, y + h / 2 - 1, x + boy * 0.5 + k, y + h / 2 - 1, x - boy * 0.35, y + h / 2 + boy * 0.65 + k);
+  };
+  ciz(0x06191b, 2);
+  ciz(EMOTE_BUBBLE, 0);
+  c.add([g, t]);
+}
+
 type CellState = 'claimed' | 'claim' | 'reached' | 'future';
 
 /** Hücrenin ölçüleri: ücretsiz sıra 180, pass sırası 128 yüksek. `art`, `ad`, `alt`: hücrenin üstünden. */
@@ -144,7 +162,12 @@ function cell(
   const ay = y + artY;
   let title = '';
   let sub = '';
-  if (r.kind === 'kp' && o.kutu) {
+  const soz = paid ? null : passSozu(r);
+  if (r.kind === 'kp' && soz) {
+    sozBalonu(scene, c, soz.text, cx, ay + 2, 15);
+    title = al ? `Söz + ${fmt(r.kp)} KP` : 'Ay sözü';
+    sub = `+${fmt(r.kp)} KP`;
+  } else if (r.kind === 'kp' && o.kutu) {
     c.add(kapaliKutu(scene, cx, ay + 4, 96));
     title = al ? `Kutu + ${fmt(r.kp)} KP` : 'Parça kutusu';
     sub = `+${fmt(r.kp)} KP`;
@@ -252,8 +275,14 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
   let use = '';
   let previewId: string | null = null;
   let slot: PassPiece | null = null;
-  const kutulu = r.kind === 'kp' && kutu;
-  if (kutulu) {
+  const soz = paid ? null : passSozu(r);
+  const kutulu = r.kind === 'kp' && kutu && !soz;
+  if (r.kind === 'kp' && soz) {
+    sozBalonu(scene, c, soz.text, cx, ay - 6, 32, true);
+    name = `Kademe ${tier}`;
+    kind = `Ay sözü + ${fmt(r.kp)} KP`;
+    use = 'Masada, ifade tepsisinin Sözler bölümünden gönderirsin.';
+  } else if (kutulu) {
     c.add(kapaliKutu(scene, cx, ay, 240));
     name = `Kademe ${tier}`;
     kind = `Parça kutusu + ${fmt(r.kp)} KP`;
@@ -440,7 +469,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   c.add(g);
   c.add(header(scene, 300, 104, `${theme.name.toLocaleUpperCase('tr')} SETİ`));
   drawSet(scene, c, 300, 316, 1.75);
-  c.add(txt(scene, 300, 472, `5 eşya + ${theme.emotes.length} ay ifadesi`, 19, '#ffffff', 900).setOrigin(0.5));
+  c.add(txt(scene, 300, 472, [`5 eşya`, `${theme.emotes.length} ay ifadesi`, ...(passSozSayisi(theme) ? [`${passSozSayisi(theme)} ay sözü`] : [])].join(' + '), 19, '#ffffff', 900).setOrigin(0.5));
   c.add(fitText(txt(scene, 300, 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
   const emoteTiers = Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((k) => freeReward(theme, k).kind === 'emote');
   theme.emotes.slice(0, 2).forEach((id, i) => {
@@ -625,6 +654,9 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
     celebrate(scene, r.reward, t, v);
     if (r.gain) showGain(scene, r.gain, GAME_W / 2, 300);
     if (r.kutu) kutuSirala(scene, kok, yol, r.kutu);
+    // söz, KP jetonları indikten sonra söylenir (kutudaki sıra)
+    const soz = r.already ? null : passSozu(r.reward);
+    if (soz) scene.time.delayedCall(1100, () => kok.active && showNotice(scene, 'success', `"${soz.text}" senin · masada Sözler bölümünde`));
   };
 
   // son ödülün zemini yolun altında: çizgi üstünden son daireye uzanır
