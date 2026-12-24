@@ -44,8 +44,10 @@ export interface VideoYolOlcu {
   kutu: number;
   /** Basamakların altında ne verdikleri yazar. */
   yazili?: boolean;
-  /** Kutunun dokunma alanı; verilmezse kutu dokunulmaz. */
-  dokun?: { w: number; h: number; dy?: number };
+  /** Kutunun dokunma alanı (kutunun ortasından dx, dy kayık); verilmezse kutu dokunulmaz. */
+  dokun?: { w: number; h: number; dx?: number; dy?: number };
+  /** Sıradaki kutunun ışığı en çok bu kadar taşar (dar yerde komşulara değmesin); verilmezse kutuyla orantılı. */
+  isik?: number;
   /** Olasılıklar penceresinin derinliği. */
   derinlik: number;
 }
@@ -55,7 +57,7 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
   const n = VIDEO_DAILY_LIMIT;
   // kutu jetondan geniş: onun basamağı fark kadar uzar, yolun tamamı ortada kalır
   const fark = (o.kutu - o.jeton) / 2;
-  const yer = (i: number) => x - ((n - 1) * o.ara) / 2 - fark / 2 + i * o.ara + (i >= v.gerek ? 2 * fark : i === v.gerek - 1 ? fark : 0);
+  const yer = (i: number) => x - ((n - 1) * o.ara) / 2 - fark + i * o.ara + (i >= v.gerek ? 2 * fark : i === v.gerek - 1 ? fark : 0);
   const kal = Math.max(3, o.jeton * 0.2);
   const g = scene.add.graphics();
   g.fillStyle(0x06191b, 1).fillRoundedRect(yer(0), y - kal / 2 - 1.5, yer(n - 1) - yer(0), kal + 3, kal / 2 + 1);
@@ -71,7 +73,8 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
       const kh = (o.kutu * 210) / 380;
       const kg = scene.add.graphics();
       if (sirada) {
-        for (const [d, a] of [[0.32, 0.16], [0.2, 0.26], [0.09, 0.5]]) kg.fillStyle(0xffd76a, a).fillRoundedRect(px - o.kutu * (0.5 + d), y - kh / 2 - o.kutu * d, o.kutu * (1 + 2 * d), kh + 2 * o.kutu * d, o.kutu * (0.08 + d));
+        if (o.isik) kg.fillStyle(0xffd76a, 0.4).fillRoundedRect(px - o.kutu / 2 - o.isik, y - kh / 2 - o.isik, o.kutu + 2 * o.isik, kh + 2 * o.isik, o.kutu * 0.1 + o.isik).fillStyle(0xffd76a, 1).fillRoundedRect(px - o.kutu / 2 - 2.5, y - kh / 2 - 2.5, o.kutu + 5, kh + 5, o.kutu * 0.1 + 1);
+        else for (const [d, a] of [[0.32, 0.16], [0.2, 0.26], [0.09, 0.5]]) kg.fillStyle(0xffd76a, a).fillRoundedRect(px - o.kutu * (0.5 + d), y - kh / 2 - o.kutu * d, o.kutu * (1 + 2 * d), kh + 2 * o.kutu * d, o.kutu * (0.08 + d));
       } else kg.fillStyle(0x06191b, 1).fillRoundedRect(px - o.kutu / 2 - 1.5, y - kh / 2 - 1.5, o.kutu + 3, kh + 3, o.kutu * 0.1);
       const im = kapaliKutu(scene, px, y, o.kutu);
       c.add([kg, im]);
@@ -82,7 +85,7 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
         c.add([scene.add.graphics().fillStyle(0x06191b, 1).fillCircle(px, y, t + 1.5).fillStyle(0x21a957, 1).fillCircle(px, y, t), scene.add.image(px, y, icon('check')).setDisplaySize(t * 1.4, t * 1.4)]);
       }
       if (o.dokun) {
-        const z = scene.add.zone(px, y + (o.dokun.dy ?? 0), o.dokun.w, o.dokun.h).setInteractive({ useHandCursor: true });
+        const z = scene.add.zone(px + (o.dokun.dx ?? 0), y + (o.dokun.dy ?? 0), o.dokun.w, o.dokun.h).setInteractive({ useHandCursor: true });
         onTap(z, () => oranPenceresi(scene, o.derinlik));
         c.add(z);
       }

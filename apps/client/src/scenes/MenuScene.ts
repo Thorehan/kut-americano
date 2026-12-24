@@ -788,7 +788,8 @@ export class MenuScene extends Phaser.Scene {
     this.videoBadge.removeAll(true);
     const yol = videoYol();
     if (yol) {
-      videoYoluCiz(this, this.videoBadge, 0, 5, yol, { ara: 22, jeton: 17, kutu: 40, dokun: { w: 96, h: 44, dy: 6 }, derinlik: 2600 });
+      // düğme ile Küt Pass kartının arası 48 birim: kutu bu boşluğu doldurur, dokunma alanı son jetonları da kapsar
+      videoYoluCiz(this, this.videoBadge, 6, 13, yol, { ara: 29, jeton: 24, kutu: 70, isik: 4.5, dokun: { w: 168, h: 47, dx: -44 }, derinlik: 2600 });
       this.setKp(profile().kp);
       return;
     }
