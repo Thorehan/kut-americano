@@ -159,6 +159,8 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Rozet seviyeleri Bronz'dan başlar; ödül Rozetler sekmesinden alınır | `profile.ts` `TIER_NAMES`, `TIERED_BADGES`, `claimBadges` |
 | Mağaza fiyat aralıkları (KP ile alınanlar), 14 yeni ıstaka, setler (%25) | `profile.ts` `THEMES` (`added: 1`), `SETS`, `SET_DISCOUNT` |
 | Istaka ve çerçeve masada herkese görünür; öbürleri oyuncu kartında | `ProfileScene.ts:1436,1477`; `TableScene.ts:6368` |
+| Arkadaş odasında kurucunun masası herkeste görünür; "Hep kendi masamı göster" (Ayarlar, yeni oyunda geçerli) açıksa kendi masası (03e6cd7) | `room.ts:938-943`; `masaGorunumu.ts`; `ui/settings.ts:163` |
+| Online masanın kenarı: Çaylak sade ceviz, Esnaf bakır, Usta gümüş, Ağa altın (03e6cd7) | `masaKenar.ts:21` `MASA_KENAR` |
 
 Yayında olmayan özellikler siteye yazılmaz.
 Fiyat ya da ödül değişirse `src/sik-sorulanlar.html`'deki tablo ve cümleler elle güncellenir; FAQPage görünen
