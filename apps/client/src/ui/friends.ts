@@ -8,6 +8,8 @@ import { ustaIpucu } from './anlatici';
 import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
+import { bildirRef } from '../net/destek';
+import { sikayetAcik, sikayetPenceresi } from './sikayet';
 import { ownerPill, ownerSeal } from './ownerMark';
 import { ciftOkeySeal } from './ciftOkeyRozet';
 import { noticeMs, showNotice } from './notice';
@@ -34,7 +36,7 @@ import {
 /**
  * Arkadaşlar penceresi (§54 K8 Faz A): Arkadaşlar · İstekler · Ekle.
  * §61 Faz A: Ekle'de oyun adıyla ekleme; arkadaş kodu ekranda yok, yerine davet bağlantısı (`?davet=`).
- * - mode 'menu': satırda "⋯" (Arkadaşlıktan çıkar, Engelle).
+ * - mode 'menu': satırda "⋯" (Arkadaşlıktan çıkar, Şikâyet et, Engelle).
  * - mode 'room': bekleme odasından açılır; çevrimiçi (menüde / odada) arkadaşta "Çağır".
  * Ölçüler: satır 84, düğmelerin dokunma alanı en az 86 dünya px (≥44 CSS px, §48).
  */
@@ -93,6 +95,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   let result: { ok: boolean; text: string } | null = null;
   let menu: Phaser.GameObjects.Container | null = null;
   let busy = false;
+  let sikayet = false;
+  void sikayetAcik().then((v) => (sikayet = v));
   const invited = new Map<string, number>();
 
   const close = () => {
@@ -199,6 +203,12 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     popIn(scene, m);
   };
 
+  const engelle = (ref: string, ad: string, arkadas: boolean) =>
+    confirm('ENGELLE', arkadas ? `${ad} engellensin mi? Arkadaşlıktan çıkar; senden haberi olmaz, istek ve çağrı gönderemez.` : `${ad} engellensin mi? Senden haberi olmaz.`, 'Engelle', () => void run(blockPlayer(ref)));
+  /** Üç nokta menüsünün satırı; özellik kapalıyken boş. */
+  const sikayetSatiri = (ref: string, ad: string, arkadas: boolean) =>
+    sikayet ? [{ label: 'Şikâyet et', color: UI.slate, fn: () => sikayetPenceresi(scene, { depth: c.depth + 10, ad, gonder: (neden) => bildirRef(ref, neden), engelle: () => c.active && engelle(ref, ad, arkadas) }) }] : [];
+
   /** Sunucu işi: düğmeler bu sırada tekrar basılmaz; sonuç uyarı kartıyla. */
   const run = async (p: Promise<{ ok: boolean; message?: string }>, success?: string) => {
     if (busy) return;
@@ -301,11 +311,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
             color: UI.slate,
             fn: () => confirm('ARKADAŞLIKTAN ÇIKAR', `${f.card?.name ?? 'Oyuncu'} arkadaş listenden çıkarılsın mı?`, 'Çıkar', () => void run(removeFriend(f.ref))),
           },
-          {
-            label: 'Engelle',
-            color: UI.red,
-            fn: () => confirm('ENGELLE', `${f.card?.name ?? 'Oyuncu'} engellensin mi? Arkadaşlıktan çıkar; senden haberi olmaz, istek ve çağrı gönderemez.`, 'Engelle', () => void run(blockPlayer(f.ref))),
-          },
+          ...sikayetSatiri(f.ref, f.card?.name ?? 'Oyuncu', true),
+          { label: 'Engelle', color: UI.red, fn: () => engelle(f.ref, f.card?.name ?? 'Oyuncu', true) },
         ]), UI.slate, 26);
       add(hit(more, 86, 86));
       if (opts.mode === 'room' && opts.room) {
@@ -350,7 +357,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       if (r.kind === 'in') {
         add(hit(new Button(scene, bx, y + RH / 2, 60, 60, '⋯', () =>
           moreMenu(bx, y + RH / 2, [
-            { label: 'Engelle', color: UI.red, fn: () => confirm('ENGELLE', `${r.card?.name ?? 'Oyuncu'} engellensin mi? Senden haberi olmaz.`, 'Engelle', () => void run(blockPlayer(r.ref))) },
+            ...sikayetSatiri(r.ref, r.card?.name ?? 'Oyuncu', false),
+            { label: 'Engelle', color: UI.red, fn: () => engelle(r.ref, r.card?.name ?? 'Oyuncu', false) },
           ]), UI.slate, 26), 86));
         add(hit(new Button(scene, bx - 150, y + RH / 2, 180, 60, 'Kabul', () => void run(respond(r.ref, true), 'Artık arkadaşsınız'), UI.green, 19).setIcon(icon('check'), 22), 180));
         add(hit(new Button(scene, bx - 340, y + RH / 2, 180, 60, 'Reddet', () => void run(respond(r.ref, false)), UI.slate, 19), 180));
