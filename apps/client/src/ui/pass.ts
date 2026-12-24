@@ -5,7 +5,7 @@ import { accountId, syncState } from '../account';
 import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { themeThumb } from './usta';
-import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
+import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passKutulu, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
@@ -15,6 +15,11 @@ import { WINTER_NAME, winterImage } from './kisCiz';
 import { showNotice } from './notice';
 import { balon, sawBalon } from '../balon';
 import { balonCiz } from './balonCiz';
+import { parcaView } from '../parca';
+import { kapaliKutu } from './parcaCiz';
+import { parcaPencereAcik } from './parcaGeri';
+import { kutuAc } from './parcaKutusu';
+import { oranPenceresi } from './parcaWin';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 import { decorative } from './tokens';
@@ -96,7 +101,7 @@ const PASS_SIRA: Hucre = { y: 420, h: 128, art: 44, ad: 90, alt: 111, olcek: 0.7
 /** Hazır ödülde hücrenin altındaki bu kadarı "Al" (640 genişlikte 44 px); üstü bilgi kartı. */
 const AL_H = 88;
 
-/** Ödül hücresi. `paid`: pass yolu (kilitli, "yakında"). `dokun`: kaydırma değilse çalıştırır. */
+/** Ödül hücresi. `paid`: pass yolu (kilitli, "yakında"). `kutu`: KP'nin yanında parça kutusu var. `dokun`: kaydırma değilse çalıştırır. */
 function cell(
   scene: Phaser.Scene,
   c: Phaser.GameObjects.Container,
@@ -105,7 +110,7 @@ function cell(
   x: number,
   w: number,
   st: CellState,
-  o: { paid: boolean; sirada: boolean; canClaim: boolean; onClaim: () => void; onInfo: () => void; tut: (obj: Phaser.GameObjects.GameObject) => void },
+  o: { paid: boolean; kutu?: boolean; sirada: boolean; canClaim: boolean; onClaim: () => void; onInfo: () => void; tut: (obj: Phaser.GameObjects.GameObject) => void },
 ) {
   const { paid } = o;
   const { y, h, art: artY, ad, alt, olcek } = paid ? PASS_SIRA : UST;
@@ -133,7 +138,11 @@ function cell(
   const ay = y + artY;
   let title = '';
   let sub = '';
-  if (r.kind === 'kp') {
+  if (r.kind === 'kp' && o.kutu) {
+    c.add(kapaliKutu(scene, cx, ay + 4, 96));
+    title = al ? `Kutu + ${fmt(r.kp)} KP` : 'Parça kutusu';
+    sub = `+${fmt(r.kp)} KP`;
+  } else if (r.kind === 'kp') {
     c.add(scene.add.image(cx, ay, 'coin').setScale(0.62));
     title = `${fmt(r.kp)} KP`;
   } else if (r.kind === 'emote') {
@@ -211,7 +220,7 @@ const PAID_USE: [RegExp, string][] = [
  * K8 N1: ödül bilgi kartı — büyük çizim, ad, tür ve set parçası, ne işe yaradığı, kademe ve yol;
  * görünümlerde "Masada Önizle" (mağazadaki §70 önizlemesi; kapanınca pass ekranına dönülür).
  */
-function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: boolean, claimed: boolean, closePass: () => void) {
+function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: boolean, claimed: boolean, closePass: () => void, kutu = false) {
   sfx.select();
   const theme = passTheme() ?? passTeaser()?.theme ?? PASS_THEMES.kis;
   const c = scene.add.container(0, 0).setDepth(2700);
@@ -233,7 +242,12 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
   let use = '';
   let previewId: string | null = null;
   let slot: PassPiece | null = null;
-  if (r.kind === 'kp') {
+  const kutulu = r.kind === 'kp' && kutu;
+  if (kutulu) {
+    c.add(kapaliKutu(scene, cx, ay, 240));
+    name = `Kademe ${tier}`;
+    kind = `Parça kutusu + ${fmt(r.kp)} KP`;
+  } else if (r.kind === 'kp') {
     c.add(scene.add.image(cx, ay, 'coin').setScale(1.2));
     name = `${fmt(r.kp)} KP`;
     kind = 'Oyun parası';
@@ -271,9 +285,13 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     }
   }
   c.add(header(scene, cx, Y0, name.toLocaleUpperCase('tr')));
-  // açıklaması olmayan kartta tek satır, iki satırlık yerin ortasında durur
-  c.add(fitText(txt(scene, cx, Y0 + (use ? 240 : 257), '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
+  // açıklaması olmayan kartta tek satır, iki satırlık yerin ortasında durur; parça kutusunun açıklaması iki satır
+  c.add(fitText(txt(scene, cx, Y0 + (kutulu ? 236 : use ? 240 : 257), '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
   if (use) c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
+  if (kutulu)
+    ['İçinden ıstaka, taş, taş arkası ya da masa parçası çıkar.', '7 ayrı parçayı topla, eşyayı birleştir.'].forEach((s, i) =>
+      c.add(fitText(txt(scene, cx, Y0 + 264 + i * 21, '', 16, UI.cream, 800).setOrigin(0.5), s, W - 48, 16, 13, false)),
+    );
   const line = paid ? `Kademe ${tier} · Pass yolu · yakında` : `Kademe ${tier} · Ücretsiz yol · ${claimed ? 'alındı, senin' : 'kalıcı olarak senin'}`;
   const lg = scene.add.graphics();
   groove(lg, cx - 210, Y0 + 300, 420, 34, 17, 0.9);
@@ -298,6 +316,9 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       }, UI.slate, 19),
     );
     c.add(new Button(scene, cx + 120, by, 210, 56, 'Tamam', close, UI.green, 21));
+  } else if (kutulu && parcaView()?.oran) {
+    c.add(new Button(scene, cx - 120, by, 210, 56, 'İçinden ne çıkar?', () => void oranPenceresi(scene, 2800), UI.slate, 19));
+    c.add(new Button(scene, cx + 120, by, 210, 56, 'Tamam', close, UI.green, 21));
   } else c.add(new Button(scene, cx, by, 240, 56, 'Tamam', close, UI.green, 21));
   popIn(scene, c);
 }
@@ -310,6 +331,33 @@ interface Yol {
   elle: boolean;
   /** Çizgide görünen puan (açılışta son görülenden bugünküne dolar). */
   puan: number;
+  /** Kademeyle gelip açılma sırasını bekleyen parça kutuları (ilki açılmak üzere ya da açık). */
+  kutular: string[];
+}
+
+/**
+ * Kademeyle gelen parça kutusu: önce KP jetonları iner, sonra kutu ortaya gelir. Arka arkaya alınan kademelerin
+ * kutuları sırayla açılır. "Sonra" denirse sıra durur, kutular bekleyenlerde kalır. `kok`: pass ekranı; kapandıysa açılmaz.
+ */
+function kutuSirala(scene: Phaser.Scene, kok: Phaser.GameObjects.Container, yol: Yol, id: string) {
+  if (yol.kutular.includes(id)) return;
+  yol.kutular.push(id);
+  if (yol.kutular.length > 1) return;
+  const ac = (): void => {
+    const ilk = yol.kutular[0];
+    if (!ilk) return;
+    if (!kok.active) return;
+    // olasılıklar penceresi açıksa kapanması beklenir
+    if (parcaPencereAcik(scene)) return void scene.time.delayedCall(500, ac);
+    kutuAc(scene, { id: ilk, bitince: (s) => {
+      yol.kutular.shift();
+      if (s) return ac();
+      const kalan = yol.kutular.length + (parcaView()?.kutular.some((k) => k.id === ilk) ? 1 : 0);
+      yol.kutular = [];
+      if (kalan) showNotice(scene, 'info', `${kalan === 1 ? 'Kutun' : `${kalan} kutun`} Mağaza'daki Parça kutusu'nda bekliyor`);
+    } });
+  };
+  scene.time.delayedCall(1100, ac);
 }
 
 /** Pass ekranı (tam ekran katman). `onClose`: menü kartı tazelensin. */
@@ -321,7 +369,7 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
   root.add(scene.add.image(0, 0, 'menu-bg').setOrigin(0).setDisplaySize(GAME_W, GAME_H));
   root.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x061a2e, 0.45).setOrigin(0));
   let body: Phaser.GameObjects.Container | null = null;
-  const yol: Yol = { konum: null, elle: false, puan: 0 };
+  const yol: Yol = { konum: null, elle: false, puan: 0, kutular: [] };
   const close = () => {
     off();
     root.destroy();
@@ -542,6 +590,7 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
       showNotice(scene, 'warn', 'Bağlantı gerekli · internete bağlanınca al');
       return;
     }
+    const kok = c.parentContainer; // yeniden çizimde `c` gider, pass ekranı kalır
     const r = await claimPassTier(t);
     if (!c.active) return;
     if (!r.ok) {
@@ -554,6 +603,7 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
     rerender();
     celebrate(scene, r.reward, t, v);
     if (r.gain) showGain(scene, r.gain, GAME_W / 2, 300);
+    if (r.kutu) kutuSirala(scene, kok, yol, r.kutu);
   };
 
   // son ödülün zemini yolun altında: çizgi üstünden son daireye uzanır
@@ -586,8 +636,9 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
     const fst: CellState = v.claimed.includes(n) ? 'claimed' : reached ? 'claim' : 'future';
     const fr = passRewardOf(n, v)!;
     const pr = paidReward(n);
+    const kutu = passKutulu(n, v);
     const ortak = { canClaim: !offline, onClaim: bas(() => void claim(n)), tut: kay.tut };
-    cell(scene, k, fr, n, x, CW, fst, { ...ortak, paid: false, sirada: n === sirada?.tier, onInfo: bas(() => rewardInfo(scene, fr, n, false, fst === 'claimed', close)) });
+    cell(scene, k, fr, n, x, CW, fst, { ...ortak, paid: false, kutu, sirada: n === sirada?.tier, onInfo: bas(() => rewardInfo(scene, fr, n, false, fst === 'claimed', close, kutu)) });
     cell(scene, k, pr, n, x, CW, reached ? 'reached' : 'future', { ...ortak, paid: true, sirada: false, onInfo: bas(() => rewardInfo(scene, pr, n, true, false, close)) });
     const yak = daire(scene, k, n, orta(n));
     yak(yol.puan >= n * PASS.step);

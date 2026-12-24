@@ -25,6 +25,8 @@ export interface ParcaWinOpts {
   kullan: (t: ThemeItem) => void;
   /** Pencere kapandı ya da KP değişti: mağaza yeniden çizilsin. */
   degisti: () => void;
+  /** Yalnız "İçinden ne çıkar?" sayfası, bu derinlikte (`oranPenceresi`). */
+  oranlar?: number;
 }
 
 const DERINLIK = 2400;
@@ -41,16 +43,25 @@ const RW = X0 + W - 28 - RX;
 const ICY = Y0 + 44;
 const ICH = H - 44 - 28;
 
+/** "İçinden ne çıkar?": mağazadaki kutu penceresinin olasılıklar sayfası, tek başına. Sayılar gelmemişse açılmaz (false). */
+export function oranPenceresi(scene: Phaser.Scene, derinlik: number): boolean {
+  if (!parcaView()?.oran) return false;
+  const bos = () => undefined;
+  parcaPenceresi(scene, { git: bos, kullan: bos, degisti: bos, oranlar: derinlik });
+  return true;
+}
+
 export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
-  sawBalon('parca');
-  const kok = scene.add.container(0, 0).setDepth(DERINLIK);
+  const yalnizOran = o.oranlar !== undefined;
+  if (!yalnizOran) sawBalon('parca');
+  const kok = scene.add.container(0, 0).setDepth(o.oranlar ?? DERINLIK);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   kok.add(dim);
   const tut = scene.add.container(0, 0);
   kok.add(tut);
   tut.add(scene.add.zone(GAME_W / 2, Y0 + H / 2, W, H).setInteractive());
 
-  let sayfa: 'kutu' | 'oran' = 'kutu';
+  let sayfa: 'kutu' | 'oran' = yalnizOran ? 'oran' : 'kutu';
   let onay = false;
   let mesgul = false;
   /** Üstte kutu açma ya da birleştirme var: sonuç oynanmadan burada görünmesin. */
@@ -66,7 +77,7 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
     o.degisti();
   };
   const geri = () => {
-    if (sayfa === 'oran' || onay) {
+    if (!yalnizOran && (sayfa === 'oran' || onay)) {
       sayfa = 'kutu';
       onay = false;
       ciz();
@@ -246,6 +257,7 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
 
   const ciz = () => {
     if (!kok.active || kok.getData('closing')) return;
+    if (yalnizOran && !parcaView()?.oran) return kapat(); // özellik bu arada kapandı
     govde?.destroy();
     govde = scene.add.container(0, 0);
     tut.add(govde);

@@ -16,7 +16,7 @@ import { fitText, header, onTap, panel, popIn, popOut, txt } from './text';
 const MOR = 0x8a55ec;
 type KD = (typeof KUTU_DERECELERI)[number];
 
-const KAYNAK: [KutuKaynak, string][] = [['oyun', 'Oyun'], ['gun', '7. gün'], ['hos', 'Karşılama'], ['kp', 'KP']];
+const KAYNAK: [KutuKaynak, string][] = [['oyun', 'Oyun'], ['gun', '7. gün'], ['hos', 'Karşılama'], ['kp', 'KP'], ['pass', 'Pass']];
 const DERECELER: [KD | null, string][] = [[null, 'Rastgele'], ...KUTU_DERECELERI.map((d): [KD, string] => [d, DERECE[d].ad])];
 const SONUC: [KutuSonuc['tur'] | null, string][] = [[null, 'Çekiliş'], ['parca', 'Parça'], ['kopya', 'Kopya'], ['biten', 'Biten']];
 
@@ -65,8 +65,10 @@ export function parcaTestPenceresi(scene: Phaser.Scene, depth: number, degisti: 
   const bx = (i: number) => x0 + W - 28 - bw / 2 - (3 - i) * (bw + 10);
   const secim = <T>(y: number, ad: string, l: [T, string][], deger: () => T, yaz: (v: T) => void) => {
     c.add(txt(scene, x0 + 28, y, ad, 19, '#ffffff', 900).setOrigin(0, 0.5));
+    // beşinci seçenek satıra sığsın diye düğmeler daralır
+    const en = l.length > 4 ? 130 : bw;
     const bs = l.map(([v, s], i) =>
-      new Button(scene, bx(i), y, bw, 48, s, () => {
+      new Button(scene, x0 + W - 28 - en / 2 - (l.length - 1 - i) * (en + 10), y, en, 48, s, () => {
         yaz(v);
         boya();
       }, UI.slate, 17),

@@ -1,6 +1,7 @@
 import { PASS, PASS_THEMES, freeReward, nextPassMonth, passMonthEnd, passMonthKey, passMonthStart, passThemeOf, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { profile, saveProfile, thisWeek, today, type Gain, grant } from './profile';
 import { DAILY_TASKS, WEEKLY_TASKS, taskDef } from './progress';
+import { applyParca } from './parca';
 
 /**
  * §72 B Küt Pass (istemci). İlerleme sunucuda; burada yalnız:
@@ -213,7 +214,11 @@ export function passRewardOf(tier: number, v: PassView | null = view): PassRewar
   return t ? freeReward(t, tier) : null;
 }
 
-export type ClaimOutcome = { ok: true; reward: PassReward; gain: Gain | null; already: boolean } | { ok: false; message: string };
+/** Bu kademede KP'nin yanında parça kutusu da var mı? Listeyi sunucu gönderir; göndermezse kutu yok. */
+export const passKutulu = (tier: number, v: PassView | null = view): boolean => Array.isArray(v?.kutu) && v.kutu.includes(tier);
+
+/** `kutu`: kademeyle gelen, açılmayı bekleyen parça kutusunun kimliği. */
+export type ClaimOutcome = { ok: true; reward: PassReward; gain: Gain | null; already: boolean; kutu?: string } | { ok: false; message: string };
 
 type Api = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: Record<string, unknown> } | null>;
 let api: Api | null = null;
@@ -236,8 +241,10 @@ export async function claimPassTier(tier: number): Promise<ClaimOutcome> {
     const reward = r.body.reward as PassReward;
     const already = r.body.already === true;
     applyPassView(r.body.pass);
+    if (r.body.parca) applyParca(r.body.parca); // kademeyle gelen kutu bekleyenlere girer
+    const kutu = typeof r.body.kutu === 'string' ? r.body.kutu : undefined;
     const gain = reward.kind === 'kp' && !already ? grant(reward.kp, 0) : null;
-    return { ok: true, reward, gain, already };
+    return { ok: true, reward, gain, already, ...(kutu ? { kutu } : {}) };
   } finally {
     claiming = false;
   }

@@ -14,7 +14,7 @@ export const PARCA_GEREK = 7;
 export type Derece = 'siradan' | 'seyrek' | 'nadir' | 'efsane';
 type KutuDerece = Exclude<Derece, 'siradan'>;
 export const KUTU_DERECELERI: readonly KutuDerece[] = ['seyrek', 'nadir', 'efsane'];
-export type KutuKaynak = 'oyun' | 'gun' | 'hos' | 'kp';
+export type KutuKaynak = 'oyun' | 'gun' | 'hos' | 'kp' | 'pass';
 
 export interface Kutu {
   id: string;
@@ -98,7 +98,7 @@ const nesne = (v: unknown): Record<string, unknown> | null => (v && typeof v ===
 const sayi = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
 const yazilar = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const kutuDerece = (v: unknown): v is KutuDerece => KUTU_DERECELERI.includes(v as KutuDerece);
-const KAYNAKLAR: readonly KutuKaynak[] = ['oyun', 'gun', 'hos', 'kp'];
+const KAYNAKLAR: readonly KutuKaynak[] = ['oyun', 'gun', 'hos', 'kp', 'pass'];
 const esyaVar = (id: unknown): id is string => typeof id === 'string' && THEMES.some((t) => t.id === id);
 const numara = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= PARCA_GEREK;
 
