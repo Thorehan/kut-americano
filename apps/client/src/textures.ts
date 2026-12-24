@@ -4,6 +4,7 @@ import { FONT, GAME_H, GAME_W, RACK, RENDER_SCALE, TABLE } from './layout';
 import { profile } from './profile';
 import { kenarCiz } from './masaKenar';
 import { masaUygula } from './masaGorunumu';
+import { golIstaka, golIstakaCiz, golTohumu } from './golIstaka';
 import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
@@ -1316,7 +1317,7 @@ export const RACK_STYLES: Record<string, RackStyle> = {
 };
 
 /** Bu kimliğin çizimi var mı (yoksa Ceviz çizilir). */
-export const rackVar = (id: string | undefined): boolean => !!RACK_STYLES[id ?? ''] || yeniIstaka(id);
+export const rackVar = (id: string | undefined): boolean => !!RACK_STYLES[id ?? ''] || yeniIstaka(id) || golIstaka(id);
 
 /** Desen sabit kalsın diye küçük tohumlu rastgele (ıstaka kimliğine göre). */
 function seeded(seed: number): () => number {
@@ -1445,7 +1446,8 @@ function drawRackBase(ctx: CanvasRenderingContext2D, w: number, h: number, base:
  * shelves: rafların üst kenarı (tahta içi y); küçük boylarda boş bırakılabilir.
  */
 export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: number, id: string | undefined, shelves: number[], r: number) {
-  const rnd = seeded([...istakaTohumu(id ?? 'x')].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+  const rnd = seeded([...(golIstaka(id) ? golTohumu(id!) : istakaTohumu(id ?? 'x'))].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+  if (golIstaka(id)) return golIstakaCiz(ctx, w, h, id!, shelves, rnd, (...a) => roundRect(ctx, ...a), r);
   if (yeniIstaka(id)) return yeniIstakaCiz(ctx, w, h, id!, shelves, rnd, (...a) => roundRect(ctx, ...a), r);
   const st = RACK_STYLES[id ?? ''] ?? RACK_STYLES['rack-ceviz'];
   const k = Math.min(1, h / 198 + 0.25);

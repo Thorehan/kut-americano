@@ -1,6 +1,6 @@
 import { parcaAcik, parcaBalon } from './parca';
-import { passClaimable, passState } from './pass';
-import { type SeenState, type ThemeKind, THEMES, badgesDue, profile, saveProfile } from './profile';
+import { passBekleyen, passState } from './pass';
+import { type SeenState, type ThemeKind, badgesDue, magazaTemalari, profile, saveProfile } from './profile';
 import { claimableCount } from './progress';
 
 /**
@@ -16,7 +16,7 @@ const KINDS: ThemeKind[] = ['tile', 'felt', 'back', 'frame', 'rack'];
 
 /** Mağazada bu türün bugünkü hâli: en yeni parçanın sürümü ve rozetle açılmış parça sayısı. */
 function shopNow(kind: ThemeKind): [number, number] {
-  const items = THEMES.filter((t) => t.kind === kind);
+  const items = magazaTemalari(kind);
   const badges = profile().badges;
   return [Math.max(0, ...items.map((t) => t.added ?? 0)), items.filter((t) => t.requires && badges.includes(t.requires)).length];
 }
@@ -54,7 +54,7 @@ export type BalonYeri = 'gorevler' | 'rozetler' | 'magaza' | 'parca' | 'pass' | 
 const isKind = (y: BalonYeri): y is ThemeKind => (KINDS as string[]).includes(y);
 
 export function balon(yer: BalonYeri): Balon {
-  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : yer === 'parca' ? parcaBalon() : 0;
+  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passBekleyen(passState()).length : yer === 'parca' ? parcaBalon() : 0;
   if (n) return n;
   const s = seen();
   const p = profile();

@@ -28,7 +28,7 @@ import { infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { EXPERIENCE_LABELS, Experience, KP, THEMES, ThemeItem, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { EXPERIENCE_LABELS, Experience, KP, ThemeItem, magazaTemalari, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
@@ -2124,7 +2124,7 @@ export class MenuScene extends Phaser.Scene {
 
   private openKutu() {
     if (this.modalOpen()) return;
-    const kart = (t: ThemeItem) => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: Math.floor(THEMES.filter((x) => x.kind === t.kind).indexOf(t) / 4) });
+    const kart = (t: ThemeItem) => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: Math.floor(magazaTemalari(t.kind).indexOf(t) / 4) });
     parcaPenceresi(this, {
       git: kart,
       kullan: (t) => {

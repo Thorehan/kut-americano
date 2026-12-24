@@ -13,7 +13,7 @@ const mem = new Map<string, string>();
 } as Storage;
 const P = await import('../src/profile');
 
-const UCRETLI = Object.values(core.PASS_THEMES).flatMap((t) => Object.values(t.paid.set));
+const UCRETLI = [...core.PAID_ITEMS];
 /** Parça havuzu (parca.ts); o dal birleşmeden bu sınama atlanır. */
 const HAVUZ = (core as { PARCA_ESYA?: Record<string, string> }).PARCA_ESYA;
 
@@ -22,7 +22,7 @@ it('KP fiyatı yok ve satın alınamaz', () => {
   P.profile().kp = 1_000_000;
   for (const id of UCRETLI) {
     const t = P.THEMES.find((x) => x.id === id);
-    if (t) expect([t.price, !!t.pass], id).toEqual([0, true]);
+    if (!id.startsWith('emote-')) expect([t?.price, !!t?.pass, !!t?.ucretli], id).toEqual([0, true, true]);
     expect(P.buyTheme(id), id).not.toBe('ok');
     expect(P.ownsTheme(id), id).toBe(false);
   }

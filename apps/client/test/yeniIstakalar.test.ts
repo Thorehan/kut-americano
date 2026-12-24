@@ -5,7 +5,7 @@ import { THEMES } from '../src/profile';
 import { RACK_STYLES, rackVar } from '../src/textures';
 
 describe('yeni ıstakalar', () => {
-  const satilan = THEMES.filter((t) => t.kind === 'rack' && t.added);
+  const satilan = THEMES.filter((t) => t.kind === 'rack' && t.added && !t.sureli);
 
   it('on dördü de onaylanan ad ve fiyatla, ucuzdan pahalıya, var olan ıstakaların arkasında', () => {
     expect(satilan.map((t) => [t.id, t.name, t.price])).toEqual([

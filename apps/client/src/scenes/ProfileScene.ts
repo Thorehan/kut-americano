@@ -32,6 +32,7 @@ import {
   equipTheme,
   grant,
   levelOf,
+  magazaTemalari,
   profile,
   saveProfile,
   buySet,
@@ -44,6 +45,8 @@ import {
   xpForLevel,
 } from '../profile';
 import { claimTask, claimableCount, refreshTasks, taskDef } from '../progress';
+import { sonGun } from '../gun';
+import { sureliSon } from '../net/sureli';
 import { haptic, sfx } from '../sfx';
 import { createTextures, createThemePreviews } from '../textures';
 import { Button } from '../ui/Button';
@@ -1201,7 +1204,7 @@ export class ProfileScene extends Phaser.Scene {
       return;
     }
     const isSet = this.shopKind === 'set';
-    const all = THEMES.filter((t) => t.kind === this.shopKind);
+    const all = isSet ? [] : magazaTemalari(this.shopKind as ThemeKind);
     const per = isSet ? 2 : 4;
     const pages = Math.ceil((isSet ? SETS.length : all.length) / per);
     this.shopPage = Phaser.Math.Clamp(this.shopPage, 0, pages - 1);
@@ -1354,6 +1357,15 @@ export class ProfileScene extends Phaser.Scene {
       pill.strokeEllipse(x + 38, y + 34, 6, 14);
       c.add([pill, lbl]);
     }
+    const satis = owned ? null : sureliSon(t.id);
+    if (satis !== null) {
+      // kısa süreli satış: son gün yazar, geri sayım yok
+      const l = txt(this, x + 50, y + 283, `Süreli · son gün ${sonGun(satis)}`, 15, UI.goldHex, 900).setOrigin(0, 0.5);
+      const q = this.add.graphics();
+      q.fillStyle(0x0b2a2b, 1).fillRoundedRect(x + 16, y + 268, l.width + 48, 30, 15);
+      q.lineStyle(2, UI.gold, 0.8).strokeRoundedRect(x + 16, y + 268, l.width + 48, 30, 15);
+      c.add([q, this.add.image(x + 34, y + 283, icon('calendar')).setScale(0.16), l]);
+    }
     if (using) {
       const tag = this.add.graphics();
       tag.fillStyle(0x06191b, 1);
@@ -1407,7 +1419,7 @@ export class ProfileScene extends Phaser.Scene {
       const yer = w - 36 - pt.width - (!owned && t.price > 0 ? 40 : 10);
       c.add(fitText(txt(this, x + 18, y + 246, '', 22, '#ffffff', 900).setOrigin(0, 0.5), t.name, yer, 22, 16, false));
       // K15 nadirlik: adın altında yazı + yıldız (mekanik kapalıyken yok)
-      const d = parcaAcik() ? derece(t) : null;
+      const d = parcaAcik() && !t.sureli ? derece(t) : null;
       if (d) c.add(dereceEtiketi(this, x + 18, y + 275, d, 14));
     }
 
@@ -1453,7 +1465,7 @@ export class ProfileScene extends Phaser.Scene {
 
   private kartaGit(t: ThemeItem) {
     this.shopKind = t.kind;
-    this.shopPage = Math.floor(THEMES.filter((x) => x.kind === t.kind).indexOf(t) / 4);
+    this.shopPage = Math.floor(magazaTemalari(t.kind).indexOf(t) / 4);
     this.redraw();
   }
 

@@ -18,6 +18,16 @@ export const passSozSayisi = (theme: PassTheme): number => Array.from({ length: 
 /** Tepsideki sözler: herkesinkiler ve oyuncunun Pass'te kazandıkları (eşya "emote-<kimlik>"). */
 export const oyuncununSozleri = (owned: readonly string[]) => EMOTES.filter((e) => e.kind === 'say' && (!e.pass || owned.includes(`emote-${e.id}`)));
 
+/** Bir sekmede en çok bu kadar söz: fazlasında düğmeler sözlere dar gelir. */
+const SOZ_SINIR = 21;
+
+/** Tepsideki söz sekmeleri: sığdıkça hepsi "Sözler"de; sığmayınca Pass'te kazanılanlar kendi sekmesine geçer. */
+export function sozSekmeleri<T extends { id: string }>(sozler: readonly T[]): { soz: T[]; pass: T[] } {
+  if (sozler.length <= SOZ_SINIR) return { soz: [...sozler], pass: [] };
+  const pass = new Set(EMOTES.filter((e) => e.pass).map((e) => e.id));
+  return { soz: sozler.filter((e) => !pass.has(e.id)), pass: sozler.filter((e) => pass.has(e.id)) };
+}
+
 /** Söz sütunu: üç satırı aşmasın diye 18'den çok söz yedi sütuna dizilir (dördüncü satır durum yazısına iner). */
 export const sozSutunu = (n: number): number => Math.max(6, Math.ceil(n / 3));
 

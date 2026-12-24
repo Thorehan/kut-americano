@@ -311,6 +311,8 @@ export function kutuAc(scene: Phaser.Scene, o: KutuAcSecenek) {
 
 export interface BirlestirSecenek {
   esya: string;
+  /** Eşya zaten oyuncunun (Pass'in ana ürünü): yalnız gösterim, sunucuya sorulmaz. */
+  hazir?: boolean;
   /** "Kullan": eşyayı takar. Verilmezse burada takılır. */
   kullan?: (t: ThemeItem) => void;
   /** Pencere kapanınca bir kez. `oldu`: eşya artık oyuncunun. */
@@ -381,11 +383,11 @@ export function birlestirAni(scene: Phaser.Scene, o: BirlestirSecenek) {
   c.add([sol, sag]);
 
   async function iste() {
-    if (hal !== 'bekle' || netYok(scene, DERINLIK + 50)) return;
+    if (hal !== 'bekle' || (!o.hazir && netYok(scene, DERINLIK + 50))) return;
     hal = 'soruluyor';
     sol.setEnabled(false);
     sag.setEnabled(false).setLabel('Birleşiyor…');
-    const r = await birlestirIstegi(t.id);
+    const r = o.hazir ? ({ ok: true } as const) : await birlestirIstegi(t.id);
     if (!c.active || (hal as string) === 'kapandi') return;
     if (!r.ok) {
       hal = 'bekle';

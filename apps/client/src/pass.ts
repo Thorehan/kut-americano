@@ -1,6 +1,7 @@
 import { PASS, PASS_THEMES, freeReward, nextPassMonth, passMonthEnd, passMonthKey, passMonthStart, passThemeOf, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { profile, saveProfile, thisWeek, today, type Gain, grant } from './profile';
 import { DAILY_TASKS, WEEKLY_TASKS, taskDef } from './progress';
+import { applyIlk } from './ilkOdul';
 import { applyParca } from './parca';
 
 /**
@@ -125,6 +126,15 @@ export function passClaimable(v: PassView | null = view): number[] {
   return out;
 }
 
+/** Ücretli yolda alınmayı bekleyen kademeler; `acikSay`: yol daha açılmadıysa açılınca alınacaklar. */
+export function ucretliBekleyen(v: PassView | null, acikSay = false): number[] {
+  if (!v?.active || !v.paid || (!v.paid.sahip && !acikSay)) return [];
+  return v.paid.tiers.filter((t) => t <= v.tier && !v.paid!.claimed.includes(t));
+}
+
+/** İki yolda alınmayı bekleyen ödüller, kademe sırasıyla; iki yolda birden hazır kademe iki kez geçer. */
+export const passBekleyen = (v: PassView | null): number[] => [...passClaimable(v), ...ucretliBekleyen(v)].sort((a, b) => a - b);
+
 /** Yolda aynı anda görünen kademe; son kademe (30) sağda sabit durur, kaymaz. */
 export const YOL_GORUNEN = 6;
 /** Yolun en sağdaki konumu (konum: soldaki ilk görünen kademenin sırası, 0'dan). */
@@ -147,7 +157,7 @@ export function yolDisinda(bekleyen: readonly number[], konum: number): number[]
 
 /** Ayın son 3 günü ve alınmamış ödül var: ay değişince alınmayan ödüller silinir. */
 export function passUyari(v: PassView | null = view, now = Date.now()): boolean {
-  return !!v?.active && v.ends > now && passDaysLeft(v, now) <= 3 && passClaimable(v).length > 0;
+  return !!v?.active && v.ends > now && passDaysLeft(v, now) <= 3 && passBekleyen(v).length > 0;
 }
 
 const GOR_KEY = 'kut-pass-gor';
@@ -232,13 +242,16 @@ export function bindPassApi(fn: Api) {
 
 let claiming = false;
 
-/** "Al": sunucu kademeyi denetler; KP ise burada eklenir (ikinci istekte `already` → eklenmez). */
-export async function claimPassTier(tier: number): Promise<ClaimOutcome> {
+/**
+ * "Al": sunucu kademeyi denetler; KP ise burada eklenir (ikinci istekte `already` → eklenmez).
+ * `lane`: ücretsiz ya da ücretli yol; ücretli yolda KP yoktur.
+ */
+export async function claimPassTier(tier: number, lane: 'free' | 'paid' = 'free'): Promise<ClaimOutcome> {
   if (!api) return { ok: false, message: 'Bağlantı gerekli.' };
   if (claiming) return { ok: false, message: 'Bekle…' };
   claiming = true;
   try {
-    const r = await api('POST', '/v1/pass/claim', { lane: 'free', tier });
+    const r = await api('POST', '/v1/pass/claim', { lane, tier });
     if (!r) return { ok: false, message: 'Bağlantı gerekli: internete bağlanınca al.' };
     if (r.status !== 200) return { ok: false, message: String(r.body.error ?? 'Alınamadı.') };
     const reward = r.body.reward as PassReward;
@@ -257,8 +270,30 @@ export async function claimPassTier(tier: number): Promise<ClaimOutcome> {
 export async function refreshPass(): Promise<void> {
   if (!api) return;
   const r = await api('GET', '/v1/pass');
-  if (r?.status === 200) applyPassView(r.body.pass);
+  if (r?.status !== 200) return;
+  applyIlk(r.body.ilk);
+  applyPassView(r.body.pass);
 }
+
+export type BiletSonuc = { ok: true } | { ok: false; message: string };
+
+async function biletIste(yol: string, body: unknown): Promise<BiletSonuc> {
+  const r = await api?.('POST', yol, body);
+  if (!r) return { ok: false, message: 'Bağlantı gerekli: internete bağlanınca dene.' };
+  if (r.status !== 200) {
+    await refreshPass(); // ay değişmiş ya da bilet başka cihazda kullanılmış olabilir
+    return { ok: false, message: String(r.body.error ?? 'Olmadı, biraz sonra yeniden dene.') };
+  }
+  applyIlk(r.body.ilk);
+  applyPassView(r.body.pass);
+  return { ok: true };
+}
+
+/** Hak edilen bir aylık bileti alır. */
+export const biletAl = (): Promise<BiletSonuc> => biletIste('/v1/ilk/al', {});
+
+/** Bileti kullanır: ayın ücretli yolu açılır. `ay`: oyuncunun onayladığı Pass ayı. */
+export const biletKullan = (ay: string): Promise<BiletSonuc> => biletIste('/v1/ilk/kullan', { ay });
 
 // testler: görev listeleri core'daki havuzla aynı sırada mı
 export const __taskIds = { daily: DAILY_TASKS.map((t) => t.id), weekly: WEEKLY_TASKS.map((t) => t.id) };

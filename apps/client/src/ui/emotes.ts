@@ -8,7 +8,7 @@ import { dur, EASE } from './tokens';
 import { sfx } from '../sfx';
 import { MAX_FAVS, toggleFav, visibleFavs } from './favori';
 import { WINTER_SHORT, winterImage } from './kisCiz';
-import { ikiSatir, oyuncununSozleri, sozSutunu } from '../passSoz';
+import { ikiSatir, oyuncununSozleri, sozSekmeleri, sozSutunu } from '../passSoz';
 import { TRAY_ART_IDS, emoteArt, makeEmote, type EmoteArt } from './emoteArt';
 
 /** Masada hazır ifadeler (§54 K9): Ayarlar'daki "İfadeler" kapalıysa düğme gizlenir, gelenler gösterilmez. */
@@ -31,9 +31,9 @@ const INNER = TRAY.w - 2 * EDGE;
 /** Favori satırı (en üstte, iki sekmede aynı): 5 eş yuva. */
 const FAV_H = 58;
 const FAV_W = (INNER - (MAX_FAVS - 1) * GAP) / MAX_FAVS;
-/** Sekme düğmeleri (İfadeler · Sözler); açık kalan sekme bir sonraki açılışta da gelir. */
+/** Sekme düğmeleri (İfadeler · Sözler, sözler sığmazsa Pass sözleri); açık kalan sekme bir sonraki açılışta da gelir. */
 const TAB = { w: 150, h: 46 };
-let lastTab: 'ifade' | 'soz' = 'ifade';
+let lastTab: 'ifade' | 'soz' | 'pass' = 'ifade';
 /** Sözler: üç satır; sütun sayısı `sozSutunu`. */
 const SAY_H = 56;
 const sayW = (n: number) => (INNER - (sozSutunu(n) - 1) * GAP) / sozSutunu(n);
@@ -107,6 +107,8 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   ];
   // herkesin sözleri, sonda Pass'te kazanılanlar (Selam, Tebrikler ve Eyvah! iki sekmede de var; kimlik aynı, seçilince taşçık oynar)
   const says: Cell[] = oyuncununSozleri(owned).map((e) => ({ id: e.id, art: null, text: e.text, say: true }));
+  const sekme = sozSekmeleri(says);
+  if (lastTab === 'pass' && !sekme.pass.length) lastTab = 'soz';
   // iki sekmede de olan kimlik favoride çizimiyle görünür
   const byId = new Map([...says, ...cells].map((e) => [e.id, e]));
   const usable = new Set(byId.keys());
@@ -200,8 +202,8 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
     const favRow = edit || favs.length > 0;
     const tabY = TRAY.y + TRAY.pad + (favRow ? FAV_H + GAP : 0);
     const top = tabY + TAB.h + GAP;
-    const soz = lastTab === 'soz';
-    const list = soz ? says : cells;
+    const soz = lastTab !== 'ifade';
+    const list = lastTab === 'ifade' ? cells : sekme[lastTab];
     const one = !soz && list.length <= 9;
     const cols = soz ? sozSutunu(list.length) : one ? 9 : Math.max(6, Math.ceil(list.length / 2));
     const w = soz ? sayW(list.length) : (INNER - (cols - 1) * GAP) / cols;
@@ -232,8 +234,9 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
       body.add(rim);
     }
 
-    (['ifade', 'soz'] as const).forEach((t, i) => {
-      const b = new Button(scene, left + TAB.w / 2 + i * (TAB.w + GAP), tabY + TAB.h / 2, TAB.w, TAB.h, t === 'ifade' ? 'İfadeler' : 'Sözler', () => {
+    const tabs = sekme.pass.length ? (['ifade', 'soz', 'pass'] as const) : (['ifade', 'soz'] as const);
+    tabs.forEach((t, i) => {
+      const b = new Button(scene, left + TAB.w / 2 + i * (TAB.w + GAP), tabY + TAB.h / 2, TAB.w, TAB.h, t === 'ifade' ? 'İfadeler' : t === 'soz' ? 'Sözler' : 'Pass sözleri', () => {
         lastTab = t;
         render();
       }, UI.slate, 18);
@@ -245,7 +248,7 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
     if (!edit) fb.setIcon(starTexture(scene, 'dugme'), 22);
     body.add(fb);
     // sekmelerle düğmenin arası: bekleme süresi, düzenleme yönergesi ya da "En fazla 5 favori"
-    const hx = left + 2 * (TAB.w + GAP) + 10;
+    const hx = left + tabs.length * (TAB.w + GAP) + 10;
     hint = txt(scene, hx, tabY + TAB.h / 2, '', 17, UI.cream, 800).setOrigin(0, 0.5);
     const wt = txt(scene, 0, 0, `En fazla ${MAX_FAVS} favori`, 18, '#ffffff', 900).setOrigin(0.5);
     const wg = scene.add.graphics();

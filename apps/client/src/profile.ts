@@ -1,6 +1,7 @@
 import type { PlayerCard, RackId, RoundResult } from '@kut/core';
 import { CIFT_OKEY, CONTRACTS, DEFAULT_RACK, OKEY_KP, OKEY_XP, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId, okeyReward } from '@kut/core';
 import type { BadgeIcon } from './ui/badgeIcons';
+import { sureliSon } from './net/sureli';
 import { FACES } from './ui/yuzler';
 /**
  * Oyuncu profili: isim, avatar, Küt Puanı (KP), XP/seviye, istatistikler, rozetler,
@@ -160,6 +161,10 @@ export interface ThemeItem {
   usta?: 3 | 4 | 5;
   /** §72 B: Küt Pass'te kazanılır (ay teması kimliği); satılmaz. */
   pass?: string;
+  /** Yalnız ücretli Pass yolunda kazanılır (`pass` ile birlikte); mağazada yalnız sahibine görünür. */
+  ucretli?: true;
+  /** Yalnız sunucunun bildirdiği günlerde satılır (net/sureli.ts); satışta değilken mağazada yalnız sahibine görünür. */
+  sureli?: true;
   /** Yeni eklenen parçanın sürümü (1, 2, 3…): öncekinden büyük yazılır, alt sekmede "yeni" noktası yanar. */
   added?: number;
 }
@@ -237,6 +242,16 @@ export const THEMES: ThemeItem[] = [
   { id: 'frame-kis', kind: 'frame', name: 'Kış Halkası', price: 0, pass: 'kis' },
   // set dışı: ücretsiz yolda 20. kademede KP'nin yanında
   { id: 'frame-kis-orgu', kind: 'frame', name: 'Kar Örgüsü', price: 0, pass: 'kis' },
+  // ücretli yol: Kış Sarayı (3 · 9 · 15 · 21 · 30) ve yedi ana parçanın ürünü
+  { id: 'tile-kis-ustun', kind: 'tile', name: 'Kış Sarayı Taşı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'back-kis-ustun', kind: 'back', name: 'Kış Sarayı Arkası', price: 0, pass: 'kis', ucretli: true },
+  { id: 'rack-kis-ustun', kind: 'rack', name: 'Kış Sarayı Istakası', price: 0, pass: 'kis', ucretli: true },
+  { id: 'felt-kis-ustun', kind: 'felt', name: 'Kış Sarayı Masası', price: 0, pass: 'kis', ucretli: true },
+  { id: 'frame-kis-ustun', kind: 'frame', name: 'Kış Sarayı Çerçevesi', price: 0, pass: 'kis', ucretli: true },
+  { id: 'rack-kis-gol', kind: 'rack', name: 'Gece Gölü', price: 0, pass: 'kis', ucretli: true },
+  // kısa süreli satılan göl ıstakaları (çizimleri golIstaka.ts'te; satış günleri sunucudan)
+  { id: 'rack-gol-kiyisi', kind: 'rack', name: 'Göl Kıyısı', price: 7000, sureli: true, added: 2 },
+  { id: 'rack-sabah-buzu', kind: 'rack', name: 'Sabah Buzu', price: 5500, sureli: true, added: 3 },
   // on dört yeni ıstaka, ucuzdan pahalıya (çizimleri istakaCizim.ts ve rackLux.ts'te; core RACK_IDS ile aynı kimlikler)
   { id: 'rack-zeytin', kind: 'rack', name: 'Zeytin Kökü', price: 3500, added: 1 },
   { id: 'rack-hasir', kind: 'rack', name: 'Hasır Örgü', price: 3500, added: 1 },
@@ -1012,6 +1027,16 @@ export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min
 
 // ------------------------------------------------------------------ temalar
 
+/**
+ * Mağazada bu türün eşyaları, gösterim sırasıyla: satıştaki süreliler başta, sonra katalog sırası. Satışta olmayan
+ * süreli eşya ve ücretli Pass eşyası yalnız sahibine görünür.
+ */
+export function magazaTemalari(kind: ThemeKind, p: Profile = profile()): ThemeItem[] {
+  const satista = (t: ThemeItem) => !!t.sureli && sureliSon(t.id) !== null;
+  const hepsi = THEMES.filter((t) => t.kind === kind && ((!t.ucretli && !t.sureli) || satista(t) || p.ownedThemes.includes(t.id)));
+  return [...hepsi.filter(satista), ...hepsi.filter((t) => !satista(t))];
+}
+
 /** Yedi parçası tamam eşya KP ile alınmaz, birleştirilir (K15; parca.ts bağlar, özellik kapalıyken hep false). */
 let parcaHazir: (id: string) => boolean = () => false;
 export function bindParcaHazir(f: (id: string) => boolean) {
@@ -1025,6 +1050,7 @@ export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   if (p.ownedThemes.includes(id)) return 'owned';
   if (t.requires && !p.badges.includes(t.requires)) return 'locked';
   if (t.pass) return 'locked'; // §72 B: yalnız pass'te kazanılır
+  if (t.sureli && sureliSon(id) === null) return 'locked'; // satış günü değil
   if (parcaHazir(id)) return 'locked';
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);

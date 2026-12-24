@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMOTES, PASS, PASS_THEMES, freeReward, type PassReward } from '@kut/core';
-import { ikiSatir, oyuncununSozleri, passSozSayisi, passSozu, sozSutunu } from '../src/passSoz';
+import { ikiSatir, oyuncununSozleri, passSozSayisi, passSozu, sozSekmeleri, sozSutunu } from '../src/passSoz';
 
 const kp = (soz?: unknown) => ({ kind: 'kp', kp: 60, ...(soz ? { soz } : {}) }) as PassReward;
 
@@ -29,6 +29,17 @@ describe('Küt Pass ay sözleri', () => {
     expect(sozSutunu(18)).toBe(6);
     expect(sozSutunu(20)).toBe(7);
     for (let n = 1; n <= 30; n++) expect(Math.ceil(n / sozSutunu(n))).toBeLessThanOrEqual(3);
+  });
+
+  it('21 söze kadar tek sekme; fazlasında Pass sözleri kendi sekmesinde, hiçbiri kaybolmaz', () => {
+    const hepsi = EMOTES.filter((e) => e.kind === 'say');
+    const yirmi = hepsi.slice(0, 20);
+    expect(sozSekmeleri(yirmi)).toEqual({ soz: yirmi, pass: [] });
+    const s = sozSekmeleri(hepsi);
+    expect(hepsi.length).toBeGreaterThan(21);
+    expect([...s.soz, ...s.pass]).toEqual(hepsi);
+    expect(s.soz.some((e) => e.pass)).toBe(false);
+    expect(s.pass.every((e) => e.pass)).toBe(true);
   });
 
   it('uzun söz en dengeli yerinden bölünür', () => {
