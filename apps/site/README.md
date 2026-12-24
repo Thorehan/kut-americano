@@ -47,6 +47,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | 7 | `/kut-terimleri` | Küt terimleri: per, küt, seri, işlek, istek, açmak |
 | 8 | `/sik-sorulanlar` | Küt hakkında sık sorulanlar (+ `FAQPage` yapısal verisi) |
 | 9 | `/kutte-ne-var-ne-yok` | Küt'te ne var, ne yok: kısa liste |
+| 10 | `/hesap-silme` | Hesabını silmek (yalnız alt bilgide; menüde ve sonraki sayfalarda yok) |
 
 - Her sayfada şunlar var:
   - kendi `title`, `description`, `canonical` ve Open Graph etiketleri;
@@ -55,7 +56,28 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
   - sayfa sonunda "Kuralları oyunda dene" kutusu ve iki sonraki sayfa bağlantısı.
 - Rakip adı, metni ve görseli yok.
 - 101 ve düz okeyin kuralları yazılmadı (kodumuzda yok; karar "yalnız Küt").
-- Gizlilik, destek ve hesap silme sayfaları mağaza adımında ayrıca yazılır (ALAN_ADI.md).
+- Gizlilik ve destek sayfaları mağaza adımında ayrıca yazılır (ALAN_ADI.md).
+
+### Hesabını silmek (`/hesap-silme`)
+
+Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `ayarlar-b` 8eab7c3 adayı; 2026-12-24'te yayındaki 40f05fe ile kod okunarak yeniden karşılaştırıldı. Sürüm yazmayan satırlar 86b3272.
+
+| Cümle | Kaynak |
+|---|---|
+| Sağ üstteki dişli, Hesap, "Hesabı sil" satırında Sil | `apps/client/src/scenes/MenuScene.ts:597`; `apps/client/src/ui/settingsPlan.ts` `accountRows` (8eab7c3) |
+| `?hesap=sil` silme penceresini açar, kendi başına silmez; oynanmamış tarayıcıda "Burada oynanmış bir oyun görünmüyor" | `apps/client/src/silBaglanti.ts`; `MenuScene.ts:952-999` (8eab7c3) |
+| Kalıcı Olarak Sil, sonra oyun adını aynen yazma; hata yazıları; bitince oyun baştan açılır | `apps/client/src/scenes/MenuScene.ts:949-1022` |
+| Sunucuya ulaşılamazsa ya da sunucu hesabı tanımazsa (401) hiçbir şey silinmez; "Hesap silinemedi" penceresi, Yeniden dene, Yalnız bu cihazdan sil | `apps/client/src/silSonuc.ts`; `apps/client/src/ui/silinemedi.ts`; `apps/client/src/account.ts:1200-1209` (40f05fe) |
+| Cihazdan silinenler | `apps/client/src/profile.ts` `resetProfile` |
+| Ad 30 gün bekler, kayıt kendiliğinden silinmez | `packages/core/src/names.ts:29,42-65` |
+| Arkadaşlara haber (en çok 40 hesap), engel listeleri | `packages/core/src/social.ts:74,114,567-580` |
+| Davet kaydında kalanlar | `packages/core/src/referral.ts:65-91` |
+| Altyapı yedeği 30 güne kadar | Cloudflare belgesi; silinen hesabı kapsayıp kapsamadığı doğrulanmadı, bu yüzden "kalabilir" |
+
+- **Bugün yalnız misafir hesap var** (giriş sistemi kapalı), bu yüzden sayfa parolasız akışı anlatır. Giriş açılınca eklenecek: giriş adı ve parolası olan hesapta ad yerine parola istenir; yalnız Google ya da Apple ile bağlı hesapta ad yazılır; oturum kapandıysa önce giriş yapılır (`packages/core/src/auth.ts:977-987`, `MenuScene.ts:951-993`). "Parola istenmez" cümlesi o gün değişir.
+- **Yayından önce eksik:** cihazı elinde olmayanın başvuracağı adres. Sitede yayında bir iletişim sayfası yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
+- **Yayın sırası:** bu sayfa, oyunun `ayarlar-b` 8eab7c3 sürümünden ÖNCE yayınlanmaz. O sürüm 40f05fe ile yayına çıktı; bu şart tamam.
+- **Uygulama çıkınca eklenecek:** uygulamada oynayan hesabını uygulamanın içinden siler (Ayarlar › Hesap › Hesabı sil); sayfadaki bağlantı uygulamayı açmaz.
 
 ## Kural cümlelerinin kaynağı
 
@@ -102,7 +124,7 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Süre dolunca yalnız zorunlu hamle: ortadan çek, bir taş at; atılabilecek başka taş varken okey atılmaz | `bot.ts:317-334`; `room.ts:1572,1607` |
 | Serinin ucundaki okey konduğu yanda kalır; o yanda sayı yoksa öbür uca geçer (12 · 13 · okey = 11-12-13) | `melds.ts:61-92`; `game.ts` `lay.placed` |
 | Bir taş + iki okey küt de seri de olabilir; kural tek tür istiyorsa o tür, yoksa dizen seçer; tür sonradan değişmez | `game.ts:296,803` (`layKindChoices`, `shapeOf`); `melds.ts:147` |
-| Kendi elini kurma: küt 3–4, seri 3–7, çift 2 taş; en çok 4 çeşit istek, açılış en çok 14 taş | `custom.ts:12-16,72-105` |
+| Kendi elini kurma: küt 3–4, seri 3–7, çift 2 taş; en çok 4 çeşit per (kodda "istek satırı"), açılış en çok 14 taş | `custom.ts:12-16,72-105` |
 | Çift isteyen özel elde çift dizme ve "Çifti bende" geçer; kat ×1 | `game.ts:787,853,1047` |
 | Özel elli oyun istatistik, rozet, sıralama ve ödüle sayılmaz | `room.ts:1050,1088`; `profile.ts` `gameReward`; `TableScene.ts:6324` |
 | Online eşlide durdurma: takıma 2 istek (reddedilen de düşer), bir elde en çok 1 duruş, en çok 5 dakika, herkes hazırsa erken başlar | `pause.ts:7-23` |
