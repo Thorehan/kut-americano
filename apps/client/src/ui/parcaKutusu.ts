@@ -33,7 +33,7 @@ const KY = 270;
 
 export const TUR_AD: Record<ThemeKind, string> = { rack: 'Istaka', tile: 'Taş', back: 'Taş arkası', felt: 'Masa', frame: 'Çerçeve' };
 
-const { Cubic, Sine, Quad } = Phaser.Math.Easing;
+const { Cubic, Sine, Quadratic: Quad } = Phaser.Math.Easing;
 const esyaBul = (id: string): ThemeItem => THEMES.find((t) => t.id === id)!;
 
 export const HATA_YAZI: Record<Hata, string> = {
