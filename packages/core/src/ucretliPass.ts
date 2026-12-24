@@ -2,6 +2,7 @@ import type { AccountRecord, ApiResult } from './account';
 import type { PlayerCard } from './game';
 import { type PassReward, type PassTheme, PAID_ITEMS, isPaidPassItem, passOf, passThemeOf, tierOf, ucretliKademeler, ucretliOdul } from './pass';
 import { isTesterRecord } from './spectate';
+import { PASS_YUZLERI, PROFIL_RESIMLERI } from './yuzler';
 
 /**
  * Küt Pass'in ücretli yolu: sahiplik kaydı, ödül alma ve eşya denetimi (sunucu).
@@ -178,10 +179,11 @@ export function ucretliSuz(rec: AccountRecord, profile: unknown): unknown {
   const fark: Record<string, unknown> = {};
   if (Array.isArray(p.ownedThemes) && p.ownedThemes.some(yasak)) fark.ownedThemes = p.ownedThemes.filter((id) => !yasak(id));
   for (const [yer, bos] of Object.entries(YERLER)) if (yasak(p[yer])) fark[yer] = bos;
+  if (yasak(Object.keys(PASS_YUZLERI).find((id) => PASS_YUZLERI[id] === p.avatar))) fark.avatar = PROFIL_RESIMLERI[0];
   return Object.keys(fark).length ? { ...p, ...fark } : profile;
 }
 
-/** Masadaki oyuncu kartı: hakkı doğrulanmamış ücretli eşyanın alanı düşer. */
+/** Masadaki oyuncu kartı: hakkı doğrulanmamış ücretli eşyanın alanı düşer. Profil resmini `yuzAcik` (yuzler.ts) süzer. */
 export function ucretliKart(card: PlayerCard | undefined, sahip: readonly string[] = []): PlayerCard | undefined {
   if (!card) return card;
   const out = { ...card };

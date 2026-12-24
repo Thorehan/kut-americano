@@ -5,7 +5,7 @@
  * İstemcideki listeyle (ui/yuzler.ts) aynı olmalı: apps/client/test/yuzler.test.ts denetler.
  */
 /** Küt Pass'te kazanılan profil resimleri: eşya kimliği (`passItems`) → saklanan değer (eski sürüm bu emojiyi gösterir). */
-export const PASS_YUZLERI: Readonly<Record<string, string>> = { 'yuz-karbereli': '👧', 'yuz-atkili': '👨‍🦰', 'yuz-kestaneci': '🧑‍🍳' };
+export const PASS_YUZLERI: Readonly<Record<string, string>> = { 'yuz-karbereli': '👧', 'yuz-atkili': '👨‍🦰', 'yuz-kestaneci': '🧑‍🍳', 'yuz-kis-sultani': '👳' };
 
 export const PROFIL_RESIMLERI: readonly string[] = [
   '👩‍🦱', '👩', '👵', '🧕', '👦', '👨', '👴', '🧔',

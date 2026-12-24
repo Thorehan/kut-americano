@@ -9,7 +9,11 @@ import {
   PAID_ITEMS,
   PAID_SET_TIERS,
   PARCA_ESYA,
+  PASS_YUZLERI,
+  PROFIL_RESIMLERI,
+  cleanAvatar,
   cleanRackId,
+  yuzAcik,
   type PassView,
   type PlayerCard,
   Room,
@@ -124,7 +128,7 @@ describe('ödül alma', () => {
     await h.store.save({ ...(await h.rec()), pass: { ...emptyPass(JAN), pts: 3 * PASS.step } });
     const once = JSON.stringify(await h.rec());
     expect((await h.al('paid', 9)).status).toBe(403);
-    expect((await h.al('paid', 1)).status).toBe(409);
+    expect((await h.al('paid', 5)).status).toBe(409);
     for (const t of [0, 31, 3.5, '3', null, undefined]) expect([400, 409], String(t)).toContain((await h.al('paid', t)).status);
     expect(JSON.stringify(await h.rec())).toBe(once);
     expect((await h.al('paid', 3)).status).toBe(200);
@@ -142,9 +146,9 @@ describe('ödül alma', () => {
 });
 
 describe('ödül tablosu ve ana ürün', () => {
-  it('tablo: set, beş söz, yedi ana parça; her eşya bir kez, bot ve parça kutusu dışında', () => {
+  it('tablo: set, altı söz, profil resmi, yedi ana parça; her eşya bir kez, bot ve parça kutusu dışında', () => {
     const oduller = KADEME.map((t) => ucretliOdul(KIS, t)!);
-    expect(KADEME).toEqual([2, 3, 4, 7, 8, 9, 11, 12, 15, 16, 17, 20, 21, 23, 24, 28, 30]);
+    expect(KADEME).toEqual([1, 2, 3, 4, 7, 8, 9, 11, 12, 15, 16, 17, 20, 21, 23, 24, 28, 29, 30]);
     for (const t of SET_KADEME) expect(ucretliOdul(KIS, t)).toMatchObject({ tur: 'set', item: SET[PAID_SET_TIERS[t]] });
     expect(oduller.flatMap((r) => (r.no ? [r.no] : []))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const esya = oduller.flatMap((r) => (r.item ? [r.item] : []));
@@ -273,6 +277,21 @@ it('test yetkisi kalkınca yalnız kazanılmış ücretli eşya kalır', async (
   await h.ask('put', { profile: { name: 'Ada', ownedThemes: ['felt-gece', ...PAID_ITEMS], rackTheme: ANA.item, tileTheme: SET.tile }, baseRev: 0 });
   await h.store.save({ ...(await h.rec()), redeemed: [], testerRevoked: { at: JAN } });
   expect((await h.ask('get')).body.profile).toEqual({ name: 'Ada', ownedThemes: ['felt-gece', SET.tile, 'emote-saraya'], rackTheme: 'rack-ceviz', tileTheme: SET.tile });
+});
+
+it('ücretli profil resmi: hakkı olmayanın profilinde, kartında ve koltuğunda düşer; 29. kademeyi alanda kalır', async () => {
+  const id = KIS.paid.yuzler![29];
+  const yuz = PASS_YUZLERI[id];
+  expect([isPaidPassItem(id), cleanAvatar(yuz), yuzAcik(yuz, [])]).toEqual([true, yuz, undefined]);
+  const h = await sahip();
+  const oku = async () => {
+    await h.ask('put', { profile: { name: 'Ada', avatar: yuz }, card: { name: 'Ada', level: 1, badges: 0, games: 0, wins: 0, avatar: yuz }, baseRev: (await h.rec()).rev });
+    const rec = await h.rec();
+    return [(rec.profile as { avatar: string }).avatar, rec.card?.avatar, (await h.ask('tester')).body.yuz];
+  };
+  expect(await oku()).toEqual([PROFIL_RESIMLERI[0], undefined, undefined]);
+  expect((await h.al('paid', 29)).body.reward).toEqual({ kind: 'paid', tur: 'yuz', label: 'Profil resmi', item: id });
+  expect(await oku()).toEqual([yuz, yuz, [yuz]]);
 });
 
 describe('masadaki oyuncu kartı', () => {

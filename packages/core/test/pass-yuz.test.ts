@@ -94,7 +94,7 @@ describe('Pass profil resminin hakkı', () => {
     expect([yuzAcik('🧕', undefined), yuzAcik(undefined, [KAR])]).toEqual(['🧕', undefined]);
     expect(passYuzleri(undefined)).toEqual([]);
     expect(passYuzleri(['yuz-atkili', 'frame-kis-orgu'])).toEqual([ATKI]);
-    expect(passYuzleri([], true)).toEqual([KAR, ATKI, KESTANE]);
+    expect(passYuzleri([], true)).toEqual(Object.values(PASS_YUZLERI));
   });
 
   it('arkadaş kartı: hakkı yoksa yalnız resim düşer; kazanan ve test oyuncusu gösterir', async () => {
