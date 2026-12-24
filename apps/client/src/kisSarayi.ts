@@ -72,7 +72,7 @@ function kristalTane(ctx: Ctx, cx: number, cy: number, r: number, renk: string, 
 
 /** Kuzey ışığı perdesi: üstü sönen dikey ışınlar, tabanı dalgalı. */
 function perde(ctx: Ctx, x: number, w: number, taban: number, boy: number, dalga: number, renk1: number[], renk2: number[], guc: number, faz: number) {
-  const n = 64;
+  const n = Math.max(64, Math.round(w / 5));
   const adim = w / n;
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
@@ -192,8 +192,8 @@ export function sarayCuha(ctx: Ctx, x: number, y: number, w: number, h: number, 
   ay.addColorStop(1, 'rgba(170,200,255,0)');
   ctx.fillStyle = ay;
   ctx.fillRect(x, y, w, h);
-  perde(ctx, x, w, y + h * 0.36, h * 0.34, h * 0.035, YESIL, MOR, 0.34, 0.4);
-  perde(ctx, x + w * 0.1, w * 0.8, y + h * 0.27, h * 0.26, h * 0.04, MAVI, MOR, 0.24, 2.6);
+  perde(ctx, x, w, y + h * 0.36, h * 0.34, h * 0.035, YESIL, MOR, 0.52, 0.4);
+  perde(ctx, x + w * 0.1, w * 0.8, y + h * 0.27, h * 0.26, h * 0.04, MAVI, MOR, 0.36, 2.6);
   let tohum = 11;
   const rnd = () => ((tohum = (tohum * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 46; i++) {

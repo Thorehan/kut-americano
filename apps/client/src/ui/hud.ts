@@ -351,25 +351,25 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     }
   } else if (frame === 'frame-kis-ustun') {
     // Kış Sarayı (pass yolu): arkada kuzey ışığı halesi, altın + gümüş çift halka, iki yanda sarkan buz, tepede kristal taç
-    for (const [renk, a, d] of [[0x7ef0c8, 0.1, 3.7], [0x8fc6ff, 0.13, 3.25], [0xb69cff, 0.24, 2.85]]) {
+    for (const [renk, a, d] of [[0xb69cff, 0.16, 3.8], [0x8f9cff, 0.2, 3.35], [0x7ef0c8, 0.3, 2.9]]) {
       g.fillStyle(renk, a);
       g.fillCircle(x, y, r + w * d);
     }
     const V = (px: number, py: number) => new Phaser.Math.Vector2(px, py);
     // sarkan buz: halkanın alt yanlarından aşağı, dıştakiler uzun
     for (const s of [-1, 1])
-      for (const [derece, boy] of [[14, 2.6], [31, 2.1], [48, 1.5]]) {
+      for (const [derece, boy] of [[8, 2.5], [24, 2.9], [40, 2.1]]) {
         const a = Phaser.Math.DegToRad(derece);
-        const bx = x + s * Math.cos(a) * (r + w * 1.55);
-        const by = y + Math.sin(a) * (r + w * 1.55);
-        const en = w * 0.62;
+        const bx = x + s * Math.cos(a) * (r + w * 2);
+        const by = y + Math.sin(a) * (r + w * 2);
+        const en = w * 0.72;
         g.fillStyle(0x06191b, 1).fillPoints([V(bx - en * 1.5, by), V(bx + en * 1.5, by), V(bx, by + w * (boy + 0.7))], true);
         g.fillStyle(0xe8f6ff, 1).fillPoints([V(bx - en, by), V(bx, by), V(bx, by + w * boy)], true);
         g.fillStyle(0x7fb8ea, 1).fillPoints([V(bx, by), V(bx + en, by), V(bx, by + w * boy)], true);
       }
     for (const [renk, d] of [[0x06191b, 2.4], [0x8a5a00, 2.05], [0xffcf52, 1.85], [0x0f1c4a, 1.3], [0xeef4fd, 1.12], [0x9db4d4, 0.68], [0x0f1c4a, 0.42]]) g.fillStyle(renk, 1).fillCircle(x, y, r + w * d);
     // taç: halkanın tepesinden yelpaze gibi açılan beş kristal (kenardakiler önce, ortadaki üstte)
-    for (const [derece, boy, en] of [[-40, 1.15, 0.5], [40, 1.15, 0.5], [-20, 1.6, 0.6], [20, 1.6, 0.6], [0, 2.15, 0.74]]) {
+    for (const [derece, boy, en] of [[-42, 1.45, 0.62], [42, 1.45, 0.62], [-22, 1.95, 0.76], [22, 1.95, 0.76], [0, 2.5, 0.95]]) {
       const a = Phaser.Math.DegToRad(derece - 90);
       const u = (yan: number, uz: number) => V(x + Math.cos(a) * (r + w * 0.9 + w * uz) - Math.sin(a) * w * yan, y + Math.sin(a) * (r + w * 0.9 + w * uz) + Math.cos(a) * w * yan);
       const orta = boy * 0.55;
