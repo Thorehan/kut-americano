@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sawBalon } from '../balon';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { type Donusen, KUTU_DERECELERI, PARCA_GEREK, type ParcaOran, derece, donusenGoruldu, kutuAl, onParca, parcaView, toplananlar } from '../parca';
+import { passKutusuVar } from '../pass';
 import { KP, THEMES, type ThemeItem, profile } from '../profile';
 import { sfx } from '../sfx';
 import { Button } from './Button';
@@ -140,8 +141,8 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
       govde!.add(netButton(b, () => b.setColor(UI.green)));
     } else if (!v.al) {
       yaz(cx, ICY + 232, 'Bekleyen kutun yok', 24, '#ffffff', LW - 48);
-      yaz(cx, ICY + 268, 'Maç Ara oyunlarının sonunda', 16, UI.muted, LW - 48);
-      yaz(cx, ICY + 292, 've 7 günlük girişte çıkabilir', 16, UI.muted, LW - 48);
+      const nerede = passKutusuVar() ? ['Maç Ara oyunlarının sonunda, 7 günlük', "girişte ve Küt Pass'te çıkabilir"] : ['Maç Ara oyunlarının sonunda', 've 7 günlük girişte çıkabilir'];
+      nerede.forEach((s, i) => yaz(cx, ICY + 268 + i * 24, s, 16, UI.muted, LW - 48));
     } else {
       const { fiyat, neden } = v.al;
       const eksik = fiyat - profile().kp;

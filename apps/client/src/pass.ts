@@ -217,6 +217,9 @@ export function passRewardOf(tier: number, v: PassView | null = view): PassRewar
 /** Bu kademede KP'nin yanında parça kutusu da var mı? Listeyi sunucu gönderir; göndermezse kutu yok. */
 export const passKutulu = (tier: number, v: PassView | null = view): boolean => Array.isArray(v?.kutu) && v.kutu.includes(tier);
 
+/** Bu ay Pass'te parça kutusu veriliyor mu? Ay değiştiyse önbellekteki geçen ayın listesi sayılmaz. */
+export const passKutusuVar = (v: PassView | null = view, now = Date.now()): boolean => !!v?.active && v.m === passMonthKey(now) && !!v.kutu?.length;
+
 /** `kutu`: kademeyle gelen, açılmayı bekleyen parça kutusunun kimliği. */
 export type ClaimOutcome = { ok: true; reward: PassReward; gain: Gain | null; already: boolean; kutu?: string } | { ok: false; message: string };
 

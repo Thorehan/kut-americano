@@ -783,6 +783,9 @@ function sonOdul(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
   return yak;
 }
 
+/** Şeritte kutulu kademelerin işareti: kullanıcı iki hâlini görüp seçene kadar kapalı. */
+const SERIT_KUTU: boolean = false;
+
 /**
  * Ayın tamamı tek şeritte: 30 kademe, beş set parçası yerinde, hazır ödüller yeşil, ekranda görünen bölüm
  * çerçeveli. Dokununca yol oraya kayar. Dönen: çerçeveyi ve "Kademe 7–12" yazısını konuma göre çizer.
@@ -798,6 +801,7 @@ function ayinSeridi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: Pas
   for (const t of passClaimable(v)) g.fillStyle(0x06191b, 1).fillCircle(X + (t - 0.5) * D, Y, 5).fillStyle(0x7ee2a0, 1).fillCircle(X + (t - 0.5) * D, Y, 4);
   c.add(g);
   for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 603 - (kind === 'frame' ? 2 : 0), kind === 'frame' ? 30 : 34);
+  if (SERIT_KUTU) for (const t of v.kutu ?? []) c.add(kapaliKutu(scene, X + (t - 0.5) * D, 606, 18));
   const cerceve = scene.add.graphics();
   const yazi = txt(scene, X + (PASS.tiers * D) / 2, 662, '', 17, '#ffffff', 900).setOrigin(0.5);
   const alan = scene.add.zone(304, 586, 322, 90).setOrigin(0).setInteractive({ useHandCursor: true });

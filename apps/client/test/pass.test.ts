@@ -211,6 +211,14 @@ describe('Küt Pass parça kutusu', () => {
     expect(S.passKutulu(4, null)).toBe(false);
   });
 
+  it('kutunun Pass\'te de çıktığı yalnız bu ay liste geldiyse söylenir', () => {
+    const ocak = Date.UTC(2027, 0, 10);
+    expect(S.passKutusuVar(view({ kutu: [3] }), ocak)).toBe(true);
+    expect(S.passKutusuVar(view(), ocak)).toBe(false);
+    expect(S.passKutusuVar(view({ kutu: [3] }), Date.UTC(2027, 1, 10))).toBe(false);
+    expect(S.passKutusuVar(null, ocak)).toBe(false);
+  });
+
   it('ödül alınınca KP bir kez eklenir, kutu bekleyenlere girer ve kimliği döner', async () => {
     const id = 'pass:2027-01:3';
     const once = P.profile().kp;
