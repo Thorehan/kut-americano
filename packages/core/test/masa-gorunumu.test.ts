@@ -23,7 +23,7 @@ afterEach(() => {
 const kart = (felt?: string) => ({ card: { level: 1, badges: 0, games: 0, wins: 0, ...(felt ? { felt } : {}) } });
 /** Arkadaş odası; ilk oyuncu kurucudur. */
 function oda(...felts: (string | undefined)[]) {
-  const room = new Room('MASAG', 'solo', 'classic', T);
+  const room = new Room('MASA', 'solo', 'classic', T);
   rooms.push(room);
   const cs = felts.map((f, i) => {
     const c = new FakeClient();
@@ -88,7 +88,7 @@ describe('arkadaş odası', () => {
 
 describe('Maç Ara', () => {
   function mac(table?: string) {
-    const room = new Room('MASAM', 'solo', 'classic', T);
+    const room = new Room('MASB', 'solo', 'classic', T);
     rooms.push(room);
     const biletler = room.prepareMatch([{ name: 'A', ...kart('felt-gece') }, { name: 'B', ...kart('felt-gul') }] as never, 'short', 20_000, undefined, 0, table);
     const cs = biletler.map((b, i) => {
