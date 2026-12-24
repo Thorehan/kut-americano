@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOT_RACKS,
+  cleanBackId,
+  cleanFeltId,
+  cleanFrameId,
+  cleanRackId,
+  cleanTileId,
+  isPaidPassItem,
+  themeItems,
   PAID_SOON,
   paidReward,
   PASS,
@@ -193,6 +201,30 @@ describe('Küt Pass: ay dönümü ve ödül alma', () => {
     expect(hepsi.every((r) => r.kind === 'paid' && !r.label.includes('KP'))).toBe(true);
     const dolu = { ...emptyPass(Date.UTC(2027, 0, 8)), pts: PASS.tiers * PASS.step };
     for (let n = 1; n <= PASS.tiers; n++) expect(claimPass(dolu, [], 'paid', n)).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('ücretli setin adı ve eşyaları ayın temasından gelir', () => {
+    const kis = PASS_THEMES.kis;
+    const parcalar = [3, 9, 15, 21, 30].map((n) => paidReward(n, kis));
+    expect(parcalar.map((r) => r.kind === 'paid' && r.label)).toEqual(['Kış Sarayı taşı', 'Kış Sarayı taş arkası', 'Kış Sarayı ıstakası', 'Kış Sarayı masası', 'Kış Sarayı çerçevesi']);
+    expect(parcalar.map((r) => r.kind === 'paid' && [r.set, r.piece])).toEqual([1, 2, 3, 4, 5].map((n) => ['Kış Sarayı', n]));
+    const bahar = { ...kis, paid: { ...kis.paid, name: 'Lale Bahçesi' } };
+    expect(paidReward(3, bahar)).toMatchObject({ label: 'Lale Bahçesi taşı', set: 'Lale Bahçesi' });
+    for (let n = 1; n <= PASS.tiers; n++) expect(JSON.stringify([paidReward(n), paidReward(n, kis)])).not.toMatch(/üstün /i);
+    expect(paidReward(3)).toEqual({ kind: 'paid', slot: 'tile', piece: 1, label: 'Taş' });
+  });
+
+  it('ücretli eşya: her temada beş ayrı kimlik, sunucu tanır, ücretsiz yolda yok, botlara verilmez', () => {
+    for (const t of Object.values(PASS_THEMES)) {
+      const { tile, back, rack, felt, frame } = t.paid.set;
+      expect([cleanTileId(tile), cleanBackId(back), cleanRackId(rack), cleanFeltId(felt), cleanFrameId(frame)], t.id).toEqual([tile, back, rack, felt, frame]);
+      expect(t.paid.name).not.toBe(t.name);
+      const ucretli = Object.values(t.paid.set);
+      expect(new Set(ucretli).size).toBe(5);
+      expect(ucretli.every(isPaidPassItem)).toBe(true);
+      expect(themeItems(t).some(isPaidPassItem)).toBe(false);
+    }
+    expect(BOT_RACKS.some(isPaidPassItem)).toBe(false);
   });
 
   it('claim: ulaşılmayan kademe 403; ulaşılan kademe bir kez; parça eşyalara yazılır', () => {
