@@ -6,6 +6,7 @@ import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
+import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
 type TilePattern = 'frame' | 'dots' | 'tulip' | 'cup' | 'telkari' | 'nar' | 'kar';
@@ -28,7 +29,7 @@ interface TileStyle {
    * Malzemeden ince çerçeve: yüzün dış hattından en çok 8 piksel içeri girer (siluet değişmez), sayı, renk noktası
    * ve okey serbest kalır. Bütün taşlarda aynıdır, taşın değerini belli etmez.
    */
-  frame?: 'altin' | 'cini' | 'kar' | 'sedef';
+  frame?: 'altin' | 'cini' | 'kar' | 'sedef' | 'saray';
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -179,15 +180,15 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     pattern: { kind: 'kar', color: 'rgba(60,122,200,0.8)' },
     frame: 'kar',
   },
-  // §72 B üstün sürüm (pass yolu; satılmaz, henüz kazanılmaz): fildişi yüz, altın kenar, altın kar
+  // Kış Sarayı (pass yolu; satılmaz, henüz kazanılmaz): sedef yüz, lacivert gövde, altın çerçeve, köşelerde kristal
   'tile-kis-ustun': {
-    body: '#1d3f7a',
-    face: ['#fffaf0', '#ffffff', '#f4e4bd'],
-    stroke: 'rgba(176,132,32,0.95)',
-    shine: 0.75,
+    body: '#14235a',
+    face: ['#fffdfb', '#faf7fc', '#e6e2f2'],
+    stroke: 'rgba(122,84,16,0.95)',
+    shine: 0.6,
     colors: BASE_COLORS,
     okey: '#18924f',
-    pattern: { kind: 'kar', color: 'rgba(190,140,28,0.95)' },
+    frame: 'saray',
   },
 };
 
@@ -206,13 +207,13 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-usta-saray': ['#2a3f86', '#1b2b62', '#0e173c'],
   // §72 B Kış Masalı: gece mavisi, üstte kuzey ışığı, seyrek kar
   'felt-kis': ['#3f6fae', '#27508a', '#142d58'],
-  // §72 B üstün sürüm (pass yolu): daha derin gece, güçlü kuzey ışığı, altın buz çizgisi
-  'felt-kis-ustun': ['#355d9e', '#1f3f78', '#0e214c'],
+  // Kış Sarayı (pass yolu): derin gece, belirgin kuzey ışığı, altın işleme
+  'felt-kis-ustun': ['#2b4c94', '#182f69', '#0a1538'],
 };
 
-export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'karAltin';
+export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray';
 /** §72 usta çuhaları: renge ek işleme. */
-export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'karAltin' };
+export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray' };
 
 /** §72 B Kış Masalı: altı kollu kar tanesi (çizgi). */
 export function snowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, lw = 1.2) {
@@ -294,10 +295,10 @@ function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
 }
 
 export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: FeltDeco, k = 1) {
-  if (deco === 'kar' || deco === 'karAltin') {
+  if (deco === 'saray') return sarayCuha(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES : []);
+  if (deco === 'kar') {
     // §72 B Kış Masalı: yukarıdan soluk ay ışığı, üst üçte birde kuzey ışığı (yeşilden mora iki yumuşak dalga),
-    // seyrek kar noktaları, kenarda ince buz çizgisi ve kar taneleri. Üstün sürümde ışık güçlü, çizgi altın.
-    const gold = deco === 'karAltin';
+    // seyrek kar noktaları, kenarda ince buz çizgisi ve kar taneleri.
     const moon = ctx.createRadialGradient(x + w * 0.5, y - h * 0.1, 10, x + w * 0.5, y, w * 0.7);
     moon.addColorStop(0, 'rgba(220,236,255,0.18)');
     moon.addColorStop(1, 'rgba(220,236,255,0)');
@@ -306,8 +307,8 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
     ctx.save();
     ctx.lineCap = 'round';
     const waves: [number, string, string, number][] = [
-      [0.22, '120,240,200', '182,156,255', gold ? 0.16 : 0.1],
-      [0.33, '150,205,255', '205,150,255', gold ? 0.11 : 0.07],
+      [0.22, '120,240,200', '182,156,255', 0.1],
+      [0.33, '150,205,255', '205,150,255', 0.07],
     ];
     for (const [yy, c1, c2, a] of waves) {
       const gr = ctx.createLinearGradient(x, 0, x + w, 0);
@@ -339,8 +340,8 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
       ctx.fill();
     }
     const i1 = 16 * k;
-    ctx.strokeStyle = gold ? 'rgba(236,196,98,0.6)' : 'rgba(207,233,255,0.5)';
-    ctx.lineWidth = Math.max(0.8, (gold ? 1.8 : 1.4) * k);
+    ctx.strokeStyle = 'rgba(207,233,255,0.5)';
+    ctx.lineWidth = Math.max(0.8, 1.4 * k);
     roundRect(ctx, x + i1, y + i1, w - 2 * i1, h - 2 * i1, Math.max(4, r - i1));
     ctx.stroke();
     // kenar kar taneleri: küçük önizlemede de seçilsin diye en az 3 px
@@ -348,7 +349,7 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
     const fr = Math.max(3, 7 * k);
     for (let xx = x + i1 + step / 2; xx < x + w - i1; xx += step)
       for (const yy of [y + i1, y + h - i1])
-        if (!inHole(xx, yy, k)) snowflake(ctx, xx, yy, fr, gold ? 'rgba(244,212,130,0.9)' : 'rgba(230,243,255,0.8)', Math.max(0.7, 1.3 * k));
+        if (!inHole(xx, yy, k)) snowflake(ctx, xx, yy, fr, 'rgba(230,243,255,0.8)', Math.max(0.7, 1.3 * k));
     return;
   }
   if (deco === 'kadife') {
@@ -590,7 +591,8 @@ function drawTileFrame(ctx: CanvasRenderingContext2D, kind: NonNullable<TileStyl
       ctx.restore();
     }
   };
-  if (kind === 'altin') {
+  if (kind === 'saray') sarayTas(ctx, x, y, w, h);
+  else if (kind === 'altin') {
     ring(7, grad(x, y, x + w, y + h, [[0, '#fff3b8'], [0.18, '#dda437'], [0.45, '#935f0e'], [0.6, '#f9dc80'], [0.8, '#a97118'], [1, '#6d440a']]));
     line(0.8, '#7a5010', 1.8);
     line(7, '#7a5010', 1.6);
@@ -918,7 +920,7 @@ interface BackStyle {
   motif: string;
   star?: boolean;
   /** §72 usta deseni. */
-  deco?: 'lale' | 'usta' | 'kar';
+  deco?: 'lale' | 'usta' | 'kar' | 'saray';
 }
 
 export const BACK_STYLES: Record<string, BackStyle> = {
@@ -935,8 +937,8 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-usta-saray': { top: '#26377a', bottom: '#0c1434', edge: '#050a1c', motif: 'rgba(222,178,86,0.95)', deco: 'usta' },
   // §72 B Kış Masalı: gece mavisi pano, ortada ışıyan büyük kar tanesi, köşelerde küçükleri, seyrek kar
   'back-kis': { top: '#3f74c0', bottom: '#132c5c', edge: '#081a3a', motif: 'rgba(214,236,255,0.9)', deco: 'kar' },
-  // §72 B üstün sürüm (pass yolu): daha derin gece, altın çizgi ve altın kar taneleri
-  'back-kis-ustun': { top: '#2c4590', bottom: '#0c1638', edge: '#050a1c', motif: 'rgba(240,202,104,0.95)', deco: 'kar' },
+  // Kış Sarayı (pass yolu): lacivert mine, altın kafes, kuzey ışıklı saray penceresi, kristal kar tanesi
+  'back-kis-ustun': { top: '#23408f', bottom: '#0a1334', edge: '#050a1c', motif: '#e6bd5c', deco: 'saray' },
 };
 
 /** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
@@ -1096,6 +1098,7 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.lineWidth = 2.5;
   roundRect(ctx, 17, 16, w - 34, h - 40, 7);
   ctx.stroke();
+  if (b.deco === 'saray') return sarayArka(ctx, w, h);
   if (b.deco === 'kar') {
     const cx = TILE_W / 2;
     const cy = TILE_H / 2 - 6;
@@ -1380,9 +1383,9 @@ interface RackStyle {
   shelfTop: string;
   shelfBot: string;
   rim: string;
-  deco?: 'worn' | 'gold' | 'sedef' | 'leaf' | 'telkari' | 'rose' | 'karAltin';
+  deco?: 'worn' | 'gold' | 'sedef' | 'leaf' | 'telkari' | 'rose';
   /** Tabanlık: tahtanın üstünde ve çevresinde süs yoktur, kimlik taşların altındaki ince şeritten gelir. */
-  base?: 'cini' | 'baklava' | 'dovme' | 'kizak';
+  base?: 'cini' | 'baklava' | 'dovme' | 'kizak' | 'saray';
   /** Gövdenin tamamı desen (rackLux.ts). */
   body?: RackBody;
   /** Çift kenar, köşebent, sabit ışık çizgisi, raf çizgisi (rackLux.ts). */
@@ -1403,8 +1406,8 @@ export const RACK_STYLES: Record<string, RackStyle> = {
   'rack-usta-saray': { top: '#222b50', bottom: '#0b0f22', grain: '#000000', grainA: 0.25, shelfTop: '#0a0708', shelfBot: '#030203', rim: 'rgba(255,255,255,0.12)', base: 'baklava' },
   // §72 B Kış Masalı: buzlu mavi kızak tahtası, ahşap tabanlık ve gümüş kızak demiri
   'rack-kis': { top: '#8fb4dc', bottom: '#4f79ab', grain: '#22406a', grainA: 0.12, shelfTop: '#1d3f7a', shelfBot: '#122a57', rim: 'rgba(255,255,255,0.12)', base: 'kizak' },
-  // §72 B üstün sürüm (pass yolu): gece laciverti tahta, altın kenar, altın kar taneleri
-  'rack-kis-ustun': { top: '#34509a', bottom: '#14224f', grain: '#000000', grainA: 0.18, shelfTop: '#0b1430', shelfBot: '#050a1c', rim: 'rgba(236,196,98,0.95)', deco: 'karAltin' },
+  // Kış Sarayı (pass yolu): lacivert lake, gümüş kenar ve ray, tabanlıkta kristal ve altın kar taneleri
+  'rack-kis-ustun': { top: '#3350ac', bottom: '#101b4a', grain: '#000000', grainA: 0.05, shelfTop: '#0a1232', shelfBot: '#050a1c', rim: 'rgba(238,244,253,0.95)', base: 'saray', lux: { rim2: 'rgba(150,176,214,0.7)', caps: ['#fdfeff', '#9fb4d2'], sheen: 0.14, shelfLine: 'rgba(236,243,253,0.95)' } },
   // gövdesi baştan başa desen olan altı ıstaka (hepsi durağan)
   'rack-hasir': { top: '#b8904c', bottom: '#7a5622', grain: '#000000', grainA: 0, shelfTop: '#4a2810', shelfBot: '#2e1808', rim: 'rgba(240,223,184,0.6)', body: 'hasir', lux: { rim2: 'rgba(60,32,12,0.75)', caps: ['#9a6436', '#4a2810'], sheen: 0.05 } },
   'rack-kundekari': { top: '#9a6234', bottom: '#5c3316', grain: '#2b1505', grainA: 0.1, shelfTop: '#2e1808', shelfBot: '#1c0d03', rim: 'rgba(255,226,180,0.45)', body: 'kundekari', lux: { rim2: 'rgba(239,227,200,0.55)', sheen: 0.05 } },
@@ -1517,6 +1520,8 @@ function drawRackBase(ctx: CanvasRenderingContext2D, w: number, h: number, base:
       dot(x, cy, Math.max(0.9, 2.2 * k));
     }
     topLine('rgba(30,10,3,0.45)', 1.2);
+  } else if (base === 'saray') {
+    sarayTabanlik(ctx, w, y0, bh, k);
   } else {
     // Kızak: açık ahşap tabanlık, altında uçları yukarı kıvrık gümüş kızak demiri
     fill('#d8c3a0', '#a98a5e');
@@ -1643,34 +1648,6 @@ export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: numbe
         ctx.fill();
       }
     }
-  } else if (st.deco === 'karAltin') {
-    // üst kenarda kalın kar örtüsü (dalgalı beyaz, altında buz mavisi gölge), aralıklı buz sarkıtları,
-    // altta altın kar taneleri
-    const bh = Math.max(3, 10 * k);
-    const cap = (dy: number) => {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(w, 0);
-      for (let x = w; x >= 0; x -= 18 * k) ctx.quadraticCurveTo(x - 9 * k, dy + bh * (1.3 + 0.5 * Math.sin(x * 0.07)), x - 18 * k, dy + bh);
-      ctx.closePath();
-      ctx.fill();
-    };
-    ctx.fillStyle = 'rgba(150,196,240,0.55)';
-    cap(Math.max(1, 2 * k));
-    ctx.fillStyle = 'rgba(250,253,255,0.95)';
-    cap(0);
-    ctx.fillStyle = 'rgba(226,242,255,0.85)';
-    for (let x = 14 * k; x < w; x += 31 * k) {
-      const len = (5 + ((x / k) % 4)) * k;
-      ctx.beginPath();
-      ctx.moveTo(x - 2.4 * k, bh);
-      ctx.lineTo(x, bh + len);
-      ctx.lineTo(x + 2.4 * k, bh);
-      ctx.closePath();
-      ctx.fill();
-    }
-    const step = 46 * k;
-    for (let x = step / 2; x < w; x += step) snowflake(ctx, x, h - Math.max(5, 11 * k), 6.5 * k, 'rgba(244,210,120,0.95)', Math.max(0.6, 1.3 * k));
   } else if (st.deco === 'rose') {
     // §72 Gül Ağacı: üst kenarda gül dalı (yaprak + pembe gül), aralıklı
     const step = 38 * k;
