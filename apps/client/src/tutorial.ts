@@ -1141,9 +1141,8 @@ export class TutorialRunner {
     this.visibleAt = scene.time.now + 2700;
     scene.tweens.add({ targets: this.box, alpha: 1, scale: 1, delay: 2700, duration: 260, ease: 'Back.easeOut' });
     this.spot = new Spotlight(scene);
-    const tick = () => this.drawSpots();
-    scene.events.on('update', tick);
-    scene.events.once('shutdown', () => scene.events.off('update', tick));
+    scene.events.on('update', this.drawSpots, this);
+    scene.events.once('shutdown', this.stopSpots, this);
     this.base = this.snapshot();
     this.render();
   }
@@ -1645,6 +1644,23 @@ export class TutorialRunner {
     }
   }
 
+  private stopSpots() {
+    this.scene.events.off('update', this.drawSpots, this);
+  }
+
+  /**
+   * Bitiş penceresi açılırken kutu, karartma ve parmak ipucu kalkar. Çizim önce durur: karartma sönmeden
+   * dokusu silinirse (yavaş telefon) sonraki kare silinen dokuya yazar ve oyun döngüsü donar.
+   */
+  private removeGuides() {
+    this.stopSpots();
+    this.highlights.clear();
+    this.meldHighlights.clear();
+    this.box.destroy();
+    this.spot.destroy();
+    this.swipe.destroy();
+  }
+
   /** Uzun öğretici: bölüm bitti. İlerleme kaydedilir; sonraki bölüm ya da menü. */
   private completeSection() {
     if (this.box.active === false) return;
@@ -1663,11 +1679,7 @@ export class TutorialRunner {
       }
     }
     if (badge) this.scene.time.delayedCall(900, () => showBadge(this.scene, badge!));
-    this.highlights.clear();
-    this.meldHighlights.clear();
-    this.box.destroy();
-    this.spot.destroy();
-    this.swipe.destroy();
+    this.removeGuides();
     const sc = this.scene;
     const c = sc.add.container(0, 0).setDepth(4000);
     c.add(sc.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
@@ -1704,11 +1716,7 @@ export class TutorialRunner {
     const okeyFinish = !!h && (h.finishType === 'okey' || h.finishType === 'ciftOkey');
     const badge = award('tutorial');
     if (badge) this.scene.time.delayedCall(900, () => showBadge(this.scene, badge));
-    this.highlights.clear();
-    this.meldHighlights.clear();
-    this.box.destroy();
-    this.spot.destroy();
-    this.swipe.destroy();
+    this.removeGuides();
     const sc = this.scene;
     const c = sc.add.container(0, 0).setDepth(4000);
     c.add(sc.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
