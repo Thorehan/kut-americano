@@ -56,7 +56,7 @@ if (step === 'yaz') {
     ok(JSON.stringify([r.b.rev, r.b.counts, r.b.masa]) === JSON.stringify([d.once.rev, d.once.counts, d.once.masa]), 'sayılar değişmedi', [d.once, r.b]);
     ok(!c.includes('parca') && !('parca' in r.b) && !('kutu' in r.b.pass), 'kapalı: duyuru ve alan yok', c);
     const s = [];
-    for (const op of ['ac', 'birlestir', 'gun', 'al', 'goruldu', 'test']) s.push((await call('POST', `/v1/parca/${op}`, d.a.token, {})).s);
+    for (const op of ['ac', 'birlestir', 'gun', 'al', 'video', 'goruldu', 'test']) s.push((await call('POST', `/v1/parca/${op}`, d.a.token, {})).s);
     ok(s.every((x) => x === 404), 'kapalı: uçlar 404', s);
     ok((await call('PUT', '/v1/profile', d.b.token, { profile: d.b.profile, baseRev: (await oku(d.b)).b.rev })).s === 200, 'profil yeni sürümle yazılır');
   } else if (step === 'test') {
@@ -81,6 +81,15 @@ if (step === 'yaz') {
     ok(ac.every((x) => x.s === 200) && JSON.stringify(ac[0].b.sonuc) === JSON.stringify(ac[1].b.sonuc), 'aynı anda iki kez açma: aynı sonuç', ac);
     const son = await oku(d.a);
     ok(passKutu(son).length === 1, 'açılan kutu geri gelmez', son.b.parca);
+    const gerek = son.b.parca.video?.gerek; // PARCA_AYAR'da video varsa (denemede ara: 0)
+    if (gerek) {
+      let v;
+      for (let i = 1; i <= gerek; i++) v = await Promise.all([1, 2].map(() => call('POST', '/v1/parca/video', d.a.token, { key: `deneme-${i}` })));
+      ok(v.every((x) => x.s === 200 && x.b.kutu), 'günün son videosu kutu verir', v);
+      await call('POST', '/v1/parca/video', d.a.token, { key: 'deneme-fazla' });
+      const w = (await oku(d.a)).b.parca;
+      ok(w.kutular.filter((k) => k.k === 'video').length === 1 && w.video.kutu === true, 'günde tek video kutusu', w);
+    } else console.log('ATLANDI video (ayarda yok)');
     ok((await call('PUT', '/v1/profile', d.b.token, { profile: d.b.profile, baseRev: (await oku(d.b)).b.rev })).b.parca !== undefined, 'profil yazma yanıtında görünüm');
   } else if (step === 'dur') {
     ok(!!r.b.parca && !('kutu' in r.b.pass) && r.b.parca.gunAcik === false, 'dur: eldekiler görünür, yeni kutu yok', r.b);

@@ -24,7 +24,7 @@ async function open(parca?: { PARCA?: string; PARCA_KUTU?: string; PARCA_AYAR?: 
 it.each([['ayar yok', undefined], ['değerler yok', { PARCA: '1' }], ['değerler bozuk', { PARCA: '1', PARCA_AYAR: '{}' }]])('kapalı (%s): uçlar 404, alan ve duyuru yok', async (_, parca) => {
   const call = await open(parca);
   const t = (await call('POST', '/v1/account')).body.token as string;
-  for (const op of ['ac', 'birlestir', 'gun', 'al', 'goruldu', 'test']) expect((await call('POST', `/v1/parca/${op}`, t, {})).status).toBe(404);
+  for (const op of ['ac', 'birlestir', 'gun', 'al', 'video', 'goruldu', 'test']) expect((await call('POST', `/v1/parca/${op}`, t, {})).status).toBe(404);
   expect((await call('GET', '/v1/profile?posta=0&parca=1', t)).body).not.toHaveProperty('parca');
   expect((await call('PUT', '/v1/profile', t, { profile: { name: 'Deneme' }, baseRev: 0 })).body).not.toHaveProperty('parca');
   expect((await call('GET', '/v1/surum')).body.protokol).not.toContain('parca');

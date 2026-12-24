@@ -673,3 +673,106 @@ describe('Küt Pass kutuları', () => {
     expect(await h.kutular()).toHaveLength(1);
   });
 });
+
+describe('video kutusu', () => {
+  // Deneme değerleri: gerçek sunucu ayarı değildir.
+  const V = ayar({ video: { sayi: 3, ara: 20 } });
+  const SN = 1000;
+  const GUN = 24 * HOUR;
+  type H = Awaited<ReturnType<typeof hesap>>;
+  const izle = (h: H, key: string, at: number, a: ParcaAyar | null = V) => h.iste('video', { key }, a, at);
+  const videolar = async (h: H) => ((await h.rec()).parca?.kutu ?? []).filter((x) => x.k === 'video').map((x) => x.id);
+  /** O gün üç video; son yanıt döner. */
+  async function gunluk(h: H, at: number) {
+    await izle(h, `a-${at}`, at);
+    await izle(h, `b-${at}`, at + 60 * SN);
+    return izle(h, `c-${at}`, at + 120 * SN);
+  }
+
+  it('ayar: video yoksa kaynak kapalı, bozuksa özellik kapalı', async () => {
+    const h = await hesap();
+    expect((await izle(h, 'video-1', NOW, A)).status).toBe(404);
+    expect(view(await h.al())).not.toHaveProperty('video');
+    expect(view(await h.al()).oran).not.toHaveProperty('video');
+    for (const video of [null, 5, {}, { sayi: 0, ara: 20 }, { sayi: 5, ara: -1 }, { sayi: 2.5, ara: 20 }]) expect(parcaDeger(JSON.stringify({ ...DEGER, video }))).toBeNull();
+  });
+
+  it('günün son videosu bir kutu verir; fazlası sayılmaz; bekleyen sınırı dolu olsa da eklenir', async () => {
+    const h = await hesap({ parca: { kutu: Array.from({ length: DEGER.bekleyen }, (_, i): ParcaKutu => ({ id: `o:${i}`, k: 'oyun', at: 1 })) } });
+    const ilk = await izle(h, 'video-1', NOW);
+    expect(ilk.body).not.toHaveProperty('kutu');
+    expect(view(ilk)).toMatchObject({ video: { say: 1, gerek: 3, kutu: false }, oran: { video: 3 } });
+    await izle(h, 'video-2', NOW + 60 * SN);
+    const son = await izle(h, 'video-3', NOW + 120 * SN);
+    expect(son.status).toBe(200);
+    const id = (son.body as { kutu: string }).kutu;
+    expect(view(son).kutular.at(-1)).toMatchObject({ id, k: 'video' });
+    expect(view(son).video).toMatchObject({ say: 3, kutu: true });
+    const fazla = await izle(h, 'video-4', NOW + 180 * SN);
+    expect(fazla.status).toBe(200);
+    expect(fazla.body).not.toHaveProperty('kutu');
+    expect(await videolar(h)).toEqual([id]);
+  });
+
+  it('aynı anahtar bir kez sayılır; son video yinelenirse aynı kutu; açılan kutu geri gelmez', async () => {
+    const h = await hesap();
+    await izle(h, 'video-1', NOW);
+    expect(view(await izle(h, 'video-1', NOW + 60 * SN)).video!.say).toBe(1);
+    await izle(h, 'video-2', NOW + 60 * SN);
+    const [a, b] = [await izle(h, 'video-3', NOW + 120 * SN), await izle(h, 'video-3', NOW + 121 * SN)];
+    const id = (a.body as { kutu: string }).kutu;
+    expect((b.body as { kutu: string }).kutu).toBe(id);
+    expect((await h.iste('ac', { id }, V, NOW + 130 * SN)).status).toBe(200);
+    expect((await izle(h, 'video-3', NOW + 180 * SN)).body).not.toHaveProperty('kutu');
+    expect(await videolar(h)).toEqual([]);
+  });
+
+  it('arka arkaya gelen istek sayılmaz, aynı anahtarla sonra sayılır; bozuk anahtar 400', async () => {
+    const h = await hesap();
+    await izle(h, 'video-1', NOW);
+    expect(await izle(h, 'video-2', NOW + 5 * SN)).toMatchObject({ status: 409, body: { reason: 'erken', bekle: 15 * SN } });
+    expect(view(await izle(h, 'video-2', NOW + 20 * SN)).video!.say).toBe(2);
+    for (const key of [undefined, 7, 'kısa', 'a'.repeat(41)]) expect((await h.iste('video', { key }, V)).status).toBe(400);
+  });
+
+  it('gün İstanbul gece yarısı döner: her gün yeni kutu, yarım kalan sayı taşınmaz', async () => {
+    const h = await hesap();
+    const geceYarisi = Date.UTC(2027, 0, 13, 21); // 14 Ocak 00:00 İstanbul
+    await izle(h, 'video-1', geceYarisi - 120 * SN);
+    const v = view(await izle(h, 'video-2', geceYarisi - 60 * SN)).video!;
+    expect(v).toMatchObject({ say: 2, yenilenme: geceYarisi });
+    expect(view(await izle(h, 'video-3', geceYarisi)).video).toMatchObject({ say: 1, kutu: false });
+    for (let g = 1; g <= 3; g++) expect((await gunluk(h, geceYarisi + g * GUN)).body).toHaveProperty('kutu');
+    expect(new Set(await videolar(h)).size).toBe(3);
+  });
+
+  it('kapalı ve dur kipinde yok; test kipinde yalnız test oyuncusu', async () => {
+    const h = await hesap();
+    const dur = ayar({ video: { sayi: 3, ara: 20 } }, 'dur');
+    const test = ayar({ video: { sayi: 3, ara: 20 } }, 'test');
+    for (const a of [null, dur, test]) expect((await izle(h, 'video-1', NOW, a)).status).toBe(404);
+    expect((await h.rec()).parca).toBeUndefined();
+    const t = await hesap({ ...TESTER, parca: { hos: true } });
+    expect(view(await t.al(dur))).not.toHaveProperty('video');
+    expect((await izle(t, 'video-1', NOW, test)).status).toBe(200);
+    await izle(t, 'video-2', NOW + 60 * SN, test);
+    const ilk = ((await izle(t, 'video-3', NOW + 120 * SN, test)).body as { kutu: string }).kutu;
+    // test aracı süreleri açınca aynı gün yeni kutu, ayrı kimlikle
+    expect(view(await t.iste('test', { op: 'sure' }, test, NOW + 180 * SN)).video!.say).toBe(0);
+    await izle(t, 'video-4', NOW + 240 * SN, test);
+    await izle(t, 'video-5', NOW + 300 * SN, test);
+    const yeni = ((await izle(t, 'video-6', NOW + 360 * SN, test)).body as { kutu: string }).kutu;
+    expect(await videolar(t)).toEqual([ilk, yeni]);
+    expect(yeni).not.toBe(ilk);
+  });
+
+  it('aynı anda toplanan eşya sınırı video kutusunda da geçerli', async () => {
+    const h = await hesap();
+    for (let g = 0; g < 40; g++) {
+      const r = await gunluk(h, NOW + g * GUN);
+      await h.iste('ac', { id: (r.body as { kutu: string }).kutu }, V, NOW + g * GUN + HOUR, mulberry32(g + 1));
+      const n = (await h.rec()).parca?.n ?? {};
+      for (const d of PARCA_DERECE) expect(Object.keys(n).filter((id) => PARCA_ESYA[id] === d && n[id] > 0 && n[id] !== TAM).length).toBeLessThanOrEqual(DEGER.acik[d]);
+    }
+  });
+});
