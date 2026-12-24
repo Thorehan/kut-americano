@@ -9,6 +9,7 @@
  * Az oyuncu: sırada en az `minHumans` kişi `botFillMs` kadar beklediyse eksik koltuklara bot oturur.
  */
 import { PlayerCard, cleanCard } from './game';
+import { cleanAvatar } from './yuzler';
 import { NAME_MAX_TESTER } from './nametext';
 import type { MasaView } from './masa';
 import type { GuestView } from './misafir';
@@ -290,7 +291,7 @@ function cleanPlayer(m: { name?: unknown; avatar?: unknown; color?: unknown; car
       .replace(/[\u0000-\u001f<>]/g, '')
       .trim()
       .slice(0, NAME_MAX_TESTER) || 'Oyuncu'; // K8 N11: oda doğrulanmamış adı yine 16'ya keser
-  const avatar = typeof m.avatar === 'string' && m.avatar.length <= 8 && !/[<>]/.test(m.avatar) ? m.avatar : undefined;
+  const avatar = cleanAvatar(m.avatar);
   const color = typeof m.color === 'number' && Number.isInteger(m.color) && m.color >= 0 && m.color <= 0xffffff ? m.color : undefined;
   return { name, avatar, color, card: cleanCard(m.card) };
 }

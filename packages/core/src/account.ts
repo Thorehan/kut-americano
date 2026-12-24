@@ -18,6 +18,7 @@
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, type RedeemReward } from './redeem';
 import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
+import { passIfadeleri } from './emotes';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
@@ -305,7 +306,8 @@ export async function accountRequest(
   const mor = cift ? ciftOkeyOn(rec.ciftOkeyMor, now) : undefined;
   const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
+  const ifade = op === 'tester' ? passIfadeleri(rec.passItems, isTesterRecord(rec)) : [];
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ifade.length ? { ifade } : {}), ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
   if (op === 'testerPass') {
     if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);

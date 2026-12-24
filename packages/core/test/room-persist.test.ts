@@ -42,7 +42,7 @@ function twoHumans() {
   const room = new Room('KALI', 'solo', 'classic', T);
   const a = new FakeClient();
   const b = new FakeClient();
-  room.join(a, 'Ali', { avatar: '😀', color: 0x123456 });
+  room.join(a, 'Ali', { avatar: '👩', color: 0x123456 });
   room.join(b, 'Banu');
   room.start();
   return { room, a, b, ta: a.last('joined')!.token, tb: b.last('joined')!.token };
@@ -72,7 +72,7 @@ describe('kalıcı oda: kayıt → JSON → geri yükleme', () => {
     const room = new Room('LOBI', 'solo', 'classic', T);
     const a = new FakeClient();
     const b = new FakeClient();
-    room.join(a, 'Ali', { avatar: '🎯', color: 0xff0000 });
+    room.join(a, 'Ali', { avatar: '🧔', color: 0xff0000 });
     room.join(b, 'Banu');
     room.handle(a, { t: 'settings', mode: 'team', ruleOrder: 'classic', rules: [0, 5, 14] });
     room.handle(b, { t: 'ready', ready: true });
@@ -85,7 +85,7 @@ describe('kalıcı oda: kayıt → JSON → geri yükleme', () => {
     expect(back.connected).toBe(0);
     const s = back.snapshot();
     expect(s.ready).toEqual([1]);
-    expect(s.seats[0]).toMatchObject({ name: 'Ali', avatar: '🎯', color: 0xff0000, human: true });
+    expect(s.seats[0]).toMatchObject({ name: 'Ali', avatar: '🧔', color: 0xff0000, human: true });
     // eski jetonla geri dönülür; lobi bilgisi gelir
     const a2 = new FakeClient();
     expect(back.rejoin(a2, a.last('joined')!.token)).toBe(0);

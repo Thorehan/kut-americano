@@ -14,7 +14,8 @@ import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
 import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
-import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
+import { BOT_EMOTE_MAX, EmoteLimiter, ifadeAcik } from './emotes';
+import { cleanAvatar } from './yuzler';
 import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
@@ -64,6 +65,8 @@ interface Seat {
   ciftOkeyMor?: number;
   /** Doğrulanmış hesabın ücretli eşyaları (`ucretliDenetim` açıkken; kart buna göre süzülür). */
   ucretli?: string[];
+  /** Doğrulanmış hesabın kazandığı Pass ifadeleri (emotes.ts). */
+  ifade?: string[];
   /** İstemcisi oyunu durdurmayı biliyor (CAP_PAUSE). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   durdur?: boolean;
   /** İstemcisi hediyeleri biliyor (CAP_GIFT). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
@@ -168,6 +171,8 @@ export interface SeatSnapshot {
   ciftOkeyMor?: number;
   /** Doğrulanmış hesabın ücretli eşyaları (ucretliPass.ts). */
   ucretli?: string[];
+  /** Doğrulanmış hesabın kazandığı Pass ifadeleri (emotes.ts). */
+  ifade?: string[];
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -795,7 +800,7 @@ export class Room {
    * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
    * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
    */
-  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] }) {
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[] }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
     if (!s) return;
@@ -804,6 +809,7 @@ export class Room {
       s.acct = facts.id;
       this.requestPersist();
     }
+    if (facts.id) s.ifade = facts.ifade?.length ? facts.ifade : undefined; // masada görünmez, yayın gerekmez
     let changed = false;
     if (this.ucretliDenetim && facts.id) {
       const once = JSON.stringify(this.kartOf(s));
@@ -1001,9 +1007,9 @@ export class Room {
 
   // ---------------------------------------------------------------- hazır ifadeler (§54 K9)
 
-  /** Oyuncunun ifadesi: yalnız listedeki kimlik, koltuk başına 10 sn'de 3 (fazlası sessizce düşer). */
+  /** Oyuncunun ifadesi: yalnız listedeki ve oyuncuya açık kimlik, koltuk başına 10 sn'de 3 (fazlası sessizce düşer). */
   private emote(seat: number, id: unknown) {
-    if (!isEmoteId(id)) return;
+    if (!ifadeAcik(id, this.seats[seat]?.ifade)) return;
     if (!this.emoteLimit.allow(seat, Date.now())) return;
     this.sendEmote(seat, id);
   }
@@ -2017,7 +2023,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli, ifade: s.ifade } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -2177,7 +2183,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined, ifade: Array.isArray(s.ifade) ? s.ifade.filter((x): x is string => typeof x === 'string') : undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -2265,7 +2271,7 @@ function readPause(raw: Record<string, unknown>, savedAt: number): Pick<RoomSnap
 }
 
 function cleanLook(look: { avatar?: unknown; color?: unknown; card?: unknown }): { avatar?: string; color?: number; card?: PlayerCard } {
-  const avatar = typeof look.avatar === 'string' && look.avatar.length <= 8 && !/[<>]/.test(look.avatar) ? look.avatar : undefined;
+  const avatar = cleanAvatar(look.avatar);
   const color = typeof look.color === 'number' && Number.isInteger(look.color) && look.color >= 0 && look.color <= 0xffffff ? look.color : undefined;
   return { avatar, color, card: cleanCard(look.card) };
 }

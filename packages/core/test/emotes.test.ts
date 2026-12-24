@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BOT_EMOTE_MAX, Client, EMOTES, EMOTE_LIMIT, EMOTE_WINDOW_MS, EmoteLimiter, Room, ServerMsg, emoteText, isEmoteId } from '../src';
+import { BOT_EMOTE_MAX, Client, EMOTES, EMOTE_LIMIT, EMOTE_WINDOW_MS, EmoteLimiter, Room, ServerMsg, emoteText, isEmoteId, passIfadeleri } from '../src';
 
 /** §54 K9: masada hazır ifadeler (sabit liste, hız sınırı, görünüm sırası, seyrek bot tepkisi). */
 
@@ -120,6 +120,45 @@ describe('odada ifade (§54 K9)', () => {
     vi.advanceTimersByTime(2100);
     expect(cs[0].emotes().map((e) => [e.seat, e.id])).toEqual([[1, 'hi'], [1, 'congrats'], [2, 'congrats']]);
     room.dispose();
+  });
+
+  it('Pass ifadesi yalnız kazanmış hesapta; öbürleri herkeste, hesap olmadan da', () => {
+    const { room, cs } = roomWith(3);
+    const id = 'k'.repeat(20);
+    for (const e of EMOTES) {
+      room.handle(cs[0], { t: 'emote', id: e.id });
+      vi.advanceTimersByTime(EMOTE_WINDOW_MS);
+    }
+    expect(cs[1].emotes().map((e) => e.id)).toEqual(EMOTES.filter((e) => !e.pass).map((e) => e.id));
+
+    // geçmeyen ifade hız sınırından düşmez
+    for (let i = 0; i < 5; i++) room.handle(cs[2], { t: 'emote', id: 'kardan' });
+    room.handle(cs[2], { t: 'emote', id: 'hi' });
+    expect(cs[2].emotes().at(-1)).toMatchObject({ seat: 0, id: 'hi' });
+
+    const once = cs[1].emotes().length;
+    room.markAccount(cs[0], { id, ifade: ['kardan'] });
+    room.handle(cs[0], { t: 'emote', id: 'kardan' });
+    room.handle(cs[0], { t: 'emote', id: 'kartanesi' });
+    expect(cs[1].emotes().slice(once).map((e) => e.id)).toEqual(['kardan']);
+
+    // oda kayıttan dönünce hak durur; hesap artık kazanmamışsa kalkar
+    const geri = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), T)!;
+    const yeni = new FakeClient();
+    geri.rejoin(yeni, (room as unknown as { seats: { token: string }[] }).seats[0].token);
+    geri.handle(yeni, { t: 'emote', id: 'kardan' });
+    expect(yeni.emotes().map((e) => e.id)).toEqual(['kardan']);
+    geri.markAccount(yeni, { id });
+    geri.handle(yeni, { t: 'emote', id: 'kardan' });
+    expect(yeni.emotes()).toHaveLength(1);
+    geri.dispose();
+    room.dispose();
+  });
+
+  it('hesabın Pass ifadeleri: kazanılanlar; test oyuncusunda hepsi', () => {
+    expect(passIfadeleri(undefined)).toEqual([]);
+    expect(passIfadeleri(['tile-kis', 'emote-kartanesi', 'emote-hi'])).toEqual(['kartanesi']);
+    expect(passIfadeleri([], true)).toEqual(['kardan', 'kartanesi']);
   });
 
   it('yalnız botlu oda (insan yok) ve bot koltuğu olmayan oda selam vermez', () => {

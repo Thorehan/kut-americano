@@ -53,6 +53,19 @@ export function isEmoteId(id: unknown): id is string {
   return typeof id === 'string' && BY_ID.has(id);
 }
 
+/** Pass'te kazanılan ifadeler; öbürleri herkese açıktır. */
+const PASS_IFADE: readonly string[] = EMOTES.filter((e) => e.pass).map((e) => e.id);
+
+/** Hesabın kazandığı Pass ifadeleri (`passItems` içindeki "emote-<id>"); `hepsi`: test oyuncusu. */
+export function passIfadeleri(items: readonly string[] | undefined, hepsi = false): string[] {
+  return PASS_IFADE.filter((id) => hepsi || items?.includes(`emote-${id}`));
+}
+
+/** Bu ifade masada gönderilebilir mi: listede olmalı, Pass ifadesiyse hesabın kazandıklarında (`sahip`) bulunmalı. */
+export function ifadeAcik(id: unknown, sahip: readonly string[] | undefined): id is string {
+  return isEmoteId(id) && (!PASS_IFADE.includes(id) || !!sahip?.includes(id));
+}
+
 export function emoteText(id: string): string {
   return BY_ID.get(id)?.text ?? '';
 }

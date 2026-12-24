@@ -26,7 +26,7 @@ async function setup() {
   const dir = memoryTesters();
   for (const id of [ID_A, ID_B, OWNER]) await createAccount(acc.store(id), id, SECRET, 1000);
   const put = (id: string, name: string, games = 0, now = 2000) =>
-    accountRequest(acc.store(id), 'put', SECRET, { profile: { name }, baseRev: acc.map.get(id)!.rev, card: { name, level: 3, badges: 1, games, wins: 0, avatar: 'tilki' } }, now);
+    accountRequest(acc.store(id), 'put', SECRET, { profile: { name }, baseRev: acc.map.get(id)!.rev, card: { name, level: 3, badges: 1, games, wins: 0, avatar: '🦊' } }, now);
   const makeTester = (id: string) => acc.map.set(id, { ...acc.map.get(id)!, redeemed: [TESTER_MARK] });
   return { acc, dir, put, makeTester };
 }
@@ -49,7 +49,7 @@ describe('K10 test oyuncusu listesi (sahibe özel)', () => {
     // test kodu kabul edildi
     makeTester(ID_A);
     expect(await syncTesterDir(acc.store(ID_A), ID_A, dir, 3000, true)).toBe(true);
-    expect(dir.map.get(ID_A)).toMatchObject({ name: 'Ayşe', joinedAt: 3000, seenAt: 3000, games: 2, avatar: 'tilki' });
+    expect(dir.map.get(ID_A)).toMatchObject({ name: 'Ayşe', joinedAt: 3000, seenAt: 3000, games: 2, avatar: '🦊' });
     expect(dir.map.get(ID_A)!.legacy).toBeUndefined();
     // aynı ad, bir saat dolmadı: yazılmaz
     await put(ID_A, 'Ayşe', 3, 4000);

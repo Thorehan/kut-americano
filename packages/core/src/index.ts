@@ -37,6 +37,7 @@ export * from './nametext';
 export * from './names';
 export * from './presence';
 export * from './emotes';
+export * from './yuzler';
 export * from './cosmetics';
 export * from './testers';
 export * from './ownerRemove';

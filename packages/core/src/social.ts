@@ -27,6 +27,7 @@
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { nameKey } from './nametext';
+import { cleanAvatar } from './yuzler';
 import { applyHazir, pruneHazir } from './hazirmesaj';
 import { applyRefDone, applyRefJoin, forgetReferral, refDoneReply, referralView } from './referral';
 
@@ -160,7 +161,8 @@ export function cleanPublicCard(c: unknown): PublicCard | null {
   const name = typeof o.name === 'string' ? o.name.trim().slice(0, 24) : '';
   if (!name) return null;
   const card: PublicCard = { name, level: Math.max(1, n(o.level, 999)), badges: n(o.badges, 999), games: n(o.games, 1e6), wins: n(o.wins, 1e6) };
-  if (typeof o.avatar === 'string' && o.avatar.length <= 16) card.avatar = o.avatar;
+  const avatar = cleanAvatar(o.avatar);
+  if (avatar) card.avatar = avatar;
   if (typeof o.color === 'number' && Number.isFinite(o.color)) card.color = Math.max(0, Math.min(0xffffff, Math.floor(o.color)));
   return card;
 }
