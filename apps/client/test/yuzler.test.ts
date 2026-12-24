@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Client, PROFIL_RESIMLERI, Room, type ServerMsg, cleanAvatar, cleanPublicCard } from '@kut/core';
+import { type Client, PASS_YUZLERI, PROFIL_RESIMLERI, Room, type ServerMsg, cleanAvatar, cleanPublicCard, isPassYuzu } from '@kut/core';
 import { FACES, FACE_ROWS, PASS_FACES, faceIndex, isOldFace, newFace, secilebilirYuzler } from '../src/ui/yuzler';
 
 // K13 profil resimleri: saklanan değer, eski 16 resmin karşılığı, sunucu ve eski sürüm uyumu.
@@ -62,7 +62,8 @@ describe('profil resimleri (K13)', () => {
   });
 
   it('sunucunun listesi istemcininkiyle aynı; başka değer düşer', () => {
-    expect([...PROFIL_RESIMLERI].sort()).toEqual([...FACES, ...OLD].sort());
+    expect([...PROFIL_RESIMLERI].sort()).toEqual([...FACES, ...OLD, ...PASS_FACES.map((f) => f.deger)].sort());
+    expect(Object.fromEntries(PASS_FACES.map((f) => [f.item, f.deger]))).toEqual(PASS_YUZLERI);
     for (const f of PROFIL_RESIMLERI) expect(cleanAvatar(f)).toBe(f);
     for (const x of ['🤖', 'yazı', '👑👑', '', 7, null, undefined]) expect(cleanAvatar(x)).toBeUndefined();
     const kart = { name: 'Ada', level: 1, badges: 0, games: 0, wins: 0 };
@@ -71,7 +72,7 @@ describe('profil resimleri (K13)', () => {
   });
 
   it('sunucu yeni ve eski değerleri aynen iletir', () => {
-    for (const f of PROFIL_RESIMLERI) {
+    for (const f of PROFIL_RESIMLERI.filter((x) => !isPassYuzu(x))) {
       const msgs: ServerMsg[] = [];
       const c: Client = { send: (m) => void msgs.push(m), close: () => {} };
       const room = new Room('YUZL', 'solo', 'classic', { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000, restoreGraceMs: 20_000 });

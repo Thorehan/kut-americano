@@ -51,6 +51,7 @@ import { showNotice } from './notice';
 import { showOwnerRemove } from './ownerRemove';
 import { parcaAcik, parcaView } from '../parca';
 import { parcaTestPenceresi } from './parcaTest';
+import { PASS_FACES } from './yuzler';
 
 /**
  * Test oyuncusu araçları (Ayarlar'daki gizli düğme; yalnız test oyuncularına görünür, şifreli).
@@ -365,14 +366,14 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
         {
           title: 'Görünümler',
           desc: 'Taş, çuha, arka, çerçeve sahipliği.',
-          value: () => `${p().ownedThemes.length}/${THEMES.length}`,
+          value: () => `${p().ownedThemes.length}/${THEMES.length + PASS_FACES.length}`,
           acts: [
             {
               label: 'Hepsini aç',
               color: UI.green,
               w: 170,
               run: () => {
-                p().ownedThemes = THEMES.map((t) => t.id);
+                p().ownedThemes = [...THEMES.map((t) => t.id), ...PASS_FACES.map((f) => f.item)];
                 save('Bütün görünümler açıldı');
               },
             },

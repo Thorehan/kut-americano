@@ -16,8 +16,8 @@ export interface PassEki {
 
 /** Kademenin ek eşyası; yoksa ya da bu sürüm eşyayı tanımıyorsa null (ekran o kademeyi yalnız KP gibi çizer). */
 export function passEki(r: PassReward): PassEki | null {
-  const item = r.kind === 'kp' ? (r as { ek?: { item?: unknown } }).ek?.item : undefined;
-  if (typeof item !== 'string') return null;
+  const item = r.kind === 'kp' ? r.ek?.item : undefined;
+  if (!item) return null;
   const f = PASS_FACES.find((x) => x.item === item);
   if (f) return { item, ad: f.ad, yuz: f.deger };
   const c = THEMES.find((x) => x.id === item && x.kind === 'frame');
