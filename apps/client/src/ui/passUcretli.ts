@@ -104,8 +104,9 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
     sozBalonu(scene, c, emoteText(r.emote), cx, ay, 13);
     ad = 'Ay sözü';
   } else if (ek) {
-    // çerçeve yukarı taşar: daire biraz küçük
-    ekCiz(scene, c, ek, cx, ay, ek.yuz ? (al ? 25 : 30) : al ? 20 : 25);
+    // çerçeve yukarı ve aşağı taşar: daire küçük, önizlemenin 4 px'lik kayması geri alınır
+    if (ek.yuz) ekCiz(scene, c, ek, cx, ay, al ? 25 : 30);
+    else ekCiz(scene, c, ek, cx, ay - 4, al ? 18 : 23);
     ad = al ? ek.ad : ek.yuz ? 'Profil resmi' : 'Çerçeve';
     alt = ek.ad;
   } else {
