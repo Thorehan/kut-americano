@@ -71,7 +71,7 @@ import { backdropIn, backdropOut } from '../ui/backdrop';
 import { kpAlCiz, type KpAlSayfa } from '../ui/kpAl';
 import { kpAlGorunur } from '../paketler';
 import { rackPreview } from '../ui/rackArt';
-import { FACES, newFace } from '../ui/yuzler';
+import { newFace, secilebilirYuzler } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
 import { type AlimAni, alimAni } from '../ui/alimAni';
 import { harcamaTut } from '../ui/kpFly';
@@ -588,25 +588,30 @@ export class ProfileScene extends Phaser.Scene {
     const p = profile();
     c.add(sectionTitle(this, 494, 200, 'PROFİL RESMİ'));
     // K13: 8 karakter, oyuncunun kendi renginde (eski resmi duruyorsa karşılığı seçili görünür)
-    FACES.forEach((a, i) => {
-      const x = 534 + (i % 4) * 172 + 86 / 2;
-      const y = 264 + Math.floor(i / 4) * 94;
+    // Pass'te kazanılan resim varsa aynı alanda altı sütun; yoksa dört
+    const yuzler = secilebilirYuzler(p.ownedThemes);
+    const sut = yuzler.length > 8 ? 6 : 4;
+    const adim = 688 / sut;
+    const hw = adim / 2 - 8;
+    yuzler.forEach((a, i) => {
+      const x = 491 + adim * ((i % sut) + 0.5);
+      const y = 264 + Math.floor(i / sut) * 94;
       const sel = a === newFace(p.avatar);
       const bg = this.add.graphics();
       bg.fillStyle(0x06191b, 1);
-      bg.fillRoundedRect(x - 78, y - 42, 156, 84, 18);
+      bg.fillRoundedRect(x - hw, y - 42, 2 * hw, 84, 18);
       bg.fillStyle(sel ? UI.gold : 0x1c5158, 1);
-      bg.fillRoundedRect(x - 75, y - 39, 150, 78, 16);
+      bg.fillRoundedRect(x - hw + 3, y - 39, 2 * hw - 6, 78, 16);
       if (sel) {
         bg.fillStyle(0xffffff, 0.35);
-        bg.fillRoundedRect(x - 69, y - 35, 138, 12, 6);
+        bg.fillRoundedRect(x - hw + 9, y - 35, 2 * hw - 18, 12, 6);
       }
       c.add(bg);
       const disc = this.add.graphics();
       c.add([disc, avatar(this, disc, x, y, 32, p.color, a)]);
       c.add(
         this.add
-          .zone(x, y, 164, 90)
+          .zone(x, y, adim - 8, 90)
           .setInteractive({ useHandCursor: true })
           .on('pointerdown', () => {
             if (sel) return;

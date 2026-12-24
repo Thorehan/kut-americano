@@ -16,6 +16,19 @@ const OLD_FACES: Record<string, number> = {
   '🐙': 0, '🦄': 1, '🐢': 2, '🐝': 3, '😎': 5, '🤠': 6, '👑': 0, '🎩': 7,
 };
 
+/**
+ * Küt Pass'te KP'nin yanında kazanılan resimler: `item` hesaptaki eşya, `deger` saklanan ve sunucuya giden değer
+ * (çekirdekteki PASS_YUZLERI ile aynı). Yalnız sahibi seçebilir; yeni oyuncuya rastgele verilmez.
+ */
+export const PASS_FACES: readonly { item: string; deger: string; ad: string }[] = [
+  { item: 'yuz-karbereli', deger: '👧', ad: 'Kar Bereli' },
+  { item: 'yuz-atkili', deger: '👨‍🦰', ad: 'Atkılı' },
+  { item: 'yuz-kestaneci', deger: '🧑‍🍳', ad: 'Kestaneci' },
+];
+
+/** Oyuncunun seçebileceği resimler: 8 karakter, ardından Pass'te kazandıkları. */
+export const secilebilirYuzler = (owned: readonly string[]): string[] => [...FACES, ...PASS_FACES.filter((f) => owned.includes(f.item)).map((f) => f.deger)];
+
 /** Değer eski 16 resimden biri mi (yeni resmini henüz seçmemiş). */
 export function isOldFace(look: string | undefined): boolean {
   return !!look && Object.prototype.hasOwnProperty.call(OLD_FACES, look);
@@ -24,7 +37,7 @@ export function isOldFace(look: string | undefined): boolean {
 /** Çizilecek karakterin sırası; tanınmayan değer (harf, bot) null. */
 export function faceIndex(look: string | undefined): number | null {
   if (!look) return null;
-  const i = (FACES as readonly string[]).indexOf(look);
+  const i = [...FACES, ...PASS_FACES.map((f) => f.deger)].indexOf(look);
   return i >= 0 ? i : isOldFace(look) ? OLD_FACES[look] : null;
 }
 
@@ -34,7 +47,7 @@ export function newFace(look: string): string {
 }
 
 const K = '#2b2118';
-/** 100 × 100 kutu; satır biçimi: yolCiz.ts PathRow. */
+/** 100 × 100 kutu; satır biçimi: yolCiz.ts PathRow. Sıra: FACES, sonra PASS_FACES. */
 // prettier-ignore
 export const FACE_ROWS: PathRow[][] = [
   // Kıvırcık
@@ -200,5 +213,84 @@ export const FACE_ROWS: PathRow[][] = [
     ['M33 44 q6 -4 12 -1 M55 43 q6 -3 12 1', '', '#3a241a', 4.2],
     ['M50 60 q-8 -3 -12 3 q12 4 24 0 q-4 -6 -12 -3z', '#3a241a'],
     ['M43 67 h14 q-1 7 -7 7 q-6 0 -7 -7z', '#fff', K, 2.4],
+  ],
+  // Kar Bereli (Küt Pass)
+  [
+    ['M16 72a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z', '#8a4a1f', K, 3.6],
+    ['M70 72a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z', '#8a4a1f', K, 3.6],
+    ['M14.6 83a6.4 6.4 0 1 0 12.8 0a6.4 6.4 0 1 0 -12.8 0z', '#8a4a1f', K, 3.6],
+    ['M72.6 83a6.4 6.4 0 1 0 12.8 0a6.4 6.4 0 1 0 -12.8 0z', '#8a4a1f', K, 3.6],
+    ['M14 106 q2 -25 25 -27 h22 q23 2 25 27z', '#f26a8d', K, 3.6],
+    ['M41 70 h18 v10 q-9 8 -18 0z', '#ffe0bd', K, 3.6],
+    ['M27 55a23 24 0 1 0 46 0a23 24 0 1 0 -46 0z', '#ffe0bd', K, 3.6],
+    ['M29 50 q1 -12 21 -12 q20 0 21 12 q-10 -1 -15 -6 q-10 8 -27 6z', '#8a4a1f'],
+    ['M24 38 q-6 16 0 27 q5 5 10 -1 q-4 -10 -1 -26z', '#3d9be0', K, 3.6],
+    ['M76 38 q6 16 0 27 q-5 5 -10 -1 q4 -10 1 -26z', '#3d9be0', K, 3.6],
+    ['M22 42 q-1 -31 28 -31 q29 0 28 31z', '#8fd0ff', K, 3.6],
+    ['M50.00 16.00L50.00 31.00M56.50 19.75L43.50 27.25M56.50 27.25L43.50 19.75', '', '#fff', 2.8],
+    ['M33.00 24.00L33.00 32.00M36.46 26.00L29.54 30.00M36.46 30.00L29.54 26.00', '', '#fff', 2.2],
+    ['M67.00 24.00L67.00 32.00M70.46 26.00L63.54 30.00M70.46 30.00L63.54 26.00', '', '#fff', 2.2],
+    ['M26 34.5h48a5.8 5.8 0 0 1 0 11.6h-48a5.8 5.8 0 0 1 0 -11.6z', '#f3faff', K, 3.6],
+    ['M31 38 v4.6 M38 38 v4.6 M45 38 v4.6 M55 38 v4.6 M62 38 v4.6 M69 38 v4.6', '', '#b9dcf2', 2.6],
+    ['M43.2 9.5a6.8 6.8 0 1 0 13.6 0a6.8 6.8 0 1 0 -13.6 0z', '#fff', K, 3.6],
+    ['M35 58a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M57 58a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M39 56.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M61 56.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M31.6 66a4 2.8 0 1 0 8 0a4 2.8 0 1 0 -8 0z', '#ff7d6e', '', 0, 0.75],
+    ['M60.4 66a4 2.8 0 1 0 8 0a4 2.8 0 1 0 -8 0z', '#ff7d6e', '', 0, 0.75],
+    ['M42 66 h16 q-1 9 -8 9 q-7 0 -8 -9z', '#7c1f22', K, 3.2],
+    ['M44 67.4 h12 l-.8 2.2 h-10.4z', '#fff'],
+  ],
+  // Atkılı (Küt Pass)
+  [
+    ['M14 106 q2 -25 25 -27 h22 q23 2 25 27z', '#3f5f8a', K, 3.6],
+    ['M21.8 53a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z', '#f2a987', K, 3.6],
+    ['M67.8 53a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z', '#f2a987', K, 3.6],
+    ['M27 52a23 24 0 1 0 46 0a23 24 0 1 0 -46 0z', '#eebb8c', K, 3.6],
+    ['M26 47 q-6 -16 6 -26 q12 -12 30 -9 q10 -6 21 -1 q-6 1 -7 5 q8 2 10 9 q-6 -2 -10 1 q2 11 -2 21 q-4 -9 -10 -12 q-16 6 -30 0 q-5 5 -8 12z', '#c9762f', K, 3.6],
+    ['M38 21 q9 -6 20 -4', '', '#e9a25b', 3],
+    ['M35 51a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M57 51a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M39 49.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M61 49.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M33.5 42.6 q5 -3.6 10.5 -1.6 M56 41 q5.5 -2 10.5 1.6', '', '#8a4a1f', 3.6],
+    ['M29.4 58.5a4.6 3 0 1 0 9.2 0a4.6 3 0 1 0 -9.2 0z', '#ff7d6e', '', 0, 0.75],
+    ['M61.4 58.5a4.6 3 0 1 0 9.2 0a4.6 3 0 1 0 -9.2 0z', '#ff7d6e', '', 0, 0.75],
+    ['M61 82 l17 -4 l7 27 l-17 4z', '#e8483c', K, 3.6],
+    ['M64.6 92.5 l17 -4 M66.6 99.5 l17 -4', '', '#ffd76a', 3.4],
+    ['M23 63 q27 11 54 0 q8 9 3 20 q-30 14 -60 0 q-5 -11 3 -20z', '#e8483c', K, 3.6],
+    ['M21 73.5 q29 13 58 0', '', '#ffd76a', 4],
+    ['M31 67 l-2.5 17 M42 69.6 l-1 18 M58 69.6 l1 18 M69 67 l2.5 17', '', '#b8322a', 2.4, 0.7],
+  ],
+  // Kestaneci (Küt Pass)
+  [
+    ['M12 106 q2 -25 27 -27 h22 q25 2 27 27z', '#5a7a4a', K, 3.6],
+    ['M41 70 h18 v10 q-9 8 -18 0z', '#dca273', K, 3.6],
+    ['M36 82 h28 l3 26 h-34z', '#fff4dc', K, 3.2],
+    ['M21.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z', '#dca273', K, 3.6],
+    ['M67.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z', '#dca273', K, 3.6],
+    ['M25 42 q-2 7 2 13 l5 -13z M75 42 q2 7 -2 13 l-5 -13z', '#3a241a', K, 3],
+    ['M27 54a23 24 0 1 0 46 0a23 24 0 1 0 -46 0z', '#dca273', K, 3.6],
+    ['M18 38 q1 -24 32 -25 q33 1 34 21 q-6 7 -34 5 q-24 -2 -32 -1z', '#8a5a34', K, 3.6],
+    ['M50 14 q-3 12 -1 24 M33 18 q-6 9 -7 19 M67 18 q6 8 7 18', '', '#6a4224', 2.4],
+    ['M21 39 q29 -9 58 0 q5 6 -2 7 q-27 -8 -54 0 q-7 -1 -2 -7z', '#6a4224', K, 3.6],
+    ['M47.2 13.5a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z', '#6a4224', K, 2.4],
+    ['M35 56a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M57 56a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z', K],
+    ['M39 54.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M61 54.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z', '#fff'],
+    ['M33 49.8 q6 -3 12 0 M55 49.8 q6 -3 12 0', '', '#3a241a', 3.6],
+    ['M29.4 64a4.6 3 0 1 0 9.2 0a4.6 3 0 1 0 -9.2 0z', '#ff7d6e', '', 0, 0.5],
+    ['M61.4 64a4.6 3 0 1 0 9.2 0a4.6 3 0 1 0 -9.2 0z', '#ff7d6e', '', 0, 0.5],
+    ['M45.6 61.5a4.4 4.2 0 1 0 8.8 0a4.4 4.2 0 1 0 -8.8 0z', '#c98052'],
+    ['M43 71.5 q7 5.5 14 0', '', '#7c1f22', 3.2],
+    ['M50 64.5 q-8 -4 -13 2 q-3 3.4 -6.5 1.6 q4 8.4 12.5 6 q4.6 -1.2 7 -4 q2.4 2.8 7 4 q8.5 2.4 12.5 -6 q-3.5 1.8 -6.5 -1.6 q-5 -6 -13 -2z', '#3a241a', K, 2.6],
+    ['M59 83a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z', '#8c4a22', K, 3],
+    ['M76 83a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z', '#8c4a22', K, 3],
+    ['M67.1 80.5a5.4 5.4 0 1 0 10.8 0a5.4 5.4 0 1 0 -10.8 0z', '#7a3b18', K, 3],
+    ['M56 86 h33 l-11 26 h-11z', '#f7e3b4', K, 3.4],
+    ['M65 87.5 l7 23', '', '#d9b877', 2.6],
+    ['M61.8 81.2 l2.6 -1.4 M70.6 78.4 l2.8 -1.5 M79.4 81.2 l2.4 -1.3', '', '#e2a878', 2],
   ],
 ];

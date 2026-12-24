@@ -334,6 +334,17 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
       const a = (i * Math.PI) / 3 + Math.PI / 2;
       g.lineBetween(x - Math.cos(a) * fr, ty - Math.sin(a) * fr, x + Math.cos(a) * fr, ty + Math.sin(a) * fr);
     }
+  } else if (frame === 'frame-kis-orgu') {
+    // Küt Pass Kar Örgüsü: krem halkada buz mavisi örgü ilmekleri (balıksırtı), içte petrol mavisi ince bant
+    for (const [renk, d] of [[0x06191b, 2.2], [0xfff4dc, 1.85], [0x2f7f9a, 0.55]]) g.fillStyle(renk, 1).fillCircle(x, y, r + w * d);
+    const n = Math.max(16, Math.round(((r + w * 1.2) * 2 * Math.PI) / (w * 1.35)));
+    const b = ((2 * Math.PI) / n) * 0.62;
+    g.lineStyle(w * 0.36, 0x4fa3c4, 1);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      const R = r + w * 1.2;
+      for (const uc of [1.68, 0.74]) g.lineBetween(x + Math.cos(a) * R, y + Math.sin(a) * R, x + Math.cos(a + b) * (r + w * uc), y + Math.sin(a + b) * (r + w * uc));
+    }
   } else if (frame === 'frame-kis-ustun') {
     // Kış Sarayı (pass yolu): arkada kuzey ışığı halesi, altın + gümüş çift halka, iki yanda sarkan buz, tepede kristal taç
     for (const [renk, a, d] of [[0xb69cff, 0.16, 3.8], [0x8f9cff, 0.2, 3.35], [0x7ef0c8, 0.3, 2.9]]) {

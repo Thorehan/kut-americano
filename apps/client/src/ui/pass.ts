@@ -2,17 +2,18 @@ import Phaser from 'phaser';
 import { EMOTES, FREE_SET_TIERS, PAID_SET_TIERS, PAID_SOON, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { accountId, syncState } from '../account';
-import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
+import { equipTheme, profile, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { sarayIsik } from '../kisSarayi';
 import { themeThumb } from './usta';
 import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passKutulu, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
+import { passEki, passIcerik, type PassEki } from '../passEk';
 import { ikiSatir, passSozSayisi, passSozu } from '../passSoz';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
 import { EMOTE_BUBBLE } from './emotes';
-import { groove } from './hud';
+import { avatar, groove } from './hud';
 import { icon } from './icons';
 import { WINTER_NAME, winterImage } from './kisCiz';
 import { showNotice } from './notice';
@@ -26,6 +27,7 @@ import { oranPenceresi } from './parcaWin';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 import { decorative } from './tokens';
+import { faceImage } from './yuzCiz';
 
 /** Yılın bulunma eki, son rakama göre: 2026'da, 2027'de, 2033'te. */
 const YIL_EKI = ['da', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
@@ -109,6 +111,13 @@ function sozBalonu(scene: Phaser.Scene, c: Phaser.GameObjects.Container, s: stri
   c.add([g, t]);
 }
 
+/** Ek eşya: profil resmi oyuncunun kendi renginde (r: dairenin yarıçapı); çerçeve mağazadaki önizlemesiyle. */
+function ekCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Container, ek: PassEki, x: number, y: number, r: number) {
+  if (!ek.yuz) return themeThumb(scene, c, THEMES.find((t) => t.id === ek.item)!, x, y, r / 46);
+  const g = scene.add.graphics();
+  c.add([g, avatar(scene, g, x, y, r, profile().color, ek.yuz)]);
+}
+
 type CellState = 'claimed' | 'claim' | 'reached' | 'future';
 
 /** Hücrenin ölçüleri: ücretsiz sıra 180, pass sırası 128 yüksek. `art`, `ad`, `alt`: hücrenin üstünden. */
@@ -163,9 +172,14 @@ function cell(
   let title = '';
   let sub = '';
   const soz = paid ? null : passSozu(r);
+  const ek = paid ? null : passEki(r);
   if (r.kind === 'kp' && soz) {
     sozBalonu(scene, c, soz.text, cx, ay + 2, 15);
     title = al ? `Söz + ${fmt(r.kp)} KP` : 'Ay sözü';
+    sub = `+${fmt(r.kp)} KP`;
+  } else if (r.kind === 'kp' && ek) {
+    ekCiz(scene, c, ek, cx, ay, 30);
+    title = al ? `${ek.yuz ? 'Resim' : 'Çerçeve'} + ${fmt(r.kp)} KP` : ek.yuz ? 'Profil resmi' : 'Çerçeve';
     sub = `+${fmt(r.kp)} KP`;
   } else if (r.kind === 'kp' && o.kutu) {
     c.add(kapaliKutu(scene, cx, ay + 4, 96));
@@ -276,12 +290,22 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
   let previewId: string | null = null;
   let slot: PassPiece | null = null;
   const soz = paid ? null : passSozu(r);
-  const kutulu = r.kind === 'kp' && kutu && !soz;
+  const ek = paid ? null : passEki(r);
+  const kutulu = r.kind === 'kp' && kutu && !soz && !ek;
   if (r.kind === 'kp' && soz) {
     sozBalonu(scene, c, soz.text, cx, ay - 6, 32, true);
     name = `Kademe ${tier}`;
     kind = `Ay sözü + ${fmt(r.kp)} KP`;
     use = 'Masada, ifade tepsisinin Sözler bölümünden gönderirsin.';
+  } else if (r.kind === 'kp' && ek) {
+    ekCiz(scene, c, ek, cx, ay, 62);
+    name = ek.ad;
+    kind = `${ek.yuz ? 'Profil resmi' : 'Çerçeve'} + ${fmt(r.kp)} KP`;
+    use = ek.yuz ? "Profilinde ve masada görünür; Profil > Görünüm'den seçersin." : SLOT_USE.frame;
+    if (!ek.yuz) {
+      previewId = ek.item;
+      slot = 'frame';
+    }
   } else if (kutulu) {
     c.add(kapaliKutu(scene, cx, ay, 240));
     name = `Kademe ${tier}`;
@@ -469,8 +493,9 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   c.add(g);
   c.add(header(scene, 300, 104, `${theme.name.toLocaleUpperCase('tr')} SETİ`));
   drawSet(scene, c, 300, 316, 1.75);
-  c.add(txt(scene, 300, 472, [`5 eşya`, `${theme.emotes.length} ay ifadesi`, ...(passSozSayisi(theme) ? [`${passSozSayisi(theme)} ay sözü`] : [])].join(' + '), 19, '#ffffff', 900).setOrigin(0.5));
-  c.add(fitText(txt(scene, 300, 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
+  const icerik = passIcerik(theme, passSozSayisi(theme));
+  icerik.forEach((yazi, i) => c.add(txt(scene, 300, icerik.length > 1 ? 459 + i * 25 : 472, yazi, 19, '#ffffff', 900).setOrigin(0.5)));
+  c.add(fitText(txt(scene, 300, icerik.length > 1 ? 510 : 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
   const emoteTiers = Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((k) => freeReward(theme, k).kind === 'emote');
   theme.emotes.slice(0, 2).forEach((id, i) => {
     const x = 300 + (i ? 88 : -88);
@@ -657,6 +682,8 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
     // söz, KP jetonları indikten sonra söylenir (kutudaki sıra)
     const soz = r.already ? null : passSozu(r.reward);
     if (soz) scene.time.delayedCall(1100, () => kok.active && showNotice(scene, 'success', `"${soz.text}" senin · masada Sözler bölümünde`));
+    const ek = r.already ? null : passEki(r.reward);
+    if (ek) scene.time.delayedCall(1100, () => kok.active && showNotice(scene, 'success', `${ek.ad} senin · ${ek.yuz ? "Profil > Görünüm'den seç" : "Mağaza'dan tak"}`, ek.yuz ? { pic: (q, x, y, h) => faceImage(q, x, y, h / 2, ek.yuz)! } : {}));
   };
 
   // son ödülün zemini yolun altında: çizgi üstünden son daireye uzanır
