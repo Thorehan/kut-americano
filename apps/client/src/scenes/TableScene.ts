@@ -659,6 +659,8 @@ export class TableScene extends Phaser.Scene {
     levelKp: number;
     /** İnternetsiz bitti: KP (kp + okeyKp; günlük sınır dolduysa 0) posta kutusuna düşecek, hesaba işlenmedi. */
     mailed: boolean;
+    /** Bu oyunun Küt Pass puanı (pass yoksa ya da günlük sınır dolduysa 0: yazılmaz). */
+    pass: number;
     doubled: boolean;
     /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
     shown: boolean;
@@ -6826,7 +6828,7 @@ export class TableScene extends Phaser.Scene {
       }
       // el arasında KP ve XP verilmez: hepsi oyun bitince, tek seferde (gameEnd → gameReward)
       // §72 B: bot oyununda el pass puanı (çevrimiçinde sunucu sayar)
-      if (!this.ctrl.online) passBotPoints(PASS.hand + (okey ? PASS.okey : 0));
+      if (!this.ctrl.online) passBotPoints(PASS.hand + (okey ? PASS.okey : 0), key);
     } else if (e.type === 'open' && e.seat === 0) {
       contractStat(contract.name).opened++;
       tasks.push(...record('opened'));
@@ -6875,8 +6877,9 @@ export class TableScene extends Phaser.Scene {
       const r = mailed ? mailedReward(all, pay.later) : all;
       const now = mailed ? 0 : r.kp + r.okeyKp;
       const g = grant(now, r.xp);
-      if (!this.ctrl.online) passBotPoints(PASS.game + (place === 0 ? PASS.first : 0));
-      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, doubled: false, shown: false, cardShown: false };
+      // çevrimiçinde puanı sunucu sayar; oyun sonunda göndermediği için orada satır çıkmaz
+      const pass = this.ctrl.online ? 0 : passBotPoints(PASS.game + (place === 0 ? PASS.first : 0), key);
+      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, pass, doubled: false, shown: false, cardShown: false };
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -7136,17 +7139,34 @@ export class TableScene extends Phaser.Scene {
       else c.add(this.add.image(cx - 298, ry, 'coin').setScale(0.6));
       // okeyle biten ellerin (ve seviyenin) ödülü derecenin altında ayrı kısa satır
       const seviye = fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : '';
-      const more = fg.mailed
+      const odul = fg.mailed
         ? mail
           ? `${KP}, internet gelince posta kutuna düşer`
           : `İnternetsiz günlük ${KP} sınırı doldu`
         : [okeyRewardLine(fg, KP, fg.levelKp > 0), seviye].filter(Boolean).join(' · ');
+      // Küt Pass puanı alt satırın başında; öbür ödüllerle birlikte sığmazsa üst satırın sağında
+      const pass = fg.pass ? `Küt Pass +${fg.pass}` : '';
+      const olcu = txt(this, 0, 0, [pass, odul].filter(Boolean).join(' · '), 13, UI.goldHex, 800);
+      const altta = !!pass && olcu.width <= 345;
+      const more = altta ? olcu.text : odul;
+      olcu.destroy();
       if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
       const rt = txt(this, cx - 270, more ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
       // internetsizken alt satır KP'nin yerini söyler: seviye ödülü (hemen verildi) üst satırın sağında
       const lt = fg.mailed && seviye ? fitText(txt(this, rt.x + rt.width + 12, ry - 10, '', 15, UI.goldHex, 800).setOrigin(0, 0.5), seviye, 345 - rt.width - 12, 15, 13) : null;
       if (lt) c.add(lt);
+      const pt = pass && !altta ? txt(this, 0, ry - 10, pass, 15, UI.goldHex, 800).setOrigin(0, 0.5) : null;
+      const passYeri = () => {
+        if (!pt) return;
+        // "2 kat ✓" eklenince üst satır küçülür, Küt Pass yazısı yerinde kalır
+        const ara = lt?.active ? lt : null;
+        fitText(rt, rt.text, 345 - pt.width - 12 - (ara ? ara.width + 12 : 0), 22, 14, false);
+        ara?.setX(rt.x + rt.width + 12);
+        pt.setX((ara ? ara.x + ara.width : rt.x + rt.width) + 12);
+      };
+      if (pt) c.add(pt);
+      passYeri();
       const dbl = new Button(this, cx + 200, ry, 230, 50, fg.kp ? `2 Kat · +${fmt(fg.kp)}` : '2 Kat', async () => {
         if (fg.doubled) return;
         if (!fg.kp) return showNotice(this, 'info', `Günlük sınır doldu, bu oyunda katlanacak ${KP} yok.`);
@@ -7158,6 +7178,7 @@ export class TableScene extends Phaser.Scene {
         // internetsiz biten oyunda asıl ödül postada, katı hesapta: toplam tek sayı gibi yazılmaz
         lt?.destroy();
         rt.setText(fg.mailed ? `${rt.text}  · 2 kat ✓` : `+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
+        passYeri();
         dbl.setEnabled(false);
       }, UI.green, 18);
       dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled);
