@@ -85,6 +85,8 @@ import {
   parcaCaps,
   ucretliAyarOf,
   ucretliCaps,
+  sureliAyarOf,
+  sureliField,
   ilkAyarOf,
   GIZLILIK_PATH,
   gizlilikAcik,
@@ -312,6 +314,8 @@ export interface Env extends SsvEnv {
    */
   ILK_ODUL?: string;
   ILK_ODUL_AYAR?: string;
+  /** Mağazada süreli satılan eşyaların tarihleri (JSON; core/sureli.ts). Yoksa hiçbiri satılmaz. Gizli değişken olarak girilir. */
+  SURELI_SATIS?: string;
   /** '1': gizlilik bilgilendirmesinin görüldüğü (metin sürümü, zaman) hesaba yazılır (core/gizlilikKayit.ts). Yoksa uç 404. */
   GIZLILIK_KAYIT?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
@@ -669,7 +673,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await generalCached(env), posta, Date.now()) };
   // istemci giriş sisteminin açık olduğunu buradan öğrenir (kapalıyken alan hiç gitmez)
   if (isProfile && r.status === 200) {
-    r.body = withGuest(r.body as object, guestLimit(env));
+    r.body = { ...withGuest(r.body as object, guestLimit(env)), ...sureliField(sureliAyarOf(env), Date.now()) };
     if (loginOpen(env)) r.body = { ...(r.body as object), login: true };
     const on = providersOn(providerConfig(env));
     if (on.length) r.body = { ...(r.body as object), loginWith: on };

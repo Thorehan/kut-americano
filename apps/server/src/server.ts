@@ -133,6 +133,8 @@ import {
   parcaCaps,
   ucretliAyarOf,
   ucretliCaps,
+  sureliAyarOf,
+  sureliField,
   type IlkEnv,
   ilkAyarOf,
   GIZLILIK_PATH,
@@ -190,6 +192,8 @@ export interface ServerOptions {
   ucretliPass?: string;
   /** İlk oyuncu ödülü (Worker'daki ILK_ODUL, ILK_ODUL_AYAR); verilmezse kapalı. */
   ilk?: IlkEnv;
+  /** Süreli satış tarihleri (Worker'daki SURELI_SATIS); verilmezse hiçbiri satılmaz. */
+  sureliSatis?: string;
   /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
   gizlilikKayit?: boolean;
   /**
@@ -287,6 +291,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const parca = parcaAyarOf(opts.parca ?? {}, !!authEnv);
   const ucretli = ucretliAyarOf({ UCRETLI_PASS: opts.ucretliPass });
   const ilk = ilkAyarOf(opts.ilk ?? {}, ucretli, !!cfg);
+  const sureli = sureliAyarOf({ SURELI_SATIS: opts.sureliSatis });
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
   const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
@@ -573,7 +578,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
-          if (isPut && out.status === 200) out.body = { ...withGuest(out.body as object, guests), ...loginFields, ...(opts.gizlilikKayit ? gizlilikView(await accounts.store(tok!.id).load()) : {}) };
+          if (isPut && out.status === 200) out.body = { ...withGuest(out.body as object, guests), ...sureliField(sureli, Date.now()), ...loginFields, ...(opts.gizlilikKayit ? gizlilikView(await accounts.store(tok!.id).load()) : {}) };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -585,7 +590,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli, ilk)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
-        if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields, ...(opts.gizlilikKayit && tok ? gizlilikView(await accounts.store(tok.id).load()) : {}) };
+        if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...sureliField(sureli, Date.now()), ...loginFields, ...(opts.gizlilikKayit && tok ? gizlilikView(await accounts.store(tok.id).load()) : {}) };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // eski sürümün Google'dan alıp yazdığı e-posta adresi silinir

@@ -42,7 +42,7 @@ const GUN_MS = 86_400_000;
 const tamSayi = (v: unknown, az: number, cok: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= az && v <= cok;
 
 /** İstanbul gününün başladığı an; takvimde olmayan gün için null. */
-function gunBasi(v: unknown): number | null {
+export function gunBasi(v: unknown): number | null {
   const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
   if (!m) return null;
   const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);

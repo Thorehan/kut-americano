@@ -46,4 +46,5 @@ export * from './referral';
 export * from './pass';
 export * from './ucretliPass';
 export * from './ilkOdul';
+export * from './sureli';
 export * from './parca';
