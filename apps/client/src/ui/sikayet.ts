@@ -52,7 +52,12 @@ const isaret = (s: Phaser.Scene, c: Kap, x: number, y: number, ok: boolean) => {
 const hataYazi = (s: Phaser.Scene, c: Kap, x: number, y: number, w: number, mesaj: string) => {
   isaret(s, c, x + 48, y + 52, false);
   yaz(s, c, x + 88, y + 38, 'Gönderilemedi', 27, '#ffffff', w - 104);
-  c.add(txt(s, x + 88, y + 62, mesaj, 19, UI.cream, 800, { wordWrap: { width: w - 112 }, lineSpacing: 3 }));
+  const t = txt(s, x + 88, y + 62, mesaj, 19, UI.cream, 800, { wordWrap: { width: w - 112 }, lineSpacing: 3 });
+  // satırlar yakın boyda: son satırda tek sözcük kalmaz
+  const satir = t.getWrappedText().length;
+  let en = w - 112;
+  while (satir > 1 && en > 120 && t.setWordWrapWidth(en - 8).getWrappedText().length === satir) en -= 8;
+  c.add(t.setWordWrapWidth(en));
 };
 
 export interface KartSikayeti {
