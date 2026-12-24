@@ -67,6 +67,9 @@ export const FRAME_IDS = [
   'frame-kis',
   'frame-kis-orgu',
   'frame-kis-ustun',
+  // ücretli Pass (Kuzey Işığı, Buz Kanadı)
+  'frame-kis-isik',
+  'frame-kis-kanat',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 

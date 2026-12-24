@@ -12,6 +12,7 @@ import {
   PASS_YUZLERI,
   PROFIL_RESIMLERI,
   cleanAvatar,
+  cleanFrameId,
   cleanRackId,
   yuzAcik,
   type PassView,
@@ -146,14 +147,16 @@ describe('ödül alma', () => {
 });
 
 describe('ödül tablosu ve ana ürün', () => {
-  it('tablo: set, altı söz, profil resmi, yedi ana parça; her eşya bir kez, bot ve parça kutusu dışında', () => {
+  it('tablo: set, altı söz, profil resmi, iki çerçeve, yedi ana parça; her eşya bir kez, bot ve parça kutusu dışında', () => {
     const oduller = KADEME.map((t) => ucretliOdul(KIS, t)!);
-    expect(KADEME).toEqual([1, 2, 3, 4, 7, 8, 9, 11, 12, 15, 16, 17, 20, 21, 23, 24, 28, 29, 30]);
+    expect(KADEME).toEqual([1, 2, 3, 4, 7, 8, 9, 11, 12, 13, 15, 16, 17, 20, 21, 23, 24, 25, 28, 29, 30]);
     for (const t of SET_KADEME) expect(ucretliOdul(KIS, t)).toMatchObject({ tur: 'set', item: SET[PAID_SET_TIERS[t]] });
     expect(oduller.flatMap((r) => (r.no ? [r.no] : []))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const esya = oduller.flatMap((r) => (r.item ? [r.item] : []));
     expect([...esya, ANA.item].sort()).toEqual([...PAID_ITEMS].sort());
     for (const r of oduller.filter((x) => x.tur === 'soz')) expect(EMOTES.find((e) => e.id === r.emote)).toMatchObject({ kind: 'say', pass: true });
+    expect([13, 25].map((t) => ucretliOdul(KIS, t))).toEqual(['frame-kis-isik', 'frame-kis-kanat'].map((item) => ({ kind: 'paid', tur: 'cerceve', label: 'Çerçeve', item })));
+    for (const id of Object.values(KIS.paid.cerceveler!)) expect([cleanFrameId(id), isPaidPassItem(id)]).toEqual([id, true]);
     expect([cleanRackId(ANA.item), (BOT_RACKS as readonly string[]).includes(ANA.item)]).toEqual([ANA.item, false]);
     expect([...PAID_ITEMS].some((id) => id in PARCA_ESYA)).toBe(false);
   });
