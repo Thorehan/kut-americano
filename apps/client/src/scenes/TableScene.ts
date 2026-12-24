@@ -7167,29 +7167,24 @@ export class TableScene extends Phaser.Scene {
           ? `${KP}, internet gelince posta kutuna düşer`
           : `İnternetsiz günlük ${KP} sınırı doldu`
         : [okeyRewardLine(fg, KP, fg.levelKp > 0), seviye].filter(Boolean).join(' · ');
-      // Küt Pass puanı alt satırın başında; öbür ödüllerle birlikte sığmazsa üst satırın sağında
-      const pass = fg.pass ? `Küt Pass +${fg.pass}` : '';
-      const olcu = txt(this, 0, 0, [pass, odul].filter(Boolean).join(' · '), 13, UI.goldHex, 800);
-      const altta = !!pass && olcu.width <= 345;
-      const more = altta ? olcu.text : odul;
-      olcu.destroy();
-      if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
-      const rt = txt(this, cx - 270, more ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+      // Küt Pass puanı şeridin hemen üstünde kendi hapında: dar ekranda da okunur, öbür ödüllerle yarışmaz
+      if (fg.pass) {
+        const py = ry - 51;
+        const ph = txt(this, cx + 14, py, `Küt Pass +${fg.pass}`, 20, '#ffffff', 900).setOrigin(0.5);
+        const pw = ph.width + 64;
+        const pg = this.add.graphics();
+        pg.fillStyle(0x10305a, 1).fillRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
+        pg.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
+        pg.fillStyle(UI.gold, 1);
+        star8(pg, cx - pw / 2 + 22, py, 9, 0.5);
+        c.add([pg, ph]);
+      }
+      if (odul) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), odul, 345, 16, 13));
+      const rt = txt(this, cx - 270, odul ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
       // internetsizken alt satır KP'nin yerini söyler: seviye ödülü (hemen verildi) üst satırın sağında
       const lt = fg.mailed && seviye ? fitText(txt(this, rt.x + rt.width + 12, ry - 10, '', 15, UI.goldHex, 800).setOrigin(0, 0.5), seviye, 345 - rt.width - 12, 15, 13) : null;
       if (lt) c.add(lt);
-      const pt = pass && !altta ? txt(this, 0, ry - 10, pass, 15, UI.goldHex, 800).setOrigin(0, 0.5) : null;
-      const passYeri = () => {
-        if (!pt) return;
-        // "2 kat ✓" eklenince üst satır küçülür, Küt Pass yazısı yerinde kalır
-        const ara = lt?.active ? lt : null;
-        fitText(rt, rt.text, 345 - pt.width - 12 - (ara ? ara.width + 12 : 0), 22, 14, false);
-        ara?.setX(rt.x + rt.width + 12);
-        pt.setX((ara ? ara.x + ara.width : rt.x + rt.width) + 12);
-      };
-      if (pt) c.add(pt);
-      passYeri();
       const dbl = new Button(this, cx + 200, ry, 230, 50, fg.kp ? `2 Kat · +${fmt(fg.kp)}` : '2 Kat', async () => {
         if (fg.doubled) return;
         if (!fg.kp) return showNotice(this, 'info', `Günlük sınır doldu, bu oyunda katlanacak ${KP} yok.`);
@@ -7201,7 +7196,7 @@ export class TableScene extends Phaser.Scene {
         // internetsiz biten oyunda asıl ödül postada, katı hesapta: toplam tek sayı gibi yazılmaz
         lt?.destroy();
         rt.setText(fg.mailed ? `${rt.text}  · 2 kat ✓` : `+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
-        passYeri();
+        fitText(rt, rt.text, 345, 22, 14, false); // "2 kat ✓" eklenince sığsın
         dbl.setEnabled(false);
       }, UI.green, 18);
       dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled);
