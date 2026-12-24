@@ -52,3 +52,22 @@ export function kaydirma(gorunen: number, icerik: number, konum: number): { enCo
   const cubuk = enCok ? Math.max(44, (gorunen * gorunen) / icerik) : gorunen;
   return { enCok, konum: k, cubuk, cubukY: enCok ? (k / enCok) * (gorunen - cubuk) : 0 };
 }
+
+/** Profil > Kurallar'daki bir kartın sayıları. */
+export interface KuralSayisi {
+  ad: string;
+  oynadi: number;
+  acti: number;
+  bitirdi: number;
+  /** Bitirdiği ellerin oranı; hiç oynanmadıysa "—". */
+  oran: string;
+}
+
+/** Kural sayıları oyundaki sırayla (14 Çift Eli, 15 Elden Bitme). Kayıt kuralın adıyladır; sıra kaydı etkilemez. */
+export function kuralSayilari(per: Readonly<Record<string, { played: number; opened: number; won: number }>>): KuralSayisi[] {
+  return FULL_ORDER.map((i) => {
+    const ad = CONTRACTS[i].name;
+    const { played, opened, won } = per[ad] ?? { played: 0, opened: 0, won: 0 };
+    return { ad, oynadi: played, acti: opened, bitirdi: won, oran: played ? `%${Math.round((100 * won) / played)}` : '—' };
+  });
+}

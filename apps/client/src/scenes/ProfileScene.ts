@@ -1,7 +1,7 @@
 import { balon, sawBalon } from '../balon';
 import { balonCiz } from '../ui/balonCiz';
 import Phaser from 'phaser';
-import { CONTRACTS, FREE_SET_TIERS } from '@kut/core';
+import { FREE_SET_TIERS } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
@@ -77,6 +77,8 @@ import { type AlimAni, alimAni } from '../ui/alimAni';
 import { harcamaTut } from '../ui/kpFly';
 import { PARCA_GEREK, birlestirilebilir, derece, gunKutusuVar, onParca, parcaAcik, parcaView, parcalar } from '../parca';
 import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
+import { kuralKartlari } from '../ui/kuralKart';
+import { kuralSayilari } from '../view/kurallar';
 import { parcaGeri, parcaPencereAcik } from '../ui/parcaGeri';
 import { birlestirAni } from '../ui/parcaKutusu';
 import { videoYazi, videoYol, videoYolYazi, videoYoluCiz } from '../ui/videoYolu';
@@ -223,6 +225,8 @@ export class ProfileScene extends Phaser.Scene {
   /** K8 N1: önizleme Küt Pass'ten açıldı; kapanınca pass ekranına dönülür. */
   private backToPass = false;
   private profileSub: 'genel' | 'kurallar' | 'gorunum' = 'genel';
+  /** Kurallar sekmesinin kaydırması: ekran kendiliğinden yeniden çizilince (sunucu yanıtı) yerinde kalır. */
+  private kuralKonum = 0;
   private badgePage = 0;
   private shopKind: ShopKind = 'tile';
   /** KP Al sekmesinde açık paket türü. */
@@ -263,6 +267,7 @@ export class ProfileScene extends Phaser.Scene {
     this.shopKind = data?.shopKind ?? 'tile';
     if (this.shopKind === 'kpal' && !kpAlGorunur()) this.shopKind = 'tile';
     this.kpAlSayfa = 'kp';
+    this.kuralKonum = 0;
     this.body = null;
     this.sheet = null;
     this.pv = null;
@@ -537,6 +542,7 @@ export class ProfileScene extends Phaser.Scene {
       this.profileSub,
       (k) => {
         this.profileSub = k;
+        this.kuralKonum = 0;
         this.redraw();
       },
     );
@@ -573,32 +579,9 @@ export class ProfileScene extends Phaser.Scene {
     });
   }
 
-  /** Kural bazında istatistik: her kuralda oynanan, açılan, bitirilen el. */
+  /** Kural bazında istatistik: her kuralda oynanan, açılan, bitirilen el (kayan kartlar). */
   private renderRuleStats(c: Phaser.GameObjects.Container) {
-    const per = profile().stats.perContract;
-    const x0 = 492;
-    const cols = [x0 + 16, x0 + 400, x0 + 500, x0 + 600, x0 + 690];
-    const hy = 190;
-    [['Kural', 0], ['Oynadın', 1], ['Açtın', 2], ['Bitirdin', 3], ['Oran', 4]].forEach(([h, i]) =>
-      c.add(txt(this, cols[i as number], hy, h as string, 15, UI.muted, 900).setOrigin(i ? 0.5 : 0, 0.5)),
-    );
-    const g = this.add.graphics();
-    c.add(g);
-    const rowH = 31;
-    let any = false;
-    CONTRACTS.forEach((k, i) => {
-      const y = 222 + i * rowH;
-      const st = per[k.name] ?? { played: 0, opened: 0, won: 0 };
-      if (st.played) any = true;
-      g.fillStyle(0x06191b, i % 2 ? 0.3 : 0.55);
-      g.fillRoundedRect(x0, y - rowH / 2 + 1, 726, rowH - 2, 10);
-      c.add(txt(this, cols[0], y, `${i + 1}. ${k.name}`, 16, st.played ? UI.cream : UI.muted, 800).setOrigin(0, 0.5));
-      c.add(txt(this, cols[1], y, `${st.played}`, 16, '#fff', 900).setOrigin(0.5));
-      c.add(txt(this, cols[2], y, `${st.opened}`, 16, '#fff', 900).setOrigin(0.5));
-      c.add(txt(this, cols[3], y, `${st.won}`, 16, st.won ? UI.goldHex : '#fff', 900).setOrigin(0.5));
-      c.add(txt(this, cols[4], y, st.played ? `%${Math.round((100 * st.won) / st.played)}` : '—', 16, UI.muted, 900).setOrigin(0.5));
-    });
-    if (!any) c.add(txt(this, 855, 690 - 22, 'Henüz el oynamadın, oynadıkça burası dolar.', 15, UI.muted, 800).setOrigin(0.5));
+    kuralKartlari(this, c, kuralSayilari(profile().stats.perContract), this.kuralKonum, (k) => (this.kuralKonum = k));
   }
 
   private renderLooks(c: Phaser.GameObjects.Container) {
