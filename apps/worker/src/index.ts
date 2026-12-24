@@ -49,7 +49,7 @@ import {
   RequestNotice,
   SocialEnv,
   applyPeerOp,
-  cleanPublicCard,
+  hesapKarti,
   friendsOpOf,
   friendsRequest,
   presenceInfo,
@@ -710,13 +710,13 @@ async function testerPass(env: Env, auth: string | null, pass: unknown, ip: stri
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[] } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[] };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz };
 }
 
 function newCode(): string {
@@ -1627,7 +1627,7 @@ export class AccountDO extends DurableObject<Env> {
     const rec = await st.load();
     if (!rec || !(await secretMatches(rec, secret))) return null;
     // §61: kayıtlı oyun adı varsa kart onunla yazılır
-    const c = regCard(rec, cleanPublicCard(card));
+    const c = regCard(rec, hesapKarti(rec, card));
     if (c && JSON.stringify(c) !== JSON.stringify(rec.card)) await st.save({ ...rec, card: c });
     return presenceInfo({ ...rec, card: c ?? rec.card }, id);
   }

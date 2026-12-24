@@ -19,6 +19,7 @@ import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, ty
 import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
 import { passIfadeleri } from './emotes';
+import { passYuzleri, yuzAcik } from './yuzler';
 import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
@@ -26,7 +27,7 @@ import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import type { GizlilikKaydi } from './gizlilikKayit';
 import { type IlkAyar, type IlkData, ilkField, ilkHak } from './ilkOdul';
 import { type UcretliAyar, type UcretliPassData, ucretliAcik, ucretliAl, ucretliSahip, ucretliSuz, ucretliTest, ucretliView } from './ucretliPass';
-import { applyPassEvents, claimPass, eksikSozler, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
+import { applyPassEvents, claimPass, eksikEsyalar, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
 import { type ParcaAyar, type ParcaData, karsilamaKutusu, parcaField, parcaYaz, passKutuId, passKutuKademe, passKutulari } from './parca';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
@@ -268,14 +269,22 @@ export function countsView(rec: AccountRecord): { friendGames: number; invites: 
 /** testerPass: test araçları şifresi (yalnız sunucu içinden; oda listesi ve izleme). */
 export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim' | 'passTest';
 
-/** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
-/** Pass kademesiyle gelen eksik sözler eklenmiş kayıt; eksik yoksa aynı nesne. */
-function sozluHak(rec: AccountRecord, now: number): AccountRecord {
+/** İstemcinin gönderdiği herkese açık kart: Pass resmi yalnız hesap kazandıysa kalır. */
+export function hesapKarti(rec: AccountRecord, raw: unknown): PublicCard | null {
+  const card = cleanPublicCard(raw);
+  if (!card?.avatar || yuzAcik(card.avatar, passYuzleri(rec.passItems, isTesterRecord(rec)))) return card;
+  const { avatar: _, ...rest } = card;
+  return rest;
+}
+
+/** Alınmış Pass kademelerinin eksik eşyaları eklenmiş kayıt; eksik yoksa aynı nesne. */
+function esyaliHak(rec: AccountRecord, now: number): AccountRecord {
   const items = rec.passItems ?? [];
-  const next = rec.pass ? eksikSozler(passOf(rec.pass, now), items) : items;
+  const next = rec.pass ? eksikEsyalar(passOf(rec.pass, now), items) : items;
   return next === items ? rec : { ...rec, passItems: next };
 }
 
+/** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
 export function passViewOf(rec: AccountRecord, now: number, parca: ParcaAyar | null = null, ucretli: UcretliAyar | null = null): PassView {
   const kutu = passKutuKademe(rec, parca, now);
   const paid = ucretliView(rec, ucretli, now);
@@ -314,7 +323,8 @@ export async function accountRequest(
   const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
   const ifade = op === 'tester' ? passIfadeleri(rec.passItems, isTesterRecord(rec)) : [];
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ifade.length ? { ifade } : {}), ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
+  const yuz = op === 'tester' ? passYuzleri(rec.passItems, isTesterRecord(rec)) : [];
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ifade.length ? { ifade } : {}), ...(yuz.length ? { yuz } : {}), ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
   if (op === 'testerPass') {
     if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
@@ -342,9 +352,9 @@ export async function accountRequest(
       const next = passKutulari(karsilamaKutusu(rec, parca, now) ?? rec, parca, now);
       if (next !== rec) await store.save((rec = next));
     }
-    if (sozluHak(rec, now) !== rec) {
+    if (esyaliHak(rec, now) !== rec) {
       rec = (await store.load()) ?? rec;
-      const next = sozluHak(rec, now);
+      const next = esyaliHak(rec, now);
       if (next !== rec) await store.save((rec = next));
     }
     if (ilkHak(rec, ilk, now) !== rec) {
@@ -427,7 +437,7 @@ export async function accountRequest(
   // ücretli eşya yalnız kayıttan gelir: cihazın listesi hak doğurmaz
   const profile = ucretli ? ucretliSuz(rec, b.profile) : b.profile;
   // §54 K8: istemci herkese açık özeti de gönderir (eski istemci göndermez; eski kart kalır)
-  const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
+  const card = b.card === undefined ? rec.card : (hesapKarti(rec, b.card) ?? rec.card);
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
   // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)

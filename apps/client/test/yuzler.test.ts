@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Client, PROFIL_RESIMLERI, Room, type ServerMsg, cleanAvatar, cleanPublicCard } from '@kut/core';
+import { type Client, PROFIL_RESIMLERI, Room, type ServerMsg, cleanAvatar, cleanPublicCard, isPassYuzu } from '@kut/core';
 import { FACES, FACE_ROWS, faceIndex, isOldFace, newFace } from '../src/ui/yuzler';
 
 // K13 profil resimleri: saklanan değer, eski 16 resmin karşılığı, sunucu ve eski sürüm uyumu.
@@ -58,7 +58,7 @@ describe('profil resimleri (K13)', () => {
   });
 
   it('sunucu yeni ve eski değerleri aynen iletir', () => {
-    for (const f of PROFIL_RESIMLERI) {
+    for (const f of PROFIL_RESIMLERI.filter((x) => !isPassYuzu(x))) {
       const msgs: ServerMsg[] = [];
       const c: Client = { send: (m) => void msgs.push(m), close: () => {} };
       const room = new Room('YUZL', 'solo', 'classic', { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000, restoreGraceMs: 20_000 });

@@ -359,11 +359,11 @@ describe('Küt Pass: hesap uçları', () => {
     expect(again).toMatchObject({ status: 200, body: { already: true } });
     const kp = (await call('POST', '/v1/pass/claim', auth, { lane: 'free', tier: 1 }))!;
     expect(kp).toMatchObject({ status: 200, body: { reward: { kind: 'kp', kp: 60 } } });
-    expect(acc.map.get(id)!.passItems).toEqual(['tile-kis']);
+    expect(acc.map.get(id)!.passItems).toEqual(['tile-kis', 'yuz-karbereli']);
     expect(acc.map.get(id)!.pass!.claimed).toEqual([1, 6]);
     // ay dönünce kademeler yeniden alınabilir, eşyalar kalır
     const feb = (await call('GET', '/v1/pass', auth, null, Date.UTC(2027, 1, 2)))!;
-    expect((feb.body as { pass: PassView }).pass).toMatchObject({ active: false, claimed: [], items: ['tile-kis'] });
+    expect((feb.body as { pass: PassView }).pass).toMatchObject({ active: false, claimed: [], items: ['tile-kis', 'yuz-karbereli'] });
   });
 });
 

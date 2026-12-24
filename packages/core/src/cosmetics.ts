@@ -60,6 +60,7 @@ export const FRAME_IDS = [
   'frame-gece',
   // §72 B Küt Pass: Kış Masalı
   'frame-kis',
+  'frame-kis-orgu',
   'frame-kis-ustun',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
