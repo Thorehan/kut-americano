@@ -69,6 +69,7 @@ import { bildirKoltuk } from '../net/destek';
 import { parcaGeri } from '../ui/parcaGeri';
 import { kartSikayeti, sikayetAcik } from '../ui/sikayet';
 import { koltukSikayeti } from '../ui/sikayetPlan';
+import { adHarfi, susturmaKalir } from '../view/koltukAdi';
 import { kutuAc } from '../ui/parcaKutusu';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
@@ -753,6 +754,9 @@ export class TableScene extends Phaser.Scene {
     this.pressCharge = null;
     this.pressDrag = false;
     this.wasMyTurn = false;
+    const masa = data.online ? `oda ${connection.session?.code ?? ''}` : 'bot';
+    if (!susturmaKalir({ onceki: this.susturulanMasa, masa, suruyor: data.online ? !data.roundStartAt : !!data.resume })) this.mutedSeats = new Set();
+    this.susturulanMasa = masa;
     this.sikayet = false;
     this.sikayetKutusu = false;
     this.sikayetEdilen = new Set();
@@ -2094,6 +2098,7 @@ export class TableScene extends Phaser.Scene {
   private emoteLimit = new EmoteLimiter();
   /** "İfadelerini sustur": yalnız bu oyun, yalnız bu ekranda. */
   private mutedSeats = new Set<number>();
+  private susturulanMasa = '';
   /** Bot masası: botların bu oyundaki ifade sayısı (online odadaki botlarla aynı seyrek kural). */
   private botEmotes = new Map<number, number>();
 
@@ -6219,7 +6224,7 @@ export class TableScene extends Phaser.Scene {
       const ax = rx0 + (rank ? 62 : 34);
       const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
       // seçili çerçeve (kozmetik; K11 ile herkesinki görünür)
-      C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? p.name.slice(-1), this.frameOf(i)));
+      C.add(avatar(this, G, ax, y, 19, col, p.avatar ?? adHarfi(p.name), this.frameOf(i)));
       if (p.owner) C.add(ownerSeal(this, ax - 15, y - 15, 7));
       if (ciftOkeyOn(p.ciftOkey)) C.add(ciftOkeySeal(this, ax - 15, y + 15, 8, undefined, !!ciftOkeyOn(p.ciftOkeyMor)));
       if (isWinner) {
@@ -6981,7 +6986,7 @@ export class TableScene extends Phaser.Scene {
     const seatColor = (i: number) => s.players[i].color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][i % 4];
     const entries: Entry[] =
       s.mode === 'solo'
-        ? s.players.map((p) => ({ name: p.name, sub: '', score: p.score, mine: p.seat === 0, avatar: p.avatar ?? p.name.slice(-1), color: seatColor(p.seat) }))
+        ? s.players.map((p) => ({ name: p.name, sub: '', score: p.score, mine: p.seat === 0, avatar: p.avatar ?? adHarfi(p.name), color: seatColor(p.seat) }))
         : [0, 1].map((t) => {
             const ps = s.players.filter((p) => teamOf(p.seat) === t);
             return {
@@ -7642,7 +7647,7 @@ export class TableScene extends Phaser.Scene {
     const g = this.add.graphics();
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
-    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? (p.isBot ? p.name.slice(-1) : p.name.slice(0, 1)), this.frameOf(seat)));
+    c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? adHarfi(p.name), this.frameOf(seat)));
     // sağ üst köşe hediye düğmesine ayrıldı: ad ve haplar oraya girmez
     const sag = cx + W / 2 - 200;
     const nameT = fitText(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900), p.name, sag - (cx - W / 2 + 128), 28, 16, false);

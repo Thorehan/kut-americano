@@ -11,6 +11,7 @@ import { botFace } from '../ui/badgeIcons';
 import { rackImage } from '../ui/rackArt';
 import { faceTexture } from '../ui/yuzCiz';
 import { decorative } from '../ui/tokens';
+import { adHarfi } from './koltukAdi';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
@@ -163,7 +164,7 @@ export class SeatView {
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
 
-    const look = p.avatar ?? (/\d$/.test(p.name) ? p.name.slice(-1) : (p.name.startsWith('Bot ') ? p.name.slice(4) : p.name).slice(0, 1).toLocaleUpperCase('tr'));
+    const look = p.avatar ?? adHarfi(p.name);
     const bot = botFace(look);
     const person = faceTexture(this.scene, look, 21); // K13 profil resmi: dairenin (r 21) içi
     (this.root.getData('initial') as Phaser.GameObjects.Text).setText(bot || person ? '' : look);
