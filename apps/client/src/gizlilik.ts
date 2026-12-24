@@ -1,4 +1,5 @@
 import { accountId } from './account';
+import { gizlilikGorulduYaz, gorulenGizlilik } from './net/gizlilikKayit';
 import type { IconName } from './ui/icons';
 import { yeniOyuncu } from './ustaIpucu';
 
@@ -45,26 +46,10 @@ export const degisenler = (gorulen: number, liste = DEGISEN): GizlilikSatir[] =>
     .flatMap((s) => liste[s])
     .slice(0, 3);
 
-const KEY = 'kut-gizlilik';
-/** Depolama yazılamazsa aynı açılışta yeniden çıkmasın. */
-let oturumda = 0;
-
-export function gorulenSurum(): number {
-  try {
-    return Math.max(oturumda, Number(localStorage.getItem(KEY)) || 0);
-  } catch {
-    return oturumda;
-  }
-}
+/** Görülen sürüm tek yerde durur: net/gizlilikKayit.ts (cihaz ve hesap). */
+export const gorulenSurum = gorulenGizlilik;
+/** Düğmeye basıldı: cihaza yazılır, bekleyen yeni hesap açılır. */
+export const gizlilikGoruldu = (surum = GIZLILIK_SURUM) => gizlilikGorulduYaz(surum);
 
 export const siradakiGizlilik = (): GizlilikHal | null =>
   gizlilikHali({ yayinda: GIZLILIK_YAYINDA, gorulen: gorulenSurum(), surum: GIZLILIK_SURUM, yeniOyuncu: !accountId() || yeniOyuncu() });
-
-export function gizlilikGoruldu(surum = GIZLILIK_SURUM) {
-  oturumda = surum;
-  try {
-    localStorage.setItem(KEY, String(surum));
-  } catch {
-    /* depolama yok */
-  }
-}

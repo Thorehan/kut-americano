@@ -16,6 +16,8 @@ import { installPageBackdrop } from './pageBackdrop';
 import { setupNative } from './native';
 import { initAccount } from './account';
 import { enableClientCap } from './net/connection';
+import { hesapKapisi } from './net/gizlilikKayit';
+import { GIZLILIK_YAYINDA, siradakiGizlilik } from './gizlilik';
 import { initGifts } from './net/hediye';
 import { initParca } from './parcaBag';
 import { initFriends } from './net/friends';
@@ -80,6 +82,8 @@ void loadFonts().then(() => {
   });
   // anonim hesap + bulut yedeği (sessizce; bağlantı yoksa oyun aynen çalışır)
   enablePosta(); // posta kutusu ekranı var: davet ödülü ve KP'li kod kutuya düşer (N23)
+  // yeni oyuncunun hesabı gizlilik bilgilendirmesinden sonra açılır (ekran: MenuScene)
+  if (GIZLILIK_YAYINDA) hesapKapisi(() => siradakiGizlilik() === 'ilk');
   initAccount();
   // arkadaşlar: liste + çevrimiçi durum (§54 K8; eski sunucuda kendiliğinden kapalı kalır)
   initFriends();

@@ -59,6 +59,23 @@ describe('gizlilik bilgilendirmesi', () => {
     expect(G.gorulenSurum()).toBe(G.GIZLILIK_SURUM);
   });
 
+  it('yeni oyuncunun hesabı ekran görülene kadar bekler, görülünce açılır; var olan oyuncu beklemez', async () => {
+    const G = await yukle();
+    const { hesapKapisi, kapidaBekle } = await import('../src/net/gizlilikKayit');
+    const ilk = () => G.gizlilikHali({ yayinda: true, gorulen: G.gorulenSurum(), surum: G.GIZLILIK_SURUM, yeniOyuncu: d.yeni }) === 'ilk';
+    hesapKapisi(ilk);
+    d.yeni = false;
+    expect(kapidaBekle()).toBeNull();
+    d.yeni = true;
+    let acildi = false;
+    const soz = kapidaBekle()!.then(() => (acildi = true));
+    await new Promise((r) => setTimeout(r));
+    expect(acildi).toBe(false);
+    G.gizlilikGoruldu();
+    await soz;
+    expect(kapidaBekle()).toBeNull();
+  });
+
   it('değişenler: yalnız görülenden sonrakiler, yenisi başta, en çok üç', async () => {
     const { KISA, degisenler } = await yukle();
     const s = (ad: string) => ({ ...KISA[0], ad });
