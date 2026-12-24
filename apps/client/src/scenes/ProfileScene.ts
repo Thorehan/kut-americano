@@ -79,6 +79,7 @@ import { PARCA_GEREK, birlestirilebilir, derece, gunKutusuVar, onParca, parcaAci
 import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliDoku, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
 import { parcaGeri, parcaPencereAcik } from '../ui/parcaGeri';
 import { birlestirAni } from '../ui/parcaKutusu';
+import { videoYazi, videoYol, videoYolYazi, videoYoluCiz } from '../ui/videoYolu';
 import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
@@ -725,7 +726,11 @@ export class ProfileScene extends Phaser.Scene {
 
     c.add(sectionTitle(this, 868, 446, 'ÖDÜLLÜ VİDEO'));
     const left = videosLeft();
-    c.add(
+    const yol = videoYol();
+    if (yol) {
+      videoYoluCiz(this, c, 1043, 492, yol, { ara: 68, jeton: 38, kutu: 72, yazili: true, dokun: { w: 96, h: 96, dy: 8 }, derinlik: 2600 });
+      c.add(fitText(txt(this, 1043, 567, '', 16, UI.cream, 800).setOrigin(0.5), videoYolYazi(yol), 350, 16, 13));
+    } else c.add(
       txt(
         this,
         1043,
@@ -737,7 +742,7 @@ export class ProfileScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5),
     );
-    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? `İzle · +${nextVideoReward()}` : 'Yarın', async () => {
+    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? videoYazi(`İzle · +${nextVideoReward()}`) : 'Yarın', async () => {
       if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;
@@ -1155,7 +1160,9 @@ export class ProfileScene extends Phaser.Scene {
       }).setOrigin(0, 0.5),
     );
     const left = videosLeft();
-    const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
+    const yol = videoYol();
+    if (yol) videoYoluCiz(this, c, 944, 142, yol, { ara: 21, jeton: 17, kutu: 42, dokun: { w: 62, h: 88 }, derinlik: 2600 });
+    const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? videoYazi(`+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}`) : 'Yarın', async () => {
       if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;

@@ -61,6 +61,7 @@ import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { parcaGeri } from '../ui/parcaGeri';
 import { onParca } from '../parca';
+import { videoYazi, videoYol, videoYoluCiz } from '../ui/videoYolu';
 import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
@@ -781,10 +782,16 @@ export class MenuScene extends Phaser.Scene {
   private refreshVideo() {
     const next = nextVideoReward();
     const off = isOffline();
-    this.videoBtn.setLabel(next > 0 ? `+${next}` : 'Yarın').setColor(off ? NET_GRI : UI.amber).setAlpha(off ? NET_SOLUK : next > 0 ? 1 : 0.55);
+    this.videoBtn.setLabel(next > 0 ? videoYazi(`+${next}`) : 'Yarın').setColor(off ? NET_GRI : UI.amber).setAlpha(off ? NET_SOLUK : next > 0 ? 1 : 0.55);
     this.videoBadge.setAlpha(off ? 0.5 : 1);
     // ilerleme noktaları
     this.videoBadge.removeAll(true);
+    const yol = videoYol();
+    if (yol) {
+      videoYoluCiz(this, this.videoBadge, 0, 5, yol, { ara: 22, jeton: 17, kutu: 40, dokun: { w: 96, h: 44, dy: 6 }, derinlik: 2600 });
+      this.setKp(profile().kp);
+      return;
+    }
     const done = videosWatched();
     const pg = this.add.graphics();
     for (let i = 0; i < VIDEO_DAILY_LIMIT; i++) {
@@ -2354,6 +2361,7 @@ export class MenuScene extends Phaser.Scene {
           onParca(() => {
             d?.destroy();
             d = balonCiz(this, cx + 28, y - 36, balon('magaza'));
+            this.refreshVideo(); // günün kutusu sunucudan gelir
           }),
         );
       }

@@ -16,7 +16,7 @@ import { fitText, header, onTap, panel, popIn, popOut, txt } from './text';
 const MOR = 0x8a55ec;
 type KD = (typeof KUTU_DERECELERI)[number];
 
-const KAYNAK: [KutuKaynak, string][] = [['oyun', 'Oyun'], ['gun', '7. gün'], ['hos', 'Karşılama'], ['kp', 'KP'], ['pass', 'Pass']];
+const KAYNAK: [KutuKaynak, string][] = [['oyun', 'Oyun'], ['gun', '7. gün'], ['hos', 'Karşılama'], ['kp', 'KP'], ['pass', 'Pass'], ['video', 'Video']];
 const DERECELER: [KD | null, string][] = [[null, 'Rastgele'], ...KUTU_DERECELERI.map((d): [KD, string] => [d, DERECE[d].ad])];
 const SONUC: [KutuSonuc['tur'] | null, string][] = [[null, 'Çekiliş'], ['parca', 'Parça'], ['kopya', 'Kopya'], ['biten', 'Biten']];
 

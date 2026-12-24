@@ -14,7 +14,7 @@ export const PARCA_GEREK = 7;
 export type Derece = 'siradan' | 'seyrek' | 'nadir' | 'efsane';
 type KutuDerece = Exclude<Derece, 'siradan'>;
 export const KUTU_DERECELERI: readonly KutuDerece[] = ['seyrek', 'nadir', 'efsane'];
-export type KutuKaynak = 'oyun' | 'gun' | 'hos' | 'kp' | 'pass';
+export type KutuKaynak = 'oyun' | 'gun' | 'hos' | 'kp' | 'pass' | 'video';
 
 export interface Kutu {
   id: string;
@@ -48,6 +48,8 @@ export interface ParcaView {
   gunAcik: boolean;
   /** Sıradaki 7. gün kutusunun en erken anı; yeni kutu verilmiyorsa yok. */
   gunAcilir?: number;
+  /** Günün videoları: sayılan, kutu için gereken, bugünkü kutu verildi mi. Kaynak kapalıysa yok. */
+  video?: { say: number; gerek: number; kutu: boolean };
   oran: ParcaOran | null;
   al: KutuSatis | null;
   donusen: Donusen[];
@@ -98,7 +100,7 @@ const nesne = (v: unknown): Record<string, unknown> | null => (v && typeof v ===
 const sayi = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
 const yazilar = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const kutuDerece = (v: unknown): v is KutuDerece => KUTU_DERECELERI.includes(v as KutuDerece);
-const KAYNAKLAR: readonly KutuKaynak[] = ['oyun', 'gun', 'hos', 'kp', 'pass'];
+const KAYNAKLAR: readonly KutuKaynak[] = ['oyun', 'gun', 'hos', 'kp', 'pass', 'video'];
 const esyaVar = (id: unknown): id is string => typeof id === 'string' && THEMES.some((t) => t.id === id);
 const numara = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= PARCA_GEREK;
 
@@ -123,6 +125,7 @@ export function temizParca(raw: unknown): ParcaView | null {
   });
   const or = nesne(o.oran);
   const al = nesne(o.al);
+  const vid = nesne(o.video);
   return {
     sahip,
     acik: yazilar(o.acik),
@@ -130,6 +133,7 @@ export function temizParca(raw: unknown): ParcaView | null {
     biten: yazilar(o.biten).filter(kutuDerece),
     gunAcik: o.gunAcik === true,
     gunAcilir: typeof o.gunAcilir === 'number' ? o.gunAcilir : undefined,
+    ...(vid && sayi(vid.gerek) > 0 ? { video: { say: sayi(vid.say), gerek: sayi(vid.gerek), kutu: vid.kutu === true } } : {}),
     oran: or ? { ...ucDerece(or), tekrar: sayi(or.tekrar), kp: ucDerece(or.kp), acik: nesne(or.acik) ? ucDerece(or.acik) : undefined } : null,
     al: al && sayi(al.fiyat) > 0 ? { fiyat: sayi(al.fiyat), kalan: sayi(al.kalan), neden: (['hafta', 'dolu', 'bitti'] as const).find((n) => n === al.neden) } : null,
     donusen: Array.isArray(o.donusen)
