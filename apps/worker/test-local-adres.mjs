@@ -29,7 +29,7 @@ if (ADIM === 'yaz') {
   ok((await call('PUT', '/v1/profile', a.token, { profile: { name: 'Deneme', xp: 120 }, baseRev: 0 })).s === 200, 'profil yazıldı');
   ok((await call('POST', '/v1/auth/link', a.token, await belge('adres-bir'))).s === 200, 'Google bağlandı');
   const adresli = !!(await ben(a.token)).email;
-  console.log(adresli ? '     önceki sürüm adresi saklıyor' : '     önceki sürüm adresi zaten saklamıyor');
+  console.log(adresli ? '::notice::önceki sürüm adresi saklıyor' : '::notice::önceki sürüm adresi zaten saklamıyor');
   ok(((await dizinde('adres-iki')).mail === true) === adresli, 'dizin kayıtla aynı');
   writeFileSync(DOSYA, JSON.stringify({ a: { ...a, adresli } }));
 } else {
