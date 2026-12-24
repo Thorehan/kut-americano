@@ -45,6 +45,13 @@ function sahne() {
       }
     },
   };
+  // Phaser'daki gibi: sahnenin saati de 'update' dinler ve sıradaki işi, çizimden önce, aynı karenin içinde yapar
+  let saatIsi: (() => void) | null = null;
+  events.on('update', () => {
+    const is = saatIsi;
+    saatIsi = null;
+    is?.();
+  });
   const time = { now: 0, delayedCall: () => {} };
   const scene = {
     events,
@@ -66,7 +73,7 @@ function sahne() {
       },
     },
   };
-  return { scene, say, dinleyen: () => dinle.filter((d) => d.ad === 'update').length, kare: () => ((time.now += 16), events.emit('update')) };
+  return { scene, say, saatten: (is: () => void) => void (saatIsi = is), dinleyen: () => dinle.filter((d) => d.ad === 'update').length - 1, kare: () => ((time.now += 16), events.emit('update')) };
 }
 
 const kutu = { x: 100, y: 500, w: 80, h: 40 };
@@ -104,12 +111,19 @@ describe('öğretici bitince karartma çizimi durur (yavaş telefonda donma)', (
   it.each(HALLER)('%s: ışık yanarken biterse sonraki kareler silinen dokuya yazmaz', (_ad, stage, section) => {
     const a = ac(stage, section);
     isikYak(a);
-    a.t.complete();
+    a.saatten(() => a.t.complete());
     expect(() => {
       for (let i = 0; i < 40; i++) a.kare();
     }).not.toThrow();
     expect(a.dinleyen()).toBe(0);
     if (stage === 'long') expect(h.profil.tutorialLong).toBe(section + 1);
+  });
+
+  it('kare dışında (dokunuşla) biterse de durur', () => {
+    const a = ac('long', 1);
+    isikYak(a);
+    a.t.complete();
+    expect(() => a.kare()).not.toThrow();
   });
 
   it('son bölüm (ışıksız) biter ve çizim durur', () => {

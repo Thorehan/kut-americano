@@ -1623,6 +1623,7 @@ export class TutorialRunner {
   }
 
   private drawSpots() {
+    if (this.spotsOff) return;
     this.spot.draw(this.spots());
     const [from, to] = this.swipePath();
     const idle = this.idleTarget();
@@ -1644,13 +1645,17 @@ export class TutorialRunner {
     }
   }
 
+  /** Çizim durdu mu: karenin ortasında (sahne saatinden) durdurulunca dinleyici o karede bir kez daha çağrılır. */
+  private spotsOff = false;
+
   private stopSpots() {
+    this.spotsOff = true;
     this.scene.events.off('update', this.drawSpots, this);
   }
 
   /**
    * Bitiş penceresi açılırken kutu, karartma ve parmak ipucu kalkar. Çizim önce durur: karartma sönmeden
-   * dokusu silinirse (yavaş telefon) sonraki kare silinen dokuya yazar ve oyun döngüsü donar.
+   * dokusu silinirse (yavaş telefon) çizim silinen dokuya yazar ve oyun döngüsü donar.
    */
   private removeGuides() {
     this.stopSpots();
