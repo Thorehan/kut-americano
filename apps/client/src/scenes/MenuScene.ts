@@ -77,7 +77,7 @@ import { friendsBadge, onFriends, refreshFriends, setWhere } from '../net/friend
 import type { PreviewSpec } from '../preview';
 import { onPass } from '../pass';
 import { kpAlGorunur } from '../paketler';
-import { passMenuCard, showPass } from '../ui/pass';
+import { passGeri, passMenuCard, showPass } from '../ui/pass';
 import { canInstall, onInstallChange, promptInstall } from '../pwa/install';
 import { VERSION_LABEL, applyUpdate, checkUpdate, consumeJustUpdated, consumeResumeAfterUpdate, onUpdate, updatePending } from '../update';
 
@@ -803,6 +803,7 @@ export class MenuScene extends Phaser.Scene {
     if (formBack()) return true;
     if (parcaGeri(this)) return true;
     if (ustaGeri(this)) return true;
+    if (passGeri(this)) return true;
     if (this.prefInfo?.active) {
       if (this.prefInfoClose) this.prefInfoClose();
       else popOut(this, this.prefInfo);

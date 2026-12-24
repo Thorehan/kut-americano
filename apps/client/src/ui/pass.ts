@@ -302,6 +302,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     done = true;
     c.destroy();
   };
+  c.setData('passKapat', close);
   onTap(dim, close);
   const by = Y0 + H - 50;
   if (previewId && slot) {
@@ -360,6 +361,15 @@ function kutuSirala(scene: Phaser.Scene, kok: Phaser.GameObjects.Container, yol:
   scene.time.delayedCall(1100, ac);
 }
 
+/** Android geri: Pass'in en üstteki penceresini (yoksa ekranın kendisini) kapatır. Dönen: bir şey kapandı mı. */
+export function passGeri(scene: Phaser.Scene): boolean {
+  let ust: Phaser.GameObjects.Container | null = null;
+  for (const o of scene.children.list as Phaser.GameObjects.Container[]) if (o.active && o.getData('passKapat') && (!ust || o.depth >= ust.depth)) ust = o;
+  if (!ust) return false;
+  (ust.getData('passKapat') as () => void)();
+  return true;
+}
+
 /** Pass ekranı (tam ekran katman). `onClose`: menü kartı tazelensin. */
 export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.GameObjects.Container {
   sawBalon('pass');
@@ -375,6 +385,7 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
     root.destroy();
     onClose?.();
   };
+  root.setData('passKapat', close);
   const render = () => {
     body?.destroy();
     body = scene.add.container(0, 0);
@@ -920,6 +931,7 @@ export const PASS_SOURCES: [string, string, string][] = [
 /** "Puanlar" penceresi. */
 export function showPassPoints(scene: Phaser.Scene, v: PassView | null = passState()) {
   const c = scene.add.container(0, 0).setDepth(2600);
+  c.setData('passKapat', () => c.destroy());
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   onTap(dim, () => c.destroy());
   c.add(dim);
@@ -954,6 +966,7 @@ export function showPassPoints(scene: Phaser.Scene, v: PassView | null = passSta
 /** Pass (ücretli yol) "yakında" penceresi. */
 export function showPassSoon(scene: Phaser.Scene) {
   const c = scene.add.container(0, 0).setDepth(2600);
+  c.setData('passKapat', () => c.destroy());
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   onTap(dim, () => c.destroy());
   c.add(dim);
@@ -989,6 +1002,7 @@ export function showPassSoon(scene: Phaser.Scene) {
 export function showPassSetWon(scene: Phaser.Scene, v: PassView) {
   const theme = passTheme(v)!;
   const c = scene.add.container(0, 0).setDepth(2600);
+  c.setData('passKapat', () => c.destroy());
   c.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.7).setOrigin(0).setInteractive());
   const W = 760;
   const H = 520;
@@ -1035,6 +1049,7 @@ export function showPassPieceWon(scene: Phaser.Scene, tier: number, v: PassView)
   const have = new Set(tiers.filter((t) => v.claimed.includes(t) || t === tier));
   const n = have.size;
   const c = scene.add.container(0, 0).setDepth(2600);
+  c.setData('passKapat', () => c.destroy());
   c.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.65).setOrigin(0).setInteractive());
   const W = 700;
   const H = 470;
