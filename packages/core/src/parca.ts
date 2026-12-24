@@ -367,7 +367,7 @@ export function passKutulari(rec: AccountRecord, a: ParcaAyar | null, now: numbe
   const verilen = pass.kutu ?? [];
   const eksik = (passKutuKademe(rec, a, now) ?? []).filter((t) => pass.claimed.includes(t) && !verilen.includes(t));
   if (!eksik.length) return rec;
-  return eksik.reduce((r, t) => kutuEkle(r, { id: passKutuId(pass.m, t), k: 'pass', at: now }), { ...rec, pass: { ...pass, kutu: [...verilen, ...eksik] } });
+  return eksik.reduce<AccountRecord>((r, t) => kutuEkle(r, { id: passKutuId(pass.m, t), k: 'pass', at: now }), { ...rec, pass: { ...pass, kutu: [...verilen, ...eksik] } });
 }
 
 // ------------------------------------------------------------------ profil yazımı ve görünüm
