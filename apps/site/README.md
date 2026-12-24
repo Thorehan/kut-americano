@@ -320,8 +320,10 @@ metinle aynı kalmalıdır.
     - "Yeniden diz": 20,5 → 45 px (görünmez pay).
   - S3: h1 `letter-spacing: -0.015em; line-height: 1.1`, h2 `-0.01em; 1.15`; h3 ve büyük harfli etiketler aynı. Ana sayfa h1'i (kendi satır yüksekliği 1.1) beş genişlikte yine iki satır, taşma yok.
   - Ölçüm: dokunma alanı `elementFromPoint` ile gerçek basılan noktalardan, 360 / 390 / 412 ve 390 genişlikte %150 / %200 yakınlaştırmada (büyük yazı). 10 sayfa × 5 genişlik yerleşim 0, kırık bağlantı 0, yeni tek kelimelik satır 0. İlk ekran değişmedi (1280×800 masa 101–588; 390×844 masa 398–666, alt çubuk 775). Görüntüler `docs/ui-cila/site-dokunma/`.
-- **Dokunma alanı ve son satır, ikinci tur (istişare 2026-12-24; dal site-dokunma-2, taban dfb28f6):**
+- **Dokunma alanı ve son satır, ikinci tur (istişare 2026-12-24; dal site-dokunma-2, taban 03e6cd7):**
   - Logo: görünen 34 px, görünmez payla 44 px. "Kuralları oyunda dene" kutusundaki "Hemen oyna": 40 → 44 px (görünen boy da 4 px büyür). Menü çipleri S2'den beri zaten görünmez payla 44 px üstünde.
+  - Adım numaraları (sahneler ve örnekler) 42,5 → 44 px; yazıların başındaki "Ana sayfa" yolu 20 → 46 px (ikisi de görünmez pay, görünüş aynı).
+  - Ölçüm: 11 sayfa × 5 genişlik, bütün sahne adımları; dokunma alanı `elementFromPoint` ile gerçek basılan noktadan. Yerleşim bulgusu 0, tek kelimelik son satır 62 → 0, telefon ve tablet genişliğinde 44 px altı dokunma alanı 0, 783 iç bağlantıda kırık 0. Yazı içindeki bağlantılar ölçüme girmez. Görüntüler `docs/ui-cila/site-dokunma-2/`.
   - Son iki kelime artık `build.mjs` `sonSatir` ile kendiliğinden bağlanır (paragraf, madde, h1–h3; dört kelimeden kısa metin hariç). Kaynakta `&nbsp;` yazmak gerekmez.
 - **15 kuralın örneği (kullanıcı 2026-12-22: "B: Kural seç, örneği gör"; dal kural-ornek, taban e0e0474):** Nasıl oynanır › "Elin kuralını açmak" bölümünün sonunda (`#kural-ornekleri`, `<!--ornek:kurallar-->`, `sahne.mjs` `KURALLAR` + `renderKuralSeridi`). Var olan metin yerinde; yan listeye bir satır eklendi.
   - Düzen Eller sayfasındaki şeritle aynı stilleri kullanır; açılışta 1. el seçili. Örnekler oyun sohbetinin listesinden, sıra tam oyun sırası (14 Çift Eli, 15 Elden Bitme); kural motoruyla denendi: 15/15.

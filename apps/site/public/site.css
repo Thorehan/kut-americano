@@ -201,7 +201,8 @@ p { margin: 0 0 0.9em; }
 .paper a { color: #0a6e62; font-weight: 800; }
 .paper a.play { color: #fff; text-decoration: none; }
 .breadcrumb { font-size: 14px; color: var(--ink-soft); margin-bottom: 8px; font-weight: 700; }
-.breadcrumb a { color: var(--ink-soft); }
+.breadcrumb a { color: var(--ink-soft); position: relative; }
+.breadcrumb a::after { content: ""; position: absolute; inset: -13px -8px; }
 
 .ex { display: grid; gap: 10px; margin: 12px 0 16px; }
 .ex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px; border-radius: 14px; background: #f1e6cc; }
@@ -636,6 +637,6 @@ a:focus-visible, .btn-ghost:focus-visible, .page-card:focus-visible { outline: 3
 .sahne .dug, .sahne .dugmeler .play { min-height: 44px; box-sizing: border-box; }
 .sahne .noktalar { gap: 12px; }
 .sahne .nokta { position: relative; }
-.sahne .nokta::after { content: ''; position: absolute; inset: -7px; }
+.sahne .nokta::after { content: ''; position: absolute; inset: -7.5px; }
 /* 44 px düğmede yazının mürekkebi 1 px yukarıda kalıyordu (Nunito): yazı 1 px aşağı */
 .sahne .dug { padding-top: 12px !important; padding-bottom: 10px !important; }
