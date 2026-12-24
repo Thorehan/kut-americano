@@ -10,12 +10,12 @@ const h = vi.hoisted(() => {
     });
     return p;
   };
-  return { nesne, profil: { tutorialLong: 0, badges: [] as string[] } };
+  return { nesne, profil: {} as { tutorialLong?: number; tutorialParts?: string[] }, pencere: [] as { id: string; hepsi: boolean; rozet: unknown }[] };
 });
 vi.mock('phaser', () => ({ default: {} }));
-vi.mock('../src/profile', () => ({ profile: () => h.profil, saveProfile: () => {}, award: () => null }));
+vi.mock('../src/profile', () => ({ profile: () => h.profil, saveProfile: () => {}, award: (id: string) => ({ id }) }));
 vi.mock('../src/sfx', () => ({ haptic: () => {}, sfx: new Proxy({}, { get: () => () => {} }) }));
-vi.mock('../src/ui/rewards', () => ({ showBadge: () => {} }));
+vi.mock('../src/ui/ogreticiWin', () => ({ ogreticiBitis: (_s: unknown, o: { id: string; hepsi: boolean; rozet: unknown }) => void h.pencere.push(o) }));
 vi.mock('../src/ui/Button', () => ({ Button: class { constructor() { return h.nesne(); } } }));
 vi.mock('../src/ui/tasliYazi', () => ({ TasliYazi: class { constructor() { return h.nesne(); } } }));
 vi.mock('../src/ui/ustaCiz', () => ({ ustaBust: () => h.nesne() }));
@@ -24,7 +24,8 @@ vi.mock('../src/ui/icons', () => ({ icon: (n: string) => n }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 
 import { Game } from '@kut/core';
-import { LONG_SECTIONS, TutorialRunner, setupTutorialGame, type SpotCtx, type TutorialStage } from '../src/tutorial';
+import { BOLUMLER, EK_KONULAR } from '../src/ogretici';
+import { TutorialRunner, setupTutorialGame, type SpotCtx, type TutorialStage } from '../src/tutorial';
 
 /** Dokusu silinince (Phaser'daki gibi) getContext() null dönen sahne; `kare` oyunun bir karesidir. */
 function sahne() {
@@ -79,7 +80,7 @@ function sahne() {
 const kutu = { x: 100, y: 500, w: 80, h: 40 };
 const ctx = (): SpotCtx => ({
   tilePos: () => ({ x: 200, y: 560 }), button: () => kutu, meld: () => kutu, myZone: () => kutu, deck: () => ({ x: 640, y: 260 }), discardSpot: () => ({ x: 1000, y: 460 }),
-  sideSpot: () => ({ x: 280, y: 460 }), rulePanel: () => kutu, rack: () => kutu, selected: () => new Set(), stagedCount: () => 0, stagedIds: () => [], stagedGroups: () => [],
+  sideSpot: () => ({ x: 280, y: 460 }), rulePanel: () => kutu, partner: () => kutu, rack: () => kutu, selected: () => new Set(), stagedCount: () => 0, stagedIds: () => [], stagedGroups: () => [],
   rotated: () => new Set(), rackMoves: () => 0, sorts: () => ({ seri: 0, kut: 0 }), istakaRow: () => null, claimButton: () => null, idleMs: () => 0,
 });
 
@@ -100,15 +101,20 @@ function isikYak(a: ReturnType<typeof ac>) {
   expect(a.say.cizim).toBeGreaterThan(10);
 }
 
-beforeEach(() => void (h.profil.tutorialLong = 0));
+beforeEach(() => {
+  h.profil = {};
+  h.pencere = [];
+});
 
 describe('öğretici bitince karartma çizimi durur (yavaş telefonda donma)', () => {
   const HALLER: [string, TutorialStage, number][] = [
     ['kısa', 'basic', 0],
     ['okeyle bitiş', 'okey', 0],
-    ...LONG_SECTIONS.slice(0, -1).map((ad, i): [string, TutorialStage, number] => [`${i + 1}. bölüm: ${ad}`, 'long', i]),
+    ...BOLUMLER.map((b, i): [string, TutorialStage, number] => [`${i + 1}. bölüm: ${b.ad}`, 'long', i]),
+    ...EK_KONULAR.slice(0, 3).map((e, i): [string, TutorialStage, number] => [`ek konu: ${e.ad}`, 'ek', i]),
   ];
-  it.each(HALLER)('%s: ışık yanarken biterse sonraki kareler silinen dokuya yazmaz', (_ad, stage, section) => {
+  const KIMLIK = ['kisa', 'okey', ...BOLUMLER.map((b) => b.id), ...EK_KONULAR.slice(0, 3).map((e) => e.id)];
+  it.each(HALLER)('%s: ışık yanarken biterse sonraki kareler silinen dokuya yazmaz', (ad, stage, section) => {
     const a = ac(stage, section);
     isikYak(a);
     a.saatten(() => a.t.complete());
@@ -116,7 +122,9 @@ describe('öğretici bitince karartma çizimi durur (yavaş telefonda donma)', (
       for (let i = 0; i < 40; i++) a.kare();
     }).not.toThrow();
     expect(a.dinleyen()).toBe(0);
-    if (stage === 'long') expect(h.profil.tutorialLong).toBe(section + 1);
+    const id = KIMLIK[HALLER.findIndex((x) => x[0] === ad)];
+    expect(h.profil.tutorialParts).toEqual([id]);
+    expect(h.pencere.map((p) => p.id)).toEqual([id]); // pencere bir kez açılır
   });
 
   it('kare dışında (dokunuşla) biterse de durur', () => {
@@ -126,11 +134,16 @@ describe('öğretici bitince karartma çizimi durur (yavaş telefonda donma)', (
     expect(() => a.kare()).not.toThrow();
   });
 
-  it('son bölüm (ışıksız) biter ve çizim durur', () => {
-    const a = ac('long', LONG_SECTIONS.length - 1);
-    a.t.complete();
-    a.kare();
-    expect([a.dinleyen(), h.profil.tutorialLong]).toEqual([0, LONG_SECTIONS.length]);
+  it('rozet: beşinci bölümle, kısa öğreticiyle ve okeyle bitişle gelir; tek bölüm ya da ek konu getirmez', () => {
+    for (const i of [4, 0, 2, 1]) ac('long', i).t.complete();
+    ac('ek', 1).t.complete();
+    expect(h.pencere.every((p) => !p.hepsi && !p.rozet)).toBe(true);
+    ac('long', 3).t.complete();
+    expect(h.pencere.at(-1)).toMatchObject({ hepsi: true, rozet: { id: 'tutorial' } });
+    ac('long', 3).t.complete();
+    expect(h.pencere.at(-1)).toMatchObject({ hepsi: false, rozet: null });
+    ac('basic').t.complete();
+    expect(h.pencere.at(-1)?.rozet).toBeTruthy();
   });
 
   it('yarıda çıkınca (sahne kapanır) çizim durur; bittikten sonra kapanmak da sorun değil', () => {

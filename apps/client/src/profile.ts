@@ -99,8 +99,10 @@ export interface Profile {
   testerPenalties?: boolean;
   /** Okey deneyimi (ilk açılışta sorulur; Ayarlar'dan değişir): uzun ya da kısa öğretici (§26 A1). */
   experience?: Experience;
-  /** Uzun öğreticide tamamlanan bölüm sayısı (kaldığı yerden sürer). */
+  /** 12 bölümlük eski öğreticide tamamlanan bölüm sayısı: yalnız okunur, yeni bölümlere çevrilir (ogretici.ts). */
   tutorialLong?: number;
+  /** Öğreticinin bitirilen parçaları (ogretici.ts OgreticiParca). */
+  tutorialParts?: string[];
   /** Animasyonları azalt (Ayarlar). Seçilmediyse cihazın "hareketi azalt" tercihi geçerli. */
   reduceMotion?: boolean;
   /** Eski "Taşları ben dağıtayım" ayarı (§34 C7). K23 (N31) ile kalktı: kayıtlı değer okunmaz, zararsız. */

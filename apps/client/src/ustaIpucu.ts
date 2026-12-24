@@ -1,3 +1,4 @@
+import { ogreticiBasladi } from './ogretici';
 import { profile } from './profile';
 
 /**
@@ -58,7 +59,7 @@ export function yeniOyuncu(): boolean {
   } catch {
     /* depolama yok */
   }
-  return p.stats.gamesPlayed === 0 && !p.badges.includes('tutorial') && ogretici !== '1' && !(p.tutorialLong ?? 0);
+  return p.stats.gamesPlayed === 0 && !p.badges.includes('tutorial') && ogretici !== '1' && !ogreticiBasladi(p);
 }
 
 /** Davet bağlantısıyla gelen yeni oyuncu doğrudan odaya gider; karşılama menüye ilk dönüşünde çıkar. */

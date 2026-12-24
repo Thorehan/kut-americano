@@ -144,7 +144,7 @@ import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingS
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
 import { masaDokusu, setMasaDokusu } from '../masaGorunumu';
-import { SpotCtx, TUT_USTA, TutorialRunner } from '../tutorial';
+import { SpotCtx, TUT_USTA, TutorialRunner, ogreticiMasasi, ogreticiTuru } from '../tutorial';
 import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
 import {
@@ -824,29 +824,17 @@ export class TableScene extends Phaser.Scene {
         restore: this.mode.resume,
       });
     if (this.mode.tutorial) {
-      const t = this.mode.tutorial;
-      const stage = t === 'okey' || t === 'long' ? t : 'basic';
-      const section = this.mode.tutorialSection ?? 0;
       this.tutorial = new TutorialRunner(
         this,
         () => this.s,
         this.spotCtx(),
-        stage,
-        (a) => {
-          // kısa öğretici ve okeyle bitiş örneği bitince "öğretici yapıldı" (uzun öğretici son bölümde kendisi yazar)
-          if (stage !== 'long') {
-            try {
-              localStorage.setItem('kut-tutorial-done', '1');
-            } catch {
-              /* depolama yok */
-            }
-          }
-          if (a === 'play') this.scene.start('table', { mode: 'solo' });
-          else if (a === 'next') this.scene.start('table', { mode: 'solo', tutorial: 'long', tutorialSection: section + 1 } satisfies TableData);
-          else if (a === 'example' || a === 'again') this.scene.start('table', { mode: 'solo', tutorial: 'okey' } satisfies TableData);
+        ogreticiTuru(this.mode.tutorial),
+        (c) => {
+          if (c.git === 'oyun') this.scene.start('table', { mode: 'solo', length: c.el } satisfies TableData);
+          else if (c.git === 'ogretici') this.scene.start('table', ogreticiMasasi(c.tur, c.bolum));
           else this.scene.start('menu');
         },
-        section,
+        this.mode.tutorialSection ?? 0,
       );
       // yeni adım: önceki adımdan kalan seçim, hazırlık ve yan çevirme adımın beklediği hale gelir
       this.tutorial.onStepStart = (exp) => {
@@ -1409,6 +1397,10 @@ export class TableScene extends Phaser.Scene {
       discardSpot: () => this.slotAnchor(0),
       sideSpot: () => this.discardPos(3),
       rulePanel: () => ({ ...RULE_CARD, w: this.ruleInner.w }),
+      partner: () => {
+        const { root, size } = this.seats[2];
+        return { x: root.x - size.w / 2, y: root.y - size.h / 2, w: size.w, h: size.h };
+      },
       selected: () => this.selected,
       stagedCount: () => this.staged.length,
       stagedIds: () => this.staged.flat(),
@@ -7557,7 +7549,7 @@ export class TableScene extends Phaser.Scene {
       y += 72;
       c.add(
         new Button(this, cx, y, 320, 58, 'Öğreticiyi baştan başlat', () => {
-          this.scene.restart({ mode: 'solo', tutorial: this.mode.tutorial, tutorialSection: this.mode.tutorialSection } satisfies TableData);
+          this.scene.restart(ogreticiMasasi(ogreticiTuru(this.mode.tutorial), this.mode.tutorialSection));
         }, UI.amber, 19).setIcon(icon('cap'), 28),
       );
     }

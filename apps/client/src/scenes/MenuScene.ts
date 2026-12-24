@@ -46,7 +46,9 @@ import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../
 import { ustaGeri, ustaIpucu, ustaKarsilama } from '../ui/anlatici';
 import { ustaBust } from '../ui/ustaCiz';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur } from '../ui/tokens';
-import { LONG_SECTIONS } from '../tutorial';
+import { siradaki } from '../ogretici';
+import { type TutorialStage, ogreticiMasasi } from '../tutorial';
+import { ogreticiHarita } from '../ui/ogreticiWin';
 import { showNotice, stackNotices } from '../ui/notice';
 import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
 import { openCustomList } from '../ui/customList';
@@ -103,9 +105,9 @@ export interface TableData {
   mode: GameMode;
   /** Online oyunda sunucuya bağlı kontrolcü. */
   online?: OnlineController;
-  /** Öğretici: true/'basic' kısa · 'okey' okeyle bitiş örneği · 'long' uzun (bölümlü). */
-  tutorial?: boolean | 'basic' | 'okey' | 'long';
-  /** Uzun öğreticide oynanacak bölüm (0 tabanlı). */
+  /** Öğretici: true/'basic' kısa · 'okey' okeyle bitiş eli · 'long' bölümler · 'ek' ek konular. */
+  tutorial?: boolean | TutorialStage;
+  /** Öğreticide oynanacak bölüm ya da ek konu (0 tabanlı). */
   tutorialSection?: number;
   /** Bitiş ekranı önizlemesi (?onizleme). */
   preview?: PreviewSpec;
@@ -2370,14 +2372,12 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  /** Kısa öğretici ('basic') ya da uzun öğreticinin bir bölümü ('long'). */
-  private startTutorial(kind: 'basic' | 'long' = 'basic', section = 0) {
+  /** Kısa öğretici, bir bölüm, ek konu ya da okeyle bitiş eli. */
+  private startTutorial(tur: TutorialStage = 'basic', bolum = 0) {
     if (this.updateFirst()) return; // §36 B5
     haptic(HAPTIC.light);
     this.cameras.main.fadeOut(fadeDur(200), 7, 29, 21);
-    this.cameras.main.once('camerafadeoutcomplete', () =>
-      this.scene.start('table', { mode: 'solo', tutorial: kind, tutorialSection: kind === 'long' ? section : undefined } satisfies TableData),
-    );
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('table', ogreticiMasasi(tur, bolum)));
   }
 
   /** Hiç oynamamış, öğretici görmemiş oyuncu (mevcut oyunculara deneyim sorusu sorulmaz). */
@@ -2385,14 +2385,8 @@ export class MenuScene extends Phaser.Scene {
     return yeniOyuncu();
   }
 
-  /** Uzun öğreticide kaldığın bölüm (hepsi bittiyse 0: baştan). */
-  private longSection(): number {
-    const n = profile().tutorialLong ?? 0;
-    return n >= LONG_SECTIONS.length ? 0 : n;
-  }
-
   /**
-   * Deneyim seçimi (§26 A1): Tamamen yeniyim → uzun öğretici · Okey biliyorum → kısa ·
+   * Deneyim seçimi (§26 A1): Tamamen yeniyim → öğretici bölümleri · Okey biliyorum → kısa ·
    * Küt biliyorum → kısa öğretici teklif edilir, "Atla" ile menü. Ayarlar'dan açılınca yalnız kaydeder.
    */
   private showExperience(fromSettings = false) {
@@ -2419,7 +2413,7 @@ export class MenuScene extends Phaser.Scene {
     const close = () => popOut(this, c);
     const cur = profile().experience;
     const cards: { k: Experience; ic: IconName; color: number; sub: string; tut: string }[] = [
-      { k: 'new', ic: 'cap', color: 0x2e9a5c, sub: 'Hiç okey oynamadım', tut: 'Uzun öğretici · 12 kısa bölüm' },
+      { k: 'new', ic: 'cap', color: 0x2e9a5c, sub: 'Hiç okey oynamadım', tut: 'Öğretici · 5 kısa bölüm' },
       { k: 'okey', ic: 'play', color: 0x3b8fe6, sub: "Okey oynadım,\nKüt'ü bilmiyorum", tut: 'Kısa öğretici · ~3 dk' },
       { k: 'kut', ic: 'trophy', color: 0xe0962a, sub: "Kural Okey'i\nbiliyorum", tut: 'Kısa öğretici ya da atla' },
     ];
@@ -2459,7 +2453,7 @@ export class MenuScene extends Phaser.Scene {
         if (!fromSettings && it.k === 'kut') return popOut(this, c, () => this.showKutOffer());
         close();
         if (fromSettings) return showNotice(this, 'success', `Deneyim: ${EXPERIENCE_LABELS[it.k]}`);
-        if (it.k === 'new') this.startTutorial('long', this.longSection());
+        if (it.k === 'new') this.startTutorial('long', siradaki(profile()) ?? 0);
         else if (it.k === 'okey') this.startTutorial('basic');
       });
     });
@@ -2497,39 +2491,10 @@ export class MenuScene extends Phaser.Scene {
     popIn(this, c);
   }
 
-  /** Öğretici kartı: uzun (kaldığın bölümden) ya da kısa öğretici. */
+  /** Öğretici kartı: beş bölüm, ek konular ve kısa öğretici. */
   private showTutorialChoice() {
     this.overlay?.destroy();
-    const c = this.add.container(0, 0).setDepth(1200);
-    c.add(this.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
-    const W = 620;
-    const H = 420;
-    const x0 = GAME_W / 2 - W / 2;
-    const y0 = GAME_H / 2 - H / 2;
-    const g = this.add.graphics();
-    panel(g, x0, y0, W, H, 22, 0x0c2c21, 0.98, UI.gold, 0.9);
-    c.add(g);
-    c.add(header(this, GAME_W / 2, y0, 'ÖĞRETİCİ'));
-    const close = () => popOut(this, c);
-    const n = profile().tutorialLong ?? 0;
-    const total = LONG_SECTIONS.length;
-    const sec = this.longSection();
-    const longSub = n >= total ? 'Tamamlandı ✓ · baştan oyna' : n > 0 ? `Kaldığın yer: Bölüm ${sec + 1}/${total} · ${LONG_SECTIONS[sec]}` : `Hiç okey oynamamış biri için · ${total} kısa bölüm`;
-    const exp = profile().experience;
-    const rec = exp === 'new' ? 'long' : exp ? 'basic' : null;
-    const row = (y: number, title: string, sub: string, color: number, ic: IconName, onPick: () => void, recommended: boolean) => {
-      const b = new Button(this, GAME_W / 2, y, W - 80, 74, '', onPick, color, 20);
-      c.add(b);
-      c.add(this.add.image(x0 + 80, y, icon(ic)).setScale(0.42));
-      c.add(txt(this, x0 + 116, y - 14, title + (recommended ? '  · sana önerilen' : ''), 20, '#ffffff', 900).setOrigin(0, 0.5));
-      c.add(txt(this, x0 + 116, y + 14, sub, 15, '#e8f3ef', 800).setOrigin(0, 0.5));
-    };
-    row(y0 + 110, 'Uzun öğretici', longSub, UI.green, 'cap', () => this.startTutorial('long', sec), rec === 'long');
-    row(y0 + 206, 'Kısa öğretici', '~3 dk · okey ya da Küt bilen için', UI.blue, 'bolt', () => this.startTutorial('basic'), rec === 'basic');
-    if (n > 0 && n < total)
-      c.add(new Button(this, GAME_W / 2, y0 + 290, 300, 46, 'Uzun öğreticiyi baştan başlat', () => this.startTutorial('long', 0), UI.slate, 15));
-    c.add(new Button(this, GAME_W / 2, y0 + H - 51, 200, 54, 'Kapat', close, UI.slate, 18).setIcon(icon('close'), 22));
-    popIn(this, c);
+    this.overlay = ogreticiHarita(this, { derinlik: 1200, cik: (c) => c.git === 'ogretici' && this.startTutorial(c.tur, c.bolum) });
   }
 
   private ownOrder(): Pick<TableData, 'customOrder' | 'customContracts'> {

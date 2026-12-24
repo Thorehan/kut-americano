@@ -25,7 +25,7 @@ import {
 } from '@kut/core';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
-import { TutorialStage, setupTutorialGame, tutorialBotAction } from './tutorial';
+import { TutorialStage, ogreticiEsli, ogreticiTuru, setupTutorialGame, tutorialBotAction } from './tutorial';
 import { playerCard, profile } from './profile';
 import { PreviewSpec, setupPreviewGame, CIFT_ELI_ROUND } from './preview';
 import { isaretle } from './view/tasliYazi';
@@ -106,7 +106,7 @@ export interface ControllerOptions {
   ruleOrder?: RuleOrder;
   /** Öğretici: hazır el, tek el, senaryolu botlar. */
   tutorial?: boolean | TutorialStage;
-  /** Uzun öğreticinin bölümü. */
+  /** Öğreticinin bölümü ya da ek konusu (0 tabanlı). */
   tutorialSection?: number;
   /** Bitiş ekranı önizlemesi: hazır tek el. */
   preview?: PreviewSpec;
@@ -163,8 +163,9 @@ export class LocalController implements GameController {
       this.game = Game.restore(opts.restore);
       this.autosave = true;
     } else if (opts.tutorial) {
-      this.game = new Game({ mode: 'solo', names, seed: 7, startRound: 0, endRound: 0, profiles });
-      setupTutorialGame(this.game, opts.tutorial === 'okey' || opts.tutorial === 'long' ? opts.tutorial : 'basic', opts.tutorialSection ?? 0);
+      const tur = ogreticiTuru(opts.tutorial);
+      this.game = new Game({ mode: ogreticiEsli(tur, opts.tutorialSection) ? 'team' : 'solo', names, seed: 7, startRound: 0, endRound: 0, profiles });
+      setupTutorialGame(this.game, tur, opts.tutorialSection ?? 0);
       this.tutorial = true;
     } else if (opts.vitrin) {
       // el başı (5. el, sabit dağıtım): ıstakam dolu, masa boş, sıra bende

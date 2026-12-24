@@ -38,7 +38,7 @@ import {
 import { refreshTasks, taskDef } from '../progress';
 import { clearSave } from '../savegame';
 import { forceUpdateCardForTest } from '../update';
-import { LONG_SECTIONS } from '../tutorial';
+import { BOLUMLER, bitenler } from '../ogretici';
 import { fmt, showGain } from './rewards';
 import { sfx } from '../sfx';
 import { Button } from './Button';
@@ -537,16 +537,17 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       icon: 'cap',
       rows: [
         {
-          title: 'Uzun öğretici ilerlemesi',
+          title: 'Öğretici ilerlemesi',
           desc: 'Bölümler baştan başlar.',
-          value: () => `${p().tutorialLong ?? 0}/${LONG_SECTIONS.length} bölüm`,
+          value: () => `${BOLUMLER.filter((b) => bitenler(p()).has(b.id)).length}/${BOLUMLER.length} bölüm`,
           acts: [
             {
               label: 'Sıfırla',
               w: 150,
               run: () => {
                 delete p().tutorialLong;
-                save('Uzun öğretici baştan');
+                delete p().tutorialParts;
+                save('Öğretici baştan');
               },
             },
           ],
