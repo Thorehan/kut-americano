@@ -3,6 +3,7 @@ import { DOKUNUS_PAYI, ilerleme } from '../alimPlan';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { type Hata, type KutuSonuc, PARCA_GEREK, birlestirIstegi, derece, kutuAcIstegi, parcalar } from '../parca';
 import { birlesPlan, kutuPlan } from '../parcaPlan';
+import { isOffline } from '../net/online';
 import { type Gain, KP, THEMES, type ThemeItem, type ThemeKind, equipTheme } from '../profile';
 import { haptic, sfx } from '../sfx';
 import { createTextures } from '../textures';
@@ -28,6 +29,8 @@ import { isikDokusu } from './usta';
 
 /** Menüden, pass ve günlük ödül pencerelerinden üstte; KP jetonlarının (9500) altında. */
 const DERINLIK = 8600;
+/** Altta mağaza kartları ya da menü yazıları varken de sonuç yazısı rahat okunsun. */
+const KARARTMA = 0.88;
 const KX = GAME_W / 2;
 const KY = 270;
 
@@ -62,7 +65,7 @@ export function kutuAc(scene: Phaser.Scene, o: KutuAcSecenek) {
   const az = motionReduced();
   const plan = kutuPlan(az);
   const c = scene.add.container(0, 0).setDepth(DERINLIK);
-  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.78).setOrigin(0).setInteractive();
+  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, KARARTMA).setOrigin(0).setInteractive();
   c.add(dim);
   const baslik = header(scene, KX, 74, 'PARÇA KUTUSU');
   c.add(baslik);
@@ -141,7 +144,12 @@ export function kutuAc(scene: Phaser.Scene, o: KutuAcSecenek) {
 
   async function iste() {
     if (hal !== 'bekle') return;
-    if (netYok(scene, DERINLIK + 50)) return geriKay();
+    if (isOffline()) {
+      // genel "bağlantı gelince açılır" sözü burada kutunun kendiliğinden açılacağını düşündürür
+      not.setText(HATA_YAZI.baglanti);
+      sfx.error();
+      return geriKay();
+    }
     hal = 'soruluyor';
     acB.setEnabled(false).setLabel('Açılıyor…');
     sonraB.setEnabled(false);
@@ -311,7 +319,7 @@ export function birlestirAni(scene: Phaser.Scene, o: BirlestirSecenek) {
   const y0 = GAME_H / 2 - H / 2;
   const ry = y0 + 166;
   const c = scene.add.container(0, 0).setDepth(DERINLIK);
-  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.78).setOrigin(0).setInteractive();
+  const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, KARARTMA).setOrigin(0).setInteractive();
   const g = scene.add.graphics();
   panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
   const kap = { x: x0 + 60, y: y0 + 40, w: W - 120, h: 252 };

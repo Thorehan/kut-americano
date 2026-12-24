@@ -99,12 +99,20 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
     return t;
   };
 
+  /** Kutu açma ya da birleştirme sürerken bu pencere gizlenir: altından ikinci başlık ve düğmeler görünmesin. */
+  const ustAc = () => {
+    ustte = true;
+    tut.setVisible(false);
+  };
   const donus = () => {
     ustte = false;
+    if (!kok.active) return;
+    tut.setVisible(true);
     ciz();
+    o.degisti();
   };
   const ac = (id: string) => {
-    ustte = true;
+    ustAc();
     kutuAc(scene, { id, kullan: o.kullan, bitince: donus });
   };
 
@@ -117,7 +125,10 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
     mesgul = false;
     if (r.ok || r.neden !== 'baglanti') anahtar = null;
     if (!kok.active || kok.getData('closing')) return;
-    if (r.ok) onay = false;
+    if (r.ok) {
+      onay = false;
+      o.degisti(); // arkadaki KP sayısı düşsün
+    }
     ciz();
     if (r.ok) return ac(r.kutu);
     sfx.error();
@@ -219,7 +230,7 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
       s.setX(x + kw - 14 - s.width);
       if (tamam) {
         const b = new Button(scene, x + kw / 2, y + 12 + rh / 2, 150, 48, 'Birleştir', () => {
-          ustte = true;
+          ustAc();
           birlestirAni(scene, { esya: esya.id, kullan: o.kullan, bitince: donus });
         }, UI.green, 18);
         govde!.add(b);
