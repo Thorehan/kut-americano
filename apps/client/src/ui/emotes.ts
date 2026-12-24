@@ -181,7 +181,10 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
       // adı: pass tepkisinde altın
       if (big) add(txt(scene, cx, cy + 37 * k, e.art ? e.art.name : (WINTER_SHORT[e.id] ?? 'Pass'), 14, e.art ? UI.cream : UI.goldHex, 900).setOrigin(0.5));
     }
-    if (edit) stars.push(scene.add.image(cx + w / 2 - 12, cy - h / 2 + 10, starTexture(scene, fav ? 'dolu' : 'bos')).setDisplaySize(28, 28));
+    if (!edit) return;
+    // sözde ve favori satırında yıldız tam köşede: sözün son harfine binmez
+    const [dx, dy, boy] = big && !e.say ? [12, 10, 28] : [6, 4, 24];
+    stars.push(scene.add.image(cx + w / 2 - dx, cy - h / 2 + dy, starTexture(scene, fav ? 'dolu' : 'bos')).setDisplaySize(boy, boy));
   };
 
   function render() {
