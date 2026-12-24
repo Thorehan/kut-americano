@@ -1,0 +1,43 @@
+name: Aday testi
+
+# Yayın adayı dalları (aday/...) itildiğinde tam testi bulutta koşar.
+# main'e dokunmaz, hiçbir şey yayınlamaz.
+on:
+  push:
+    branches: ['aday/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aday-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tür denetimi
+        run: npm run typecheck
+      - name: Çekirdek testleri
+        run: npm run test -w @kut/core
+      - name: Sunucu testleri
+        run: npm run test -w @kut/server
+      - name: Oyun testleri
+        run: npm run test -w @kut/client
+      - name: Derleme
+        run: npm run build
+      - name: Site üretimi (fark çıkmamalı)
+        run: |
+          npm run site
+          git diff --exit-code -- apps/site
+      - name: Sunucu kuru denemesi
+        run: npx wrangler deploy --dry-run
