@@ -82,7 +82,7 @@ function stateText(f: FriendRow): string {
 
 const stateColor = (f: FriendRow) => (f.state === 'off' ? UI.muted : f.state === 'game' ? '#ffd98a' : UI.greenHex);
 
-export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: () => void; c: Phaser.GameObjects.Container } {
+export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: () => void; geri: () => boolean; c: Phaser.GameObjects.Container } {
   const c = scene.add.container(0, 0).setDepth(opts.depth ?? 1000);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   c.add(dim);
@@ -99,6 +99,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   let nameIn = '';
   let result: { ok: boolean; text: string } | null = null;
   let menu: Phaser.GameObjects.Container | null = null;
+  let onay: Phaser.GameObjects.Container | null = null;
+  let yaziKapat: (() => void) | null = null;
   let busy = false;
   let sikayet = false;
   void sikayetAcik().then((v) => (sikayet = v));
@@ -109,6 +111,17 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     offMesaj();
     menu?.destroy();
     popOut(scene, c, () => opts.onClose?.());
+  };
+  /** Android geri tuşu: önce üstteki (ad kutusu, "⋯" menüsü, onay, "Tümü"), yoksa pencere. Kapanırken gelen basış yutulur. */
+  const geri = (): boolean => {
+    if (!c.active) return false;
+    if (yaziKapat) yaziKapat();
+    else if (menu?.active) {
+      menu.destroy();
+      menu = null;
+    } else if (onay?.active) popOut(scene, onay);
+    else if (!(tab === 'list' && mesajli() && mesajlar.geri())) close();
+    return true;
   };
   c.add(new Button(scene, X0 + W - 10, Y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
 
@@ -191,7 +204,9 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   };
 
   const confirm = (title: string, text: string, okLabel: string, fn: () => void) => {
+    if (!c.active || c.getData('closing')) return; // kişi penceresi sönerken geri tuşuyla kapandı
     const m = scene.add.container(0, 0).setDepth(c.depth + 10);
+    onay = m;
     m.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.5).setOrigin(0).setInteractive());
     const cw = 560;
     const ch = 250;
@@ -460,7 +475,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       add(ig);
       add(txt(scene, fx + 20, fy + 32, nameIn || 'Arkadaşının oyun adı', 24, nameIn ? '#ffffff' : '#6f938c', 800).setOrigin(0, 0.5));
       const ask = async () => {
-        const t = await promptText({ title: 'ARKADAŞININ OYUN ADI', value: nameIn, placeholder: 'ör. Kerem 07', maxLength: NAME_MAX_TESTER, okLabel: 'İstek Gönder' });
+        const t = await promptText({ title: 'ARKADAŞININ OYUN ADI', value: nameIn, placeholder: 'ör. Kerem 07', maxLength: NAME_MAX_TESTER, okLabel: 'İstek Gönder', iptal: (f) => (yaziKapat = f) });
+        yaziKapat = null;
         if (t === null || !c.active) return;
         nameIn = t.trim().slice(0, 16);
         result = null;
@@ -569,7 +585,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   void refreshFriends();
   popIn(scene, c);
   if (opts.mode === 'menu') ustaIpucu(scene, 'arkadaslar', { kap: c });
-  return { close, c };
+  return { close, geri, c };
 }
 
 /** Çağrı kartı (§K8 ekran 5): "Ayşe seni odasına çağırıyor · Tekli · Kısa · 2/4 kişi · 9:42", Katıl, ×. */

@@ -69,7 +69,7 @@ export interface MesajKap {
   canli: () => boolean;
 }
 
-export function mesajEkrani(s: Phaser.Scene, o: MesajKap): { ciz: (rows: FriendRow[]) => void } {
+export function mesajEkrani(s: Phaser.Scene, o: MesajKap): { ciz: (rows: FriendRow[]) => void; geri: () => boolean } {
   const c = o.govde;
   let sec = '';
   let sayfa = 0;
@@ -273,6 +273,13 @@ export function mesajEkrani(s: Phaser.Scene, o: MesajKap): { ciz: (rows: FriendR
   };
 
   return {
+    /** Geri tuşu: "Tümü" açıksa konuşmaya döner. */
+    geri() {
+      if (!tumu) return false;
+      tumu = false;
+      o.ciz();
+      return true;
+    },
     ciz(rows) {
       const v = hazirMesajlar();
       if (!v) return;

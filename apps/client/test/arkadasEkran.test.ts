@@ -85,7 +85,7 @@ vi.mock('../src/ui/ownerMark', () => ({ ownerPill: (_s: unknown, ...a: unknown[]
 vi.mock('../src/ui/ciftOkeyRozet', () => ({ ciftOkeySeal: (_s: unknown, ...a: unknown[]) => oge('rozet', a) }));
 vi.mock('../src/ui/notice', () => ({ noticeMs: () => 0, showNotice: (_s: unknown, _k: string, m: string) => void h.uyari.push(m) }));
 vi.mock('../src/ui/anlatici', () => ({ ustaIpucu: () => {} }));
-vi.mock('../src/ui/htmlPrompt', () => ({ promptText: async () => null, shareLink: async () => 'failed' }));
+vi.mock('../src/ui/htmlPrompt', () => ({ promptText: (o: { iptal: (f: () => void) => void }) => new Promise((r) => o.iptal(() => (h.gunluk.push('AD KUTUSU KAPANDI'), r(null)))), shareLink: async () => 'failed' }));
 vi.mock('../src/ui/sikayet', () => ({ sikayetAcik: async () => h.sikayet, sikayetPenceresi: () => void h.gunluk.push('SIKAYET') }));
 vi.mock('../src/ui/internetsiz', () => ({ NET_GRI: 1, NET_SOLUK: 0.6 }));
 vi.mock('../src/net/online', () => ({ isOffline: () => false }));
@@ -306,6 +306,66 @@ describe('hazır mesajlar açık', () => {
     expect(n.duyur.size).toBe(1);
     w.close();
     expect(n.duyur.size).toBe(0);
+  });
+});
+
+describe('Android geri tuşu', () => {
+  const kur = async (o: object = { mode: 'menu' }) => {
+    const onClose = vi.fn();
+    return { ...(await ac({ ...o, onClose })), onClose };
+  };
+
+  it.each([['menü', { mode: 'menu' }], ['oda', ODA]])('pencere kapanır, sonraki basış pencereye takılmaz: %s', async (_ad, o) => {
+    const { w, onClose } = await kur(o);
+    expect(w.geri()).toBe(true);
+    expect([w.c.active, onClose.mock.calls.length]).toEqual([false, 1]);
+    expect(w.geri()).toBe(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('önce "⋯" menüsü, sonra pencere', async () => {
+    const { w } = await kur();
+    dugme('⋯')!.bas();
+    expect(dugme('Engelle')).toBeTruthy();
+    expect(w.geri()).toBe(true);
+    expect([!!dugme('Engelle'), w.c.active]).toEqual([false, true]);
+    w.geri();
+    expect(w.c.active).toBe(false);
+  });
+
+  it('önce onay penceresi (eylem yapılmaz), sonra pencere', async () => {
+    const engel = vi.spyOn(await import('../src/net/friends'), 'blockPlayer');
+    const { w } = await kur();
+    dugme('⋯')!.bas();
+    dugme('Engelle')!.bas();
+    expect(dugme('Vazgeç')).toBeTruthy();
+    w.geri();
+    expect([!!dugme('Vazgeç'), w.c.active, engel.mock.calls.length]).toEqual([false, true, 0]);
+    w.geri();
+    expect(w.c.active).toBe(false);
+  });
+
+  it('önce ad yazma kutusu, sonra pencere', async () => {
+    const { w } = await kur({ mode: 'menu', tab: 'add' });
+    const alan = (h.ogeler as Oge[]).find((o) => o.active && o.ad === 'zone' && o.dinle.has('pointerup'))!;
+    alan.dinle.get('pointerup')!();
+    expect(w.geri()).toBe(true);
+    expect(h.gunluk).toContain('AD KUTUSU KAPANDI');
+    expect(w.c.active).toBe(true);
+    await bekle();
+    w.geri();
+    expect(w.c.active).toBe(false);
+  });
+
+  it('"Tümü" açıksa önce konuşmaya döner', async () => {
+    n.mesaj = { kapali: false, list: [], yeni: {} };
+    const { w } = await kur();
+    dugme('Tümü')!.bas();
+    expect(dugme('Geri')).toBeTruthy();
+    w.geri();
+    expect([!!dugme('Geri'), !!dugme('Tümü'), w.c.active]).toEqual([false, true, true]);
+    w.geri();
+    expect(w.c.active).toBe(false);
   });
 });
 

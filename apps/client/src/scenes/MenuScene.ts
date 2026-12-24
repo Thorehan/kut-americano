@@ -850,6 +850,7 @@ export class MenuScene extends Phaser.Scene {
       this.settingsTop = null;
       return true;
     }
+    if (this.friendsWin?.geri()) return true;
     if (this.settings && this.overlay === this.settings.c && this.overlay.active && this.settings.back()) return true; // alt sayfadan kutulara
     if (!this.overlay) return false;
     popOut(this, this.overlay);
@@ -2283,7 +2284,7 @@ export class MenuScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ arkadaşlar (§54 K8)
 
-  private friendsWin: { close: () => void; c: Phaser.GameObjects.Container } | null = null;
+  private friendsWin: ReturnType<typeof openFriends> | null = null;
   private friendsBadgeG: Phaser.GameObjects.Container | null = null;
   private friendsBadgeAt = { x: 0, y: 0 };
   /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); pencere açıkken ekranın en üstünde, pencerenin önünde. */

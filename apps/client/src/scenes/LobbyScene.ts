@@ -309,9 +309,11 @@ export class LobbyScene extends Phaser.Scene {
     this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match, roundStartAt: roundStart ? Date.now() : undefined });
   }
 
-  /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
+  private friendsWin: ReturnType<typeof openFriends> | null = null;
+
+  /** Android geri tuşu: açık pencere kapanır, bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
-    if (formBack() || parcaGeri(this) || ustaGeri(this)) return true;
+    if (formBack() || parcaGeri(this) || ustaGeri(this) || this.friendsWin?.geri()) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();
     else if (this.handsPop) this.closeHandsPop();
@@ -602,7 +604,7 @@ export class LobbyScene extends Phaser.Scene {
     m.add(
       new Button(this, mx + w / 2, my + 48, w - 30, 62, 'Arkadaşını çağır', pick(() => {
         const cur = this.lobby ?? l;
-        openFriends(this, {
+        this.friendsWin = openFriends(this, {
           mode: 'room',
           depth: 1500,
           room: { code: cur.code, mode: cur.mode, length: cur.length === 'full' ? 'full' : 'short', n: cur.seats.filter((st) => st?.human).length },

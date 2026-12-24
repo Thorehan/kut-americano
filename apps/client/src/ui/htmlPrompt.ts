@@ -199,6 +199,8 @@ export function promptText(opts: {
   check?: (v: string) => Promise<{ ok: boolean; text?: string; suggestions?: string[]; muted?: boolean }>;
   /** Düğmelerin altında küçük kural satırı. */
   foot?: string;
+  /** Pencereyi dışarıdan iptal eden işlev (Android geri tuşu). */
+  iptal?: (kapat: () => void) => void;
 }): Promise<string | null> {
   return new Promise((resolve) => {
     const wrap = document.createElement('div');
@@ -377,6 +379,7 @@ export function promptText(opts: {
     input.onkeydown = (e) => {
       if (e.key === 'Escape') done(null);
     };
+    opts.iptal?.(() => done(null));
   });
 }
 
