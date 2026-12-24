@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DESTEK_TUR, BILDIR_NEDEN, type BildirimView, type MesajView } from '@kut/core';
-import { GIZLILIK_YAYINDA, NEDENLER, TURLER, adDuruyor, anahtarci, formHal, isGun, isGunIc, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
+import { NEDENLER, TURLER, adDuruyor, anahtarci, formHal, isGun, isGunIc, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
 
 const GUN = 86_400_000;
 const simdi = new Date(2026, 11, 24, 15).getTime();
@@ -13,8 +13,6 @@ describe('mesaj formu', () => {
     expect(NEDENLER.map((n) => n[0]).sort()).toEqual([...BILDIR_NEDEN].sort());
     expect(TURLER.reduce((n, t) => n + t.w, 0) + 40).toBe(852); // satır formun eni kadar
   });
-
-  it('gizlilik metni yayınlanana kadar kapalı', () => expect(GIZLILIK_YAYINDA).toBe(false));
 
   it('konu ve metin olmadan gönderilmez', () => {
     expect(formHal(null, 'x', null, false).acik).toBe(false);

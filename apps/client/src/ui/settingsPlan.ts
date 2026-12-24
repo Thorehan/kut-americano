@@ -134,9 +134,10 @@ export interface KutuSatiri {
   onYeni: (n: number) => void;
 }
 
-/** `kutu`: yalnız yapımcıda ve sunucu ayarı açıkken verilir. */
-export function aboutRows(k: SettingsHooks, kutu: KutuSatiri | null = null): RowSpec[] {
+/** `kutu`: yalnız yapımcıda ve sunucu ayarı açıkken verilir. `gizlilik`: metni açar (metin yayınlanmadıysa null, satır çizilmez). */
+export function aboutRows(k: SettingsHooks, kutu: KutuSatiri | null = null, gizlilik: (() => void) | null = null): RowSpec[] {
   const rows: RowSpec[] = [{ title: 'Sürüm', right: { kind: 'status', text: VERSION_LABEL, color: UI.cream } }];
+  if (gizlilik) rows.push({ title: 'Gizlilik metni', sub: 'Hangi bilgiler tutulur, nasıl silinir', run: gizlilik });
   // yalnız test oyuncularına görünür, şifre sorar
   if (profile().tester) rows.push({ title: 'Test araçları', sub: 'Yalnız test oyuncularında görünür', run: k.testTools });
   if (kutu) rows.push({ title: 'Gelen kutusu', sub: 'Yalnız yapımcıda görünür', ...(kutu.yeni ? { right: { kind: 'status', text: `${kutu.yeni} yeni`, color: UI.goldHex } as const } : {}), run: () => k.gelenKutusu(kutu.onYeni) });

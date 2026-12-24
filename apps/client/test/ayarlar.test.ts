@@ -59,6 +59,11 @@ describe('Ayarlar: hiçbir satır kaybolmaz', () => {
     expect(adlar(aboutRows(k))).toEqual(['Sürüm']);
     d.tester = true;
     expect(adlar(aboutRows(k))).toEqual(['Sürüm', 'Test araçları']);
+    const ac = vi.fn();
+    const satirlar = aboutRows(k, null, ac);
+    expect(adlar(satirlar)).toEqual(['Sürüm', 'Gizlilik metni', 'Test araçları']);
+    satirlar[1].run!();
+    expect(ac).toHaveBeenCalledOnce();
   });
 
   it('her satır kendi işini açar', () => {

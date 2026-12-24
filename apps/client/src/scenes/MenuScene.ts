@@ -63,6 +63,8 @@ import { onPosta, postaBalon } from '../posta';
 import { isOffline, onOfflineChange } from '../net/online';
 import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
+import { siradakiGizlilik } from '../gizlilik';
+import { gizlilikPenceresi } from '../ui/gizlilikWin';
 import { parcaGeri } from '../ui/parcaGeri';
 import { kutuKarti } from '../ui/kutuKart';
 import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
@@ -279,6 +281,13 @@ export class MenuScene extends Phaser.Scene {
 
     this.renderOrder();
 
+    // gizlilik bilgilendirmesi: yeni oyuncuda davet bağlantısı dahil her şeyden önce
+    if (siradakiGizlilik() === 'ilk') gizlilikPenceresi(this, 'ilk', () => this.acilis());
+    else this.acilis();
+  }
+
+  /** Menü kurulduktan sonra: ceza kartı, davet, süren oyuna dönüş; kalan pencereler `acilisPencereleri`nde. */
+  private acilis() {
     const pen = this.registry.get('leavePenalty') as { kp: number; min: number; text?: string } | undefined;
     if (pen) {
       this.registry.remove('leavePenalty');
@@ -314,6 +323,13 @@ export class MenuScene extends Phaser.Scene {
         return;
       }
     }
+    // eskiden oynayana bir kez, metin değişince yine bir kez: yalnız menüde, süren oyuna dönerken araya girmez
+    const gizlilik = siradakiGizlilik();
+    if (gizlilik) gizlilikPenceresi(this, gizlilik, () => this.acilisPencereleri());
+    else this.acilisPencereleri();
+  }
+
+  private acilisPencereleri() {
     // "Güncellendi ✓" (§36 B6): kartın yerinde, üst çubuğun boşluğunda kısa bildirim
     if (consumeJustUpdated()) {
       this.time.delayedCall(500, () => showNotice(this, 'success', 'Güncellendi'));
