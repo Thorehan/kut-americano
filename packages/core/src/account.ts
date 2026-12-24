@@ -369,7 +369,7 @@ export async function accountRequest(
       body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
-  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca, ucretli) } };
+  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca, ucretli), ...ilkField(rec, ilk, now) } };
   if (op === 'passTest') {
     if (!ucretliAcik(rec, ucretli)) return err(404, 'Bulunamadı.');
     const r = ucretliTest(rec, body, now);

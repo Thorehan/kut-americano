@@ -94,7 +94,7 @@ it('ilk oyuncu ödülü: ayar yokken uç ve alan yok; test kipinde test oyuncusu
     const { call, yeni } = await open(u, ilk);
     const t = await yeni();
     expect((await call('POST', '/v1/ilk/al', t, {})).status).toBe(404);
-    expect((await call('GET', '/v1/profile', t)).body).not.toHaveProperty('ilk');
+    for (const yol of ['/v1/profile', '/v1/pass']) expect((await call('GET', yol, t)).body).not.toHaveProperty('ilk');
     expect((await call('GET', '/v1/surum')).body.protokol).not.toContain('ilkOdul');
     await srv!.close();
   }
@@ -105,7 +105,15 @@ it('ilk oyuncu ödülü: ayar yokken uç ve alan yok; test kipinde test oyuncusu
   await call('POST', '/v1/redeem', a, { code: KOD });
   const b = (await call('POST', '/v1/ilk/test', a, { op: 'bilet' })).body.ilk as { durum: string; ay: string };
   expect(b.durum).toBe('bilet');
-  expect((await call('GET', '/v1/profile', a)).body.ilk).toEqual(b);
+  for (const yol of ['/v1/profile', '/v1/pass']) expect((await call('GET', yol, a)).body.ilk).toEqual(b);
   const k = (await call('POST', '/v1/ilk/kullan', a, { ay: b.ay })).body;
   expect([k.pass.paid?.sahip, k.ilk]).toEqual([true, undefined]);
+});
+
+it('yerel deneme: yeni hesap verilen kademede başlar; ön izleme kapanınca sıfırdan', async () => {
+  const { call, yeni } = await open('test');
+  setPassPreview('kis', 28);
+  expect((await call('GET', '/v1/pass', await yeni())).body.pass.tier).toBe(28);
+  setPassPreview('kis');
+  expect((await call('GET', '/v1/pass', await yeni())).body.pass.tier).toBe(0);
 });

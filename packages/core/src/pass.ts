@@ -190,8 +190,10 @@ export function isPaidPassItem(id: string): boolean {
 export const PASS_SCHEDULE: Record<number, string> = { 1: 'kis' };
 
 let previewTheme: string | null = null;
-/** Yalnız yerel geliştirme sunucusu (görüntü/deneme): her ay bu temayla açık. Worker çağırmaz. */
-export function setPassPreview(theme: string | null) {
+let previewPts = 0;
+/** Yalnız yerel geliştirme sunucusu (görüntü/deneme): her ay bu temayla açık, yeni hesap `tier`. kademede başlar. Worker çağırmaz. */
+export function setPassPreview(theme: string | null, tier = 0) {
+  previewPts = Math.max(0, Math.min(PASS.tiers, Math.floor(tier) || 0)) * PASS.step;
   previewTheme = theme && PASS_THEMES[theme] ? theme : null;
 }
 
@@ -342,7 +344,7 @@ export interface PassData {
 }
 
 export function emptyPass(now: number): PassData {
-  return { m: passMonthKey(now), pts: 0, claimed: [], online: 0, day: 0, dayBot: 0, sday: 0, sBot: 0, sDaily: 0, sweek: 0, sWeekly: 0, tok: PASS.botBurst, tokAt: now, done: [] };
+  return { m: passMonthKey(now), pts: previewPts, claimed: [], online: 0, day: 0, dayBot: 0, sday: 0, sBot: 0, sDaily: 0, sweek: 0, sWeekly: 0, tok: PASS.botBurst, tokAt: now, done: [] };
 }
 
 /**

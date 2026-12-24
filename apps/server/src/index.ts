@@ -13,8 +13,8 @@ const ownerIds = ownerIdsOf(process.env.OWNER_IDS);
 // Test girişi: Worker'daki gizli değişkenlerin eşi (depoya yazılmaz; yoksa kapalı)
 const test = { code: process.env.TEST_KODU, pass: process.env.TEST_SIFRESI };
 
-// §72 B: yalnız yerel deneme — pass her ay bu temayla açık (ör. KUT_PASS_PREVIEW=kis). Worker'da yok.
-if (process.env.KUT_PASS_PREVIEW) setPassPreview(process.env.KUT_PASS_PREVIEW);
+// §72 B: yalnız yerel deneme — pass her ay bu temayla açık (ör. KUT_PASS_PREVIEW=kis), yeni hesap KUT_PASS_KADEME'de başlar. Worker'da yok.
+if (process.env.KUT_PASS_PREVIEW) setPassPreview(process.env.KUT_PASS_PREVIEW, Number(process.env.KUT_PASS_KADEME ?? 0));
 
 // Giriş sistemi (varsayılan KAPALI): GIRIS=1 ile yerelde açılır; e-postalar GET /v1/dev/outbox'ta
 const login = process.env.GIRIS === '1' ? { pepper: process.env.AUTH_PEPPER ?? 'yerel-gelistirme-biberi' } : undefined;
