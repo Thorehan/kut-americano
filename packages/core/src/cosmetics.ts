@@ -5,6 +5,8 @@
  * Taş yüzü, taş arkası ve çuha yalnız oyuncu profilinde gösterilir; masada herkes kendi seçtiğini görür.
  */
 
+import { isPaidPassItem } from './pass';
+
 export const RACK_IDS = [
   'rack-ceviz',
   'rack-mese',
@@ -21,6 +23,8 @@ export const RACK_IDS = [
   'rack-gul',
   // §72 B Küt Pass: Kış Masalı (pass'te kazanılır, satılmaz)
   'rack-kis',
+  // yalnız ücretli Pass (Kış Sarayı)
+  'rack-kis-ustun',
   // KP ile satılan yeni ıstakalar, iki set (kimlikler kalıcıdır)
   'rack-zeytin',
   'rack-mermer',
@@ -56,6 +60,7 @@ export const FRAME_IDS = [
   'frame-gece',
   // §72 B Küt Pass: Kış Masalı
   'frame-kis',
+  'frame-kis-ustun',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
@@ -118,7 +123,7 @@ export type FeltId = (typeof FELT_IDS)[number];
 
 /** Rozetle ya da pass'le açılan ıstakalar (Altın Varak, usta ve ay ıstakaları): botlara verilmez. */
 export function isEarnedRack(id: string): boolean {
-  return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis';
+  return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis' || isPaidPassItem(id);
 }
 
 /** Yalnız oyuncuların taktığı satılık ıstakalar: botlara verilmez. */
