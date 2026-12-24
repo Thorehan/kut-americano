@@ -1,27 +1,28 @@
 import type { TableId } from '@kut/core';
 
 /**
- * Maç Ara'da masanın ahşap kenarı seviyeye göre değişir: Çaylak'ta bilinen ceviz (botlarla ve arkadaş odasında da
- * o), Esnaf'ta bal rengi ahşap ve pirinç çiviler, Usta'da abanoz ve sedef kakma, Ağa'da altın kaplama. Kenarın yeri
- * ve kalınlığı hep aynıdır; süsler durağandır.
+ * Maç Ara'da masanın ahşap kenarı seviyeye göre değişir: Çaylak'ta bilinen sade ceviz (botlarla ve arkadaş odasında da
+ * o), Esnaf'ta bakır, Usta'da gümüş, Ağa'da altın kakma. Ceviz gövde, kenarın yeri ve kalınlığı hep aynıdır; süsler
+ * durağandır.
  */
 export const KENAR_KALIN = 12;
+/** Kakma şeridin genişliği: iki yanında ceviz görünür kalır. */
+const KAKMA = 6;
+const CEVIZ = ['#7a4a22', '#5c3416', '#45260f'];
 
 interface Kenar {
-  ahsap: [string, string, string];
-  /** Kenarın ortasından geçen ince çizgi. */
-  cizgi?: string;
-  /** Dış ve iç kenarı izleyen ince çizgiler. */
-  hat?: string;
+  /** Kakma metal: [ışık alan üst, orta, alt]. */
+  metal: [string, string, string];
   /** Aralıklarla dizilen süs: [koyu yatak, yüz]. */
-  sus?: { bicim: 'civi' | 'baklava' | 'yildiz'; ara: number; renk: [string, string] };
+  sus: { bicim: 'civi' | 'baklava' | 'yildiz'; ara: number; renk: [string, string] };
 }
 
-export const MASA_KENAR: Record<TableId, Kenar> = {
-  caylak: { ahsap: ['#7a4a22', '#5c3416', '#45260f'] },
-  esnaf: { ahsap: ['#c58446', '#9a5d2a', '#6b3c17'], hat: 'rgba(60,28,8,0.45)', sus: { bicim: 'civi', ara: 70, renk: ['#5a3010', '#ffd98a'] } },
-  usta: { ahsap: ['#40302a', '#241914', '#120b08'], cizgi: 'rgba(214,226,240,0.5)', sus: { bicim: 'baklava', ara: 70, renk: ['#120b08', '#e6eefa'] } },
-  aga: { ahsap: ['#f4d071', '#c8932d', '#8a5a14'], hat: 'rgba(84,46,6,0.7)', cizgi: 'rgba(255,246,208,0.55)', sus: { bicim: 'yildiz', ara: 140, renk: ['#6e430c', '#fff3c4'] } },
+/** Çaylak'ta kakma yok. */
+export const MASA_KENAR: Record<TableId, Kenar | null> = {
+  caylak: null,
+  esnaf: { metal: ['#f0a071', '#cf7443', '#a35228'], sus: { bicim: 'civi', ara: 70, renk: ['#4a2010', '#ffc39c'] } },
+  usta: { metal: ['#f1f5fa', '#c3ccd8', '#8f9bab'], sus: { bicim: 'baklava', ara: 70, renk: ['#2c343f', '#ffffff'] } },
+  aga: { metal: ['#ffe08a', '#e3ae3c', '#b27c1c'], sus: { bicim: 'yildiz', ara: 140, renk: ['#5a3608', '#fff3c4'] } },
 };
 
 type Yol = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => void;
@@ -48,7 +49,7 @@ export function susYerleri({ x, y, w, h, r }: Yer, ara: number): [number, number
   return out;
 }
 
-function susCiz(ctx: CanvasRenderingContext2D, x: number, y: number, s: NonNullable<Kenar['sus']>) {
+function susCiz(ctx: CanvasRenderingContext2D, x: number, y: number, s: Kenar['sus']) {
   const sekil = (b: number, renk: string) => {
     ctx.fillStyle = renk;
     ctx.beginPath();
@@ -69,28 +70,31 @@ function susCiz(ctx: CanvasRenderingContext2D, x: number, y: number, s: NonNulla
   sekil(s.bicim === 'civi' ? 2.4 : 3.8, s.renk[1]);
 }
 
-/** Kenar: gölgeli ahşap gövde, çizgiler, süsler. Çuha sonra üstüne çizilir. `yol`: yuvarlak köşeli dikdörtgenin yolu. */
+/** Kenar: gölgeli ceviz gövde, kakma şerit, süsler. Çuha sonra üstüne çizilir. `yol`: yuvarlak köşeli dikdörtgenin yolu. */
 export function kenarCiz(ctx: CanvasRenderingContext2D, yer: Yer, id: TableId, yol: Yol) {
-  const k = MASA_KENAR[id] ?? MASA_KENAR.caylak; // bu sürümün tanımadığı seviye
   const { x, y, w, h, r } = yer;
   const e = KENAR_KALIN;
+  const renkler = (l: string[]) => {
+    const g = ctx.createLinearGradient(0, y - e, 0, y + h + e);
+    l.forEach((renk, i) => g.addColorStop(i / 2, renk));
+    return g;
+  };
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.55)';
   ctx.shadowBlur = 30;
   ctx.shadowOffsetY = 10;
   yol(ctx, x - e, y - e, w + 2 * e, h + 2 * e, r + e);
-  const wood = ctx.createLinearGradient(0, y - e, 0, y + h + e);
-  k.ahsap.forEach((renk, i) => wood.addColorStop(i / 2, renk));
-  ctx.fillStyle = wood;
+  ctx.fillStyle = renkler(CEVIZ);
   ctx.fill();
   ctx.restore();
-  const cizgi = (d: number, renk: string, kalin: number) => {
-    yol(ctx, x - d, y - d, w + 2 * d, h + 2 * d, r + d);
+  const k = MASA_KENAR[id]; // bu sürümün tanımadığı seviyede de kakma yok
+  if (!k) return;
+  // koyu yatak cevizden ayırır, üstüne metal
+  yol(ctx, x - e / 2, y - e / 2, w + e, h + e, r + e / 2);
+  for (const [renk, kalin] of [['rgba(24,10,2,0.6)', KAKMA + 2], [renkler(k.metal), KAKMA]] as const) {
     ctx.lineWidth = kalin;
     ctx.strokeStyle = renk;
     ctx.stroke();
-  };
-  if (k.hat) for (const d of [e - 1.5, 1.5]) cizgi(d, k.hat, 1.5);
-  if (k.cizgi) cizgi(e / 2, k.cizgi, 1.5);
-  if (k.sus) for (const [sx, sy] of susYerleri(yer, k.sus.ara)) susCiz(ctx, sx, sy, k.sus);
+  }
+  for (const [sx, sy] of susYerleri(yer, k.sus.ara)) susCiz(ctx, sx, sy, k.sus);
 }

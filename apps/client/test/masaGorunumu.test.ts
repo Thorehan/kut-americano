@@ -44,9 +44,10 @@ describe('online masanın görünümü', () => {
 });
 
 describe('ahşap kenar', () => {
-  it('her masa seviyesinin ayrı kenarı var', () => {
+  it('her masa seviyesinin ayrı kenarı var; Çaylak sade ceviz', () => {
     expect(Object.keys(MASA_KENAR)).toEqual(TABLES.map((t) => t.id));
-    expect(new Set(TABLES.map((t) => MASA_KENAR[t.id].ahsap.join())).size).toBe(TABLES.length);
+    expect(new Set(TABLES.map((t) => MASA_KENAR[t.id]?.metal.join())).size).toBe(TABLES.length);
+    expect(MASA_KENAR.caylak).toBeNull();
   });
 
   it('yalnız kenar değişince yalnız masa zemini çizilir; Çaylak kenarı yeniden çizdirmez', () => {
