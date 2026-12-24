@@ -767,6 +767,7 @@ function sonOdul(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
 function showIkiSet(scene: Phaser.Scene, theme: PassTheme) {
   sfx.select();
   const c = scene.add.container(0, 0).setDepth(2700).setName('pass-iki-set');
+  c.setData('passKapat', () => c.destroy());
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   onTap(dim, () => c.destroy());
   c.add(dim);
