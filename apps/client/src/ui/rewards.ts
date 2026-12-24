@@ -13,7 +13,7 @@ import { netButton, netYok } from './internetsiz';
 import { gunKutusu, gunKutusuVar, parcaAcik } from '../parca';
 import { showNotice } from './notice';
 import { kapaliKutu } from './parcaCiz';
-import { HATA_YAZI, kutuAc } from './parcaKutusu';
+import { HATA_YAZI, kutuAcSirayla } from './parcaKutusu';
 
 export function fmt(n: number): string {
   return n.toLocaleString('tr-TR');
@@ -131,7 +131,7 @@ function gunKutusuAc(scene: Phaser.Scene, soz: boolean, onDone?: () => void) {
   scene.time.delayedCall(1100, () => {
     void istek.then((r) => {
       if (!scene.sys.isActive()) return;
-      if (r.ok) return kutuAc(scene, { id: r.kutu, bitince: onDone });
+      if (r.ok) return kutuAcSirayla(scene, { id: r.kutu, bitince: onDone });
       if (!soz) return;
       if (r.neden === 'baglanti') showNotice(scene, 'info', 'Parça kutun internet gelince eklenecek');
       else if (r.neden === 'erken') showNotice(scene, 'info', HATA_YAZI.erken);

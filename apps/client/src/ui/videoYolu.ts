@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { UI } from '../layout';
-import { parcaView } from '../parca';
+import { videoBekliyor, videoGunu, videoIzlendi } from '../parca';
 import { KP, VIDEO_DAILY_LIMIT, VIDEO_REWARDS, videosLeft } from '../profile';
 import { icon } from './icons';
+import { showNotice } from './notice';
 import { kapaliKutu } from './parcaCiz';
+import { HATA_YAZI, kutuAcSirayla } from './parcaKutusu';
 import { oranPenceresi } from './parcaWin';
 import { onTap, txt } from './text';
 
@@ -19,12 +21,14 @@ export interface VideoYol {
   gerek: number;
   /** Bugünkü kutu alındı. */
   alindi: boolean;
+  /** Bugün kalan hak kutuya yetiyor (kaynak gün ortasında açıldıysa yetmeyebilir). */
+  yeter: boolean;
 }
 
 export function videoYol(): VideoYol | null {
-  const v = parcaView()?.video;
+  const v = videoGunu();
   // kutunun basamağı yolda yoksa (sunucu farklı sayı gönderirse) kutu sözü verilmez
-  return v && v.gerek >= 1 && v.gerek <= VIDEO_DAILY_LIMIT ? { say: v.say, gerek: v.gerek, alindi: v.kutu } : null;
+  return v && v.gerek >= 1 && v.gerek <= VIDEO_DAILY_LIMIT ? { say: v.say, gerek: v.gerek, alindi: v.kutu, yeter: videosLeft() >= v.gerek - v.say } : null;
 }
 
 /** Sıradaki video kutuyu veriyor. */
@@ -71,8 +75,9 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
       } else kg.fillStyle(0x06191b, 1).fillRoundedRect(px - o.kutu / 2 - 1.5, y - kh / 2 - 1.5, o.kutu + 3, kh + 3, o.kutu * 0.1);
       const im = kapaliKutu(scene, px, y, o.kutu);
       c.add([kg, im]);
+      const verilmez = !v.alindi && !v.yeter && !videoBekliyor();
+      if (v.alindi || verilmez) im.setAlpha(0.55);
       if (v.alindi) {
-        im.setAlpha(0.55);
         const t = Math.max(7, o.kutu * 0.2);
         c.add([scene.add.graphics().fillStyle(0x06191b, 1).fillCircle(px, y, t + 1.5).fillStyle(0x21a957, 1).fillCircle(px, y, t), scene.add.image(px, y, icon('check')).setDisplaySize(t * 1.4, t * 1.4)]);
       }
@@ -92,7 +97,7 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     if (o.yazili) {
       const kutulu = i === v.gerek - 1;
       c.add(txt(scene, px, y + o.jeton / 2 + 16, `+${VIDEO_REWARDS[i]}`, 14, dolu ? UI.muted : '#ffffff', 900).setOrigin(0.5));
-      if (kutulu) c.add(txt(scene, px, y + o.jeton / 2 + 33, 've kutu', 14, sirada ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
+      if (kutulu && (v.alindi || v.yeter || videoBekliyor())) c.add(txt(scene, px, y + o.jeton / 2 + 33, 've kutu', 14, sirada ? UI.goldHex : UI.cream, 900).setOrigin(0.5));
     }
   }
 }
@@ -100,7 +105,33 @@ export function videoYoluCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
 /** Görevler'deki açıklama satırı. */
 export function videoYolYazi(v: VideoYol): string {
   const left = videosLeft();
-  if (left <= 0) return 'Bugünkü video ödülleri bitti · yarın yenilenir';
+  if (left <= 0) return !v.alindi && videoBekliyor() ? 'Kutun bağlantı gelince verilecek' : 'Bugünkü video ödülleri bitti · yarın yenilenir';
   if (v.alindi) return `Bugünkü kutunu aldın · kalan ${left}/${VIDEO_DAILY_LIMIT}`;
-  return siradaKutu(v) ? `Sıradaki video: +${VIDEO_REWARDS[VIDEO_DAILY_LIMIT - left]} ${KP} ve parça kutusu` : `Son videoda parça kutusu var · kalan ${left}/${VIDEO_DAILY_LIMIT}`;
+  const sirada = `Sıradaki video: +${VIDEO_REWARDS[VIDEO_DAILY_LIMIT - left]} ${KP}`;
+  if (siradaKutu(v)) return `${sirada} ve parça kutusu`;
+  if (!v.yeter) return `${sirada} · kalan ${left}/${VIDEO_DAILY_LIMIT}`;
+  return `Son videoda parça kutusu var · kalan ${left}/${VIDEO_DAILY_LIMIT}`;
+}
+
+/**
+ * Günlük haktan düşen video bitti (ödül verildikten sonra çağrılır): sunucuya bildirilir, kutu geldiyse açılır.
+ * Bağlantı kopuksa istek saklanır, kutu sonra Mağaza'daki kutulara düşer. Kaynak kapalıysa hiçbir şey olmaz.
+ */
+export function videoKutusu(scene: Phaser.Scene) {
+  const yol = videoYol();
+  const soz = !!yol && !yol.alindi && (yol.say >= yol.gerek - 1 || videosLeft() <= 0);
+  const istek = videoIzlendi();
+  let acik = true; // sahne yeniden başlarsa (Yeni Oyun) kutu yeni oyunun üstüne açılmaz
+  const kapandi = () => (acik = false);
+  scene.events.once('shutdown', kapandi);
+  scene.time.delayedCall(1100, () => {
+    void istek.then((r) => {
+      if (!acik) return;
+      scene.events.off('shutdown', kapandi);
+      if (r.ok) {
+        if (r.kutu) kutuAcSirayla(scene, { id: r.kutu, masada: scene.scene.key === 'table' });
+      } else if (soz && r.neden === 'baglanti') showNotice(scene, 'info', 'Kutun bağlantı gelince verilecek');
+      else if (soz && r.neden === 'erken') showNotice(scene, 'info', HATA_YAZI.erken);
+    });
+  });
 }

@@ -891,9 +891,15 @@ export function claimDaily(multiplier = 1): Gain | null {
   return grant(d.amount * multiplier);
 }
 
+/** Video sayacının günü: İstanbul takvimi. Kutuyu sayan sunucuyla aynı anda yenilensin diye cihaz saatine bakmaz. */
+export function videoDay(now = Date.now()): string {
+  const d = new Date(now + 3 * 3_600_000);
+  return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
+}
+
 export function videosLeft(): number {
   const p = profile();
-  return p.videos.day === today() ? Math.max(0, VIDEO_DAILY_LIMIT - p.videos.count) : VIDEO_DAILY_LIMIT;
+  return p.videos.day === videoDay() ? Math.max(0, VIDEO_DAILY_LIMIT - p.videos.count) : VIDEO_DAILY_LIMIT;
 }
 
 /** Bugün izlenen ödüllü video sayısı. */
@@ -908,7 +914,8 @@ export function nextVideoReward(): number {
 
 export function countVideo() {
   const p = profile();
-  if (p.videos.day !== today()) p.videos = { day: today(), count: 0 };
+  const gun = videoDay();
+  if (p.videos.day !== gun) p.videos = { day: gun, count: 0 };
   p.videos.count++;
   saveProfile();
 }

@@ -1161,7 +1161,7 @@ export class ProfileScene extends Phaser.Scene {
     );
     const left = videosLeft();
     const yol = videoYol();
-    if (yol) videoYoluCiz(this, c, 944, 142, yol, { ara: 21, jeton: 17, kutu: 42, dokun: { w: 62, h: 88 }, derinlik: 2600 });
+    if (yol) videoYoluCiz(this, c, 920, 142, yol, { ara: 21, jeton: 17, kutu: 42, dokun: { w: 62, h: 88 }, derinlik: 2600 });
     const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? videoYazi(`+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}`) : 'Yarın', async () => {
       if (netYok(this)) return;
       const amount = nextVideoReward();

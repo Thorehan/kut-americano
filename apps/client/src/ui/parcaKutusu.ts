@@ -61,10 +61,19 @@ export interface KutuAcSecenek {
   kullan?: (t: ThemeItem) => void;
 }
 
+const KUTU_AD = 'kutu-ac';
+
+/** Kutuyu açar; başka bir kutu açılıyorsa (7. gün kutusu ile son video aynı ana geldi) onun bitmesini bekler. */
+export function kutuAcSirayla(scene: Phaser.Scene, o: KutuAcSecenek) {
+  const once = scene.children.list.find((x) => x.name === KUTU_AD && x.active);
+  if (once) once.once('destroy', () => scene.sys?.isActive() && scene.time.delayedCall(150, () => kutuAcSirayla(scene, o)));
+  else kutuAc(scene, o);
+}
+
 export function kutuAc(scene: Phaser.Scene, o: KutuAcSecenek) {
   const az = motionReduced();
   const plan = kutuPlan(az);
-  const c = scene.add.container(0, 0).setDepth(DERINLIK);
+  const c = scene.add.container(0, 0).setDepth(DERINLIK).setName(KUTU_AD);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, KARARTMA).setOrigin(0).setInteractive();
   c.add(dim);
   const baslik = header(scene, KX, 74, 'PARÇA KUTUSU');
@@ -318,7 +327,7 @@ export function birlestirAni(scene: Phaser.Scene, o: BirlestirSecenek) {
   const x0 = KX - W / 2;
   const y0 = GAME_H / 2 - H / 2;
   const ry = y0 + 166;
-  const c = scene.add.container(0, 0).setDepth(DERINLIK);
+  const c = scene.add.container(0, 0).setDepth(DERINLIK).setName(KUTU_AD);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, KARARTMA).setOrigin(0).setInteractive();
   const g = scene.add.graphics();
   panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
