@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { COLORS, Color, Tile } from '@kut/core';
 import { FONT, GAME_H, GAME_W, RACK, RENDER_SCALE, TABLE } from './layout';
 import { profile } from './profile';
+import { kenarCiz } from './masaKenar';
+import { masaUygula } from './masaGorunumu';
 import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
@@ -211,6 +213,9 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
 };
 
 export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'karAltin';
+/** Bu çuhanın çizimi var mı. */
+export const feltVar = (id: string): boolean => !!FELT_STYLES[id];
+
 /** §72 usta çuhaları: renge ek işleme. */
 export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'karAltin' };
 
@@ -1181,7 +1186,8 @@ export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } 
   createIcons(scene);
   const wantTable = opts.tableBg !== false;
   // §70: mağaza önizlemesi açıkken önizlenen görünümle çizilir (profil değişmez)
-  const p = withThemePreview(profile());
+  // açık online masada kurucunun çuhası ya da seviyenin kenarı (yalnız masa zemini)
+  const p = masaUygula(withThemePreview(profile()));
   const parts = textureParts(scene.textures.exists('tile-back') ? drawn : null, p);
   // temaya bağlı olmayan dokular (jeton, kıvılcım, gölge, menü arka planı) bir kez çizilir:
   // önizleme açıp kapamak açık sahnelerdeki nesnelerin dokusunu silmesin
@@ -1293,18 +1299,7 @@ export function createTextures(scene: Phaser.Scene, opts: { tableBg?: boolean } 
 
       const { x, y, w, h, r } = TABLE;
       // ahşap kenar
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = 30;
-      ctx.shadowOffsetY = 10;
-      roundRect(ctx, x - 12, y - 12, w + 24, h + 24, r + 12);
-      const wood = ctx.createLinearGradient(0, y - 12, 0, y + h + 12);
-      wood.addColorStop(0, '#7a4a22');
-      wood.addColorStop(0.5, '#5c3416');
-      wood.addColorStop(1, '#45260f');
-      ctx.fillStyle = wood;
-      ctx.fill();
-      ctx.restore();
+      kenarCiz(ctx, TABLE, p.kenar ?? 'caylak', roundRect);
       // çuha
       roundRect(ctx, x, y, w, h, r);
       const feltG = ctx.createRadialGradient(GAME_W / 2, y + h / 2, 40, GAME_W / 2, y + h / 2, w * 0.62);
