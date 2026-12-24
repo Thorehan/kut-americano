@@ -12,6 +12,7 @@
  *   /v1/parca/birlestir { esya }  → { parca, esya }
  *   /v1/parca/gun {}              → { parca, kutu }          7. gün kutusu
  *   /v1/parca/al { key }          → { parca, kutu, borc }    KP ile alınan kutu
+ *   /v1/parca/video { key }       → { parca, kutu? }         ödüllü video bitti; günün son videosu kutu verir
  *   /v1/parca/goruldu { ids }     → { parca }
  *   /v1/parca/test { op, … }      → { parca }                yalnız test oyuncusu
  */
@@ -102,6 +103,8 @@ export interface ParcaDeger {
   /** KP ile alınan kutunun fiyatı ve haftalık sayısı. */
   fiyat: number;
   hafta: number;
+  /** Günün kutusu için izlenecek video sayısı ve iki video arasında en az geçecek saniye. Yoksa bu kaynak kapalı. */
+  video?: { sayi: number; ara: number };
 }
 
 export interface ParcaAyar extends ParcaDeger {
@@ -130,10 +133,11 @@ export function parcaDeger(raw: unknown): ParcaDeger | null {
   if (!sayi(v.tekrar, 0, 100) || !dereceli(v.kp, (x) => tam(x, 1, 1e6)) || !dereceli(v.acik, (x) => tam(x, 1, 100))) return null;
   if (!Array.isArray(v.sira) || v.sira.length !== 4 || !v.sira.every((x) => sayi(x, 0, 100))) return null;
   if (!tam(v.gunluk, 1, 100) || !tam(v.bekleyen, 1, 100) || !tam(v.gunAra, 1, 60) || !tam(v.fiyat, 1, 1e6) || !tam(v.hafta, 1, 100)) return null;
+  if (v.video !== undefined && (!v.video || !tam(v.video.sayi, 1, 20) || !tam(v.video.ara, 0, 3600))) return null;
   // kutudan çıkan KP kutunun fiyatını, bir eşyanın eksik parçaları da eşyanın fiyatını geçemez
   if (PARCA_DERECE.some((d) => v.kp[d] >= v.fiyat || v.kp[d] * (PARCA_GEREK - 1) >= PARCA_TABAN[d])) return null;
-  const { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta } = v;
-  return { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta };
+  const { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta, video } = v;
+  return { dagilim, tekrar, kp, acik, sira, gunluk, bekleyen, gunAra, fiyat, hafta, ...(video ? { video: { sayi: video.sayi, ara: video.ara } } : {}) };
 }
 
 export interface ParcaEnv {
@@ -163,8 +167,8 @@ const yeniKutu = (rec: AccountRecord, a: ParcaAyar | null): a is ParcaAyar => pa
 
 // ------------------------------------------------------------------ kayıt
 
-/** oyun: online oyun sonu · gun: 7. gün · hos: karşılama · kp: KP ile alınan · pass: Küt Pass kademesi. */
-export const KUTU_TUR = ['oyun', 'gun', 'hos', 'kp', 'pass'] as const;
+/** oyun: online oyun sonu · gun: 7. gün · hos: karşılama · kp: KP ile alınan · pass: Küt Pass kademesi · video: günün son videosu. */
+export const KUTU_TUR = ['oyun', 'gun', 'hos', 'kp', 'pass', 'video'] as const;
 export type KutuTur = (typeof KUTU_TUR)[number];
 
 export interface ParcaKutu {
@@ -205,6 +209,8 @@ export interface ParcaData {
   gun7?: number;
   /** KP ile alınan kutular: İstanbul haftası ve sayı. */
   al?: { h: number; k: number };
+  /** Son video sayılan İstanbul günü, o gün sayılan videoların anahtarları, sonuncunun zamanı ve günün kutusu. */
+  video?: { d: number; key: string[]; at: number; kutu?: string };
   /** Karşılama kutusu verildi. */
   hos?: true;
 }
@@ -392,6 +398,29 @@ export function parcaYaz(rec: AccountRecord, profile: unknown, a: ParcaAyar | nu
   return p === rec.parca ? rec : { ...rec, parca: p };
 }
 
+// ------------------------------------------------------------------ günün videoları
+
+/** Bugün sayılan videoların anahtarları (İstanbul günü). */
+const bugunVideo = (p: ParcaData, now: number): string[] => (p.video?.d === trDayNum(now) ? p.video.key : []);
+
+/**
+ * Bir video bitti. Sayan sunucudur: gün İstanbul günü, sayı hesap kaydında, günde en çok bir kutu. Aynı anahtar ikinci
+ * kez sayılmaz. Mobilde reklam ağının sunucu bildirimi (apps/worker/src/ssv.ts) bağlanınca sayım oradan yapılacak.
+ */
+function videoBitti(rec: AccountRecord, key: string, v: { sayi: number; ara: number }, now: number): { rec: AccountRecord; kutu?: string } | { bekle: number } {
+  const p = rec.parca ?? {};
+  const d = trDayNum(now);
+  const once = bugunVideo(p, now);
+  if (once.includes(key)) return { rec, ...(once[v.sayi - 1] === key && p.kutu?.some((x) => x.id === p.video!.kutu) ? { kutu: p.video!.kutu } : {}) };
+  if (once.length >= v.sayi) return { rec };
+  const bekle = (p.video?.at ?? 0) + v.ara * 1000 - now;
+  if (bekle > 0) return { bekle };
+  const video = { d, key: [...once, key], at: now };
+  if (video.key.length < v.sayi) return { rec: { ...rec, parca: { ...p, video } } };
+  const kutu = `v:${yeniId()}`;
+  return { rec: kutuEkle({ ...rec, parca: { ...p, video: { ...video, kutu } } }, { id: kutu, k: 'video', at: now }), kutu };
+}
+
 export type KutuRet = 'hafta' | 'dolu' | 'bitti';
 
 export interface ParcaView {
@@ -404,8 +433,13 @@ export interface ParcaView {
   /** 7. gün kutusu alınabilir; sıradakinin en erken zamanı (ms). Yeni kutu verilmiyorsa zaman yok. */
   gunAcik: boolean;
   gunAcilir?: number;
-  /** Oyuncuya gösterilecek olasılıklar (yüzde), parçanın KP karşılığı ve derece başına aynı anda toplanan en çok eşya. */
-  oran: Dereceli & { tekrar: number; kp: Dereceli; acik: Dereceli };
+  /** Günün videoları: sayılan, kutu için gereken, bugünkü kutu verildi mi, sayacın yenileneceği an. Kaynak kapalıysa yok. */
+  video?: { say: number; gerek: number; kutu: boolean; yenilenme: number };
+  /**
+   * Oyuncuya gösterilecek olasılıklar (yüzde), parçanın KP karşılığı ve derece başına aynı anda toplanan en çok eşya.
+   * video: günün kaçıncı videosu kutu verir (kaynak kapalıysa yok).
+   */
+  oran: Dereceli & { tekrar: number; kp: Dereceli; acik: Dereceli; video?: number };
   /** KP ile alınan kutu; satış kapalıysa yok. yenilenme: haftalık hakkın yenileneceği an. */
   al?: { fiyat: number; kalan: number; neden?: KutuRet; yenilenme: number };
   donusen: ParcaDonusen[];
@@ -430,6 +464,8 @@ export function parcaView(rec: AccountRecord, a: ParcaAyar | null, now: number):
   const p = rec.parca ?? {};
   const sahip = sahipOf(rec);
   const neden = alinamaz(p, sahip, a, now);
+  const video = a.mod === 'dur' ? undefined : a.video;
+  const say = bugunVideo(p, now).length;
   return {
     sahip: Object.fromEntries(Object.entries(p.n ?? {}).filter(([, bit]) => bit).map(([id, bit]) => [id, parcaNumaralari(bit)])),
     acik: p.acik ?? [],
@@ -437,7 +473,8 @@ export function parcaView(rec: AccountRecord, a: ParcaAyar | null, now: number):
     biten: bitenler(p, sahip),
     gunAcik: a.mod !== 'dur' && now >= gunAcilir(rec, a),
     ...(a.mod !== 'dur' ? { gunAcilir: gunAcilir(rec, a) } : {}),
-    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp, acik: a.acik },
+    oran: { ...a.dagilim, tekrar: a.tekrar, kp: a.kp, acik: a.acik, ...(video ? { video: video.sayi } : {}) },
+    ...(video ? { video: { say: Math.min(say, video.sayi), gerek: video.sayi, kutu: say >= video.sayi, yenilenme: (trDayNum(now) + 1) * DAY - TR_OFFSET_MS } } : {}),
     ...(a.satis ? { al: { fiyat: a.fiyat, kalan: Math.max(0, a.hafta - buHafta(p, now)), ...(neden ? { neden } : {}), yenilenme: (trWeekNum(now) + 7) * DAY - TR_OFFSET_MS } } : {}),
     donusen: p.donusen ?? [],
     fis: p.fis ?? [],
@@ -451,7 +488,7 @@ export const parcaField = (rec: AccountRecord, a: ParcaAyar | null, now: number)
 
 // ------------------------------------------------------------------ istekler
 
-export const PARCA_OPS = ['ac', 'birlestir', 'gun', 'al', 'goruldu', 'test'] as const;
+export const PARCA_OPS = ['ac', 'birlestir', 'gun', 'al', 'video', 'goruldu', 'test'] as const;
 export type ParcaOp = (typeof PARCA_OPS)[number];
 
 export function parcaOpOf(method: string, path: string): ParcaOp | null {
@@ -516,15 +553,20 @@ export async function parcaRequest(
     return tamam(p.donusen?.some((x) => ids.includes(x.id)) ? { ...rec, parca: { ...p, donusen: p.donusen.filter((x) => !ids.includes(x.id)) } } : rec);
   }
   if (op === 'test') return isTesterRecord(rec) ? testIslemi(rec, b, a, now, tamam) : err(403, 'Bunu yapma yetkin yok.');
-  if (a.mod === 'dur' || (op === 'al' && !a.satis)) return err(404, 'Bulunamadı.');
+  if (a.mod === 'dur' || (op === 'al' && !a.satis) || (op === 'video' && !a.video)) return err(404, 'Bulunamadı.');
   if (op === 'gun') {
     if (now < gunAcilir(rec, a)) return err(409, 'Yeni kutu için henüz erken.', { reason: 'erken' });
     const kutu: ParcaKutu = { id: `g:${yeniId()}`, k: 'gun', at: now };
     const next = kutuEkle(rec, kutu);
     return tamam({ ...next, parca: { ...next.parca, gun7: now } }, { kutu: kutu.id });
   }
-  // KP ile al: anahtarlı, çift dokunuş ikinci kutu almaz
+  // video ve KP ile al: anahtarlı, yinelenen istek ikinci kez sayılmaz
   if (typeof b.key !== 'string' || !/^[\w-]{6,40}$/.test(b.key)) return BOZUK;
+  if (op === 'video') {
+    const r = videoBitti(rec, b.key, a.video!, now);
+    if ('bekle' in r) return err(409, 'Biraz sonra yeniden dene.', { reason: 'erken', bekle: r.bekle });
+    return tamam(r.rec, r.kutu ? { kutu: r.kutu } : {});
+  }
   const id = `p:${b.key}`;
   const borc = { key: id, kp: a.fiyat };
   if (p.kutu?.some((x) => x.id === id) || p.son?.some((x) => x.id === id)) return tamam(rec, { kutu: id, borc });
@@ -558,7 +600,7 @@ async function testIslemi(rec: AccountRecord, b: Record<string, unknown>, a: Par
     return tamam(kutuEkle({ ...rec, parca: { ...p, n: { ...p.n, [esya]: TAM >> 1 } } }, { id, k: 'oyun', at: now, t: { esya } }), { kutu: id });
   }
   if (b.op === 'sure') {
-    const { al: _al, gun: _gun, ...rest } = p;
+    const { al: _al, gun: _gun, video: _video, ...rest } = p;
     return tamam({ ...rec, parca: { ...rest, gun7: 0 } });
   }
   // işlenmemiş KP durur. geri: yalnız parçayla açılmış eşyalar; istemci bunları sahiplikten çıkarır, satın alınanlara dokunmaz
