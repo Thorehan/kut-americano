@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { PARCA_ESYA, type ParcaAyar, memoryAccounts, parcaAyarOf, parseToken, routeAccountApi } from '@kut/core';
+import { PARCA_ESYA, type ParcaAyar, memoryAccounts, parcaAyarOf, parcaOpOf, parcaRequest, parseToken, routeAccountApi, secretMatches } from '@kut/core';
 
 // Parça kutuları hesaba bağlı: görünüm profil yanıtından gelir, dönüşen parçaların KP'si bir kez eklenir (çekirdeğe karşı, bellekte).
 
@@ -23,7 +23,11 @@ g.fetch = async (url: string, init: RequestInit) => {
   if (init.method === 'GET' && u.pathname === '/v1/profile') okunan.push(u.search);
   const auth = (init.headers as Record<string, string>).authorization ?? null;
   const body = init.body ? JSON.parse(init.body as string) : u.searchParams.has('posta') ? { posta: 1, ...(u.searchParams.get('parca') === '1' ? { parca: 1 } : {}) } : null;
-  const r = (await routeAccountApi(init.method!, u.pathname, auth, body, (id) => accounts.store(id), Date.now(), undefined, ayar)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+  // parça uçları ayrı yoldan gider (server.ts ve Worker'daki gibi)
+  const op = ayar ? parcaOpOf(init.method!, u.pathname) : null;
+  const tok = parseToken(auth);
+  const parca = op && tok ? await parcaRequest(accounts.store(tok.id), tok.secret, op, body, ayar, secretMatches) : null;
+  const r = parca ?? (await routeAccountApi(init.method!, u.pathname, auth, body, (id) => accounts.store(id), Date.now(), undefined, ayar)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
   if (yanitKaybi && u.pathname === '/v1/parca/ac') throw new Error('yanıt kayboldu');
   return { status: r.status, json: async () => JSON.parse(JSON.stringify(r.body)) };
 };
