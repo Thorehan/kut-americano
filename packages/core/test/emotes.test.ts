@@ -24,13 +24,13 @@ function roomWith(n: number) {
 }
 
 describe('hazır ifade listesi', () => {
-  it('7 emoji + 16 söz (+ Küt Pass: iki tepki, dokuz söz), kimlikler benzersiz', () => {
+  it('7 emoji + 16 söz (+ Küt Pass: iki tepki, on söz), kimlikler benzersiz', () => {
     expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(7);
     expect(EMOTES.filter((e) => e.kind === 'say' && !e.pass)).toHaveLength(16);
     // sözlerde klavye emojisi yok
     expect(EMOTES.filter((e) => e.kind === 'say' && /\p{Extended_Pictographic}/u.test(e.text))).toEqual([]);
-    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi', 'soba', 'elim', 'kestane', 'kartatili', 'saraya', 'buzhamle', 'cig', 'kartopu', 'kisuykusu']);
-    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(34);
+    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi', 'soba', 'elim', 'kestane', 'kartatili', 'saraybizim', 'saraya', 'buzhamle', 'cig', 'kartopu', 'kisuykusu']);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(35);
     expect(isEmoteId('think')).toBe(true);
     expect(emoteText('think')).toBe('🤔');
     expect(emoteText('congrats')).toBe('Tebrikler!');
