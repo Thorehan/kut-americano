@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HAPTIC, decorative } from './tokens';
+import { testerConfirmed } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { award, countVideo } from '../profile';
 import { record } from '../progress';
@@ -30,6 +31,11 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
         if (ok) videoWatched(scene, countDaily);
         return ok;
       });
+  // test oyuncusu beklemez: simülasyon açılmadan izlenmiş sayılır; sayaç, günlük hak ve ödül aynı yoldan
+  if (testerConfirmed()) {
+    videoWatched(scene, countDaily);
+    return Promise.resolve(true);
+  }
   return new Promise((resolve) => {
     const c = scene.add.container(0, 0).setDepth(9000);
     const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.92).setOrigin(0).setInteractive();
