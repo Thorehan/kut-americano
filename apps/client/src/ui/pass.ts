@@ -176,7 +176,6 @@ const SLOT_USE: Record<PassPiece, string> = {
 };
 /** Pass yolundaki adı konmuş ödüllerin türü (içerikleri henüz tanımlı değil; tanımlanınca kart onu gösterir). */
 const PAID_USE: [RegExp, string][] = [
-  [/^unvan/i, 'Unvan: profilinde adının altında görünen yazı.'],
   [/söz/i, 'Ay sözü: masada gönderebileceğin bu aya özel kısa söz.'],
   [/avatar|profil resmi/i, 'Profil resmi: profilinde ve masada görünür.'],
   [/tepki|ifade/i, 'Ay ifadesi: masada gönderebileceğin bu aya özel ifade.'],
