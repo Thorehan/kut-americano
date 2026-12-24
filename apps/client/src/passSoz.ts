@@ -7,18 +7,16 @@ import { EMOTES, PASS, emoteText, freeReward, type PassReward, type PassTheme } 
 
 /** Kademenin sözü; yoksa ya da bu sürüm sözü tanımıyorsa null (ekran o kademeyi yalnız KP gibi çizer). */
 export function passSozu(r: PassReward): { id: string; text: string } | null {
-  if (r.kind !== 'kp') return null;
-  const id = (r as { soz?: { emote?: unknown } }).soz?.emote;
-  if (typeof id !== 'string') return null;
-  const text = emoteText(id);
-  return text ? { id, text } : null;
+  const id = r.kind === 'kp' ? r.soz?.emote : undefined;
+  const text = id ? emoteText(id) : '';
+  return id && text ? { id, text } : null;
 }
 
 /** Temanın ücretsiz yolundaki söz sayısı. */
 export const passSozSayisi = (theme: PassTheme): number => Array.from({ length: PASS.tiers }, (_, i) => freeReward(theme, i + 1)).filter((r) => passSozu(r)).length;
 
 /** Tepsideki sözler: herkesinkiler ve oyuncunun Pass'te kazandıkları (eşya "emote-<kimlik>"). */
-export const oyuncununSozleri = (owned: readonly string[], list = EMOTES) => list.filter((e) => e.kind === 'say' && (!e.pass || owned.includes(`emote-${e.id}`)));
+export const oyuncununSozleri = (owned: readonly string[]) => EMOTES.filter((e) => e.kind === 'say' && (!e.pass || owned.includes(`emote-${e.id}`)));
 
 /** Söz sütunu: üç satırı aşmasın diye 18'den çok söz yedi sütuna dizilir (dördüncü satır durum yazısına iner). */
 export const sozSutunu = (n: number): number => Math.max(6, Math.ceil(n / 3));

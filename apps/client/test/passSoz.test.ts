@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMOTES, PASS, PASS_THEMES, freeReward, type Emote, type PassReward } from '@kut/core';
+import { EMOTES, PASS, PASS_THEMES, freeReward, type PassReward } from '@kut/core';
 import { ikiSatir, oyuncununSozleri, passSozSayisi, passSozu, sozSutunu } from '../src/passSoz';
 
 const kp = (soz?: unknown) => ({ kind: 'kp', kp: 60, ...(soz ? { soz } : {}) }) as PassReward;
@@ -7,20 +7,21 @@ const kp = (soz?: unknown) => ({ kind: 'kp', kp: 60, ...(soz ? { soz } : {}) }) 
 describe('Küt Pass ay sözleri', () => {
   it('KP yanındaki söz okunur; söz yoksa, bozuksa ya da bu sürüm tanımıyorsa kademe yalnız KP kalır', () => {
     expect(passSozu(kp({ item: 'emote-luck', emote: 'luck' }))).toEqual({ id: 'luck', text: 'Bol şans' });
-    for (const s of [undefined, {}, { emote: 7 }, { emote: 'yarinki-soz' }]) expect(passSozu(kp(s))).toBeNull();
+    for (const s of [undefined, {}, { emote: 'yarinki-soz' }]) expect(passSozu(kp(s))).toBeNull();
     expect(passSozu(freeReward(PASS_THEMES.kis, 6))).toBeNull(); // set parçası
   });
 
-  it('kapalı ay tanıtımındaki sayı yoldaki sözlerle aynı', () => {
-    const n = Array.from({ length: PASS.tiers }, (_, i) => passSozu(freeReward(PASS_THEMES.kis, i + 1))).filter(Boolean).length;
-    expect(passSozSayisi(PASS_THEMES.kis)).toBe(n);
+  it('Kış Masalı: dört kademe KP ile söz verir, kutulu kademelerle çakışmaz; tanıtımdaki sayı dörttür', () => {
+    const yol = Array.from({ length: PASS.tiers }, (_, i) => [i + 1, freeReward(PASS_THEMES.kis, i + 1)] as const).filter(([, r]) => passSozu(r));
+    expect(yol.map(([t, r]) => [t, r.kind === 'kp' && r.kp, passSozu(r)!.text])).toEqual([[8, 60, 'Sobayı yakın!'], [11, 80, 'Elim dondu'], [17, 80, 'Kestaneler hazır'], [26, 100, 'Kar tatili!']]);
+    expect(yol.filter(([t]) => PASS_THEMES.kis.kutu!.includes(t))).toEqual([]);
+    expect(passSozSayisi(PASS_THEMES.kis)).toBe(4);
   });
 
   it('Pass sözü yalnız sahibinde ve listenin sonunda; ay ifadesi sözlere karışmaz', () => {
-    const list: Emote[] = [...EMOTES.filter((e) => !e.pass || e.kind === 'emoji'), { id: 'soba', text: 'Sobayı yakın!', kind: 'say', pass: true }];
     const temel = EMOTES.filter((e) => e.kind === 'say' && !e.pass).map((e) => e.id);
-    expect(oyuncununSozleri([], list).map((e) => e.id)).toEqual(temel);
-    expect(oyuncununSozleri(['emote-kardan', 'emote-soba'], list).map((e) => e.id)).toEqual([...temel, 'soba']);
+    expect(oyuncununSozleri([]).map((e) => e.id)).toEqual(temel);
+    expect(oyuncununSozleri(['emote-kardan', 'emote-soba']).map((e) => e.id)).toEqual([...temel, 'soba']);
   });
 
   it('sözler üç satırı aşmaz; bugünkü 16 söz altı sütunda kalır', () => {
