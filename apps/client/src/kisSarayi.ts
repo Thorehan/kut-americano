@@ -183,7 +183,7 @@ export function sarayArka(ctx: Ctx, w: number, h: number) {
 }
 
 /**
- * Masa işlemesi: üstte belirgin kuzey ışığı, kenarda çift altın çizgi arasında altın kar taneleri, köşelerde kristal.
+ * Masa işlemesi: üstte belirgin kuzey ışığı, çevrede altın çizgi, dört kenarda uçları kristalli altın kar taneli şerit.
  * Orta alan boş kalır. `delikler`: atılan taş yuvaları (yalnız gerçek masada); işleme içlerine girmez.
  */
 export function sarayCuha(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, k: number, delikler: readonly (readonly [number, number, number, number])[]) {
@@ -202,56 +202,51 @@ export function sarayCuha(ctx: Ctx, x: number, y: number, w: number, h: number, 
     ctx.arc(x + rnd() * w, y + rnd() * h * 0.32, (0.7 + rnd()) * Math.max(0.5, k), 0, Math.PI * 2);
     ctx.fill();
   }
+  // dış çizgi masayı dolaşır; yalnız "AT" yazısının önünde açılır
   ctx.save();
   if (delikler.length) {
     ctx.beginPath();
     ctx.rect(x, y, w, h);
-    for (const [hx, hy, hw, hh] of delikler) ctx.rect(hx - 6, hy - 6, hw + 12, hh + 12);
+    for (const [hx, hy, hw, hh] of delikler) ctx.rect(hx, hy, hw, hh);
     ctx.clip('evenodd');
   }
-  const i1 = 11 * k;
-  const i2 = 31 * k;
-  const ort = (i1 + i2) / 2;
-  ctx.fillStyle = 'rgba(8,16,48,0.42)';
+  const i1 = 10 * k;
   ctx.beginPath();
   kutuYol(ctx, x + i1, y + i1, w - 2 * i1, h - 2 * i1, Math.max(3, r - i1));
-  kutuYol(ctx, x + i2, y + i2, w - 2 * i2, h - 2 * i2, Math.max(3, r - i2 * 0.7));
-  ctx.fill('evenodd');
-  for (const [i, lw, a] of [[i1, 2.2, 0.95], [i2, 1.3, 0.75]]) {
-    ctx.beginPath();
-    kutuYol(ctx, x + i, y + i, w - 2 * i, h - 2 * i, Math.max(3, r - i * (i === i1 ? 1 : 0.7)));
-    ctx.strokeStyle = `rgba(230,189,92,${a})`;
-    ctx.lineWidth = Math.max(0.8, lw * k);
-    ctx.stroke();
-  }
-  // kenar işlemesi: kar tanesi ile küçük altın baklava sırayla
-  const tane = Math.max(2.6, 7.5 * k);
-  const dizi = (uz: number, yer: (t: number) => [number, number]) => {
-    const pay = 64 * k;
-    const n = Math.max(2, Math.round((uz - 2 * pay) / (58 * k) / 2) * 2);
-    for (let i = 0; i <= n; i++) {
-      const [px, py] = yer(pay + ((uz - 2 * pay) * i) / n);
-      if (i % 2 === 0) kristalTane(ctx, px, py, tane, 'rgba(246,216,132,0.95)', Math.max(0.6, 1.2 * k));
-      else {
-        ctx.fillStyle = 'rgba(230,189,92,0.85)';
-        ctx.beginPath();
-        ctx.moveTo(px, py - 4 * k);
-        ctx.lineTo(px + 4 * k, py);
-        ctx.lineTo(px, py + 4 * k);
-        ctx.lineTo(px - 4 * k, py);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-  };
-  dizi(w, (t) => [x + t, y + ort]);
-  dizi(w, (t) => [x + t, y + h - ort]);
-  dizi(h, (t) => [x + ort, y + t]);
-  dizi(h, (t) => [x + w - ort, y + t]);
+  ctx.strokeStyle = 'rgba(230,189,92,0.95)';
+  ctx.lineWidth = Math.max(0.8, 2 * k);
+  ctx.stroke();
   ctx.restore();
-  const kose = i1 + Math.max(3, r - i1) * 0.3 + 7 * k;
-  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]])
-    kristal(ctx, sx ? x + w - kose : x + kose, sy ? y + h - kose : y + kose, Math.max(3, 9 * k), Math.max(4.6, 15 * k), (sx === sy ? -1 : 1) * (Math.PI / 4), ALTIN, Math.max(0.8, 1.8 * k));
+  // dört kenarda işlemeli şerit: köşedeki taş yuvalarının arasında başlar ve biter, uçlarında kristal
+  const kalin = 20 * k;
+  const bas = 16 * k;
+  const serit = (sx: number, sy: number, uz: number, dik: boolean) => {
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (dik) ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    kutuYol(ctx, 0, -kalin / 2, uz, kalin, kalin / 2);
+    ctx.fillStyle = 'rgba(8,16,48,0.5)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(230,189,92,0.8)';
+    ctx.lineWidth = Math.max(0.7, 1.3 * k);
+    ctx.stroke();
+    const pay = 30 * k;
+    const n = Math.max(2, Math.round((uz - 2 * pay) / (50 * k) / 2) * 2);
+    for (let i = 0; i <= n; i++) {
+      const px = pay + ((uz - 2 * pay) * i) / n;
+      if (i % 2 === 0) kristalTane(ctx, px, 0, Math.max(2.2, 7 * k), 'rgba(246,216,132,0.95)', Math.max(0.6, 1.2 * k));
+      else kristal(ctx, px, 0, Math.max(1.2, 2.6 * k), Math.max(1.6, 4 * k), 0, 'rgba(230,189,92,0.9)', Math.max(0.4, 0.9 * k));
+    }
+    for (const u of [0, uz]) kristal(ctx, u, 0, Math.max(2.6, 7 * k), Math.max(4, 12 * k), Math.PI / 2, ALTIN, Math.max(0.7, 1.6 * k));
+    ctx.restore();
+  };
+  const mx = 112 * k;
+  const my = 116 * k;
+  serit(x + mx, y + bas + kalin / 2, w - 2 * mx, false);
+  serit(x + mx, y + h - bas - kalin / 2, w - 2 * mx, false);
+  serit(x + bas + kalin / 2, y + my, h - 2 * my, true);
+  serit(x + w - bas - kalin / 2, y + my, h - 2 * my, true);
 }
 
 /** Istaka tabanlığı: lacivert lake şeritte kristal ve altın kar tanesi dizisi, üstünde gümüş çizgi. */

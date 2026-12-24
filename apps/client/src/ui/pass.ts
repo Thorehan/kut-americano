@@ -153,7 +153,7 @@ function cell(
   } else {
     // pass yolu (gösterim)
     if (r.slot) {
-      drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot] * olcek, true);
+      drawPiece(scene, c, r.slot, cx, ay + 6, CELL_ART[r.slot] * olcek, true); // köşedeki kilide ve (i)ye değmesin
     } else {
       const art = scene.add.graphics();
       art.fillStyle(0x06191b, 1).fillRoundedRect(cx - 42, ay - 17, 84, 34, 15);
@@ -739,7 +739,7 @@ function sonOdul(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
   pg.fillStyle(0x0a1538, 0.9).fillRoundedRect(X - 82, 416, 164, 88, 12);
   pg.lineStyle(2, UI.gold, 0.95).strokeRoundedRect(X - 82, 416, 164, 88, 12);
   c.add(pg);
-  drawSet(scene, c, X, 461, 0.66, true);
+  drawSet(scene, c, X, 458, 0.66, true);
   // sütuna dokunmak iki seti yan yana açar ("Al" düğmesinin alanı üstte kalır)
   for (const [y, h] of [[100, 220], [414, 146]]) {
     const bak = scene.add.zone(1080, y, 180, h).setOrigin(0).setInteractive({ useHandCursor: true });
@@ -800,7 +800,7 @@ function showIkiSet(scene: Phaser.Scene, theme: PassTheme) {
   const cizim = scene.add.container(0, 0);
   c.add(cizim);
   const parcalar: PassPiece[] = ['tile', 'back', 'rack', 'felt', 'frame'];
-  const dugmeler = parcalar.map((k, i) => new Button(scene, X0 + 28 + 80 + i * 176, Y0 + 412, 160, 52, PASS_PIECE_NAME[k], () => sec(k), UI.slate, 18));
+  const dugmeler = parcalar.map((k, i) => new Button(scene, X0 + 28 + 80 + i * 176, Y0 + 431, 160, 52, PASS_PIECE_NAME[k], () => sec(k), UI.slate, 18));
   c.add(dugmeler);
   const sec = (k: PassPiece) => {
     cizim.removeAll(true);
