@@ -3727,8 +3727,11 @@ export class TableScene extends Phaser.Scene {
     if (pair && (c.mode === 'ciftEli' || !pair.some((x) => this.tileById(x)?.joker))) return pair;
     let a = i;
     let b = i;
-    while (a - 1 >= start && row[a - 1] !== null) a--;
-    while (b + 1 <= end && row[b + 1] !== null) b++;
+    // öğreticide ışıklı taşla yalnız ışıklı komşuları kalkar (yanındaki okey istenmeden gelmesin)
+    const isik = this.tutorial?.highlights.has(id) ? this.tutorial.highlights : null;
+    const olur = (x: number | null) => x !== null && (!isik || isik.has(x));
+    while (a - 1 >= start && olur(row[a - 1])) a--;
+    while (b + 1 <= end && olur(row[b + 1])) b++;
     let best: [number, number] | null = null;
     for (let l = a; l <= i; l++)
       for (let r = b; r >= i; r--) {
@@ -5764,7 +5767,7 @@ export class TableScene extends Phaser.Scene {
   private updateStatus() {
     // dağıtmada yönlendirme şeridi gizli (ipucu hapı işini görür)
     const kopuk = this.netDown;
-    this.statusBox.setVisible((!this.dealBusy || kopuk) && !this.noticeOn);
+    this.statusBox.setVisible((!this.dealBusy || kopuk) && !this.noticeOn && !this.tutorial?.seritsiz());
     if (kopuk) {
       // kendi bağlantım koptu: yeniden bağlanana dek bu yazar (yönlendirmenin anlamı yok)
       if (this.paused) this.statusBox.setDepth(3950).setVisible(!this.noticeOn && !this.stepUsed() && this.overlayKind === 'none');
@@ -5928,7 +5931,7 @@ export class TableScene extends Phaser.Scene {
     const s = this.s;
     const cl = s.claim!;
     const cx = GAME_W / 2;
-    const cy = DECK.y;
+    const cy = this.tutorial ? 350 : DECK.y; // öğreticide anlatım kutusunun altında (kutu okunabilsin)
     const c = this.openOverlay('claim', 470, 176, false, cy);
     c.add(this.add.image(cx - 170, cy - 2, tileKey(cl.tile)).setScale(0.66));
     // uzun ad (16, testte 32 karakter) kartın sağ iç kenarını (24 px) aşmaz: önce küçülür, sonra ad "…" ile kısalır, ek kalır

@@ -56,13 +56,16 @@ const halOf = (i: number, biten: Set<OgreticiParca>, sira: number | null): Hal =
  * Öğretici penceresi: beş bölümün yolu, ek konular ve kısa öğretici. Her bölüme dokunulabilir (kilit yok).
  * Menüden ve öğretici bitince masadan açılır.
  */
-export function ogreticiHarita(sc: Phaser.Scene, o: { derinlik: number; cik: (c: OgreticiCikis) => void }): Kap {
+export function ogreticiHarita(sc: Phaser.Scene, o: { derinlik: number; cik: (c: OgreticiCikis) => void; kapandi?: () => void }): Kap {
   const W = 1090;
   const H = 620;
   const p = profile();
   const biten = bitenler(p);
   const sira = siradaki(p);
-  const { c, x: x0, y: y0 } = pencere(sc, W, H, 'ÖĞRETİCİ', o.derinlik, () => popOut(sc, c));
+  const { c, x: x0, y: y0 } = pencere(sc, W, H, 'ÖĞRETİCİ', o.derinlik, () => {
+    popOut(sc, c);
+    o.kapandi?.();
+  });
   const bolumAc = (i: number) => o.cik({ git: 'ogretici', tur: 'long', bolum: i });
   const w = 194;
   const h = 256;
@@ -142,21 +145,21 @@ export function ogreticiBitis(sc: Phaser.Scene, o: BitisBilgi): Kap {
   if (o.id === 'kisa') {
     baslik = 'Tebrikler, eli bitirdin!';
     govde =
-      'Yan çevirdin, kuralı açtın, istedin, per dizdin, işledin, okeyi aldın ve son taşla bittin.\nGerçek oyunda ipucu yok: işlenebilir taşlar parlamaz, işlek taşı atarsan doğrudan +50 ceza yersin.';
+      'Yan çevirdin, kuralı açtın, istedin, per dizdin, işledin, okeyi aldın ve son taşla bittin.\nGerçek oyunda ipucu yok: işlenebilir taşlar parlamaz, işlek taşı atarsan +50 ceza yersin.';
     yan = [tamOyun, ['Okeyle bitiş', okeyEli], anaMenu];
   } else if (o.id === 'okey') {
     bas = 'OKEYLE BİTİŞ';
     baslik = o.okeyle ? 'Okeyle bittin! ×2' : 'Normal bittin!';
     govde =
       (o.okeyle
-        ? 'Okeyi sakladın, işlek taşları işledin ve son taş olarak okeyi ortaya vurdun: bu eldeki tüm puanlar ×2.'
-        : 'Okeyi işleyip normal bittin, bu da olur. Okeyi saklayıp son taş olarak vursaydın puanlar ×2 olurdu.') +
-      '\nElde iki okey kalırsa ikisini birden vurmak ÇİFT OKEY: ×4!';
+        ? 'Okeyi sakladın ve son taş olarak ortaya vurdun: bu eldeki bütün puanlar ×2.'
+        : 'Bu da olur. Okeyi saklayıp son taş olarak vursaydın puanlar ×2 olurdu.') +
+      '\nİki okeyle birden bitersen ÇİFT OKEY: ×4!';
     yan = [tamOyun, ['Yeniden dene', okeyEli], anaMenu];
   } else if (o.bolum === null) {
     bas = 'EK KONU TAMAM';
     baslik = EK_KONULAR.find((e) => e.id === o.id)!.ad;
-    govde = 'Bu konu tamam. Bölümler ve öbür ek konular öğretici penceresinde.';
+    govde = 'Bu konu tamam.\nÖbür konular öğretici penceresinde.';
     ana = bolumler;
     yan = [['Kısa oyun · 5 el', kisaOyun[1]], anaMenu];
   } else if (!o.hepsi) {

@@ -642,6 +642,8 @@ interface Section {
   rotated?: string;
   /** Eşli masa: karşıdaki oyuncu ortak. */
   team?: boolean;
+  /** Kutunun üst kenarı başka yerdeyse (karşıdaki oyuncunun perleri açıkta kalsın). */
+  kutuY?: number;
   steps: Step[];
 }
 
@@ -748,8 +750,8 @@ const LONG: Section[] = [
       {
         title: 'Ortadan çek',
         gorev: 'Ortadan çek',
-        text: 'Bu sefer yan taş işine yaramıyor: ortadaki desteye dokun.',
-        why: 'İşe yaramayan taşı almak elini kalabalıklaştırır.',
+        text: 'Bu sefer ortadaki desteye dokun.',
+        why: 'Yan taş işine yaramıyor: işe yaramayan taşı almak elini kalabalıklaştırır.',
         target: 'deck',
         done: (s) => myAction(s),
       },
@@ -793,7 +795,7 @@ const LONG: Section[] = [
       {
         title: 'Kuralı aç',
         gorev: 'Kuralı aç',
-        text: "{k7}{m7}{y7}'yi seç, birlikte kendi alanına sürükle: kural açılsın.",
+        text: "{k7}{m7}{y7}'yi alanına sürükle: kural açılsın.",
         why: "Üç 7 aynı sayı, üç farklı renk: tam 3'lü Küt. Açtığın sırada başka per inmez, işleme de yapılmaz; sonraki sırayı beklersin.",
         tiles: ['r7', 'b7', 'k7'],
         target: 'lay',
@@ -807,7 +809,7 @@ const LONG: Section[] = [
         target: 'discard',
         done: (s) => !myAction(s),
       },
-      waitStep('Sonraki sıranda kuralın açık olacak: per dizebilir, taş işleyebilirsin.', myDrawPhase),
+      waitStep('Sonraki sıranda per dizebilir, taş işleyebilirsin.', myDrawPhase),
       {
         title: 'Ortadan çek',
         text: 'Sıra sende: ortadaki desteye dokun.',
@@ -1040,6 +1042,7 @@ const EK: Section[] = [
       ],
     },
     team: true,
+    kutuY: 186,
     steps: [
       {
         title: 'Ortağın',
@@ -1128,7 +1131,7 @@ export class TutorialRunner {
     this.sec = stage === 'long' || stage === 'ek' ? bolum(stage, section) : null;
     this.steps = this.sec?.steps ?? (stage === 'okey' ? OKEY : BASIC);
     // Kutu: başlık · tek cümle (ya da gerekçesi) · bölümde görev satırı; sağda düğmeler. Yüksekliği metne göre ayarlanır.
-    this.box = scene.add.container(BOX_X + BOX_W / 2, BOX_TOP).setDepth(3200);
+    this.box = scene.add.container(BOX_X + BOX_W / 2, this.sec?.kutuY ?? BOX_TOP).setDepth(3200);
     this.boxBg = scene.add.graphics();
     this.titleT = new TasliYazi(scene, -BOX_W / 2 + 22, 11, '', { size: 20, color: UI.goldHex, weight: 900, kat: 1.35, maxW: 0 });
     this.countT = txt(scene, 0, 15, '', 16, UI.muted, 800);
@@ -1186,6 +1189,11 @@ export class TutorialRunner {
   /** Şu an anlatım (bilgi) adımında mı: taşlar seçilmez, sürüklenmez; dokunmak "Devam" sayılır. */
   infoStep(): boolean {
     return !this.finished && !!this.steps[this.step].info;
+  }
+
+  /** Masadaki yönlendirme şeridi bu adımda susar: anlatımda ve ıstaka diziminde yapılacak iş yalnız kutudadır. */
+  seritsiz(): boolean {
+    return this.infoStep() || (!this.finished && this.steps[this.step].target === 'rack');
   }
 
   /** Anlatım adımında taşa ya da boş yere dokunuldu: "Devam" gibi bir sonraki adıma geç. */
@@ -1428,6 +1436,15 @@ export class TutorialRunner {
         if (this.bodyT.satirSayisi > 1) this.bodyT.setFontSize(23);
         if (this.bodyT.satirSayisi > 2) this.bodyT.setFontSize(21);
       }
+      // satırlar dengelenir: son satırda tek kelime kalmasın
+      const satir = this.bodyT.satirSayisi;
+      if (satir > 1)
+        for (let w = wrap; w > wrap * 0.6; w -= 40) {
+          this.bodyT.setWordWrapWidth(w - 40);
+          if (this.bodyT.satirSayisi <= satir) continue;
+          this.bodyT.setWordWrapWidth(w);
+          break;
+        }
       let y = this.bodyT.y + this.bodyT.height;
       if (this.drawGorev(y + 22, wrap)) y += 38;
       // düğmeler alt alta ve kutunun ortasında; iki düğme varsa kutu onlara göre uzar
@@ -1692,7 +1709,7 @@ export class TutorialRunner {
       const s = this.getState();
       const st = this.steps[this.step];
       const rec = this.recovery(s, st);
-      const text = rec?.text ?? (idle ? 'İpucu: parmağın gösterdiği yere dokun.' : '');
+      const text = rec?.text ?? (idle && st.target !== 'claim' ? 'İpucu: parmağın gösterdiği yere dokun.' : '');
       if (text !== this.hintT.text) this.hintT.setText(text);
       this.hintT.setVisible(!!text).setY(this.boxH + 8);
       // Rakipler oynarken kutu soluklaşır: atılan taşlar ve hamleler rahat görünsün

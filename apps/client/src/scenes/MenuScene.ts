@@ -2494,7 +2494,11 @@ export class MenuScene extends Phaser.Scene {
   /** Öğretici kartı: beş bölüm, ek konular ve kısa öğretici. */
   private showTutorialChoice() {
     this.overlay?.destroy();
-    this.overlay = ogreticiHarita(this, { derinlik: 1200, cik: (c) => c.git === 'ogretici' && this.startTutorial(c.tur, c.bolum) });
+    this.overlay = ogreticiHarita(this, {
+      derinlik: 1200,
+      cik: (c) => c.git === 'ogretici' && this.startTutorial(c.tur, c.bolum),
+      kapandi: () => (this.overlay = null),
+    });
   }
 
   private ownOrder(): Pick<TableData, 'customOrder' | 'customContracts'> {
