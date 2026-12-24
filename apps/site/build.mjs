@@ -162,6 +162,21 @@ export function sonSatir(html) {
     .join('');
 }
 
+/**
+ * Sayı dizisi (1-2-3, 12-13-1, 1–13) satır sonunda çizgiden bölünmesin: metindeki dizi `.dizi` ile sarılır.
+ * Kural örneği satırlarına (`kural-yazi`: her per zaten kendi kutusunda), etiketlere ve <script> içine dokunulmaz.
+ */
+export function diziBolunmez(html) {
+  const sar = (hepsi, ac, etiket, ic, kapa) =>
+    ac.includes('kural-yazi')
+      ? hepsi
+      : ac + ic.split(/(<[^>]*>)/).map((x, i) => (i % 2 ? x : x.replace(/\d+(?:[-–]\d+)+/g, '<span class="dizi">$&</span>'))).join('') + kapa;
+  return html
+    .split(/(<script\b[\s\S]*?<\/script>)/)
+    .map((x, i) => (i % 2 ? x : x.replace(/(<(p|li|h[1-3]|small|span)(?:\s[^>]*)?>)([\s\S]*?)(<\/\2>)/g, sar)))
+    .join('');
+}
+
 export function render(page) {
   const { meta, body: raw } = readPart(page.src);
   // <!--sahne:KİMLİK-->, <!--serit:eller-->, <!--istaka:dizilir--> yerine oynatılan parça (sahne.mjs); durum CSS'i <head> içine
@@ -181,7 +196,7 @@ export function render(page) {
     itemListElement: [[bc[1], '/'], [bc[2], href(page.slug)]].map(([name, u], k) => ({ '@type': 'ListItem', position: k + 1, name, item: `${SITE}${u}` })),
   };
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)
-  const main = sonSatir(page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body);
+  const main = diziBolunmez(sonSatir(page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body));
   return `<!doctype html>
 <html lang="tr">
 <head>
