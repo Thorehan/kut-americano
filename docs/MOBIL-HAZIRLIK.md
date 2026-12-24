@@ -86,9 +86,18 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 | ~~Reklamsız~~ | ~~`kut_reklamsiz`~~ | — | — | **ÇIKARILDI** (kullanıcının ürün seçimi: Küt Pass'in ücretli yolu + kozmetik paketleri). `store.ts` iskeletinden de kaldırıldı. |
 | Kozmetik paket 1 | `kut_paket_1` | tüketilmeyen | `paket_1` | taş arkası + çerçeve |
 | Kozmetik paket 2 | `kut_paket_2` | tüketilmeyen | `paket_2` | |
-| Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Sezonluk/aylık. Abonelik olup olmayacağı karar. |
+| Ücretli Küt Pass yolu | `kut_pass_ay` | yenilenmeyen | `pass` | Tek seferlik sezon bileti, kendiliğinden yenilenmez (karar K4). |
 
-KP de ileride satılacak (kullanıcı kararı, 21 Aralık 2026); ürünleri henüz tanımlı değil (e).
+### Satış kararları (23–24 Aralık 2026)
+
+- **K1 · Satın alınan masaya girmez:** parayla alınan hiçbir şey masa girişine ya da pota dönüşemez. Masaya yalnız oynayarak kazanılan KP girer.
+- **Satış biçimi:** görünümler doğrudan parayla satılır (24 Aralık). İlk sürümde ayrı birim yok.
+- **Önce yalnız görünüm (24 Aralık):** ilk sürümde KP paketi yok. KP satışı kapatılmış değil, sonra yeniden bakılacak (21 Aralık tarihli "KP satılacak" kararı o zamana kaldı). "KP Al" ekranındaki KP paketleri, ilk alım KP'si ve görünüm paketlerinin içindeki KP ilk sürümde satışa açılmaz.
+- **Aynı görünüm KP ile de alınabilir (24 Aralık):** biriktirmek istemeyen parayla alır.
+- **Parayla alınan KP'ye dönmez:** "sende varsa yerine KP" kuralı yok; iade yalnız görünümü geri alır; parayla alınan parça KP ödüllü rozete (Koleksiyoncu) sayılmaz. Parçanın KP ile mi parayla mı alındığı ayrı tutulur; parayla alınanı yalnız sunucu yazar.
+- **K3 · Yaş beyanı:** yalnız ilk satın almadan önce istenir. Oyunun başka yerinde sorulmaz.
+- **K4 · Küt Pass:** tek seferlik sezon bileti; abonelik değil.
+- Bunun sonucu: satılan paketlerin ve ücretli Pass yolunun içinde masada kullanılabilen KP bulunmaz.
 
 ### Bağlantı ve sürüm
 
@@ -369,7 +378,7 @@ Kaynak: [Android test ads](https://developers.google.com/admob/android/test-ads)
 - **Reklamsız:** tüketilmeyen ürün.
 - **Kozmetik / hediye paketleri:** taş arkası, çerçeve. Tüketilmeyen ya da paket.
 - **Ücretli Küt Pass yolu:** sezonluk, tüketilmeyen ya da yenilenmeyen.
-- **KP:** ileride satılacak (kullanıcı kararı, 21 Aralık 2026). Tüketilen ürün olur. Önce KP bakiyesi sunucu defterine geçmeli; paketler ve fiyatlar henüz karar değil.
+- **KP:** ilk sürümde KP paketi ve ayrı birim yok; sonra yeniden bakılacak (yukarıda "Satış kararları").
 
 Apple 3.1.1: içerik veya işlev açan her satış IAP olmalı (kozmetik ve sezon kartı dahil) ([Guidelines](https://developer.apple.com/app-store/review/guidelines/)). "Reklamsız" sayfada adıyla geçmiyor; işlev açtığı için IAP olmalı (yorum).
 
@@ -415,7 +424,7 @@ Paket listesi (onaya gelir; kurulmadı): `@capacitor-community/admob@8.5.1` (~1,
 
 - Apple'da simüle kumar "gerçek para olmadan bahis/kumar" diye tanımlanır. Seyrekse **13+**, sıksa **18+** ([Apple age ratings](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions)).
 - Play/IARC'de simüle kumar ESRB Teen / PEGI 12 / IARC 12+ civarında geçer. Simüle kumar içeren uygulama kumar reklamı gösteremez ([Play 9877032](https://support.google.com/googleplay/android-developer/answer/9877032), [Play 188189](https://support.google.com/googleplay/android-developer/answer/188189)).
-- **Bizdeki risk (yorum):** online masalarda **KP giriş ücreti + pot** var (masa ekonomisi: ücret · pot · iade). Oyun içi parayla masaya girip kazananın potu alması "bahis" sayılabilir; KP gerçek parayla satılınca bu risk artar, satış açılmadan mağaza kuralları ve hukuk yeniden bakılmalı. Bu durumda:
+- **Bizdeki risk (yorum):** online masalarda **KP giriş ücreti + pot** var (masa ekonomisi: ücret · pot · iade). Oyun içi parayla masaya girip kazananın potu alması "bahis" sayılabilir; K1 kararı (satın alınan değer masaya giremez) riski azaltır, ama ücret + pot kaldığı için simüle kumar beyanı gereği sürer. Bu durumda:
   - "Simüle kumar" beyanı gerekir: Apple'da 13+ ya da 18+, Play'de 12+/Teen;
   - AdMob'da kumar reklamı engellenmeli.
 - Okey/rummy oyunlarını resmî olarak sınıflayan bir sayfa bulunamadı: **DOĞRULANMADI**.
@@ -576,7 +585,7 @@ Açık kalanlar:
 ### KDV
 
 - İstisna kapsamındaki kazanca konu teslim ve hizmetler **KDV'den istisnadır** (KDVK 17/4-a, K5; K2 §18). Ayrı KDV beyanı gerekmez.
-- Türkiye'de yerleşik olmayan sağlayıcıların KDV mükellefi olmayanlara sunduğu elektronik hizmetlerde KDV'yi sağlayıcı beyan eder (KDVK 9/1, K5). Apple/Google'ın bunu Türk kullanıcılara satışta fiilen uyguladığı **DOĞRULANMADI**.
+- Türkiye'de yerleşik olmayan sağlayıcıların KDV mükellefi olmayanlara sunduğu elektronik hizmetlerde KDV'yi sağlayıcı beyan eder (KDVK 9/1, K5). Düzeltme (23 Aralık 2026 araştırması): Türkiye'deki alıcıya satışta vergiyi iki mağaza da kendisi tahsil edip yatırıyor (Apple: ücretli uygulama sözleşmesi Ek B; Google: Play vergi sayfası, Türkiye listede). Mağaza hakedişinin KDV'deki yeri vergi dairesine sorulacak.
 
 ### 2025–2026 değişiklikleri
 
@@ -597,7 +606,7 @@ Açık kalanlar:
 6. ~~**Paket onayı**~~ Adım 1'de kuruldu (boyutlar yukarıda). `@capacitor/ios` 8.6.2: 8.7.1 için bütün Capacitor paketleri (core/android/cli) 8.7'ye birlikte yükseltilmeli. Ayrı bir iş mi olsun?
 7. **AdMob ve 20/B:** mali müşavir / özelge.
 8. **Reklamsız ne kaldırır:** bugün zorunlu reklam (geçiş reklamı/afiş) yok; ödüllü video zaten isteğe bağlı. Ürün ya geçiş reklamı eklenirse anlam kazanır ya da "videosuz ödül" (videoyu atlayıp ödülü alma) olarak tanımlanır.
-9. **Küt Pass:** yenilenmeyen satın alma mı, abonelik mi? Abonelik Apple'da ayrı inceleme ve iptal ekranı gerektirir.
+9. ~~**Küt Pass:** yenilenmeyen satın alma mı, abonelik mi?~~ Karar K4: tek seferlik bilet, abonelik değil.
 10. **Fiyatlar** (tablo yukarıda): kullanıcının kararı.
 
 ---
@@ -657,7 +666,7 @@ Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `
 
 ### 2. RevenueCat webhook → sunucuda hak yazma
 
-**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK.** KP paketleri ileride eklenecek (kullanıcı kararı, 21 Aralık 2026).
+**Ürünler (karar):** `kut_pass_ay` (yenilenmeyen, aylık) + kozmetik paketleri (`kut_paket_1`, `kut_paket_2`, …). **`kut_reklamsiz` YOK.** Satın alınan değer masaya giremez (karar K1); ilk sürümde KP paketi yok, sonra yeniden bakılacak (24 Aralık 2026).
 - `store.ts` iskeletinde `reklamsiz` ürünü ve hakkı duruyor → kodlamada kaldırılır.
 
 **Uç:** `POST /rc/webhook` (Worker; yerel sunucuda aynı çekirdek işlevi). Bayrak `RC_WEBHOOK=on` olmadıkça 404.
@@ -771,7 +780,7 @@ Mağazaya İLK yükleme (kapalı test, satın alma kapalı, reklam test kimlikle
 1. **KP defteri:** KP bakiyesi sunucuya taşınsın mı (4–6 gün)? Taşınmazsa SSV yalnız dürüst istemcide korur.
 2. **`oyun2x` üst sınırı:** yerel oyunun kazancını sunucu bilmiyor; iki katı için üst sınır kaç KP?
 3. **Pass ayı:** `kut_pass_ay` ayın 28'inde alınırsa: (a) yalnız o takvim ayı, (b) son N günde alınırsa sonraki ay da, (c) ayın son günlerinde satış kapalı?
-4. **Ücretli pass yolunda "150 KP" kademeleri** (`pass.ts paidReward`): KP satışı kararıyla (21 Aralık 2026) engel kalktı; miktarlar KP paketleriyle birlikte yeniden bakılmalı.
+4. **Ücretli pass yolunun sekiz kademesi** (`pass.ts paidReward`): "150 KP" kaldırıldı, ekranda "İçeriği yakında açıklanır" yazar (24 Aralık 2026). KP olamaz (K1); bilet satılmadan önce içerik görünüm ödülü olarak kararlaştırılmalı.
 5. **İade:** ücretli yoldan alınmış ödüller geri alınsın mı (öneri: hayır)?
 6. **E-posta sağlayıcısı** ve maliyeti; Workers Paid plana geçiş zamanı.
 7. **Misafir + giriş çakışması:** giriş yapılan cihazdaki misafir ilerlemesi atılsın mı (öneri: yedeklenir, birleştirilmez)?
@@ -869,7 +878,7 @@ Kaynak: [6698 sayılı Kanun, KVKK çevirisi](https://www.kvkk.gov.tr/Icerik/664
 - **VERBİS:** 50'den az çalışanı ve 100 milyon TL altı bilançosu olan, ana faaliyeti özel nitelikli veri işlemek olmayan veri sorumluları kayıttan muaf (Kurul kararı 2023/1154; ikincil kaynaktan, karar metni **okunmadı**). Muafiyet yalnız kayıt içindir; diğer yükümlülükler sürer.
 - **Sakladığımız kişisel veri (girişle birlikte):** e-posta adresi (düz metin; gönderim için gerekli) + dizin için HMAC özeti · kullanıcı adı · parola özeti (PBKDF2 + sunucu sırrı; düz parola hiçbir yerde tutulmaz, loglanmaz) · oturum özeti ve cihaz etiketi · IP adresi (yalnız bellekte hız sınırı; kalıcı yazılmıyor — koda geçerken yeniden doğrulanacak).
 - **Silme:** "Hesabı Sil" e-postayı, kullanıcı adı / e-posta dizin kayıtlarını, oturumları ve doğrulanmamış bekleyen kaydı (en geç 7 gün) siler. Sağlayıcının kendi gönderim kayıtlarının saklama süresi sağlayıcıya göre değişir → metne yazılmalı.
-- **Çocuklar:** yaş sorusu / ebeveyn onayı gerekip gerekmediği hukukçuya (mağaza yaş derecelendirmesiyle birlikte).
+- **Çocuklar:** karar K3: girişte yaş sorulmaz; yaş beyanı yalnız ilk satın almada istenir.
 - **Gizlilik politikası** (mağaza şartı, yukarıda (f)): e-posta toplama + sağlayıcı adı + reklam (AdMob) + satın alma (RevenueCat) tek metinde. **Mağaza beyanları:** Play Data safety ve App Store gizlilik etiketlerine "e-posta adresi, hesap yönetimi, kullanıcıya bağlı" eklenir.
 - **E-posta içeriği:** yalnız işlem iletisi (kod, sıfırlama, güvenlik). Reklam iletisi gönderilmez → ticari ileti izni (İYS) konusu doğmaz varsayımı hukukçuya teyit ettirilmeli.
 
