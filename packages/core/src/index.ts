@@ -42,4 +42,6 @@ export * from './ownerRemove';
 export * from './nameaudit';
 export * from './referral';
 export * from './pass';
+export * from './ucretliPass';
+export * from './ilkOdul';
 export * from './parca';

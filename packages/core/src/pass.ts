@@ -14,6 +14,8 @@
  *   pass'i silemez. Kazanılan eşyalar ayrıca kalıcı `passItems` listesinde tutulur.
  */
 
+import type { UcretliView } from './ucretliPass';
+
 export const PASS = {
   tiers: 30,
   step: 100,
@@ -242,7 +244,7 @@ const PAID_PIECE_NAME: Record<PassPiece, string> = { tile: 'taşı', back: 'taş
 
 /**
  * Pass yolu (gösterim): ücretli setin parçaları 3 · 9 · 15 · 21 · 30, adları ayın temasından; aradakiler ay ifadesi / profil resmi / söz ya da
- * `PAID_SOON`. Hiçbiri KP vermez; bu yolun ödülü alınamaz (`claimPass`). Tema verilmezse yalnız parçanın türü yazar.
+ * `PAID_SOON`. Hiçbiri KP vermez; bu yolun ödülünü `ucretliAl` verir. Tema verilmezse yalnız parçanın türü yazar.
  */
 export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
   const slot = PAID_SET_TIERS[tier];
@@ -421,7 +423,7 @@ export type ClaimResult =
   | { ok: true; pass: PassData; items: string[]; reward: PassReward; already?: boolean }
   | { ok: false; status: number; error: string };
 
-/** Ücretsiz yolda bir kademenin ödülünü al. Pass yolu web'de yok ("yakında"). */
+/** Ücretsiz yolda bir kademenin ödülünü al. Ücretli yol: ucretliPass.ts (`ucretliAl`); o kapalıyken buraya düşer. */
 export function claimPass(p: PassData, items: string[], lane: unknown, tier: unknown): ClaimResult {
   const theme = passThemeOf(p.m);
   if (!theme) return { ok: false, status: 404, error: 'Bu ay pass yok.' };
@@ -452,6 +454,8 @@ export interface PassView {
   botCap: number;
   /** KP'nin yanında parça kutusu gelen kademeler; bu hesapta kutu verilmiyorsa alan yok. */
   kutu?: readonly number[];
+  /** Ücretli yol; özellik kapalıysa ya da bu hesaba görünmüyorsa alan yok (ucretliPass.ts). */
+  paid?: UcretliView;
   /** Pass yoksa: sıradaki pass ayı. */
   next?: string;
 }

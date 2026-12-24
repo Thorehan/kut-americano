@@ -22,6 +22,8 @@ import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
+import { type IlkAyar, type IlkData, ilkField, ilkHak } from './ilkOdul';
+import { type UcretliAyar, type UcretliPassData, ucretliAcik, ucretliAl, ucretliSahip, ucretliSuz, ucretliTest, ucretliView } from './ucretliPass';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
 import { type ParcaAyar, type ParcaData, karsilamaKutusu, parcaField, parcaYaz, passKutuId, passKutuKademe, passKutulari } from './parca';
 import type { AuthData } from './auth';
@@ -79,6 +81,10 @@ export interface AccountRecord {
   pass?: PassData;
   /** §72 B: pass'ten kazanılmış eşyalar (kalıcı; istemci açılışta sahipliğe ekler). */
   passItems?: string[];
+  /** Küt Pass'in ücretli yolu, ay başına (ucretliPass.ts). Yalnız sunucu yazar; özellik kapalıyken oluşmaz. */
+  paidPass?: UcretliPassData;
+  /** İlk oyuncu ödülü (ilkOdul.ts). Yalnız sunucu yazar; program kapalıyken oluşmaz. */
+  ilk?: IlkData;
   /** Parça kutuları (parca.ts): parçalar, bekleyen kutular, birleştirilen eşyalar. Yalnız sunucu yazar; özellik kapalıyken oluşmaz. */
   parca?: ParcaData;
   /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */
@@ -256,12 +262,13 @@ export function countsView(rec: AccountRecord): { friendGames: number; invites: 
 }
 
 /** testerPass: test araçları şifresi (yalnız sunucu içinden; oda listesi ve izleme). */
-export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim';
+export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim' | 'passTest';
 
 /** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
-export function passViewOf(rec: AccountRecord, now: number, parca: ParcaAyar | null = null): PassView {
+export function passViewOf(rec: AccountRecord, now: number, parca: ParcaAyar | null = null, ucretli: UcretliAyar | null = null): PassView {
   const kutu = passKutuKademe(rec, parca, now);
-  return { ...passView(passOf(rec.pass, now), rec.passItems ?? [], now), ...(kutu ? { kutu } : {}) };
+  const paid = ucretliView(rec, ucretli, now);
+  return { ...passView(passOf(rec.pass, now), rec.passItems ?? [], now), ...(kutu ? { kutu } : {}), ...(paid ? { paid } : {}) };
 }
 
 /** Kimliği doğrulanmış istekler: profil oku/yaz, hesabı sil. */
@@ -279,11 +286,15 @@ export async function accountRequest(
   secrets?: TestSecrets,
   /** Parça kutularının ayarı; null: özellik kapalı. */
   parca: ParcaAyar | null = null,
+  /** Ücretli Pass yolunun ayarı; null: özellik ve eşya denetimi kapalı. */
+  ucretli: UcretliAyar | null = null,
+  /** İlk oyuncu ödülünün ayarı; null: program kapalı. */
+  ilk: IlkAyar | null = null,
 ): Promise<ApiResult> {
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
   // anahtar doğrulanırken gelen ödül (oyun sonu kutusu, masa sayacı) bu yazmayla ezilmesin
-  if (op === 'put' || op === 'passClaim') {
+  if (op === 'put' || op === 'passClaim' || op === 'passTest') {
     rec = await store.load();
     if (!rec) return authFail(rec);
   }
@@ -291,7 +302,7 @@ export async function accountRequest(
   const mor = cift ? ciftOkeyOn(rec.ciftOkeyMor, now) : undefined;
   const ciftField = cift ? { ciftOkey: cift, ...(mor ? { ciftOkeyMor: mor } : {}) } : {};
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField } };
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
   if (op === 'testerPass') {
     if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
@@ -319,16 +330,34 @@ export async function accountRequest(
       const next = passKutulari(karsilamaKutusu(rec, parca, now) ?? rec, parca, now);
       if (next !== rec) await store.save((rec = next));
     }
+    if (ilkHak(rec, ilk, now) !== rec) {
+      rec = (await store.load()) ?? rec;
+      const next = ilkHak(rec, ilk, now);
+      if (next !== rec) await store.save((rec = next));
+    }
     const right = nickRight(rec);
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
-  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca) } };
+  if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca, ucretli) } };
+  if (op === 'passTest') {
+    if (!ucretliAcik(rec, ucretli)) return err(404, 'Bulunamadı.');
+    const r = ucretliTest(rec, body, now);
+    if (!('rec' in r)) return r;
+    if (r.rec !== rec) await store.save(r.rec);
+    return { status: 200, body: { pass: passViewOf(r.rec, now, parca, ucretli) } };
+  }
   if (op === 'passClaim') {
     const b = (body ?? {}) as { lane?: unknown; tier?: unknown };
+    if (b.lane === 'paid' && ucretliAcik(rec, ucretli)) {
+      const u = ucretliAl(rec, b.tier, now);
+      if (!u.ok) return err(u.status, u.error);
+      if (!u.already) await store.save(u.rec);
+      return { status: 200, body: { reward: u.reward, pass: passViewOf(u.rec, now, parca, ucretli), ...(u.already ? { already: true } : {}) } };
+    }
     const r = claimPass(passOf(rec.pass, now), rec.passItems ?? [], b.lane, b.tier);
     if (!r.ok) return err(r.status, r.error);
     // kademede parça kutusu da varsa aynı yazmayla bekleyenlere eklenir
@@ -336,7 +365,7 @@ export async function accountRequest(
     if (next !== rec) await store.save(next);
     const alan = parcaField(next, parca, now);
     const kutu = alan.parca?.kutular.find((x) => x.id === passKutuId(r.pass.m, b.tier as number))?.id;
-    return { status: 200, body: { reward: r.reward, pass: passViewOf(next, now, parca), ...(r.already ? { already: true } : {}), ...(kutu ? { kutu } : {}), ...alan } };
+    return { status: 200, body: { reward: r.reward, pass: passViewOf(next, now, parca, ucretli), ...(r.already ? { already: true } : {}), ...(kutu ? { kutu } : {}), ...alan } };
   }
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
@@ -377,7 +406,9 @@ export async function accountRequest(
   if (JSON.stringify(b.profile).length > MAX_PROFILE_BYTES) return err(413, 'Profil çok büyük.');
   const baseRev = typeof b.baseRev === 'number' ? b.baseRev : -1;
   // başka bir cihaz daha yeni bir sürüm yazmış: istemci önce onu almalı
-  if (baseRev < rec.rev) return { status: 409, body: { profile: rec.profile, rev: rec.rev } };
+  if (baseRev < rec.rev) return { status: 409, body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev } };
+  // ücretli eşya yalnız kayıttan gelir: cihazın listesi hak doğurmaz
+  const profile = ucretli ? ucretliSuz(rec, b.profile) : b.profile;
   // §54 K8: istemci herkese açık özeti de gönderir (eski istemci göndermez; eski kart kalır)
   const card = b.card === undefined ? rec.card : (cleanPublicCard(b.card) ?? rec.card);
   // §72 B: pass olayları aynı yazmayla (eski istemci göndermez; pass alanına dokunulmaz)
@@ -387,10 +418,10 @@ export async function accountRequest(
   const closed = parcaYaz(closeGiftDebits(closeReceipts(rec, b.profile, now), b.profile), b.profile, parca, now);
   // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
   const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
-  const next: AccountRecord = { ...pruneReferral(off?.rec ?? closed, now), profile: b.profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) };
+  const next: AccountRecord = ilkHak({ ...pruneReferral(off?.rec ?? closed, now), profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) }, ilk, now);
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now, parca), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...parcaField(next, parca, now), ...(off ? { offlineKp: off.reply } : {}) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now, parca, ucretli), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...parcaField(next, parca, now), ...ilkField(next, ilk, now), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */
@@ -421,6 +452,8 @@ export async function routeAccountApi(
   now = Date.now(),
   secrets?: TestSecrets,
   parca: ParcaAyar | null = null,
+  ucretli: UcretliAyar | null = null,
+  ilk: IlkAyar | null = null,
 ): Promise<ApiResult | null> {
   if (path === '/v1/account' && method === 'POST') {
     const { id, secret } = newAccountCredentials();
@@ -429,16 +462,17 @@ export async function routeAccountApi(
   const isProfile = path === '/v1/profile' && (method === 'GET' || method === 'PUT');
   const isDelete = path === '/v1/account' && method === 'DELETE';
   const isRedeem = path === '/v1/redeem' && method === 'POST';
-  const pass = passOpOf(method, path);
+  const pass = passOpOf(method, path, !!ucretli);
   if (!isProfile && !isDelete && !isRedeem && !pass) return null;
   const tok = parseToken(auth);
   if (!tok) return err(401, 'Hesabın okunamadı, oyunu kapatıp yeniden aç.');
-  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets, parca);
+  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets, parca, ucretli, ilk);
 }
 
 /** §72 B: pass uçları → işlem (Worker ve yerel sunucu aynı eşlemeyi kullanır). */
-export function passOpOf(method: string, path: string): 'pass' | 'passClaim' | null {
+export function passOpOf(method: string, path: string, ucretli = false): 'pass' | 'passClaim' | 'passTest' | null {
   if (path === '/v1/pass' && method === 'GET') return 'pass';
   if (path === '/v1/pass/claim' && method === 'POST') return 'passClaim';
+  if (ucretli && path === '/v1/pass/test' && method === 'POST') return 'passTest';
   return null;
 }

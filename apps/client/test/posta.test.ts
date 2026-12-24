@@ -15,6 +15,8 @@ const WAIT = { timeout: 8000 };
 let accounts = memoryAccounts();
 let general = memoryGeneral();
 let calls: string[] = [];
+/** İstekler hesabıyla: önceki testlerin modül kopyaları yaşamayı sürdürür, geç kalan istekleri sayıma girmesin. */
+let byAccount: [string | undefined, string][] = [];
 let net: { down?: boolean; lose?: string; old?: boolean } = {};
 g.fetch = async (url: string, init: RequestInit) => {
   const u = new URL(url);
@@ -42,6 +44,7 @@ g.fetch = async (url: string, init: RequestInit) => {
   }
   r ??= (await routeAccountApi(m, u.pathname, auth, v !== null ? { posta: 1 } : body, (id) => accounts.store(id))) ?? { status: 404, body: { error: 'Bulunamadı.' } };
   if (v !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), v, Date.now()) };
+  byAccount.push([t?.id ?? (r.body as { id?: string }).id, `${m} ${u.pathname}`]); // yeni hesabın kimliği yanıtta
   if (net.lose === u.pathname) throw new Error('yanıt kayboldu');
   return { status: r.status, json: async () => JSON.parse(JSON.stringify(r!.body)) };
 };
@@ -69,6 +72,7 @@ beforeEach(() => {
   accounts = memoryAccounts();
   general = memoryGeneral();
   calls = [];
+  byAccount = [];
   net = {};
 });
 
@@ -86,7 +90,9 @@ it('ekran yokken davet ödülü bugünkü gibi kendiliğinden gelir (yeni ve esk
     await A.refreshAccount();
     expect(P.profile().kp).toBe(kp + 200);
     expect(A.takeGrants()).toEqual([]);
-    expect(calls.includes('POST /v1/referral/ack')).toBe(old);
+    // profil yazımı da ödülü kapatır: onay isteği ondan sonra gelebilir
+    if (old) await vi.waitFor(() => expect(calls).toContain('POST /v1/referral/ack'), WAIT);
+    else expect(calls).not.toContain('POST /v1/referral/ack');
     expect(calls).not.toContain('POST /v1/posta/al');
   }
 });
@@ -282,13 +288,13 @@ it('balonlar: eski oyuncuda hiçbiri yanmaz; yenilik noktası görülünce söne
 });
 
 it('yepyeni hesap: kutu ilk açılışta gelir, tek ek okuma; sonraki yedeklerde ve açılışlarda ek istek yok', async () => {
-  const count = (x: string) => calls.filter((c) => c === x).length;
+  const count = (A: { accountId(): string | null }, x: string) => byAccount.filter(([id, c]) => id === A.accountId() && c === x).length;
   /** `device` gibi, ama elle ikinci okuma yapmadan (gerçek ilk açılış). */
   const open = async (store?: Map<string, string>) => {
     mem.clear();
     for (const [k, v] of store ?? []) mem.set(k, v);
     vi.resetModules();
-    calls = [];
+    byAccount = [];
     const A = await import('../src/account');
     const M = await import('../src/posta');
     const P = await import('../src/profile');
@@ -305,15 +311,15 @@ it('yepyeni hesap: kutu ilk açılışta gelir, tek ek okuma; sonraki yedeklerde
   expect(d.M.postaList()).toMatchObject([{ id: 'hosgeldin', reward: 'al', kp: 100 }]);
   expect(d.M.postaList()[0].at).toBeGreaterThan(0);
   expect(await d.M.takeMail('hosgeldin')).toMatchObject({ ok: true, kp: 100 });
-  await vi.waitFor(() => expect(count('PUT /v1/profile')).toBe(2), { timeout: 8000 });
+  await vi.waitFor(() => expect(count(d.A, 'PUT /v1/profile')).toBe(2), { timeout: 8000 });
   await synced(d.A);
   await new Promise((r) => setTimeout(r, 300));
-  expect([count('POST /v1/account'), count('GET /v1/profile')]).toEqual([1, 1]);
+  expect([count(d.A, 'POST /v1/account'), count(d.A, 'GET /v1/profile')]).toEqual([1, 1]);
 
   const again = await open(new Map(mem));
   await vi.waitFor(() => expect(again.A.syncState()).toBe('synced'), { timeout: 8000 });
   await new Promise((r) => setTimeout(r, 300));
-  expect([count('POST /v1/account'), count('GET /v1/profile')]).toEqual([0, 1]); // bugünkü tek okuma
+  expect([count(again.A, 'POST /v1/account'), count(again.A, 'GET /v1/profile')]).toEqual([0, 1]); // bugünkü tek okuma
 });
 
 it('yepyeni hesap, ilk yedek gitmedi: kutu yedek gidince okunur', async () => {
