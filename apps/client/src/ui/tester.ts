@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONTRACTS, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode } from '@kut/core';
-import { checkTesterPass, fetchOwnerTesters, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
+import { checkTesterPass, fetchOwnerTesters, isOwnerAccount, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
@@ -697,11 +697,16 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       label: 'Oyun',
       icon: 'dice',
       rows: [
-        {
-          title: 'Odaları gizlice izle',
-          desc: 'Online maçlar ve arkadaş odaları.',
-          acts: [{ label: 'İzle ›', color: PURPLE, w: 150, off: () => (table ? 'Menüde çalışır' : null), run: () => void showRoomList(scene, depth + 100) }],
-        },
+        // yalnız yapımcıda: sunucu izlemeyi test oyuncusuna vermez
+        ...(isOwnerAccount()
+          ? [
+              {
+                title: 'Odaları gizlice izle',
+                desc: 'Online maçlar ve arkadaş odaları.',
+                acts: [{ label: 'İzle ›', color: PURPLE, w: 150, off: () => (table ? 'Menüde çalışır' : null), run: () => void showRoomList(scene, depth + 100) }],
+              },
+            ]
+          : []),
         {
           title: 'Belirli ele atla',
           desc: 'Sonraki el seçtiğin kural olur.',
