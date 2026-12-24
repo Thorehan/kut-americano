@@ -125,3 +125,71 @@ describe('§72 B kapalı ay tanıtımı (İstanbul saati, UTC+3)', () => {
     setPassPreview(null);
   });
 });
+
+describe('Küt Pass yolu', () => {
+  it('ekran hep oyuncunun yerinde açılır: kademesi ve sıradaki görünür', () => {
+    for (let t = 0; t <= 30; t++) {
+      const k = S.yolAcilis(t);
+      expect(k).toBeGreaterThanOrEqual(0);
+      expect(k).toBeLessThanOrEqual(S.YOL_SON);
+      for (const n of [t, t + 1]) if (n >= 1 && n < 30) expect(n > k && n <= k + S.YOL_GORUNEN, `${t}: ${n}`).toBe(true);
+    }
+    expect(S.yolAcilis(8)).toBe(6); // 7–12
+    expect(S.yolAcilis(29)).toBe(23); // 24–29
+  });
+
+  it('sıradaki kademe ve kalan puan', () => {
+    expect(S.passSirada(view())).toEqual({ tier: 1, kalan: 100 });
+    expect(S.passSirada(view({ pts: 860, tier: 8 }))).toEqual({ tier: 9, kalan: 40 });
+    expect(S.passSirada(view({ pts: 2999, tier: 29 }))).toEqual({ tier: 30, kalan: 1 });
+    expect(S.passSirada(view({ pts: 3400, tier: 30 }))).toBeNull();
+  });
+
+  it('görünmeyen hazır ödüller; son kademe hep görünür', () => {
+    expect(S.yolDisinda([3, 5, 7, 12], 6)).toEqual([3, 5]);
+    expect(S.yolDisinda([7, 13], 6)).toEqual([13]);
+    expect(S.yolDisinda([30], 0)).toEqual([]);
+  });
+
+  it('ay sonu uyarısı yalnız son 3 günde ve hazır ödül varken', () => {
+    const v = view({ pts: 250, tier: 2, claimed: [1] });
+    const gun = (d: number, h = 12) => Date.UTC(2027, 0, d, h);
+    expect(S.passUyari(v, gun(28))).toBe(false);
+    expect(S.passUyari(v, gun(29))).toBe(true);
+    expect(S.passUyari(v, gun(31))).toBe(true);
+    expect(S.passUyari(v, gun(31, 22))).toBe(false); // ay bitti (İstanbul)
+    expect(S.passUyari(view({ pts: 250, tier: 2, claimed: [1, 2] }), gun(31))).toBe(false);
+    expect(S.passUyari(view({ ...v, active: false }), gun(31))).toBe(false);
+  });
+
+  it('son gün İstanbul takvimiyle', () => {
+    expect(S.passSonGun(view())).toBe(31);
+    expect(S.passSonGun(view({ m: '2027-02', ends: Date.UTC(2027, 1, 28, 21) }))).toBe(28);
+  });
+
+  it('en son görülen puan aya bağlı; bugünküyü geçmez', () => {
+    expect(S.passGorulen(view({ pts: 300 }))).toBe(0);
+    S.passGor(view({ pts: 300 }));
+    expect(S.passGorulen(view({ pts: 450 }))).toBe(300);
+    expect(S.passGorulen(view({ pts: 200 }))).toBe(200);
+    expect(S.passGorulen(view({ m: '2028-01', pts: 450 }))).toBe(0);
+  });
+});
+
+describe('oyun sonundaki "Küt Pass +30"', () => {
+  it('bir oyunun puanları toplanır; başka oyunda baştan başlar', () => {
+    expect(S.passBotPoints(2, 'a')).toBe(2);
+    expect(S.passBotPoints(7, 'a')).toBe(9);
+    expect(S.passBotPoints(20, 'a')).toBe(29);
+    expect(S.passBotPoints(2, 'b')).toBe(2);
+    expect(S.passEvents()!.bot).toBe(31);
+  });
+
+  it('günlük sınırı aşan kısım yazılmaz; pass yoksa 0', () => {
+    S.passBotPoints(110, 'a');
+    expect(S.passBotPoints(20, 'b')).toBe(10);
+    expect(S.passBotPoints(20, 'c')).toBe(0);
+    S.applyPassView(view({ active: false }));
+    expect(S.passBotPoints(20, 'd')).toBe(0);
+  });
+});
