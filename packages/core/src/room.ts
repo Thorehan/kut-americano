@@ -18,6 +18,7 @@ import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
 import { botRack } from './cosmetics';
 import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
+import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
@@ -213,6 +214,8 @@ export interface RoomSnapshot {
   counted?: boolean;
   /** Biten oyunda posta kutusuna yazılan okey ödülü, koltuk başına; -1: o koltuğun ödülü kutudan değil (yalnız varsa). */
   okeyMail?: number[];
+  /** Biten oyunda hesaba yazılan Küt Pass puanı, koltuk başına; 0: yazılmadı (yalnız varsa). */
+  passPts?: number[];
   /** Kopuk oyuncunun yerine botun okeyle bitirdiği eller (oyun geçmişindeki sıra; yalnız varsa). */
   awayWins?: number[];
   ready: number[];
@@ -279,6 +282,8 @@ export class Room {
   private counted = false;
   /** Sayılan oyunun okey ödülü, koltuk başına KP (0: ödül yok · -1: kutudan verilmiyor). */
   private okeyMail: number[] = [];
+  /** Sayılan oyunun Küt Pass puanı, koltuk başına (0: yazılmadı). */
+  private passPts: number[] = [];
   /** Kopuk oyuncunun yerine botun okeyle bitirdiği eller (`history` sırası): okey ödülü verilmez. */
   private awayWins: number[] = [];
   /**
@@ -940,6 +945,7 @@ export class Room {
     this.game = new Game({ secure: true, mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
     this.counted = false;
     this.okeyMail = [];
+    this.passPts = [];
     this.awayWins = [];
     this.checkpointKey = '';
     this.pinned = null;
@@ -1113,15 +1119,12 @@ export class Room {
     const g = this.game;
     if (this.counted || !g || g.state.phase !== 'gameOver') return;
     this.okeyMail = this.okeyMailNow();
+    this.passPts = this.passPtsNow();
     this.counted = true;
     this.requestPersist();
     // §82: özel el içeren oyun (karışık dahil, TAMAMI) hesaplara sayılmaz
     if (isCustomGame(g.state)) return;
-    const results = gameOverResults(
-      g.state.history,
-      g.state.players.map((p) => p.score),
-      this.seats.map((s) => (s?.human && s.acct ? s.acct : null)),
-    );
+    const results = this.results(g);
     this.seats.forEach((s, i) => {
       const r = s?.human && s.acct ? results.find((x) => x.id === s.acct && !x.mail && !x.cifts) : undefined;
       if (!r || this.seats.findIndex((x) => x?.human && x.acct === s!.acct) !== i) return;
@@ -1146,6 +1149,36 @@ export class Room {
         /* sayaç oyunu etkilemez */
       }
     }
+  }
+
+  /** Biten oyunun hesaplara gidecek özeti: koltuğu insan olan doğrulanmış hesaplar, her hesap bir kez. */
+  private results(g: Game): GameOverResult[] {
+    return gameOverResults(
+      g.state.history,
+      g.state.players.map((p) => p.score),
+      this.seats.map((s) => (s?.human && s.acct ? s.acct : null)),
+    );
+  }
+
+  /**
+   * Koltuk başına hesaba yazılacak Küt Pass puanı: hesaba giden özetten, hesabın kullandığı işlevle. 0: yazılmaz
+   * (hesap doğrulanmamış, özel elli oyun, o ay Pass yok ya da aynı hesabın ikinci koltuğu).
+   */
+  private passPtsNow(): number[] {
+    if (this.counted) return this.passPts;
+    const g = this.game;
+    if (!g || g.state.phase !== 'gameOver' || isCustomGame(g.state) || !passThemeOf(passMonthKey(Date.now()))) return [];
+    const results = this.results(g);
+    return this.seats.map((s, i) => {
+      const r = s?.human && s.acct ? results.find((x) => x.id === s.acct) : undefined;
+      return r && this.seats.findIndex((x) => x?.human && x.acct === r.id) === i ? passGamePoints(r) : 0;
+    });
+  }
+
+  /** Oyun sonu durumunda Küt Pass puanı; yazılmadıysa alan yok. */
+  private passField(seat: number): { passPts?: number } {
+    const passPts = this.passPtsNow()[seat] ?? 0;
+    return passPts > 0 ? { passPts } : {};
   }
 
   /**
@@ -1720,6 +1753,7 @@ export class Room {
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
       ...(ph === 'gameOver' && s.okeyPosta ? this.okeyFields(seat) : {}),
+      ...(ph === 'gameOver' ? this.passField(seat) : {}),
       ...this.pauseFields(seat),
     });
   }
@@ -1938,6 +1972,7 @@ export class Room {
       paidOut: this.paidOut,
       counted: this.counted || undefined,
       okeyMail: this.okeyMail.some((n) => n >= 0) ? this.okeyMail : undefined,
+      passPts: this.passPts.some((n) => n > 0) ? this.passPts : undefined,
       awayWins: this.awayWins.length ? [...this.awayWins] : undefined,
       ready: [...this.ready].sort((a, b) => a - b),
       racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots], ...(r.step ? { step: [...r.step] } : {}) } : null)),
@@ -1994,6 +2029,7 @@ export class Room {
     room.paidOut = snap.paidOut;
     room.counted = snap.counted === true;
     room.okeyMail = snap.okeyMail ?? [];
+    room.passPts = snap.passPts ?? [];
     room.awayWins = snap.awayWins ?? [];
     room.ready = new Set(snap.ready);
     room.racks = snap.racks;
@@ -2139,6 +2175,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     paidOut: raw.paidOut === true,
     counted: raw.counted === true || undefined,
     okeyMail: Array.isArray(raw.okeyMail) ? raw.okeyMail.slice(0, SEATS).map((n) => num(n, -1)) : undefined,
+    passPts: Array.isArray(raw.passPts) ? raw.passPts.slice(0, SEATS).map((n) => Math.max(0, num(n))) : undefined,
     awayWins: intList(raw.awayWins) ?? undefined,
     ready: (intList(raw.ready) ?? []).filter(seatIdx),
     racks,

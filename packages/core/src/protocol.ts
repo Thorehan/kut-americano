@@ -162,8 +162,10 @@ export type ServerMsg =
    * okeyXp: hep okeyMail ile birlikte gelir; aynı ellerin XP'si (0: yok). Kutuya düşmez, istemci oyun sonu XP'sine ekler.
    * ciftOkey: okeyMail ile gelir; bu oyunda sayılan çift okeyli el sayısı, yalnız varsa (oyuncu haftalık rozeti kazandı).
    * ciftEliOkey: okeyMail ile gelir; çift okeyli ellerden Çift Eli'nde olanları, yalnız varsa (çift okey payı 200 KP; rozet mor).
+   * passPts: yalnız oyun bitince: bu oyunun hesaba yazılan Küt Pass puanı (her zaman > 0). Yazılmıyorsa alan yok (hesap
+   * doğrulanmamış, özel elli oyun, o ay Pass yok ya da eski sunucu). Puanın kendisi profil yanıtındaki `pass` ile gelir.
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; passPts?: number }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[]; pause?: PauseInfo }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */
