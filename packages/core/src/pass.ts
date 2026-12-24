@@ -131,6 +131,8 @@ export interface PassTheme {
   name: string;
   /** Ücretsiz yolun set parçaları (tema kimlikleri; istemcide THEMES'te). */
   set: Record<PassPiece, string>;
+  /** Ücretli yolun seti: kendi adı ve ayrı eşyaları. Yalnız ücretli Pass'te verilir (`isPaidPassItem`). */
+  paid: { name: string; set: Record<PassPiece, string> };
   /** 5 ve 15'te kazanılan ay tepkileri (EMOTES kimlikleri). */
   emotes: [string, string];
 }
@@ -140,9 +142,23 @@ export const PASS_THEMES: Record<string, PassTheme> = {
     id: 'kis',
     name: 'Kış Masalı',
     set: { tile: 'tile-kis', back: 'back-kis', rack: 'rack-kis', felt: 'felt-kis', frame: 'frame-kis' },
+    paid: {
+      name: 'Kış Sarayı',
+      set: { tile: 'tile-kis-ustun', back: 'back-kis-ustun', rack: 'rack-kis-ustun', felt: 'felt-kis-ustun', frame: 'frame-kis-ustun' },
+    },
     emotes: ['kardan', 'kartanesi'],
   },
 };
+
+const PAID_ITEMS: ReadonlySet<string> = new Set(Object.values(PASS_THEMES).flatMap((t) => Object.values(t.paid.set)));
+
+/**
+ * Yalnız ücretli Pass'te verilen eşya: KP ile hiçbir yoldan alınmaz (mağaza, KP seti, parça havuzu), botlara
+ * verilmez. İşaret kalıcıdır, ayın geçmesiyle kalkmaz: geçmiş ayın teması PASS_THEMES'ten silinmez.
+ */
+export function isPaidPassItem(id: string): boolean {
+  return PAID_ITEMS.has(id);
+}
 
 /**
  * Hangi ay hangi tema (yılın ayı → tema; her yıl aynı ay yeniden kazanılabilir). Listede olmayan
@@ -177,7 +193,7 @@ export function nextPassMonth(month: string): string | null {
   return null;
 }
 
-/** Kararlar §72 B: ücretsiz yolda parçalar 6 · 12 · 18 · 24 · 30; pass yolunda üstün sürüm 3 kademe önce. */
+/** Kararlar §72 B: ücretsiz yolda parçalar 6 · 12 · 18 · 24 · 30; ücretli yolun seti 3 kademe önce. */
 export const FREE_SET_TIERS: Record<number, PassPiece> = { 6: 'tile', 12: 'back', 18: 'rack', 24: 'felt', 30: 'frame' };
 export const PAID_SET_TIERS: Record<number, PassPiece> = { 3: 'tile', 9: 'back', 15: 'rack', 21: 'felt', 30: 'frame' };
 
@@ -188,7 +204,15 @@ export type PassReward =
   /** Ay tepkisi: `item` "emote-<id>", `emote` EMOTES kimliği. */
   | { kind: 'emote'; item: string; emote: string }
   /** Pass yolu (yalnız gösterim; web'de "yakında"). */
-  | { kind: 'paid'; slot?: PassPiece; piece?: number; label: string };
+  | {
+      kind: 'paid';
+      slot?: PassPiece;
+      piece?: number;
+      label: string;
+      /** Set parçasında: ücretli setin adı ("Kış Sarayı") ve eşyanın kimliği. */
+      set?: string;
+      item?: string;
+    };
 
 const pieceNo = (m: Record<number, PassPiece>, tier: number) =>
   Object.keys(m)
@@ -210,13 +234,19 @@ export function freeReward(theme: PassTheme, tier: number): PassReward {
 /** Pass yolunda içeriği henüz kararlaştırılmamış kademenin yazısı. */
 export const PAID_SOON = 'İçeriği yakında açıklanır';
 
+/** Ücretli set parçasının adı: "Kış Sarayı taşı". */
+const PAID_PIECE_NAME: Record<PassPiece, string> = { tile: 'taşı', back: 'taş arkası', rack: 'ıstakası', felt: 'masası', frame: 'çerçevesi' };
+
 /**
- * Pass yolu (gösterim): üstün parçalar 3 · 9 · 15 · 21 · 30; aradakiler ay ifadesi / profil resmi / söz ya da
- * `PAID_SOON`. Hiçbiri KP vermez; bu yolun ödülü alınamaz (`claimPass`).
+ * Pass yolu (gösterim): ücretli setin parçaları 3 · 9 · 15 · 21 · 30, adları ayın temasından; aradakiler ay ifadesi / profil resmi / söz ya da
+ * `PAID_SOON`. Hiçbiri KP vermez; bu yolun ödülü alınamaz (`claimPass`). Tema verilmezse yalnız parçanın türü yazar.
  */
-export function paidReward(tier: number): PassReward {
+export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
   const slot = PAID_SET_TIERS[tier];
-  if (slot) return { kind: 'paid', slot, piece: pieceNo(PAID_SET_TIERS, tier), label: `Üstün ${PASS_PIECE_NAME[slot].toLocaleLowerCase('tr')}` };
+  if (slot) {
+    const base = { kind: 'paid', slot, piece: pieceNo(PAID_SET_TIERS, tier) } as const;
+    return theme ? { ...base, label: `${theme.paid.name} ${PAID_PIECE_NAME[slot]}`, set: theme.paid.name, item: theme.paid.set[slot] } : { ...base, label: PASS_PIECE_NAME[slot] };
+  }
   if (tier === 1) return { kind: 'paid', label: 'Unvan' };
   if (tier === 28) return { kind: 'paid', label: 'Unvan' };
   if (tier % 3 === 0) return { kind: 'paid', label: tier % 6 === 0 ? 'Ay ifadesi' : 'Profil resmi' };
