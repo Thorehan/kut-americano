@@ -311,7 +311,7 @@ export function kutuAc(scene: Phaser.Scene, o: KutuAcSecenek) {
 
 export interface BirlestirSecenek {
   esya: string;
-  /** Eşya zaten oyuncunun (Pass'in ana ürünü): yalnız gösterim, sunucuya sorulmaz. */
+  /** Eşya zaten oyuncunun (Pass'in ana ürünü): yalnız gösterim, sunucuya sorulmaz; kendiliğinden başlar. */
   hazir?: boolean;
   /** "Kullan": eşyayı takar. Verilmezse burada takılır. */
   kullan?: (t: ThemeItem) => void;
@@ -447,4 +447,5 @@ export function birlestirAni(scene: Phaser.Scene, o: BirlestirSecenek) {
     c.setAlpha(0);
     scene.tweens.add({ targets: c, alpha: 1, duration: 180, ease: 'Quad.easeOut' });
   }
+  if (o.hazir) void iste();
 }

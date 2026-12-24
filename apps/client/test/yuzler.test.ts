@@ -35,7 +35,7 @@ describe('profil resimleri (K13)', () => {
   });
 
   it('Pass resimleri: çizimi var, değeri kısa ve kimseninkiyle çakışmaz; yalnız sahibi seçebilir', () => {
-    expect(PASS_FACES.map((f) => f.ad)).toEqual(['Kar Bereli', 'Atkılı', 'Kestaneci']);
+    expect(PASS_FACES.map((f) => f.ad)).toEqual(['Kar Bereli', 'Atkılı', 'Kestaneci', 'Kış Sultanı']);
     PASS_FACES.forEach((f, i) => {
       expect(faceIndex(f.deger)).toBe(8 + i);
       expect(FACE_ROWS[8 + i].length).toBeGreaterThan(5);

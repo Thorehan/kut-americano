@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PASS_THEMES, SURELI_ESYA, type PassView } from '@kut/core';
+import { PASS_THEMES, SURELI_ESYA, emoteText, ucretliKademeler, ucretliOdul, type PassView } from '@kut/core';
 
 // Ücretli Pass yolu, bilet ve süreli satış (istemci kuralları).
 const mem = new Map<string, string>();
@@ -18,6 +18,7 @@ const U = await import('../src/ucretliYol');
 const I = await import('../src/ilkOdul');
 const N = await import('../src/net/sureli');
 const B = await import('../src/balon');
+const { passEki } = await import('../src/passEk');
 const { sonGun } = await import('../src/gun');
 const { GOL_ISTAKA_IDS, golIstaka } = await import('../src/golIstaka');
 
@@ -70,6 +71,17 @@ describe('ücretli yol', () => {
     expect(U.kademeOdulu(v, kis, 2)).toMatchObject({ tur: 'soz' });
     expect(U.kademeOdulu(v, kis, 12)).toBeNull(); // sunucunun listesinde yok
     expect(U.kademeOdulu(view(), kis, 4)).toBeNull();
+  });
+
+  it('her hazır ödülün istemcide adı ve çizimi var', () => {
+    for (const tier of ucretliKademeler(kis)) {
+      const r = ucretliOdul(kis, tier)!;
+      if (r.tur === 'yuz') expect(passEki(r)).toEqual({ item: 'yuz-kis-sultani', ad: 'Kış Sultanı', yuz: '👳' });
+      else if (r.tur === 'set') expect(P.THEMES.some((t) => t.id === r.item), r.item).toBe(true);
+      else if (r.tur === 'ana') expect(P.THEMES.some((t) => t.id === r.urun), r.urun).toBe(true);
+      else expect(emoteText(r.emote!)).not.toBe('');
+    }
+    expect(ucretliOdul(kis, 1)).toMatchObject({ tur: 'soz', emote: 'saraybizim' });
   });
 
   it('birleştirme gösterisi bir kez izlenir', () => {

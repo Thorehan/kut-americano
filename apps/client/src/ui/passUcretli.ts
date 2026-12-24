@@ -4,6 +4,7 @@ import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { syncState } from '../account';
 import { sonGun } from '../gun';
 import { ilkDurum } from '../ilkOdul';
+import { passEki } from '../passEk';
 import { biletAl, biletKullan, passDaysLeft, refreshPass, ucretliBekleyen, type BiletSonuc } from '../pass';
 import { levelOf, profile, THEMES, xpForLevel, type ThemeItem } from '../profile';
 import { sfx } from '../sfx';
@@ -16,9 +17,10 @@ import { openProtect } from './koru';
 import { showNotice } from './notice';
 import { PARCA_OLCEK, dilimDoku, dilimKayma, esyaBoy, yapbozDoku } from './parcaCiz';
 import { birlestirAni } from './parcaKutusu';
-import { CELL_ART, drawPiece, drawSet, monthName, sozBalonu } from './passCiz';
+import { CELL_ART, drawPiece, drawSet, ekCiz, monthName, sozBalonu } from './passCiz';
 import { shownProviders } from './saglayici';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
+import { faceImage } from './yuzCiz';
 
 /**
  * Küt Pass'in ücretli yolu: kilitli ve açık hâli, ana parçalar, bilet pencereleri. Yalnız sunucu `paid` alanını
@@ -67,6 +69,7 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
   const r = kademeOdulu(v, theme, tier);
   const al = sahip && !!r && !alindi && tier <= v.tier;
   const ana = r?.tur === 'ana' ? urun(theme) : null;
+  const yuz = r && passEki(r);
   const cx = x + w / 2;
   const g = scene.add.graphics();
   g.fillStyle(ana ? LACIVERT : ZEMIN, 0.96).fillRoundedRect(x, y, w, h, 14);
@@ -100,6 +103,10 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
   } else if (r?.tur === 'soz' && r.emote) {
     sozBalonu(scene, c, emoteText(r.emote), cx, ay, 13);
     ad = 'Ay sözü';
+  } else if (yuz) {
+    ekCiz(scene, c, yuz, cx, ay, al ? 25 : 30);
+    ad = al ? yuz.ad : 'Profil resmi';
+    alt = yuz.ad;
   } else {
     c.add(txt(scene, cx, ay, '?', 26, UI.goldHex, 900).setOrigin(0.5).setAlpha(0.7));
     c.add(txt(scene, cx, y + 95, 'İçeriği\nyakında açıklanır', 13, UI.cream, 900).setOrigin(0.5).setAlign('center'));
@@ -150,13 +157,15 @@ export function ucretliEtiket(scene: Phaser.Scene, c: Kap, y: number, h: number,
   c.add(z);
 }
 
-/** Son ödülün (30) ücretli yarısındaki alt satır ya da "Al". */
+/** Son ödülün (30) ücretli yarısı: setin adı, altında durumu ya da "Al" (düğme gelince ad yukarı çekilir). */
 export function ucretliSon(scene: Phaser.Scene, c: Kap, x: number, v: PassView, theme: PassTheme, canClaim: boolean, onClaim: () => void) {
   const son = PASS.tiers;
+  const al = !!v.paid?.sahip && !v.paid.claimed.includes(son) && v.tier >= son && !!kademeOdulu(v, theme, son);
+  c.add(fitText(txt(scene, x, al ? 514 : 516, '', al ? 14 : 16, UI.goldHex, 900).setOrigin(0.5), `${theme.paid.name} Seti`, 170, al ? 14 : 16, 13));
   if (!v.paid?.sahip) c.add(txt(scene, x, 538, 'Yalnız Pass', 14, '#ffffff', 900).setOrigin(0.5));
   else if (v.paid.claimed.includes(son)) c.add(txt(scene, x, 538, 'Alındı ✓', 14, UI.greenHex, 800).setOrigin(0.5));
-  else if (v.tier >= son && kademeOdulu(v, theme, son)) {
-    const b = new Button(scene, x, 543, 150, 38, 'Al', onClaim, canClaim ? UI.green : UI.slate, 18).setHitSize(172, 86);
+  else if (al) {
+    const b = new Button(scene, x, 540, 150, 30, 'Al', onClaim, canClaim ? UI.green : UI.slate, 17).setHitSize(172, 86);
     b.setName(`pass-uc-al-${son}`);
     c.add(b);
   } else c.add(txt(scene, x, 538, '5. eşya: çerçeve', 14, UI.cream, 800).setOrigin(0.5));
@@ -265,8 +274,8 @@ function icerikPencere(scene: Phaser.Scene, v: PassView, theme: PassTheme) {
   drawSet(scene, c, sag, y0 + 148, 1.35, true);
   yaz(sag, y0 + 262, `${theme.paid.name} Seti`, 23, UI.goldHex);
   yaz(sag, y0 + 294, '5 eşya, birer birer', 16, UI.cream, 800);
-  const soz = (v.paid?.tiers ?? []).filter((t) => ucretliOdul(theme, t)?.tur === 'soz').length;
-  const hap: [string, number][] = [...(soz ? [[`${soz} ay sözü`, 200] as [string, number]] : []), ['Ücretsiz yolun ödülleri de senin', 370]];
+  const say = (tur: UcretliOdul['tur']) => (v.paid?.tiers ?? []).filter((t) => ucretliOdul(theme, t)?.tur === tur).length;
+  const hap: [string, number][] = [...([[say('soz'), 'ay sözü'], [say('yuz'), 'profil resmi']] as const).filter(([n]) => n).map(([n, s]): [string, number] => [`${n} ${s}`, 200]), ['Ücretsiz yolun ödülleri de senin', 370]];
   let x = cx - (hap.reduce((n, [, w]) => n + w, 0) + 14 * (hap.length - 1)) / 2;
   for (const [s, w] of hap) {
     groove(g, x, y0 + 346, w, 40, 20, 0.85);
@@ -419,6 +428,8 @@ export function ucretliAlindi(scene: Phaser.Scene, r: UcretliOdul, v: PassView, 
     return void showNotice(scene, 'success', `Ana parça senin · ${a.t.name} ${anaParcalar(v).length}/${a.tiers.length}`);
   }
   if (r.tur === 'soz' && r.emote) return void showNotice(scene, 'success', `"${emoteText(r.emote)}" senin · masada Sözler bölümünde`);
+  const yuz = passEki(r);
+  if (yuz) return void showNotice(scene, 'success', `${yuz.ad} senin · Profil > Görünüm'den seç`, { pic: (q, x, y, h) => faceImage(q, x, y, h / 2, yuz.yuz)! });
   const t = r.item ? THEMES.find((x) => x.id === r.item) : undefined;
   if (t) showNotice(scene, 'success', `${t.name} senin · Mağaza'dan tak`);
 }

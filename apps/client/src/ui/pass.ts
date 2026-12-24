@@ -210,8 +210,9 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
   let slot: PassPiece | null = null;
   const ucSoz = r.kind === 'paid' && r.tur === 'soz' && r.emote ? emoteText(r.emote) : '';
   const soz = paid ? null : passSozu(r);
-  const ek = paid ? null : passEki(r);
+  const ek = passEki(r);
   const kutulu = r.kind === 'kp' && kutu && !soz && !ek;
+  const yuzUse = "Profilinde ve masada görünür; Profil > Görünüm'den seçersin.";
   if (r.kind === 'kp' && soz) {
     sozBalonu(scene, c, soz.text, cx, ay - 6, 32, true);
     name = `Kademe ${tier}`;
@@ -221,7 +222,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     ekCiz(scene, c, ek, cx, ay, 62);
     name = ek.ad;
     kind = `${ek.yuz ? 'Profil resmi' : 'Çerçeve'} + ${fmt(r.kp)} KP`;
-    use = ek.yuz ? "Profilinde ve masada görünür; Profil > Görünüm'den seçersin." : SLOT_USE.frame;
+    use = ek.yuz ? yuzUse : SLOT_USE.frame;
     if (!ek.yuz) {
       previewId = ek.item;
       slot = 'frame';
@@ -255,6 +256,10 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       sozBalonu(scene, c, ucSoz, cx, ay - 6, 32, true);
       kind = 'Ay sözü';
       use = 'Masada, ifade tepsisinin Sözler bölümünden gönderirsin.';
+    } else if (ek) {
+      ekCiz(scene, c, ek, cx, ay, 62);
+      kind = 'Profil resmi';
+      use = yuzUse;
     } else if (r.slot) {
       drawPiece(scene, c, r.slot, cx, ay, r.slot === 'frame' ? 120 : 220, true);
       kind = `${SLOT_KIND[r.slot]} · ${theme.paid.name} seti ${r.piece}/5`;
@@ -264,7 +269,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       kind = 'Pass yolu ödülü';
       use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? '';
     }
-    name = r.label;
+    name = ek?.ad ?? r.label;
     // içeriği belli olmayan kademe: başlık kademenin adı, açıklama tek satır (aynı söz iki kez yazılmaz)
     if (r.label === PAID_SOON) {
       name = `Kademe ${tier}`;
@@ -804,11 +809,11 @@ function sonOdul(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
   const yak = daire(scene, c, PASS.tiers, X);
   if (!sirada) isaret(scene, c, X, 'BURADASIN', true);
   else if (sirada.tier === PASS.tiers) isaret(scene, c, X, `${sirada.kalan} puan`, false);
-  c.add(fitText(txt(scene, X, 516, '', 16, UI.goldHex, 900).setOrigin(0.5), `${theme.paid.name} Seti`, 170, 16, 13));
   if (ucretliGorunur(v)) {
     ucretliSon(scene, c, X, v, theme, !offline, () => claim(PASS.tiers, 'paid'));
     return yak;
   }
+  c.add(fitText(txt(scene, X, 516, '', 16, UI.goldHex, 900).setOrigin(0.5), `${theme.paid.name} Seti`, 170, 16, 13));
   c.add(txt(scene, X, 533, 'Yalnız Pass', 14, '#ffffff', 900).setOrigin(0.5));
   c.add(txt(scene, X, 549, '+ ay ışıltısı', 13, UI.cream, 800).setOrigin(0.5));
   return yak;

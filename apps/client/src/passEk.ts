@@ -4,7 +4,7 @@ import { PASS_FACES } from './ui/yuzler';
 
 /**
  * Küt Pass ek eşyaları: ücretsiz yolda bazı kademeler KP'nin yanında, set dışı kalıcı bir eşya da verir
- * (profil resmi ya da çerçeve). Hangi kademede hangisi olduğu çekirdekteki temadan gelir. Phaser yok.
+ * (profil resmi ya da çerçeve); ücretli yolda bir kademe yalnız profil resmi verir. Hangi kademede hangisi olduğu çekirdekteki temadan gelir. Phaser yok.
  */
 export interface PassEki {
   /** Hesaptaki eşya kimliği. */
@@ -16,7 +16,7 @@ export interface PassEki {
 
 /** Kademenin ek eşyası; yoksa ya da bu sürüm eşyayı tanımıyorsa null (ekran o kademeyi yalnız KP gibi çizer). */
 export function passEki(r: PassReward): PassEki | null {
-  const item = r.kind === 'kp' ? r.ek?.item : undefined;
+  const item = r.kind === 'kp' ? r.ek?.item : r.kind === 'paid' && r.tur === 'yuz' ? r.item : undefined;
   if (!item) return null;
   const f = PASS_FACES.find((x) => x.item === item);
   if (f) return { item, ad: f.ad, yuz: f.deger };

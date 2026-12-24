@@ -22,7 +22,7 @@ it('KP fiyatı yok ve satın alınamaz', () => {
   P.profile().kp = 1_000_000;
   for (const id of UCRETLI) {
     const t = P.THEMES.find((x) => x.id === id);
-    if (!id.startsWith('emote-')) expect([t?.price, !!t?.pass, !!t?.ucretli], id).toEqual([0, true, true]);
+    if (!/^(emote|yuz)-/.test(id)) expect([t?.price, !!t?.pass, !!t?.ucretli], id).toEqual([0, true, true]);
     expect(P.buyTheme(id), id).not.toBe('ok');
     expect(P.ownsTheme(id), id).toBe(false);
   }
