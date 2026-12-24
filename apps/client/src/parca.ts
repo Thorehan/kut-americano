@@ -48,8 +48,8 @@ export interface ParcaView {
   gunAcik: boolean;
   /** Sıradaki 7. gün kutusunun en erken anı; yeni kutu verilmiyorsa yok. */
   gunAcilir?: number;
-  /** Günün videoları: sayılan, kutu için gereken, bugünkü kutu verildi mi. Kaynak kapalıysa yok. */
-  video?: { say: number; gerek: number; kutu: boolean };
+  /** Günün videoları: sayılan, kutu için gereken, bugünkü kutu verildi mi, yenilenme anı. Ekran `videoGunu`yu okur. */
+  video?: { say: number; gerek: number; kutu: boolean; yenilenme?: number };
   oran: ParcaOran | null;
   al: KutuSatis | null;
   donusen: Donusen[];
@@ -133,7 +133,7 @@ export function temizParca(raw: unknown): ParcaView | null {
     biten: yazilar(o.biten).filter(kutuDerece),
     gunAcik: o.gunAcik === true,
     gunAcilir: typeof o.gunAcilir === 'number' ? o.gunAcilir : undefined,
-    ...(vid && sayi(vid.gerek) > 0 ? { video: { say: sayi(vid.say), gerek: sayi(vid.gerek), kutu: vid.kutu === true } } : {}),
+    ...(vid && sayi(vid.gerek) > 0 ? { video: { say: sayi(vid.say), gerek: sayi(vid.gerek), kutu: vid.kutu === true, ...(sayi(vid.yenilenme) > 0 ? { yenilenme: sayi(vid.yenilenme) } : {}) } } : {}),
     oran: or ? { ...ucDerece(or), tekrar: sayi(or.tekrar), kp: ucDerece(or.kp), acik: nesne(or.acik) ? ucDerece(or.acik) : undefined } : null,
     al: al && sayi(al.fiyat) > 0 ? { fiyat: sayi(al.fiyat), kalan: sayi(al.kalan), neden: (['hafta', 'dolu', 'bitti'] as const).find((n) => n === al.neden) } : null,
     donusen: Array.isArray(o.donusen)
@@ -169,6 +169,7 @@ export function applyParca(raw: unknown, haric?: string) {
   }
   if (!ayni) degisti();
   if (v) void bekleyenGun();
+  if (id !== null) bekleyenVideo();
 }
 
 /** Bu cihazdan hesap çıktı / silindi. */
@@ -176,6 +177,7 @@ export function forgetParca() {
   view = null;
   sahibi = null;
   bekleyenGunYaz(false);
+  videoYaz([]);
   degisti();
 }
 
@@ -229,7 +231,7 @@ export function parcaBalon(): number {
 // ------------------------------------------------------------------ işlemler
 
 export type Hata = 'baglanti' | 'yok' | 'kp' | 'hafta' | 'dolu' | 'bitti' | 'eksik' | 'erken' | 'sync';
-export type Islem<T> = ({ ok: true } & T) | { ok: false; neden: Hata };
+export type Islem<T> = ({ ok: true } & T) | { ok: false; neden: Hata; bekle?: number };
 
 const HATALAR: readonly Hata[] = ['yok', 'kp', 'hafta', 'dolu', 'bitti', 'eksik', 'erken', 'sync'];
 
@@ -243,7 +245,8 @@ async function iste(yol: string, govde: unknown, tekrar = true): Promise<Islem<{
       await net!.flush();
       return iste(yol, govde, false);
     }
-    return { ok: false, neden: HATALAR.find((h) => h === r.body.reason) ?? (r.status === 404 ? 'yok' : 'baglanti') };
+    const bekle = sayi(r.body.bekle);
+    return { ok: false, neden: HATALAR.find((h) => h === r.body.reason) ?? (r.status === 404 ? 'yok' : 'baglanti'), ...(bekle ? { bekle } : {}) };
   }
   const fis = nesne(r.body.sonuc)?.fis;
   applyParca(r.body.parca, typeof fis === 'string' ? fis : undefined);
@@ -367,6 +370,112 @@ async function bekleyenGun() {
   } finally {
     gunSoruluyor = false;
   }
+}
+
+// ------------------------------------------------------------------ günün video kutusu
+
+const VIDEO_KEY = 'kut-parca-video';
+/** Saklanan istek sınırı: bir günün videolarına yeter. */
+const VIDEO_SAKLA = 5;
+
+type VideoIstek = { id: string | null; key: string };
+export type VideoSonuc = Islem<{ kutu?: string }>;
+
+function videoOku(): VideoIstek[] {
+  try {
+    const l: unknown = JSON.parse(localStorage.getItem(VIDEO_KEY) ?? '[]');
+    return Array.isArray(l) ? l.filter((x): x is VideoIstek => typeof nesne(x)?.key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+let videoBellek: VideoIstek[] | null = null;
+const videoListe = (): VideoIstek[] => (videoBellek ??= videoOku());
+
+function videoYaz(l: VideoIstek[]) {
+  videoBellek = l;
+  try {
+    if (l.length) localStorage.setItem(VIDEO_KEY, JSON.stringify(l));
+    else localStorage.removeItem(VIDEO_KEY);
+  } catch {
+    /* depolama yok: istekler bu oturumda bellekte durur */
+  }
+}
+
+/**
+ * Günün video sayacı, sunucudaki hâliyle; kaynak kapalıysa null. Uygulama gece yarısını açık geçirirse (İstanbul)
+ * yeni görünüm gelmeden de sıfırlanmış okunur.
+ */
+export function videoGunu(now = Date.now()): { say: number; gerek: number; kutu: boolean } | null {
+  const x = v()?.video;
+  if (!x) return null;
+  return x.yenilenme !== undefined && now >= x.yenilenme ? { say: 0, gerek: x.gerek, kutu: false } : { say: x.say, gerek: x.gerek, kutu: x.kutu };
+}
+
+/** Sunucuya henüz ulaşmamış video var mı? */
+export const videoBekliyor = (): boolean => videoListe().length > 0;
+
+const videoSonuclari = new Map<string, VideoSonuc>();
+let videoAkis: Promise<void> | null = null;
+let videoSaat: ReturnType<typeof setTimeout> | null = null;
+
+async function videoGonder() {
+  for (;;) {
+    const kim = net?.id() ?? null;
+    if (kim === null) return;
+    // başka hesapta izlenen video bu hesaba sayılmaz
+    if (videoListe().some((x) => x.id !== null && x.id !== kim)) videoYaz(videoListe().filter((x) => x.id === null || x.id === kim));
+    const ilk = videoListe()[0];
+    if (!ilk) return;
+    const r = await iste('video', { key: ilk.key });
+    if (r.ok) videoSonuclari.set(ilk.key, { ok: true, ...(typeof r.body.kutu === 'string' ? { kutu: r.body.kutu } : {}) });
+    else videoSonuclari.set(ilk.key, r);
+    if (!r.ok && r.neden === 'erken') {
+      videoSaat ??= setTimeout(() => {
+        videoSaat = null;
+        bekleyenVideo();
+      }, Math.min(r.bekle ?? 5000, 60_000) + 250);
+      return;
+    }
+    if (!r.ok && r.neden !== 'yok') return; // saklı kalır, sonraki profil okumasında yinelenir
+    videoYaz(r.ok ? videoListe().filter((x) => x.key !== ilk.key) : []); // 'yok': kaynak kapalı, bekleyenler düşer
+  }
+}
+
+function videoBosalt(): Promise<void> {
+  return (videoAkis ??= videoGonder().finally(() => {
+    videoAkis = null;
+  }));
+}
+
+function bekleyenVideo() {
+  if (videoAkis || videoSaat || !videoListe().length) return;
+  if (!v()?.video) {
+    if (sahibi !== null) videoYaz([]); // sunucu yanıt verdi, kaynak kapalı
+    return;
+  }
+  void videoBosalt().then(() => videoSonuclari.clear());
+}
+
+/**
+ * Günlük haktan düşen bir video bitti (ödül verildikten sonra, video başına bir kez). Sunucu sayar; günün son
+ * videosunda `kutu` gelir ve kutu listede de durur. KP bu işlevin sonucunu beklemez. Bağlantı yoksa istek saklanır ve
+ * sonraki profil okumasında yinelenir: kutu o zaman yalnız listede belirir. Kaynak kapalıysa istek atılmaz (`yok`).
+ */
+export async function videoIzlendi(): Promise<VideoSonuc> {
+  // ilk profil yanıtı gelmediyse kaynağın açık olup olmadığı bilinmez: saklanır, yanıt gelince karar verilir
+  if (sahibi !== null && !v()?.video) return { ok: false, neden: 'yok' };
+  const key = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, '0')}`;
+  videoYaz([...videoListe(), { id: net?.id() ?? null, key }].slice(-VIDEO_SAKLA));
+  if (!v()?.video) return { ok: false, neden: 'baglanti' };
+  const bende = () => videoListe().some((x) => x.key === key);
+  await videoBosalt();
+  // süren gönderim bu video eklenmeden bitmiş olabilir
+  if (!videoSonuclari.has(key) && bende() && !videoSaat) await videoBosalt();
+  const r = videoSonuclari.get(key);
+  videoSonuclari.delete(key);
+  return r ?? { ok: false, neden: videoSaat ? 'erken' : bende() ? 'baglanti' : 'yok' };
 }
 
 // ------------------------------------------------------------------ test araçları

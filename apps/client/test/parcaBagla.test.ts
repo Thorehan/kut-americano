@@ -18,6 +18,7 @@ let ayar: ParcaAyar | null = null;
 let okunan: string[] = [];
 /** Kutu açma sunucuda işlenir ama yanıtı kaybolur. */
 let yanitKaybi = false;
+let videoKaybi = false;
 g.fetch = async (url: string, init: RequestInit) => {
   const u = new URL(url);
   if (init.method === 'GET' && u.pathname === '/v1/profile') okunan.push(u.search);
@@ -29,6 +30,7 @@ g.fetch = async (url: string, init: RequestInit) => {
   const parca = op && tok ? await parcaRequest(accounts.store(tok.id), tok.secret, op, body, ayar, secretMatches) : null;
   const r = parca ?? (await routeAccountApi(init.method!, u.pathname, auth, body, (id) => accounts.store(id), Date.now(), undefined, ayar)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
   if (yanitKaybi && u.pathname === '/v1/parca/ac') throw new Error('yanıt kayboldu');
+  if (videoKaybi && u.pathname === '/v1/parca/video') throw new Error('yanıt kayboldu');
   return { status: r.status, json: async () => JSON.parse(JSON.stringify(r.body)) };
 };
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   accounts = memoryAccounts();
   okunan = [];
   yanitKaybi = false;
+  videoKaybi = false;
   ayar = parcaAyarOf({ PARCA: '1', PARCA_AYAR }, false);
 });
 
@@ -125,6 +128,25 @@ it('kutunun yanıtı kaybolursa KP sonraki okumada, buluttan gelen yeni profilin
   expect(d.P.profile().kp).toBe(1200 + fis.kp);
   await d.A.refreshAccount();
   expect(d.P.profile().kp).toBe(1200 + fis.kp);
+});
+
+it('günün videoları sunucuda sayılır; yanıtı kaybolan son video ikinci kutu açtırmaz', async () => {
+  ayar = parcaAyarOf({ PARCA: '1', PARCA_AYAR: JSON.stringify({ ...JSON.parse(PARCA_AYAR), video: { sayi: 3, ara: 0 } }) }, false);
+  const d = await open();
+  await d.A.refreshAccount();
+  const kutular = () => d.M.parcaView()!.kutular.filter((k) => k.k === 'video');
+  expect(await d.M.videoIzlendi()).toEqual({ ok: true });
+  expect(await d.M.videoIzlendi()).toEqual({ ok: true });
+  expect(d.M.videoGunu()).toEqual({ say: 2, gerek: 3, kutu: false });
+  videoKaybi = true;
+  expect(await d.M.videoIzlendi()).toMatchObject({ ok: false, neden: 'baglanti' });
+  videoKaybi = false;
+  await d.A.refreshAccount();
+  await vi.waitFor(() => expect(d.M.videoBekliyor()).toBe(false), WAIT);
+  expect(d.M.videoGunu()).toEqual({ say: 3, gerek: 3, kutu: true });
+  expect(kutular()).toHaveLength(1);
+  expect(await d.M.videoIzlendi()).toEqual({ ok: true });
+  expect(kutular()).toHaveLength(1);
 });
 
 it('cihazdaki kayıt silinince parça görünümü de gider', async () => {

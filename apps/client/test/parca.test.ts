@@ -151,6 +151,101 @@ describe('parça kutuları: işlemler', () => {
     expect(istekler).toEqual([]);
   });
 
+  describe('günün video kutusu', () => {
+    const vid = (say: number, o: Record<string, unknown> = {}) => gorunum({ video: { say, gerek: 5, kutu: false, ...o } });
+    const anahtarlar = () => istekler.filter((x) => x[0] === '/v1/parca/video').map((x) => (x[1] as { key: string }).key);
+    const bekle = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+    it('kaynak kapalıyken istek gitmez, saklanmaz', async () => {
+      M.applyParca(gorunum());
+      expect(await M.videoIzlendi()).toEqual({ ok: false, neden: 'yok' });
+      M.applyParca(undefined);
+      expect(await M.videoIzlendi()).toEqual({ ok: false, neden: 'yok' });
+      expect(istekler).toEqual([]);
+      expect(M.videoBekliyor()).toBe(false);
+      expect(M.videoGunu()).toBeNull();
+    });
+
+    it('her video kendi anahtarıyla bir kez gider; son videoda kutu gelir ve listede durur', async () => {
+      M.applyParca(vid(3));
+      yanit = () => ({ status: 200, body: { parca: vid(4) } });
+      expect(await M.videoIzlendi()).toEqual({ ok: true });
+      yanit = () => ({ status: 200, body: { parca: { ...vid(5, { kutu: true }), kutular: [{ id: 'v:1', k: 'video' }] }, kutu: 'v:1' } });
+      expect(await M.videoIzlendi()).toEqual({ ok: true, kutu: 'v:1' });
+      expect(M.parcaView()!.kutular).toEqual([{ id: 'v:1', k: 'video' }]);
+      expect(M.videoGunu()).toEqual({ say: 5, gerek: 5, kutu: true });
+      expect(new Set(anahtarlar()).size).toBe(2);
+      for (const k of anahtarlar()) expect(k).toMatch(/^[\w-]{6,40}$/);
+      expect(M.videoBekliyor()).toBe(false);
+    });
+
+    it('bağlantı kopunca saklanır, sonraki okumada aynı anahtarla ve sırayla yinelenir', async () => {
+      M.applyParca(vid(3));
+      expect(await M.videoIzlendi()).toEqual({ ok: false, neden: 'baglanti' });
+      expect(await M.videoIzlendi()).toEqual({ ok: false, neden: 'baglanti' });
+      const [ilk] = anahtarlar();
+      expect(M.videoBekliyor()).toBe(true);
+      istekler = [];
+      yanit = () => ({ status: 200, body: { parca: vid(4) } });
+      M.applyParca(vid(3));
+      await bekle();
+      expect(anahtarlar()).toHaveLength(2);
+      expect(anahtarlar()[0]).toBe(ilk);
+      expect(M.videoBekliyor()).toBe(false);
+      M.applyParca(vid(4));
+      await bekle();
+      expect(anahtarlar()).toHaveLength(2);
+    });
+
+    it('sunucu erken derse verdiği süre sonra aynı anahtarla yinelenir', async () => {
+      M.applyParca(vid(0));
+      yanit = () => ({ status: 409, body: { reason: 'erken', bekle: 20 } });
+      expect(await M.videoIzlendi()).toMatchObject({ ok: false, neden: 'erken' });
+      yanit = () => ({ status: 200, body: { parca: vid(1) } });
+      await bekle(400);
+      expect(anahtarlar()).toHaveLength(2);
+      expect(new Set(anahtarlar()).size).toBe(1);
+      expect(M.videoBekliyor()).toBe(false);
+    });
+
+    it('aynı anda iki çağrı: ikisi de kendi sonucunu alır', async () => {
+      M.applyParca(vid(3));
+      let n = 3;
+      yanit = () => ({ status: 200, body: { parca: vid(++n), ...(n === 5 ? { kutu: 'v:2' } : {}) } });
+      expect(await Promise.all([M.videoIzlendi(), M.videoIzlendi()])).toEqual([{ ok: true }, { ok: true, kutu: 'v:2' }]);
+      expect(anahtarlar()).toHaveLength(2);
+    });
+
+    it('başka hesaba sayılmaz; kaynak kapanınca bekleyen düşer', async () => {
+      M.applyParca(vid(0));
+      await M.videoIzlendi();
+      istekler = [];
+      hesap = 'h2';
+      M.applyParca(vid(0));
+      await bekle();
+      expect(istekler).toEqual([]);
+      expect(M.videoBekliyor()).toBe(false);
+      await M.videoIzlendi();
+      M.applyParca(gorunum());
+      expect(M.videoBekliyor()).toBe(false);
+    });
+
+    it('ilk yanıttan önce izlenen video saklanır, kaynak açıksa gider', async () => {
+      expect(await M.videoIzlendi()).toEqual({ ok: false, neden: 'baglanti' });
+      expect(istekler).toEqual([]);
+      yanit = () => ({ status: 200, body: { parca: vid(1) } });
+      M.applyParca(vid(0));
+      await bekle();
+      expect(anahtarlar()).toHaveLength(1);
+    });
+
+    it('gece yarısı geçince sayaç yeni görünüm gelmeden sıfırlanmış okunur', () => {
+      M.applyParca(vid(5, { kutu: true, yenilenme: 1000 }));
+      expect(M.videoGunu(999)).toEqual({ say: 5, gerek: 5, kutu: true });
+      expect(M.videoGunu(1000)).toEqual({ say: 0, gerek: 5, kutu: false });
+    });
+  });
+
   it('görünümdeki işlenmemiş KP bir kez eklenir', () => {
     const kp = P.profile().kp;
     M.applyParca(gorunum({ fis: [{ id: 'ps:1', kp: 300 }] }));
