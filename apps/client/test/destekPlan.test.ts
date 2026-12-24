@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DESTEK_TUR, BILDIR_NEDEN, type BildirimView, type MesajView } from '@kut/core';
-import { NEDENLER, TURLER, adDuruyor, anahtarci, formHal, isGun, isGunIc, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
+import { NEDENLER, SIL_NOT, TURLER, VERI_NOT, adDuruyor, anahtarci, formHal, isGun, isGunIc, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
 
 const GUN = 86_400_000;
 const simdi = new Date(2026, 11, 24, 15).getTime();
@@ -8,6 +8,11 @@ const mesaj = (x: Partial<MesajView> = {}): MesajView => ({ k: 'mesaj', ref: 'a'
 const bildirim = (x: Partial<BildirimView> = {}): BildirimView => ({ k: 'bildirim', ref: 'b', durum: 'yeni', at: simdi, ad: 'Kerem', short: 'K-4F8T', kisi: 3, nedenler: { bekletme: 2, taciz: 1 }, son: [], ...x });
 
 describe('mesaj formu', () => {
+  it('kişisel veri notu silmek isteyeni Ayarlar\'a yönlendirir, başvuru yolunu kapatmaz', () => {
+    expect(SIL_NOT).toContain('"Hesabı sil"');
+    expect(VERI_NOT).toContain('en geç 30 gün');
+  });
+
   it('sunucunun bütün konuları ve nedenleri ekranda var', () => {
     expect(TURLER.map((t) => t.tur).sort()).toEqual([...DESTEK_TUR].sort());
     expect(NEDENLER.map((n) => n[0]).sort()).toEqual([...BILDIR_NEDEN].sort());

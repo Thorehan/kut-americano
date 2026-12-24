@@ -4,7 +4,7 @@ import { UI } from '../layout';
 import { mesajGonder, yeniAnahtar } from '../net/destek';
 import { sfx } from '../sfx';
 import { GIZLILIK_URL } from '../gizlilik';
-import { type FormHata, MESAJ_MAX, TURLER, VERI_NOT, anahtarci, formHal, sayac, turOf } from './destekPlan';
+import { type FormHata, MESAJ_MAX, SIL_NOT, TURLER, VERI_NOT, anahtarci, formHal, sayac, turOf } from './destekPlan';
 import { alan, cip, dugme, kutu, pencere, yaz } from './destekOrtak';
 import { icon } from './icons';
 import { showNotice } from './notice';
@@ -20,8 +20,8 @@ const PAD = 30;
 const LINK = '#8fd6ff';
 const SINIR_BEKLE_MS = 30_000;
 
-/** YAPIMCIYA YAZ (Ayarlar › Yardım): konu, metin, gönder. Yanıt oyuncunun Posta kutusuna düşer. */
-export function openDestekForm(s: Phaser.Scene) {
+/** YAPIMCIYA YAZ (Ayarlar › Yardım): konu, metin, gönder. Yanıt oyuncunun Posta kutusuna düşer. `hesabiSil`: silme onayını açar. */
+export function openDestekForm(s: Phaser.Scene, hesabiSil: () => void) {
   let hata: FormHata | null = null;
   let busy = false;
   const p = pencere(s, 1100);
@@ -69,7 +69,7 @@ export function openDestekForm(s: Phaser.Scene) {
 
   const render = () => {
     const veri = taslak.tur === 'veri';
-    const h = veri ? 644 : 604;
+    const h = veri ? 664 : 604;
     p.ciz(W, h, 'YAPIMCIYA YAZ', (c, x0, y0) => {
       const x = x0 + PAD;
       const w = W - 2 * PAD;
@@ -86,7 +86,15 @@ export function openDestekForm(s: Phaser.Scene) {
       }
       let ty = y0 + 136;
       if (veri) {
-        const n = txt(s, x + 4, ty, VERI_NOT, 22, UI.cream, 800, { wordWrap: { width: w - 8 }, lineSpacing: 3 });
+        const not = (y: number, t: string, en: number) => txt(s, x + 4, y, t, 22, UI.cream, 800, { wordWrap: { width: en }, lineSpacing: 3 });
+        c.add(not(ty + 38, SIL_NOT, w - 252).setOrigin(0, 0.5));
+        dugme(s, c, x + w - 110, ty + 38, 220, 76, 'Hesabı sil', () => {
+          if (busy) return;
+          p.close();
+          hesabiSil();
+        }, UI.red, 25);
+        ty += 88;
+        const n = not(ty, VERI_NOT, w - 8);
         c.add(n);
         ty = Math.round(ty + n.height + 14);
       }

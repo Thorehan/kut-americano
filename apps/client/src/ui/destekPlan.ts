@@ -18,8 +18,9 @@ export const TURLER: { tur: DestekTur; ad: string; ic: IconName; w: number }[] =
 ];
 export const turOf = (t: DestekTur) => TURLER.find((x) => x.tur === t) ?? TURLER[TURLER.length - 1];
 
-export const VERI_NOT =
-  'Ne istediğini yaz; örneğin bilgi, düzeltme ya da silme. Başvurunu en geç 30 gün içinde sonuçlandırırız: kabul ederiz ya da gerekçesini yazarak reddederiz.';
+/** Silmek isteyen beklemez: yanındaki düğme bugünkü silme penceresini açar. */
+export const SIL_NOT = 'Hesabını silmek için bize yazman gerekmez: Ayarlar\'daki "Hesabı sil" hesabını ve ilerlemeni hemen siler.';
+export const VERI_NOT = 'Bilgi ya da düzeltme istiyorsan buraya yaz. Başvurunu en geç 30 gün içinde sonuçlandırırız: kabul ederiz ya da gerekçesini yazarak reddederiz.';
 
 export const NEDENLER: [BildirNeden, string][] = [
   ['bekletme', 'Bekletiyor'],

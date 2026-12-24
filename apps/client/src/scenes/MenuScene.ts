@@ -63,7 +63,7 @@ import { onPosta, postaBalon } from '../posta';
 import { isOffline, onOfflineChange } from '../net/online';
 import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
-import { siradakiGizlilik } from '../gizlilik';
+import { GIZLILIK_YAYINDA, siradakiGizlilik } from '../gizlilik';
 import { gizlilikPenceresi } from '../ui/gizlilikWin';
 import { parcaGeri } from '../ui/parcaGeri';
 import { kutuKarti } from '../ui/kutuKart';
@@ -879,7 +879,7 @@ export class MenuScene extends Phaser.Scene {
       experience: () => this.showExperience(true),
       tips: () => this.ustaMenu(),
       testTools: () => void this.openTestTools(),
-      yapimciyaYaz: () => openDestekForm(this),
+      yapimciyaYaz: () => openDestekForm(this, () => this.confirmDeleteAccount()),
       gelenKutusu: (onYeni) => openGelenKutusu(this, onYeni),
       closed: () => (this.overlay = null),
     });
@@ -1063,7 +1063,7 @@ export class MenuScene extends Phaser.Scene {
         this,
         GAME_W / 2,
         y0 + 60,
-        'Hesabın ve bulut yedeğin kalıcı olarak silinir.\nBu cihazdaki ilerlemen de (Küt Puanı, seviye, rozetler,\naçtığın görünümler, görevler) sıfırlanır.\nBu işlem geri alınamaz.',
+        'Hesabın ve bulut yedeğin kalıcı olarak silinir.\nBu cihazdaki ilerlemen de (Küt Puanı, seviye, rozetler,\naçtığın görünümler, görevler) sıfırlanır.\n' + (GIZLILIK_YAYINDA ? 'Bize yazdığın mesajlar da silinir.\n' : '') + 'Bu işlem geri alınamaz.',
         17,
         UI.cream,
         800,
