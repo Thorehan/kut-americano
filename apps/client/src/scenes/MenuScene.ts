@@ -28,7 +28,7 @@ import { infoBadge, showHandsInfo } from '../ui/handsInfo';
 import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
-import { EXPERIENCE_LABELS, Experience, KP, VIDEO_DAILY_LIMIT, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
+import { EXPERIENCE_LABELS, Experience, KP, THEMES, ThemeItem, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
@@ -64,6 +64,8 @@ import { isOffline, onOfflineChange } from '../net/online';
 import { NET_GRI, NET_SOLUK, netYok, wifiYok } from '../ui/internetsiz';
 import { balonCiz, zarfCiz } from '../ui/balonCiz';
 import { parcaGeri } from '../ui/parcaGeri';
+import { kutuKarti } from '../ui/kutuKart';
+import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
 import { onParca } from '../parca';
 import { videoYazi, videoYol, videoYoluCiz } from '../ui/videoYolu';
 import { openPosta } from '../ui/postaWin';
@@ -261,6 +263,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildSideCards();
     this.buildPassCard();
     this.buildPosta();
+    this.buildKutu();
     const dock = this.grab(() => this.buildDock());
     this.enter(top, 0, -16);
     this.enter(play, this.giris.play, 16);
@@ -784,6 +787,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private refreshVideo() {
+    if (this.kutuKart) this.paintKutu(); // günün videosu kartta da yazar
     const next = nextVideoReward();
     const off = isOffline();
     this.videoBtn.setLabel(next > 0 ? videoYazi(`+${next}`) : 'Yarın').setColor(off ? NET_GRI : UI.amber).setAlpha(off ? NET_SOLUK : next > 0 ? 1 : 0.55);
@@ -2076,6 +2080,42 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
   }
 
+  private kutuKart: Phaser.GameObjects.Container | null = null;
+
+  /** Parça kutusu (K15): sol üst kart, Küt Pass kartının karşısı; mekanik kapalıysa çizilmez. */
+  private buildKutu() {
+    this.paintKutu();
+    // kutu menüdeyken gelir ya da açılırsa (günün kutusu da sunucudan gelir)
+    const off = onParca(() => {
+      if (!this.sys.isActive()) return;
+      this.paintKutu();
+      this.refreshVideo();
+    });
+    this.events.once('shutdown', () => {
+      off();
+      this.kutuKart = null; // sonraki kuruluşta üst çubuk kartı erken çizmesin
+    });
+  }
+
+  private paintKutu() {
+    this.kutuKart?.destroy();
+    this.kutuKart = kutuKarti(this, 146, 188, () => this.openKutu());
+  }
+
+  private openKutu() {
+    if (this.modalOpen()) return;
+    const kart = (t: ThemeItem) => this.scene.start('profile', { tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: Math.floor(THEMES.filter((x) => x.kind === t.kind).indexOf(t) / 4) });
+    parcaPenceresi(this, {
+      git: kart,
+      kullan: (t) => {
+        equipTheme(t.id);
+        kart(t);
+      },
+      degisti: () => this.sys.isActive() && this.refreshVideo(),
+    });
+    donusenBildir(this);
+  }
+
   /** Posta kutusu (N23): zarf, Küt Pass kartının solunda, üst kenarı kartla aynı hizada. */
   private buildPosta() {
     const x = 989;
@@ -2360,18 +2400,6 @@ export class MenuScene extends Phaser.Scene {
       }
       if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
       const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
-      if (it.label === 'Mağaza') {
-        // K15: kutu menüdeyken gelir ya da açılırsa balon yenilenir
-        let d = dot;
-        this.events.once(
-          'shutdown',
-          onParca(() => {
-            d?.destroy();
-            d = balonCiz(this, cx + 28, y - 36, balon('magaza'));
-            this.refreshVideo(); // günün kutusu sunucudan gelir
-          }),
-        );
-      }
       if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }

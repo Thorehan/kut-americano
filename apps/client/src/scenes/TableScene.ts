@@ -7264,7 +7264,7 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Oyun sonu penceresinin sol üst köşesi (K15): "Kutu kazandın · Aç", sağdaki "Ücretin yarısı"nın aynası. Açılınca
-   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu mağazada bekler. `bekle`: kürsü yükselsin diye geçen süre.
+   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. `bekle`: kürsü yükselsin diye geçen süre.
    */
   private kutuKosesi(c: Phaser.GameObjects.Container, bekle: number) {
     const k = this.oyunKutu!;

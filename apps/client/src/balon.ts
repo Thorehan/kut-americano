@@ -54,7 +54,7 @@ export type BalonYeri = 'gorevler' | 'rozetler' | 'magaza' | 'parca' | 'pass' | 
 const isKind = (y: BalonYeri): y is ThemeKind => (KINDS as string[]).includes(y);
 
 export function balon(yer: BalonYeri): Balon {
-  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : yer === 'magaza' || yer === 'parca' ? parcaBalon() : 0;
+  const n = yer === 'gorevler' ? claimableCount() : yer === 'rozetler' ? badgesDue().length : yer === 'pass' ? passClaimable().length : yer === 'parca' ? parcaBalon() : 0;
   if (n) return n;
   const s = seen();
   const p = profile();
@@ -65,7 +65,7 @@ export function balon(yer: BalonYeri): Balon {
     return dot(ver > v0 || open > o0);
   }
   if (yer === 'parca') return dot(parcaAcik() && !s.parca);
-  if (yer === 'magaza') return dot(KINDS.some((k) => balon(k) !== 0) || balon('parca') !== 0);
+  if (yer === 'magaza') return dot(KINDS.some((k) => balon(k) !== 0));
   if (yer === 'gorevler') return dot((!!s.day && p.tasks.day !== s.day) || (!!s.week && p.tasks.week !== s.week));
   if (yer === 'rozetler') return dot(p.badges.length > s.badges);
   if (yer === 'pass') return dot(!!passState()?.active && passState()!.m !== s.pass);
