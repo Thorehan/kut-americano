@@ -11,6 +11,8 @@ import {
   PAID_SOON,
   paidReward,
   PASS,
+  EMOTES,
+  accountRequest,
   applyPassEvents,
   applyPassGame,
   claimPass,
@@ -85,6 +87,18 @@ describe('Küt Pass: ödül tablosu (Kararlar §72 B)', () => {
     expect(freeReward(KIS, 25)).toEqual({ kind: 'kp', kp: 400 });
     expect(freeReward(KIS, 3)).toEqual({ kind: 'kp', kp: 60 });
     expect(freeReward(KIS, 21)).toEqual({ kind: 'kp', kp: 100 });
+    // KP'nin yanında söz: tür 'kp' kalır, tutar değişmez; kutulu kademeyle çakışmaz
+    const sozlu = Object.entries(KIS.sozler!).map(([t, id]) => [Number(t), id] as const);
+    expect(sozlu.map(([t]) => freeReward(KIS, t))).toEqual([
+      { kind: 'kp', kp: 60, soz: { item: 'emote-soba', emote: 'soba' } },
+      { kind: 'kp', kp: 80, soz: { item: 'emote-elim', emote: 'elim' } },
+      { kind: 'kp', kp: 80, soz: { item: 'emote-kestane', emote: 'kestane' } },
+      { kind: 'kp', kp: 100, soz: { item: 'emote-kartatili', emote: 'kartatili' } },
+    ]);
+    for (const [t, id] of sozlu) {
+      expect(KIS.kutu).not.toContain(t);
+      expect(EMOTES.find((e) => e.id === id)).toMatchObject({ kind: 'say', pass: true });
+    }
     let kp = 0;
     for (let t = 1; t <= 30; t++) {
       const r = freeReward(KIS, t);
@@ -303,6 +317,34 @@ describe('Küt Pass: hesap uçları', () => {
     expect((retry.body as { pass: PassView }).pass.pts).toBe(40);
     const twice = (await call('PUT', '/v1/profile', auth, { profile: { a: 2 }, baseRev: 2, passEvents: ev({ bot: 40 }) }, JAN + 9 * MIN))!;
     expect((twice.body as { pass: PassView }).pass.pts).toBe(40);
+  });
+
+  it('KP ile gelen söz: aynı yazmada bir kez; söz eklenmeden alınmış kademede profil okunurken tamamlanır', async () => {
+    const { acc, call, id, auth } = await setup();
+    const koy = (pass: object, passItems?: string[]) => acc.map.set(id, { ...acc.map.get(id)!, pass: { ...emptyPass(JAN), pts: PASS.step * 12, ...pass }, passItems });
+    const al = (tier: number) => call('POST', '/v1/pass/claim', auth, { lane: 'free', tier });
+    koy({});
+    const soz = { item: 'emote-soba', emote: 'soba' };
+    expect(await al(8)).toMatchObject({ status: 200, body: { reward: { kind: 'kp', kp: 60, soz }, pass: { items: ['emote-soba'] } } });
+    expect(await al(8)).toMatchObject({ status: 200, body: { already: true, reward: { soz } } });
+    expect(acc.map.get(id)!.passItems).toEqual(['emote-soba']);
+    const tester = async () => ((await accountRequest(acc.store(id), 'tester', auth.split('.')[1], null, JAN))!.body as { ifade?: string[] }).ifade;
+    expect(await tester()).toEqual(['soba']);
+
+    // eski kayıt: 8 ve 11 söz yokken alınmış
+    koy({ claimed: [6, 8, 11] }, ['tile-kis']);
+    const oku = async (now = JAN) => ((await call('GET', '/v1/profile', auth, null, now))!.body as { pass: PassView }).pass.items;
+    expect(await oku()).toEqual(['tile-kis', 'emote-soba', 'emote-elim']);
+    const sonra = acc.map.get(id);
+    expect(await oku()).toHaveLength(3);
+    expect(acc.map.get(id)).toBe(sonra); // ikinci okumada yazılmaz
+    // geçen ayın kademesi tamamlanmaz; hiç Pass kaydı olmayan hesapta alan oluşmaz
+    koy({ claimed: [8] }, []);
+    expect(await oku(Date.UTC(2027, 1, 2))).toEqual([]);
+    const { pass: _, passItems: __, ...bos } = acc.map.get(id)!;
+    acc.map.set(id, bos);
+    await oku();
+    expect(acc.map.get(id)!.passItems).toBeUndefined();
   });
 
   it('claim ucu: 403 ulaşılmadı, 200 parça, ikinci istek already; pass yolu 403', async () => {

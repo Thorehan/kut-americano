@@ -6,7 +6,7 @@ export interface Emote {
   id: string;
   text: string;
   kind: 'emoji' | 'say';
-  /** §72 B: pass'te kazanılan ay tepkisi (yalnız sahibi seçebilir; eski istemci bilinmeyen kimliği göstermez). */
+  /** §72 B: pass'te kazanılan ay tepkisi ya da sözü (yalnız sahibi seçebilir; eski istemci bilinmeyen kimliği göstermez). */
   pass?: boolean;
 }
 
@@ -39,6 +39,11 @@ export const EMOTES: readonly Emote[] = [
   { id: 'yourturn', text: 'Sıra sende', kind: 'say' },
   { id: 'again', text: 'Bir el daha?', kind: 'say' },
   { id: 'bye', text: 'Görüşürüz', kind: 'say' },
+  // Kış Masalı'nın sözleri (ücretsiz yol, PASS_THEMES.kis.sozler)
+  { id: 'soba', text: 'Sobayı yakın!', kind: 'say', pass: true },
+  { id: 'elim', text: 'Elim dondu', kind: 'say', pass: true },
+  { id: 'kestane', text: 'Kestaneler hazır', kind: 'say', pass: true },
+  { id: 'kartatili', text: 'Kar tatili!', kind: 'say', pass: true },
 ];
 
 /** Hız sınırı: koltuk başına EMOTE_WINDOW_MS içinde en çok EMOTE_LIMIT ifade; fazlası sessizce düşer. */

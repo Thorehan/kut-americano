@@ -24,13 +24,13 @@ function roomWith(n: number) {
 }
 
 describe('hazır ifade listesi', () => {
-  it('7 emoji + 6 söz (+ §72 B iki pass tepkisi), kimlikler benzersiz', () => {
+  it('7 emoji + 16 söz (+ Küt Pass: iki tepki, dört söz), kimlikler benzersiz', () => {
     expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(7);
-    expect(EMOTES.filter((e) => e.kind === 'say')).toHaveLength(16);
+    expect(EMOTES.filter((e) => e.kind === 'say' && !e.pass)).toHaveLength(16);
     // sözlerde klavye emojisi yok
     expect(EMOTES.filter((e) => e.kind === 'say' && /\p{Extended_Pictographic}/u.test(e.text))).toEqual([]);
-    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi']);
-    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(25);
+    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi', 'soba', 'elim', 'kestane', 'kartatili']);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(29);
     expect(isEmoteId('think')).toBe(true);
     expect(emoteText('think')).toBe('🤔');
     expect(emoteText('congrats')).toBe('Tebrikler!');
@@ -137,10 +137,11 @@ describe('odada ifade (§54 K9)', () => {
     expect(cs[2].emotes().at(-1)).toMatchObject({ seat: 0, id: 'hi' });
 
     const once = cs[1].emotes().length;
-    room.markAccount(cs[0], { id, ifade: ['kardan'] });
+    room.markAccount(cs[0], { id, ifade: ['kardan', 'soba'] });
+    room.handle(cs[0], { t: 'emote', id: 'soba' });
     room.handle(cs[0], { t: 'emote', id: 'kardan' });
     room.handle(cs[0], { t: 'emote', id: 'kartanesi' });
-    expect(cs[1].emotes().slice(once).map((e) => e.id)).toEqual(['kardan']);
+    expect(cs[1].emotes().slice(once).map((e) => e.id)).toEqual(['soba', 'kardan']);
 
     // oda kayıttan dönünce hak durur; hesap artık kazanmamışsa kalkar
     const geri = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), T)!;
@@ -158,7 +159,8 @@ describe('odada ifade (§54 K9)', () => {
   it('hesabın Pass ifadeleri: kazanılanlar; test oyuncusunda hepsi', () => {
     expect(passIfadeleri(undefined)).toEqual([]);
     expect(passIfadeleri(['tile-kis', 'emote-kartanesi', 'emote-hi'])).toEqual(['kartanesi']);
-    expect(passIfadeleri([], true)).toEqual(['kardan', 'kartanesi']);
+    expect(passIfadeleri(['emote-soba'])).toEqual(['soba']);
+    expect(passIfadeleri([], true)).toEqual(EMOTES.filter((e) => e.pass).map((e) => e.id));
   });
 
   it('yalnız botlu oda (insan yok) ve bot koltuğu olmayan oda selam vermez', () => {

@@ -137,6 +137,8 @@ export interface PassTheme {
   paid: { name: string; set: Record<PassPiece, string> };
   /** 5 ve 15'te kazanılan ay tepkileri (EMOTES kimlikleri). */
   emotes: [string, string];
+  /** Ücretsiz yolda KP'nin yanında söz de gelen kademeler: kademe → EMOTES kimliği. */
+  sozler?: Readonly<Record<number, string>>;
   /** Ücretsiz yolda KP'nin yanında parça kutusu gelen kademeler (parça kutuları açıkken; parca.ts). */
   kutu?: readonly number[];
 }
@@ -151,6 +153,7 @@ export const PASS_THEMES: Record<string, PassTheme> = {
       set: { tile: 'tile-kis-ustun', back: 'back-kis-ustun', rack: 'rack-kis-ustun', felt: 'felt-kis-ustun', frame: 'frame-kis-ustun' },
     },
     emotes: ['kardan', 'kartanesi'],
+    sozler: { 8: 'soba', 11: 'elim', 17: 'kestane', 26: 'kartatili' },
     kutu: [3, 9, 21, 27],
   },
 };
@@ -203,7 +206,8 @@ export const FREE_SET_TIERS: Record<number, PassPiece> = { 6: 'tile', 12: 'back'
 export const PAID_SET_TIERS: Record<number, PassPiece> = { 3: 'tile', 9: 'back', 15: 'rack', 21: 'felt', 30: 'frame' };
 
 export type PassReward =
-  | { kind: 'kp'; kp: number }
+  /** `soz`: KP'nin yanında gelen ay sözü (`item` "emote-<id>"). Tür 'kp' kalır: eski istemci KP'yi ekler, alanı atlar. */
+  | { kind: 'kp'; kp: number; soz?: { item: string; emote: string } }
   /** Set parçası: `item` tema kimliği, `piece` 1–5 (5 = set tamam). */
   | { kind: 'item'; item: string; slot: PassPiece; piece: number }
   /** Ay tepkisi: `item` "emote-<id>", `emote` EMOTES kimliği. */
@@ -231,9 +235,9 @@ export function freeReward(theme: PassTheme, tier: number): PassReward {
   if (slot) return { kind: 'item', item: theme.set[slot], slot, piece: pieceNo(FREE_SET_TIERS, tier) };
   if (tier === 5) return { kind: 'emote', item: `emote-${theme.emotes[0]}`, emote: theme.emotes[0] };
   if (tier === 15) return { kind: 'emote', item: `emote-${theme.emotes[1]}`, emote: theme.emotes[1] };
-  if (tier === 10 || tier === 20) return { kind: 'kp', kp: 300 };
-  if (tier === 25) return { kind: 'kp', kp: 400 };
-  return { kind: 'kp', kp: tier < 10 ? 60 : tier < 20 ? 80 : 100 };
+  const kp = tier === 25 ? 400 : tier === 10 || tier === 20 ? 300 : tier < 10 ? 60 : tier < 20 ? 80 : 100;
+  const soz = theme.sozler?.[tier];
+  return { kind: 'kp', kp, ...(soz ? { soz: { item: `emote-${soz}`, emote: soz } } : {}) };
 }
 
 /** Pass yolunda içeriği henüz kararlaştırılmamış kademenin yazısı. */
@@ -259,9 +263,9 @@ export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
   return { kind: 'paid', label: PAID_SOON };
 }
 
-/** Ücretsiz yolun bütün eşyaları (parçalar + tepkiler). */
+/** Ücretsiz yolun bütün eşyaları (parçalar + tepkiler + sözler). */
 export function themeItems(theme: PassTheme): string[] {
-  return [...Object.values(theme.set), ...theme.emotes.map((e) => `emote-${e}`)];
+  return [...Object.values(theme.set), ...[...theme.emotes, ...Object.values(theme.sozler ?? {})].map((e) => `emote-${e}`)];
 }
 
 // ───────────────────────── kayıt ─────────────────────────
@@ -432,8 +436,19 @@ export function claimPass(p: PassData, items: string[], lane: unknown, tier: unk
   const reward = freeReward(theme, tier);
   if (p.claimed.includes(tier)) return { ok: true, pass: p, items, reward, already: true };
   if (tierOf(p.pts) < tier) return { ok: false, status: 403, error: 'Bu kademeye daha ulaşmadın.' };
-  const next = reward.kind === 'item' || reward.kind === 'emote' ? [...new Set([...items, reward.item])] : items;
+  const item = reward.kind === 'item' || reward.kind === 'emote' ? reward.item : reward.kind === 'kp' ? reward.soz?.item : undefined;
+  const next = item ? [...new Set([...items, item])] : items;
   return { ok: true, pass: { ...p, claimed: [...p.claimed, tier].sort((a, b) => a - b) }, items: next, reward };
+}
+
+/**
+ * Bu ay alınmış kademelerin eksik sözleri: kademe söz eklenmeden önce alındıysa profil okunurken bir kez tamamlanır.
+ * Geçen ayın kademesi tamamlanmaz. Eksik yoksa aynı liste.
+ */
+export function eksikSozler(p: PassData, items: string[]): string[] {
+  const sozler = passThemeOf(p.m)?.sozler ?? {};
+  const eksik = p.claimed.flatMap((t) => (sozler[t] && !items.includes(`emote-${sozler[t]}`) ? [`emote-${sozler[t]}`] : []));
+  return eksik.length ? [...items, ...eksik] : items;
 }
 
 /** İstemciye giden görünüm (GET / PUT yanıtı). */

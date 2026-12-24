@@ -26,7 +26,7 @@ import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import type { GizlilikKaydi } from './gizlilikKayit';
 import { type IlkAyar, type IlkData, ilkField, ilkHak } from './ilkOdul';
 import { type UcretliAyar, type UcretliPassData, ucretliAcik, ucretliAl, ucretliSahip, ucretliSuz, ucretliTest, ucretliView } from './ucretliPass';
-import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
+import { applyPassEvents, claimPass, eksikSozler, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
 import { type ParcaAyar, type ParcaData, karsilamaKutusu, parcaField, parcaYaz, passKutuId, passKutuKademe, passKutulari } from './parca';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
@@ -269,6 +269,13 @@ export function countsView(rec: AccountRecord): { friendGames: number; invites: 
 export type AccountOp = 'get' | 'put' | 'delete' | 'redeem' | 'tester' | 'testerPass' | 'pass' | 'passClaim' | 'passTest';
 
 /** §72 B: kaydın pass görünümü (ay değiştiyse sıfırlanmış hâli; yazmaz). */
+/** Pass kademesiyle gelen eksik sözler eklenmiş kayıt; eksik yoksa aynı nesne. */
+function sozluHak(rec: AccountRecord, now: number): AccountRecord {
+  const items = rec.passItems ?? [];
+  const next = rec.pass ? eksikSozler(passOf(rec.pass, now), items) : items;
+  return next === items ? rec : { ...rec, passItems: next };
+}
+
 export function passViewOf(rec: AccountRecord, now: number, parca: ParcaAyar | null = null, ucretli: UcretliAyar | null = null): PassView {
   const kutu = passKutuKademe(rec, parca, now);
   const paid = ucretliView(rec, ucretli, now);
@@ -333,6 +340,11 @@ export async function accountRequest(
     if (kutulu) {
       rec = (await store.load()) ?? rec;
       const next = passKutulari(karsilamaKutusu(rec, parca, now) ?? rec, parca, now);
+      if (next !== rec) await store.save((rec = next));
+    }
+    if (sozluHak(rec, now) !== rec) {
+      rec = (await store.load()) ?? rec;
+      const next = sozluHak(rec, now);
       if (next !== rec) await store.save((rec = next));
     }
     if (ilkHak(rec, ilk, now) !== rec) {
