@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DESTEK_TUR, BILDIR_NEDEN, type BildirimView, type MesajView } from '@kut/core';
-import { GIZLILIK_YAYINDA, NEDENLER, TURLER, adDuruyor, anahtarci, formHal, isGun, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
+import { GIZLILIK_YAYINDA, NEDENLER, TURLER, adDuruyor, anahtarci, formHal, isGun, isGunIc, isOzet, kirp, sayac, sayfaYazi, sonGun } from '../src/ui/destekPlan';
 
 const GUN = 86_400_000;
 const simdi = new Date(2026, 11, 24, 15).getTime();
@@ -68,6 +68,7 @@ describe('gelen kutusu', () => {
 
   it('gün ve sayfa yazıları', () => {
     expect([isGun(simdi, simdi), isGun(simdi - GUN, simdi), isGun(simdi - 4 * GUN, simdi)]).toEqual(['Bugün', 'Dün', '20 Aralık']);
+    expect([isGunIc(simdi, simdi), isGunIc(simdi - 4 * GUN, simdi)]).toEqual(['bugün', '20 Aralık']);
     expect([sayfaYazi(0, 9, false), sayfaYazi(1, 20, true), sayfaYazi(0, 0, false)]).toEqual(['1 / 3', '2 / 5+', '1 / 1']);
   });
 });

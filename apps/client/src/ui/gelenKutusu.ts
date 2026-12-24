@@ -4,7 +4,7 @@ import { UI } from '../layout';
 import { type KutuSonuc, kutuAdAl, kutuDurum, kutuOku, kutuYanit, yeniAnahtar } from '../net/destek';
 import { sfx } from '../sfx';
 import { balonCiz } from './balonCiz';
-import { EKRANDA, NEDENLER, YANIT_MAX, adDuruyor, anahtarci, isGun, isOzet, sayac, sayfaYazi, sonGun, turOf } from './destekPlan';
+import { EKRANDA, NEDENLER, YANIT_MAX, adDuruyor, anahtarci, isGun, isGunIc, isOzet, sayac, sayfaYazi, sonGun, turOf } from './destekPlan';
 import { MOR, alan, cip, dugme, kutu, pencere, yaz } from './destekOrtak';
 import { icon } from './icons';
 import { showNotice } from './notice';
@@ -243,7 +243,7 @@ function openMesaj(s: Phaser.Scene, ilk: MesajView, o: IsOpts) {
       alan(s, c, x, y0 + 130, w, 140, { text: is.text, run: oku });
 
       const yanitli = !!is.yanit && !yeniden;
-      yaz(s, c, x + 4, y0 + 302, yanitli ? `Yanıtın · ${isGun(is.yanit!.at).toLocaleLowerCase('tr')}` : 'Yanıtın oyuncunun Posta kutusuna düşer', 24, UI.goldHex);
+      yaz(s, c, x + 4, y0 + 302, yanitli ? `Yanıtın · ${isGunIc(is.yanit!.at)}` : 'Yanıtın oyuncunun Posta kutusuna düşer', 24, UI.goldHex);
       if (yanitli) alan(s, c, x, y0 + 328, w, 154, { text: is.yanit!.text, run: () => void uzunYazi(s, { baslik: 'Yanıtın', value: is.yanit!.text, max: 0, oku: true }) });
       else alan(s, c, x, y0 + 328, w, 154, { text: metin, placeholder: 'Yanıtını yaz…', sayac: sayac(metin, YANIT_MAX), yaz: true, run: () => void yazdir() });
       yaz(s, c, x + 4, y0 + 508, yanitli ? 'Oyuncunun Posta kutusuna düştü.' : 'Gönderdikten sonra değişmez.', 22, UI.muted, 0, 800);
@@ -305,7 +305,7 @@ function openBildirim(s: Phaser.Scene, ilk: BildirimView, o: IsOpts) {
       const w = 884;
       const g = s.add.graphics();
       c.add(g);
-      const tarih = yaz(s, c, x0 + 908, y0 + 66, `Son bildirim: ${isGun(is.at).toLocaleLowerCase('tr')}`, 22, UI.muted, 1, 800);
+      const tarih = yaz(s, c, x0 + 908, y0 + 66, `Son bildirim: ${isGunIc(is.at)}`, 22, UI.muted, 1, 800);
       fitText(yaz(s, c, x + 4, y0 + 66, '', 30), is.ad, w - tarih.width - 30, 30, 18);
       fitText(yaz(s, c, x + 4, y0 + 102, '', 22, UI.muted, 0, 800), is.short + (is.simdi ? ` · bugünkü adı ${is.simdi}` : ''), w - 8, 22, 14);
       kutu(g, x, y0 + 130, w, 250, 0x0a2023);

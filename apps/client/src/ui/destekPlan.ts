@@ -75,6 +75,12 @@ export function isGun(at: number, now = Date.now()): string {
   return n <= 0 ? 'Bugün' : n === 1 ? 'Dün' : gunAy(at);
 }
 
+/** Cümle içinde: "bugün" / "dün" / "12 Aralık". */
+export function isGunIc(at: number, now = Date.now()): string {
+  const g = isGun(at, now);
+  return g === 'Bugün' || g === 'Dün' ? g.toLocaleLowerCase('tr') : g;
+}
+
 /** Yanıt bekleyen veri başvurusunun son günü; başka işte null. */
 export function sonGun(is: IsView, now = Date.now()): { text: string; gecti: boolean } | null {
   if (is.k !== 'mesaj' || !is.son || is.yanit || is.durum === 'kapali') return null;
