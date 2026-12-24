@@ -86,6 +86,7 @@ import {
   ucretliAyarOf,
   ucretliCaps,
   sureliAyarOf,
+  sureliCaps,
   sureliField,
   ilkAyarOf,
   GIZLILIK_PATH,
@@ -740,7 +741,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env)), ...ilkCaps(ilkOf(env))]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env)), ...ilkCaps(ilkOf(env)), ...sureliCaps(sureliAyarOf(env))]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BOT_RACKS, PARCA_ESYA, SURELI_ESYA, cleanRackId, isPaidPassItem, sureliAyarOf, sureliField } from '../src';
+import { BOT_RACKS, PARCA_ESYA, SURELI_ESYA, cleanRackId, isPaidPassItem, sureliAyarOf, sureliCaps, sureliField } from '../src';
 
 const [A, B] = SURELI_ESYA;
 const ist = (y: number, m: number, d: number, h = 0) => Date.UTC(y, m - 1, d, h - 3);
@@ -14,6 +14,9 @@ it('ayar yoksa alan yok; bozuk ayar ve bozuk satır hiçbir şey satmaz', () => 
   expect(sureliAyarOf({ SURELI_SATIS: 'x' })).toEqual([]);
   for (const x of [{}, [null], [{ id: A }], [{ id: 'rack-tombak', bas: '2030-03-01', son: '2030-03-02' }], [{ id: A, bas: '2030-02-30', son: '2030-03-02' }], [{ id: A, bas: '2030-03-02', son: '2030-03-01' }]]) expect(ayar(x), JSON.stringify(x)).toEqual([]);
   expect(sureliField([], 0)).toEqual({ sureli: [] });
+  // sürüm listesi yalnız geçerli satırları sayar
+  const iyi = { id: A, bas: '2030-03-01', son: '2030-03-02' };
+  expect([null, ayar('x'), ayar([iyi, { ...iyi, id: 'x' }]), ayar([iyi, { ...iyi, id: B }])].map(sureliCaps)).toEqual([[], ['sureliSatis:0'], ['sureliSatis:1'], ['sureliSatis:2']]);
 });
 
 it('İstanbul günüyle başlar ve son günün sonunda biter; çakışan satışlar birlikte görünür', () => {

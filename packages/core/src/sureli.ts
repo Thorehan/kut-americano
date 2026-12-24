@@ -38,6 +38,9 @@ export function sureliAyarOf(env: SureliEnv): SureliSatis[] | null {
   }
 }
 
+/** `/v1/surum` listesine: ayar girilmişse geçerli satır sayısı ("sureliSatis:2"); kimlik ve tarih yazılmaz. */
+export const sureliCaps = (ayar: readonly SureliSatis[] | null): string[] => (ayar ? [`sureliSatis:${ayar.length}`] : []);
+
 export interface SureliView {
   id: string;
   /** Satışın bittiği an (son günün gece yarısı, İstanbul). */

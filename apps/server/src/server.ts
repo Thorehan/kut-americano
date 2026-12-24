@@ -134,6 +134,7 @@ import {
   ucretliAyarOf,
   ucretliCaps,
   sureliAyarOf,
+  sureliCaps,
   sureliField,
   type IlkEnv,
   ilkAyarOf,
@@ -367,7 +368,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk)])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk), ...sureliCaps(sureli)])));
       return;
     }
     if (path.startsWith('/v1/')) {

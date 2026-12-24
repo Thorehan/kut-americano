@@ -21,10 +21,13 @@ async function yanitlar(sureliSatis?: string) {
 
 it('ayar yok: alan yok', async () => {
   for (const b of await yanitlar()) expect(b).not.toHaveProperty('sureli');
+  expect(await (await fetch(`http://localhost:${srv!.port}/v1/surum`)).text()).not.toContain('sureli');
 });
 
 it('ayar var: yalnız şu an satışta olan gelir', async () => {
   const [a, b] = SURELI_ESYA;
   const liste = await yanitlar(JSON.stringify([{ id: a, bas: '2020-01-01', son: '2099-12-31' }, { id: b, bas: '2020-01-01', son: '2020-01-31' }]));
+  const { protokol } = (await (await fetch(`http://localhost:${srv!.port}/v1/surum`)).json()) as { protokol: string[] };
+  expect(protokol).toContain('sureliSatis:2');
   for (const y of liste) expect(y.sureli?.map((x) => x.id)).toEqual([a]);
 });
