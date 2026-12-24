@@ -141,6 +141,8 @@ export interface PassTheme {
     sozler?: Readonly<Record<number, string>>;
     /** Profil resmi verilen ücretli kademeler: kademe → eşya kimliği (PASS_YUZLERI). */
     yuzler?: Readonly<Record<number, string>>;
+    /** Setin parçası olmayan profil çerçeveleri: kademe → eşya kimliği. */
+    cerceveler?: Readonly<Record<number, string>>;
     /** Ana ürün: `tiers` kademelerinin her biri bir ana parça verir, hepsi alınınca `item` açılır. Parça kutularıyla (parca.ts) ilgisi yoktur. */
     ana?: { item: string; tiers: readonly number[] };
   };
@@ -164,6 +166,7 @@ export const PASS_THEMES: Record<string, PassTheme> = {
       set: { tile: 'tile-kis-ustun', back: 'back-kis-ustun', rack: 'rack-kis-ustun', felt: 'felt-kis-ustun', frame: 'frame-kis-ustun' },
       sozler: { 1: 'saraybizim', 2: 'saraya', 7: 'buzhamle', 11: 'cig', 17: 'kartopu', 23: 'kisuykusu' },
       yuzler: { 29: 'yuz-kis-sultani' },
+      cerceveler: { 13: 'frame-kis-isik', 25: 'frame-kis-kanat' },
       ana: { item: 'rack-kis-gol', tiers: [4, 8, 12, 16, 20, 24, 28] },
     },
     emotes: ['kardan', 'kartanesi'],
@@ -173,9 +176,9 @@ export const PASS_THEMES: Record<string, PassTheme> = {
   },
 };
 
-/** Yalnız ücretli Pass'te verilen bütün eşyalar: set, ay sözleri, profil resimleri, ana ürün. */
+/** Yalnız ücretli Pass'te verilen bütün eşyalar: set, ay sözleri, profil resimleri, çerçeveler, ana ürün. */
 export const PAID_ITEMS: ReadonlySet<string> = new Set(
-  Object.values(PASS_THEMES).flatMap(({ paid }) => [...Object.values(paid.set), ...Object.values(paid.sozler ?? {}).map((e) => `emote-${e}`), ...Object.values(paid.yuzler ?? {}), ...(paid.ana ? [paid.ana.item] : [])]),
+  Object.values(PASS_THEMES).flatMap(({ paid }) => [...Object.values(paid.set), ...Object.values(paid.sozler ?? {}).map((e) => `emote-${e}`), ...Object.values(paid.yuzler ?? {}), ...Object.values(paid.cerceveler ?? {}), ...(paid.ana ? [paid.ana.item] : [])]),
 );
 
 /**
@@ -242,7 +245,7 @@ export type PassReward =
       set?: string;
       item?: string;
       /** `ucretliOdul`dan gelen ödülün türü; gösterim yazılarında (`paidReward`) yok. */
-      tur?: 'set' | 'soz' | 'yuz' | 'ana';
+      tur?: 'set' | 'soz' | 'yuz' | 'cerceve' | 'ana';
       /** Sözde: EMOTES kimliği. */
       emote?: string;
       /** Ana parçada: kaçıncı parça (1'den) ve parçaların açtığı ürün. */
@@ -296,7 +299,7 @@ export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
  * okur. Yol kapalıyken ekran `paidReward` yazılarını gösterir.
  */
 export function ucretliOdul(theme: PassTheme, tier: number): Extract<PassReward, { kind: 'paid' }> | null {
-  const { sozler, yuzler, ana } = theme.paid;
+  const { sozler, yuzler, cerceveler, ana } = theme.paid;
   if (Object.hasOwn(PAID_SET_TIERS, tier)) {
     const r = paidReward(tier, theme);
     return r.kind === 'paid' ? { ...r, tur: 'set' } : null;
@@ -305,6 +308,8 @@ export function ucretliOdul(theme: PassTheme, tier: number): Extract<PassReward,
   if (soz) return { kind: 'paid', tur: 'soz', label: 'Ay sözü', item: `emote-${soz}`, emote: soz };
   const yuz = yuzler?.[tier];
   if (yuz) return { kind: 'paid', tur: 'yuz', label: 'Profil resmi', item: yuz };
+  const cerceve = cerceveler?.[tier];
+  if (cerceve) return { kind: 'paid', tur: 'cerceve', label: 'Çerçeve', item: cerceve };
   const no = (ana?.tiers.indexOf(tier) ?? -1) + 1;
   return ana && no ? { kind: 'paid', tur: 'ana', label: 'Ana parça', no, urun: ana.item } : null;
 }
