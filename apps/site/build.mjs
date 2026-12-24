@@ -23,6 +23,8 @@ export const PAGES = [
   { slug: 'kut-terimleri', src: 'kut-terimleri', name: 'Terimler', next: ['sik-sorulanlar', 'kut-nasil-oynanir'] },
   { slug: 'sik-sorulanlar', src: 'sik-sorulanlar', name: 'Sorular', next: ['kut-nasil-oynanir', 'kutte-okey-ve-yaygin-yanlislar'] },
   { slug: 'kutte-ne-var-ne-yok', src: 'kutte-ne-var-ne-yok', name: 'Ne var, ne yok', next: ['kutte-okey-ve-yaygin-yanlislar', 'kut-elleri'] },
+  // kural sayfası değil: üst menüde ve "sonraki sayfa"larda yok, yalnız alt bilgide
+  { slug: 'hesap-silme', src: 'hesap-silme', name: 'Hesabını silmek' },
 ];
 
 /** "Sonraki sayfa" bağlantılarındaki başlık ve alt yazı. */
@@ -96,7 +98,7 @@ function footer(cur) {
     <nav class="sosyal" aria-label="Sosyal medya">
       ${SOSYAL.map((s) => `<a href="${s.url}" target="_blank" rel="me noopener" aria-label="${s.ad} (yeni sekmede açılır)" title="${s.ad}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('\n      ')}
     </nav>
-    <nav aria-label="Site haritası">${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}</nav>
+    <nav aria-label="Site haritası">${CHIPS.map((s) => link(s, cur, CARD[s][0])).join('')}${link('hesap-silme', cur)}</nav>
     <div>Küt: Kural Okey · tarayıcıda&nbsp;oynanır.</div>
   </div>
 </footer>
