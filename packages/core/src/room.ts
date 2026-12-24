@@ -404,9 +404,9 @@ export class Room {
     return this.seats.filter((s) => s?.client).length;
   }
 
-  // ---------------------------------------------------------------- test oyuncusu: gizli izleme
+  // ---------------------------------------------------------------- yapımcı: izleme
 
-  /** Gizli izleyiciler (test oyuncuları): oyunculara görünmez, herkesin elini görür. */
+  /** İzleyiciler (yalnız yapımcı; yetkiyi sunucu denetler): oyunculara görünmez, herkesin elini görür. */
   private spectators = new Set<Client>();
   /** Oyuncuların ıstaka dizilimleri (gerçek koltuk sırası). */
   private racks: (RackLayout | null)[] = [null, null, null, null];
@@ -419,7 +419,7 @@ export class Room {
   }
 
   /**
-   * Kimliği sunucuda doğrulanmış test oyuncusu izlemeye başlar. Oyun başlamamışsa bekleme ekranını
+   * Kimliği sunucuda doğrulanmış yapımcı izlemeye başlar. Oyun başlamamışsa bekleme ekranını
    * görür; oyun başlayınca izleme kendiliğinden masaya geçer (§28 A3).
    */
   spectate(client: Client, caps?: unknown): string | null {

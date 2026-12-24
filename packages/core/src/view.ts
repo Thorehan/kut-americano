@@ -39,7 +39,7 @@ export function rotateEvents(events: readonly GameEvent[], me: number): GameEven
   return events.map((e) => ({ ...e, seat: toView(e.seat, me), target: e.target === undefined ? undefined : toView(e.target, me) }));
 }
 
-/** @param revealAll Test oyuncusu izleyicisi: herkesin eli açık. */
+/** @param revealAll Yapımcının izlemesi: herkesin eli açık. */
 export function viewFor(state: GameState, me: number, revealAll = false): GameState {
   const reveal = revealAll || state.phase === 'roundOver' || state.phase === 'gameOver';
   const players: PlayerState[] = rotate(state.players, me).map((p, v) => ({

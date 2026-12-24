@@ -3,8 +3,8 @@ import type { RuleOrder } from './contracts';
 import type { Tile } from './tiles';
 
 /**
- * Test oyuncusu araçları (İstişare §24): gizli izleme. Yalnız test oyuncusu hesabı + şifre ile; ikisi de sunucuda
- * doğrulanır (testGate.ts).
+ * Test araçları (İstişare §24). Süren oyunu izleme yalnız YAPIMCI hesabına açıktır (OWNER_IDS + test şifresi, sunucuda
+ * doğrulanır; testGate.ts); test oyuncusu izleyemez, oda listesi ona boş döner.
  */
 /** Test kodunu kullanmış hesabın kaydındaki işaret (`redeemed`). */
 export const TESTER_MARK = 'test';
