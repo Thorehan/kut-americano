@@ -23,6 +23,10 @@ export interface SettingsHooks {
   /** Usta'nın ipuçları açıldı ya da baştan başlatıldı. */
   tips: () => void;
   testTools: () => void;
+  /** Mesaj formu. */
+  yapimciyaYaz: () => void;
+  /** Yapımcının gelen kutusu; `onYeni`: bakılmamış iş sayısı. */
+  gelenKutusu: (onYeni: (n: number) => void) => void;
   closed: () => void;
 }
 
@@ -112,19 +116,29 @@ export function accountRows(k: SettingsHooks, openMine: () => void): RowSpec[] {
   ];
 }
 
-export function helpRows(k: SettingsHooks, tipsAgain: () => void): RowSpec[] {
+/** `yaz`: mesaj formu açık (sunucu ayarı ve gizlilik metni). */
+export function helpRows(k: SettingsHooks, tipsAgain: () => void, yaz = false): RowSpec[] {
   return [
     { title: 'Nasıl Oynanır', run: k.howTo },
     { title: 'Öğretici', sub: 'Oynayarak adım adım öğren', run: k.tutorial },
     // uzun/kısa öğretici buna göre önerilir (§26 A1)
     { title: 'Deneyim', sub: 'Öğretici buna göre önerilir', run: k.experience },
     { title: 'İpuçlarını yeniden göster', run: tipsAgain },
+    ...(yaz ? [{ title: 'Yapımcıya yaz', sub: 'Hata, öneri ya da soru', run: k.yapimciyaYaz }] : []),
   ];
 }
 
-export function aboutRows(k: SettingsHooks): RowSpec[] {
+export interface KutuSatiri {
+  /** Bakılmamış iş; null: sayı okunamadı. */
+  yeni: number | null;
+  onYeni: (n: number) => void;
+}
+
+/** `kutu`: yalnız yapımcıda ve sunucu ayarı açıkken verilir. */
+export function aboutRows(k: SettingsHooks, kutu: KutuSatiri | null = null): RowSpec[] {
   const rows: RowSpec[] = [{ title: 'Sürüm', right: { kind: 'status', text: VERSION_LABEL, color: UI.cream } }];
   // yalnız test oyuncularına görünür, şifre sorar
   if (profile().tester) rows.push({ title: 'Test araçları', sub: 'Yalnız test oyuncularında görünür', run: k.testTools });
+  if (kutu) rows.push({ title: 'Gelen kutusu', sub: 'Yalnız yapımcıda görünür', ...(kutu.yeni ? { right: { kind: 'status', text: `${kutu.yeni} yeni`, color: UI.goldHex } as const } : {}), run: () => k.gelenKutusu(kutu.onYeni) });
   return rows;
 }

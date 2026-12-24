@@ -36,6 +36,8 @@ import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
+import { openDestekForm } from '../ui/destekForm';
+import { openGelenKutusu } from '../ui/gelenKutusu';
 import { moveArrived } from '../ui/tasima';
 import { accountAsked, deleteWithPassword, firstGate, firstGateDue, firstNick, guestGate, guestProgress, guestWarnDue, loginBusy, requireAccount } from '../ui/login';
 import { silAdimi, silIstendi, silsizAdres } from '../silBaglanti';
@@ -857,6 +859,8 @@ export class MenuScene extends Phaser.Scene {
       experience: () => this.showExperience(true),
       tips: () => this.ustaMenu(),
       testTools: () => void this.openTestTools(),
+      yapimciyaYaz: () => openDestekForm(this),
+      gelenKutusu: (onYeni) => openGelenKutusu(this, onYeni),
       closed: () => (this.overlay = null),
     });
     this.overlay = this.settings.c;

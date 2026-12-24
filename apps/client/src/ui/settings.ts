@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
-import { authStatus, sessionDropped, shortAccountId, syncState } from '../account';
+import { authStatus, isOwnerAccount, sessionDropped, shortAccountId, syncState } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
+import { destekAcik, kutuOku } from '../net/destek';
 import { giftsOn } from '../net/hediye';
 import { profile, saveProfile } from '../profile';
 import { sfx } from '../sfx';
@@ -8,11 +9,12 @@ import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
 import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { accountPanel } from './accountPanel';
 import { Button } from './Button';
+import { GIZLILIK_YAYINDA } from './destekPlan';
 import { IconName, icon } from './icons';
 import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
 import { settingList } from './settingRows';
-import { type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
+import { type KutuSatiri, type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, applyMotion, dur, motionReduced } from './tokens';
 
@@ -72,6 +74,9 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
 
   let page: Page = null;
   let mine: ReturnType<typeof accountPanel> = null;
+  /** Sunucuda mesaj formu açık mı (öğrenilene kadar satırlar çizilmez). */
+  let destek = false;
+  let kutu: KutuSatiri | null = null;
 
   /** Pencereyi içeriğin boyuna getirir; dönen değer üst kenarı. */
   const size = (w: number, h: number): number => {
@@ -271,7 +276,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         if (mine) at.add(mine.c);
         return;
       }
-      const rows = page === 'hesap' ? accountRows(k, () => show('hesabim')) : page === 'yardim' ? helpRows(k, tipsAgain) : aboutRows(k);
+      const rows = page === 'hesap' ? accountRows(k, () => show('hesabim')) : page === 'yardim' ? helpRows(k, tipsAgain, destek && GIZLILIK_YAYINDA) : aboutRows(k, kutu);
       resize(settingList(scene, at, 0, 0, w, rows, LIST_MAX));
     });
   };
@@ -303,6 +308,24 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
     },
   });
   c.once('destroy', () => watch.remove(false));
+
+  const destekSor = async () => {
+    const yenile = () => {
+      if (c.active && !c.getData('closing') && (page === 'yardim' || page === 'hakkinda')) paint();
+    };
+    destek = (await destekAcik()).destek;
+    if (!destek) return;
+    if (isOwnerAccount()) {
+      const r = await kutuOku();
+      const onYeni = (n: number) => {
+        kutu = { yeni: n, onYeni };
+        yenile();
+      };
+      if (r !== 'denied' && r !== 'kapali') kutu = { yeni: r && r.yeni.mesaj + r.yeni.bildirim, onYeni };
+    }
+    yenile();
+  };
+  void destekSor();
 
   paint();
   popIn(scene, c);

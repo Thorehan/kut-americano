@@ -110,3 +110,21 @@ describe('liste boyu', () => {
     hs.forEach((h, i) => expect(h).toBeGreaterThanOrEqual(ic[i] + 8));
   });
 });
+
+describe('Ayarlar: mesaj formu ve gelen kutusu', () => {
+  it('kapalıyken satırları yok', () => {
+    expect(adlar(helpRows(k, () => {}))).not.toContain('Yapımcıya yaz');
+    expect(adlar(aboutRows(k))).toEqual(['Sürüm']);
+  });
+
+  it('açıkken Yardım ve Hakkında listelerinin sonunda; sayı yalnız yeni iş varsa yazar', () => {
+    const y = helpRows(k, () => {}, true);
+    expect(adlar(y).at(-1)).toBe('Yapımcıya yaz');
+    y.at(-1)!.run!();
+    const kutu = (yeni: number | null) => aboutRows(k, { yeni, onYeni: () => {} }).at(-1)!;
+    expect(kutu(3)).toMatchObject({ title: 'Gelen kutusu', right: { kind: 'status', text: '3 yeni' } });
+    expect([kutu(0).right, kutu(null).right]).toEqual([undefined, undefined]);
+    kutu(3).run!();
+    expect(cagri).toEqual(['yapimciyaYaz', 'gelenKutusu']);
+  });
+});
