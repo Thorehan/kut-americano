@@ -67,9 +67,13 @@ export const FRAME_IDS = [
   'frame-kis',
   'frame-kis-orgu',
   'frame-kis-ustun',
-  // ücretli Pass (Kuzey Işığı, Buz Kanadı)
+  // ücretli Pass, set dışı (Kuzey Işığı, Buz Kanadı, Çam Dalı, Kar Parsı, Kış Feneri, Ateş ve Buz)
   'frame-kis-isik',
   'frame-kis-kanat',
+  'frame-kis-cam',
+  'frame-kis-pars',
+  'frame-kis-fener',
+  'frame-kis-atesbuz',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
@@ -110,6 +114,9 @@ export const BACK_IDS = [
   'back-usta-saray',
   'back-kis',
   'back-kis-ustun',
+  // ücretli Pass, set dışı (Ayaz, Kutup Yıldızı)
+  'back-kis-ayaz',
+  'back-kis-yildiz',
 ] as const;
 export type BackId = (typeof BACK_IDS)[number];
 
@@ -127,6 +134,8 @@ export const FELT_IDS = [
   'felt-usta-saray',
   'felt-kis',
   'felt-kis-ustun',
+  // ücretli Pass, set dışı (Donmuş Göl)
+  'felt-kis-gol',
 ] as const;
 export type FeltId = (typeof FELT_IDS)[number];
 

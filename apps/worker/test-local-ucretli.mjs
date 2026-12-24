@@ -68,7 +68,7 @@ if (step === 'yaz') {
     ok(iki.every((x) => x.s === 200) && iki.filter((x) => !x.b.already).length === 2, 'aynı anda ücretli iki kez + ücretsiz: ikisi de birer kez', iki);
     const v = (await oku(d.t)).b.pass;
     ok(ayni([v.claimed, v.paid.claimed, v.items], [[3], [3], ['tile-kis-ustun']]), 'iki yolun listeleri ayrı', v);
-    ok((await al(d.t, 'paid', 5)).s === 409, 'içeriği olmayan kademe alınmaz');
+    ok((await al(d.t, 'paid', 31)).s === 409, 'olmayan kademe alınmaz');
   } else if (step === 'acik') {
     ok(c.includes('ucretliPass') && r.b.pass.paid?.sahip === false, 'açık: duyurulur, yol görünür', r.b.pass);
     ok((await al(d.e, 'paid', 3)).s === 403 && (await arac(d.e, 'ver')).s === 403, 'sıradan hesap yolu kendine veremez');

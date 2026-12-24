@@ -22,6 +22,9 @@ export const EMOTES: readonly Emote[] = [
   // §72 B Küt Pass, Kış Masalı (ücretsiz yol 5 ve 15)
   { id: 'kardan', text: '⛄', kind: 'emoji', pass: true },
   { id: 'kartanesi', text: '❄️', kind: 'emoji', pass: true },
+  // ücretli yol 6 ve 18 (Üşüyen, Salep keyfi)
+  { id: 'usuyen', text: '🥶', kind: 'emoji', pass: true },
+  { id: 'salep', text: '☕', kind: 'emoji', pass: true },
   { id: 'hi', text: 'Selam!', kind: 'say' },
   { id: 'luck', text: 'Bol şans', kind: 'say' },
   { id: 'congrats', text: 'Tebrikler!', kind: 'say' },
