@@ -12,7 +12,7 @@ vi.mock('../src/ui/text', () => ({ panel: () => {}, txt: () => {} }));
 vi.mock('../src/ui/icons', () => ({ icon: (n: string) => n }));
 
 import { Game, type Action, type Color } from '@kut/core';
-import { BOLUMLER, EK_KONULAR, bitenler, ogreticiBasladi, parcaBitti, siradaki, type OgreticiParca } from '../src/ogretici';
+import { BOLUMLER, EK_KONULAR, bitenler, ogreticiBasladi, ogreticiSifirla, parcaBitti, siradaki, type OgreticiParca } from '../src/ogretici';
 import { GOREV_SAYISI, ogreticiEsli, ogreticiMasasi, ogreticiTuru, setupTutorialGame, tutorialBotAction, type TutorialStage } from '../src/tutorial';
 
 describe('öğretici ilerlemesi', () => {
@@ -35,6 +35,13 @@ describe('öğretici ilerlemesi', () => {
     const p = { tutorialLong: 9, tutorialParts: undefined as string[] | undefined };
     expect(parcaBitti(p, 'b5')).toBe(true);
     expect(p.tutorialLong).toBe(9);
+  });
+
+  it('Sıfırla: eski ve yeni kayıt birlikte silinir, ilk bölümden başlanır', () => {
+    const p = { tutorialLong: 9, tutorialParts: ['b5', 'ozel'], kp: 5 };
+    ogreticiSifirla(p);
+    expect(p).toEqual({ kp: 5 });
+    expect([siradaki(p), bitenler(p).size, ogreticiBasladi(p)]).toEqual([0, 0, false]);
   });
 
   it('bozuk kayıt öğreticiyi açmayı engellemez', () => {

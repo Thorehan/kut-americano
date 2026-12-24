@@ -90,7 +90,7 @@ function ac(stage: TutorialStage, section = 0) {
   const s = sahne();
   const t = new TutorialRunner(s.scene as never, () => game.state, ctx(), stage, () => {}, section);
   s.scene.time.now = 3000; // kutu geldi, ışık yanabilir
-  return { t, ...s };
+  return { t, game, ...s };
 }
 
 /** Bir taşın üstünde ışık yakar ve tam yanana kadar kare çizer (hangi adımda olduğu fark etmez). */
@@ -153,5 +153,24 @@ describe('öğretici bitince karartma çizimi durur (yavaş telefonda donma)', (
     const b = ac('basic');
     b.t.complete();
     expect(() => b.scene.events.emit('shutdown')).not.toThrow();
+  });
+});
+
+describe('masadaki yönlendirme şeridi', () => {
+  it('sıra oyuncudayken ve pencere açıkken susar, rakipler oynarken görünür', () => {
+    const { t, game } = ac('long', 1);
+    const s = game.state;
+    expect(t.seritsiz()).toBe(true); // anlatım
+    (t as unknown as { step: number }).step = 1;
+    for (const [phase, current, sus] of [['draw', 0, true], ['action', 0, true], ['draw', 1, false], ['action', 3, false]] as const) {
+      Object.assign(s, { phase, current });
+      expect(t.seritsiz(), `${phase} ${current}`).toBe(sus);
+    }
+    Object.assign(s, { phase: 'claim', current: 2, claim: { queue: [0] } });
+    expect(t.seritsiz()).toBe(true);
+    Object.assign(s, { claim: { queue: [1, 0] } });
+    expect(t.seritsiz()).toBe(false);
+    t.complete();
+    expect(t.seritsiz()).toBe(true);
   });
 });

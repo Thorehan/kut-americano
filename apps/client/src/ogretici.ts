@@ -67,3 +67,9 @@ export function parcaBitti(p: Ilerleme, id: OgreticiParca): boolean {
 
 /** Hiç bölüm bitirmiş mi (yeni oyuncu denetimi). */
 export const ogreticiBasladi = (p: Ilerleme): boolean => !!(p.tutorialLong ?? 0) || !!p.tutorialParts?.length;
+
+/** Test araçları: öğretici hiç oynanmamış gibi baştan başlar (eski 12 bölümlük kayıt da silinir). */
+export function ogreticiSifirla(p: Ilerleme) {
+  delete p.tutorialLong;
+  delete p.tutorialParts;
+}

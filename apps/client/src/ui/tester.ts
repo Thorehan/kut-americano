@@ -38,7 +38,7 @@ import {
 import { refreshTasks, taskDef } from '../progress';
 import { clearSave } from '../savegame';
 import { forceUpdateCardForTest } from '../update';
-import { BOLUMLER, bitenler } from '../ogretici';
+import { BOLUMLER, bitenler, ogreticiSifirla } from '../ogretici';
 import { fmt, showGain } from './rewards';
 import { sfx } from '../sfx';
 import { Button } from './Button';
@@ -545,8 +545,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
               label: 'Sıfırla',
               w: 150,
               run: () => {
-                delete p().tutorialLong;
-                delete p().tutorialParts;
+                ogreticiSifirla(p());
                 save('Öğretici baştan');
               },
             },

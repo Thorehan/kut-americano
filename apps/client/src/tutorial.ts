@@ -1191,9 +1191,10 @@ export class TutorialRunner {
     return !this.finished && !!this.steps[this.step].info;
   }
 
-  /** Masadaki yönlendirme şeridi bu adımda susar: anlatımda ve ıstaka diziminde yapılacak iş yalnız kutudadır. */
+  /** Masadaki yönlendirme şeridi susar mı: sıra oyuncudayken yapılacak iş yalnız kutudadır (rakipler oynarken şerit görünür). */
   seritsiz(): boolean {
-    return this.infoStep() || (!this.finished && this.steps[this.step].target === 'rack');
+    const s = this.getState();
+    return this.finished || this.infoStep() || ((s.phase === 'draw' || s.phase === 'action') && s.current === 0) || claimToMe(s);
   }
 
   /** Anlatım adımında taşa ya da boş yere dokunuldu: "Devam" gibi bir sonraki adıma geç. */

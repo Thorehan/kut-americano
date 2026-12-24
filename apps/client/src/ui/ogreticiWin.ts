@@ -36,6 +36,17 @@ function numara(sc: Phaser.Scene, c: Kap, x: number, y: number, r: number, n: nu
   else yazi(sc, c, x, y, String(n), Math.round(r * 1.1), hal === 'sira' ? '#5a3300' : '#ffffff', 0.5);
 }
 
+/** Açık pencereler (en üstteki sonda). */
+let acik: { sc: Phaser.Scene; c: Kap; kapat: () => void }[] = [];
+
+/** Android geri tuşu: en üstteki öğretici penceresi X'ine basılmış gibi kapanır. Pencere yoksa false. */
+export function ogreticiGeri(sc: Phaser.Scene): boolean {
+  acik = acik.filter((w) => w.c.active && !w.c.getData('closing'));
+  const w = acik.filter((x) => x.sc === sc).at(-1);
+  w?.kapat();
+  return !!w;
+}
+
 /** Tam ekran karartma, panel, başlık ve kapatma düğmesi. */
 function pencere(sc: Phaser.Scene, w: number, h: number, ad: string, derinlik: number, kapat: () => void) {
   const c = sc.add.container(0, 0).setDepth(derinlik);
@@ -47,6 +58,7 @@ function pencere(sc: Phaser.Scene, w: number, h: number, ad: string, derinlik: n
   c.add(g);
   c.add(header(sc, GAME_W / 2, y, ad).setScale(1.2));
   c.add(new Button(sc, x + w - 10, y + 10, 56, 56, '', kapat, UI.red).setIcon(icon('close'), 26));
+  acik.push({ sc, c, kapat });
   return { c, x, y };
 }
 

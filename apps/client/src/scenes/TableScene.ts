@@ -144,6 +144,7 @@ import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingS
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
 import { masaDokusu, setMasaDokusu } from '../masaGorunumu';
+import { ogreticiGeri } from '../ui/ogreticiWin';
 import { SpotCtx, TUT_USTA, TutorialRunner, ogreticiMasasi, ogreticiTuru } from '../tutorial';
 import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
@@ -5050,7 +5051,7 @@ export class TableScene extends Phaser.Scene {
       hideNotice(this);
       this.setStatus(note, 'turn');
       this.noteUntil = this.time.now + 2600;
-      if (this.tutorial) this.statusBox.setDepth(1505);
+      if (this.tutorial) this.statusBox.setDepth(1505).setVisible(true); // öğreticide şerit bu sırada gizlidir
       this.time.delayedCall(2650, () => this.updateStatus());
     }
   }
@@ -5767,7 +5768,7 @@ export class TableScene extends Phaser.Scene {
   private updateStatus() {
     // dağıtmada yönlendirme şeridi gizli (ipucu hapı işini görür)
     const kopuk = this.netDown;
-    this.statusBox.setVisible((!this.dealBusy || kopuk) && !this.noticeOn && !this.tutorial?.seritsiz());
+    this.statusBox.setVisible((!this.dealBusy || kopuk) && !this.noticeOn && !(this.tutorial?.seritsiz() && this.time.now >= this.noteUntil));
     if (kopuk) {
       // kendi bağlantım koptu: yeniden bağlanana dek bu yazar (yönlendirmenin anlamı yok)
       if (this.paused) this.statusBox.setDepth(3950).setVisible(!this.noticeOn && !this.stepUsed() && this.overlayKind === 'none');
@@ -7518,6 +7519,7 @@ export class TableScene extends Phaser.Scene {
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
     if (parcaGeri(this)) return true;
+    if (this.tutorial && ogreticiGeri(this)) return true;
     if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
     if (this.odak && this.overlayKind === 'none') {
       this.setOdak(false);
