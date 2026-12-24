@@ -755,7 +755,10 @@ export class TableScene extends Phaser.Scene {
     this.pressDrag = false;
     this.wasMyTurn = false;
     const masa = data.online ? `oda ${connection.session?.code ?? ''}` : 'bot';
-    if (!susturmaKalir({ onceki: this.susturulanMasa, masa, suruyor: data.online ? !data.roundStartAt : !!data.resume })) this.mutedSeats = new Set();
+    if (!susturmaKalir({ onceki: this.susturulanMasa, masa, suruyor: data.online ? !data.roundStartAt : !!data.resume })) {
+      this.mutedSeats = new Set();
+      this.botEmotes = new Map();
+    }
     this.susturulanMasa = masa;
     this.sikayet = false;
     this.sikayetKutusu = false;
