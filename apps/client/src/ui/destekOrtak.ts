@@ -88,8 +88,8 @@ export interface AlanOpts {
   run?: () => void;
 }
 
-/** Metin kutusu. Sığmayan metin 24'ten 20'ye küçülür; yine sığmazsa sığan satırlar çizilir ve true döner. */
-export function alan(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h: number, o: AlanOpts): boolean {
+/** Metin kutusu. Sığmayan metin 24'ten 20'ye küçülür; yine sığmazsa sığan satırlar çizilir. */
+export function alan(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h: number, o: AlanOpts) {
   const g = s.add.graphics();
   kutu(g, x, y, w, h, o.yaz ? 0x06191b : 0x0a2023, 18, o.yaz ? (o.text ? UI.gold : UI.stroke) : 0);
   c.add(g);
@@ -104,11 +104,11 @@ export function alan(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h
   c.add(t);
   const tasti = t.height > room;
   if (tasti) {
+    // alttaki satır (sayaç, "Tamamı için dokun") metnin altında kalır
     const lines = t.getWrappedText(t.text);
-    const n = Math.max(1, Math.floor((room + 4) / (t.height / lines.length)));
+    const n = Math.max(1, Math.floor((h - 60 + 4) / (t.height / lines.length)));
     t.setWordWrapWidth(null).setText(lines.slice(0, n).join('\n'));
   }
   if (o.sayac) c.add(txt(s, x + w - 18, y + h - 27, o.sayac, 22, UI.muted, 800).setOrigin(1, 0.5));
   if (tasti && o.run) c.add(txt(s, x + 22, y + h - 27, 'Tamamı için dokun', 22, UI.goldHex, 800).setOrigin(0, 0.5));
-  return tasti;
 }

@@ -243,7 +243,7 @@ function openMesaj(s: Phaser.Scene, ilk: MesajView, o: IsOpts) {
       alan(s, c, x, y0 + 130, w, 140, { text: is.text, run: oku });
 
       const yanitli = !!is.yanit && !yeniden;
-      yaz(s, c, x + 4, y0 + 302, yanitli ? `Yanıtın · ${isGun(is.yanit!.at)}` : 'Yanıtın oyuncunun Posta kutusuna düşer', 24, UI.goldHex);
+      yaz(s, c, x + 4, y0 + 302, yanitli ? `Yanıtın · ${isGun(is.yanit!.at).toLocaleLowerCase('tr')}` : 'Yanıtın oyuncunun Posta kutusuna düşer', 24, UI.goldHex);
       if (yanitli) alan(s, c, x, y0 + 328, w, 154, { text: is.yanit!.text, run: () => void uzunYazi(s, { baslik: 'Yanıtın', value: is.yanit!.text, max: 0, oku: true }) });
       else alan(s, c, x, y0 + 328, w, 154, { text: metin, placeholder: 'Yanıtını yaz…', sayac: sayac(metin, YANIT_MAX), yaz: true, run: () => void yazdir() });
       yaz(s, c, x + 4, y0 + 508, yanitli ? 'Oyuncunun Posta kutusuna düştü.' : 'Gönderdikten sonra değişmez.', 22, UI.muted, 0, 800);
@@ -273,7 +273,7 @@ function openBildirim(s: Phaser.Scene, ilk: BildirimView, o: IsOpts) {
     onay(s, {
       ad: 'UYARI GÖNDERİLSİN Mİ?',
       kim: st.is.simdi ?? st.is.ad,
-      metin: 'Oyuncunun Posta kutusuna düşer. Gönderdikten sonra değişmez.',
+      metin: 'Oyuncunun Posta kutusuna düşer.\nGönderdikten sonra değişmez.',
       alinti: metin,
       tamam: 'Uyarıyı gönder',
       renk: UI.amber,
@@ -289,7 +289,7 @@ function openBildirim(s: Phaser.Scene, ilk: BildirimView, o: IsOpts) {
     onay(s, {
       ad: 'AD KALDIRILSIN MI?',
       kim: st.is.simdi ?? st.is.ad,
-      metin: 'Oyuncunun adı hemen kaldırılır ve bu adı bir daha seçemez. Yeni bir adı ücretsiz seçer; ilerlemesi aynen durur. Geri alınamaz.',
+      metin: 'Oyuncunun adı hemen kaldırılır ve bu adı bir daha seçemez.\nYeni bir adı ücretsiz seçer; ilerlemesi aynen durur.\nGeri alınamaz.',
       tamam: 'Adı kaldır',
       renk: UI.red,
       run: async () => {
