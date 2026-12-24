@@ -75,7 +75,7 @@ Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `
 | Altyapı yedeği 30 güne kadar | Cloudflare belgesi; silinen hesabı kapsayıp kapsamadığı doğrulanmadı, bu yüzden "kalabilir" |
 
 - **Bugün yalnız misafir hesap var** (giriş sistemi kapalı), bu yüzden sayfa parolasız akışı anlatır. Giriş açılınca eklenecek: giriş adı ve parolası olan hesapta ad yerine parola istenir; yalnız Google ya da Apple ile bağlı hesapta ad yazılır; oturum kapandıysa önce giriş yapılır (`packages/core/src/auth.ts:977-987`, `MenuScene.ts:951-993`). "Parola istenmez" cümlesi o gün değişir.
-- **Yayından önce eksik:** cihazı elinde olmayanın başvuracağı adres. Sitede yayında bir iletişim sayfası yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
+- **Mağazadan önce eksik: iletişim adresi.** Sayfa 2026-12-24'te adressiz yayınlandı (kullanıcı kararı). Cihazı elinde olmayanın ve "Hesap silinemedi" görenin başvuracağı yer yok; sitede yayında bir iletişim sayfası da yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
 - **Yayın sırası:** bu sayfa, oyunun `ayarlar-b` 8eab7c3 sürümünden ÖNCE yayınlanmaz. O sürüm 40f05fe ile yayına çıktı; bu şart tamam.
 - **Uygulama çıkınca eklenecek:** uygulamada oynayan hesabını uygulamanın içinden siler (Ayarlar › Hesap › Hesabı sil); sayfadaki bağlantı uygulamayı açmaz.
 
