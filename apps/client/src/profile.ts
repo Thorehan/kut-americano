@@ -109,6 +109,8 @@ export interface Profile {
   showEmotes?: boolean;
   /** "Hediyeler: Kapalı" (Ayarlar): masada ona hediye gönderilemez. Seçilmediyse alır. */
   giftsOff?: boolean;
+  /** "Hep kendi masamı göster" (Ayarlar): arkadaş odasında kurucunun masası yerine kendi masam. Seçilmediyse kapalı. */
+  kendiMasam?: boolean;
   /** Ödemesi işlenmiş son hediyelerin anahtarları (aynı hediye iki kez düşülmesin). */
   giftsDone?: string[];
   /** İfade tepsisinin favori satırı: ifade kimlikleri, sıralı, en çok 5 (bkz. ui/favori.ts). */

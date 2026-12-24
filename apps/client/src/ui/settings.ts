@@ -13,11 +13,11 @@ import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
 import { settingList } from './settingRows';
 import { type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
-import { fitText, header, panel, popIn, popOut, pressable, txt } from './text';
+import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, applyMotion, dur, motionReduced } from './tokens';
 
 /**
- * AYARLAR: ilk ekranda altı aç/kapa kutusu (tek dokunuş) ve üç kapı (Hesap, Yardım, Hakkında). Kapının içi dar
+ * AYARLAR: ilk ekranda altı aç/kapa kutusu, altlarında bir aç/kapa şeridi (tek dokunuş) ve üç kapı (Hesap, Yardım, Hakkında). Kapının içi dar
  * bir liste; "Geri" (ve Android geri tuşu) tek adımda kutulara döner. Hiçbir sayfa kaymaz.
  */
 export type SettingsTopic = 'hesap' | 'yardim' | 'hakkinda';
@@ -39,7 +39,9 @@ const TILE_H = 130;
 const DOOR_H = 122;
 const GAP = 14;
 const HOME_W = 3 * TILE_W + 2 * GAP + 58;
-const HOME_H = 608;
+const HOME_H = 656;
+/** Masa şeridi: görünen boyu; dokunma alanı alttaki açıklamaya da uzanır (640 genişlikte 44 px). */
+const SERIT_H = 64;
 const LIST_W = 640;
 const LIST_TOP = 110;
 const PAD = 24;
@@ -157,6 +159,39 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
     };
   };
 
+  /** Kutuların altında boydan boya aç/kapa: arkadaş odasında kurucunun masası yerine kendi masam. Yeni oyunda geçerli olur. */
+  const masaSeridi = (bx: number, by: number) => {
+    const w = 3 * TILE_W + 2 * GAP;
+    const my = by + SERIT_H / 2 - 3;
+    const b = scene.add.graphics();
+    const img = scene.add.image(bx + 42, my, icon('home')).setDisplaySize(28, 28);
+    const ad = txt(scene, bx + 80, my, 'Hep kendi masamı göster', 25, '#ffffff', 900).setOrigin(0, 0.5);
+    const not = txt(scene, ad.x + ad.width + 14, my + 1, 'arkadaş odasında', 21, UI.muted, 800).setOrigin(0, 0.5);
+    const d = txt(scene, bx + w - 24, my, '', 23, UI.muted, 900).setOrigin(1, 0.5);
+    const z = scene.add.zone(bx + w / 2, by + SERIT_H / 2, w, SERIT_H).setInteractive({ useHandCursor: true });
+    const alt = scene.add.zone(bx + w / 2, by + SERIT_H + 12, w, 24).setInteractive({ useHandCursor: true });
+    body.add([b, img, ad, not, d, z, alt]);
+    const ciz = () => {
+      const on = profile().kendiMasam === true;
+      b.clear();
+      b.fillStyle(0x06191b, 1).fillRoundedRect(bx, by, w, SERIT_H, 20);
+      b.fillStyle(on ? 0x1d7a50 : 0x173034, 1).fillRoundedRect(bx + 3, by + 3, w - 6, SERIT_H - 9, 18);
+      b.lineStyle(3, on ? 0x5fe08a : 0x3a5c60, 1).strokeRoundedRect(bx + 4.5, by + 4.5, w - 9, SERIT_H - 12, 16.5);
+      b.fillStyle(on ? 0x0f4a30 : 0x0a2023, 1).fillCircle(bx + 42, my, 22);
+      img.setAlpha(on ? 1 : 0.65);
+      not.setColor(on ? '#d2ffe2' : UI.muted);
+      d.setText(on ? 'Açık' : 'Kapalı').setColor(on ? '#d2ffe2' : UI.muted);
+    };
+    const cevir = () => {
+      profile().kendiMasam = profile().kendiMasam ? undefined : true;
+      saveProfile();
+      ciz();
+    };
+    pressable(z, cevir, 20);
+    onTap(alt, cevir);
+    ciz();
+  };
+
   const home = () => {
     const y = size(HOME_W, HOME_H);
     const x0 = GAME_W / 2 - HOME_W / 2 + 29;
@@ -182,9 +217,10 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       };
       paintTile();
     });
-    const y2 = y + 80 + 2 * TILE_H + 12;
-    body.add(txt(scene, GAME_W / 2, y2 + 28, 'Yakından bakma: perlere basılı tut ya da iki parmakla yakınlaştır', 22, UI.muted, 700).setOrigin(0.5));
-    label('Diğer', y2 + 74);
+    masaSeridi(x0, y + 80 + 2 * (TILE_H + 12));
+    const y2 = y + 80 + 2 * (TILE_H + 12) + SERIT_H;
+    body.add(txt(scene, GAME_W / 2, y2 + 24, 'Yakından bakma: perlere basılı tut ya da iki parmakla yakınlaştır', 22, UI.muted, 700).setOrigin(0.5));
+    label('Diğer', y2 + 60);
     const acc = accountDoor();
     const doors: { key: SettingsTopic; name: string; ic: IconName; text: string; color: string; warn?: boolean }[] = [
       { key: 'hesap', name: 'Hesap', ic: 'user', ...acc },
@@ -192,7 +228,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       { key: 'hakkinda', name: 'Hakkında', ic: 'shield', text: 'Sürüm', color: UI.muted },
     ];
     doors.forEach((t, i) => {
-      const by = y2 + 98;
+      const by = y2 + 82;
       const b = box(col(i), by, DOOR_H, t.name, () => show(t.key))({ fill: 0x1c5158, edge: t.warn ? UI.gold : 0, disc: 0x0a2a2e, ic: t.ic, text: t.text, color: t.color });
       const ax = col(i) + TILE_W - 20;
       const ay = by + DOOR_H / 2 - 20;

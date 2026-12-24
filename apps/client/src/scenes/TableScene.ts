@@ -103,7 +103,7 @@ import {
 import { pickOrder } from '../pickOrder';
 import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
-import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, tileKey } from '../textures';
+import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, feltVar, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { CARD_W, drawOkeyCard, okeyCardHeight } from '../ui/okeyOdulKart';
 import { fitText, fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
@@ -143,6 +143,7 @@ import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits 
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
+import { masaDokusu, setMasaDokusu } from '../masaGorunumu';
 import { SpotCtx, TUT_USTA, TutorialRunner } from '../tutorial';
 import { passBotPoints } from '../pass';
 import { TaskDef, checkBadges, contractStat, record } from '../progress';
@@ -795,6 +796,9 @@ export class TableScene extends Phaser.Scene {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     if (this.mode.vitrin) this.vitrinCamera();
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
+    // online masanın çuhası ve kenarı; masadan çıkınca kendi seçimim geri gelir
+    setMasaDokusu(masaDokusu(this.mode.online?.game.state.masa, profile().kendiMasam === true, feltVar));
+    this.events.once('shutdown', () => setMasaDokusu(null));
     createTextures(this);
     // K21: puan tablosunun el yazısı (Caveat, 45 KB) açılışı yavaşlatmasın; masa kurulduktan sonra boşta yüklenir
     if (!this.mode.vitrin) this.time.delayedCall(2500, () => void loadHandFont());

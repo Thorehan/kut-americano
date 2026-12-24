@@ -7,7 +7,7 @@ import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHO
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
@@ -15,7 +15,7 @@ import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } 
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
 import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
-import { botRack } from './cosmetics';
+import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
@@ -934,6 +934,14 @@ export class Room {
     return this.length === 'short' && this.ruleOrder === 'classic' ? [...SHORT_ORDER] : null;
   }
 
+  /** Bu oyunda masanın görünümü: Maç Ara'da masa seviyesi, arkadaş odasında o andaki kurucunun masası; yoksa null. */
+  private masaGorunumu(): MasaGorunumu | null {
+    if (this.isMatch) return this.table ? { seviye: cleanTable(this.table) } : null;
+    const host = this.seats[this.hostSeat];
+    const cuha = host?.human ? cleanFeltId(host.card?.felt) : undefined;
+    return cuha ? { cuha } : null;
+  }
+
   start() {
     let b = 0;
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
@@ -949,6 +957,8 @@ export class Room {
     const length = this.order && !this.fixedOrder ? 'full' : this.length;
     this.dropSwaps();
     this.game = new Game({ secure: true, mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
+    const masa = this.masaGorunumu();
+    if (masa) this.game.state.masa = masa;
     this.counted = false;
     this.okeyMail = [];
     this.passPts = [];
