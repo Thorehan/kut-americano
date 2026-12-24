@@ -86,6 +86,10 @@ import {
   ucretliAyarOf,
   ucretliCaps,
   ilkAyarOf,
+  GIZLILIK_PATH,
+  gizlilikAcik,
+  gizlilikRequest,
+  gizlilikView,
   ilkCaps,
   ilkOpOf,
   ilkRequest,
@@ -307,6 +311,8 @@ export interface Env extends SsvEnv {
    */
   ILK_ODUL?: string;
   ILK_ODUL_AYAR?: string;
+  /** '1': gizlilik bilgilendirmesinin görüldüğü (metin sürümü, zaman) hesaba yazılır (core/gizlilikKayit.ts). Yoksa uç 404. */
+  GIZLILIK_KAYIT?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
   HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
@@ -522,8 +528,9 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const ilkOp = ilkOf(env) ? ilkOpOf(req.method, path) : null;
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path, !!ucretliAyarOf(env));
+  const gizlilikOp = gizlilikAcik(env) && path === GIZLILIK_PATH && req.method === 'POST';
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp || ilkOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp || ilkOp || gizlilikOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -638,6 +645,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const own = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id));
     if (ownerOp === 'testers') return json(await own.ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
     return json(await own.ownerTesterAction(ownerOp, tok.id, tok.secret, body));
+  }
+  if (gizlilikOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    return json((await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).gizlilikOp(tok.secret, body)) as ApiResult);
   }
   const isProfile = path === '/v1/profile' && (req.method === 'GET' || req.method === 'PUT');
   const isDelete = path === '/v1/account' && req.method === 'DELETE';
@@ -1049,7 +1061,13 @@ export class AccountDO extends DurableObject<Env> {
     if (id && (op === 'get' || op === 'put') && r.status === 200 && (await hesapGoruldu(this.store(), id).catch(() => false))) await this.alarmAt(Date.now() + HAREKETSIZ.denetMs);
     // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
     if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
+    if (gizlilikAcik(this.env) && (op === 'get' || op === 'put') && r.status === 200) return { ...r, body: { ...(r.body as object), ...gizlilikView(await this.store().load()) } };
     return r;
+  }
+
+  /** Gizlilik bilgilendirmesi görüldü (onay değildir): metin sürümü ve zaman. */
+  async gizlilikOp(secret: string, body: unknown): Promise<ApiResult> {
+    return gizlilikRequest(this.store(), secret, body, secretMatches);
   }
 
   /** §64 kuru sayım dizini: tek MatchmakerDO('global') deposunda `nameaudit:<id>`. */

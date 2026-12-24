@@ -26,6 +26,7 @@ export * from './hareketsiz';
 export * from './misafir';
 export * from './redeem';
 export * from './spectate';
+export * from './gizlilikKayit';
 export * from './testGate';
 export * from './deal';
 export * from './pause';

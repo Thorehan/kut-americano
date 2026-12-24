@@ -35,7 +35,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -117,6 +117,8 @@ try {
   const P = (kip) => ({ PARCA: kip, PARCA_AYAR: AYAR, UCRETLI_PASS: kip });
   await asama('bu sürüm açar, ayarlar kapalı', 'bak');
   await asama('ayarlar: test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
+  await asama('görüldü kaydı', 'ac', { GIZLILIK_KAYIT: '1' }, ['gizlilik'], { HESAPLAR: hesaplar[0] });
+  await asama('görüldü kaydı kapalı', 'kapali', {}, ['gizlilik'], { HESAPLAR: hesaplar[0] });
   await asama('ayarlar: 1', 'acik', P('1'));
   await asama('ayarlar: dur', 'dur', P('dur'));
   // sahte anahtar seti: gerçek sağlayıcıya istek gitmez, sır yalnız bu koşunundur

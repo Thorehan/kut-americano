@@ -22,6 +22,7 @@ import { cleanPublicCard, type PublicCard, type SocialData } from './social';
 import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
+import type { GizlilikKaydi } from './gizlilikKayit';
 import { type IlkAyar, type IlkData, ilkField, ilkHak } from './ilkOdul';
 import { type UcretliAyar, type UcretliPassData, ucretliAcik, ucretliAl, ucretliSahip, ucretliSuz, ucretliTest, ucretliView } from './ucretliPass';
 import { applyPassEvents, claimPass, passOf, passView, type PassData, type PassEvents, type PassView } from './pass';
@@ -85,6 +86,8 @@ export interface AccountRecord {
   paidPass?: UcretliPassData;
   /** İlk oyuncu ödülü (ilkOdul.ts). Yalnız sunucu yazar; program kapalıyken oluşmaz. */
   ilk?: IlkData;
+  /** Gizlilik bilgilendirmesi görüldü: yalnız metnin sürümü ve zaman (gizlilikKayit.ts). Onay değildir. */
+  gizlilik?: GizlilikKaydi;
   /** Parça kutuları (parca.ts): parçalar, bekleyen kutular, birleştirilen eşyalar. Yalnız sunucu yazar; özellik kapalıyken oluşmaz. */
   parca?: ParcaData;
   /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */

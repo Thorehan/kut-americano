@@ -134,6 +134,9 @@ import {
   ucretliCaps,
   type IlkEnv,
   ilkAyarOf,
+  GIZLILIK_PATH,
+  gizlilikRequest,
+  gizlilikView,
   ilkCaps,
   ilkOpOf,
   ilkRequest,
@@ -186,6 +189,8 @@ export interface ServerOptions {
   ucretliPass?: string;
   /** İlk oyuncu ödülü (Worker'daki ILK_ODUL, ILK_ODUL_AYAR); verilmezse kapalı. */
   ilk?: IlkEnv;
+  /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
+  gizlilikKayit?: boolean;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -523,6 +528,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res.end(JSON.stringify(out.body));
           return;
         }
+        if (opts.gizlilikKayit && path === GIZLILIK_PATH && req.method === 'POST') {
+          const t = parseToken(req.headers.authorization ?? null);
+          const out: ApiResult = t ? await gizlilikRequest(accounts.store(t.id), t.secret, body, secretMatches) : { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
         const ilkOp = ilk ? ilkOpOf(req.method ?? 'GET', path) : null;
         if (ilkOp) {
           const t = parseToken(req.headers.authorization ?? null);
@@ -560,7 +572,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                           if (authEnv) await authCleanup(rec, tok.id, authEnv);
                         })));
           if (tok && (isPut || nameOp === 'set') && out.status === 200) await syncTesterDir(accounts.store(tok.id), tok.id, testers).catch(() => false);
-          if (isPut && out.status === 200) out.body = { ...withGuest(out.body as object, guests), ...loginFields };
+          if (isPut && out.status === 200) out.body = { ...withGuest(out.body as object, guests), ...loginFields, ...(opts.gizlilikKayit ? gizlilikView(await accounts.store(tok!.id).load()) : {}) };
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -572,7 +584,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli, ilk)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
-        if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields };
+        if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields, ...(opts.gizlilikKayit && tok ? gizlilikView(await accounts.store(tok.id).load()) : {}) };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)

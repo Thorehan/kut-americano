@@ -1,6 +1,7 @@
 import { type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { payGiftDebits } from './net/hediye';
+import { bindGizlilikGonder, gizlilikKalsin, gizlilikUnut, gizlilikYaniti, kapidaBekle, kapiyiAc } from './net/gizlilikKayit';
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
@@ -11,7 +12,7 @@ import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 /**
  * Hesap ve bulut yedeği (İstişare §15 Faz 3).
  *
- * İlk açılışta sunucudan sessizce anonim bir hesap alınır; jeton cihazda saklanır. Profil
+ * İlk açılışta sunucudan sessizce anonim bir hesap alınır (gizlilik bilgilendirmesi açıksa o ekrandan sonra); jeton cihazda saklanır. Profil
  * (isim, KP, rozetler, temalar, görevler…) her değiştiğinde birkaç saniye içinde buluta
  * yazılır. Bağlantı yoksa oyun aynen çalışır, yedek sonra gönderilir. Hesap silinince
  * sunucudaki veri ve cihazdaki ilerleme kalıcı olarak silinir.
@@ -768,6 +769,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   if (prev && prev.id !== id) backupDropped(prev);
   if (!keep) {
     resetProfile();
+    gizlilikKalsin();
     if (p.body.profile) adoptProfile(p.body.profile);
   }
   acc.rev = rev;
@@ -785,6 +787,8 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyParca(p.body.parca); // buluttaki profil yerine konduktan sonra: işlenmemiş KP'yi de ekler
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
+  applyGizlilik(p.body.gizlilik);
+  kapiyiAc();
   if (acc.dirty) await push();
   if (prevState === 'dropped') dropListeners.forEach((fn) => fn());
   authChanged();
@@ -822,6 +826,7 @@ function forgetAccount() {
   nick = null;
   guest = null;
   resetProfile();
+  gizlilikUnut();
   forgetPosta();
   forgetParca();
   forgetOfflineKp();
@@ -1018,6 +1023,25 @@ export function syncState(): SyncState {
   return state;
 }
 
+let gizlilikYanit: unknown;
+let gizlilikGidiyor = false;
+
+/** Profil yanıtındaki `gizlilik`: cihazda görülmüş ama hesapta yazmayan sürüm bildirilir (ulaşmazsa sonraki yanıtta yine). */
+function applyGizlilik(raw: unknown) {
+  gizlilikYanit = raw;
+  const body = gizlilikYaniti(raw);
+  if (!body || gizlilikGidiyor || !acc || halted()) return;
+  const me = acc;
+  gizlilikGidiyor = true;
+  void api('POST', '/v1/gizlilik', body)
+    .then((r) => {
+      if (r?.status === 200 && acc === me) gizlilikYanit = r.body.gizlilik;
+    })
+    .finally(() => (gizlilikGidiyor = false));
+}
+// düğmeye basılınca: özellik bu oturumda duyulduysa hemen bildirilir
+bindGizlilikGonder(() => acc && applyGizlilik(gizlilikYanit));
+
 /** Uygulama açılışında bir kez: hesabı hazırla, buluttakiyle karşılaştır, değişiklikleri izle. */
 export function initAccount() {
   if (started) return;
@@ -1060,6 +1084,10 @@ let unread = false;
 /** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
 async function sync(): Promise<void> {
   if (busy) return busy;
+  // yeni oyuncu: hesap, gizlilik bilgilendirmesi görülünce açılır (kapı yoksa hemen)
+  const kapi = !acc && !halted() ? kapidaBekle() : null;
+  if (kapi) await kapi;
+  if (busy) return busy;
   if (halted()) return; // N40: oyuncu karar verene kadar ne yeni hesap ne yedek
   busy = (async () => {
     state = 'syncing';
@@ -1093,6 +1121,7 @@ async function sync(): Promise<void> {
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
         applyParca(r.body.parca);
         applyAuthReply(r.body, true);
+        applyGizlilik(r.body.gizlilik);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
     }
@@ -1161,6 +1190,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     store();
     applyNameReply(r.body);
     applyAuthReply(r.body, false);
+    applyGizlilik(r.body.gizlilik);
     applyCiftOkey(r.body);
     applyCounts(r.body);
     applyMasa(r.body.masa);
