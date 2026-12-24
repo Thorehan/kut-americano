@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { EMOTES, FREE_SET_TIERS, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
+import { EMOTES, FREE_SET_TIERS, PAID_SOON, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { accountId, syncState } from '../account';
 import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { themeThumb } from './usta';
-import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
+import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passFill, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
@@ -17,6 +17,9 @@ import { balon, sawBalon } from '../balon';
 import { balonCiz } from './balonCiz';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
+
+/** Yılın bulunma eki, son rakama göre: 2026'da, 2027'de, 2033'te. */
+const YIL_EKI = ['da', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
 
 /**
  * §72 B Küt Pass ekranı (ücretsiz yol; pass yolu "yakında"). İlerleme sunucuda (`pass.ts`): ekran
@@ -100,8 +103,8 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     title = `${fmt(r.kp)} KP`;
   } else if (r.kind === 'emote') {
     c.add(emotePic(scene, r.emote, cx, ay - 2, 78));
-    title = WINTER_NAME[r.emote] ?? 'Ay tepkisi';
-    sub = 'Ay tepkisi';
+    title = WINTER_NAME[r.emote] ?? 'Ay ifadesi';
+    sub = 'Ay ifadesi';
   } else if (r.kind === 'item') {
     drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot]);
     title = PASS_PIECE_NAME[r.slot];
@@ -111,8 +114,7 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     if (r.slot) {
       drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot], true);
       sub = `Üstün set · ${r.piece}/5`;
-    } else if (r.label.startsWith('150')) c.add(scene.add.image(cx, ay, 'coin').setScale(0.62));
-    else {
+    } else {
       art.fillStyle(0x06191b, 1).fillRoundedRect(cx - 52, ay - 18, 104, 36, 16);
       art.fillStyle(UI.gold, 0.85).fillRoundedRect(cx - 50, ay - 16, 100, 32, 14);
       c.add(txt(scene, cx, ay, '?', 20, '#3a2400', 900).setOrigin(0.5));
@@ -143,6 +145,9 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     const b = new Button(scene, cx, y + h - 22, w - 24, 34, 'Al', onClaim, canClaim ? UI.green : UI.slate, 16);
     b.setName(`pass-al-${tier}`);
     c.add(b);
+  } else if (r.kind === 'paid' && r.label === PAID_SOON) {
+    // dar hücrede tek satıra sığmaz: "İçeriği" / "yakında açıklanır"
+    c.add(fitText(txt(scene, cx, y + 126, '', 14, '#ffffff', 900).setOrigin(0.5).setAlign('center').setLineSpacing(4), PAID_SOON.replace(' ', '\n'), w - 12, 14, 10, false));
   } else {
     c.add(fitText(txt(scene, cx, y + 116, '', 14, st === 'claimed' ? UI.muted : '#ffffff', 900).setOrigin(0.5), title, w - 12, 14, 10));
     if (sub) c.add(txt(scene, cx, y + 140, sub, 12, UI.muted, 800).setOrigin(0.5));
@@ -155,15 +160,14 @@ const SLOT_USE: Record<PassPiece, string> = {
   back: 'Destedeki ve kapalı taşların sırtı bu görünümle çizilir.',
   rack: 'Istakan bu görünümle çizilir; rakiplerin de böyle görür.',
   felt: 'Masanın çuhası bu görünümle çizilir.',
-  frame: 'Oyuncu kartında avatarının çevresinde görünür; herkes görür.',
+  frame: 'Oyuncu kartında profil resminin çevresinde görünür; herkes görür.',
 };
 /** Pass yolundaki adı konmuş ödüllerin türü (içerikleri henüz tanımlı değil; tanımlanınca kart onu gösterir). */
 const PAID_USE: [RegExp, string][] = [
   [/^unvan/i, 'Unvan: profilinde adının altında görünen yazı.'],
   [/söz/i, 'Ay sözü: masada gönderebileceğin bu aya özel kısa söz.'],
-  [/avatar/i, 'Avatar: profilinde ve masada görünen resim.'],
-  [/tepki/i, 'Ay tepkisi: masada gönderebileceğin bu aya özel tepki.'],
-  [/KP/, 'KP: mağazada görünüm almak için kullanılan oyun parası.'],
+  [/avatar|profil resmi/i, 'Profil resmi: profilinde ve masada görünür.'],
+  [/tepki|ifade/i, 'Ay ifadesi: masada gönderebileceğin bu aya özel ifade.'],
 ];
 
 /**
@@ -199,9 +203,9 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     use = 'KP: mağazada görünüm almak için kullanılan oyun parası.';
   } else if (r.kind === 'emote') {
     c.add(emotePic(scene, r.emote, cx, ay, 150));
-    name = WINTER_NAME[r.emote] ?? 'Ay tepkisi';
-    kind = 'Ay tepkisi';
-    use = 'Masada tepki olarak gönderebilirsin.';
+    name = WINTER_NAME[r.emote] ?? 'Ay ifadesi';
+    kind = 'Ay ifadesi';
+    use = 'Masada ifade olarak gönderebilirsin.';
   } else if (r.kind === 'item') {
     drawPiece(scene, c, r.slot, cx, ay, r.slot === 'frame' ? 120 : 220);
     const id = theme.set[r.slot];
@@ -218,16 +222,21 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       kind = `${SLOT_KIND[r.slot]} · Üstün ${theme.name} seti ${r.piece}/5`;
       use = 'Setin daha süslü sürümü; pass yolunda açılır.';
     } else {
-      if (r.label.startsWith('150')) c.add(scene.add.image(cx, ay, 'coin').setScale(1.2));
-      else c.add(txt(scene, cx, ay, '?', 64, UI.goldHex, 900).setOrigin(0.5));
+      c.add(txt(scene, cx, ay, '?', 64, UI.goldHex, 900).setOrigin(0.5));
       kind = 'Pass yolu ödülü';
-      use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? 'İçeriği ay başında açıklanır.';
+      use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? '';
     }
     name = r.label;
+    // içeriği belli olmayan kademe: başlık kademenin adı, açıklama tek satır (aynı söz iki kez yazılmaz)
+    if (r.label === PAID_SOON) {
+      name = `Kademe ${tier}`;
+      kind = `${PAID_SOON}.`;
+    }
   }
   c.add(header(scene, cx, Y0, name.toLocaleUpperCase('tr')));
-  c.add(fitText(txt(scene, cx, Y0 + 240, '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
-  c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
+  // açıklaması olmayan kartta tek satır, iki satırlık yerin ortasında durur
+  c.add(fitText(txt(scene, cx, Y0 + (use ? 240 : 257), '', 24, '#ffffff', 900).setOrigin(0.5), kind, W - 48, 24, 16));
+  if (use) c.add(fitText(txt(scene, cx, Y0 + 276, '', 16, UI.cream, 800).setOrigin(0.5), use, W - 48, 16, 13));
   const line = paid ? `Kademe ${tier} · Pass yolu · yakında` : `Kademe ${tier} · Ücretsiz yol · ${claimed ? 'alındı, senin' : 'kalıcı olarak senin'}`;
   const lg = scene.add.graphics();
   groove(lg, cx - 210, Y0 + 300, 420, 34, 17, 0.9);
@@ -321,7 +330,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   c.add(g);
   c.add(header(scene, 300, 104, `${theme.name.toLocaleUpperCase('tr')} SETİ`));
   drawSet(scene, c, 300, 316, 1.75);
-  c.add(txt(scene, 300, 472, `5 parça + ${theme.emotes.length} ay tepkisi`, 19, '#ffffff', 900).setOrigin(0.5));
+  c.add(txt(scene, 300, 472, `5 eşya + ${theme.emotes.length} ay ifadesi`, 19, '#ffffff', 900).setOrigin(0.5));
   c.add(fitText(txt(scene, 300, 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
   const emoteTiers = Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((k) => freeReward(theme, k).kind === 'emote');
   theme.emotes.slice(0, 2).forEach((id, i) => {
@@ -356,7 +365,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   });
   c.add(fitText(txt(scene, 915, 476, '', 15, UI.cream, 800).setOrigin(0.5), `Aradaki kademelerde KP ödülleri · toplam ${PASS.tiers} kademe`, 600, 15, 12));
   c.add(txt(scene, 915, 516, 'PUAN NASIL TOPLANIR', 15, UI.goldHex, 900).setOrigin(0.5));
-  const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Çevrimiçi oyun', 170]];
+  const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Online oyun', 170]];
   let x = 915 - (chips.reduce((a, [, w]) => a + w, 0) + 2 * 12) / 2;
   for (const [label, w] of chips) {
     const hg = scene.add.graphics();
@@ -365,7 +374,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     c.add(fitText(txt(scene, x + w / 2, 558, '', 15, '#ffffff', 900).setOrigin(0.5), label, w - 20, 15, 12));
     x += w + 12;
   }
-  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur — internete bağlanınca açılır.', 600, 14, 12));
+  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur, internete bağlanınca açılır.', 600, 14, 12));
   c.add(new Button(scene, GAME_W / 2, 664, 260, 56, 'Tamam', close, UI.green, 20));
 }
 
@@ -400,7 +409,7 @@ function build(
     if (!accountId() || !v) {
       const b = new Button(scene, GAME_W / 2, 430, 300, 60, 'Bağlan', () => {
         sfx.select();
-        void refreshPass().then(() => (passState() ? rerender() : showNotice(scene, 'warn', 'Bağlantı kurulamadı — biraz sonra tekrar dene')));
+        void refreshPass().then(() => (passState() ? rerender() : showNotice(scene, 'warn', 'Bağlantı kurulamadı · biraz sonra yeniden dene')));
       }, UI.green, 20);
       c.add(b);
     }
@@ -439,7 +448,7 @@ function build(
   c.add(txt(scene, 36, 140, 'ÜCRETSİZ', 20, '#ffffff', 900).setOrigin(0, 0.5));
   c.add(txt(scene, 36, 166, 'Herkese açık', 14, UI.muted, 800).setOrigin(0, 0.5));
   c.add(fitText(txt(scene, 36, 196, '', 16, UI.goldHex, 900).setOrigin(0, 0.5), `${theme.name} Seti`, 150, 16, 12));
-  c.add(txt(scene, 36, 218, 'parça parça:', 13, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 218, 'birer birer:', 13, UI.cream, 800).setOrigin(0, 0.5));
   c.add(txt(scene, 36, 240, '6 · 12 · 18 · 24 · 30', 14, '#ffffff', 900).setOrigin(0, 0.5));
   const pieceTiers = Object.keys(FREE_SET_TIERS).map(Number);
   const got = pieceTiers.filter((t) => v.claimed.includes(t)).length;
@@ -464,7 +473,7 @@ function build(
   const claim = async (t: number) => {
     if (offline) {
       sfx.error();
-      showNotice(scene, 'warn', 'Bağlantı gerekli — internete bağlanınca al');
+      showNotice(scene, 'warn', 'Bağlantı gerekli · internete bağlanınca al');
       return;
     }
     const r = await claimPassTier(t);
@@ -489,8 +498,9 @@ function build(
   const track = scene.add.graphics();
   groove(track, X0, NY - 7, 846, 14, 7, 0.95);
   const lastVis = Math.min(start + 5, PASS.tiers - 1);
-  const fillTo = Math.min(846, Math.max(0, (tier - start + 0.5 + pts / PASS.step) * PITCH));
-  if (tier >= start) track.fillStyle(UI.gold, 1).fillRoundedRect(X0 + 2, NY - 5, Math.min(842, fillTo), 10, 5);
+  const fillTo = passFill(tier, pts, start) * PITCH;
+  // en az 10 px: yuvarlak uçlu çizgi daha kısa çizilemez
+  if (fillTo > 0) track.fillStyle(UI.gold, 1).fillRoundedRect(X0 + 2, NY - 5, Math.min(842, Math.max(10, fillTo)), 10, 5);
   c.add(track);
   for (let i = 0; i < 6; i++) {
     const n = start + i;
@@ -525,7 +535,7 @@ function build(
     const b = new Button(scene, 1170, 284, 150, 32, 'Al', () => void claim(PASS.tiers), offline ? UI.slate : UI.green, 16);
     b.setName(`pass-al-${PASS.tiers}`);
     c.add(b);
-  } else c.add(txt(scene, 1170, 280, lastDone ? 'Alındı ✓' : '5. parça: çerçeve', 13, lastDone ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+  } else c.add(txt(scene, 1170, 280, lastDone ? 'Alındı ✓' : '5. eşya: çerçeve', 13, lastDone ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
   const nf = scene.add.graphics();
   nf.fillStyle(0x06191b, 1).fillCircle(1170, NY, 23);
   nf.fillStyle(tier >= PASS.tiers ? UI.gold : 0x24484d, 1).fillCircle(1170, NY, 20);
@@ -558,7 +568,7 @@ function build(
 function celebrate(scene: Phaser.Scene, r: PassReward, tier: number, v: PassView) {
   if (r.kind === 'item' && tier === PASS.tiers) showPassSetWon(scene, v);
   else if (r.kind === 'item') showPassPieceWon(scene, tier, v);
-  else if (r.kind === 'emote') showNotice(scene, 'success', `${WINTER_NAME[r.emote] ?? 'Ay tepkisi'} senin · masada ifade tepsinde`, { pic: (s, x, y, h) => emotePic(s, r.emote, x, y, h) });
+  else if (r.kind === 'emote') showNotice(scene, 'success', `${WINTER_NAME[r.emote] ?? 'Ay ifadesi'} senin · masada ifade tepsinde`, { pic: (s, x, y, h) => emotePic(s, r.emote, x, y, h) });
 }
 
 /** Pass puanı kaynakları. */
@@ -599,7 +609,7 @@ export function showPassPoints(scene: Phaser.Scene, v: PassView | null = passSta
   });
   const bot = v?.bot ?? 0;
   c.add(txt(scene, x0 + 36, y0 + H - 104, 'Günde 2 kısa oyun + günlük görevler → ay ≈24 günde biter.', 16, UI.greenHex, 900).setOrigin(0, 0.5));
-  c.add(txt(scene, x0 + 36, y0 + H - 76, `Botlarla oyundan günde en çok ${PASS.botDayCap} puan (bugün ${bot} / ${PASS.botDayCap}); çevrimiçinde sınır yok.`, 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, x0 + 36, y0 + H - 76, `Botlarla oyundan günde en çok ${PASS.botDayCap} puan (bugün ${bot} / ${PASS.botDayCap}); online oyunda sınır yok.`, 14, UI.cream, 800).setOrigin(0, 0.5));
   c.add(txt(scene, x0 + 36, y0 + H - 50, 'KP ile puan alınmaz; puan yalnız oynayarak gelir. Puanlar sunucuda sayılır.', 14, UI.muted, 800).setOrigin(0, 0.5));
   popIn(scene, c);
   return c;
@@ -623,7 +633,7 @@ export function showPassSoon(scene: Phaser.Scene) {
   drawSet(scene, c, x0 + 170, y0 + 190, 1.25, true);
   const rx = x0 + 330;
   c.add(txt(scene, rx, y0 + 64, 'Pass alanlara', 24, '#ffffff', 900).setOrigin(0, 0.5));
-  const items = ['Her kademede özel ödül', 'Ay tepkileri, avatar, unvanlar', 'Üstün set parça parça (3 · 9 · 15 · 21 · 30)', '30: üstün çerçeve, ay ışıltısı, unvan', 'Ücretsiz yolun ödülleri de yine senin'];
+  const items = ['Her kademede özel ödül', 'Ay ifadeleri, profil resmi, unvanlar', 'Üstün set birer birer (3 · 9 · 15 · 21 · 30)', '30: üstün çerçeve, ay ışıltısı, unvan', 'Ücretsiz yolun ödülleri de yine senin'];
   items.forEach((s, i) => {
     const iy = y0 + 112 + i * 40;
     const dg = scene.add.graphics();
@@ -665,7 +675,7 @@ export function showPassSetWon(scene: Phaser.Scene, v: PassView) {
   c.add(txt(scene, GAME_W / 2, y0 + 330, `${theme.name} Seti`, 30, '#ffffff', 900).setOrigin(0.5));
   const kinds: PassPiece[] = ['tile', 'felt', 'back', 'frame', 'rack'];
   c.add(txt(scene, GAME_W / 2, y0 + 366, kinds.map((k) => PASS_PIECE_NAME[k]).join(' · '), 16, UI.goldHex, 900).setOrigin(0.5));
-  c.add(txt(scene, GAME_W / 2, y0 + 394, `5 / 5 parça · satılmaz · ${monthName(v.m)} ${year}'de yeniden kazanılabilir`, 14, UI.muted, 800).setOrigin(0.5));
+  c.add(txt(scene, GAME_W / 2, y0 + 394, `5 / 5 eşya · satılmaz · ${monthName(v.m)} ${year}'${YIL_EKI[year % 10]} yeniden kazanılabilir`, 14, UI.muted, 800).setOrigin(0.5));
   const set = SETS.find((s) => s.type === 'pass' && s.items.includes(theme.set.frame));
   c.add(
     new Button(scene, GAME_W / 2 - 120, y0 + H - 56, 210, 58, 'Seti tak', () => {
@@ -703,7 +713,7 @@ export function showPassPieceWon(scene: Phaser.Scene, tier: number, v: PassView)
   c.add(art);
   drawPiece(scene, c, kind, GAME_W / 2, y0 + 128, kind === 'frame' ? 110 : kind === 'tile' || kind === 'back' ? 150 : 160);
   c.add(txt(scene, GAME_W / 2, y0 + 228, `${theme.name} ${PASS_PIECE_NAME[kind].toLocaleLowerCase('tr')}`, 26, '#ffffff', 900).setOrigin(0.5));
-  c.add(txt(scene, GAME_W / 2, y0 + 260, `${theme.name} Seti · ${n} / 5 parça`, 16, UI.goldHex, 900).setOrigin(0.5));
+  c.add(txt(scene, GAME_W / 2, y0 + 260, `${theme.name} Seti · ${n} / 5 eşya`, 16, UI.goldHex, 900).setOrigin(0.5));
   const BW = 92;
   const bx0 = GAME_W / 2 - (5 * BW + 4 * 12) / 2;
   const bg = scene.add.graphics();

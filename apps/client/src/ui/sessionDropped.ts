@@ -82,7 +82,7 @@ function confirmFresh(scene: Phaser.Scene, id: string, done: (ok: boolean | null
   c.add(header(scene, GAME_W / 2, y0, 'YENİ HESAP AÇILSIN MI?', UI.red));
   c.add(txt(scene, GAME_W / 2, y0 + 62, 'Bu cihaz yeni bir hesapla devam eder.', 20, UI.cream, 800).setOrigin(0.5, 0));
   c.add(txt(scene, GAME_W / 2, y0 + 96, `Eski hesaba${id ? ` (${id})` : ''} bu cihazdan bir daha dönülemez.`, 20, UI.redHex, 900).setOrigin(0.5, 0));
-  c.add(txt(scene, GAME_W / 2, y0 + 138, 'Bu cihazdaki ilerlemen (KP, rozetler, kozmetikler) yeni hesaba yazılır.', 16, UI.muted, 800).setOrigin(0.5, 0));
+  c.add(txt(scene, GAME_W / 2, y0 + 138, 'Bu cihazdaki ilerlemen (KP, rozetler, görünümler) yeni hesaba yazılır.', 16, UI.muted, 800).setOrigin(0.5, 0));
   c.add(txt(scene, GAME_W / 2, y0 + 164, 'Oyun adın eski hesapta kayıtlı kalırsa yeni ad seçmen istenir.', 16, UI.muted, 800).setOrigin(0.5, 0));
   let busy = false;
   const close = (ok?: boolean) => popOut(scene, c, () => done(ok ?? null));

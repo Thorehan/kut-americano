@@ -4,6 +4,7 @@ import { checkTesterPass, fetchOwnerTesters, ownerNewTesters, ownerTesterAction,
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
 import { GAME_H, GAME_W, STEP_OPEN_AT, STEP_START, UI } from '../layout';
+import { kpAlOnizle, kpAlOnizleniyor } from '../paketler';
 import {
   BADGES,
   EXPERIENCE_LABELS,
@@ -360,7 +361,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
           ],
         },
         {
-          title: 'Kozmetikler',
+          title: 'Görünümler',
           desc: 'Taş, çuha, arka, çerçeve sahipliği.',
           value: () => `${p().ownedThemes.length}/${THEMES.length}`,
           acts: [
@@ -370,7 +371,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
               w: 170,
               run: () => {
                 p().ownedThemes = THEMES.map((t) => t.id);
-                save('Bütün kozmetikler açıldı');
+                save('Bütün görünümler açıldı');
               },
             },
             {
@@ -378,14 +379,14 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
               color: UI.red,
               w: 130,
               run: () =>
-                confirm('KOZMETİKLERİ SIFIRLA', 'Yalnız ücretsizler kalır; takılı olan\nücretsize döner. Geri alınamaz.', 'Sıfırla', () => {
+                confirm('GÖRÜNÜMLERİ SIFIRLA', 'Yalnız ücretsizler kalır; takılı olan\nücretsize döner. Geri alınamaz.', 'Sıfırla', () => {
                   const q = p();
                   q.ownedThemes = [...freeThemes];
                   for (const t of THEMES) {
                     const slot = themeSlot(t.kind);
                     if (!q.ownedThemes.includes(q[slot])) q[slot] = freeThemes.find((id) => THEMES.find((x) => x.id === id)?.kind === t.kind) ?? q[slot];
                   }
-                  save('Kozmetikler sıfırlandı');
+                  save('Görünümler sıfırlandı');
                 }),
             },
           ],
@@ -416,7 +417,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
               color: UI.red,
               w: 170,
               run: () =>
-                confirm('KAYDI SIFIRLA', 'KP, rozetler, kozmetikler, görevler, ayarlar\nve yarım oyun silinir; bulut yedeği de\nboş profille yazılır.', 'Devam', () =>
+                confirm('KAYDI SIFIRLA', 'KP, rozetler, görünümler, görevler, ayarlar\nve yarım oyun silinir; bulut yedeği de\nboş profille yazılır.', 'Devam', () =>
                   confirm('SON ONAY', 'Emin misin? Geri alınamaz.\nOyun baştan açılır.', 'Hepsini sil', () => {
                     clearSave();
                     void wipeProgressForTest().then((ok) => {
@@ -429,7 +430,7 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
           ],
         },
       ],
-      note: 'İsim değiştirme sınırsız ve ücretsiz.',
+      note: 'Ad değiştirme sınırsız ve ücretsiz.',
     },
     {
       key: 'gorev',
@@ -630,6 +631,21 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
                 forceUpdateCardForTest();
                 popOut(scene, c);
                 sfx.select();
+              },
+            },
+          ],
+        },
+        {
+          title: '"KP Al" sekmesi',
+          desc: 'Oyunculardan gizli. Açınca yalnız sende, ekrana yeniden girince görünür.',
+          acts: [
+            {
+              label: () => (kpAlOnizleniyor() ? 'Açık' : 'Gizli'),
+              color: () => (kpAlOnizleniyor() ? UI.green : UI.slate),
+              w: 150,
+              run: () => {
+                kpAlOnizle(!kpAlOnizleniyor());
+                done(kpAlOnizleniyor() ? 'KP Al sekmesi sende açık: Profil › Mağaza' : 'KP Al sekmesi gizli');
               },
             },
           ],
@@ -1300,7 +1316,7 @@ async function showRoomList(scene: Phaser.Scene, depth = 1300) {
 
 /** Satırın üst yazısı: oynanan odada el/kural, bekleyen odada mod ve seçilen eller. */
 function roomDetail(rm: RoomSummary): string {
-  const kind = rm.match ? `Maç${rm.table ? ` · ${rm.table}` : ''}` : rm.mode === 'team' ? 'Takım' : 'Tekli';
+  const kind = rm.match ? `Maç${rm.table ? ` · ${rm.table}` : ''}` : rm.mode === 'team' ? 'Eşli' : 'Tekli';
   if (rm.status !== 'waiting') return `${kind} · El ${rm.round}/${rm.total} · ${rm.contract}`;
   const hands = rm.custom ? `${rm.total} el` : rm.rules ? `Seçili ${rm.rules.length} el` : rm.ruleOrder === 'random' ? 'Rastgele kurallar' : `${rm.total} el`;
   const seated = rm.players.filter((p) => p.human).length;
@@ -1325,7 +1341,7 @@ function dayMonth(ms: number): string {
 function seenText(ago: number): string {
   if (ago < 10 * 60_000) return 'şimdi';
   if (ago < 60 * 60_000) return `${Math.floor(ago / 60_000)} dk önce`;
-  if (ago < DAY) return `${Math.floor(ago / (60 * 60_000))} sa önce`;
+  if (ago < DAY) return `${Math.floor(ago / (60 * 60_000))} saat önce`;
   if (ago < 2 * DAY) return 'dün';
   return `${Math.floor(ago / DAY)} gün önce`;
 }

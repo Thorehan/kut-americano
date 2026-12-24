@@ -23,7 +23,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   const cost = o.free || gift ? 0 : nameChangeCost();
   let server = true;
   const v = await promptText({
-    title: o.free ? 'YENİ ADIN' : 'Oyuncu adın',
+    title: o.free ? 'YENİ ADIN' : 'Oyun adın',
     value: p.name,
     maxLength: p.tester ? NAME_MAX_TESTER : NAME_MAX,
     okLabel: cost ? `${cost} video izle · Kaydet` : 'Kaydet',
@@ -32,10 +32,10 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
       : gift
         ? 'Bu kez ücretsiz: adını bir kez videosuz değiştirebilirsin.'
       : cost
-        ? `İsim değiştirmek ${cost} kısa video ister (en fazla 3).`
+        ? `Ad değiştirmek ${cost} kısa video ister (en fazla 3).`
         : p.tester
-          ? 'Test oyuncusu: isim değiştirme ücretsiz.'
-          : 'İlk isim belirleme ücretsiz.',
+          ? 'Test oyuncusu: ad değiştirme ücretsiz.'
+          : 'İlk adını seçmek ücretsiz.',
     foot: 'Ad 7 günde bir değişir · bıraktığın ad 30 gün kimseye verilmez',
     check: async (s) => {
       // kendi bugünkü adın (sunucunun verdiği "Oyuncu 892" dahil): süzgeçten önce, nötr yazı (§65 gözlem)
@@ -50,7 +50,7 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
         server = false;
         return { ok: true, text: '' };
       }
-      if (r.kind === 'offline') return { ok: false, text: 'Sunucuya ulaşılamadı — ad değiştirmek için bağlantı gerekli' };
+      if (r.kind === 'offline') return { ok: false, text: 'Sunucuya ulaşılamadı · ad değiştirmek için bağlantı gerekli' };
       if (r.kind === 'ok') return { ok: true, text: 'uygun ✓ · arkadaşlarının listesinde adın hemen değişir' };
       return { ok: false, text: r.reason === 'taken' ? (r.suggestions.length ? 'alınmış ✗ (ya da çok benzeri) · şunlar boş:' : 'alınmış ✗ · bu ad ya da çok benzeri başkasında') : r.message, suggestions: r.suggestions };
     },
@@ -59,9 +59,9 @@ export async function renamePlayer(scene: Phaser.Scene, bubbleAt: { x: number; y
   const name = t?.ok ? t.name : null;
   if (!name || name === p.name) return false;
   for (let i = 0; i < cost; i++) {
-    const ok = await playRewardedVideo(scene, `İsim değişikliği · ${i + 1}/${cost}`, false);
+    const ok = await playRewardedVideo(scene, `Ad değişikliği · ${i + 1}/${cost}`, false);
     if (!ok) {
-      showNotice(scene, 'warn', 'Video yarıda kaldı — isim değişmedi');
+      showNotice(scene, 'warn', 'Video yarıda kaldı · adın değişmedi');
       return false;
     }
   }
