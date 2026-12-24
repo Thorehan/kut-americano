@@ -5,7 +5,7 @@ import { accountId, syncState } from '../account';
 import { equipTheme, SETS, THEMES, wearSet, type ThemeItem } from '../profile';
 import { createThemePreviews } from '../textures';
 import { themeThumb } from './usta';
-import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passFill, passRewardOf, passState, passTeaser, passTheme, refreshPass } from '../pass';
+import { claimPassTier, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
 import { sfx } from '../sfx';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
@@ -17,6 +17,7 @@ import { balon, sawBalon } from '../balon';
 import { balonCiz } from './balonCiz';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
+import { decorative } from './tokens';
 
 /** Yılın bulunma eki, son rakama göre: 2026'da, 2027'de, 2033'te. */
 const YIL_EKI = ['da', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'];
@@ -81,21 +82,55 @@ function emotePic(scene: Phaser.Scene, id: string, x: number, y: number, h: numb
 
 type CellState = 'claimed' | 'claim' | 'reached' | 'future';
 
-/** Ödül hücresi. `paid`: pass yolu (kilitli, "yakında"). */
-function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassReward, tier: number, x: number, y: number, w: number, h: number, st: CellState, paid: boolean, canClaim: boolean, onClaim: () => void, onInfo: () => void) {
+/** Hücrenin ölçüleri: ücretsiz sıra 180, pass sırası 128 yüksek. `art`, `ad`, `alt`: hücrenin üstünden. */
+interface Hucre {
+  y: number;
+  h: number;
+  art: number;
+  ad: number;
+  alt: number;
+  olcek: number;
+}
+const UST: Hucre = { y: 120, h: 180, art: 62, ad: 122, alt: 148, olcek: 1 };
+const PASS_SIRA: Hucre = { y: 420, h: 128, art: 44, ad: 90, alt: 111, olcek: 0.78 };
+/** Hazır ödülde hücrenin altındaki bu kadarı "Al" (640 genişlikte 44 px); üstü bilgi kartı. */
+const AL_H = 88;
+
+/** Ödül hücresi. `paid`: pass yolu (kilitli, "yakında"). `dokun`: kaydırma değilse çalıştırır. */
+function cell(
+  scene: Phaser.Scene,
+  c: Phaser.GameObjects.Container,
+  r: PassReward,
+  tier: number,
+  x: number,
+  w: number,
+  st: CellState,
+  o: { paid: boolean; sirada: boolean; canClaim: boolean; onClaim: () => void; onInfo: () => void; tut: (obj: Phaser.GameObjects.GameObject) => void },
+) {
+  const { paid } = o;
+  const { y, h, art: artY, ad, alt, olcek } = paid ? PASS_SIRA : UST;
   const g = scene.add.graphics();
-  const edge = paid ? UI.gold : UI.stroke;
-  g.fillStyle(paid ? 0x2a2410 : 0x0d2c30, 0.95).fillRoundedRect(x, y, w, h, 14);
-  g.lineStyle(st === 'claim' ? 3 : 2, st === 'claim' ? 0x7ee2a0 : edge, st === 'future' ? 0.45 : 0.9).strokeRoundedRect(x, y, w, h, 14);
+  if (o.sirada) {
+    // "SIRADAKİ" sekmesi hücrenin üst kenarına bitişik
+    g.fillStyle(SNOW, 1).fillRoundedRect(x + 12, 94, w - 24, 40, 10);
+  }
+  g.fillStyle(paid ? 0x2a2410 : o.sirada ? 0x17474d : 0x0d2c30, o.sirada ? 1 : 0.95).fillRoundedRect(x, y, w, h, 14);
+  if (o.sirada) g.lineStyle(4, SNOW, 1).strokeRoundedRect(x + 1, y + 1, w - 2, h - 2, 13);
+  else g.lineStyle(st === 'claim' ? 3 : 2, st === 'claim' ? 0x7ee2a0 : paid ? UI.gold : UI.stroke, st === 'future' ? 0.45 : 0.9).strokeRoundedRect(x, y, w, h, 14);
   c.add(g);
-  // K8 N1: hücrenin tamamına dokunmak bilgi kartını açar ("Al" düğmesi üstte kendi işini yapar)
-  const hit = scene.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
-  onTap(hit, onInfo);
-  c.add(hit);
   const cx = x + w / 2;
-  const ay = y + 58;
-  const art = scene.add.graphics();
-  c.add(art);
+  if (o.sirada) c.add(txt(scene, cx, 107, 'SIRADAKİ', 15, '#0d2c30', 900).setOrigin(0.5));
+  // K8 N1: hücreye dokunmak bilgi kartını açar; hazır ödülde alt yarı ödülü alır
+  const al = st === 'claim' && !paid;
+  const alan = (ay: number, ah: number, fn: () => void) => {
+    const hit = scene.add.zone(x, ay, w, ah).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(hit, fn);
+    o.tut(hit);
+    c.add(hit);
+  };
+  alan(y, al ? h - AL_H : h, o.onInfo);
+  if (al) alan(y + h - AL_H, AL_H, o.onClaim);
+  const ay = y + artY;
   let title = '';
   let sub = '';
   if (r.kind === 'kp') {
@@ -106,18 +141,19 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
     title = WINTER_NAME[r.emote] ?? 'Ay ifadesi';
     sub = 'Ay ifadesi';
   } else if (r.kind === 'item') {
-    drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot]);
+    drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot] * olcek);
     title = PASS_PIECE_NAME[r.slot];
     sub = `Set · ${r.piece}/5`;
   } else {
     // pass yolu (gösterim)
     if (r.slot) {
-      drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot], true);
+      drawPiece(scene, c, r.slot, cx, ay, CELL_ART[r.slot] * olcek, true);
       sub = `Üstün set · ${r.piece}/5`;
     } else {
-      art.fillStyle(0x06191b, 1).fillRoundedRect(cx - 52, ay - 18, 104, 36, 16);
-      art.fillStyle(UI.gold, 0.85).fillRoundedRect(cx - 50, ay - 16, 100, 32, 14);
-      c.add(txt(scene, cx, ay, '?', 20, '#3a2400', 900).setOrigin(0.5));
+      const art = scene.add.graphics();
+      art.fillStyle(0x06191b, 1).fillRoundedRect(cx - 42, ay - 17, 84, 34, 15);
+      art.fillStyle(UI.gold, 0.85).fillRoundedRect(cx - 40, ay - 15, 80, 30, 13);
+      c.add([art, txt(scene, cx, ay, '?', 20, '#3a2400', 900).setOrigin(0.5)]);
     }
     title = r.label;
   }
@@ -129,7 +165,7 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
   }
   if (paid) {
     const sh = scene.add.graphics();
-    sh.fillStyle(0x06191b, 0.45).fillRoundedRect(x + 2, y + 2, w - 4, 96, 12);
+    sh.fillStyle(0x06191b, 0.45).fillRoundedRect(x + 2, y + 2, w - 4, ad - 14, 12);
     sh.fillStyle(0x3a2e10, 1).fillCircle(x + w - 18, y + 18, 13);
     sh.lineStyle(2, UI.gold, 0.9).strokeCircle(x + w - 18, y + 18, 13);
     c.add([sh, scene.add.image(x + w - 18, y + 18, icon('lock')).setScale(0.15)]);
@@ -140,17 +176,18 @@ function cell(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: PassRewar
   ib.fillStyle(0x0c2c21, 1).fillCircle(x + 18, y + 18, 12);
   ib.lineStyle(2, UI.gold, 1).strokeCircle(x + 18, y + 18, 12);
   c.add([ib, scene.add.text(x + 18, y + 19, 'i', { fontFamily: 'Georgia, serif', fontSize: '16px', fontStyle: 'bold', color: '#ffe9a8' }).setOrigin(0.5)]);
-  if (st === 'claim' && !paid) {
-    c.add(fitText(txt(scene, cx, y + 112, '', 14, '#ffffff', 900).setOrigin(0.5), r.kind === 'item' ? `${title} · ${r.piece}/5` : title, w - 12, 14, 10));
-    const b = new Button(scene, cx, y + h - 22, w - 24, 34, 'Al', onClaim, canClaim ? UI.green : UI.slate, 16);
+  if (al) {
+    c.add(fitText(txt(scene, cx, y + 114, '', 15, '#ffffff', 900).setOrigin(0.5), r.kind === 'item' ? `${title} · ${r.piece}/5` : title, w - 12, 15, 13));
+    const b = new Button(scene, cx, y + h - 32, w - 20, 46, 'Al', o.onClaim, o.canClaim ? UI.green : UI.slate, 19);
     b.setName(`pass-al-${tier}`);
+    o.tut(b);
     c.add(b);
   } else if (r.kind === 'paid' && r.label === PAID_SOON) {
     // dar hücrede tek satıra sığmaz: "İçeriği" / "yakında açıklanır"
-    c.add(fitText(txt(scene, cx, y + 126, '', 14, '#ffffff', 900).setOrigin(0.5).setAlign('center').setLineSpacing(4), PAID_SOON.replace(' ', '\n'), w - 12, 14, 10, false));
+    c.add(fitText(txt(scene, cx, y + (ad + alt) / 2, '', 14, '#ffffff', 900).setOrigin(0.5).setAlign('center').setLineSpacing(2), PAID_SOON.replace(' ', '\n'), w - 12, 14, 13, false));
   } else {
-    c.add(fitText(txt(scene, cx, y + 116, '', 14, st === 'claimed' ? UI.muted : '#ffffff', 900).setOrigin(0.5), title, w - 12, 14, 10));
-    if (sub) c.add(txt(scene, cx, y + 140, sub, 12, UI.muted, 800).setOrigin(0.5));
+    c.add(fitText(txt(scene, cx, y + ad, '', 15, st === 'claimed' ? UI.muted : '#ffffff', 900).setOrigin(0.5), title, w - 12, 15, 13));
+    if (sub) c.add(fitText(txt(scene, cx, y + alt, '', 14, UI.muted, 800).setOrigin(0.5), sub, w - 12, 14, 13));
   }
 }
 
@@ -265,10 +302,14 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
   popIn(scene, c);
 }
 
-/** Görünen sayfanın ilk kademesi: alınacak ilk ödül ya da bulunulan kademe (1, 7, 13, 19, 25). */
-function startFor(v: PassView): number {
-  const first = passClaimable(v).find((t) => t < PASS.tiers) ?? Math.min(PASS.tiers - 1, Math.max(1, v.tier + 1));
-  return 1 + Math.floor((Math.min(first, PASS.tiers - 1) - 1) / 6) * 6;
+/** Ekranın yeniden çizimden etkilenmeyen hâli. */
+interface Yol {
+  /** Soldaki ilk görünen kademenin sırası (0'dan); null: henüz ilerleme yok. */
+  konum: number | null;
+  /** Oyuncu yolu kendi kaydırdı: sunucudan tazelenince yeri değişmez. */
+  elle: boolean;
+  /** Çizgide görünen puan (açılışta son görülenden bugünküne dolar). */
+  puan: number;
 }
 
 /** Pass ekranı (tam ekran katman). `onClose`: menü kartı tazelensin. */
@@ -280,7 +321,7 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
   root.add(scene.add.image(0, 0, 'menu-bg').setOrigin(0).setDisplaySize(GAME_W, GAME_H));
   root.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x061a2e, 0.45).setOrigin(0));
   let body: Phaser.GameObjects.Container | null = null;
-  let start = 0;
+  const yol: Yol = { konum: null, elle: false, puan: 0 };
   const close = () => {
     off();
     root.destroy();
@@ -291,11 +332,11 @@ export function showPass(scene: Phaser.Scene, onClose?: () => void): Phaser.Game
     body = scene.add.container(0, 0);
     root.add(body);
     const v = passState();
-    if (!start && v) start = startFor(v);
-    build(scene, body, v, start || 1, close, (s) => {
-      start = s;
-      render();
-    }, render);
+    if (v?.active) {
+      if (yol.konum === null) yol.puan = passGorulen(v);
+      if (!yol.elle) yol.konum = yolAcilis(v.tier);
+    }
+    build(scene, body, v, yol, close, render);
   };
   // sunucudan tazelenince yeniden çiz (açılışta önbellek; bağlantı yoksa önbellek kalır)
   let alive = true;
@@ -382,9 +423,8 @@ function build(
   scene: Phaser.Scene,
   c: Phaser.GameObjects.Container,
   v: PassView | null,
-  start: number,
+  yol: Yol,
   close: () => void,
-  goPage: (start: number) => void,
   rerender: () => void,
 ) {
   const theme = passTheme(v);
@@ -415,16 +455,71 @@ function build(
     }
     return;
   }
+  acikYol(scene, c, v, theme, yol, rerender, close);
+}
+
+// Yolun ölçüleri: sekme 94–120 · ücretsiz hücre 120–300 · daire 324–380 · işaret 388–412 · pass hücresi 420–548
+const VX = 220;
+const PITCH = 142;
+const CW = 128;
+/** Kayan alanın sol ve sağ kenarı; bunun dışı görünmez. */
+const SOL = 214;
+const SAG = 1066;
+const NY = 352;
+const NR = 28;
+const SON_X = 1170;
+/** Kademenin dairesi, kayan yolun içinde. */
+const orta = (tier: number) => (tier - 1) * PITCH + CW / 2;
+/** Yol kaydırılmışken ekrandaki yeri. */
+const ekranX = (x: number, konum: number) => VX - konum * PITCH + x;
+/** Çizginin ucu, kayan yolun içinde. Son aralık (29 → 30) sabit duran son daireye uzanır. */
+function ucX(puan: number): number {
+  const t = Math.min(PASS.tiers, Math.floor(puan / PASS.step));
+  const f = (puan - t * PASS.step) / PASS.step;
+  const son = SON_X - ekranX(0, YOL_SON);
+  if (t >= PASS.tiers) return son;
+  if (t === 0) return SOL - VX + f * (orta(1) - (SOL - VX));
+  return orta(t) + f * ((t === PASS.tiers - 1 ? son : orta(t + 1)) - orta(t));
+}
+
+/** Kademe dairesi: ulaşılan altın, gidilecek koyu. */
+function daire(scene: Phaser.Scene, c: Phaser.GameObjects.Container, tier: number, x: number) {
+  const g = scene.add.graphics();
+  const t = txt(scene, x, NY, String(tier), 21, UI.muted, 900).setOrigin(0.5);
+  c.add([g, t]);
+  let simdi: boolean | null = null;
+  return (dolu: boolean) => {
+    if (dolu === simdi) return;
+    simdi = dolu;
+    g.clear().fillStyle(0x06191b, 1).fillCircle(x, NY, NR);
+    g.fillStyle(dolu ? UI.gold : 0x24484d, 1).fillCircle(x, NY, NR - 4);
+    if (!dolu) g.lineStyle(2, UI.stroke, 0.5).strokeCircle(x, NY, NR - 4);
+    t.setColor(dolu ? '#3a2400' : UI.cream);
+  };
+}
+
+/** Dairenin altındaki işaret: "BURADASIN" (altın) ya da sıradaki kademeye kalan puan (beyaz). */
+function isaret(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, yazi: string, altin: boolean) {
+  const t = txt(scene, x, 400, yazi, 15, altin ? '#3a2400' : '#0d2c30', 900).setOrigin(0.5);
+  const w = Math.ceil(t.width) + 22;
+  c.add([scene.add.graphics().fillStyle(altin ? UI.gold : SNOW, 1).fillRoundedRect(x - w / 2, 388, w, 24, 12), t]);
+}
+
+/** Açık ayın ekranı: üstte ilerleme, ortada kayan kademe yolu, altta ayın tamamı. */
+function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassView, theme: PassTheme, yol: Yol, rerender: () => void, close: () => void) {
   const tier = v.tier;
-  const pts = tier >= PASS.tiers ? PASS.step : v.pts - tier * PASS.step;
+  const bitti = tier >= PASS.tiers;
+  const pts = bitti ? PASS.step : v.pts - tier * PASS.step;
+  const sirada = passSirada(v);
   const days = passDaysLeft(v);
   const offline = syncState() === 'offline';
   c.add(txt(scene, 102, 66, `${monthName(v.m).toLocaleUpperCase('tr')} · ${theme.name.toLocaleUpperCase('tr')}`, 16, UI.goldHex, 900).setOrigin(0, 0.5));
   const tg = scene.add.graphics();
-  groove(tg, 420, 24, 186, 44, 20, 0.9);
+  groove(tg, 420, 18, 186, 56, 20, 0.9);
   c.add(tg);
   c.add(scene.add.image(450, 46, icon('calendar')).setScale(0.26));
-  c.add(txt(scene, 472, 46, `${days} gün kaldı`, 17, UI.cream, 900).setOrigin(0, 0.5));
+  c.add(txt(scene, 472, 35, `${days} gün kaldı`, 17, UI.cream, 900).setOrigin(0, 0.5));
+  c.add(fitText(txt(scene, 472, 57, '', 14, UI.muted, 800).setOrigin(0, 0.5), `Son gün ${passSonGun(v)} ${monthName(v.m)}`, 124, 14, 13));
   const mg = scene.add.graphics();
   mg.fillStyle(0xbd6d06, 1);
   star8(mg, 668, 48, 34, 0.72);
@@ -432,43 +527,14 @@ function build(
   star8(mg, 668, 46, 34, 0.72);
   c.add(mg);
   c.add(txt(scene, 668, 46, String(tier), 24, '#3a2400', 900).setOrigin(0.5));
-  c.add(txt(scene, 716, 30, `Kademe ${tier} / ${PASS.tiers}`, 17, '#ffffff', 900).setOrigin(0, 0.5));
-  c.add(txt(scene, 1000, 30, tier >= PASS.tiers ? 'Tamamlandı' : `${pts} / ${PASS.step} puan`, 14, UI.muted, 900).setOrigin(1, 0.5));
+  c.add(txt(scene, 716, 22, `Kademe ${tier} / ${PASS.tiers}`, 18, '#ffffff', 900).setOrigin(0, 0.5));
+  if (!bitti) c.add(txt(scene, 1040, 22, `${pts} / ${PASS.step} puan`, 15, UI.cream, 900).setOrigin(1, 0.5));
   const bg = scene.add.graphics();
-  groove(bg, 716, 50, 284, 18, 9, 0.95);
-  bg.fillStyle(UI.gold, 1).fillRoundedRect(718, 52, Math.max(10, 280 * (pts / PASS.step)), 14, 7);
+  groove(bg, 716, 36, 324, 22, 11, 0.95);
+  if (pts > 0) bg.fillStyle(UI.gold, 1).fillRoundedRect(719, 39, Math.max(16, 318 * (pts / PASS.step)), 16, 8);
   c.add(bg);
+  c.add(txt(scene, 716, 73, sirada ? `Sıradaki ödüle ${sirada.kalan} puan` : 'Bütün kademeler tamam', 16, UI.goldHex, 900).setOrigin(0, 0.5));
   c.add(new Button(scene, 1160, 46, 176, 54, 'Puanlar', () => showPassPoints(scene, v), UI.slate, 18).setIcon(icon('list'), 22));
-
-  // yol etiketleri
-  const lg = scene.add.graphics();
-  panel(lg, 18, 112, 180, 170, 18, UI.panel, 0.95, UI.stroke, 1);
-  panel(lg, 18, 384, 180, 170, 18, 0x2a2410, 0.97, UI.gold, 1);
-  c.add(lg);
-  c.add(txt(scene, 36, 140, 'ÜCRETSİZ', 20, '#ffffff', 900).setOrigin(0, 0.5));
-  c.add(txt(scene, 36, 166, 'Herkese açık', 14, UI.muted, 800).setOrigin(0, 0.5));
-  c.add(fitText(txt(scene, 36, 196, '', 16, UI.goldHex, 900).setOrigin(0, 0.5), `${theme.name} Seti`, 150, 16, 12));
-  c.add(txt(scene, 36, 218, 'birer birer:', 13, UI.cream, 800).setOrigin(0, 0.5));
-  c.add(txt(scene, 36, 240, '6 · 12 · 18 · 24 · 30', 14, '#ffffff', 900).setOrigin(0, 0.5));
-  const pieceTiers = Object.keys(FREE_SET_TIERS).map(Number);
-  const got = pieceTiers.filter((t) => v.claimed.includes(t)).length;
-  const pg = scene.add.graphics();
-  for (let i = 0; i < 5; i++) {
-    pg.fillStyle(0x06191b, 1).fillRoundedRect(36 + i * 30, 256, 24, 14, 5);
-    pg.fillStyle(i < got ? UI.gold : 0x24484d, 1).fillRoundedRect(37 + i * 30, 257, 22, 12, 4);
-  }
-  c.add(pg);
-  c.add(txt(scene, 36, 412, 'PASS', 22, UI.goldHex, 900).setOrigin(0, 0.5));
-  const chip = scene.add.graphics();
-  chip.fillStyle(0xc0453a, 1).fillRoundedRect(104, 400, 80, 24, 12);
-  c.add([chip, txt(scene, 144, 412, 'yakında', 13, '#ffffff', 900).setOrigin(0.5)]);
-  c.add(txt(scene, 36, 444, 'Her kademede', 14, UI.cream, 800).setOrigin(0, 0.5));
-  c.add(txt(scene, 36, 468, 'özel ödül', 14, UI.cream, 800).setOrigin(0, 0.5));
-  c.add(txt(scene, 36, 496, 'Üstün set:', 14, UI.cream, 800).setOrigin(0, 0.5));
-  c.add(txt(scene, 36, 518, '3 · 9 · 15 · 21 · 30', 14, UI.goldHex, 900).setOrigin(0, 0.5));
-  const passTap = scene.add.zone(18, 384, 180, 170).setOrigin(0).setInteractive({ useHandCursor: true });
-  onTap(passTap, () => showPassSoon(scene));
-  c.add(passTap);
 
   const claim = async (t: number) => {
     if (offline) {
@@ -490,78 +556,293 @@ function build(
     if (r.gain) showGain(scene, r.gain, GAME_W / 2, 300);
   };
 
-  // kademe yolu (6 sütun) + sabit son ödül sütunu
-  const X0 = 214;
-  const PITCH = 142;
-  const CW = 128;
-  const NY = 333;
-  const track = scene.add.graphics();
-  groove(track, X0, NY - 7, 846, 14, 7, 0.95);
-  const lastVis = Math.min(start + 5, PASS.tiers - 1);
-  const fillTo = passFill(tier, pts, start) * PITCH;
-  // en az 10 px: yuvarlak uçlu çizgi daha kısa çizilemez
-  if (fillTo > 0) track.fillStyle(UI.gold, 1).fillRoundedRect(X0 + 2, NY - 5, Math.min(842, Math.max(10, fillTo)), 10, 5);
-  c.add(track);
-  for (let i = 0; i < 6; i++) {
-    const n = start + i;
-    if (n >= PASS.tiers) break;
-    const x = X0 + 6 + i * PITCH;
-    const cx = x + CW / 2;
+  // son ödülün zemini yolun altında: çizgi üstünden son daireye uzanır
+  const fg = scene.add.graphics();
+  panel(fg, 1074, 94, 192, 462, 22, 0x10305a, 0.98, ICE, 1);
+  fg.lineStyle(2, UI.gold, 0.8).strokeRoundedRect(1080, 100, 180, 450, 18);
+  groove(fg, SOL, NY - 13, SON_X - SOL, 26, 13, 0.95);
+  c.add(fg);
+
+  // kayan yol
+  const kay = kaydirma(scene, c, yol, (k) => goster(k));
+  const ic = scene.add.container(0, 0).setName('pass-yol');
+  const mask = scene.make.graphics({}, false).fillStyle(0xffffff, 1).fillRect(SOL, 90, SAG - SOL, 466);
+  ic.setMask(mask.createGeometryMask());
+  c.once('destroy', () => mask.destroy());
+  const cizgi = scene.add.graphics();
+  ic.add(cizgi);
+  c.add([kay.alan, ic]);
+  const uc = scene.add.graphics(); // çizginin son ödül panelinin üstünde kalan parçası
+  c.add(uc);
+  const daireler = new Map<number, (dolu: boolean) => void>();
+  const sutunlar = new Map<number, Phaser.GameObjects.Container>();
+  const bas = (fn: () => void) => () => {
+    if (!kay.kaydi()) fn(); // parmak yolu kaydırdıysa dokunma sayılmaz
+  };
+  const sutun = (n: number) => {
+    const k = scene.add.container(0, 0);
+    const x = (n - 1) * PITCH;
     const reached = n <= tier;
     const fst: CellState = v.claimed.includes(n) ? 'claimed' : reached ? 'claim' : 'future';
     const fr = passRewardOf(n, v)!;
     const pr = paidReward(n);
-    cell(scene, c, fr, n, x, 112, CW, 170, fst, false, !offline, () => void claim(n), () => rewardInfo(scene, fr, n, false, fst === 'claimed', close));
-    cell(scene, c, pr, n, x, 384, CW, 170, reached ? 'reached' : 'future', true, false, () => {}, () => rewardInfo(scene, pr, n, true, false, close));
-    const ng = scene.add.graphics();
-    if (n === tier) ng.fillStyle(UI.gold, 0.3).fillCircle(cx, NY, 30);
-    ng.fillStyle(0x06191b, 1).fillCircle(cx, NY, 23);
-    ng.fillStyle(reached ? UI.gold : 0x24484d, 1).fillCircle(cx, NY, 20);
-    c.add(ng);
-    c.add(txt(scene, cx, NY, String(n), 17, reached ? '#3a2400' : UI.muted, 900).setOrigin(0.5));
-  }
-  // son ödül sütunu (30): ücretsiz set (alınabilir) + üstün set (yakında)
-  const fg = scene.add.graphics();
-  panel(fg, 1074, 100, 192, 466, 22, 0x10305a, 0.98, ICE, 1);
-  fg.lineStyle(2, UI.gold, 0.8).strokeRoundedRect(1080, 106, 180, 454, 18);
-  c.add(fg);
-  c.add(txt(scene, 1170, 126, `${PASS.tiers} · SON ÖDÜL`, 15, UI.goldHex, 900).setOrigin(0.5));
-  drawSet(scene, c, 1170, 190, 0.66, false);
-  drawSet(scene, c, 1170, 452, 0.72, true);
-  const lastDone = v.claimed.includes(PASS.tiers);
-  c.add(fitText(txt(scene, 1170, 250, '', 16, '#ffffff', 900).setOrigin(0.5), `${theme.name} Seti`, 170, 16, 12));
-  // "Al" (ya da durum) yazının altında, 30 yuvasının üstünde; yuva kademe çizgisinde
-  if (tier >= PASS.tiers && !lastDone) {
-    const b = new Button(scene, 1170, 284, 150, 32, 'Al', () => void claim(PASS.tiers), offline ? UI.slate : UI.green, 16);
-    b.setName(`pass-al-${PASS.tiers}`);
-    c.add(b);
-  } else c.add(txt(scene, 1170, 280, lastDone ? 'Alındı ✓' : '5. eşya: çerçeve', 13, lastDone ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
-  const nf = scene.add.graphics();
-  nf.fillStyle(0x06191b, 1).fillCircle(1170, NY, 23);
-  nf.fillStyle(tier >= PASS.tiers ? UI.gold : 0x24484d, 1).fillCircle(1170, NY, 20);
-  c.add(nf);
-  c.add(txt(scene, 1170, NY, String(PASS.tiers), 17, tier >= PASS.tiers ? '#3a2400' : UI.muted, 900).setOrigin(0.5));
-  c.add(txt(scene, 1170, 380, 'PASS', 14, UI.goldHex, 900).setOrigin(0.5));
-  c.add(fitText(txt(scene, 1170, 518, '', 15, UI.goldHex, 900).setOrigin(0.5), `Üstün ${theme.name}`, 170, 15, 11));
-  c.add(txt(scene, 1170, 541, '+ ay ışıltısı · unvan', 12, UI.cream, 800).setOrigin(0.5));
+    const ortak = { canClaim: !offline, onClaim: bas(() => void claim(n)), tut: kay.tut };
+    cell(scene, k, fr, n, x, CW, fst, { ...ortak, paid: false, sirada: n === sirada?.tier, onInfo: bas(() => rewardInfo(scene, fr, n, false, fst === 'claimed', close)) });
+    cell(scene, k, pr, n, x, CW, reached ? 'reached' : 'future', { ...ortak, paid: true, sirada: false, onInfo: bas(() => rewardInfo(scene, pr, n, true, false, close)) });
+    const yak = daire(scene, k, n, orta(n));
+    yak(yol.puan >= n * PASS.step);
+    daireler.set(n, yak);
+    if (n === tier) isaret(scene, k, orta(n), 'BURADASIN', true);
+    if (n === sirada?.tier) isaret(scene, k, orta(n), `${sirada.kalan} puan`, false);
+    ic.add(k);
+    return k;
+  };
 
-  // alt şerit: sayfalar (1–6, 7–12, 13–18, 19–24, 25–29)
-  const pages = Math.ceil((PASS.tiers - 1) / 6);
-  const page = Math.floor((start - 1) / 6);
-  const prev = new Button(scene, 270, 622, 60, 50, '', () => goPage(start - 6), UI.slate).setIcon(icon('back'), 24);
-  const next = new Button(scene, 660, 622, 60, 50, '', () => goPage(start + 6), UI.slate).setIcon(icon('play'), 24);
-  prev.setEnabled(page > 0);
-  next.setEnabled(page < pages - 1);
+  // yol etiketleri
+  yolEtiketleri(scene, c, v, theme);
+  const yakSon = sonOdul(scene, c, v, theme, offline, claim);
+
+  // altta ayın tamamı ve oklar (eski sayfa düğmeleri: 6 kademe)
+  const git = (k: number) => {
+    yol.elle = true;
+    kay.git(k);
+  };
+  const prev = new Button(scene, 270, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) - YOL_GORUNEN), UI.slate).setIcon(icon('back'), 24);
+  const next = new Button(scene, 660, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) + YOL_GORUNEN), UI.slate).setIcon(icon('play'), 24);
   c.add([prev, next]);
-  c.add(txt(scene, 465, 610, `Kademe ${start}–${lastVis}`, 17, '#ffffff', 900).setOrigin(0.5));
-  const dots = scene.add.graphics();
-  for (let i = 0; i < pages; i++) {
-    dots.fillStyle(i === page ? UI.gold : 0x3d5f63, 1);
-    dots.fillCircle(465 + (i - (pages - 1) / 2) * 20, 640, i === page ? 6 : 5);
+  const seritGoster = ayinSeridi(scene, c, v, git);
+
+  // geride (ya da ileride) görünmeyen hazır ödül: tek dokunuşla oraya
+  const bekleyen = passClaimable(v);
+  let hedef = 0;
+  const hazir = new Button(scene, 108, 612, 180, 56, '', () => git(hedef - 2), UI.green, 18);
+  hazir.setName('pass-hazir');
+  c.add(hazir);
+  if (passUyari(v)) c.add(txt(scene, 108, 668, 'Hazır ödüllerini\nay bitmeden al', 15, UI.goldHex, 900).setOrigin(0.5).setAlign('center').setLineSpacing(2));
+
+  const goster = (k: number) => {
+    ic.x = ekranX(0, k);
+    for (let n = 1; n < PASS.tiers; n++) {
+      const x = ekranX((n - 1) * PITCH, k);
+      // görünmeyen sütun dokunma da almaz; ilk göründüğünde çizilir
+      const gor = x + CW > SOL + 1 && x < SAG - 1;
+      if (gor && !sutunlar.has(n)) sutunlar.set(n, sutun(n));
+      sutunlar.get(n)?.setVisible(gor);
+    }
+    const durak = yolKonum(Math.round(k));
+    prev.setEnabled(durak > 0);
+    next.setEnabled(durak < YOL_SON);
+    const disinda = yolDisinda(bekleyen, durak);
+    hazir.setVisible(disinda.length > 0);
+    if (disinda.length && (hedef !== disinda[0] || hazir.getData('n') !== disinda.length)) {
+      hedef = disinda[0];
+      hazir.setData('n', disinda.length).setLabel(`${disinda.length} ödül hazır`);
+    }
+    seritGoster(yolKonum(k));
+    ucCiz();
+  };
+  const ucCiz = () => {
+    uc.clear();
+    const x = Math.min(SON_X, ekranX(ucX(yol.puan), yol.konum ?? 0));
+    if (yol.puan >= PASS.tiers * PASS.step) uc.fillStyle(UI.gold, 1).fillRect(SAG, NY - 9, SON_X - SAG, 18);
+    else if (yol.puan > (PASS.tiers - 1) * PASS.step && x > SAG) uc.fillStyle(UI.gold, 1).fillRect(SAG, NY - 9, x - SAG, 18);
+  };
+  const ciz = (puan: number) => {
+    yol.puan = puan;
+    const x = ucX(puan);
+    cizgi.clear();
+    if (puan > 0) {
+      const x0 = SOL - VX + 4;
+      cizgi.fillStyle(UI.gold, 1).fillRoundedRect(x0, NY - 9, Math.max(18, x - x0), 18, 9);
+      cizgi.fillStyle(SNOW, 0.35).fillRoundedRect(x0 + 6, NY - 6, Math.max(6, x - x0 - 12), 4, 2);
+      // ucunda parlak baş (dairenin altına girince görünmez)
+      if (puan < PASS.tiers * PASS.step) cizgi.fillStyle(0x06191b, 1).fillCircle(x, NY, 15).fillStyle(SNOW, 1).fillCircle(x, NY, 12).fillStyle(UI.gold, 1).fillCircle(x, NY, 7);
+    }
+    daireler.forEach((yak, n) => yak(puan >= n * PASS.step));
+    yakSon(puan >= PASS.tiers * PASS.step);
+    ucCiz();
+  };
+  const toplam = Math.min(v.pts, PASS.tiers * PASS.step);
+  passGor(v);
+  goster(yol.konum ?? 0);
+  if (yol.puan >= toplam || !decorative()) ciz(toplam);
+  else {
+    ciz(yol.puan);
+    const say = scene.tweens.addCounter({ from: yol.puan, to: toplam, delay: 200, duration: 600, ease: 'Sine.easeInOut', onUpdate: (tw) => c.active && ciz(tw.getValue() ?? toplam), onComplete: () => c.active && ciz(toplam) });
+    c.once('destroy', () => say.remove());
   }
-  c.add(dots);
+
   c.add(new Button(scene, 1000, 612, 300, 58, 'Pass · yakında', () => showPassSoon(scene), UI.amber, 20));
-  c.add(txt(scene, 1000, 664, offline ? 'Bağlantı yok · ödül almak için bağlan' : 'Mobil uygulamayla gelecek', 13, offline ? UI.goldHex : UI.muted, 800).setOrigin(0.5));
+  c.add(txt(scene, 1000, 664, offline ? 'Bağlantı yok · ödül almak için bağlan' : 'Mobil uygulamayla gelecek', 14, offline ? UI.goldHex : UI.muted, 800).setOrigin(0.5));
+}
+
+/** Solda iki yolun adı. */
+function yolEtiketleri(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassView, theme: PassTheme) {
+  const lg = scene.add.graphics();
+  panel(lg, 18, UST.y, 180, UST.h, 18, UI.panel, 0.95, UI.stroke, 1);
+  panel(lg, 18, PASS_SIRA.y, 180, PASS_SIRA.h, 18, 0x2a2410, 0.97, UI.gold, 1);
+  c.add(lg);
+  c.add(txt(scene, 36, 146, 'ÜCRETSİZ', 20, '#ffffff', 900).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 172, 'Herkese açık', 14, UI.muted, 800).setOrigin(0, 0.5));
+  c.add(fitText(txt(scene, 36, 202, '', 16, UI.goldHex, 900).setOrigin(0, 0.5), `${theme.name} Seti`, 150, 16, 13));
+  c.add(txt(scene, 36, 226, 'birer birer:', 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 248, '6 · 12 · 18 · 24 · 30', 14, '#ffffff', 900).setOrigin(0, 0.5));
+  const got = Object.keys(FREE_SET_TIERS).filter((t) => v.claimed.includes(Number(t))).length;
+  const pg = scene.add.graphics();
+  for (let i = 0; i < 5; i++) {
+    pg.fillStyle(0x06191b, 1).fillRoundedRect(36 + i * 30, 268, 24, 14, 5);
+    pg.fillStyle(i < got ? UI.gold : 0x24484d, 1).fillRoundedRect(37 + i * 30, 269, 22, 12, 4);
+  }
+  c.add(pg);
+  c.add(txt(scene, 36, 441, 'PASS', 22, UI.goldHex, 900).setOrigin(0, 0.5));
+  const chip = scene.add.graphics();
+  chip.fillStyle(0xc0453a, 1).fillRoundedRect(104, 429, 80, 24, 12);
+  c.add([chip, txt(scene, 144, 441, 'yakında', 14, '#ffffff', 900).setOrigin(0.5)]);
+  c.add(txt(scene, 36, 467, 'Her kademede', 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 486, 'özel ödül', 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 509, 'Üstün set:', 14, UI.cream, 800).setOrigin(0, 0.5));
+  c.add(txt(scene, 36, 529, '3 · 9 · 15 · 21 · 30', 14, UI.goldHex, 900).setOrigin(0, 0.5));
+  const passTap = scene.add.zone(18, PASS_SIRA.y, 180, PASS_SIRA.h).setOrigin(0).setInteractive({ useHandCursor: true });
+  onTap(passTap, () => showPassSoon(scene));
+  c.add(passTap);
+}
+
+/** Sağda sabit duran son ödül (30): ücretsiz set (alınabilir) + üstün set (yakında). Dönen: dairesini yakar. */
+function sonOdul(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassView, theme: PassTheme, offline: boolean, claim: (t: number) => void) {
+  const X = SON_X;
+  const alindi = v.claimed.includes(PASS.tiers);
+  const sirada = passSirada(v);
+  c.add(txt(scene, X, 118, `${PASS.tiers} · SON ÖDÜL`, 16, UI.goldHex, 900).setOrigin(0.5));
+  drawSet(scene, c, X, 182, 0.66, false);
+  drawSet(scene, c, X, 468, 0.52, true);
+  c.add(fitText(txt(scene, X, 238, '', 16, '#ffffff', 900).setOrigin(0.5), `${theme.name} Seti`, 170, 16, 13));
+  if (v.tier >= PASS.tiers && !alindi) {
+    const hit = scene.add.zone(1084, 300 - AL_H, 172, AL_H).setOrigin(0).setInteractive({ useHandCursor: true });
+    onTap(hit, () => claim(PASS.tiers));
+    const b = new Button(scene, X, 276, 150, 46, 'Al', () => claim(PASS.tiers), offline ? UI.slate : UI.green, 19);
+    b.setName(`pass-al-${PASS.tiers}`);
+    c.add([hit, b]);
+  } else c.add(txt(scene, X, 268, alindi ? 'Alındı ✓' : '5. eşya: çerçeve', 14, alindi ? UI.greenHex : UI.muted, 800).setOrigin(0.5));
+  const yak = daire(scene, c, PASS.tiers, X);
+  if (!sirada) isaret(scene, c, X, 'BURADASIN', true);
+  else if (sirada.tier === PASS.tiers) isaret(scene, c, X, `${sirada.kalan} puan`, false);
+  c.add(txt(scene, X, 426, 'PASS', 14, UI.goldHex, 900).setOrigin(0.5));
+  c.add(fitText(txt(scene, X, 514, '', 15, UI.goldHex, 900).setOrigin(0.5), `Üstün ${theme.name}`, 170, 15, 13));
+  c.add(txt(scene, X, 535, '+ ay ışıltısı · unvan', 14, UI.cream, 800).setOrigin(0.5));
+  return yak;
+}
+
+/**
+ * Ayın tamamı tek şeritte: 30 kademe, beş set parçası yerinde, hazır ödüller yeşil, ekranda görünen bölüm
+ * çerçeveli. Dokununca yol oraya kayar. Dönen: çerçeveyi ve "Kademe 7–12" yazısını konuma göre çizer.
+ */
+function ayinSeridi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassView, git: (k: number) => void) {
+  const X = 312;
+  const Y = 632;
+  const D = 10;
+  const g = scene.add.graphics();
+  g.fillStyle(0x06191b, 0.95).fillRoundedRect(X - 3, Y - 8, PASS.tiers * D + 6, 16, 8);
+  const dolu = (Math.min(v.pts, PASS.tiers * PASS.step) / PASS.step) * D;
+  if (dolu > 0) g.fillStyle(UI.gold, 1).fillRoundedRect(X, Y - 5, Math.max(10, dolu), 10, 5);
+  for (const t of passClaimable(v)) g.fillStyle(0x06191b, 1).fillCircle(X + (t - 0.5) * D, Y, 5).fillStyle(0x7ee2a0, 1).fillCircle(X + (t - 0.5) * D, Y, 4);
+  c.add(g);
+  for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 603 - (kind === 'frame' ? 8 : 0), kind === 'frame' ? 30 : 34);
+  const cerceve = scene.add.graphics();
+  const yazi = txt(scene, X + (PASS.tiers * D) / 2, 662, '', 17, '#ffffff', 900).setOrigin(0.5);
+  const alan = scene.add.zone(304, 586, 322, 90).setOrigin(0).setInteractive({ useHandCursor: true });
+  alan.on('pointerdown', () => sfx.select());
+  let px = 0;
+  alan.on('pointerdown', (p: Phaser.Input.Pointer) => (px = p.worldX));
+  onTap(alan, () => git(Math.floor((px - X) / D) - 2));
+  c.add([cerceve, yazi, alan]);
+  return (k: number) => {
+    cerceve.clear().lineStyle(3, SNOW, 1).strokeRoundedRect(X + k * D - 1, Y - 11, YOL_GORUNEN * D + 2, 22, 8);
+    const ilk = Math.round(k) + 1;
+    const s = `Kademe ${ilk}–${ilk + YOL_GORUNEN - 1}`;
+    if (yazi.text !== s) yazi.setText(s);
+  };
+}
+
+/**
+ * Yolun parmakla kaydırılması: parmağı birebir izler, uçlarda ağırlaşır, bırakınca parmağın hızına göre en yakın
+ * kademeye oturur; otururken yeniden tutulabilir. `tut`: yolun üstündeki dokunulur parçalar kaydırmayı da başlatır.
+ */
+function kaydirma(scene: Phaser.Scene, c: Phaser.GameObjects.Container, yol: Yol, goster: (k: number) => void) {
+  let el: { x: number; konum: number; iz: { x: number; t: number }[] } | null = null;
+  let kaydi = false;
+  let tw: Phaser.Tweens.Tween | null = null;
+  const koy = (k: number) => {
+    yol.konum = k;
+    goster(k);
+  };
+  const git = (k: number) => {
+    tw?.remove();
+    tw = null;
+    const son = yolKonum(Math.round(k));
+    const ilk = yol.konum ?? 0;
+    if (!decorative() || Math.abs(son - ilk) < 0.01) return koy(son);
+    tw = scene.tweens.addCounter({ from: ilk, to: son, duration: 300, ease: 'Cubic.easeOut', onUpdate: (t) => c.active && koy(t.getValue() ?? son), onComplete: () => {
+      tw = null;
+      if (c.active) koy(son);
+    } });
+  };
+  const basla = (p: Phaser.Input.Pointer) => {
+    tw?.remove();
+    tw = null;
+    kaydi = false;
+    el = { x: p.worldX, konum: yol.konum ?? 0, iz: [{ x: p.worldX, t: performance.now() }] };
+  };
+  const tekerlek = (_p: Phaser.Input.Pointer, dx: number, dy: number) => {
+    const y = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    if (!y || tw || el) return;
+    yol.elle = true;
+    git(Math.round(yol.konum ?? 0) + Math.sign(y));
+  };
+  const tut = (obj: Phaser.GameObjects.GameObject) => {
+    obj.on('pointerdown', basla);
+    obj.on('wheel', tekerlek);
+  };
+  const alan = scene.add.zone(SOL, 94, SAG - SOL, 462).setOrigin(0).setInteractive();
+  tut(alan);
+  const move = (p: Phaser.Input.Pointer) => {
+    if (!el || !p.isDown) return;
+    const d = p.worldX - el.x;
+    if (!kaydi) {
+      if (Math.abs(d) < 12) return;
+      kaydi = true;
+      yol.elle = true;
+      el.x = p.worldX; // eşik kadar sıçramasın
+      return;
+    }
+    el.iz.push({ x: p.worldX, t: performance.now() });
+    if (el.iz.length > 5) el.iz.shift();
+    const k = el.konum - d / PITCH;
+    const sinir = yolKonum(k);
+    koy(sinir + (k - sinir) * 0.3);
+  };
+  const birak = (p: Phaser.Input.Pointer) => {
+    const e = el;
+    el = null;
+    if (!e) return;
+    if (!kaydi) {
+      if (!Number.isInteger(yol.konum)) git(yol.konum ?? 0); // otururken tutulup bırakıldı
+      return;
+    }
+    const a = e.iz[0];
+    const dt = performance.now() - a.t;
+    const hiz = dt > 0 && dt < 200 ? (p.worldX - a.x) / dt : 0;
+    git((yol.konum ?? 0) - (hiz * 160) / PITCH);
+  };
+  scene.input.on('pointermove', move);
+  scene.input.on('pointerup', birak);
+  scene.input.on('pointerupoutside', birak);
+  c.once('destroy', () => {
+    tw?.remove();
+    scene.input.off('pointermove', move);
+    scene.input.off('pointerup', birak);
+    scene.input.off('pointerupoutside', birak);
+  });
+  return { alan, tut, git, kaydi: () => kaydi };
 }
 
 /** Alınan ödülün kutlaması: parça (5 kutu), set (30), tepki ya da KP. */
@@ -774,7 +1055,9 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   g.fillStyle(0x10305a, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 22);
   g.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 18);
   g.fillStyle(SNOW, 0.5);
-  for (const [dx, dy, r] of [[-80, 44, 4], [80, 40, 4], [-84, -62, 3], [84, -60, 3]]) star8(g, dx, dy, r, 0.35);
+  // alttaki iki kar noktası ilerleme kartında yok: "Kademe 8 · 40 puan kaldı" satırının uçlarına biner
+  const ilerleme = !tease && !noAcc && !!v;
+  for (const [dx, dy, r] of [[-84, -62, 3], [84, -60, 3], ...(ilerleme ? [] : [[-80, 44, 4], [80, 40, 4]])]) star8(g, dx, dy, r, 0.35);
   g.fillStyle(UI.gold, 1);
   star8(g, -66, -44, 8, 0.5);
   star8(g, 66, -44, 8, 0.5);
@@ -802,7 +1085,10 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
     groove(bar, -w / 2 + 18, 4, w - 36, 16, 8, 0.95);
     if (v.tier > 0) bar.fillStyle(UI.gold, 1).fillRoundedRect(-w / 2 + 20, 6, Math.max(12, (w - 40) * (v.tier / PASS.tiers)), 12, 6);
     c.add(bar);
-    c.add(txt(scene, 0, 40, `Kademe ${v.tier} / ${PASS.tiers}`, 15, UI.cream, 900).setOrigin(0.5));
+    const sirada = passSirada(v);
+    const uyari = passUyari(v, now);
+    c.add(fitText(txt(scene, 0, uyari ? 34 : 42, '', 15, UI.cream, 900).setOrigin(0.5), sirada ? `Kademe ${v.tier} · ${sirada.kalan} puan kaldı` : `Kademe ${v.tier} / ${PASS.tiers}`, w - 24, 15, 13));
+    if (uyari) c.add(fitText(txt(scene, 0, 55, '', 14, UI.goldHex, 900).setOrigin(0.5), 'Ödülünü ay bitmeden al', w - 24, 14, 13));
   }
   if (claim > 0) {
     const d = scene.add.graphics();
