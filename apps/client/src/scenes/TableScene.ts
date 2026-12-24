@@ -65,7 +65,10 @@ import { zarfCiz } from '../ui/balonCiz';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
+import { bildirKoltuk } from '../net/destek';
 import { parcaGeri } from '../ui/parcaGeri';
+import { kartSikayeti, sikayetAcik } from '../ui/sikayet';
+import { koltukSikayeti } from '../ui/sikayetPlan';
 import { kutuAc } from '../ui/parcaKutusu';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
@@ -750,6 +753,10 @@ export class TableScene extends Phaser.Scene {
     this.pressCharge = null;
     this.pressDrag = false;
     this.wasMyTurn = false;
+    this.sikayet = false;
+    this.sikayetKutusu = false;
+    this.sikayetEdilen = new Set();
+    this.oyuncuydu = new Set();
     this.roundHoldUntil = data.roundStartAt ? data.roundStartAt + ROUND_HOLD_MS : 0;
     this.ringKey = ['', '', '', ''];
     this.seatBubbles = [0, 1, 2, 3].map(() => ({ c: null, shownAt: 0, nextAt: 0 }));
@@ -890,6 +897,7 @@ export class TableScene extends Phaser.Scene {
         this.gifts = true;
         sendGiftPref();
       });
+      void sikayetAcik().then((v) => (this.sikayet = v && this.sys.isActive()));
       // K15: kutu iletisi oyun sonu penceresinden sonra da gelebilir
       this.events.once(
         'shutdown',
@@ -2143,6 +2151,11 @@ export class TableScene extends Phaser.Scene {
   /** Hediyeler: sunucu biliyor mu · bu masada alınan hediye sayısı (koltuk başına) · yanıt bekleyen gönderim. */
   private gifts = false;
   private giftCount = [0, 0, 0, 0];
+  /** Şikâyet: açık mı, kartta neden kutusu açık mı, bu maçta edilenler, bu maçta oyuncu görülen koltuklar. */
+  private sikayet = false;
+  private sikayetKutusu = false;
+  private sikayetEdilen = new Set<number>();
+  private oyuncuydu = new Set<number>();
   /** Koltukların yanında duran (ya da uçmakta olan) hediye; koltuk başına en çok bir tane. */
   private giftTags: (GiftTag | null)[] = [null, null, null, null];
   /** Yanıtı gelmeyen hediyeden sonra yeni gönderim bu ana kadar kapalı (sahne saati, ms). */
@@ -5684,6 +5697,7 @@ export class TableScene extends Phaser.Scene {
 
     // rakipler
     for (let seat = 1; seat < 4; seat++) {
+      if (!s.players[seat].isBot) this.oyuncuydu.add(seat);
       // dağıtmada sıra halkası yok (§34 GORSEL 3. bölüm)
       const active = (s.phase === 'draw' || s.phase === 'action') && s.current === seat && !this.dealBusy;
       const thinking =
@@ -5745,6 +5759,7 @@ export class TableScene extends Phaser.Scene {
     if (myTurn && !this.wasMyTurn) {
       sfx.turn();
       haptic(HAPTIC.medium);
+      if (this.sikayetKutusu && this.overlayKind === 'player') this.closeOverlay(); // şikâyet oyunu bekletmez; gönderildiyse sonucu bildirimle gelir
     }
     this.wasMyTurn = myTurn;
 
@@ -5875,6 +5890,7 @@ export class TableScene extends Phaser.Scene {
     this.finishView = null;
     this.claimBar = null;
     this.claimShown = '';
+    this.sikayetKutusu = false;
     this.overlayTimers.forEach((t) => (t instanceof Phaser.Tweens.Tween ? t.remove() : t.remove(false)));
     this.overlayTimers = [];
     if (this.overlay) {
@@ -7711,7 +7727,8 @@ export class TableScene extends Phaser.Scene {
     const look: Gorunum = mine
       ? { rack: mine.rackTheme, tile: mine.tileTheme, back: mine.backTheme, felt: mine.feltTheme }
       : { rack: this.rackOf(seat) ?? DEFAULT_RACK, tile: p.card?.tile ?? 'tile-klasik', back: p.card?.back ?? 'back-cini', felt: p.card?.felt ?? 'felt-yesil' };
-    c.add(gorunumVitrini(this, look, x0 + lw + 20, by, W - 56 - lw - 20, 268));
+    const vitrin = gorunumVitrini(this, look, x0 + lw + 20, by, W - 56 - lw - 20, 268);
+    c.add(vitrin);
     // hediye: online masada, başkasına, sunucu biliyorsa
     if (seat !== 0 && this.ctrl.online && this.gifts && !this.mode.preview)
       c.add(new Button(this, cx + W / 2 - 104, top + 60, 152, 52, 'Hediye', () => this.openGiftPicker(seat), UI.amber, 18).setIcon(icon('gift'), 24));
@@ -7731,6 +7748,23 @@ export class TableScene extends Phaser.Scene {
       paintMute();
       c.add(mute);
     }
+    if (!this.mode.preview && koltukSikayeti({ acik: this.sikayet, online: this.ctrl.online, koltuk: seat, bot: p.isBot, oyuncuydu: this.oyuncuydu.has(seat) }))
+      kartSikayeti(this, c, {
+        x: cx - W / 2,
+        y: top + H - 52,
+        kutu: { x: x0 + lw + 20, y: by - 24, w: W - 56 - lw - 20, h: 292 },
+        vitrin,
+        edildi: this.sikayetEdilen.has(seat),
+        sustur: canMute,
+        gonder: (neden) => bildirKoltuk(seat, neden),
+        acildi: (acik) => (this.sikayetKutusu = acik),
+        sonuc: (h, kapali) => {
+          if (h.ad === 'gitti') this.sikayetEdilen.add(seat);
+          if (!kapali || !this.sys.isActive()) return;
+          if (h.ad === 'gitti') showNotice(this, 'success', 'Şikâyetin alındı', { place: 'table' });
+          else if (h.ad === 'hata') showNotice(this, 'info', `Şikâyetin gönderilemedi: ${h.mesaj}`, { place: 'table' });
+        },
+      });
     haptic(HAPTIC.light);
   }
 

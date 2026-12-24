@@ -28,6 +28,7 @@ import { openCustomList } from '../ui/customList';
 import { estimateMinutes, handsBrief, handsSummary, roomHands, shortOf } from '../ui/roomRules';
 import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
+import { parcaGeri } from '../ui/parcaGeri';
 import { DavetIzle } from '../ui/davetIzle';
 import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
@@ -310,7 +311,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Android geri tuşu: bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
-    if (formBack() || ustaGeri(this)) return true;
+    if (formBack() || parcaGeri(this) || ustaGeri(this)) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();
     else if (this.handsPop) this.closeHandsPop();
