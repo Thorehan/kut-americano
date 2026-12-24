@@ -365,7 +365,7 @@ function kutuSirala(scene: Phaser.Scene, kok: Phaser.GameObjects.Container, yol:
       if (s) return ac();
       const kalan = yol.kutular.length + (parcaView()?.kutular.some((k) => k.id === ilk) ? 1 : 0);
       yol.kutular = [];
-      if (kalan) showNotice(scene, 'info', `${kalan === 1 ? 'Kutun' : `${kalan} kutun`} Mağaza'daki Parça kutusu'nda bekliyor`);
+      if (kalan) showNotice(scene, 'info', `${kalan === 1 ? 'Kutun' : `${kalan} kutun`} ana menüdeki Parça kutusu'nda bekliyor`);
     } });
   };
   scene.time.delayedCall(1100, ac);

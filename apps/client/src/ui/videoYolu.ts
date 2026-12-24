@@ -118,7 +118,7 @@ export function videoYolYazi(v: VideoYol): string {
 
 /**
  * Günlük haktan düşen video bitti (ödül verildikten sonra çağrılır): sunucuya bildirilir, kutu geldiyse açılır.
- * Bağlantı kopuksa istek saklanır, kutu sonra Mağaza'daki kutulara düşer. Kaynak kapalıysa hiçbir şey olmaz.
+ * Bağlantı kopuksa istek saklanır, kutu sonra ana menüdeki kutulara düşer. Kaynak kapalıysa hiçbir şey olmaz.
  */
 export function videoKutusu(scene: Phaser.Scene) {
   const yol = videoYol();

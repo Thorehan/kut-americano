@@ -171,9 +171,9 @@ export function openPosta(s: Phaser.Scene, opts: PostaOpts): { c: Phaser.GameObj
         flyKp(s, kp, x, y, 48); // 48: yazı pencerenin üst çizgisine değmez; balon eski sayıdan başlar; onKp'den önce
         opts.onKp();
       }
-      // tek kutulu mesaj: kutu hemen ortaya gelir · "Hepsini al": kutular mağazada bekler
+      // tek kutulu mesaj: kutu hemen ortaya gelir · "Hepsini al": kutular ana menüdeki kartta bekler
       if (kutular.length && ids.length === 1) kutuAc(s, { id: kutular[0], bitince: opts.onKp });
-      else if (kutular.length) showNotice(s, 'success', `${kutular.length === 1 ? 'Kutun' : `${kutular.length} kutun`} Mağaza'daki Parça kutusu'nda bekliyor`);
+      else if (kutular.length) showNotice(s, 'success', `${kutular.length === 1 ? 'Kutun' : `${kutular.length} kutun`} ana menüdeki Parça kutusu'nda bekliyor`);
       if (error) showNotice(s, 'warn', kp ? `+${kp} KP alındı, kalanı alınamadı: ${error}` : error);
       else if (!kp && already) showNotice(s, 'info', 'Bu ödül daha önce alınmış');
     }

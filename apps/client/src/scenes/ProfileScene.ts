@@ -76,11 +76,11 @@ import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta'
 import { type AlimAni, alimAni } from '../ui/alimAni';
 import { harcamaTut } from '../ui/kpFly';
 import { PARCA_GEREK, birlestirilebilir, derece, gunKutusuVar, onParca, parcaAcik, parcaView, parcalar } from '../parca';
-import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliDoku, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
+import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
 import { parcaGeri, parcaPencereAcik } from '../ui/parcaGeri';
 import { birlestirAni } from '../ui/parcaKutusu';
 import { videoYazi, videoYol, videoYolYazi, videoYoluCiz } from '../ui/videoYolu';
-import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
+import { donusenBildir } from '../ui/parcaWin';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -1212,7 +1212,6 @@ export class ProfileScene extends Phaser.Scene {
       });
       return;
     }
-    if (parcaAcik()) this.parcaDugmesi(c);
     const isSet = this.shopKind === 'set';
     const all = THEMES.filter((t) => t.kind === this.shopKind);
     const per = isSet ? 2 : 4;
@@ -1462,22 +1461,6 @@ export class ProfileScene extends Phaser.Scene {
       ciz();
     });
     c.add([g, l, z]);
-  }
-
-  /** Parça kutusu penceresi: mağazanın sol altındaki düğme (K15). */
-  private parcaDugmesi(c: Phaser.GameObjects.Container) {
-    c.add(new Button(this, 40 + 120, 684, 240, 48, 'Parça kutusu', () => this.parcaAc(), UI.slate, 18).setIcon(kapaliDoku(this), 42));
-    const dot = balonCiz(this, 40 + 240 - 8, 684 - 18, balon('parca'));
-    if (dot) c.add(dot);
-  }
-
-  private parcaAc() {
-    if (this.sheet || this.pv || this.alim || parcaPencereAcik(this)) return;
-    parcaPenceresi(this, {
-      git: (t) => this.kartaGit(t),
-      kullan: (t) => this.parcaKullan(t),
-      degisti: () => this.redraw(),
-    });
   }
 
   private kartaGit(t: ThemeItem) {
