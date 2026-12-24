@@ -77,6 +77,7 @@ describe('ücretli yol', () => {
     for (const tier of ucretliKademeler(kis)) {
       const r = ucretliOdul(kis, tier)!;
       if (r.tur === 'yuz') expect(passEki(r)).toEqual({ item: 'yuz-kis-sultani', ad: 'Kış Sultanı', yuz: '👳' });
+      else if (r.tur === 'cerceve') expect(passEki(r)).toEqual({ item: r.item, ad: r.item === 'frame-kis-isik' ? 'Kuzey Işığı' : 'Buz Kanadı' });
       else if (r.tur === 'set') expect(P.THEMES.some((t) => t.id === r.item), r.item).toBe(true);
       else if (r.tur === 'ana') expect(P.THEMES.some((t) => t.id === r.urun), r.urun).toBe(true);
       else expect(emoteText(r.emote!)).not.toBe('');

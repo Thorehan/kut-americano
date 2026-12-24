@@ -257,8 +257,8 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       use = 'Masada, ifade tepsisinin Sözler bölümünden gönderirsin.';
     } else if (ek) {
       ekCiz(scene, c, ek, cx, ay, 62);
-      kind = 'Profil resmi';
-      use = yuzUse;
+      kind = ek.yuz ? 'Profil resmi' : 'Çerçeve';
+      use = ek.yuz ? yuzUse : SLOT_USE.frame;
     } else if (r.slot) {
       drawPiece(scene, c, r.slot, cx, ay, r.slot === 'frame' ? 120 : 220, true);
       kind = `${SLOT_KIND[r.slot]} · ${theme.paid.name} seti ${r.piece}/5`;

@@ -69,7 +69,7 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
   const r = kademeOdulu(v, theme, tier);
   const al = sahip && !!r && !alindi && tier <= v.tier;
   const ana = r?.tur === 'ana' ? urun(theme) : null;
-  const yuz = r && passEki(r);
+  const ek = r && passEki(r);
   const cx = x + w / 2;
   const g = scene.add.graphics();
   g.fillStyle(ana ? LACIVERT : ZEMIN, 0.96).fillRoundedRect(x, y, w, h, 14);
@@ -103,10 +103,11 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
   } else if (r?.tur === 'soz' && r.emote) {
     sozBalonu(scene, c, emoteText(r.emote), cx, ay, 13);
     ad = 'Ay sözü';
-  } else if (yuz) {
-    ekCiz(scene, c, yuz, cx, ay, al ? 25 : 30);
-    ad = al ? yuz.ad : 'Profil resmi';
-    alt = yuz.ad;
+  } else if (ek) {
+    // çerçeve yukarı taşar: daire biraz küçük
+    ekCiz(scene, c, ek, cx, ay, ek.yuz ? (al ? 25 : 30) : al ? 20 : 25);
+    ad = al ? ek.ad : ek.yuz ? 'Profil resmi' : 'Çerçeve';
+    alt = ek.ad;
   } else {
     c.add(txt(scene, cx, ay, '?', 26, UI.goldHex, 900).setOrigin(0.5).setAlpha(0.7));
     c.add(txt(scene, cx, y + 95, 'İçeriği\nyakında açıklanır', 13, UI.cream, 900).setOrigin(0.5).setAlign('center'));
@@ -275,7 +276,7 @@ function icerikPencere(scene: Phaser.Scene, v: PassView, theme: PassTheme) {
   yaz(sag, y0 + 262, `${theme.paid.name} Seti`, 23, UI.goldHex);
   yaz(sag, y0 + 294, '5 eşya, birer birer', 16, UI.cream, 800);
   const say = (tur: UcretliOdul['tur']) => (v.paid?.tiers ?? []).filter((t) => ucretliOdul(theme, t)?.tur === tur).length;
-  const hap: [string, number][] = [...([[say('soz'), 'ay sözü'], [say('yuz'), 'profil resmi']] as const).filter(([n]) => n).map(([n, s]): [string, number] => [`${n} ${s}`, 200]), ['Ücretsiz yolun ödülleri de senin', 370]];
+  const hap: [string, number][] = [...([[say('soz'), 'ay sözü'], [say('yuz'), 'profil resmi'], [say('cerceve'), 'çerçeve']] as const).filter(([n]) => n).map(([n, s]): [string, number] => [`${n} ${s}`, 160]), ['Ücretsiz yolun ödülleri de senin', 340]];
   let x = cx - (hap.reduce((n, [, w]) => n + w, 0) + 14 * (hap.length - 1)) / 2;
   for (const [s, w] of hap) {
     groove(g, x, y0 + 346, w, 40, 20, 0.85);
@@ -428,8 +429,8 @@ export function ucretliAlindi(scene: Phaser.Scene, r: UcretliOdul, v: PassView, 
     return void showNotice(scene, 'success', `Ana parça senin · ${a.t.name} ${anaParcalar(v).length}/${a.tiers.length}`);
   }
   if (r.tur === 'soz' && r.emote) return void showNotice(scene, 'success', `"${emoteText(r.emote)}" senin · masada Sözler bölümünde`);
-  const yuz = passEki(r);
-  if (yuz) return void showNotice(scene, 'success', `${yuz.ad} senin · Profil > Görünüm'den seç`, { pic: (q, x, y, h) => faceImage(q, x, y, h / 2, yuz.yuz)! });
+  const yuz = passEki(r)?.yuz;
+  if (yuz) return void showNotice(scene, 'success', `${passEki(r)!.ad} senin · Profil > Görünüm'den seç`, { pic: (q, x, y, h) => faceImage(q, x, y, h / 2, yuz)! });
   const t = r.item ? THEMES.find((x) => x.id === r.item) : undefined;
   if (t) showNotice(scene, 'success', `${t.name} senin · Mağaza'dan tak`);
 }

@@ -248,6 +248,9 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-kis-ustun', kind: 'rack', name: 'Kış Sarayı Istakası', price: 0, pass: 'kis', ucretli: true },
   { id: 'felt-kis-ustun', kind: 'felt', name: 'Kış Sarayı Masası', price: 0, pass: 'kis', ucretli: true },
   { id: 'frame-kis-ustun', kind: 'frame', name: 'Kış Sarayı Çerçevesi', price: 0, pass: 'kis', ucretli: true },
+  // set dışı: ücretli yolun 13. ve 25. kademesinde (çizimleri ui/kisCerceve.ts'te)
+  { id: 'frame-kis-isik', kind: 'frame', name: 'Kuzey Işığı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'frame-kis-kanat', kind: 'frame', name: 'Buz Kanadı', price: 0, pass: 'kis', ucretli: true },
   { id: 'rack-kis-gol', kind: 'rack', name: 'Gece Gölü', price: 0, pass: 'kis', ucretli: true },
   // kısa süreli satılan göl ıstakaları (çizimleri golIstaka.ts'te; satış günleri sunucudan)
   { id: 'rack-gol-kiyisi', kind: 'rack', name: 'Göl Kıyısı', price: 7000, sureli: true, added: 2 },

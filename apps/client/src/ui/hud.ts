@@ -9,6 +9,7 @@ import { fmt } from './rewards';
 import { type KpTarget, registerKp } from './kpFly';
 import { EASE, decorative } from './tokens';
 import { faceImage } from './yuzCiz';
+import { buzKanadi, kuzeyCerceve } from './kisCerceve';
 
 /**
  * Menü arka planı: düz zemin + üstte çini deseni (tek döşeme katmanı). `drift` ile desen çok yavaş
@@ -376,7 +377,9 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     }
     g.fillStyle(0x06191b, 1).fillCircle(x, y - r - w * 1.05, w * 0.62);
     g.fillStyle(0xffcf52, 1).fillCircle(x, y - r - w * 1.05, w * 0.42);
-  } else if (frame === 'frame-tac') {
+  } else if (frame === 'frame-kis-isik') kuzeyCerceve(g, x, y, r, w);
+  else if (frame === 'frame-kis-kanat') buzKanadi(g, x, y, r, w);
+  else if (frame === 'frame-tac') {
     // altın halka + üstte taç
     const cy = y - r - w * 1.2;
     const crown = [
