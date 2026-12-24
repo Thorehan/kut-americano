@@ -69,13 +69,13 @@ Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `
 | Kalıcı Olarak Sil, sonra oyun adını aynen yazma; hata yazıları; bitince oyun baştan açılır | `apps/client/src/scenes/MenuScene.ts:949-1022` |
 | Sunucuya ulaşılamazsa ya da sunucu hesabı tanımazsa (401) hiçbir şey silinmez; "Hesap silinemedi" penceresi, Yeniden dene, Yalnız bu cihazdan sil | `apps/client/src/silSonuc.ts`; `apps/client/src/ui/silinemedi.ts`; `apps/client/src/account.ts:1200-1209` (40f05fe) |
 | Cihazdan silinenler | `apps/client/src/profile.ts` `resetProfile` |
-| Ad 30 gün bekler, kayıt kendiliğinden silinmez | `packages/core/src/names.ts:29,42-65` |
-| Arkadaşlara haber (en çok 40 hesap), engel listeleri | `packages/core/src/social.ts:74,114,567-580` |
-| Davet kaydında kalanlar | `packages/core/src/referral.ts:65-91` |
+| Ad 30 gün bekler, sonra kayıt silinir | `packages/core/src/names.ts` `holdMs`, `nameExpired`; `apps/worker/src/index.ts` `nameSweep` (9a88414) |
+| Arkadaş, davet ve engel listelerinden çıkarma; kalanı parça parça | `packages/core/src/social.ts` `socialCleanup`, `silmeParca` (9a88414) |
 | Altyapı yedeği 30 güne kadar | Cloudflare belgesi; silinen hesabı kapsayıp kapsamadığı doğrulanmadı, bu yüzden "kalabilir" |
 
 - **Bugün yalnız misafir hesap var** (giriş sistemi kapalı), bu yüzden sayfa parolasız akışı anlatır. Giriş açılınca eklenecek: giriş adı ve parolası olan hesapta ad yerine parola istenir; yalnız Google ya da Apple ile bağlı hesapta ad yazılır; oturum kapandıysa önce giriş yapılır (`packages/core/src/auth.ts:977-987`, `MenuScene.ts:951-993`). "Parola istenmez" cümlesi o gün değişir.
-- **Mağazadan önce eksik: iletişim adresi.** Sayfa 2026-12-24'te adressiz yayınlandı (kullanıcı kararı). Cihazı elinde olmayanın ve "Hesap silinemedi" görenin başvuracağı yer yok; sitede yayında bir iletişim sayfası da yok. Adres belli olunca "Silemiyorsan" bölümünün son maddesine eklenir.
+- **İletişim adresi (kullanıcı 2026-12-24):** kuralokey-destek@googlegroups.com, "Silemiyorsan" bölümünün sonunda (`#yaz`). Yanıt süresi yazılmadı; yalnız ad ve hesap numarasıyla e-postadan hesap silinmez (kullanıcı kararı 2026-12-24). Adres satır sonunda tireden bölünmez, dar ekranda yalnız @ önünden bölünür (`.eposta`).
+- **"Neler kalır" 9a88414'e göre düzeltildi:** ad kaydı 30 gün dolunca silinir (`apps/worker/src/index.ts` `nameSweep`); arkadaş, davet ve engel listelerinden çıkarılır, kalanı parça parça (`social.ts` `socialCleanup`, `silmeParca`; `referral.ts` `forgetReferral`); eski engeller, engelleyen arkadaş listesini açınca bildirilir (`social.ts` `engelKuyruk`). Google bağlantısı hesapla silinir (`auth.ts` `authCleanup`).
 - **Yayın sırası:** bu sayfa, oyunun `ayarlar-b` 8eab7c3 sürümünden ÖNCE yayınlanmaz. O sürüm 40f05fe ile yayına çıktı; bu şart tamam.
 - **Uygulama çıkınca eklenecek:** uygulamada oynayan hesabını uygulamanın içinden siler (Ayarlar › Hesap › Hesabı sil); sayfadaki bağlantı uygulamayı açmaz.
 

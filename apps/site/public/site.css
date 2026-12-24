@@ -197,6 +197,7 @@ p { margin: 0 0 0.9em; }
 .paper .lead { color: var(--ink-soft); }
 /* sayı dizisi (1-2-3) satır sonunda bölünmez; build.mjs diziBolunmez sarar */
 .dizi { white-space: nowrap; }
+.eposta { display: inline-block; }
 .paper strong { font-weight: 900; color: #0b2a2d; }
 .paper ul, .paper ol { padding-left: 1.2em; margin: 0 0 1em; }
 .paper li { margin-bottom: 0.35em; }
