@@ -62,6 +62,9 @@ img { max-width: 100%; }
 }
 .top-in { max-width: 1160px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--cream); flex: 0 0 auto; }
+/* logonun dokunma alanı görünmez payla 44 px (görünen taşlar 34 px; pay üst çubuğun 10 px iç payında kalır) */
+.logo { position: relative; }
+.logo::after { content: ""; position: absolute; inset: -5px -4px; }
 .logo-tiles { display: flex; gap: 3px; }
 .logo-tiles span {
   width: 26px; height: 34px; border-radius: 6px;
@@ -226,6 +229,7 @@ p { margin: 0 0 0.9em; }
 .cta-box { margin-top: 26px; border-radius: 18px; padding: 18px; background: #0f3438; color: var(--cream); display: grid; gap: 12px; justify-items: start; }
 .cta-box b { font-size: 20px; font-weight: 900; }
 .cta-box span { color: var(--muted); }
+.cta-box .play { min-height: 44px; box-sizing: border-box; }
 
 .next { display: grid; gap: 10px; margin-top: 18px; }
 .next a { display: block; padding: 12px 14px; border-radius: 14px; background: #f1e6cc; text-decoration: none; color: #0f3438; font-weight: 900; }

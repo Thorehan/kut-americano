@@ -126,6 +126,42 @@ function readPart(src) {
   return { meta: JSON.parse(m[1]), body: raw.slice(m[0].length).trimEnd() };
 }
 
+/**
+ * Son satırda tek kelime kalmasın: paragraf, madde ve başlıkların son iki kelimesi bölünmez boşlukla bağlanır
+ * (kaynakta elle `&nbsp;` yazmaya gerek kalmaz; yazılmışsa olduğu gibi kalır). Dört kelimeden kısa metne,
+ * içinde liste ya da paragraf olan maddeye ve <script> içine dokunulmaz.
+ */
+export function sonSatir(html) {
+  const bagla = (hepsi, ac, etiket, ic, kapa) => {
+    if (/<(?:p|li|ul|ol|div|table|h[1-6])\b/.test(ic)) return hepsi;
+    const parca = ic.split(/(<[^>]*>)/); // tek sıradakiler etiket
+    const kelime = ic.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim().split(/\s+/).length;
+    if (kelime < 4) return hepsi;
+    let sonra = false; // sağda en az bir kelime var mı
+    for (let i = parca.length - 1; i >= 0; i--) {
+      if (i % 2) continue;
+      const m = parca[i].match(/^([\s\S]*?)(\s*)$/);
+      const [govde, bosluk] = [m[1], m[2]];
+      if (sonra && bosluk) {
+        parca[i] = `${govde}&nbsp;`;
+        break;
+      }
+      if (!govde) continue;
+      const k = govde.search(/(?:\s+|&nbsp;)(?:(?!&nbsp;)\S)+$/);
+      if (k >= 0) {
+        parca[i] = govde.slice(0, k) + govde.slice(k).replace(/^\s+/, '&nbsp;') + bosluk;
+        break;
+      }
+      sonra = true;
+    }
+    return ac + parca.join('') + kapa;
+  };
+  return html
+    .split(/(<script\b[\s\S]*?<\/script>)/)
+    .map((x, i) => (i % 2 ? x : x.replace(/(<(p|li|h[1-3])(?:\s[^>]*)?>)([\s\S]*?)(<\/\2>)/g, bagla)))
+    .join('');
+}
+
 export function render(page) {
   const { meta, body: raw } = readPart(page.src);
   // <!--sahne:KİMLİK-->, <!--serit:eller-->, <!--istaka:dizilir--> yerine oynatılan parça (sahne.mjs); durum CSS'i <head> içine
@@ -145,7 +181,7 @@ export function render(page) {
     itemListElement: [[bc[1], '/'], [bc[2], href(page.slug)]].map(([name, u], k) => ({ '@type': 'ListItem', position: k + 1, name, item: `${SITE}${u}` })),
   };
   // "Hemen oyna" kutusu ve sonraki sayfalar makalenin sonuna (</article> öncesi)
-  const main = page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body;
+  const main = sonSatir(page.next ? body.replace(/\n\s*<\/article>/, `${tail(page)}\n  </article>`) : body);
   return `<!doctype html>
 <html lang="tr">
 <head>
