@@ -1,0 +1,127 @@
+// Eski hesap yükseltme denemesi: önceki sürüm yerel sunucuda (workerd) hesapları yazar, bu sürüm aynı kayıtları açar;
+// sonra parça kutularının kapalı / test / açık / dur kipleri denenir (adımlar: test-local-parca.mjs).
+// Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
+// Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
+// kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
+// Oranlar uydurmadır. Deneme kodu her koşuda rastgeledir; hesap anahtarları yalnız geçici dosyada durur, çıktıda gizlenir.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WIN = process.platform === 'win32';
+const KOK = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PORT = 8797;
+const ADRES = `http://127.0.0.1:${PORT}`;
+const git = (...a) => execFileSync('git', a, { cwd: KOK, encoding: 'utf8' }).trim();
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const AYAR = JSON.stringify({
+  dagilim: { seyrek: 60, nadir: 30, efsane: 10 }, tekrar: 10, kp: { seyrek: 50, nadir: 200, efsane: 500 }, acik: { seyrek: 2, nadir: 1, efsane: 1 },
+  sira: [40, 30, 20, 10], gunluk: 2, bekleyen: 4, gunAra: 6, fiyat: 800, hafta: 1, video: { sayi: 5, ara: 0 },
+});
+const KOD = `yerel-${randomBytes(14).toString('hex')}`;
+const SIFRE = `yerel-${randomBytes(14).toString('hex')}`;
+
+if (git('status', '--porcelain', '--untracked-files=no')) {
+  console.error('Kaydedilmemiş değişiklik var: önce commit.');
+  process.exit(1);
+}
+const YENI = git('rev-parse', 'HEAD');
+const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd: KOK, encoding: 'utf8' }).stdout.trim() || YENI;
+const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
+
+const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
+const hesap = join(dizin, 'hesap.json');
+const betik = join(dizin, 'adimlar.mjs');
+copyFileSync(join(KOK, 'apps/worker/test-local-parca.mjs'), betik); // eski sürüme geçince dosya değişebilir
+
+/** Hesap kimliği, anahtarı ve deneme kodu herkese açık kayda yazılmaz. */
+function gizle(s) {
+  const gizli = [KOD, SIFRE];
+  if (existsSync(hesap)) for (const h of Object.values(JSON.parse(readFileSync(hesap, 'utf8')))) if (h?.token) gizli.push(h.token, ...h.token.split('.'), h.id);
+  return gizli.filter((x) => typeof x === 'string' && x.length > 5).sort((a, b) => b.length - a.length).reduce((t, x) => t.replaceAll(x, '***'), s);
+}
+
+function wranglerYolu() {
+  for (let d = KOK; ; d = dirname(d)) {
+    const y = join(d, 'node_modules/wrangler/bin/wrangler.js');
+    if (existsSync(y)) return y;
+    if (dirname(d) === d) throw new Error('wrangler bulunamadı (npm ci)');
+  }
+}
+
+let sunucu = null;
+async function kapat() {
+  const s = sunucu;
+  sunucu = null;
+  if (!s || s.exitCode !== null) return;
+  const bitti = new Promise((r) => s.once('exit', r));
+  if (WIN) spawnSync('taskkill', ['/PID', String(s.pid), '/T', '/F']);
+  else process.kill(-s.pid, 'SIGTERM');
+  await Promise.race([bitti, bekle(10_000)]);
+  if (!WIN) {
+    try {
+      process.kill(-s.pid, 'SIGKILL'); // kalan alt süreç
+    } catch {
+      /* hepsi kapanmış */
+    }
+  }
+}
+
+const acikMi = () => fetch(`${ADRES}/v1/surum`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+
+async function asama(ad, adim, vars = {}) {
+  console.log(`\n== ${ad}`);
+  if (await acikMi()) throw new Error(`${PORT} kapısında başka bir sunucu açık`);
+  let kayit = '';
+  const v = Object.entries({ ALLOWED_ORIGINS: '', ...vars }).flatMap(([k, x]) => ['--var', `${k}:${x}`]);
+  const s = spawn(process.execPath, [wranglerYolu(), 'dev', 'apps/worker/test-local-72-entry.ts', '-c', 'wrangler.jsonc', '--local', '--port', String(PORT), '--inspector-port', String(PORT + 1), '--persist-to', join(dizin, 'depo'), ...v], {
+    cwd: KOK, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  sunucu = s;
+  for (const a of [s.stdout, s.stderr]) a.on('data', (d) => (kayit += d));
+  let tamam = false;
+  try {
+    const son = Date.now() + 120_000;
+    let acik = false;
+    while (!(acik = await acikMi()) && s.exitCode === null && Date.now() < son) await bekle(500);
+    if (!acik) throw new Error('sunucu açılmadı');
+    const r = spawnSync(process.execPath, [betik, ADRES, adim, hesap], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, YEREL_KOD: KOD } });
+    process.stdout.write(gizle(`${r.stdout}${r.stderr}`));
+    if (r.status !== 0) throw new Error(`"${ad}" aşaması geçmedi`);
+    tamam = true;
+  } finally {
+    await kapat();
+    if (!tamam) console.log(`--- sunucu kaydının sonu\n${gizle(kayit).slice(-3000)}`);
+  }
+}
+
+/** Bağımlılıklar iki sürümde farklıysa yeniden kurulur. */
+function gec(surum, onceki) {
+  git('checkout', '-q', '--detach', surum);
+  if (spawnSync('git', ['diff', '--quiet', onceki, surum, '--', 'package-lock.json'], { cwd: KOK }).status !== 0) execFileSync('npm', ['ci'], { cwd: KOK, stdio: 'inherit', shell: WIN });
+}
+
+let hata = null;
+try {
+  console.log(`önceki sürüm ${ESKI.slice(0, 7)} → bu sürüm ${YENI.slice(0, 7)}`);
+  gec(ESKI, YENI);
+  await asama('önceki sürüm hesapları yazar', 'yaz');
+  gec(YENI, ESKI);
+  const P = (PARCA) => ({ PARCA, PARCA_AYAR: AYAR });
+  await asama('bu sürüm açar, parça kapalı', 'bak');
+  await asama('PARCA=test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
+  await asama('PARCA=1', 'acik', P('1'));
+  await asama('PARCA=dur', 'dur', P('dur'));
+} catch (e) {
+  hata = e;
+} finally {
+  await kapat();
+  git('checkout', '-q', DONUS);
+  rmSync(dizin, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
+console.log(hata ? `\nHATA: ${gizle(String(hata.message))}` : '\nYükseltme denemesi geçti.');
+process.exit(hata ? 1 : 0);

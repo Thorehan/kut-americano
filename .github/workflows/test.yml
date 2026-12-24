@@ -38,6 +38,24 @@ jobs:
       - name: Site üretimi (fark çıkmamalı)
         run: |
           npm run site
+          git status --porcelain -- apps/site
           git diff --exit-code -- apps/site
+          test -z "$(git status --porcelain -- apps/site)"
       - name: Sunucu kuru denemesi
         run: npx wrangler deploy --dry-run
+
+  # Yayındaki sürümün yazdığı hesaplar bu sürümle açılabiliyor mu (yerel workerd, gerçek sunucuya istek gitmez).
+  yukseltme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Eski hesap yükseltme denemesi
+        run: node apps/worker/test-yukseltme.mjs origin/main
