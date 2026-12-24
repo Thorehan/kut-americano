@@ -65,8 +65,8 @@ export function parcaTestPenceresi(scene: Phaser.Scene, depth: number, degisti: 
   const bx = (i: number) => x0 + W - 28 - bw / 2 - (3 - i) * (bw + 10);
   const secim = <T>(y: number, ad: string, l: [T, string][], deger: () => T, yaz: (v: T) => void) => {
     c.add(txt(scene, x0 + 28, y, ad, 19, '#ffffff', 900).setOrigin(0, 0.5));
-    // beşinci seçenek satıra sığsın diye düğmeler daralır
-    const en = l.length > 4 ? 130 : bw;
+    // beşinci ve altıncı seçenek satıra sığsın diye düğmeler daralır
+    const en = l.length > 5 ? 112 : l.length > 4 ? 130 : bw;
     const bs = l.map(([v, s], i) =>
       new Button(scene, x0 + W - 28 - en / 2 - (l.length - 1 - i) * (en + 10), y, en, 48, s, () => {
         yaz(v);
