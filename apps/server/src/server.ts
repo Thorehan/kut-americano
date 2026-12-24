@@ -110,6 +110,7 @@ import {
   type AuthTokenOp,
   memoryAuthIndex,
   authCleanup,
+  dropExtMail,
   authForgot,
   authLogin,
   authOpOf,
@@ -332,7 +333,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                 nonce: () => newNonce(cfg.pepper, Date.now()),
                 identify: (b) => identify(b, cfg),
                 login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b),
-                attach: (id, who) => authExtAttach(accounts.store(id), id, who, env),
+                attach: (id, who) => authExtAttach(accounts.store(id), who),
                 moveInfo: (id, secret) => authMoveInfo(accounts.store(id), secret),
                 moveEnd: (id, secret, who, b) => authMoveEnd(accounts.store(id), id, secret, who, b, env),
               },
@@ -575,6 +576,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
+        // eski sürümün Google'dan alıp yazdığı e-posta adresi silinir
+        if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && authEnv) await dropExtMail(accounts.store(tok.id), tok.id, authEnv).catch(() => false);
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200) await syncNameAudit(accounts.store(tok.id), tok.id, audits, ownerIds.includes(tok.id)).catch(() => false);
         // K10: test kodu şimdi kabul edildiyse dizine "katıldı"

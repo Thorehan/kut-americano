@@ -391,16 +391,6 @@ function linkMail(to: string, p: AuthProvider, on: boolean): Mail {
 
 export const PROVIDER_NAME: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
 
-/** Parolası olmayan (yalnız Apple / Google ile girilen) hesaba "unuttum" yanıtı: kod yok, yalnız bilgi. */
-function noPasswordMail(to: string, ids: ProviderId[]): Mail {
-  const names = [...new Set(ids.map((x) => PROVIDER_NAME[x.p]))].join(' ya da ');
-  return {
-    to,
-    subject: 'Hesabına nasıl girersin',
-    text: `Bu adrese bağlı Küt: Kural Okey hesabına ${names} ile giriliyor; hesabın ayrı bir parolası yok, bu yüzden yenileme kodu göndermedik.\n\nGiriş Yap ekranında ${names} ile devam et. O hesabın parolasını unuttuysan onu ${names} üzerinden yenilemelisin.\nBu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; hesabında bir şey değişmez.${MAIL_FOOT}`,
-  };
-}
-
 // ------------------------------------------------------------------ ortak adımlar
 
 export const err = (status: number, message: string, extra: Record<string, unknown> = {}): ApiResult => ({ status, body: { error: message, ...extra } });
@@ -758,28 +748,40 @@ async function patchAuth(store: AccountStore, now: number, change: (a: AuthData)
   return true;
 }
 
-/** Dış kimliği hesaba yaz; hesapta e-posta yoksa ve dizinde yer varsa kesin bilinen adres de yazılır. Geri alma işlevi döner. */
-async function attach(store: AccountStore, a: AuthData, who: ExternalId, selfId: string, env: AuthEnv, now: number): Promise<(() => Promise<void>) | null> {
-  const mail = !a.email && who.email ? await mailKey(env.pepper, who.email) : '';
-  const added = !!mail && (await env.mails.add(mail, selfId, AUTH_LIMITS.mailAccounts));
+/** Dış kimliği hesaba yaz (sağlayıcıdan gelen e-posta adresi SAKLANMAZ). Geri alma işlevi döner; yazılamadıysa null. */
+async function attach(store: AccountStore, who: ExternalId, now: number): Promise<(() => Promise<void>) | null> {
   let wrote = false;
-  let used = false;
   await patchAuth(store, now, (x) => {
     if (x.ids?.some((y) => y.p === who.p)) return x;
     wrote = true;
-    used = added && !x.email;
-    return { ...x, ids: [...(x.ids ?? []), { p: who.p, sub: who.sub, at: now }], at: x.at ?? now, ...(used ? { email: who.email, emailAt: now } : {}) };
+    return { ...x, ids: [...(x.ids ?? []), { p: who.p, sub: who.sub, at: now }], at: x.at ?? now };
   });
-  const dropMail = async () => void (added && (await env.mails.remove(mail, selfId)));
-  if (!used) await dropMail();
   if (!wrote) return null;
   return async () => {
     await patchAuth(store, now, (x) => {
       const ids = x.ids?.filter((y) => y.p !== who.p || y.sub !== who.sub);
-      return { ...x, ids: ids?.length ? ids : undefined, ...(used && x.email === who.email ? { email: undefined, emailAt: undefined } : {}) };
+      return { ...x, ids: ids?.length ? ids : undefined };
     });
-    if (used) await dropMail();
   };
+}
+
+/** Önceki sürümlerin sağlayıcıdan alıp yazdığı adres: oyuncunun kendi doğruladığı adres her zaman giriş adıyla birliktedir. */
+const extMailOf = (rec: AccountRecord | null) => (rec?.auth?.email && !rec.auth.user ? rec.auth.email : null);
+
+/**
+ * Sağlayıcıdan gelip saklanmış e-posta adresini hesaptan ve adres dizininden siler (profil okununca çağrılır).
+ * Önce dizin, sonra kayıt: yarıda kalırsa sonraki okuma tamamlar. Oyuncunun kendi yazıp doğruladığı adrese dokunmaz.
+ */
+export async function dropExtMail(store: AccountStore, selfId: string, env: Pick<AuthEnv, 'pepper' | 'mails'>, now = Date.now()): Promise<boolean> {
+  const mail = extMailOf(await store.load());
+  if (!mail) return false;
+  const key = await mailKey(env.pepper, mail);
+  await env.mails.remove(key, selfId);
+  const cur = await store.load();
+  if (extMailOf(cur) === mail) return patchAuth(store, now, ({ email: _, emailAt: __, ...x }) => x);
+  // bu arada oyuncu aynı adresi kendisi doğruladı: dizin satırı onundur
+  if (cur?.auth?.email === mail) await env.mails.add(key, selfId, AUTH_LIMITS.mailAccounts);
+  return false;
 }
 
 /** Bu hesaba (misafir dahil) dış kimlik bağla: hesap kimliği ve ilerleme aynı kalır. */
@@ -797,7 +799,7 @@ async function link(store: AccountStore, a: AuthData, selfId: string, who: Exter
   if (owner && owner !== selfId) return taken();
   if (!(await env.exts.use(who.key, who.nonce, who.until))) return usedProof(who.p);
   // önce kayıt, sonra dizin: dizin hiçbir zaman bağlantıyı bilmeyen bir hesabı göstermez
-  const undo = cur ? async () => {} : await attach(store, a, who, selfId, env, now);
+  const undo = cur ? async () => {} : await attach(store, who, now);
   if (!undo) return err(409, 'Hesap az önce değişti, yeniden dene.');
   if (!(await env.exts.claim(who.key, selfId))) {
     await undo();
@@ -836,9 +838,8 @@ export async function authExtLogin(store: AccountStore, selfId: string, who: Ext
 }
 
 /** Az önce açılmış boş hesaba dış kimliği yaz. */
-export async function authExtAttach(store: AccountStore, selfId: string, who: ExternalId, env: AuthEnv, now = Date.now()): Promise<void> {
-  const rec = await store.load();
-  if (rec) await attach(store, authOf(rec, now), who, selfId, env, now);
+export async function authExtAttach(store: AccountStore, who: ExternalId, now = Date.now()): Promise<void> {
+  await attach(store, who, now);
 }
 
 // ------------------------------------------------------------------ misafir hesabını başka tarayıcıda sürdürme
@@ -923,23 +924,12 @@ export async function authLogin(store: AccountStore, selfId: string, user: strin
 
 /**
  * Parolamı unuttum: doğrulanmış e-posta varsa sıfırlama kodu gider. Parolası olmayan (yalnız Apple / Google)
- * hesapta kod yerine bilgi e-postası gider. `who`: giriş adı; ya da (yalnız parolasız hesapta, giriş adı
- * olmayabileceği için) hesabın doğrulanmış e-postası. Yanıt her durumda aynı (çağıran verir).
+ * hesabın adresi saklanmaz, ona bir şey gitmez. `who`: giriş adı. Yanıt her durumda aynı (çağıran verir).
  */
 export async function authForgot(store: AccountStore, selfId: string, who: string, env: AuthEnv, now = Date.now()): Promise<void> {
   const rec = await store.load();
   const email = rec?.auth?.email;
-  if (!rec?.auth || !who || !email) return;
-  if (!rec.auth.pw) {
-    if (!rec.auth.ids?.length || (rec.auth.user !== who && email !== who)) return;
-    const a = authOf(rec, now);
-    const g = sendGate(a, email, now);
-    if ('wait' in g) return;
-    await store.save({ ...rec, auth: { ...a, sends: g.sends } });
-    await env.send(noPasswordMail(email, rec.auth.ids)).catch(() => {});
-    return;
-  }
-  if (rec.auth.user !== who) return;
+  if (!rec?.auth?.pw || !who || !email || rec.auth.user !== who) return;
   await sendCode(store, rec, authOf(rec, now), selfId, 'reset', email, env, now).catch(() => {});
 }
 
@@ -1125,8 +1115,6 @@ export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPubli
   const ids = await env.mails.list(key);
   const found = await Promise.all(ids.map((id) => env.account(id).userFor(email).catch(() => null)));
   const users = found.filter((u): u is string => !!u);
-  // parolayla girilmeyen hesap: giriş adı yerine nasıl girildiği yazılır (parolalı hesapta bu çağrı etkisizdir)
-  for (const [i, u] of found.entries()) if (!u) await env.account(ids[i]).forgot(email).catch(() => {});
   if (users.length) await env.send(remindMail(email, users)).catch(() => {});
   return ok({ ok: true });
 }

@@ -24,7 +24,7 @@ export interface ExternalId {
   sub: string;
   /** Dizin anahtarı (HMAC): düz kimlik dizinde tutulmaz. */
   key: string;
-  /** Yalnız sağlayıcının sahibi olduğunu kesin bildiği adres (küçük harf). */
+  /** Yalnız sağlayıcının sahibi olduğunu kesin bildiği adres (küçük harf). İstek boyunca kullanılır, SAKLANMAZ. */
   email?: string;
   nonce: string;
   /** Nonce en geç bu ana dek geçerliydi (kullanıldı kaydı o zamana dek tutulur). */

@@ -207,6 +207,7 @@ import {
   type AuthTokenOp,
   type Mail,
   authCleanup,
+  dropExtMail,
   authForgot,
   authLogin,
   authOpOf,
@@ -1047,6 +1048,8 @@ export class AccountDO extends DurableObject<Env> {
     }
     // hareketsiz misafir hesap: son açılış ve ilk denetim anı (günde en çok bir yazma)
     if (id && (op === 'get' || op === 'put') && r.status === 200 && (await hesapGoruldu(this.store(), id).catch(() => false))) await this.alarmAt(Date.now() + HAREKETSIZ.denetMs);
+    // eski sürümün Google'dan alıp yazdığı e-posta adresi silinir (bir kez yazar)
+    if (id && op === 'get' && r.status === 200 && aenv) await dropExtMail(this.store(), id, aenv).catch(() => false);
     // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
     if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
     return r;
@@ -1327,7 +1330,7 @@ export class AccountDO extends DurableObject<Env> {
 
   async authExtAttach(id: string, who: ExternalId): Promise<void> {
     const env = this.authEnv();
-    if (env) await authExtAttach(this.store(), id, who, env);
+    if (env) await authExtAttach(this.store(), who);
   }
 
   async authMoveInfo(secret: string): Promise<ApiResult> {

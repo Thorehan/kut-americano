@@ -68,7 +68,7 @@ function dunya(a: IlkAyar | null = AYAR) {
         async bagla(sub: string, p: 'google' | 'apple' = 'google') {
           const key = await extKey(kimlik.pepper, { p, sub });
           expect(await idx.exts.claim(key, id)).toBe(true);
-          await authExtAttach(store, id, { p, sub, key, nonce: 'n', until: simdi + DK } as never, kimlik, simdi);
+          await authExtAttach(store, { p, sub, key, nonce: 'n', until: simdi + DK }, simdi);
         },
         ilk: async (op: IlkOp, body: unknown = {}, s = secret) => {
           const r = await ilkRequest(store, id, s, op, body, { ayar: w.ayar, ucretli: 'acik', parca: null, env: w.kimlik }, secretMatches, simdi);
