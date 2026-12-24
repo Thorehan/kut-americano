@@ -151,7 +151,7 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Yakından bakma: basılı tut ya da iki parmak; Ayarlar'dan kapanır | `ui/settings.ts:175-176`; `yakinBak.ts` |
 | El sonu tablosunda "Cezalar" sütunu (İşlek atma, Okey çaldırma, Elde okey); Çift Eli'nde elde kalan okey taşların içinde | `TableScene.ts:6089-6100`; `view/finishPlan.ts:24-31`; `game.ts` `ExtraParts` |
 | Hazır ifadeler, serbest yazı yok; favori en çok 5; Ayarlar'dan kapanır | `emotes.ts:1-4`; `ui/favori.ts:7`; `ui/settings.ts:150-151` |
-| Uzun öğretici 12 bölüm, kısa öğretici ~3 dakika | `tutorial.ts:16-22`; `MenuScene.ts` öğretici seçimi |
+| Uzun öğretici 5 bölüm, kaldığın bölümden sürer (4 ek konu sitede anılmıyor); kısa öğretici ~3 dakika | `ogretici.ts` `BOLUMLER`, `siradaki`; `ui/ogreticiWin.ts` `ogreticiHarita`; `MenuScene.ts` `showExperience` |
 | İnternetsiz botlarla oyun; KP sonra posta kutusuna, günlük sınırla (sayısı yazılmaz) | `offlineKp.ts`; `posta.ts:207` |
 | Oyun sonu KP 300 / 150 / 75 / 25 (tekli); her yeni seviyede KP | `profile.ts` `PLACE_KP`, `grant`; `TableScene.ts:6848` |
 | Günlük ödül 100 → 7. gün 500 KP | `profile.ts` `DAILY_REWARDS`, `dailyAvailable` |
