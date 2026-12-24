@@ -8,6 +8,7 @@ import { dur, EASE } from './tokens';
 import { sfx } from '../sfx';
 import { MAX_FAVS, toggleFav, visibleFavs } from './favori';
 import { WINTER_SHORT, winterImage } from './kisCiz';
+import { ikiSatir, oyuncununSozleri, sozSutunu } from '../passSoz';
 import { TRAY_ART_IDS, emoteArt, makeEmote, type EmoteArt } from './emoteArt';
 
 /** Masada hazır ifadeler (§54 K9): Ayarlar'daki "İfadeler" kapalıysa düğme gizlenir, gelenler gösterilmez. */
@@ -33,10 +34,9 @@ const FAV_W = (INNER - (MAX_FAVS - 1) * GAP) / MAX_FAVS;
 /** Sekme düğmeleri (İfadeler · Sözler); açık kalan sekme bir sonraki açılışta da gelir. */
 const TAB = { w: 150, h: 46 };
 let lastTab: 'ifade' | 'soz' = 'ifade';
-/** Sözler: 6 sütun, 3 satır. */
-const SAY_COLS = 6;
-const SAY_W = (INNER - (SAY_COLS - 1) * GAP) / SAY_COLS;
+/** Sözler: üç satır; sütun sayısı `sozSutunu`. */
 const SAY_H = 56;
+const sayW = (n: number) => (INNER - (sozSutunu(n) - 1) * GAP) / sozSutunu(n);
 
 interface Cell {
   id: string;
@@ -103,10 +103,10 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   const owned = profile().ownedThemes;
   const cells: Cell[] = [
     ...TRAY_ART_IDS.filter((id) => known.has(id)).map((id) => ({ id, art: emoteArt(id), text: '', say: false })),
-    ...EMOTES.filter((e) => e.pass && owned.includes(`emote-${e.id}`)).map((e) => ({ id: e.id, art: null, text: e.text, say: false })),
+    ...EMOTES.filter((e) => e.pass && e.kind === 'emoji' && owned.includes(`emote-${e.id}`)).map((e) => ({ id: e.id, art: null, text: e.text, say: false })),
   ];
-  // bütün sözler (Selam, Tebrikler ve Eyvah! iki sekmede de var; kimlik aynı, seçilince taşçık oynar)
-  const says: Cell[] = EMOTES.filter((e) => e.kind === 'say').map((e) => ({ id: e.id, art: null, text: e.text, say: true }));
+  // herkesin sözleri, sonda Pass'te kazanılanlar (Selam, Tebrikler ve Eyvah! iki sekmede de var; kimlik aynı, seçilince taşçık oynar)
+  const says: Cell[] = oyuncununSozleri(owned).map((e) => ({ id: e.id, art: null, text: e.text, say: true }));
   // iki sekmede de olan kimlik favoride çizimiyle görünür
   const byId = new Map([...says, ...cells].map((e) => [e.id, e]));
   const usable = new Set(byId.keys());
@@ -154,7 +154,10 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
 
   /** Bir yuva: düğme + çizim ya da söz; düzenlemede köşesinde yıldız. big: adı yazılı büyük hücre. */
   const slot = (e: Cell, cx: number, cy: number, w: number, h: number, big: boolean, fav: boolean) => {
-    const b = new Button(scene, cx, cy, w, h, e.say ? e.text : '', () => pick(e.id), UI.slate, e.say ? fontFor(scene, e.text, w - 16) : 18);
+    const fs = e.say ? fontFor(scene, e.text, w - 16) : 18;
+    // en küçük boyda da sığmayan söz iki satıra bölünür (düğmenin kendi yazısı tek satırlık)
+    const bol = fs === null;
+    const b = new Button(scene, cx, cy, w, h, e.say && !bol ? e.text : '', () => pick(e.id), UI.slate, fs ?? 18);
     b.setHitSize(w + GAP, h + GAP);
     body!.add(b);
     dim.push(b);
@@ -162,6 +165,7 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
       body!.add(o);
       dim.push(o as unknown as { setAlpha(v: number): unknown });
     };
+    if (bol) add(txt(scene, cx, cy - 2, ikiSatir(e.text), 15, '#ffffff', 900).setOrigin(0.5).setAlign('center').setLineSpacing(-2).setStroke('#123f43', 3));
     if (!e.say) {
       const k = h / 92;
       if (e.art) {
@@ -177,7 +181,10 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
       // adı: pass tepkisinde altın
       if (big) add(txt(scene, cx, cy + 37 * k, e.art ? e.art.name : (WINTER_SHORT[e.id] ?? 'Pass'), 14, e.art ? UI.cream : UI.goldHex, 900).setOrigin(0.5));
     }
-    if (edit) stars.push(scene.add.image(cx + w / 2 - 12, cy - h / 2 + 10, starTexture(scene, fav ? 'dolu' : 'bos')).setDisplaySize(28, 28));
+    if (!edit) return;
+    // sözde ve favori satırında yıldız tam köşede: sözün son harfine binmez
+    const [dx, dy, boy] = big && !e.say ? [12, 10, 28] : [6, 4, 24];
+    stars.push(scene.add.image(cx + w / 2 - dx, cy - h / 2 + dy, starTexture(scene, fav ? 'dolu' : 'bos')).setDisplaySize(boy, boy));
   };
 
   function render() {
@@ -196,8 +203,8 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
     const soz = lastTab === 'soz';
     const list = soz ? says : cells;
     const one = !soz && list.length <= 9;
-    const cols = soz ? SAY_COLS : one ? 9 : Math.max(6, Math.ceil(list.length / 2));
-    const w = soz ? SAY_W : (INNER - (cols - 1) * GAP) / cols;
+    const cols = soz ? sozSutunu(list.length) : one ? 9 : Math.max(6, Math.ceil(list.length / 2));
+    const w = soz ? sayW(list.length) : (INNER - (cols - 1) * GAP) / cols;
     const h = soz ? SAY_H : one ? 96 : 88;
     const rows = Math.ceil(list.length / cols);
     const H = top - TRAY.y + rows * (h + GAP) - GAP + EDGE;
@@ -277,11 +284,12 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
   return c;
 }
 
-/** Söz düğmesinin yazı boyu: 18'den başlar, sığana kadar küçülür (en az 14; kısaltma yok). */
-function fontFor(scene: Phaser.Scene, text: string, maxW: number): number {
+/** Söz düğmesinin yazı boyu: 18'den başlar, sığana kadar küçülür (en az 14; kısaltma yok). 14'te de sığmıyorsa null. */
+function fontFor(scene: Phaser.Scene, text: string, maxW: number): number | null {
   const t = txt(scene, 0, 0, text, 18, '#ffffff', 900).setStroke('#000000', 4);
   let fs = 18;
   while (t.width > maxW && fs > 14) t.setFontSize(--fs);
+  const sigdi = t.width <= maxW;
   t.destroy();
-  return fs;
+  return sigdi ? fs : null;
 }
