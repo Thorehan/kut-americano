@@ -60,7 +60,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 
 ### Hesabını silmek (`/hesap-silme`)
 
-Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `ayarlar-b` 8eab7c3 adayı, kod okuması (oyunda denenmedi). Sürüm yazmayan satırlar 86b3272.
+Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `ayarlar-b` 8eab7c3 adayı; 2026-12-24'te yayındaki 40f05fe ile kod okunarak yeniden karşılaştırıldı. Sürüm yazmayan satırlar 86b3272.
 
 | Cümle | Kaynak |
 |---|---|
