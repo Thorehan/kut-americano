@@ -62,6 +62,7 @@ import { onOfflineChange } from '../net/online';
 import { botKp } from '../offlineKp';
 import { NET_GRI, NET_SOLUK, netButton, netYok, wifiYok } from '../ui/internetsiz';
 import { zarfCiz } from '../ui/balonCiz';
+import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
@@ -2084,6 +2085,8 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.preview && !this.mode.vitrin) {
       this.myCardBtn = new Button(this, 1220, 104, 46, 46, '', () => this.showPlayerCard(0), UI.slate).setIcon(icon('user'), 24).setHitSize(86, 86, 7).setDepth(80);
     }
+    // arkadaştan gelen okunmamış mesaj: ☰'nin sağ üstünde yalnız sayı (öğretici, vitrin ve önizlemede yok)
+    if (!this.mode.tutorial && !this.mode.vitrin && !this.mode.preview) masaMesajSayisi(this, 1245, 16, 81);
     // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
     if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
       this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);

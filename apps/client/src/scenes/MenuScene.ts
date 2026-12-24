@@ -74,6 +74,7 @@ import { openPosta } from '../ui/postaWin';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { openFriends } from '../ui/friends';
+import { mesajlarDugmesi } from '../ui/mesajDugme';
 import { DavetIzle } from '../ui/davetIzle';
 import { showNameLost } from '../ui/nameLost';
 import { faceTexture } from '../ui/yuzCiz';
@@ -275,6 +276,8 @@ export class MenuScene extends Phaser.Scene {
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
     this.watchInstall(); // K34 "Uygulamayı yükle": aynı yerde, güncelleme kartı yokken
     this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
+    // alt çubuğun solundaki boş yer; konuşma yoksa ya da özellik kapalıysa çizilmez
+    this.netPaint.push(mesajlarDugmesi(this, 146, 604, () => netYok(this) || this.openFriendsWin()));
     // internetsiz görünüm (K36): ilk hâlini her parça kurulurken boyar; açılış animasyonu sürerken değiştiyse sonunda düzelir
     this.events.once('shutdown', onOfflineChange(() => this.paintNet()));
     this.time.delayedCall(2500, () => this.paintNet());

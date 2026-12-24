@@ -5,6 +5,7 @@ import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
 import { DAVET_DERINLIK, DAVET_H } from '../view/davetKarti';
 import { ustaIpucu } from './anlatici';
+import { MESAJ_NOT, kisiPenceresi, mesajEkrani } from './arkadasMesaj';
 import { fitName, header, panel, popIn, popOut, txt } from './text';
 import { icon } from './icons';
 import { avatar } from './hud';
@@ -32,12 +33,14 @@ import {
   socialView,
   withdraw,
 } from '../net/friends';
+import { hazirAyar, hazirMesajlar, onHazir } from '../net/hazirmesaj';
 
 /**
  * Arkadaşlar penceresi (§54 K8 Faz A): Arkadaşlar · İstekler · Ekle.
  * §61 Faz A: Ekle'de oyun adıyla ekleme; arkadaş kodu ekranda yok, yerine davet bağlantısı (`?davet=`).
  * - mode 'menu': satırda "⋯" (Arkadaşlıktan çıkar, Şikâyet et, Engelle).
  * - mode 'room': bekleme odasından açılır; çevrimiçi (menüde / odada) arkadaşta "Çağır".
+ * Hazır mesajlar sunucuda açıksa 'menu' kipinde liste solda, seçili arkadaşla konuşma sağda (arkadasMesaj.ts).
  * Ölçüler: satır 84, düğmelerin dokunma alanı en az 86 dünya px (≥44 CSS px, §48).
  */
 
@@ -77,6 +80,8 @@ function stateText(f: FriendRow): string {
   return f.state === 'room' ? 'Çevrimiçi · bekleme odasında' : f.state === 'on' ? 'Çevrimiçi · menüde' : f.state === 'game' ? 'Oyunda' : 'Çevrimdışı';
 }
 
+const stateColor = (f: FriendRow) => (f.state === 'off' ? UI.muted : f.state === 'game' ? '#ffd98a' : UI.greenHex);
+
 export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: () => void; c: Phaser.GameObjects.Container } {
   const c = scene.add.container(0, 0).setDepth(opts.depth ?? 1000);
   const dim = scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
@@ -101,6 +106,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
 
   const close = () => {
     off();
+    offMesaj();
     menu?.destroy();
     popOut(scene, c, () => opts.onClose?.());
   };
@@ -121,7 +127,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => (body.add(o), o);
   const hit = (b: Button, w: number, h = 86) => b.setHitSize(w, h);
 
-  const face = (x: number, y: number, r: number, card: PublicCard | null, i: number, owner = false) => {
+  const face = (x: number, y: number, r: number, card: PublicCard | null, i: number, owner = false, kap = body) => {
+    const add = (o: Phaser.GameObjects.GameObject) => kap.add(o);
     const ag = scene.add.graphics();
     add(ag);
     const look = card?.avatar ?? (card?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr');
@@ -205,9 +212,11 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
 
   const engelle = (ref: string, ad: string, arkadas: boolean) =>
     confirm('ENGELLE', arkadas ? `${ad} engellensin mi? Arkadaşlıktan çıkar; senden haberi olmaz, istek ve çağrı gönderemez.` : `${ad} engellensin mi? Senden haberi olmaz.`, 'Engelle', () => void run(blockPlayer(ref)));
+  const sikayetEt = (ref: string, ad: string, arkadas: boolean) =>
+    sikayetPenceresi(scene, { depth: c.depth + 10, ad, gonder: (neden) => bildirRef(ref, neden), engelle: () => c.active && engelle(ref, ad, arkadas) });
   /** Üç nokta menüsünün satırı; özellik kapalıyken boş. */
-  const sikayetSatiri = (ref: string, ad: string, arkadas: boolean) =>
-    sikayet ? [{ label: 'Şikâyet et', color: UI.slate, fn: () => sikayetPenceresi(scene, { depth: c.depth + 10, ad, gonder: (neden) => bildirRef(ref, neden), engelle: () => c.active && engelle(ref, ad, arkadas) }) }] : [];
+  const sikayetSatiri = (ref: string, ad: string, arkadas: boolean) => (sikayet ? [{ label: 'Şikâyet et', color: UI.slate, fn: () => sikayetEt(ref, ad, arkadas) }] : []);
+  const cikar = (f: FriendRow) => confirm('ARKADAŞLIKTAN ÇIKAR', `${f.card?.name ?? 'Oyuncu'} arkadaş listenden çıkarılsın mı?`, 'Çıkar', () => void run(removeFriend(f.ref)));
 
   /** Sunucu işi: düğmeler bu sırada tekrar basılmaz; sonuç uyarı kartıyla. */
   const run = async (p: Promise<{ ok: boolean; message?: string }>, success?: string) => {
@@ -279,6 +288,31 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
 
   // ---------------------------------------------------------------- sekmeler
 
+  /** Hazır mesajlar yalnız menüde ve sunucuda açıkken; yoksa pencere mesajsız hâliyle çizilir. */
+  const mesajli = () => (opts.mode === 'menu' ? hazirMesajlar() : null);
+  const durum = (f: FriendRow) => ({ yazi: stateText(f), renk: stateColor(f), nokta: DOT[f.state] });
+  const mesajlar = mesajEkrani(scene, {
+    govde: body,
+    yuz: face,
+    durum,
+    uyar: (m) => note('warn', m),
+    ciz: () => draw(),
+    canli: () => c.active && !c.getData('closing'),
+    kisi: (f, i) => {
+      const ad = f.card?.name ?? 'Oyuncu';
+      kisiPenceresi(scene, {
+        depth: c.depth + 8,
+        f,
+        i,
+        durum: durum(f),
+        yuz: (kap, x, y, r) => face(x, y, r, f.card, i, !!f.owner, kap),
+        sikayet: sikayet ? () => sikayetEt(f.ref, ad, true) : undefined,
+        engelle: () => engelle(f.ref, ad, true),
+        cikar: () => cikar(f),
+      });
+    },
+  });
+
   const drawList = () => {
     const rows = friendRows();
     if (!rows.length) {
@@ -292,6 +326,11 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       footer(opts.mode === 'room' ? 'Çağrı 10 dk geçerli' : 'En çok 100 arkadaş');
       return;
     }
+    if (mesajli()) {
+      mesajlar.ciz(rows);
+      footer(MESAJ_NOT);
+      return;
+    }
     pager(rows.length);
     rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE).forEach((f, i) => {
       const y = Y0 + 126 + i * (RH + 8); // satır başına sabit: "⋯" menüsü kendi satırında açılır
@@ -302,14 +341,14 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
       dg.fillStyle(DOT[f.state], 1).fillCircle(RX + 72, y + RH / 2 + 22, 7);
       add(dg);
       nameLine(y, f.card, f.prev, !!f.owner);
-      add(txt(scene, RX + 100, y + 46, stateText(f), 17, f.state === 'off' ? UI.muted : f.state === 'game' ? '#ffd98a' : UI.greenHex, 800));
+      add(txt(scene, RX + 100, y + 46, stateText(f), 17, stateColor(f), 800));
       const bx = RX + RW - 60;
       const more = new Button(scene, bx, y + RH / 2, 60, 60, '⋯', () =>
         moreMenu(bx, y + RH / 2, [
           {
             label: 'Arkadaşlıktan çıkar',
             color: UI.slate,
-            fn: () => confirm('ARKADAŞLIKTAN ÇIKAR', `${f.card?.name ?? 'Oyuncu'} arkadaş listenden çıkarılsın mı?`, 'Çıkar', () => void run(removeFriend(f.ref))),
+            fn: () => cikar(f),
           },
           ...sikayetSatiri(f.ref, f.card?.name ?? 'Oyuncu', true),
           { label: 'Engelle', color: UI.red, fn: () => engelle(f.ref, f.card?.name ?? 'Oyuncu', true) },
@@ -478,14 +517,30 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     const hidden = !!v?.hidden;
     const noInv = !!v?.noInvites;
     const byName = v?.byName !== false;
-    const tw = 340;
-    add(hit(new Button(scene, cx - tw - 12, Y0 + 548, tw, 56, `Çevrimiçi görün: ${hidden ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ hidden: !hidden })), hidden ? UI.slate : UI.green, 18), tw, 76));
-    add(hit(new Button(scene, cx, Y0 + 548, tw, 56, `Adla istek al: ${byName ? 'Açık' : 'Kapalı'}`, () => void run(setFriendSettings({ byName: !byName })), byName ? UI.green : UI.slate, 18), tw, 76));
-    add(hit(new Button(scene, cx + tw + 12, Y0 + 548, tw, 56, `Çağrı al: ${noInv ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ noInvites: !noInv })), noInv ? UI.slate : UI.green, 18), tw, 76));
+    const mesaj = mesajli();
+    if (mesaj) {
+      const ayar = (i: number, ad: string, acik: boolean, p: () => Promise<{ ok: boolean; message?: string }>) =>
+        add(hit(new Button(scene, cx + (i - 1.5) * 268, Y0 + 548, 260, 56, `${ad}: ${acik ? 'Açık' : 'Kapalı'}`, () => void run(p()), acik ? UI.green : UI.slate, 18), 260, 76));
+      ayar(0, 'Çevrimiçi görün', !hidden, () => setFriendSettings({ hidden: !hidden }));
+      ayar(1, 'Adla istek al', byName, () => setFriendSettings({ byName: !byName }));
+      ayar(2, 'Çağrı al', !noInv, () => setFriendSettings({ noInvites: !noInv }));
+      ayar(3, 'Mesaj al', !mesaj.kapali, () => hazirAyar(!mesaj.kapali));
+    } else {
+      const tw = 340;
+      add(hit(new Button(scene, cx - tw - 12, Y0 + 548, tw, 56, `Çevrimiçi görün: ${hidden ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ hidden: !hidden })), hidden ? UI.slate : UI.green, 18), tw, 76));
+      add(hit(new Button(scene, cx, Y0 + 548, tw, 56, `Adla istek al: ${byName ? 'Açık' : 'Kapalı'}`, () => void run(setFriendSettings({ byName: !byName })), byName ? UI.green : UI.slate, 18), tw, 76));
+      add(hit(new Button(scene, cx + tw + 12, Y0 + 548, tw, 56, `Çağrı al: ${noInv ? 'Kapalı' : 'Açık'}`, () => void run(setFriendSettings({ noInvites: !noInv })), noInv ? UI.slate : UI.green, 18), tw, 76));
+    }
     footer(`Günde en çok ${v?.limits.requestsPerDay ?? 20} istek · istek göndermek için en az bir oyun bitirmiş ol`);
   };
 
+  let cizimde = false;
   const draw = () => {
+    cizimde = true;
+    ciz();
+    cizimde = false;
+  };
+  const ciz = () => {
     body.removeAll(true);
     menu?.destroy();
     menu = null;
@@ -504,7 +559,12 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
   };
 
   const off = onFriends(() => c.active && !busy && draw());
-  scene.events.once('shutdown', off);
+  // çizim konuşmayı okundu sayar ve bunu duyurur: o sırada yeniden çizilmez; İstekler sekmesinde mesaj bilgisi yok
+  const offMesaj = onHazir(() => c.active && !cizimde && !busy && opts.mode === 'menu' && tab !== 'requests' && draw());
+  scene.events.once('shutdown', () => {
+    off();
+    offMesaj();
+  });
   draw();
   void refreshFriends();
   popIn(scene, c);
