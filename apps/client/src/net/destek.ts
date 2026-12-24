@@ -14,6 +14,8 @@ const OFF = 'Sunucuya ulaşılamadı, internetini kontrol et.';
 const REPORT_WAIT_MS = 8000;
 
 export type DestekSonuc = { ok: true; message?: string } | { ok: false; message: string };
+/** `status`: sunucunun yanıt kodu (429: sınır doldu); 0: sunucuya ulaşılamadı. */
+export type MesajSonuc = { ok: true } | { ok: false; message: string; status: number };
 
 /** Hangileri açık (ulaşılamazsa ikisi de kapalı sayılır, sonra yine sorulur). */
 export async function destekAcik(): Promise<{ destek: boolean; bildir: boolean }> {
@@ -36,10 +38,10 @@ async function post(path: string, body: unknown): Promise<{ ok: true; body: Reco
 }
 
 /** Yapımcıya mesaj. Sürüm ve cihaz türü kendiliğinden eklenir (formda oyuncuya söylenir). */
-export async function mesajGonder(tur: DestekTur, text: string, key: string): Promise<DestekSonuc> {
+export async function mesajGonder(tur: DestekTur, text: string, key: string): Promise<MesajSonuc> {
   const cihaz = isNative || matchMedia('(pointer: coarse)').matches ? 'telefon' : 'bilgisayar';
   const r = await post('/v1/destek', { tur, text, key, surum: APP_ID, cihaz });
-  return r.ok ? { ok: true } : { ok: false, message: r.message };
+  return r.ok ? { ok: true } : { ok: false, message: r.message, status: r.status };
 }
 
 /** Arkadaş ya da istek listesinden bildirme. */
