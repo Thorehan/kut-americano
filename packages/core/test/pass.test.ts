@@ -227,6 +227,24 @@ describe('Küt Pass: ay dönümü ve ödül alma', () => {
     expect(BOT_RACKS.some(isPaidPassItem)).toBe(false);
   });
 
+  // Kullanıcı kararı: ücretli Pass sahibi ücretsiz yolun bütün ödüllerini de alır; iki yol birbirini kapatmaz.
+  it('ücretli yol ücretsiz yolu kapatmaz: her kademede ücretli deneme sonrası ücretsiz ödül alınır', () => {
+    let p = { ...emptyPass(JAN), pts: PASS.tiers * PASS.step };
+    let items = Object.values(KIS.paid.set); // ücretli setin bütün eşyaları zaten hesapta
+    for (let n = 1; n <= PASS.tiers; n++) {
+      expect(claimPass(p, items, 'paid', n), `kademe ${n}`).toMatchObject({ ok: false });
+      const r = claimPass(p, items, 'free', n);
+      expect(r, `kademe ${n}`).toMatchObject({ ok: true, reward: freeReward(KIS, n) });
+      if (!r.ok) return;
+      expect(r.already, `kademe ${n}`).toBeUndefined();
+      p = r.pass;
+      items = r.items;
+    }
+    expect(p.claimed).toHaveLength(PASS.tiers);
+    expect(items).toEqual(expect.arrayContaining([...themeItems(KIS), ...Object.values(KIS.paid.set)]));
+  });
+  it.todo('ücretli yol açılınca: aynı kademede hem ücretsiz hem ücretli ödül, sırası ne olursa olsun birer kez alınır');
+
   it('claim: ulaşılmayan kademe 403; ulaşılan kademe bir kez; parça eşyalara yazılır', () => {
     const p = { ...emptyPass(JAN), pts: 650 };
     expect(tierOf(p.pts)).toBe(6);
