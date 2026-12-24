@@ -14,9 +14,9 @@ const KOD = 'deneme-kodu-yalniz-bu-test-icin-1234';
 const SET = PASS_THEMES.kis.paid.set;
 const profile = { name: 'Deneme', ownedThemes: ['felt-gece', SET.rack], rackTheme: SET.rack };
 
-async function open(ucretliPass?: string) {
+async function open(ucretliPass?: string, ilk?: { ILK_ODUL?: string; ILK_ODUL_AYAR?: string }) {
   setPassPreview('kis');
-  srv = await startServer({ port: 0, ucretliPass, test: { code: KOD, pass: `${KOD}-sifre` } });
+  srv = await startServer({ port: 0, ucretliPass, ilk, test: { code: KOD, pass: `${KOD}-sifre` } });
   const base = `http://localhost:${srv.port}`;
   const call = async (method: string, path: string, token?: string, body?: unknown) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -86,4 +86,26 @@ it('açık: duyurulur, test ucu jeton ister', async () => {
   const t = await yeni();
   expect((await call('GET', '/v1/pass', t)).body.pass.paid).toMatchObject({ sahip: false, claimed: [] });
   expect((await call('POST', '/v1/pass/test', t, { op: 'ver' })).status).toBe(403);
+});
+
+it('ilk oyuncu ödülü: ayar yokken uç ve alan yok; test kipinde test oyuncusu bileti kullanır', async () => {
+  const ILK_ODUL_AYAR = JSON.stringify({ bas: '2020-01-01', son: '2099-01-01', seviye: 2 });
+  for (const [u, ilk] of [['1', undefined], [undefined, { ILK_ODUL: '1', ILK_ODUL_AYAR }], ['1', { ILK_ODUL: '1' }]] as const) {
+    const { call, yeni } = await open(u, ilk);
+    const t = await yeni();
+    expect((await call('POST', '/v1/ilk/al', t, {})).status).toBe(404);
+    expect((await call('GET', '/v1/profile', t)).body).not.toHaveProperty('ilk');
+    expect((await call('GET', '/v1/surum')).body.protokol).not.toContain('ilkOdul');
+    await srv!.close();
+  }
+  const { call, yeni } = await open('test', { ILK_ODUL: 'test', ILK_ODUL_AYAR });
+  const a = await yeni();
+  expect((await call('POST', '/v1/ilk/test', a, { op: 'bilet' })).status).toBe(404);
+  expect((await call('POST', '/v1/ilk/al', undefined, {})).status).toBe(401);
+  await call('POST', '/v1/redeem', a, { code: KOD });
+  const b = (await call('POST', '/v1/ilk/test', a, { op: 'bilet' })).body.ilk as { durum: string; ay: string };
+  expect(b.durum).toBe('bilet');
+  expect((await call('GET', '/v1/profile', a)).body.ilk).toEqual(b);
+  const k = (await call('POST', '/v1/ilk/kullan', a, { ay: b.ay })).body;
+  expect([k.pass.paid?.sahip, k.ilk]).toEqual([true, undefined]);
 });

@@ -9,7 +9,7 @@ import { isTesterRecord } from './spectate';
  * İlke: ücretli eşyanın tek kaynağı hesap kaydıdır (`paidPass` → `passItems`). Cihazın gönderdiği profil ya da
  * oyuncu kartı ücretli eşya için hiçbir zaman hak doğurmaz.
  *
- * Ödeme bağlı değildir: kaydı bugün yalnız test aracı yazar (`ucretliVer`). UCRETLI_PASS ayarı yoksa uç, alan ve
+ * Ödeme bağlı değildir: kaydı bugün test aracı ve ilk oyuncu ödülünün bileti yazar (`ucretliVer`). UCRETLI_PASS ayarı yoksa uç, alan ve
  * denetim yoktur; her şey ayardan önceki gibi çalışır.
  */
 
@@ -27,8 +27,8 @@ export const CAP_UCRETLI = 'ucretliPass';
 /** `/v1/surum` listesine: yalnız test oyuncularına açıkken yazılmaz. */
 export const ucretliCaps = (a: UcretliAyar | null): string[] => (!a || a === 'test' ? [] : [CAP_UCRETLI]);
 
-/** Kaydı ne verdi. Mağaza doğrulaması bağlanınca kendi türünü ekler. */
-export type UcretliKaynak = 'test';
+/** Kaydı ne verdi. bilet: ilk oyuncu ödülü (ilkOdul.ts). Mağaza doğrulaması bağlanınca kendi türünü ekler. */
+export type UcretliKaynak = 'test' | 'bilet';
 
 /** Bir Pass ayının ücretli yolu. */
 export interface UcretliKayit {

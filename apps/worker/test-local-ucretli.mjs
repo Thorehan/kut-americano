@@ -55,6 +55,7 @@ if (step === 'yaz') {
   if (step === 'bak') {
     ok(!c.includes('ucretliPass') && !('paid' in r.b.pass) && ayni(r.b.profile, profile), 'kapalı: duyuru, alan ve denetim yok', r.b);
     ok((await arac(d.e, 'ver')).s === 404 && (await al(d.e, 'paid', 3)).s === 403, 'kapalı: uç yok, ödül alınmaz');
+    ok(!c.includes('ilkOdul') && !('ilk' in r.b) && (await call('POST', '/v1/ilk/al', d.e.token, {})).s === 404, 'ilk oyuncu ödülü kapalı: alan ve uç yok');
     ok((await masada(d.e)) === USTUN, 'kapalı: kart olduğu gibi');
   } else if (step === 'test') {
     ok(!c.includes('ucretliPass') && !('paid' in r.b.pass) && (await arac(d.e, 'ver')).s === 404, 'sıradan hesap hiçbir şey görmez', r.b);

@@ -1,6 +1,6 @@
 // Eski hesap yükseltme denemesi: önceki sürüm yerel sunucuda (workerd) hesapları yazar, bu sürüm aynı kayıtları açar;
 // sonra parça kutularının ve ücretli Pass yolunun kapalı / test / açık / dur kipleri denenir
-// (adımlar: test-local-parca.mjs, test-local-ucretli.mjs).
+// (adımlar: test-local-parca.mjs, test-local-ucretli.mjs); en sonda ilk oyuncu ödülü (test-local-ilk.mjs).
 // Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
 // Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
 // kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
@@ -35,7 +35,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli'];
+const BETIKLER = ['parca', 'ucretli', 'ilk'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -74,7 +74,7 @@ async function kapat() {
 
 const acikMi = () => fetch(`${ADRES}/v1/surum`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 
-async function asama(ad, adim, vars = {}) {
+async function asama(ad, adim, vars = {}, kosan = ['parca', 'ucretli'], ortam = {}) {
   console.log(`\n== ${ad}`);
   if (await acikMi()) throw new Error(`${PORT} kapısında başka bir sunucu açık`);
   let kayit = '';
@@ -90,8 +90,8 @@ async function asama(ad, adim, vars = {}) {
     let acik = false;
     while (!(acik = await acikMi()) && s.exitCode === null && Date.now() < son) await bekle(500);
     if (!acik) throw new Error('sunucu açılmadı');
-    for (const [i, b] of BETIKLER.entries()) {
-      const r = spawnSync(process.execPath, [join(dizin, `${b}.mjs`), ADRES, adim, hesaplar[i]], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, YEREL_KOD: KOD } });
+    for (const b of kosan) {
+      const r = spawnSync(process.execPath, [join(dizin, `${b}.mjs`), ADRES, adim, hesaplar[BETIKLER.indexOf(b)]], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, YEREL_KOD: KOD, ...ortam } });
       process.stdout.write(gizle(`${r.stdout}${r.stderr}`));
       if (r.status !== 0) throw new Error(`"${ad}" aşaması geçmedi (${b})`);
     }
@@ -119,6 +119,13 @@ try {
   await asama('ayarlar: test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
   await asama('ayarlar: 1', 'acik', P('1'));
   await asama('ayarlar: dur', 'dur', P('dur'));
+  // sahte anahtar seti: gerçek sağlayıcıya istek gitmez, sır yalnız bu koşunundur
+  const ISTEMCI = '111-web.apps.googleusercontent.com';
+  const gun = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  await asama('ilk oyuncu ödülü', 'ilk', {
+    UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
+    GOOGLE_KORU: '1', DEV_MAIL: '1', AUTH_PEPPER: SIFRE, GOOGLE_CLIENT_IDS: ISTEMCI, GOOGLE_KEYS_URL: `http://127.0.0.1:${PORT + 2}/`,
+  }, ['ilk'], { ISTEMCI, ANAHTAR_KAPISI: String(PORT + 2) });
 } catch (e) {
   hata = e;
 } finally {

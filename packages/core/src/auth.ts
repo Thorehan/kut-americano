@@ -187,6 +187,8 @@ export interface ExtIndex {
   release(key: string, id: string): Promise<void>;
   /** Tek kullanımlık değeri tüket (daha önce kullanıldıysa false). */
   use(key: string, nonce: string, until: number): Promise<boolean>;
+  /** Bu kimlikle bir kez alınan ödülü hesaba işaretle; başka hesapta alındıysa false. İz `until` anına kadar kalır. */
+  odul(key: string, id: string, until: number): Promise<boolean>;
 }
 
 /** Hesap tarafı işlemlerinin dış dünyası (dizinler, e-posta, sır). */
@@ -742,7 +744,7 @@ export async function authRequest(
 
 // ------------------------------------------------------------------ kimlik sağlayıcı (hesap tarafı)
 
-const extKey = (pepper: string, x: Pick<ProviderId, 'p' | 'sub'>) => hmacHex(pepper, `ext:${x.p}:${x.sub}`);
+export const extKey = (pepper: string, x: Pick<ProviderId, 'p' | 'sub'>) => hmacHex(pepper, `ext:${x.p}:${x.sub}`);
 const usedProof = (p: AuthProvider) => err(400, `${PROVIDER_NAME[p]} girişinin süresi doldu, yeniden dene.`, { reason: 'belge' });
 
 /**
@@ -1140,6 +1142,7 @@ export function memoryAuthIndex(now: () => number = Date.now) {
   const outbox: Mail[] = [];
   const exts = new Map<string, string>();
   const used = new Map<string, number>();
+  const odul = new Map<string, { h: string; until: number }>();
   return {
     users: {
       map: users,
@@ -1195,7 +1198,18 @@ export function memoryAuthIndex(now: () => number = Date.now) {
         return true;
       },
       lookup: async (k: string) => exts.get(k) ?? null,
-      release: async (k: string, id: string) => void (exts.get(k) === id && exts.delete(k)),
+      release: async (k: string, id: string) => {
+        if (exts.get(k) !== id) return;
+        exts.delete(k);
+        const o = odul.get(k);
+        if (o) odul.set(k, { h: '', until: o.until }); // izde hesap kimliği kalmaz
+      },
+      odul: async (k: string, id: string, until: number) => {
+        const o = odul.get(k);
+        if (o && o.until > now() && o.h !== id) return false;
+        odul.set(k, { h: id, until });
+        return true;
+      },
       use: async (k: string, nonce: string, until: number) => {
         for (const [n, t] of used) if (t <= now()) used.delete(n);
         if (used.has(`${k}:${nonce}`)) return false;

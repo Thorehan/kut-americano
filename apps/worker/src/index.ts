@@ -85,6 +85,11 @@ import {
   parcaCaps,
   ucretliAyarOf,
   ucretliCaps,
+  ilkAyarOf,
+  ilkCaps,
+  ilkOpOf,
+  ilkRequest,
+  type IlkOp,
   parcaOpOf,
   parcaRequest,
   DESTEK,
@@ -296,6 +301,12 @@ export interface Env extends SsvEnv {
    * 'dur' yalnız sahiplerine. Yoksa uç, alan ve denetim yok. Ödeme bağlı değildir. Gizli değişken olarak girilir.
    */
   UCRETLI_PASS?: string;
+  /**
+   * İlk oyuncu ödülü (core/ilkOdul.ts). '1' açar, 'test' yalnız test oyuncularına, 'dur' yeni hak vermez. UCRETLI_PASS da
+   * açık olmalı. ILK_ODUL_AYAR: tarihler ve şartlar (JSON; yoksa ya da bozuksa kapalı). Gizli değişken olarak girilir.
+   */
+  ILK_ODUL?: string;
+  ILK_ODUL_AYAR?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
   HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
@@ -358,11 +369,15 @@ function extIndex(env: Env): ExtIndex {
     lookup: (k) => at(k).extLookup(),
     release: (k, id) => at(k).extRelease(id),
     use: (k, nonce, until) => at(k).extUse(nonce, until),
+    odul: (k, id, until) => at(k).extOdul(id, until),
   };
 }
 
 /** "İlerlemeni koru" bir sağlayıcıyla açık mı (GOOGLE_KORU / APPLE_KORU). */
 const keepOpen = (env: Env) => !!providerConfig(env, true);
+
+/** İlk oyuncu ödülünün ayarı; program kapalıysa null. */
+const ilkOf = (env: Env) => ilkAyarOf(env, ucretliAyarOf(env), providersOn(providerConfig(env)).length > 0);
 
 /** Misafirin online maç hakkı; 0: sınır yok. */
 const guestLimit = (env: Env) => guestLimitOf(env.MISAFIR_MAC, loginOpen(env) || keepOpen(env));
@@ -504,10 +519,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const destekOp = anyDestek && (anyDestek === 'mesaj' ? env.DESTEK : env.BILDIR) === '1' ? anyDestek : null;
   const hazirOp = env.HAZIR_MESAJ === '1' ? hazirOpOf(req.method, path) : null;
   const parcaOp = parcaOf(env) ? parcaOpOf(req.method, path) : null;
+  const ilkOp = ilkOf(env) ? ilkOpOf(req.method, path) : null;
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path, !!ucretliAyarOf(env));
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp || ilkOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -585,6 +601,11 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).parca(parcaOp, tok.secret, body));
+  }
+  if (ilkOp) {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ilkOdul(ilkOp, tok.id, tok.secret, body));
   }
   // arkadaşlar arası hazır mesajlar: gönderenin nesnesinde, alıcıya oradan RPC
   if (hazirOp) {
@@ -697,7 +718,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env))]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env)), ...ilkCaps(ilkOf(env))]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -951,6 +972,9 @@ export class RoomDO extends DurableObject<Env> {
   }
 }
 
+/** Dış kimlik dizininde ödül izi: alan hesap (silindiyse boş) ve izin silineceği an. */
+type ExtOdul = { h: string; until: number };
+
 /**
  * Bir oyuncu hesabı: profilin bulut yedeği. Her hesap kendi Durable Object'idir (kimliğe göre),
  * bu yüzden aynı hesaba gelen istekler sırayla işlenir ve kayıtlar birbirini ezmez.
@@ -1013,6 +1037,7 @@ export class AccountDO extends DurableObject<Env> {
       testSecrets(this.env),
       parcaOf(this.env),
       ucretliAyarOf(this.env),
+      ilkOf(this.env),
     );
     // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
     if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
@@ -1332,7 +1357,17 @@ export class AccountDO extends DurableObject<Env> {
   async extRelease(id: string): Promise<void> {
     if ((await this.extLookup()) !== id) return;
     await this.ctx.storage.delete('ext');
+    const odul = await this.ctx.storage.get<ExtOdul>('odul');
+    if (odul) await this.ctx.storage.put('odul', { h: '', until: odul.until }); // izde hesap kimliği kalmaz
     await this.extSweep();
+  }
+
+  /** Bu kimlikle ödül bir kez alınır; hesap silinse de iz program bitene kadar kalır. */
+  async extOdul(id: string, until: number): Promise<boolean> {
+    const cur = await this.ctx.storage.get<ExtOdul>('odul');
+    if (cur && cur.until > Date.now() && cur.h !== id) return false;
+    await this.ctx.storage.put('odul', { h: id, until });
+    return true;
   }
 
   async extUse(nonce: string, until: number): Promise<boolean> {
@@ -1344,10 +1379,10 @@ export class AccountDO extends DurableObject<Env> {
     return true;
   }
 
-  /** Hesaba bağlı olmayan dizin nesnesi, son değerin süresi geçince tamamen boşaltılır. */
+  /** Hesaba bağlı olmayan dizin nesnesi, son değerin ve ödül izinin süresi geçince tamamen boşaltılır. */
   private async extSweep(): Promise<void> {
     if (await this.extLookup()) return;
-    const last = Math.max(0, ...((await this.ctx.storage.get<[string, number][]>('used')) ?? []).map(([, t]) => t));
+    const last = Math.max(0, (await this.ctx.storage.get<ExtOdul>('odul'))?.until ?? 0, ...((await this.ctx.storage.get<[string, number][]>('used')) ?? []).map(([, t]) => t));
     if (last > Date.now()) await this.ctx.storage.setAlarm(last + 1000);
     else await this.ctx.storage.deleteAll();
   }
@@ -1477,7 +1512,7 @@ export class AccountDO extends DurableObject<Env> {
     }
     const ad = await this.ctx.storage.get<NameIndexRec>('name');
     if (ad) return this.nameSweep(ad);
-    if (await this.ctx.storage.get('used')) return this.extSweep(); // dış kimlik dizini nesnesi
+    if ((await this.ctx.storage.get('used')) || (await this.ctx.storage.get('odul'))) return this.extSweep(); // dış kimlik dizini nesnesi
     if ((await this.ctx.storage.list({ prefix: 'is:', limit: 1 })).size) {
       const next = await kutuSweep(this.kutu());
       if (next !== null) await this.ctx.storage.setAlarm(Math.max(next, Date.now()) + 1000);
@@ -1511,6 +1546,11 @@ export class AccountDO extends DurableObject<Env> {
 
   async parca(op: ParcaOp, secret: string, body: unknown): Promise<ApiResult> {
     return parcaRequest(this.store(), secret, op, body, parcaOf(this.env), secretMatches);
+  }
+
+  /** İlk oyuncu ödülü: bileti alma ve kullanma. */
+  async ilkOdul(op: IlkOp, id: string, secret: string, body: unknown): Promise<ApiResult> {
+    return ilkRequest(this.store(), id, secret, op, body, { ayar: ilkOf(this.env), ucretli: ucretliAyarOf(this.env), parca: parcaOf(this.env), env: this.authEnv() }, secretMatches);
   }
 
   /** Yalnız RoomDO'dan: biten oyunun parça kutusu (istemci çağıramaz). Çıktıysa kutunun kimliği. */
