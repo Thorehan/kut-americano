@@ -5,6 +5,7 @@ import { bindGizlilikGonder, gizlilikKalsin, gizlilikUnut, gizlilikYaniti, kapid
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
+import { applyIlk } from './ilkOdul';
 import { applySureli } from './net/sureli';
 import { applyParca, forgetParca } from './parca';
 import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
@@ -489,6 +490,7 @@ function applyAuthReply(body: Record<string, unknown>, full: boolean) {
   if (before !== stamp()) authChanged();
   applyGuest(body.misafir);
   applySureli(body.sureli);
+  applyIlk(body.ilk);
 }
 
 function setLinked(raw: unknown) {
