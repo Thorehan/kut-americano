@@ -1035,7 +1035,7 @@ export class MenuScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5, 0),
     );
-    const status = txt(this, GAME_W / 2, y0 + H - 108, '', 15, UI.redHex, 800, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5);
+    const status = txt(this, GAME_W / 2, y0 + H - 114, '', 15, UI.redHex, 800, { align: 'center', wordWrap: { width: W - 64 } }).setOrigin(0.5);
     c.add(status);
     let working = false;
     // sunucu hesabı tanımadı: bu pencerenin yerine nedeni ve yolları yazan pencere gelir

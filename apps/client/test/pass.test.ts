@@ -125,3 +125,31 @@ describe('§72 B kapalı ay tanıtımı (İstanbul saati, UTC+3)', () => {
     setPassPreview(null);
   });
 });
+
+describe('yol çizgisinin dolusu (passFill)', () => {
+  it('ulaşılan kademe sayfadaysa kendi dairesinden puanı kadar ilerler', () => {
+    expect(S.passFill(1, 0, 1)).toBe(0.5);
+    expect(S.passFill(8, 60, 7)).toBeCloseTo(2.1);
+    expect(S.passFill(9, 0, 7)).toBe(2.5);
+  });
+
+  it('6, 12, 18 ve 24. kademede sonraki sayfa boş görünmez', () => {
+    for (const t of [6, 12, 18, 24]) {
+      expect(S.passFill(t, 0, t + 1)).toBeGreaterThan(0);
+      expect(S.passFill(t, 40, t + 1)).toBeCloseTo(0.2);
+      expect(S.passFill(t, 90, t + 1)).toBeCloseTo(0.45);
+      // yeni kademe: çizgi tam dairenin ortasına varır, geri sıçramaz
+      expect(S.passFill(t, 99, t + 1)).toBeLessThan(S.passFill(t + 1, 0, t + 1));
+    }
+  });
+
+  it('ilk 100 puan ilk sayfada görünür; hiç puan yoksa boş', () => {
+    expect(S.passFill(0, 0, 1)).toBe(0);
+    expect(S.passFill(0, 80, 1)).toBeCloseTo(0.4);
+  });
+
+  it('daha ilerideki sayfalar boş kalır', () => {
+    expect(S.passFill(5, 90, 7)).toBe(0);
+    expect(S.passFill(6, 90, 13)).toBe(0);
+  });
+});

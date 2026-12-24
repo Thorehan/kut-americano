@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W, UI } from '../layout';
-import { forgetDevice, retryDroppedSession, shortAccountId } from '../account';
+import { forgetDevice, refreshAccount, retryDroppedSession, sessionDropped, shortAccountId, syncState } from '../account';
+import { hesabiYenidenSor } from '../silSonuc';
 import { Button } from './Button';
 import { header, panel, popIn, popOut, txt } from './text';
 
@@ -59,7 +60,7 @@ export function showSilinemedi(scene: Phaser.Scene, tekrarSor: () => void): Phas
         if (busy) return;
         busy = true;
         status.setText('Deneniyor…').setColor(UI.muted);
-        const r = await retryDroppedSession();
+        const r = await hesabiYenidenSor({ sessionDropped, retryDroppedSession, refreshAccount, syncState });
         busy = false;
         if (!c.active) return;
         if (r === 'ok') return popOut(scene, c, tekrarSor);

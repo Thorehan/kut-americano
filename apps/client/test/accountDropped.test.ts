@@ -140,6 +140,40 @@ describe('N40 oturum düştü (401)', () => {
     expect(JSON.parse(mem.get('kut-account-eski')!)).toEqual([baska]);
   });
 
+  it('oyun açıkken hesap sunucudan gittiyse "yeniden dene" sunucuya gerçekten sorar', async () => {
+    const { hesabiYenidenSor } = await import('../src/silSonuc');
+    mem.set('kut-account', JSON.stringify(OLD));
+    handler = () => ({ status: 200, body: { rev: 3, profile: null } });
+    const A = await fresh();
+    A.initAccount();
+    await wait();
+    expect(A.sessionDropped()).toBe(false);
+    handler = () => ({ status: 401, body: { error: 'Hesap bulunamadı.' } });
+    expect(await A.deleteAccountWith()).toMatchObject({ ok: false, reason: 'taninmadi' });
+    const once = calls.length;
+    expect(await hesabiYenidenSor(A)).toBe('dropped');
+    expect(calls.length).toBeGreaterThan(once);
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/account')).toBe(false);
+    handler = () => null;
+    expect(await hesabiYenidenSor(A)).toBe('offline');
+    handler = () => ({ status: 200, body: { rev: 3, profile: null } });
+    expect(await hesabiYenidenSor(A)).toBe('ok');
+    expect(A.accountId()).toBe(OLD.id);
+  });
+
+  it('oturum düşmemişken sunucuya ulaşılamazsa "yeniden dene" offline der, sunucu tanıyorsa ok', async () => {
+    const { hesabiYenidenSor } = await import('../src/silSonuc');
+    mem.set('kut-account', JSON.stringify(OLD));
+    handler = () => ({ status: 200, body: { rev: 3, profile: null } });
+    const A = await fresh();
+    A.initAccount();
+    await wait();
+    handler = () => null;
+    expect(await hesabiYenidenSor(A)).toBe('offline');
+    handler = () => ({ status: 200, body: { rev: 3, profile: null } });
+    expect(await hesabiYenidenSor(A)).toBe('ok');
+  });
+
   it('sunucu sildiyse cihazda da jeton kalmaz; sunucuya ulaşılamazsa hiçbir şey silinmez', async () => {
     mem.set('kut-account', JSON.stringify(OLD));
     mem.set('kut-account-eski', JSON.stringify([{ ...OLD, at: 1 }]));

@@ -209,7 +209,7 @@ function dueOf(card: BadgeCard, due: readonly string[]): string[] {
 export class ProfileScene extends Phaser.Scene {
   private tab = 0;
   private body: Phaser.GameObjects.Container | null = null;
-  private kp!: { set(v: number): void };
+  private kp!: ReturnType<typeof kpPill>;
   private tabBtns: Button[] = [];
   private taskDot!: Phaser.GameObjects.Container;
   /** Rozetler sekmesinde alınmayı bekleyen rozet ödülü sayısı. */
@@ -1142,7 +1142,13 @@ export class ProfileScene extends Phaser.Scene {
     c.add(g);
     c.add(this.add.image(90, 142, 'coin').setScale(0.9));
     c.add(txt(this, 128, 106, 'KÜT PUANIN', 14, UI.muted, 900));
-    c.add(txt(this, 128, 156, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5));
+    const bakiye = txt(this, 128, 156, fmt(p.kp), 34, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 5);
+    c.add(bakiye);
+    // alım anında üstteki hapla birlikte düşer (iki sayı farklı görünmesin)
+    const hap = this.kp.objects[2] as Phaser.GameObjects.Text;
+    const esle = () => void (this.alim && hap.active && bakiye.setText(hap.text));
+    this.events.on('update', esle);
+    bakiye.once('destroy', () => this.events.off('update', esle));
     c.add(
       txt(this, 330, 142, 'Oynayarak, görevlerle, günlük ödülle ve video izleyerek kazanılır.\nGörünümleri açmak için harcanır.', 16, UI.cream, 800, {
         lineSpacing: 5,
