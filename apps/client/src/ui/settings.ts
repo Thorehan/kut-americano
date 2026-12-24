@@ -9,7 +9,8 @@ import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
 import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { accountPanel } from './accountPanel';
 import { Button } from './Button';
-import { GIZLILIK_YAYINDA } from './destekPlan';
+import { GIZLILIK_YAYINDA } from '../gizlilik';
+import { gizlilikMetni } from './gizlilikWin';
 import { IconName, icon } from './icons';
 import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
@@ -276,7 +277,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         if (mine) at.add(mine.c);
         return;
       }
-      const rows = page === 'hesap' ? accountRows(k, () => show('hesabim')) : page === 'yardim' ? helpRows(k, tipsAgain, destek && GIZLILIK_YAYINDA) : aboutRows(k, kutu);
+      const rows = page === 'hesap' ? accountRows(k, () => show('hesabim')) : page === 'yardim' ? helpRows(k, tipsAgain, destek && GIZLILIK_YAYINDA) : aboutRows(k, kutu, GIZLILIK_YAYINDA ? () => gizlilikMetni(scene) : null);
       resize(settingList(scene, at, 0, 0, w, rows, LIST_MAX));
     });
   };
