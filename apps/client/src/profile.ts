@@ -109,6 +109,8 @@ export interface Profile {
   showEmotes?: boolean;
   /** "Hediyeler: Kapalı" (Ayarlar): masada ona hediye gönderilemez. Seçilmediyse alır. */
   giftsOff?: boolean;
+  /** "Hep kendi masamı göster" (Ayarlar): arkadaş odasında kurucunun masası yerine kendi masam. Seçilmediyse kapalı. */
+  kendiMasam?: boolean;
   /** Ödemesi işlenmiş son hediyelerin anahtarları (aynı hediye iki kez düşülmesin). */
   giftsDone?: string[];
   /** İfade tepsisinin favori satırı: ifade kimlikleri, sıralı, en çok 5 (bkz. ui/favori.ts). */
@@ -134,6 +136,8 @@ export interface SeenState {
   shop: Partial<Record<ThemeKind, [number, number]>>;
   pass: string;
   rules: number;
+  /** Parça kutusu ilk açıldığında bir kez yanan nokta görüldü (K15). */
+  parca?: true;
 }
 
 export type Experience = 'new' | 'okey' | 'kut';
@@ -887,9 +891,15 @@ export function claimDaily(multiplier = 1): Gain | null {
   return grant(d.amount * multiplier);
 }
 
+/** Video sayacının günü: İstanbul takvimi. Kutuyu sayan sunucuyla aynı anda yenilensin diye cihaz saatine bakmaz. */
+export function videoDay(now = Date.now()): string {
+  const d = new Date(now + 3 * 3_600_000);
+  return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
+}
+
 export function videosLeft(): number {
   const p = profile();
-  return p.videos.day === today() ? Math.max(0, VIDEO_DAILY_LIMIT - p.videos.count) : VIDEO_DAILY_LIMIT;
+  return p.videos.day === videoDay() ? Math.max(0, VIDEO_DAILY_LIMIT - p.videos.count) : VIDEO_DAILY_LIMIT;
 }
 
 /** Bugün izlenen ödüllü video sayısı. */
@@ -904,7 +914,8 @@ export function nextVideoReward(): number {
 
 export function countVideo() {
   const p = profile();
-  if (p.videos.day !== today()) p.videos = { day: today(), count: 0 };
+  const gun = videoDay();
+  if (p.videos.day !== gun) p.videos = { day: gun, count: 0 };
   p.videos.count++;
   saveProfile();
 }
@@ -997,6 +1008,12 @@ export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min
 
 // ------------------------------------------------------------------ temalar
 
+/** Yedi parçası tamam eşya KP ile alınmaz, birleştirilir (K15; parca.ts bağlar, özellik kapalıyken hep false). */
+let parcaHazir: (id: string) => boolean = () => false;
+export function bindParcaHazir(f: (id: string) => boolean) {
+  parcaHazir = f;
+}
+
 export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   const p = profile();
   const t = THEMES.find((x) => x.id === id);
@@ -1004,6 +1021,7 @@ export function buyTheme(id: string): 'ok' | 'owned' | 'poor' | 'locked' {
   if (p.ownedThemes.includes(id)) return 'owned';
   if (t.requires && !p.badges.includes(t.requires)) return 'locked';
   if (t.pass) return 'locked'; // §72 B: yalnız pass'te kazanılır
+  if (parcaHazir(id)) return 'locked';
   if (!spend(t.price)) return 'poor';
   p.ownedThemes.push(id);
   p.stats.themesBought++;
@@ -1073,7 +1091,7 @@ export function setOf(id: string): ThemeSet | undefined {
 
 /** KP seti: kalan parçaların tek tek toplamı ve indirimli set fiyatı (50'ye yuvarlı). */
 export function setPrice(st: ThemeSet, p: Profile = profile()): { full: number; set: number; left: ThemeItem[] } {
-  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p));
+  const left = st.items.map((id) => THEMES.find((t) => t.id === id)!).filter((t) => !ownsTheme(t.id, p) && !parcaHazir(t.id));
   const full = left.reduce((a, t) => a + t.price, 0);
   return { full, set: Math.round((full * (1 - SET_DISCOUNT)) / 50) * 50, left };
 }

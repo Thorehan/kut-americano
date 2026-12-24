@@ -1,3 +1,5 @@
+import type { TableId } from '@kut/core';
+
 /**
  * §70 mağazada önizleme: masa çizimi için geçici görünüm. Profile yazılmaz; önizleme kapanınca
  * `setThemePreview(null)` ile oyuncunun kendi seçimleri aynen geri gelir.
@@ -9,6 +11,8 @@ export interface ThemeFields {
   backTheme: string;
   rackTheme: string;
   frame: string;
+  /** Maç Ara masasının seviyesi: ahşap kenar buna göre çizilir (masaGorunumu.ts); yoksa bilinen kenar. */
+  kenar?: TableId;
 }
 
 let over: Partial<ThemeFields> | null = null;
@@ -43,7 +47,8 @@ export function textureParts(prev: ThemeFields | null, next: ThemeFields) {
   return {
     tile,
     back: tile || prev!.backTheme !== next.backTheme,
-    felt: !prev || prev.feltTheme !== next.feltTheme,
+    // Çaylak'ın kenarı bilinen kenardır: masa zemini boşuna yeniden çizilmez
+    felt: !prev || prev.feltTheme !== next.feltTheme || (prev.kenar ?? 'caylak') !== (next.kenar ?? 'caylak'),
     rack: !prev || prev.rackTheme !== next.rackTheme,
   };
 }

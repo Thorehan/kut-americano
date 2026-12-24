@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { icon } from './icons';
 import { txt } from './text';
 import { nativeAds } from '../ads';
+import { videoKutusu } from './videoYolu';
 
 /**
  * Ödüllü video. Web'de simülasyon; mobilde reklam bayrağı açıksa AdMob ödüllü reklamı (ads.ts).
@@ -120,7 +121,10 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
 
 /** İzlenen video: günlük hak, görev sayacı, rozet (simülasyon ve gerçek reklam ortak). */
 function videoWatched(scene: Phaser.Scene, countDaily: boolean) {
-  if (countDaily) countVideo();
+  if (countDaily) {
+    countVideo();
+    setTimeout(() => scene.sys?.isActive() && videoKutusu(scene), 0); // ödülü çağıran hemen ardından verir: istek ondan sonra gider
+  }
   record('video');
   const b = award('video');
   if (b) scene.time.delayedCall(1600, () => showBadge(scene, b));

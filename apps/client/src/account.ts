@@ -4,6 +4,7 @@ import { payGiftDebits } from './net/hediye';
 import { bindProbe, reportNet } from './net/online';
 import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetProfile, saveProfile } from './profile';
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
+import { applyParca, forgetParca } from './parca';
 import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
@@ -781,6 +782,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyMasa(p.body.masa);
   applyMail(p.body);
   payGiftDebits(p.body.giftDebits);
+  applyParca(p.body.parca); // buluttaki profil yerine konduktan sonra: işlenmemiş KP'yi de ekler
   applyPassView(p.body.pass);
   applyAuthReply(p.body, true);
   if (acc.dirty) await push();
@@ -821,6 +823,7 @@ function forgetAccount() {
   guest = null;
   resetProfile();
   forgetPosta();
+  forgetParca();
   forgetOfflineKp();
 }
 
@@ -1088,6 +1091,7 @@ async function sync(): Promise<void> {
         applyMasa(r.body.masa);
         applyMail(r.body);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
+        applyParca(r.body.parca);
         applyAuthReply(r.body, true);
         applyPassView(r.body.pass); // §72 B (eski sunucu göndermez: önbellek kalır)
       }
@@ -1162,6 +1166,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyMasa(r.body.masa);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
+    applyParca(r.body.parca);
     if (applyOfflineReply(r.body.offlineKp, offKp)) setTimeout(() => void sync(), 0); // yeni mesaj kutuya insin
     if (unread && postaScreen()) setTimeout(() => void sync(), 0); // yeni hesabın kutusu (hoş geldin) ilk açılışta gelsin
   } else if (r.status === 409) {

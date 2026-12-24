@@ -24,7 +24,7 @@ export interface AlimAni {
   gec(): void;
 }
 
-interface Kutu {
+export interface Kutu {
   x: number;
   y: number;
   w: number;
@@ -232,7 +232,7 @@ function cerceveGelisi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: 
 }
 
 /** Kutuların üstünden bir kez geçen ışık çizgisi (kutu dışına taşmaz). */
-function isikCizgisi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kutular: Kutu[]) {
+export function isikCizgisi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kutular: Kutu[]) {
   const sol = kutular[0].x;
   const son = kutular[kutular.length - 1];
   const w = son.x + son.w - sol;
@@ -253,7 +253,7 @@ function isikCizgisi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kutul
 }
 
 /** Hafif eğik altın mühür: panelin sağ üst köşesine oturur (`sag`: sağ ucu), parçaya ve yazıya değmez. */
-function damgaCiz(scene: Phaser.Scene, yazi: string, sag: number, y: number): Phaser.GameObjects.Container {
+export function damgaCiz(scene: Phaser.Scene, yazi: string, sag: number, y: number): Phaser.GameObjects.Container {
   const t = capCenterY(txt(scene, 0, 0, yazi, 21, '#3b2300', 900).setOrigin(0.5), 0);
   const w = t.width + 32;
   const g = scene.add.graphics();

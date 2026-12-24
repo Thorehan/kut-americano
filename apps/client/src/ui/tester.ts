@@ -49,6 +49,8 @@ import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './
 import { avatar } from './hud';
 import { showNotice } from './notice';
 import { showOwnerRemove } from './ownerRemove';
+import { parcaAcik, parcaView } from '../parca';
+import { parcaTestPenceresi } from './parcaTest';
 
 /**
  * Test oyuncusu araçları (Ayarlar'daki gizli düğme; yalnız test oyuncularına görünür, şifreli).
@@ -758,6 +760,15 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       note: table ? (table.online ? 'Botlu oyun araçları online masada çalışmaz.' : '') : 'Soluk araçlar masada çalışır (masa menüsünde test düğmesi).',
     },
   ];
+
+  // K15: parça kutuları açıksa tek satır, araçlar kendi penceresinde (bu sekmede beşinci satıra yer var)
+  if (parcaAcik())
+    tabs.find((t) => t.key === 'ogretici')!.rows.push({
+      title: 'Parça kutusu',
+      desc: 'Kutu ver, parçaları tamamla, süreleri aç, sıfırla.',
+      value: () => `${parcaView()?.kutular.length ?? 0} kutu`,
+      acts: [{ label: 'Aç ›', color: UI.blue, w: 150, run: () => parcaTestPenceresi(scene, depth + 100, () => (onChange(), paint())) }],
+    });
 
   // K10: yalnız sahibe (sunucu doğruladıysa) test oyuncusu listesi sekmesi; bugünkü sekmeler yerinde
   const own = ownerTestersCached();

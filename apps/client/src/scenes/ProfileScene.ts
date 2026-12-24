@@ -75,6 +75,12 @@ import { FACES, newFace } from '../ui/yuzler';
 import { setGlow, setRibbon, setTiers, themeThumb, ustaSheen } from '../ui/usta';
 import { type AlimAni, alimAni } from '../ui/alimAni';
 import { harcamaTut } from '../ui/kpFly';
+import { PARCA_GEREK, birlestirilebilir, derece, gunKutusuVar, onParca, parcaAcik, parcaView, parcalar } from '../parca';
+import { PARCA_OLCEK, dereceEtiketi, esyaBoy, kapaliDoku, kapaliKutu, yapbozDoku, yapbozSimge } from '../ui/parcaCiz';
+import { parcaGeri, parcaPencereAcik } from '../ui/parcaGeri';
+import { birlestirAni } from '../ui/parcaKutusu';
+import { videoYazi, videoYol, videoYolYazi, videoYoluCiz } from '../ui/videoYolu';
+import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
 
 /** Sekme sırası (menü ve diğer ekranlar buna göre açar). */
 export const PROFILE_TAB = { profil: 0, gorevler: 1, rozetler: 2, magaza: 3 } as const;
@@ -240,7 +246,16 @@ export class ProfileScene extends Phaser.Scene {
     createTextures(this);
     createThemePreviews(this);
     this.alim = null;
-    holdBanners(this, () => !!this.alim); // önceki sahneden kalan rozet şeritleri (§26 C)
+    holdBanners(this, () => !!this.alim || parcaPencereAcik(this)); // önceki sahneden kalan rozet şeritleri (§26 C)
+    this.time.delayedCall(700, () => donusenBildir(this));
+    // parça bilgisi değişti (sunucu yanıtı): açık pencere yoksa mağaza yeniden çizilir
+    this.events.once(
+      'shutdown',
+      onParca(() => {
+        donusenBildir(this);
+        if (this.body && this.tab === PROFILE_TAB.magaza && !this.sheet && !this.pv && !this.alim && !parcaPencereAcik(this)) this.redraw();
+      }),
+    );
     refreshTasks();
     menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
@@ -303,6 +318,7 @@ export class ProfileScene extends Phaser.Scene {
       this.alim.gec();
       return true;
     }
+    if (parcaGeri(this)) return true;
     if (ustaGeri(this)) return true;
     if (this.pv) this.pv.close();
     else if (this.sheet) {
@@ -688,12 +704,16 @@ export class ProfileScene extends Phaser.Scene {
       const y = 154 + Math.floor(i / 4) * 86; // N41: 4 px yukarı, "Al" alt kenara 24 px kalsın
       const past = i + 1 < streakDay || (!d && i + 1 === streakDay);
       const now = !!d && i + 1 === streakDay;
+      // K15: 7. gün kutusu sağındaki boş yere genişler, jetonun yanında kapalı parça kutusu durur
+      const kutulu = i === DAILY_REWARDS.length - 1 && gunKutusuVar(DAILY_REWARDS.length - streakDay);
+      const gen = kutulu ? 164 : 76;
       const bg = this.add.graphics();
       bg.fillStyle(0x06191b, 1);
-      bg.fillRoundedRect(x - 2, y - 2, 80, 84, 14);
+      bg.fillRoundedRect(x - 2, y - 2, gen + 4, 84, 14);
       bg.fillStyle(now ? UI.gold : past ? 0x21a957 : 0x184a50, 1);
-      bg.fillRoundedRect(x, y, 76, 80, 12);
+      bg.fillRoundedRect(x, y, gen, 80, 12);
       c.add(bg);
+      if (kutulu) c.add([kapaliKutu(this, x + 116, y + 34, 76), txt(this, x + 116, y + 68, 'kutu', 14, now ? '#5a3300' : '#fff', 900).setOrigin(0.5)]);
       c.add(txt(this, x + 38, y + 16, `${i + 1}. gün`, 13, now ? '#5a3300' : UI.muted, 900).setOrigin(0.5));
       if (past) c.add(this.add.image(x + 38, y + 44, icon('check')).setScale(0.32));
       else c.add(this.add.image(x + 38, y + 44, 'coin').setScale(0.42));
@@ -706,7 +726,11 @@ export class ProfileScene extends Phaser.Scene {
 
     c.add(sectionTitle(this, 868, 446, 'ÖDÜLLÜ VİDEO'));
     const left = videosLeft();
-    c.add(
+    const yol = videoYol();
+    if (yol) {
+      videoYoluCiz(this, c, 1043, 492, yol, { ara: 68, jeton: 38, kutu: 72, yazili: true, dokun: { w: 96, h: 96, dy: 8 }, derinlik: 2600 });
+      c.add(fitText(txt(this, 1043, 567, '', 16, UI.cream, 800).setOrigin(0.5), videoYolYazi(yol), 350, 16, 13));
+    } else c.add(
       txt(
         this,
         1043,
@@ -718,7 +742,7 @@ export class ProfileScene extends Phaser.Scene {
         { align: 'center', lineSpacing: 6 },
       ).setOrigin(0.5),
     );
-    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? `İzle · +${nextVideoReward()}` : 'Yarın', async () => {
+    const vb = new Button(this, 1043, 620, 260, 62, left > 0 ? videoYazi(`İzle · +${nextVideoReward()}`) : 'Yarın', async () => {
       if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;
@@ -1136,7 +1160,9 @@ export class ProfileScene extends Phaser.Scene {
       }).setOrigin(0, 0.5),
     );
     const left = videosLeft();
-    const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? `+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}` : 'Yarın', async () => {
+    const yol = videoYol();
+    if (yol) videoYoluCiz(this, c, 920, 142, yol, { ara: 21, jeton: 17, kutu: 42, dokun: { w: 62, h: 88 }, derinlik: 2600 });
+    const vb = new Button(this, 1116, 142, 210, 62, left > 0 ? videoYazi(`+${nextVideoReward()} · ${left}/${VIDEO_DAILY_LIMIT}`) : 'Yarın', async () => {
       if (netYok(this)) return;
       const amount = nextVideoReward();
       if (amount <= 0) return;
@@ -1186,6 +1212,7 @@ export class ProfileScene extends Phaser.Scene {
       });
       return;
     }
+    if (parcaAcik()) this.parcaDugmesi(c);
     const isSet = this.shopKind === 'set';
     const all = THEMES.filter((t) => t.kind === this.shopKind);
     const per = isSet ? 2 : 4;
@@ -1247,7 +1274,7 @@ export class ProfileScene extends Phaser.Scene {
       strip.list.forEach(walk);
     };
     const down = (p: Phaser.Input.Pointer) => {
-      if (st || this.pv || this.sheet || this.badgeInfo?.active || !strip.active || p.worldY < TOP || p.worldY > BOTTOM) return;
+      if (st || this.pv || this.sheet || parcaPencereAcik(this) || this.badgeInfo?.active || !strip.active || p.worldY < TOP || p.worldY > BOTTOM) return;
       this.tweens.killTweensOf(strip);
       strip.setX(0).setAlpha(1);
       st = { id: p.id, x0: p.worldX, y0: p.worldY, drag: false, samples: [{ x: p.worldX, t: performance.now() }] };
@@ -1316,12 +1343,16 @@ export class ProfileScene extends Phaser.Scene {
     g.fillRoundedRect(x + 12, y + 12, w - 24, 200, 16);
     c.add(g);
     // §70: masa önizlemesi 7 px aşağıda (sağ üstteki ⓘ ve ✓ ile arası ≥ 4 px)
-    this.preview(c, t, x + w / 2, y + (t.kind === 'felt' ? 119 : 112), 1.2);
+    const nos = parcalar(t.id);
+    const resim = this.add.container(0, 0);
+    c.add(resim);
+    this.preview(resim, t, x + w / 2, y + (t.kind === 'felt' ? 119 : 112), 1.2);
     if (usta) ustaSheen(this, c, x + 12, y + 12, w - 24, 200);
     // §70: önizleme kutusuna ya da ⓘ'ye dokunmak oyunda nasıl görüneceğini açar
     const box = this.add.zone(x + 12, y + 12, w - 24, 200).setOrigin(0).setInteractive({ useHandCursor: true });
     onTap(box, () => this.showThemePreview(t));
     c.add(box);
+    if (nos.length) this.parcaEtiketi(c, resim, t, nos, x + 12, y + 12, w - 24, 200);
     if (t.kind === 'rack') {
       // K11: ıstaka masadaki herkese görünür
       const lbl = txt(this, x + 50, y + 34, 'Herkes görür', 14, UI.goldHex, 900).setOrigin(0, 0.5);
@@ -1380,14 +1411,17 @@ export class ProfileScene extends Phaser.Scene {
         return;
       }
     }
-    const priceText = owned ? 'Senin' : t.pass ? 'Küt Pass' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
+    const priceText = owned ? 'Senin' : birlestirilebilir(t.id) ? 'Tamam' : t.pass ? 'Küt Pass' : t.requires ? 'Rozet ödülü' : t.price === 0 ? 'Ücretsiz' : `${fmt(t.price)}`;
     if (!usta) {
       const pt = txt(this, x + w - 18, y + 246, priceText, 19, owned ? UI.muted : UI.goldHex, 900).setOrigin(1, 0.5);
       c.add(pt);
-      if (!owned && t.price > 0) c.add(this.add.image(pt.x - pt.width - 17, y + 246, 'coin').setScale(0.38));
+      if (!owned && t.price > 0 && !birlestirilebilir(t.id)) c.add(this.add.image(pt.x - pt.width - 17, y + 246, 'coin').setScale(0.38));
       // uzun ad (Su Deseni Çelik) fiyata değmesin: yalnız sığmayan ad biraz küçülür
       const yer = w - 36 - pt.width - (!owned && t.price > 0 ? 40 : 10);
       c.add(fitText(txt(this, x + 18, y + 246, '', 22, '#ffffff', 900).setOrigin(0, 0.5), t.name, yer, 22, 16, false));
+      // K15 nadirlik: adın altında yazı + yıldız (mekanik kapalıyken yok)
+      const d = parcaAcik() ? derece(t) : null;
+      if (d) c.add(dereceEtiketi(this, x + 18, y + 275, d, 14));
     }
 
     const a = this.themeAction(t);
@@ -1396,11 +1430,77 @@ export class ProfileScene extends Phaser.Scene {
     c.add(btn);
   }
 
+  /**
+   * Karttaki "3/7" etiketi (K15): önizleme kutusunun sol altında. Dokununca aynı yerde eşyanın yedi dilimli hâli
+   * görünür (eldekiler renkli, eksikler gölge), yeniden dokununca olağan resim gelir. Pencere açılmaz.
+   */
+  private parcaEtiketi(c: Phaser.GameObjects.Container, resim: Phaser.GameObjects.Container, t: ThemeItem, nos: readonly number[], x: number, y: number, w: number, h: number) {
+    let dilimli: Phaser.GameObjects.Image | null = null;
+    const l = txt(this, 0, 0, `${nos.length}/${PARCA_GEREK}`, 15, UI.goldHex, 900).setOrigin(0, 0.5);
+    const gw = l.width + 48;
+    const gy = y + h - 22;
+    const g = this.add.graphics();
+    const ciz = () => {
+      g.clear();
+      g.fillStyle(dilimli?.visible ? 0x256a70 : 0x0b2a2b, 1).fillRoundedRect(x + 8, gy - 15, gw, 30, 15);
+      g.lineStyle(2, UI.gold, 0.8).strokeRoundedRect(x + 8, gy - 15, gw, 30, 15);
+      yapbozSimge(g, x + 26, gy + 1, 16);
+    };
+    l.setPosition(x + 40, gy);
+    ciz();
+    const z = this.add.zone(x + 8 + gw / 2, gy, Math.max(gw + 12, 96), 60).setInteractive({ useHandCursor: true });
+    onTap(z, () => {
+      sfx.select();
+      if (!dilimli) {
+        const { w: rw, h: rh } = esyaBoy(t);
+        const k = Math.min(1, (w - 20) / rw, (h - 76) / rh);
+        dilimli = this.add.image(x + w / 2, y + 98, yapbozDoku(this, t, nos)).setScale(PARCA_OLCEK * k).setVisible(false);
+        c.addAt(dilimli, c.getIndex(resim) + 1);
+      }
+      dilimli.setVisible(!dilimli.visible);
+      resim.setVisible(!dilimli.visible);
+      ciz();
+    });
+    c.add([g, l, z]);
+  }
+
+  /** Parça kutusu penceresi: mağazanın sol altındaki düğme (K15). */
+  private parcaDugmesi(c: Phaser.GameObjects.Container) {
+    c.add(new Button(this, 40 + 120, 684, 240, 48, 'Parça kutusu', () => this.parcaAc(), UI.slate, 18).setIcon(kapaliDoku(this), 42));
+    const dot = balonCiz(this, 40 + 240 - 8, 684 - 18, balon('parca'));
+    if (dot) c.add(dot);
+  }
+
+  private parcaAc() {
+    if (this.sheet || this.pv || this.alim || parcaPencereAcik(this)) return;
+    parcaPenceresi(this, {
+      git: (t) => this.kartaGit(t),
+      kullan: (t) => this.parcaKullan(t),
+      degisti: () => this.redraw(),
+    });
+  }
+
+  private kartaGit(t: ThemeItem) {
+    this.shopKind = t.kind;
+    this.shopPage = Math.floor(THEMES.filter((x) => x.kind === t.kind).indexOf(t) / 4);
+    this.redraw();
+  }
+
+  /** Birleştirilen eşya takılır; sahne yeni görünümle açılır. */
+  private parcaKullan(t: ThemeItem) {
+    equipTheme(t.id);
+    this.kartaGit(t);
+    this.scene.restart({ tab: PROFILE_TAB.magaza, shopKind: t.kind, shopPage: this.shopPage, toast: `${t.name} kullanılıyor` } satisfies ProfileData);
+  }
+
   /** Kartın düğmesi: yazı, renk, simge ve iş (kart ve önizleme penceresi aynı düğmeyi taşır, §70). */
   private themeAction(t: ThemeItem): { label: string; color: number; ic: IconName | null; run: () => void } {
     const p = profile();
     const owned = p.ownedThemes.includes(t.id);
     const using = p[themeSlot(t.kind)] === t.id;
+    // K15: yedi parçası tamam eşya satın alınmaz, birleştirilir
+    if (birlestirilebilir(t.id))
+      return { label: 'Birleştir', color: UI.green, ic: null, run: () => !parcaPencereAcik(this) && birlestirAni(this, { esya: t.id, kullan: (q) => this.parcaKullan(q), bitince: () => this.redraw() }) };
     // rozetle açılan öğe: KP ile satılmaz
     const badge = t.requires ? BADGES.find((b) => b.id === t.requires) : undefined;
     const locked = !owned && !!t.requires && !p.badges.includes(t.requires);
@@ -1507,7 +1607,7 @@ export class ProfileScene extends Phaser.Scene {
       chipT.setPosition(RX + cw / 2, IY + 92);
       c.add([chip, chipT]);
       c.add(txt(this, RX + cw + 12, IY + 92, owned ? 'Usta eşyası · senin' : 'Satılmaz · rozetle açılır', 16, UI.muted, 900).setOrigin(0, 0.5));
-    } else if (!owned && !t.requires && t.price > 0) {
+    } else if (!owned && !t.requires && t.price > 0 && !birlestirilebilir(t.id)) {
       c.add(this.add.image(RX + 14, IY + 92, 'coin').setScale(0.5));
       c.add(txt(this, RX + 36, IY + 92, fmt(t.price), 24, UI.goldHex, 900).setOrigin(0, 0.5));
     } else c.add(txt(this, RX, IY + 92, owned ? 'Senin' : t.pass ? "Küt Pass · satılmaz" : t.requires ? 'Rozet ödülü' : 'Ücretsiz', 22, UI.muted, 900).setOrigin(0, 0.5));
@@ -1671,7 +1771,7 @@ export class ProfileScene extends Phaser.Scene {
         strike.lineStyle(2, 0xb5452f, 1);
         strike.lineBetween(old.x - 2, old.y, old.x + old.width + 2, old.y);
         c.add([sp, old, strike]);
-      } else c.add(txt(this, x + 22, y + 155, 'Hepsi senin ✓', 14, UI.greenHex, 900).setOrigin(0, 0.5));
+      } else c.add(txt(this, x + 22, y + 155, done ? 'Hepsi senin ✓' : 'Parçaları tamam', 14, done ? UI.greenHex : UI.goldHex, 900).setOrigin(0, 0.5));
     }
     // beş parça
     pcs.forEach((q, i) => {
@@ -1705,7 +1805,10 @@ export class ProfileScene extends Phaser.Scene {
         sc = UI.greenHex;
       } else if (u) stt = `${u.def.name} ${fmt(u.cur)}/${fmt(u.goal)}`;
       else if (passPieceText(q)) stt = passPieceText(q)!;
-      else {
+      else if (birlestirilebilir(q.id)) {
+        stt = 'Birleştir';
+        sc = UI.goldHex;
+      } else {
         stt = `${fmt(q.price)} KP`;
         sc = UI.goldHex;
       }
@@ -1882,7 +1985,7 @@ export class ProfileScene extends Phaser.Scene {
       c.add(bg);
       if (q.item) this.preview(c, q.item, bx + bw / 2, by + (q.kind === 'frame' ? 56 : 50), q.kind === 'rack' ? 0.56 : q.kind === 'frame' ? 0.56 : 0.5);
       c.add(fitText(txt(this, bx + bw / 2, by + 108, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 12, 15, 11));
-      c.add(txt(this, bx + bw / 2, by + 132, q.has ? '✓ Senin' : `${fmt(q.price)} KP`, 13, q.has ? UI.greenHex : UI.goldHex, 900).setOrigin(0.5));
+      c.add(txt(this, bx + bw / 2, by + 132, q.has ? '✓ Senin' : birlestirilebilir(q.id) ? 'Birleştir' : `${fmt(q.price)} KP`, 13, q.has ? UI.greenHex : UI.goldHex, 900).setOrigin(0.5));
       if (q.has) {
         const sh = this.add.graphics();
         sh.fillStyle(0x06191b, 0.45).fillRoundedRect(bx + 2, by + 2, bw - 4, 92, 12);
@@ -1911,7 +2014,9 @@ export class ProfileScene extends Phaser.Scene {
     // çift dokunuş iki kez ödetmez: buySet ikinci çağrıda kalan parça bulamaz ('owned'); düğme de ilk dokunuşta kapanır
     const buy = new Button(this, GAME_W / 2 - 130, y0 + H - 60, 250, 60, `Al · ${fmt(pr.set)}`, () => {
       buy.setEnabled(false);
-      const yeni = pcs.filter((q) => !q.has).map((q) => q.id);
+      // yedi parçası tamam eşya bu alımda yok (birleştirilir): anda da görünmez
+      const alinan = pcs.filter((q) => !birlestirilebilir(q.id));
+      const yeni = alinan.filter((q) => !q.has).map((q) => q.id);
       const harcama = harcamaTut(this);
       const r = buySet(st.id);
       if (r !== 'ok') {
@@ -1922,11 +2027,11 @@ export class ProfileScene extends Phaser.Scene {
       }
       close();
       this.alim = alimAni(this, {
-        parcalar: pcs.map((q) => q.item),
+        parcalar: alinan.map((q) => q.item),
         yeni,
         ad: `${st.name} Seti`,
-        alt: `${pcs.length} eşya`,
-        damga: 'SET SENİN',
+        alt: `${alinan.length} eşya`,
+        damga: alinan.length === pcs.length ? 'SET SENİN' : 'SENİN',
         harcama,
         bitince: () => {
           this.alim = null;
@@ -1981,7 +2086,13 @@ export class ProfileScene extends Phaser.Scene {
     this.preview(sheet, t, x0 + 133, y0 + 115, 0.9);
     const kindName = SHOP_KINDS.find((k) => k.kind === t.kind)?.label ?? '';
     sheet.add(txt(this, x0 + 262, y0 + 52, `${t.name}`, 30, '#ffffff', 900));
-    sheet.add(txt(this, x0 + 262, y0 + 92, kindName, 17, UI.muted, 800));
+    const kt = txt(this, x0 + 262, y0 + 92, kindName, 17, UI.muted, 800);
+    sheet.add(kt);
+    // K15: eldeki parçalar ne olacak, almadan önce yazar
+    const nos = parcalar(t.id).length;
+    const dd = derece(t);
+    const pkp = nos && dd && dd !== 'siradan' ? nos * (parcaView()?.oran?.kp[dd] ?? 0) : 0;
+    if (pkp) sheet.add(fitText(txt(this, kt.x + kt.width + 14, y0 + 92, '', 16, UI.greenHex, 900), `${nos} parçan ${fmt(pkp)} ${KP} olacak`, 350 - kt.width - 14, 16, 13));
     sheet.add(this.add.image(x0 + 276, y0 + 144, 'coin').setScale(0.5));
     sheet.add(txt(this, x0 + 298, y0 + 144, `${fmt(t.price)} ${KP} harcanacak`, 20, UI.goldHex, 900).setOrigin(0, 0.5));
     sheet.add(txt(this, x0 + 262, y0 + 172, `Kalan: ${fmt(p.kp - t.price)} ${KP} · açınca hemen kullanılır`, 16, UI.cream, 800));

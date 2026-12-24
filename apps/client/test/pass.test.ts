@@ -16,6 +16,7 @@ const mem = new Map<string, string>();
 const P = await import('../src/profile');
 const G = await import('../src/progress');
 const S = await import('../src/pass');
+const K = await import('../src/parca');
 
 const view = (o: Partial<PassView> = {}): PassView => ({ m: '2027-01', active: true, theme: 'kis', name: 'Kış Masalı', pts: 0, tier: 0, claimed: [], items: [], ends: Date.UTC(2027, 0, 31, 21), bot: 0, botCap: 120, ...o });
 
@@ -191,5 +192,52 @@ describe('oyun sonundaki "Küt Pass +30"', () => {
     expect(S.passBotPoints(20, 'c')).toBe(0);
     S.applyPassView(view({ active: false }));
     expect(S.passBotPoints(20, 'd')).toBe(0);
+  });
+});
+
+describe('Küt Pass parça kutusu', () => {
+  const parca = (kutular: { id: string; k: string }[]) => ({ sahip: {}, acik: [], kutular, biten: [], gunAcik: false });
+  const yanit = (body: Record<string, unknown>) => S.bindPassApi(async () => ({ status: 200, body: { reward: { kind: 'kp', kp: 60 }, pass: view({ claimed: [3] }), ...body } }));
+
+  beforeEach(() => {
+    K.bindParca({ id: () => 'h1', api: async () => null, flush: async () => undefined, ode: () => undefined, dereceler: {} });
+    K.forgetParca();
+  });
+
+  it('kutulu kademeler yalnız sunucunun listesinden okunur', () => {
+    expect([3, 9, 21, 27].some((t) => S.passKutulu(t, view()))).toBe(false);
+    const v = view({ kutu: [4, 8] });
+    expect(Array.from({ length: 30 }, (_, i) => i + 1).filter((t) => S.passKutulu(t, v))).toEqual([4, 8]);
+    expect(S.passKutulu(4, null)).toBe(false);
+  });
+
+  it('kutunun Pass\'te de çıktığı yalnız bu ay liste geldiyse söylenir', () => {
+    const ocak = Date.UTC(2027, 0, 10);
+    expect(S.passKutusuVar(view({ kutu: [3] }), ocak)).toBe(true);
+    expect(S.passKutusuVar(view(), ocak)).toBe(false);
+    expect(S.passKutusuVar(view({ kutu: [3] }), Date.UTC(2027, 1, 10))).toBe(false);
+    expect(S.passKutusuVar(null, ocak)).toBe(false);
+  });
+
+  it('ödül alınınca KP bir kez eklenir, kutu bekleyenlere girer ve kimliği döner', async () => {
+    const id = 'pass:2027-01:3';
+    const once = P.profile().kp;
+    yanit({ kutu: id, parca: parca([{ id, k: 'pass' }]) });
+    expect(await S.claimPassTier(3)).toMatchObject({ ok: true, already: false, kutu: id });
+    expect(P.profile().kp).toBe(once + 60);
+    expect(K.parcaView()!.kutular).toEqual([{ id, k: 'pass' }]);
+
+    yanit({ already: true, kutu: id, parca: parca([{ id, k: 'pass' }]) });
+    expect(await S.claimPassTier(3)).toMatchObject({ ok: true, already: true, gain: null, kutu: id });
+    expect(P.profile().kp).toBe(once + 60);
+  });
+
+  it('kutusuz yanıtta sonuç bugünkü gibidir; bekleyen kutular silinmez', async () => {
+    K.applyParca(parca([{ id: 'k1', k: 'oyun' }]));
+    yanit({});
+    const r = await S.claimPassTier(3);
+    expect(r).toMatchObject({ ok: true, already: false });
+    expect(r).not.toHaveProperty('kutu');
+    expect(K.parcaView()!.kutular).toEqual([{ id: 'k1', k: 'oyun' }]);
   });
 });

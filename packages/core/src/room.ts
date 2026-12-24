@@ -7,7 +7,7 @@ import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHO
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
-import { Action, Game, GameEvent, GameMode, GameState, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
+import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
@@ -15,11 +15,12 @@ import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } 
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
 import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
 import { BOT_EMOTE_MAX, EmoteLimiter, isEmoteId } from './emotes';
-import { botRack } from './cosmetics';
+import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
+import type { KutuOyun } from './parca';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
 import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
@@ -304,6 +305,11 @@ export class Room {
    * bildirene bağlıdır. Yoksa (özellik kapalı) ileti yok sayılır.
    */
   onReport: ((from: string, target: { acct: string; ad: string } | null, neden: BildirNeden, oda: string) => Promise<BildirHak>) | null = null;
+  /**
+   * Parça kutusu (parca.ts): biten oyun hesaba bildirilir, kutu çıktıysa kimliği döner ve yalnız o oyuncuya gider.
+   * Yoksa (özellik kapalı) hiçbir şey yapılmaz.
+   */
+  onKutu: ((acct: string, oyun: KutuOyun) => Promise<string | null>) | null = null;
   private reportBusy = new Set<number>();
   private giftLimit = new GiftLimiter();
   private giftBusy = new Set<number>();
@@ -928,6 +934,14 @@ export class Room {
     return this.length === 'short' && this.ruleOrder === 'classic' ? [...SHORT_ORDER] : null;
   }
 
+  /** Bu oyunda masanın görünümü: Maç Ara'da masa seviyesi, arkadaş odasında o andaki kurucunun masası; yoksa null. */
+  private masaGorunumu(): MasaGorunumu | null {
+    if (this.isMatch) return this.table ? { seviye: cleanTable(this.table) } : null;
+    const host = this.seats[this.hostSeat];
+    const cuha = host?.human ? cleanFeltId(host.card?.felt) : undefined;
+    return cuha ? { cuha } : null;
+  }
+
   start() {
     let b = 0;
     const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
@@ -943,6 +957,8 @@ export class Room {
     const length = this.order && !this.fixedOrder ? 'full' : this.length;
     this.dropSwaps();
     this.game = new Game({ secure: true, mode: this.mode, ruleOrder: this.ruleOrder, length, customOrder: this.rules ?? undefined, fixedOrder, names, bots, profiles, customContracts: this.customs.length ? this.customs : undefined });
+    const masa = this.masaGorunumu();
+    if (masa) this.game.state.masa = masa;
     this.counted = false;
     this.okeyMail = [];
     this.passPts = [];
@@ -1105,13 +1121,41 @@ export class Room {
    * masaya başka bir gerçek oyuncu da oturduysa; yoksa undefined.
    */
   private masaGame(g: Game, seat: number, place: number): MasaGame | undefined {
-    if (!this.isMatch || this.paidOut || !this.table || !this.charged.includes(seat)) return undefined;
-    const acct = this.seats[seat]?.acct;
-    if (!this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct)) return undefined;
+    if (!this.table || !this.masaSayilir(seat)) return undefined;
     const { okeys, cifts, eli } = this.ownOkeys(seat);
     const hands = g.state.history.length;
     const won = g.state.history.filter((r) => r.winner === seat).length;
     return { id: newToken(), table: cleanTable(this.table), win: this.potWinners(g).includes(seat), xp: onlineGameXp({ hands, won, place, okeyXp: okeyReward(okeys, cifts, eli).xp }) };
+  }
+
+  /** Eşleşmeyle kurulmuş masanın ilk oyunu ve masaya başka hesaplı bir gerçek oyuncu da oturdu. */
+  private masaSayilir(seat: number): boolean {
+    if (!this.isMatch || this.paidOut || !this.charged.includes(seat)) return false;
+    const acct = this.seats[seat]?.acct;
+    return this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct);
+  }
+
+  /**
+   * Parça kutusu için biten oyun: Maç Ara oyununda oturan her hesap; başka odada yalnız sunucunun test oyuncusu olarak
+   * doğruladığı koltuk (öbürleri için hesaba hiç gidilmez). Aynı hesap iki koltuktaysa bir kez.
+   */
+  private kutular(g: Game) {
+    const sor = this.onKutu;
+    if (!sor) return;
+    const ozelEl = isCustomGame(g.state);
+    this.seats.forEach((s, i) => {
+      const acct = s?.human ? s.acct : undefined;
+      if (!acct || this.seats.findIndex((x) => x?.human && x.acct === acct) !== i) return;
+      const mac = !ozelEl && this.masaSayilir(i);
+      if (!mac && (this.isMatch || !s!.tester)) return;
+      const score = g.state.players[i].score;
+      const place = 1 + g.state.players.filter((p) => p.score < score).length;
+      sor(acct, { id: newToken(), place, hands: g.state.history.length, ...(mac ? {} : { ozel: true as const }) })
+        .then((id) => {
+          if (id) this.seats.find((x) => x?.human && x.acct === acct)?.client?.send({ t: 'kutu', id });
+        })
+        .catch(() => {});
+    });
   }
 
   /** §61 Faz B: oyun bittiğinde (bir kez) koltuğu insan olan doğrulanmış hesaplar bildirilir. */
@@ -1122,6 +1166,7 @@ export class Room {
     this.passPts = this.passPtsNow();
     this.counted = true;
     this.requestPersist();
+    this.kutular(g);
     // §82: özel el içeren oyun (karışık dahil, TAMAMI) hesaplara sayılmaz
     if (isCustomGame(g.state)) return;
     const results = this.results(g);

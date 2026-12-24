@@ -42,3 +42,4 @@ export * from './ownerRemove';
 export * from './nameaudit';
 export * from './referral';
 export * from './pass';
+export * from './parca';
