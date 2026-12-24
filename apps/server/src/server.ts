@@ -110,6 +110,7 @@ import {
   type AuthTokenOp,
   memoryAuthIndex,
   authCleanup,
+  dropExtMail,
   authForgot,
   authLogin,
   authOpOf,
@@ -337,7 +338,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                 nonce: () => newNonce(cfg.pepper, Date.now()),
                 identify: (b) => identify(b, cfg),
                 login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b),
-                attach: (id, who) => authExtAttach(accounts.store(id), id, who, env),
+                attach: (id, who) => authExtAttach(accounts.store(id), who),
                 moveInfo: (id, secret) => authMoveInfo(accounts.store(id), secret),
                 moveEnd: (id, secret, who, b) => authMoveEnd(accounts.store(id), id, secret, who, b, env),
               },
@@ -403,7 +404,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         // test oyuncusu: süren odaların listesi (hesap + şifre)
         if (path === '/v1/rooms' && req.method === 'POST') {
           const t = await testerPass(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass, req.socket.remoteAddress ?? 'yerel');
-          const out = t.status === 200 ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } } : t;
+          const out = t.status === 200 ? { status: 200, body: { rooms: isOwnerToken(req.headers.authorization ?? null) ? [...rooms.values()].map((x) => x.summary()).filter(Boolean) : [] } } : t;
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -587,6 +588,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields, ...(opts.gizlilikKayit && tok ? gizlilikView(await accounts.store(tok.id).load()) : {}) };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && ownerIds.includes(tok.id)) r.body = { ...(r.body as object), owner: true };
+        // eski sürümün Google'dan alıp yazdığı e-posta adresi silinir
+        if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200 && authEnv) await dropExtMail(accounts.store(tok.id), tok.id, authEnv).catch(() => false);
         // §64 kuru sayım: kayıtlı ad süzgece takılıyor mu (yalnız sayım; yazım yalnız durum değişince)
         if (tok && path === '/v1/profile' && req.method === 'GET' && r.status === 200) await syncNameAudit(accounts.store(tok.id), tok.id, audits, ownerIds.includes(tok.id)).catch(() => false);
         // K10: test kodu şimdi kabul edildiyse dizine "katıldı"
@@ -608,6 +611,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     const rec = await accounts.store(id).load();
     return rec && (await secretMatches(rec, secret)) ? deleteAllowed(rec, body, authEnv) : null;
   }
+
+  /** Süren oyunların listesi ve izleme yalnız yapımcıya (anahtarın doğruluğu ayrıca denetlenir). */
+  const isOwnerToken = (auth: string | null) => ownerIds.includes(parseToken(auth)?.id ?? '');
 
   /** Test araçları şifresi: test oyuncusu hesabı + şifre. 200: tamam. */
   async function testerPass(auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
@@ -799,6 +805,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'spectate': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
         void testerPass(`Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).then((t) => {
+          if (t.status === 200 && !isOwnerToken(`Bearer ${String(msg.token ?? '')}`)) return client.send({ t: 'error', message: 'Bunu yapma yetkin yok.', fatal: true });
           if (t.status !== 200) return client.send({ t: 'error', message: t.status === 429 ? String((t.body as { error?: unknown }).error) : 'Bunu yapma yetkin yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
           const err = room.spectate(client, msg.caps);

@@ -119,10 +119,10 @@ export type ClientMsg =
   | { t: 'ready'; ready: boolean }
   | { t: 'start' }
   | { t: 'act'; action: Action }
-  /** Istaka dizilimi (el sonunda ve test oyuncusu izlerken gösterilir). */
+  /** Istaka dizilimi (el sonunda ve yapımcı izlerken gösterilir). */
   /** step: ıstaka eklentisi (§39 A, arka ray); opsiyonel, eski sunucu yok sayar. */
   | { t: 'rack'; cols: number; slots: (number | null)[]; step?: (number | null)[] }
-  /** Test oyuncusu: odayı gizlice izle (hesap anahtarı + şifre sunucuda doğrulanır). */
+  /** Yalnız yapımcı: odayı izle (yapımcı hesabı ve şifre sunucuda doğrulanır). */
   | { t: 'spectate'; code: string; token: string; pass: string; caps?: string[] }
   | { t: 'leave' }
   /**

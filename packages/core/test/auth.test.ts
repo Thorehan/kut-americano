@@ -350,7 +350,7 @@ describe('giriş sistemi', () => {
     expect((await authPublic('login', { username: 'kerem_07', password: 'besinci-parola-5' }, w.pub)).status).toBe(200);
   });
 
-  it.each([['giriş adı var', 'kerem_07'], ['giriş adı yok', undefined]])('yalnız Apple / Google hesabı (%s): kod değil bilgi gider, yanıt aynı, sınır geçerli', async (_l, user) => {
+  it.each([['giriş adı var', 'kerem_07'], ['giriş adı yok', undefined]])('yalnız Apple / Google hesabı (%s): hiçbir e-posta gitmez, yanıt aynı, kayıt değişmez', async (_l, user) => {
     const w = world();
     const g = await w.guest();
     await w.protect(g);
@@ -358,17 +358,11 @@ describe('giriş sistemi', () => {
     const rec = (await st.load())!;
     await st.save({ ...rec, auth: { ...rec.auth!, user, pw: undefined, ids: [{ p: 'google', sub: 'gizli-sub', at: 0 }] } });
     w.tick(61_000);
-    const n = w.idx.outbox.length;
+    const [n, once] = [w.idx.outbox.length, JSON.stringify(await st.load())];
     const ask = () => (user ? authPublic('forgot', { username: user }, w.pub) : authPublic('remind', { email: 'kerem@example.com' }, w.pub));
     expect(await ask()).toEqual(await authPublic('forgot', { username: 'yokboyle' }, w.pub));
-    expect(w.idx.outbox.length).toBe(n + 1);
-    const m = w.idx.outbox.at(-1)!;
-    expect(m.to).toBe('kerem@example.com');
-    expect(m.text).toContain('Google ile giriliyor');
-    expect(m.subject + m.text).not.toMatch(/\d{6}|gizli-sub/);
-    expect((await w.rec(g.id))!.auth!.reset).toBeUndefined();
-    await ask(); // aynı adrese 60 sn
-    expect(w.idx.outbox.length).toBe(n + 1);
+    expect(w.idx.outbox.length).toBe(n);
+    expect(JSON.stringify(await st.load())).toBe(once);
     expect((await authPublic('reset', { username: 'kerem_07', code: '123456', password: 'yeni-parola-22' }, w.pub)).status).toBe(400);
   });
 

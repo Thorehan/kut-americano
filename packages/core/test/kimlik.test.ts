@@ -9,6 +9,8 @@ import {
   ProviderConfig,
   accountRequest,
   authCleanup,
+  dropExtMail,
+  mailKey,
   AUTH_LIMITS,
   authExtAttach,
   authMoveEnd,
@@ -98,7 +100,7 @@ function world() {
       nonce: () => newNonce(PEPPER, T),
       identify: (b) => identify(b, cfg, T),
       login: (id, who, b) => authExtLogin(accounts.store(id), id, who, b, T),
-      attach: (id, who) => authExtAttach(accounts.store(id), id, who, env, T),
+      attach: (id, who) => authExtAttach(accounts.store(id), who, T),
       moveInfo: (id, s) => authMoveInfo(accounts.store(id), s, T),
       moveEnd: (id, s, who, b) => authMoveEnd(accounts.store(id), id, s, who, b, env, T),
     },
@@ -238,7 +240,9 @@ describe('Google ile giriş', () => {
     const made = await w.signIn({ ...p, create: true }); // aynı belge
     expect(made).toMatchObject({ status: 201, body: { created: true } });
     const g = w.tok(made);
-    expect((await w.op(g, 'me')).body).toMatchObject({ registered: true, providers: ['google'], nick: 'needed', email: 'g••••@gmail.com' });
+    expect((await w.op(g, 'me')).body).toMatchObject({ registered: true, providers: ['google'], nick: 'needed' });
+    expect(JSON.stringify([await w.rec(g.id), [...w.idx.mails.map]])).not.toMatch(/gmail|email/); // adres hiçbir yere yazılmaz
+    expect(w.idx.mails.map.size).toBe(0);
     const again = await w.signIn({ ...(await w.proof()), label: 'Tablet', create: true });
     expect(again.status).toBe(200);
     expect(w.tok(again).id).toBe(g.id);
@@ -264,7 +268,7 @@ describe('Google ile giriş', () => {
     expect(ids[0]).toBe(ids[1]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 201]);
     expect([...w.idx.exts.map.values()]).toEqual([ids[0]]);
-    expect([...w.idx.mails.map.values()]).toEqual([[ids[0]]]);
+    expect(w.idx.mails.map.size).toBe(0);
   });
 
   it('parolasız hesapta çıkış çalışır; giriş adı ve parola sonradan eklenir', async () => {
@@ -273,7 +277,7 @@ describe('Google ile giriş', () => {
     expect(await w.op(g, 'password', { old: 'x', password: PW })).toMatchObject({ status: 409 });
     await w.protect(g);
     expect((await w.op(g, 'me')).body).toMatchObject({ username: 'kerem_07', email: 'k••••@example.com', providers: ['google'] });
-    expect(w.idx.mails.map.size).toBe(1); // Google adresi dizinden düştü
+    expect(w.idx.mails.map.size).toBe(1); // yalnız kendi yazdığı adres
     const h = w.tok(await w.signIn({ ...(await w.proof('g2')), create: true }));
     expect((await w.op(h, 'logout')).status).toBe(200);
     expect((await w.op(h, 'me')).body).toMatchObject({ reason: 'signedOut' });
@@ -286,10 +290,10 @@ describe('Google ile giriş', () => {
     expect(await w.signIn(await w.proof())).toMatchObject({ status: 404, body: { reason: 'yok', mail: true } });
     const made = w.tok(await w.signIn({ ...(await w.proof()), create: true }));
     expect(made.id).not.toBe(g.id);
-    expect([...w.idx.mails.map.values()]).toEqual([[g.id, made.id]]);
+    expect([...w.idx.mails.map.values()]).toEqual([[g.id]]);
   });
 
-  it('e-posta dizini doluysa giriş yine olur, adres yazılmaz', async () => {
+  it('aynı adres üç hesapta kullanılmışken giriş yine olur', async () => {
     const w = world();
     for (let i = 0; i < 3; i++) await w.protect(await w.guest(), `kerem_${i}`, 'g1@gmail.com').then(() => w.tick(3_600_000));
     const g = w.tok(await w.signIn({ ...(await w.proof()), create: true }));
@@ -319,7 +323,7 @@ describe('Google bağlama ve kaldırma', () => {
     // aynı anda iki hesaba: yalnız biri alır
     const rs = await Promise.all([w.link(b, await w.proof('g3')), w.link(await w.guest(), await w.proof('g3'))]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect([...w.idx.mails.map.values()].every((ids) => ids.length === 1)).toBe(true);
+    expect(w.idx.mails.map.size).toBe(0);
   });
 
   it('bağlama sürerken yazılan ilerleme ezilmez', async () => {
@@ -345,7 +349,7 @@ describe('Google bağlama ve kaldırma', () => {
     expect(await w.link(h, await w.proof())).toMatchObject({ status: 409, body: { reason: 'baska' } });
     const rec = (await w.rec(h.id))!;
     expect([rec.rev, isRegistered(rec), rec.auth?.email]).toEqual([9, false, undefined]);
-    expect([...w.idx.mails.map.values()]).toEqual([[g.id]]);
+    expect(w.idx.mails.map.size).toBe(0);
   });
 
   it('parolalı hesapta bağlama ve kaldırma parola ister; tek giriş yolu kaldırılamaz', async () => {
@@ -366,6 +370,73 @@ describe('Google bağlama ve kaldırma', () => {
     await w.link(only, await w.proof('g9'));
     expect(await w.op(only, 'unlink', { provider: 'google', password: PW })).toMatchObject({ status: 409, body: { reason: 'tekYol' } });
     expect(await w.op({ id: g.id, secret: 'x'.repeat(40) }, 'unlink', { provider: 'google' })).toMatchObject({ status: 401 });
+  });
+
+  describe('eski sürümün yazdığı sağlayıcı adresi', () => {
+    /** Önceki sürümün bıraktığı kayıt: Google bağlı, adres hem kayıtta hem dizinde. */
+    async function eski(w: ReturnType<typeof world>) {
+      const g = await w.guest();
+      await w.link(g, await w.proof());
+      const rec = (await w.rec(g.id))!;
+      await w.accounts.store(g.id).save({ ...rec, rev: 4, auth: { ...rec.auth!, email: 'g1@gmail.com', emailAt: 5 } });
+      await w.idx.mails.add(await mailKey(PEPPER, 'g1@gmail.com'), g.id, 3);
+      return g;
+    }
+    const sil = (w: ReturnType<typeof world>, g: { id: string }) => dropExtMail(w.accounts.store(g.id), g.id, w.env, w.now());
+
+    it('kayıttan ve dizinden silinir; başka hiçbir alan değişmez, giriş sürer', async () => {
+      const w = world();
+      const g = await eski(w);
+      const { email: _, emailAt: __, ...auth } = (await w.rec(g.id))!.auth!;
+      const once = { ...(await w.rec(g.id))!, auth };
+      expect(await sil(w, g)).toBe(true);
+      expect(await w.rec(g.id)).toEqual(once);
+      expect(w.idx.mails.map.size).toBe(0);
+      expect(await sil(w, g)).toBe(false); // ikinci kez yazmaz
+      expect(w.tok(await w.signIn(await w.proof())).id).toBe(g.id);
+    });
+
+    it('oyuncunun kendi doğruladığı adrese ve misafire dokunmaz', async () => {
+      const w = world();
+      const [g, m] = [await w.guest(), await w.guest()];
+      await w.protect(g);
+      await w.link(g, await w.proof(), PW);
+      for (const x of [g, m]) {
+        const once = JSON.stringify(await w.rec(x.id));
+        expect(await sil(w, x)).toBe(false);
+        expect(JSON.stringify(await w.rec(x.id))).toBe(once);
+      }
+      expect([...w.idx.mails.map.values()]).toEqual([[g.id]]);
+    });
+
+    it('dizin yanıt vermezse kayıt durur, sonraki okuma tamamlar; araya giren ilerleme ezilmez', async () => {
+      const w = world();
+      const g = await eski(w);
+      const { remove } = w.env.mails;
+      w.env.mails.remove = async () => Promise.reject(new Error('kopuk'));
+      await expect(sil(w, g)).rejects.toThrow();
+      expect((await w.rec(g.id))!.auth!.email).toBe('g1@gmail.com');
+      w.env.mails.remove = async (k, id) => {
+        await w.accounts.store(g.id).save({ ...(await w.rec(g.id))!, rev: 9 });
+        return remove(k, id);
+      };
+      expect(await sil(w, g)).toBe(true);
+      expect((await w.rec(g.id))!.rev).toBe(9);
+    });
+
+    it('silinirken oyuncu aynı adresi kendisi doğrularsa adres ve dizin satırı kalır', async () => {
+      const w = world();
+      const g = await eski(w);
+      const { remove } = w.env.mails;
+      w.env.mails.remove = async (k, id) => {
+        w.env.mails.remove = remove;
+        await w.protect(g, 'kerem_07', 'g1@gmail.com');
+        return remove(k, id);
+      };
+      expect(await sil(w, g)).toBe(false);
+      expect((await w.rec(g.id))!.auth).toMatchObject({ user: 'kerem_07', email: 'g1@gmail.com' });
+      expect([...w.idx.mails.map.values()]).toEqual([[g.id]]);
+    });
   });
 
   it('hesap silinince dizinler boşalır; aynı Google ile yeni hesap açılabilir', async () => {

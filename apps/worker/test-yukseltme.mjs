@@ -1,6 +1,8 @@
 // Eski hesap yükseltme denemesi: önceki sürüm yerel sunucuda (workerd) hesapları yazar, bu sürüm aynı kayıtları açar;
 // sonra parça kutularının ve ücretli Pass yolunun kapalı / test / açık / dur kipleri denenir
 // (adımlar: test-local-parca.mjs, test-local-ucretli.mjs); en sonda ilk oyuncu ödülü (test-local-ilk.mjs).
+// Arada: önceki sürümün sakladığı sağlayıcı adresi bu sürümde siliniyor mu (test-local-adres.mjs).
+// Arada: yalnız yapımcıya açık işler (test-local-yetki.mjs).
 // Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
 // Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
 // kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
@@ -35,7 +37,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -112,22 +114,28 @@ let hata = null;
 try {
   console.log(`önceki sürüm ${ESKI.slice(0, 7)} → bu sürüm ${YENI.slice(0, 7)}`);
   gec(ESKI, YENI);
+  // sahte anahtar seti: gerçek sağlayıcıya istek gitmez, sır yalnız bu koşunundur
+  const ISTEMCI = '111-web.apps.googleusercontent.com';
+  const GOOGLE = { GOOGLE_KORU: '1', DEV_MAIL: '1', AUTH_PEPPER: SIFRE, GOOGLE_CLIENT_IDS: ISTEMCI, GOOGLE_KEYS_URL: `http://127.0.0.1:${PORT + 2}/` };
+  const SAHTE = { ISTEMCI, ANAHTAR_KAPISI: String(PORT + 2) };
   await asama('önceki sürüm hesapları yazar', 'yaz');
+  await asama('önceki sürüm Google bağlar', 'yaz', GOOGLE, ['adres'], SAHTE);
   gec(YENI, ESKI);
   const P = (kip) => ({ PARCA: kip, PARCA_AYAR: AYAR, UCRETLI_PASS: kip });
   await asama('bu sürüm açar, ayarlar kapalı', 'bak');
+  await asama('saklanmış sağlayıcı adresi silinir', 'bak', GOOGLE, ['adres'], SAHTE);
   await asama('ayarlar: test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
   await asama('görüldü kaydı', 'ac', { GIZLILIK_KAYIT: '1' }, ['gizlilik'], { HESAPLAR: hesaplar[0] });
   await asama('görüldü kaydı kapalı', 'kapali', {}, ['gizlilik'], { HESAPLAR: hesaplar[0] });
+  const { a: yapimci } = JSON.parse(readFileSync(hesaplar[0], 'utf8'));
+  await asama('yapımcı yetkisi', 'bak', { TEST_KODU: KOD, TEST_SIFRESI: SIFRE, OWNER_IDS: yapimci.id }, ['yetki'], { YEREL_SIFRE: SIFRE, HESAPLAR: hesaplar[0] });
   await asama('ayarlar: 1', 'acik', P('1'));
   await asama('ayarlar: dur', 'dur', P('dur'));
-  // sahte anahtar seti: gerçek sağlayıcıya istek gitmez, sır yalnız bu koşunundur
-  const ISTEMCI = '111-web.apps.googleusercontent.com';
   const gun = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
-    GOOGLE_KORU: '1', DEV_MAIL: '1', AUTH_PEPPER: SIFRE, GOOGLE_CLIENT_IDS: ISTEMCI, GOOGLE_KEYS_URL: `http://127.0.0.1:${PORT + 2}/`,
-  }, ['ilk'], { ISTEMCI, ANAHTAR_KAPISI: String(PORT + 2) });
+    ...GOOGLE,
+  }, ['ilk'], SAHTE);
 } catch (e) {
   hata = e;
 } finally {
