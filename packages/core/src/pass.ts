@@ -286,8 +286,6 @@ export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
     const base = { kind: 'paid', slot, piece: pieceNo(PAID_SET_TIERS, tier) } as const;
     return theme ? { ...base, label: `${theme.paid.name} ${PAID_PIECE_NAME[slot]}`, set: theme.paid.name, item: theme.paid.set[slot] } : { ...base, label: PASS_PIECE_NAME[slot] };
   }
-  if (tier === 1) return { kind: 'paid', label: 'Unvan' };
-  if (tier === 28) return { kind: 'paid', label: 'Unvan' };
   if (tier % 3 === 0) return { kind: 'paid', label: tier % 6 === 0 ? 'Ay ifadesi' : 'Profil resmi' };
   if (tier % 3 === 2) return { kind: 'paid', label: 'Ay sözü' };
   return { kind: 'paid', label: PAID_SOON };
