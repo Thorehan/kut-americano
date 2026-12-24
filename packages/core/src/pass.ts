@@ -134,7 +134,14 @@ export interface PassTheme {
   /** Ücretsiz yolun set parçaları (tema kimlikleri; istemcide THEMES'te). */
   set: Record<PassPiece, string>;
   /** Ücretli yolun seti: kendi adı ve ayrı eşyaları. Yalnız ücretli Pass'te verilir (`isPaidPassItem`). */
-  paid: { name: string; set: Record<PassPiece, string> };
+  paid: {
+    name: string;
+    set: Record<PassPiece, string>;
+    /** Ay sözü verilen ücretli kademeler: kademe → EMOTES kimliği. */
+    sozler?: Readonly<Record<number, string>>;
+    /** Ana ürün: `tiers` kademelerinin her biri bir ana parça verir, hepsi alınınca `item` açılır. Parça kutularıyla (parca.ts) ilgisi yoktur. */
+    ana?: { item: string; tiers: readonly number[] };
+  };
   /** 5 ve 15'te kazanılan ay tepkileri (EMOTES kimlikleri). */
   emotes: [string, string];
   /** Ücretsiz yolda KP'nin yanında söz de gelen kademeler: kademe → EMOTES kimliği. */
@@ -153,6 +160,8 @@ export const PASS_THEMES: Record<string, PassTheme> = {
     paid: {
       name: 'Kış Sarayı',
       set: { tile: 'tile-kis-ustun', back: 'back-kis-ustun', rack: 'rack-kis-ustun', felt: 'felt-kis-ustun', frame: 'frame-kis-ustun' },
+      sozler: { 2: 'saraya', 7: 'buzhamle', 11: 'cig', 17: 'kartopu', 23: 'kisuykusu' },
+      ana: { item: 'rack-kis-gol', tiers: [4, 8, 12, 16, 20, 24, 28] },
     },
     emotes: ['kardan', 'kartanesi'],
     sozler: { 8: 'soba', 11: 'elim', 17: 'kestane', 26: 'kartatili' },
@@ -161,7 +170,10 @@ export const PASS_THEMES: Record<string, PassTheme> = {
   },
 };
 
-const PAID_ITEMS: ReadonlySet<string> = new Set(Object.values(PASS_THEMES).flatMap((t) => Object.values(t.paid.set)));
+/** Yalnız ücretli Pass'te verilen bütün eşyalar: set, ay sözleri, ana ürün. */
+export const PAID_ITEMS: ReadonlySet<string> = new Set(
+  Object.values(PASS_THEMES).flatMap(({ paid }) => [...Object.values(paid.set), ...Object.values(paid.sozler ?? {}).map((e) => `emote-${e}`), ...(paid.ana ? [paid.ana.item] : [])]),
+);
 
 /**
  * Yalnız ücretli Pass'te verilen eşya: KP ile hiçbir yoldan alınmaz (mağaza, KP seti, parça havuzu), botlara
@@ -224,6 +236,15 @@ export type PassReward =
       /** Set parçasında: ücretli setin adı ("Kış Sarayı") ve eşyanın kimliği. */
       set?: string;
       item?: string;
+      /** `ucretliOdul`dan gelen ödülün türü; gösterim yazılarında (`paidReward`) yok. */
+      tur?: 'set' | 'soz' | 'ana';
+      /** Sözde: EMOTES kimliği. */
+      emote?: string;
+      /** Ana parçada: kaçıncı parça (1'den) ve parçaların açtığı ürün. */
+      no?: number;
+      urun?: string;
+      /** Ana parçada: bütün parçalar toplandı, ürün hesaba girdi. */
+      tamam?: boolean;
     };
 
 const pieceNo = (m: Record<number, PassPiece>, tier: number) =>
@@ -266,6 +287,25 @@ export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
   if (tier % 3 === 2) return { kind: 'paid', label: 'Ay sözü' };
   return { kind: 'paid', label: PAID_SOON };
 }
+
+/**
+ * Ücretli yolda kademenin gerçek ödülü (yol açıkken); içeriği hazır değilse null. Alma, geri alma ve görünüm buradan
+ * okur. Yol kapalıyken ekran `paidReward` yazılarını gösterir.
+ */
+export function ucretliOdul(theme: PassTheme, tier: number): Extract<PassReward, { kind: 'paid' }> | null {
+  const { sozler, ana } = theme.paid;
+  if (Object.hasOwn(PAID_SET_TIERS, tier)) {
+    const r = paidReward(tier, theme);
+    return r.kind === 'paid' ? { ...r, tur: 'set' } : null;
+  }
+  const soz = sozler?.[tier];
+  if (soz) return { kind: 'paid', tur: 'soz', label: 'Ay sözü', item: `emote-${soz}`, emote: soz };
+  const no = (ana?.tiers.indexOf(tier) ?? -1) + 1;
+  return ana && no ? { kind: 'paid', tur: 'ana', label: 'Ana parça', no, urun: ana.item } : null;
+}
+
+/** Temanın içeriği hazır, alınabilen ücretli kademeleri. */
+export const ucretliKademeler = (theme: PassTheme): number[] => Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((t) => ucretliOdul(theme, t));
 
 /** Ücretsiz yolun bütün eşyaları (parçalar, tepkiler, sözler, profil resimleri, çerçeve). */
 export function themeItems(theme: PassTheme): string[] {

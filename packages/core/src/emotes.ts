@@ -44,6 +44,12 @@ export const EMOTES: readonly Emote[] = [
   { id: 'elim', text: 'Elim dondu', kind: 'say', pass: true },
   { id: 'kestane', text: 'Kestaneler hazır', kind: 'say', pass: true },
   { id: 'kartatili', text: 'Kar tatili!', kind: 'say', pass: true },
+  // Kış Sarayı'nın sözleri (ücretli yol, PASS_THEMES.kis.paid.sozler)
+  { id: 'saraya', text: 'Saraya buyurun', kind: 'say', pass: true },
+  { id: 'buzhamle', text: 'Buz gibi hamle', kind: 'say', pass: true },
+  { id: 'cig', text: 'Çığ geliyor!', kind: 'say', pass: true },
+  { id: 'kartopu', text: 'Kar topu gibi', kind: 'say', pass: true },
+  { id: 'kisuykusu', text: 'Kış uykusu bitti', kind: 'say', pass: true },
 ];
 
 /** Hız sınırı: koltuk başına EMOTE_WINDOW_MS içinde en çok EMOTE_LIMIT ifade; fazlası sessizce düşer. */

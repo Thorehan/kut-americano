@@ -25,6 +25,8 @@ export const RACK_IDS = [
   'rack-kis',
   // yalnız ücretli Pass (Kış Sarayı)
   'rack-kis-ustun',
+  // ücretli Pass'in ana ürünü (Gece Gölü): 7 ana parçayla açılır
+  'rack-kis-gol',
   // KP ile satılan yeni ıstakalar, iki set (kimlikler kalıcıdır)
   'rack-zeytin',
   'rack-mermer',
@@ -40,6 +42,9 @@ export const RACK_IDS = [
   'rack-ebru',
   'rack-turkuaz',
   'rack-tombak',
+  // mağazada süreli satılanlar (Göl Kıyısı, Sabah Buzu; sureli.ts)
+  'rack-gol-kiyisi',
+  'rack-sabah-buzu',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -143,6 +148,8 @@ const NOT_FOR_BOTS: readonly RackId[] = [
   'rack-ebru',
   'rack-turkuaz',
   'rack-tombak',
+  'rack-gol-kiyisi',
+  'rack-sabah-buzu',
 ];
 
 /** Botların ıstakası: katalogdan rastgele, koltuğa sabit (rozetle açılanlar ve NOT_FOR_BOTS hariç). */

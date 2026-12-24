@@ -1,6 +1,6 @@
 import type { AccountRecord, ApiResult } from './account';
 import type { PlayerCard } from './game';
-import { type PassReward, PASS_THEMES, PAID_SET_TIERS, isPaidPassItem, paidReward, passOf, passThemeOf, tierOf } from './pass';
+import { type PassReward, type PassTheme, PAID_ITEMS, isPaidPassItem, passOf, passThemeOf, tierOf, ucretliKademeler, ucretliOdul } from './pass';
 import { isTesterRecord } from './spectate';
 
 /**
@@ -52,23 +52,24 @@ export function ucretliKayit(rec: AccountRecord, ay: string): UcretliKayit | und
   return k && !k.iade ? k : undefined;
 }
 
-/** İçeriği hazır, alınabilen ücretli kademeler. */
-export const UCRETLI_KADEMELER: readonly number[] = Object.keys(PAID_SET_TIERS).map(Number).sort((a, b) => a - b);
-
 export interface UcretliView {
   /** Bu ayın ücretli yolu bu hesapta mı. */
   sahip: boolean;
   claimed: number[];
   /** Alınabilen kademeler; ücretli yolun öbür kademelerinin içeriği henüz yok. */
   tiers: readonly number[];
+  /** Ana ürün ve eldeki ana parçalar (1'den); hepsi toplandıysa ürün de hesaptadır. */
+  ana?: { urun: string; parca: number[] };
 }
 
 /** Pass görünümüne eklenen alan; pass olmayan ayda ya da yol görünmüyorsa yok. */
 export function ucretliView(rec: AccountRecord, a: UcretliAyar | null, now: number): UcretliView | undefined {
   const { m } = passOf(rec.pass, now);
-  if (!ucretliAcik(rec, a) || !passThemeOf(m)) return undefined;
+  const theme = passThemeOf(m);
+  if (!ucretliAcik(rec, a) || !theme) return undefined;
   const k = ucretliKayit(rec, m);
-  return { sahip: !!k, claimed: k?.al ?? [], tiers: UCRETLI_KADEMELER };
+  const { ana } = theme.paid;
+  return { sahip: !!k, claimed: k?.al ?? [], tiers: ucretliKademeler(theme), ...(ana ? { ana: { urun: ana.item, parca: anaParcalar(rec.paidPass, theme) } } : {}) };
 }
 
 type AlSonuc = { ok: true; rec: AccountRecord; reward: PassReward; already?: boolean } | { ok: false; status: number; error: string };
@@ -81,16 +82,15 @@ export function ucretliAl(rec: AccountRecord, tier: unknown, now: number): AlSon
   const k = ucretliKayit(rec, p.m);
   if (!k) return { ok: false, status: 403, error: 'Bu ödül ücretli yolda.' };
   if (typeof tier !== 'number' || !Number.isInteger(tier)) return { ok: false, status: 400, error: 'Geçersiz kademe.' };
-  const reward = paidReward(tier, theme);
-  if (!UCRETLI_KADEMELER.includes(tier) || reward.kind !== 'paid' || !reward.item) return { ok: false, status: 409, error: 'Bu kademenin ödülü henüz hazır değil.' };
-  if (k.al.includes(tier)) return { ok: true, rec, reward, already: true };
+  const odul = ucretliOdul(theme, tier);
+  if (!odul) return { ok: false, status: 409, error: 'Bu kademenin ödülü henüz hazır değil.' };
+  // son ana parça: ürün aynı yazmada hesaba girer
+  const reward = (esya: ReadonlySet<string>): PassReward => (odul.urun && esya.has(odul.urun) ? { ...odul, tamam: true } : odul);
+  if (k.al.includes(tier)) return { ok: true, rec, reward: reward(kazanilan(rec.paidPass)), already: true };
   if (tierOf(p.pts) < tier) return { ok: false, status: 403, error: 'Bu kademeye daha ulaşmadın.' };
-  const next: AccountRecord = {
-    ...rec,
-    paidPass: { ...rec.paidPass, [p.m]: { ...k, al: [...k.al, tier].sort((a, b) => a - b) } },
-    passItems: [...new Set([...(rec.passItems ?? []), reward.item])],
-  };
-  return { ok: true, rec: next, reward };
+  const paidPass = { ...rec.paidPass, [p.m]: { ...k, al: [...k.al, tier].sort((a, b) => a - b) } };
+  const esya = kazanilan(paidPass);
+  return { ok: true, rec: { ...rec, paidPass, passItems: [...new Set([...(rec.passItems ?? []), ...esya])] }, reward: reward(esya) };
 }
 
 /** O aya ücretli yol verir. Geçerli kayıt varsa değişmez; geri alınmış ay baştan başlar. */
@@ -98,45 +98,70 @@ export function ucretliVer(rec: AccountRecord, ay: string, k: UcretliKaynak, now
   return ucretliKayit(rec, ay) ? rec : { ...rec, paidPass: { ...rec.paidPass, [ay]: { k, at: now, al: [] } } };
 }
 
-/** Kayıttaki geçerli ayların kazandırdığı ücretli eşyalar. */
-function kazanilan(data: UcretliPassData): Set<string> {
-  const out = new Set<string>();
-  for (const [ay, k] of Object.entries(data)) {
+/** Kayıttaki geçerli ayların alınmış ödülleri. */
+function* alinanlar(data: UcretliPassData | undefined) {
+  for (const [ay, k] of Object.entries(data ?? {})) {
     const theme = k.iade ? null : passThemeOf(ay);
-    for (const t of theme ? k.al : []) out.add(theme!.paid.set[PAID_SET_TIERS[t]]);
+    for (const t of theme ? k.al : []) {
+      const odul = ucretliOdul(theme!, t);
+      if (odul) yield { theme: theme!, odul };
+    }
   }
+}
+
+/** Temanın eldeki ana parçaları: aynı temanın bütün geçerli ayları birlikte sayılır, yarım kalan parça silinmez. */
+function anaParcalar(data: UcretliPassData | undefined, theme: PassTheme): number[] {
+  const no = new Set<number>();
+  for (const x of alinanlar(data)) if (x.theme.id === theme.id && x.odul.no) no.add(x.odul.no);
+  return [...no].sort((a, b) => a - b);
+}
+
+/** Geçerli ayların kazandırdığı ücretli eşyalar; ana ürün yalnız bütün parçaları varsa. */
+function kazanilan(data: UcretliPassData | undefined): Set<string> {
+  const out = new Set<string>();
+  const temalar = new Set<PassTheme>();
+  for (const { theme, odul } of alinanlar(data)) {
+    if (odul.item) out.add(odul.item);
+    temalar.add(theme);
+  }
+  for (const t of temalar) if (t.paid.ana && anaParcalar(data, t).length === t.paid.ana.tiers.length) out.add(t.paid.ana.item);
   return out;
 }
 
 /**
- * Ayın ücretli yolunu geri alır: eşyaları kalkar. Aynı eşya başka geçerli bir ayda da kazanıldıysa kalır;
- * ücretsiz yolun ödüllerine dokunulmaz.
+ * Ayın ücretli yolunu geri alır: eşyaları ve ana parçaları kalkar. Aynı eşya başka geçerli bir ayda da kazanıldıysa kalır;
+ * ücretsiz yolun ödüllerine dokunulmaz. Kaydı başka bir kaynak verdiyse hiçbir şey değişmez.
  */
-export function ucretliGeriAl(rec: AccountRecord, ay: string, now: number): AccountRecord {
+export function ucretliGeriAl(rec: AccountRecord, ay: string, kaynak: UcretliKaynak, now: number): AccountRecord {
   const k = ucretliKayit(rec, ay);
-  if (!k) return rec;
+  if (k?.k !== kaynak) return rec;
   const paidPass = { ...rec.paidPass, [ay]: { ...k, iade: now } };
   const kalan = kazanilan(paidPass);
   return { ...rec, paidPass, passItems: (rec.passItems ?? []).filter((id) => !isPaidPassItem(id) || kalan.has(id)) };
 }
 
-/** Test aracı (yalnız test oyuncusu): bu ayın ücretli yolunu verir ya da geri alır. */
+/** Test aracı (yalnız test oyuncusu): bu ayın ücretli yolunu verir ya da yalnız kendi verdiğini geri alır. */
 export function ucretliTest(rec: AccountRecord, body: unknown, now: number): { rec: AccountRecord } | ApiResult {
   if (!isTesterRecord(rec)) return { status: 403, body: { error: 'Bunu yapma yetkin yok.' } };
   const { m } = passOf(rec.pass, now);
   if (!passThemeOf(m)) return { status: 404, body: { error: 'Bu ay pass yok.' } };
   const op = (body as { op?: unknown } | null)?.op;
   if (op === 'ver') return { rec: ucretliVer(rec, m, 'test', now) };
-  if (op === 'geri') return { rec: ucretliGeriAl(rec, m, now) };
+  if (op === 'geri') {
+    const k = ucretliKayit(rec, m);
+    if (k && k.k !== 'test') return { status: 409, body: { error: 'Bu ayın yolu test aracıyla açılmadı.' } };
+    return { rec: ucretliGeriAl(rec, m, 'test', now) };
+  }
   return { status: 400, body: { error: 'Geçersiz istek.' } };
 }
 
 // ------------------------------------------------------------------ denetim
 
-const HEPSI: readonly string[] = Object.values(PASS_THEMES).flatMap((t) => Object.values(t.paid.set));
-
-/** Hesabın takabileceği ücretli eşyalar. Test oyuncusunda hepsi: test araçlarındaki "Hepsini aç" çalışmaya devam eder. */
-export const ucretliSahip = (rec: AccountRecord): string[] => (isTesterRecord(rec) ? [...HEPSI] : (rec.passItems ?? []).filter(isPaidPassItem));
+/**
+ * Hesabın kullanabileceği ücretli eşyalar. Test oyuncusunda hepsi: test araçlarındaki "Hepsini aç" çalışmaya devam eder.
+ * Test yetkisi kalkınca yalnız kazandıkları kalır.
+ */
+export const ucretliSahip = (rec: AccountRecord): string[] => (isTesterRecord(rec) ? [...PAID_ITEMS] : (rec.passItems ?? []).filter(isPaidPassItem));
 
 /** Takılı eşyanın profildeki yeri ve o türün herkeste olan parçası. */
 const YERLER = { tileTheme: 'tile-klasik', feltTheme: 'felt-yesil', backTheme: 'back-cini', frame: 'frame-yok', rackTheme: 'rack-ceviz' } as const;

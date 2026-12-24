@@ -4,7 +4,12 @@ import {
   type Client,
   PASS,
   PASS_THEMES,
+  BOT_RACKS,
+  EMOTES,
+  PAID_ITEMS,
   PAID_SET_TIERS,
+  PARCA_ESYA,
+  cleanRackId,
   type PassView,
   type PlayerCard,
   Room,
@@ -23,6 +28,8 @@ import {
   ucretliAyarOf,
   ucretliCaps,
   ucretliGeriAl,
+  ucretliKademeler,
+  ucretliOdul,
   ucretliVer,
 } from '../src';
 
@@ -32,7 +39,10 @@ const FEB = Date.UTC(2027, 1, 3, 9);
 const JAN28 = Date.UTC(2028, 0, 5, 9);
 const KIS = PASS_THEMES.kis;
 const SET = KIS.paid.set;
-const KADEME = Object.keys(PAID_SET_TIERS).map(Number);
+const SET_KADEME = Object.keys(PAID_SET_TIERS).map(Number);
+const KADEME = ucretliKademeler(KIS);
+const ANA = KIS.paid.ana!;
+const BOS_ANA = { urun: ANA.item, parca: [] };
 
 async function hesap(ayar: UcretliAyar | null, ek: Partial<AccountRecord> = {}) {
   const accounts = memoryAccounts();
@@ -74,7 +84,7 @@ describe('ayar', () => {
 
   it('test kipi yalnız test oyuncusuna; dur kipi yalnız kaydı olana görünür', async () => {
     expect((await (await hesap('test')).ask('get')).body.pass).not.toHaveProperty('paid');
-    expect((await (await hesap('test', TESTER)).ask('get')).body.pass.paid).toEqual({ sahip: false, claimed: [], tiers: KADEME });
+    expect((await (await hesap('test', TESTER)).ask('get')).body.pass.paid).toEqual({ sahip: false, claimed: [], tiers: KADEME, ana: BOS_ANA });
     expect((await (await hesap('dur')).ask('get')).body.pass).not.toHaveProperty('paid');
     const h = await sahip('dur');
     expect((await h.ask('get')).body.pass.paid?.sahip).toBe(true);
@@ -97,13 +107,13 @@ describe('ödül alma', () => {
         const r = await h.al(lane, tier);
         expect(r.status, `${lane} ${tier}`).toBe(200);
         expect(r.body).not.toHaveProperty('already');
-        expect(r.body.reward).toMatchObject(lane === 'free' ? freeReward(KIS, tier) : { kind: 'paid', item: SET[PAID_SET_TIERS[tier]] });
+        expect(r.body.reward).toMatchObject(lane === 'free' ? freeReward(KIS, tier) : ucretliOdul(KIS, tier)!);
         expect((await h.al(lane, tier)).body.already, `${lane} ${tier} ikinci kez`).toBe(true);
       }
     const rec = await h.rec();
     expect(rec.pass?.claimed).toEqual(KADEME);
     expect(rec.paidPass?.['2027-01'].al).toEqual(KADEME);
-    expect(rec.passItems).toEqual(expect.arrayContaining(Object.values(SET)));
+    expect(rec.passItems).toEqual(expect.arrayContaining([...PAID_ITEMS]));
     expect(new Set(rec.passItems).size).toBe(rec.passItems?.length);
   });
 
@@ -125,13 +135,67 @@ describe('ödül alma', () => {
     await h.al('paid', 3);
     await h.store.save({ ...(await h.rec()), pass: { ...emptyPass(JAN28), pts: PASS.tiers * PASS.step } });
     const v = (await h.ask('get', null, JAN28)).body.pass;
-    expect(v.paid).toEqual({ sahip: false, claimed: [], tiers: KADEME });
+    expect(v.paid).toEqual({ sahip: false, claimed: [], tiers: KADEME, ana: BOS_ANA });
     expect(v.items).toContain(SET.tile);
     expect((await h.al('paid', 3, JAN28)).status).toBe(403);
   });
 });
 
+describe('ödül tablosu ve ana ürün', () => {
+  it('tablo: set, beş söz, yedi ana parça; her eşya bir kez, bot ve parça kutusu dışında', () => {
+    const oduller = KADEME.map((t) => ucretliOdul(KIS, t)!);
+    expect(KADEME).toEqual([2, 3, 4, 7, 8, 9, 11, 12, 15, 16, 17, 20, 21, 23, 24, 28, 30]);
+    for (const t of SET_KADEME) expect(ucretliOdul(KIS, t)).toMatchObject({ tur: 'set', item: SET[PAID_SET_TIERS[t]] });
+    expect(oduller.flatMap((r) => (r.no ? [r.no] : []))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const esya = oduller.flatMap((r) => (r.item ? [r.item] : []));
+    expect([...esya, ANA.item].sort()).toEqual([...PAID_ITEMS].sort());
+    for (const r of oduller.filter((x) => x.tur === 'soz')) expect(EMOTES.find((e) => e.id === r.emote)).toMatchObject({ kind: 'say', pass: true });
+    expect([cleanRackId(ANA.item), (BOT_RACKS as readonly string[]).includes(ANA.item)]).toEqual([ANA.item, false]);
+    expect([...PAID_ITEMS].some((id) => id in PARCA_ESYA)).toBe(false);
+  });
+
+  it('ürün yalnız yedinci parçada, aynı yazmada girer; tekrar istek değiştirmez', async () => {
+    const h = await sahip();
+    for (const [i, t] of ANA.tiers.entries()) {
+      const { body } = await h.al('paid', t);
+      const son = i === 6;
+      expect(body.reward).toEqual({ kind: 'paid', tur: 'ana', label: 'Ana parça', no: i + 1, urun: ANA.item, ...(son ? { tamam: true } : {}) });
+      expect(body.pass.paid!.ana!.parca).toHaveLength(i + 1);
+      expect(body.pass.items.includes(ANA.item)).toBe(son);
+    }
+    const rec = await h.rec();
+    expect((await h.al('paid', 28)).body).toMatchObject({ already: true, reward: { tamam: true } });
+    expect(await h.rec()).toBe(rec);
+  });
+
+  it('yarım kalan parçalar tema dönünce sürer; yolu olmayan ayda da görünür; iade ürünü ve o ayın parçalarını düşürür', async () => {
+    const h = await sahip();
+    for (const t of ANA.tiers.slice(0, 5)) await h.al('paid', t);
+    await h.store.save({ ...(await h.rec()), pass: { ...emptyPass(JAN28), pts: PASS.tiers * PASS.step } });
+    expect((await h.ask('get', null, JAN28)).body.pass.paid).toMatchObject({ sahip: false, ana: { parca: [1, 2, 3, 4, 5] } });
+    await h.store.save(ucretliVer(await h.rec(), '2028-01', 'test', JAN28));
+    await h.al('paid', 4, JAN28); // aynı parça iki kez sayılmaz
+    await h.al('paid', 24, JAN28);
+    expect((await h.rec()).passItems ?? []).not.toContain(ANA.item);
+    expect((await h.al('paid', 28, JAN28)).body.pass.items).toContain(ANA.item);
+    const iade = ucretliGeriAl(await h.rec(), '2027-01', 'test', JAN28);
+    expect(iade.passItems).toEqual([]);
+    await h.store.save(iade);
+    expect((await h.ask('get', null, JAN28)).body.pass.paid!.ana!.parca).toEqual([1, 6, 7]);
+  });
+});
+
 describe('verme ve geri alma', () => {
+  it('geri alma yalnız kendi kaynağının kaydına dokunur; test aracı bileti kaldıramaz', async () => {
+    const h = await hesap('test', TESTER);
+    const rec = ucretliVer(await h.rec(), '2027-01', 'bilet', JAN);
+    expect(ucretliGeriAl(rec, '2027-01', 'test', JAN)).toBe(rec);
+    await h.store.save(rec);
+    expect((await h.ask('passTest', { op: 'geri' })).status).toBe(409);
+    expect(await h.rec()).toBe(rec);
+    expect(ucretliGeriAl(rec, '2027-01', 'bilet', JAN).paidPass?.['2027-01'].iade).toBe(JAN);
+  });
+
   it('ikinci kez verme alınanları sıfırlamaz', async () => {
     const h = await sahip();
     await h.al('paid', 3);
@@ -146,10 +210,10 @@ describe('verme ve geri alma', () => {
     await h.al('free', 6);
     let rec = ucretliVer(await h.rec(), '2028-01', 'test', JAN28);
     rec = { ...rec, paidPass: { ...rec.paidPass, '2028-01': { ...rec.paidPass!['2028-01'], al: [3] } } };
-    const sonra = ucretliGeriAl(rec, '2027-01', JAN28);
+    const sonra = ucretliGeriAl(rec, '2027-01', 'test', JAN28);
     expect(sonra.passItems?.slice().sort()).toEqual([KIS.set.tile, SET.tile].sort());
-    expect(ucretliGeriAl(sonra, '2028-01', JAN28).passItems).toEqual([KIS.set.tile]);
-    expect(ucretliGeriAl(sonra, '2027-01', JAN28)).toBe(sonra);
+    expect(ucretliGeriAl(sonra, '2028-01', 'test', JAN28).passItems).toEqual([KIS.set.tile]);
+    expect(ucretliGeriAl(sonra, '2027-01', 'test', JAN28)).toBe(sonra);
     expect(sonra.pass).toEqual(rec.pass);
   });
 
@@ -199,6 +263,16 @@ describe('profildeki ücretli eşya', () => {
     await t.ask('put', { profile: sahte, baseRev: 0 });
     expect((await t.rec()).profile).toEqual(sahte);
   });
+});
+
+it('test yetkisi kalkınca yalnız kazanılmış ücretli eşya kalır', async () => {
+  const h = await hesap('acik', TESTER);
+  await h.ask('passTest', { op: 'ver' });
+  await h.al('paid', 3);
+  await h.al('paid', 2);
+  await h.ask('put', { profile: { name: 'Ada', ownedThemes: ['felt-gece', ...PAID_ITEMS], rackTheme: ANA.item, tileTheme: SET.tile }, baseRev: 0 });
+  await h.store.save({ ...(await h.rec()), redeemed: [], testerRevoked: { at: JAN } });
+  expect((await h.ask('get')).body.profile).toEqual({ name: 'Ada', ownedThemes: ['felt-gece', SET.tile, 'emote-saraya'], rackTheme: 'rack-ceviz', tileTheme: SET.tile });
 });
 
 describe('masadaki oyuncu kartı', () => {

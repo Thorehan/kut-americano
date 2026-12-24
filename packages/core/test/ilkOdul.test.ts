@@ -311,7 +311,7 @@ describe('bileti kullanma', () => {
     expect(await h.oku()).toMatchObject({ durum: 'bilet', acik: true });
     expect((await h.ilk('kullan', { ay: '2027-01' })).body.reason).toBe('acik');
     expect((await h.rec()).ilk?.ay).toBeUndefined();
-    await h.store.save(ucretliGeriAl(await h.rec(), '2027-01', OCAK));
+    await h.store.save(ucretliGeriAl(await h.rec(), '2027-01', 'test', OCAK));
     expect((await h.ilk('kullan', { ay: '2027-01' })).status).toBe(200);
   });
 });
