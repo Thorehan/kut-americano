@@ -7159,8 +7159,20 @@ export class TableScene extends Phaser.Scene {
           ? `${KP}, internet gelince posta kutuna düşer`
           : `İnternetsiz günlük ${KP} sınırı doldu`
         : [okeyRewardLine(fg, KP, fg.levelKp > 0), seviye].filter(Boolean).join(' · ');
-      // Küt Pass puanı alt satırın başında; öbür ödüllerle birlikte sığmazsa üst satırın sağında
-      const pass = fg.pass ? `Küt Pass +${fg.pass}` : '';
+      // Küt Pass puanı şeridin hemen üstünde kendi hapında: dar ekranda da okunur, öbür ödüllerle yarışmaz
+      if (fg.pass && !team) {
+        const py = ry - 51;
+        const ph = txt(this, cx + 14, py, `Küt Pass +${fg.pass}`, 20, '#ffffff', 900).setOrigin(0.5);
+        const pw = ph.width + 64;
+        const pg = this.add.graphics();
+        pg.fillStyle(0x10305a, 1).fillRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
+        pg.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
+        pg.fillStyle(UI.gold, 1);
+        star8(pg, cx - pw / 2 + 22, py, 9, 0.5);
+        c.add([pg, ph]);
+      }
+      // Eşlide şeridin üstü takım adlarının yeri: puan alt satırın başında, öbür ödüllerle sığmazsa üst satırın sağında
+      const pass = fg.pass && team ? `Küt Pass +${fg.pass}` : '';
       const olcu = txt(this, 0, 0, [pass, odul].filter(Boolean).join(' · '), 13, UI.goldHex, 800);
       const altta = !!pass && olcu.width <= 345;
       const more = altta ? olcu.text : odul;
@@ -7173,7 +7185,7 @@ export class TableScene extends Phaser.Scene {
       if (lt) c.add(lt);
       const pt = pass && !altta ? txt(this, 0, ry - 10, pass, 15, UI.goldHex, 800).setOrigin(0, 0.5) : null;
       const passYeri = () => {
-        if (!pt) return;
+        if (!pt) return void fitText(rt, rt.text, 345 - (lt?.active ? lt.width + 12 : 0), 22, 14, false); // "2 kat ✓" eklenince sığsın
         // "2 kat ✓" eklenince üst satır küçülür, Küt Pass yazısı yerinde kalır
         const ara = lt?.active ? lt : null;
         fitText(rt, rt.text, 345 - pt.width - 12 - (ara ? ara.width + 12 : 0), 22, 14, false);
