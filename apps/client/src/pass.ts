@@ -17,12 +17,15 @@ const VIEW_KEY = 'kut-pass-view';
 interface LocalEvents {
   day: string;
   bot: number;
+  /** Süren (ya da son biten) bot oyununun anahtarı ve kazandırdığı puan: oyun sonunda "Küt Pass +30". */
+  oyun?: { k: string; n: number };
 }
 
 function loadEv(): LocalEvents {
   try {
     const v = JSON.parse(localStorage.getItem(EV_KEY) ?? 'null') as LocalEvents | null;
     if (v && v.day === today() && typeof v.bot === 'number') return v;
+    if (v?.oyun) return { day: today(), bot: 0, oyun: v.oyun }; // gece yarısını geçen oyun
   } catch {
     /* bozuk */
   }
@@ -45,16 +48,23 @@ export function onPass(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Bot oyunundan pass puanı (el sonu / oyun sonu). Günün toplamı cihazda; sunucu sınırı uygular. */
-export function passBotPoints(n: number) {
-  if (n <= 0 || !view?.active) return;
+/**
+ * Bot oyunundan pass puanı (el sonu / oyun sonu). Günün toplamı cihazda; sunucu sınırı uygular.
+ * Dönen: bu oyunun (`oyun` anahtarı) günlük sınıra sığan toplam puanı; pass yoksa 0.
+ */
+export function passBotPoints(n: number, oyun = ''): number {
+  if (n <= 0 || !view?.active) return 0;
   const ev = loadEv();
+  const once = ev.bot;
   ev.bot = Math.min(PASS.botDayCap, ev.bot + n);
+  const toplam = (ev.oyun?.k === oyun ? ev.oyun.n : 0) + ev.bot - once;
+  ev.oyun = { k: oyun, n: toplam };
   try {
     localStorage.setItem(EV_KEY, JSON.stringify(ev));
   } catch {
     /* depolama yok */
   }
+  return toplam;
 }
 
 /** Profil PUT'una eklenen olaylar (o günün toplamı + tamamlanan görevler). Pass yoksa gönderilmez. */
@@ -114,17 +124,54 @@ export function passClaimable(v: PassView | null = view): number[] {
   return out;
 }
 
-/**
- * Yol çizgisinin dolusu, sayfanın sol kenarından sütun olarak (sayfanın ilk dairesi 0,5'te). Oyuncu
- * sayfanın hemen önündeki kademedeyse o kademenin puanı soldaki yarım sütuna yayılır: tam 6. kademede
- * 7–12 sayfası ve ilk 100 puanda ilk sayfa boş görünmez. Önceki kademeden gelen yol hep biraz görünür.
- */
-export function passFill(tier: number, pts: number, start: number): number {
-  const f = Math.max(0, Math.min(1, pts / PASS.step));
-  if (tier >= start) return tier - start + 0.5 + f;
-  if (tier < start - 1) return 0;
-  return Math.max(tier > 0 ? 0.07 : 0, 0.5 * f);
+/** Yolda aynı anda görünen kademe; son kademe (30) sağda sabit durur, kaymaz. */
+export const YOL_GORUNEN = 6;
+/** Yolun en sağdaki konumu (konum: soldaki ilk görünen kademenin sırası, 0'dan). */
+export const YOL_SON = PASS.tiers - 1 - YOL_GORUNEN;
+export const yolKonum = (k: number) => Math.max(0, Math.min(YOL_SON, k));
+
+/** Pass ekranı hep oyuncunun yerinde açılır: bulunduğu kademe soldan ikinci, sıradaki üçüncü sütunda. */
+export const yolAcilis = (tier: number) => yolKonum(tier - 2);
+
+/** Sıradaki kademe ve ona kalan puan; hepsi bittiyse null. */
+export function passSirada(v: PassView): { tier: number; kalan: number } | null {
+  if (v.tier >= PASS.tiers) return null;
+  return { tier: v.tier + 1, kalan: Math.max(1, (v.tier + 1) * PASS.step - v.pts) };
 }
+
+/** Verilen konumda görünmeyen, alınmayı bekleyen kademeler (son kademe hep görünür). */
+export function yolDisinda(bekleyen: readonly number[], konum: number): number[] {
+  return bekleyen.filter((t) => t < PASS.tiers && (t < konum + 1 || t > konum + YOL_GORUNEN));
+}
+
+/** Ayın son 3 günü ve alınmamış ödül var: ay değişince alınmayan ödüller silinir. */
+export function passUyari(v: PassView | null = view, now = Date.now()): boolean {
+  return !!v?.active && v.ends > now && passDaysLeft(v, now) <= 3 && passClaimable(v).length > 0;
+}
+
+const GOR_KEY = 'kut-pass-gor';
+
+/** Oyuncunun ekranda en son gördüğü puan (bu ay): yol açılışta oradan bugünküne dolar. İlk açılışta 0. */
+export function passGorulen(v: PassView): number {
+  try {
+    const g = JSON.parse(localStorage.getItem(GOR_KEY) ?? 'null') as { m?: unknown; pts?: unknown } | null;
+    if (g && g.m === v.m && typeof g.pts === 'number') return Math.max(0, Math.min(v.pts, g.pts));
+  } catch {
+    /* bozuk */
+  }
+  return 0;
+}
+
+export function passGor(v: PassView) {
+  try {
+    localStorage.setItem(GOR_KEY, JSON.stringify({ m: v.m, pts: v.pts }));
+  } catch {
+    /* depolama yok */
+  }
+}
+
+/** Ayın son günü, İstanbul takvimiyle (`ends` ertesi ayın 1'i 00:00). */
+export const passSonGun = (v: PassView): number => new Date(v.ends + 3 * 3_600_000 - 1).getUTCDate();
 
 /** Ayın bitmesine kalan gün (bugün dahil, en az 1). */
 export function passDaysLeft(v: PassView | null = view, now = Date.now()): number {
