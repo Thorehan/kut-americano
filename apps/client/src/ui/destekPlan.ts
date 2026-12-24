@@ -38,7 +38,7 @@ export const harf = (s: string) => [...s].length;
 export const sayac = (s: string, max: number) => (s ? `${max - harf(s)} harf kaldı` : `En çok ${max} harf`);
 export const kirp = (s: string, max: number) => (harf(s) > max ? [...s].slice(0, max).join('') : s);
 
-/** Son denemenin sonucu. `status` 0: ulaşılamadı; yoksa bilinmiyor. */
+/** Son denemenin sonucu. `status` 0: ulaşılamadı; yoksa düğme açık kalır. */
 export interface FormHata {
   status?: number;
   message: string;

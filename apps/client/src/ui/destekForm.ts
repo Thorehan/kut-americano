@@ -17,6 +17,7 @@ let anahtar = anahtarci(yeniAnahtar);
 const W = 912;
 const PAD = 30;
 const LINK = '#8fd6ff';
+const SINIR_BEKLE_MS = 30_000;
 
 /** YAPIMCIYA YAZ (Ayarlar › Yardım): konu, metin, gönder. Yanıt oyuncunun Posta kutusuna düşer. */
 export function openDestekForm(s: Phaser.Scene) {
@@ -42,7 +43,15 @@ export function openDestekForm(s: Phaser.Scene) {
       sfx.select();
       return ulasti(s);
     }
-    hata = { message: r.message, status: (r as { status?: number }).status };
+    const h: FormHata = { message: r.message, status: r.status };
+    hata = h;
+    // sınır kısa süreli de olabilir (aynı ağdan çok istek): düğme bir süre sonra yeniden açılır
+    if (r.status === 429)
+      s.time.delayedCall(SINIR_BEKLE_MS, () => {
+        if (hata !== h) return;
+        hata = { message: h.message };
+        if (p.alive()) render();
+      });
     if (p.alive()) render();
     else if (s.sys.isActive()) showNotice(s, 'warn', 'Mesajın gönderilemedi. Yazdıkların formda duruyor.');
   };
