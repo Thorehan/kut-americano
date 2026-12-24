@@ -21,6 +21,7 @@ import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import type { KutuOyun } from './parca';
+import { ucretliKart } from './ucretliPass';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
 import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
@@ -61,6 +62,8 @@ interface Seat {
   ciftOkey?: number;
   /** Rozet Çift Eli'nde kazanıldı (mor): o rozetin bittiği an. */
   ciftOkeyMor?: number;
+  /** Doğrulanmış hesabın ücretli eşyaları (`ucretliDenetim` açıkken; kart buna göre süzülür). */
+  ucretli?: string[];
   /** İstemcisi oyunu durdurmayı biliyor (CAP_PAUSE). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   durdur?: boolean;
   /** İstemcisi hediyeleri biliyor (CAP_GIFT). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
@@ -163,6 +166,8 @@ export interface SeatSnapshot {
   ciftOkey?: number;
   /** Mor (Çift Eli'nde kazanılan) rozetin bittiği an. */
   ciftOkeyMor?: number;
+  /** Doğrulanmış hesabın ücretli eşyaları (ucretliPass.ts). */
+  ucretli?: string[];
 }
 
 /** Yer değiştirme retleri: `from` jetonlu oyuncu `to` jetonluya `n` kez reddedildi (§28 D4). */
@@ -310,6 +315,8 @@ export class Room {
    * Yoksa (özellik kapalı) hiçbir şey yapılmaz.
    */
   onKutu: ((acct: string, oyun: KutuOyun) => Promise<string | null>) | null = null;
+  /** Ücretli Pass eşyası denetlensin mi (sunucu kabı, UCRETLI_PASS açıkken kurar). */
+  ucretliDenetim = false;
   private reportBusy = new Set<number>();
   private giftLimit = new GiftLimiter();
   private giftBusy = new Set<number>();
@@ -788,7 +795,7 @@ export class Room {
    * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
    * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
    */
-  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number }) {
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
     if (!s) return;
@@ -798,6 +805,11 @@ export class Room {
       this.requestPersist();
     }
     let changed = false;
+    if (this.ucretliDenetim && facts.id) {
+      const once = JSON.stringify(this.kartOf(s));
+      s.ucretli = facts.ucretli?.length ? facts.ucretli : undefined;
+      if (JSON.stringify(this.kartOf(s)) !== once) changed = true;
+    }
     if (facts.tester && !s.tester) changed = s.tester = true;
     if (facts.owner && !s.owner) changed = s.owner = true;
     if ((facts.ciftOkey ?? 0) > (s.ciftOkey ?? 0)) {
@@ -817,12 +829,18 @@ export class Room {
     const p = this.playing ? this.game?.state.players[seat] : undefined;
     if (p) {
       p.name = s.name;
+      if (this.ucretliDenetim) p.card = this.kartOf(s);
       if (s.owner) p.owner = true;
       if (s.ciftOkey) p.ciftOkey = s.ciftOkey;
       if (s.ciftOkeyMor) p.ciftOkeyMor = s.ciftOkeyMor;
       if (this.pause) this.schedule(); // tester geri geldi: bekleme durur
       this.broadcast([]);
     } else if (!this.playing) this.broadcastLobby();
+  }
+
+  /** Koltuğun masada görünen kartı: ücretli eşya denetleniyorsa hakkı doğrulanmamış olan düşer. */
+  private kartOf(s: Seat): PlayerCard | undefined {
+    return this.ucretliDenetim ? ucretliKart(s.card, s.ucretli) : s.card;
   }
 
   /** Koltuk değişikliği şu an yapılabilir mi (bekleme odası, maç değil, geri sayım yok — §28 D5). */
@@ -938,7 +956,7 @@ export class Room {
   private masaGorunumu(): MasaGorunumu | null {
     if (this.isMatch) return this.table ? { seviye: cleanTable(this.table) } : null;
     const host = this.seats[this.hostSeat];
-    const cuha = host?.human ? cleanFeltId(host.card?.felt) : undefined;
+    const cuha = host?.human ? cleanFeltId(this.kartOf(host)?.felt) : undefined;
     return cuha ? { cuha } : null;
   }
 
@@ -949,7 +967,7 @@ export class Room {
     // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
     const profiles = this.seats.map((s, i) =>
       s?.human
-        ? { avatar: s.avatar, color: s.color, card: s.card, owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey), ciftOkeyMor: ciftOkeyOn(s.ciftOkeyMor) }
+        ? { avatar: s.avatar, color: s.color, card: this.kartOf(s), owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey), ciftOkeyMor: ciftOkeyOn(s.ciftOkeyMor) }
         : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(secureRand()) } },
     );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
@@ -1999,7 +2017,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -2159,7 +2177,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined };
   });
   let game: GameState | null = null;
   if (raw.game != null) {

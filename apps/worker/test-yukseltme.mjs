@@ -1,5 +1,6 @@
 // Eski hesap yükseltme denemesi: önceki sürüm yerel sunucuda (workerd) hesapları yazar, bu sürüm aynı kayıtları açar;
-// sonra parça kutularının kapalı / test / açık / dur kipleri denenir (adımlar: test-local-parca.mjs).
+// sonra parça kutularının ve ücretli Pass yolunun kapalı / test / açık / dur kipleri denenir
+// (adımlar: test-local-parca.mjs, test-local-ucretli.mjs).
 // Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
 // Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
 // kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
@@ -34,14 +35,14 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const hesap = join(dizin, 'hesap.json');
-const betik = join(dizin, 'adimlar.mjs');
-copyFileSync(join(KOK, 'apps/worker/test-local-parca.mjs'), betik); // eski sürüme geçince dosya değişebilir
+const BETIKLER = ['parca', 'ucretli'];
+const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
+for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
 /** Hesap kimliği, anahtarı ve deneme kodu herkese açık kayda yazılmaz. */
 function gizle(s) {
   const gizli = [KOD, SIFRE];
-  if (existsSync(hesap)) for (const h of Object.values(JSON.parse(readFileSync(hesap, 'utf8')))) if (h?.token) gizli.push(h.token, ...h.token.split('.'), h.id);
+  for (const dosya of hesaplar) if (existsSync(dosya)) for (const h of Object.values(JSON.parse(readFileSync(dosya, 'utf8')))) if (h?.token) gizli.push(h.token, ...h.token.split('.'), h.id);
   return gizli.filter((x) => typeof x === 'string' && x.length > 5).sort((a, b) => b.length - a.length).reduce((t, x) => t.replaceAll(x, '***'), s);
 }
 
@@ -89,9 +90,11 @@ async function asama(ad, adim, vars = {}) {
     let acik = false;
     while (!(acik = await acikMi()) && s.exitCode === null && Date.now() < son) await bekle(500);
     if (!acik) throw new Error('sunucu açılmadı');
-    const r = spawnSync(process.execPath, [betik, ADRES, adim, hesap], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, YEREL_KOD: KOD } });
-    process.stdout.write(gizle(`${r.stdout}${r.stderr}`));
-    if (r.status !== 0) throw new Error(`"${ad}" aşaması geçmedi`);
+    for (const [i, b] of BETIKLER.entries()) {
+      const r = spawnSync(process.execPath, [join(dizin, `${b}.mjs`), ADRES, adim, hesaplar[i]], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, YEREL_KOD: KOD } });
+      process.stdout.write(gizle(`${r.stdout}${r.stderr}`));
+      if (r.status !== 0) throw new Error(`"${ad}" aşaması geçmedi (${b})`);
+    }
     tamam = true;
   } finally {
     await kapat();
@@ -111,11 +114,11 @@ try {
   gec(ESKI, YENI);
   await asama('önceki sürüm hesapları yazar', 'yaz');
   gec(YENI, ESKI);
-  const P = (PARCA) => ({ PARCA, PARCA_AYAR: AYAR });
-  await asama('bu sürüm açar, parça kapalı', 'bak');
-  await asama('PARCA=test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
-  await asama('PARCA=1', 'acik', P('1'));
-  await asama('PARCA=dur', 'dur', P('dur'));
+  const P = (kip) => ({ PARCA: kip, PARCA_AYAR: AYAR, UCRETLI_PASS: kip });
+  await asama('bu sürüm açar, ayarlar kapalı', 'bak');
+  await asama('ayarlar: test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
+  await asama('ayarlar: 1', 'acik', P('1'));
+  await asama('ayarlar: dur', 'dur', P('dur'));
 } catch (e) {
   hata = e;
 } finally {

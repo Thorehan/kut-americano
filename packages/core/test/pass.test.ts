@@ -243,7 +243,6 @@ describe('Küt Pass: ay dönümü ve ödül alma', () => {
     expect(p.claimed).toHaveLength(PASS.tiers);
     expect(items).toEqual(expect.arrayContaining([...themeItems(KIS), ...Object.values(KIS.paid.set)]));
   });
-  it.todo('ücretli yol açılınca: aynı kademede hem ücretsiz hem ücretli ödül, sırası ne olursa olsun birer kez alınır');
 
   it('claim: ulaşılmayan kademe 403; ulaşılan kademe bir kez; parça eşyalara yazılır', () => {
     const p = { ...emptyPass(JAN), pts: 650 };

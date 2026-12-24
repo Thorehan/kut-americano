@@ -130,6 +130,8 @@ import {
   oyunKutusu,
   parcaAyarOf,
   parcaCaps,
+  ucretliAyarOf,
+  ucretliCaps,
   parcaOpOf,
   parcaRequest,
   DESTEK,
@@ -175,6 +177,8 @@ export interface ServerOptions {
   hazirMesaj?: boolean;
   /** Parça kutuları (Worker'daki PARCA, PARCA_KUTU, PARCA_AYAR); verilmezse kapalı. */
   parca?: ParcaEnv;
+  /** Küt Pass'in ücretli yolu (Worker'daki UCRETLI_PASS); verilmezse kapalı. */
+  ucretliPass?: string;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -268,6 +272,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     ? { pepper: opts.login.pepper, iterations: opts.login.iterations, users: authIdx.users, mails: authIdx.mails, ...(cfg ? { exts: authIdx.exts } : {}), names, send: authIdx.send }
     : null;
   const parca = parcaAyarOf(opts.parca ?? {}, !!authEnv);
+  const ucretli = ucretliAyarOf({ UCRETLI_PASS: opts.ucretliPass });
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
   const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
@@ -343,7 +348,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca)])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli)])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -526,7 +531,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                   : nameOp
                     ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
-                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b), undefined, parca)
+                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b), undefined, parca, ucretli)
                       : ((await deleteStop(tok.id, tok.secret, body)) ??
                         (await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
@@ -546,7 +551,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
         if (posta !== null) body = { posta: 1, ...(new URL(req.url ?? '/', 'http://x').searchParams.get('parca') === '1' ? { parca: 1 } : {}) };
         const run = async (): Promise<ApiResult> =>
-          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
         if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...loginFields };
@@ -582,13 +587,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
-    const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null);
+    const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null, Date.now(), undefined, undefined, undefined, null, ucretli);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli };
   }
 
   const wss = new WebSocketServer({
@@ -601,6 +606,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** §61 Faz B: online oyun bitti → koltuktaki doğrulanmış hesapların sayacı (davet ödülü). */
   const wireRoom = (room: Room) => {
     room.onGiftCharge = (acct, key, kp) => giftCharge(accounts.store(acct), key, kp, Date.now());
+    room.ucretliDenetim = !!ucretli;
     if (parca && parca.mod !== 'dur') room.onKutu = (acct, oyun) => oyunKutusu(accounts.store(acct), oyun, parca);
     if (opts.bildir)
       room.onReport = async (from, target, neden, oda) => {

@@ -83,6 +83,8 @@ import {
   oyunKutusu,
   parcaAyarOf,
   parcaCaps,
+  ucretliAyarOf,
+  ucretliCaps,
   parcaOpOf,
   parcaRequest,
   DESTEK,
@@ -289,6 +291,11 @@ export interface Env extends SsvEnv {
   PARCA?: string;
   PARCA_KUTU?: string;
   PARCA_AYAR?: string;
+  /**
+   * Küt Pass'in ücretli yolu ve ücretli eşya denetimi (core/ucretliPass.ts). '1' açar, 'test' yalnız test oyuncularına,
+   * 'dur' yalnız sahiplerine. Yoksa uç, alan ve denetim yok. Ödeme bağlı değildir. Gizli değişken olarak girilir.
+   */
+  UCRETLI_PASS?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
   HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
@@ -498,7 +505,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const hazirOp = env.HAZIR_MESAJ === '1' ? hazirOpOf(req.method, path) : null;
   const parcaOp = parcaOf(env) ? parcaOpOf(req.method, path) : null;
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
-  const passOp = passOpOf(req.method, path);
+  const passOp = passOpOf(req.method, path, !!ucretliAyarOf(env));
   const authOp = authOpFor(req, env, path);
   if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp))) {
     const text = await req.text();
@@ -664,13 +671,13 @@ async function testerPass(env: Env, auth: string | null, pass: unknown, ip: stri
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[] };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli };
 }
 
 function newCode(): string {
@@ -690,7 +697,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env))]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env))]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -856,6 +863,7 @@ export class RoomDO extends DurableObject<Env> {
     };
     room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
     const parca = parcaOf(this.env);
+    room.ucretliDenetim = !!ucretliAyarOf(this.env);
     if (parca && parca.mod !== 'dur') room.onKutu = (acct, oyun) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).oyunKutusu(oyun);
     if (this.env.BILDIR === '1')
       room.onReport = async (from, target, neden, oda) => {
@@ -1004,6 +1012,7 @@ export class AccountDO extends DurableObject<Env> {
       id ? (b) => syncName(this.store(), id, this.social(), b) : undefined,
       testSecrets(this.env),
       parcaOf(this.env),
+      ucretliAyarOf(this.env),
     );
     // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
     if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
