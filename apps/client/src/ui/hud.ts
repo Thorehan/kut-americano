@@ -312,8 +312,8 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     g.fillStyle(0x2c3a4c, 1);
     g.fillCircle(x + w * 0.35, y - r - w * 1.5, w * 0.62);
   } else if (frame === 'frame-kis') {
-    // §72 B Kış Masalı: iki tonlu buz halkası (dışı kar beyazı, içi buz mavisi), halkada beş buz kristali,
-    // tepede kar tanesi madalyonu. Taşma eskisiyle aynı (madalyon).
+    // §72 B Kış Masalı: iki tonlu buz halkası (dışı kar beyazı, içi buz mavisi), tepede kar tanesi madalyonu.
+    // Taşma eskisiyle aynı (madalyon).
     g.fillStyle(0x06191b, 1);
     g.fillCircle(x, y, r + w * 2.3);
     g.fillStyle(0xeef7ff, 1);
@@ -322,21 +322,6 @@ export function avatar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: n
     g.fillCircle(x, y, r + w * 1.35);
     g.fillStyle(0x1d3f7a, 1);
     g.fillCircle(x, y, r + w * 0.8);
-    // buz kristalleri: halkanın ortasında, halka boyunca uzanan eşkenar dörtgen (koyu kenarlı)
-    const crystal = (cx: number, cy: number, s: number, a: number) => {
-      const pts = (k: number) =>
-        [[0, -1.25], [0.55, 0], [0, 1.25], [-0.55, 0]].map(
-          ([dx, dy]) => new Phaser.Math.Vector2(cx + (dx * Math.cos(a) - dy * Math.sin(a)) * s * k, cy + (dx * Math.sin(a) + dy * Math.cos(a)) * s * k),
-        );
-      g.fillStyle(0x06191b, 1);
-      g.fillPoints(pts(1.3), true);
-      g.fillStyle(0x3f86d6, 1);
-      g.fillPoints(pts(1), true);
-    };
-    for (let i = 1; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-      crystal(x + Math.cos(a) * (r + w * 1.38), y + Math.sin(a) * (r + w * 1.38), w * 0.72, a);
-    }
     // tepede kar tanesi madalyonu (halkanın üstüne taşar)
     const ty = y - r - w * 1.35;
     g.fillStyle(0x06191b, 1);

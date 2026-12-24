@@ -29,7 +29,7 @@ interface TileStyle {
    * Malzemeden ince çerçeve: yüzün dış hattından en çok 8 piksel içeri girer (siluet değişmez), sayı, renk noktası
    * ve okey serbest kalır. Bütün taşlarda aynıdır, taşın değerini belli etmez.
    */
-  frame?: 'altin' | 'cini' | 'kar' | 'sedef' | 'saray';
+  frame?: 'altin' | 'cini' | 'sedef' | 'saray';
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -168,8 +168,8 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     okey: '#18924f',
     pattern: { kind: 'nar', color: '#b8303a' },
   },
-  // §72 B Küt Pass · Kış Masalı: buz beyazı yüz (altı buz mavisi), gece laciverti gövde, buz çerçeve, üstte kar
-  // tümseği, altta kar taneleri (okeyde yok)
+  // §72 B Küt Pass · Kış Masalı (ücretsiz, sade): buz beyazı yüz (altı buz mavisi), gece laciverti gövde, altta iki
+  // kar tanesi (okeyde yok)
   'tile-kis': {
     body: '#1d3f7a',
     face: ['#f7fbff', '#ffffff', '#d3e6fa'],
@@ -178,7 +178,6 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: BASE_COLORS,
     okey: '#18924f',
     pattern: { kind: 'kar', color: 'rgba(60,122,200,0.8)' },
-    frame: 'kar',
   },
   // Kış Sarayı (pass yolu; satılmaz, henüz kazanılmaz): sedef yüz, lacivert gövde, altın çerçeve, köşelerde kristal
   'tile-kis-ustun': {
@@ -297,36 +296,12 @@ function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
 export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: FeltDeco, k = 1) {
   if (deco === 'saray') return sarayCuha(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES : []);
   if (deco === 'kar') {
-    // §72 B Kış Masalı: yukarıdan soluk ay ışığı, üst üçte birde kuzey ışığı (yeşilden mora iki yumuşak dalga),
-    // seyrek kar noktaları, kenarda ince buz çizgisi ve kar taneleri.
+    // §72 B Kış Masalı: yukarıdan soluk ay ışığı, seyrek kar noktaları, kenarda ince buz çizgisi (ücretsiz, sade).
     const moon = ctx.createRadialGradient(x + w * 0.5, y - h * 0.1, 10, x + w * 0.5, y, w * 0.7);
     moon.addColorStop(0, 'rgba(220,236,255,0.18)');
     moon.addColorStop(1, 'rgba(220,236,255,0)');
     ctx.fillStyle = moon;
     ctx.fillRect(x, y, w, h);
-    ctx.save();
-    ctx.lineCap = 'round';
-    const waves: [number, string, string, number][] = [
-      [0.22, '120,240,200', '182,156,255', 0.1],
-      [0.33, '150,205,255', '205,150,255', 0.07],
-    ];
-    for (const [yy, c1, c2, a] of waves) {
-      const gr = ctx.createLinearGradient(x, 0, x + w, 0);
-      gr.addColorStop(0, `rgba(${c1},0)`);
-      gr.addColorStop(0.28, `rgba(${c1},${a})`);
-      gr.addColorStop(0.72, `rgba(${c2},${a})`);
-      gr.addColorStop(1, `rgba(${c2},0)`);
-      ctx.strokeStyle = gr;
-      // aynı eğri üç kalınlıkta: ortası parlak, kenarı yumuşak
-      for (const lw of [h * 0.16, h * 0.09, h * 0.035]) {
-        ctx.lineWidth = lw;
-        ctx.beginPath();
-        ctx.moveTo(x + w * 0.06, y + h * yy);
-        ctx.bezierCurveTo(x + w * 0.32, y + h * (yy - 0.13), x + w * 0.62, y + h * (yy + 0.13), x + w * 0.94, y + h * (yy - 0.05));
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const n = Math.round((w * h) / (5200 * k * k));
@@ -344,12 +319,6 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
     ctx.lineWidth = Math.max(0.8, 1.4 * k);
     roundRect(ctx, x + i1, y + i1, w - 2 * i1, h - 2 * i1, Math.max(4, r - i1));
     ctx.stroke();
-    // kenar kar taneleri: küçük önizlemede de seçilsin diye en az 3 px
-    const step = 120 * k;
-    const fr = Math.max(3, 7 * k);
-    for (let xx = x + i1 + step / 2; xx < x + w - i1; xx += step)
-      for (const yy of [y + i1, y + h - i1])
-        if (!inHole(xx, yy, k)) snowflake(ctx, xx, yy, fr, 'rgba(230,243,255,0.8)', Math.max(0.7, 1.3 * k));
     return;
   }
   if (deco === 'kadife') {
@@ -542,7 +511,7 @@ function tileBody(ctx: CanvasRenderingContext2D, okey = false) {
     }
     ctx.restore();
   }
-  if (style.pattern) drawTilePattern(ctx, style.pattern.kind, style.pattern.color, okey && style.frame === 'kar');
+  if (style.pattern) drawTilePattern(ctx, style.pattern.kind, style.pattern.color, okey && style.pattern.kind === 'kar');
   // üst parlama
   roundRect(ctx, 10, 7, w - 20, 18, 9);
   ctx.fillStyle = `rgba(255,255,255,${style.shine})`;
@@ -631,45 +600,6 @@ function drawTileFrame(ctx: CanvasRenderingContext2D, kind: NonNullable<TileStyl
       ctx.fillStyle = '#c8352b';
       dot(9, 9, 1.8);
     });
-  } else if (kind === 'kar') {
-    ring(6.5, grad(0, y, 0, y + h, [[0, '#eaf6ff'], [0.4, '#8fc1ee'], [1, '#3c7ac0']]));
-    line(6.5, 'rgba(42,92,158,0.75)', 1.4);
-    // üst köşelerde buz kristali
-    corners(() => {
-      ctx.strokeStyle = '#4c8fd2';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(6, 6);
-      ctx.lineTo(17, 17);
-      for (const d of [10, 13.5]) {
-        ctx.moveTo(d + 5, d);
-        ctx.lineTo(d, d);
-        ctx.lineTo(d, d + 5);
-      }
-      ctx.stroke();
-    }, true);
-    // üst kenarda kar tümseği
-    ctx.save();
-    roundRect(ctx, x, y, w, h, 14);
-    ctx.clip();
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y);
-    ctx.lineTo(x + w, y + 12);
-    ctx.quadraticCurveTo(x + 88, y + 5, x + 78, y + 8);
-    ctx.quadraticCurveTo(x + 66, y + 13, x + 55, y + 7);
-    ctx.quadraticCurveTo(x + 42, y + 4, x + 32, y + 8);
-    ctx.quadraticCurveTo(x + 20, y + 14, x + 12, y + 8);
-    ctx.quadraticCurveTo(x + 4, y + 7, x, y + 14);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(76,143,210,0.8)';
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-    ctx.restore();
-    line(0.8, '#2a5c9e', 1.6);
   } else {
     // sedef yüz: köşelerden yanardöner açık lekeler
     ctx.save();
@@ -786,22 +716,7 @@ function drawTilePattern(ctx: CanvasRenderingContext2D, kind: TilePattern, color
       ctx.fillRect(x - 0.8, y + 6, 1.6, 8);
     }
   } else if (kind === 'kar') {
-    // üst kenarda buz saçağı (kısa, düzensiz sarkıtlar; sayıdan uzak), altta renk noktasının iki yanında kar taneleri
-    ctx.save();
-    ctx.globalAlpha = 0.6;
-    ctx.beginPath();
-    ctx.moveTo(4, 3);
-    ctx.lineTo(4, 7);
-    for (let x = 12; x <= w - 12; x += 10) {
-      ctx.lineTo(x - 4, 7);
-      ctx.lineTo(x, 11 + ((x * 7) % 6));
-      ctx.lineTo(x + 4, 7);
-    }
-    ctx.lineTo(w - 4, 7);
-    ctx.lineTo(w - 4, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    // renk noktasının iki yanında kar taneleri
     if (!noFlakes) for (const x of [24, w - 24]) snowflake(ctx, x, h - 28, 8, color, 1.8);
   } else if (kind === 'nar') {
     // altta, renk noktasının iki yanında küçük nar (taçlı)
@@ -1095,26 +1010,13 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.strokeStyle = b.edge;
   ctx.stroke();
   ctx.strokeStyle = b.motif;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = b.deco === 'kar' ? 1.4 : 2.5;
   roundRect(ctx, 17, 16, w - 34, h - 40, 7);
   ctx.stroke();
   if (b.deco === 'saray') return sarayArka(ctx, w, h);
   if (b.deco === 'kar') {
     const cx = TILE_W / 2;
     const cy = TILE_H / 2 - 6;
-    for (const [px, py, rr] of [[28, 30, 1.6], [70, 26, 1.2], [26, 96, 1.3], [74, 100, 1.7], [50, 112, 1.1], [52, 22, 1]] as const) {
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.beginPath();
-      ctx.arc(px, py, rr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // ortadaki tanenin arkasında soluk ışık; çerçeve köşelerinde küçük taneler
-    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30);
-    glow.addColorStop(0, 'rgba(255,255,255,0.28)');
-    glow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - 30, cy - 30, 60, 60);
-    for (const [px, py] of [[17, 16], [w - 17, 16], [17, h - 24], [w - 17, h - 24]]) snowflake(ctx, px, py, 5, b.motif, 1.6);
     snowflake(ctx, cx, cy, 22, b.motif, 2.8);
     return;
   }
