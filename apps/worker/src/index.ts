@@ -544,10 +544,12 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     const { id, secret } = newAccountCredentials();
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).create(id, secret));
   }
-  // test oyuncusu: süren odaların listesi (hesap + şifre sunucuda doğrulanır)
+  // süren odaların listesi (hesap + şifre sunucuda doğrulanır): yalnız yapımcıya dolu. Test oyuncusunda boş döner,
+  // çünkü istemci test araçlarının şifresini de bu yanıtla doğrular.
   if (path === '/v1/rooms' && req.method === 'POST') {
     const t = await testerPass(env, req.headers.get('Authorization'), (body as { pass?: unknown } | null)?.pass, clientIp(req));
     if (t.status !== 200) return json(t);
+    if (!isOwnerToken(env, req.headers.get('Authorization'))) return json({ status: 200, body: { rooms: [] } });
     return json({ status: 200, body: { rooms: await env.MATCH.get(env.MATCH.idFromName('global')).listRooms() } });
   }
   // arkadaşlar (§54 K8): işlem, işlemi yapanın AccountDO'sunda; karşı hesaplara oradan RPC
@@ -681,6 +683,9 @@ function testTries(env: Env): TryCounter {
     give: async (kind, ip) => void (await Promise.all([at(`ip:${ip}`).testGive(kind, 'ip'), at('test:sinir').testGive(kind, 'all')])),
   };
 }
+
+/** Anahtarın hesabı yapımcı mı. Yalnız kimliğe bakar: anahtarın doğruluğu ayrıca denetlenmiş olmalı. */
+const isOwnerToken = (env: Env, auth: string | null) => ownerIdsOf(env.OWNER_IDS).includes(parseToken(auth)?.id ?? '');
 
 /** Test araçları şifresi: hesap test oyuncusu olmalı, şifreyi ve hesap başına sınırı AccountDO denetler. 200: tamam. */
 async function testerPass(env: Env, auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
@@ -907,8 +912,11 @@ export class RoomDO extends DurableObject<Env> {
     if (this.code) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).unlistRoom(this.code).catch(() => {});
   }
 
+  /** Süren oyunu izleme: yalnız yapımcı hesabı, test şifresiyle. */
   private async spectate(client: SocketClient, msg: { token?: unknown; pass?: unknown; caps?: unknown }) {
-    const t = await testerPass(this.env, `Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).catch(() => null);
+    const auth = `Bearer ${String(msg.token ?? '')}`;
+    const t = await testerPass(this.env, auth, msg.pass, client.ip).catch(() => null);
+    if (t?.status === 200 && !isOwnerToken(this.env, auth)) return client.send({ t: 'error', message: 'Bunu yapma yetkin yok.', fatal: true });
     if (t?.status !== 200) return client.send({ t: 'error', message: t?.status === 429 ? String((t.body as { error?: unknown }).error) : 'Bunu yapma yetkin yok.', fatal: true });
     if (!this.room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
     const err = this.room.spectate(client, msg.caps);

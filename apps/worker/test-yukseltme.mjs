@@ -2,6 +2,7 @@
 // sonra parça kutularının ve ücretli Pass yolunun kapalı / test / açık / dur kipleri denenir
 // (adımlar: test-local-parca.mjs, test-local-ucretli.mjs); en sonda ilk oyuncu ödülü (test-local-ilk.mjs).
 // Arada: önceki sürümün sakladığı sağlayıcı adresi bu sürümde siliniyor mu (test-local-adres.mjs).
+// Arada: yalnız yapımcıya açık işler (test-local-yetki.mjs).
 // Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
 // Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
 // kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
@@ -36,7 +37,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'adres'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'adres', 'yetki'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -124,6 +125,8 @@ try {
   await asama('bu sürüm açar, ayarlar kapalı', 'bak');
   await asama('saklanmış sağlayıcı adresi silinir', 'bak', GOOGLE, ['adres'], SAHTE);
   await asama('ayarlar: test', 'test', { ...P('test'), TEST_KODU: KOD, TEST_SIFRESI: SIFRE });
+  const { a: yapimci } = JSON.parse(readFileSync(hesaplar[0], 'utf8'));
+  await asama('yapımcı yetkisi', 'bak', { TEST_KODU: KOD, TEST_SIFRESI: SIFRE, OWNER_IDS: yapimci.id }, ['yetki'], { YEREL_SIFRE: SIFRE, HESAPLAR: hesaplar[0] });
   await asama('ayarlar: 1', 'acik', P('1'));
   await asama('ayarlar: dur', 'dur', P('dur'));
   const gun = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);

@@ -399,7 +399,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         // test oyuncusu: süren odaların listesi (hesap + şifre)
         if (path === '/v1/rooms' && req.method === 'POST') {
           const t = await testerPass(req.headers.authorization ?? null, (body as { pass?: unknown } | null)?.pass, req.socket.remoteAddress ?? 'yerel');
-          const out = t.status === 200 ? { status: 200, body: { rooms: [...rooms.values()].map((x) => x.summary()).filter(Boolean) } } : t;
+          const out = t.status === 200 ? { status: 200, body: { rooms: isOwnerToken(req.headers.authorization ?? null) ? [...rooms.values()].map((x) => x.summary()).filter(Boolean) : [] } } : t;
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;
@@ -600,6 +600,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     return rec && (await secretMatches(rec, secret)) ? deleteAllowed(rec, body, authEnv) : null;
   }
 
+  /** Süren oyunların listesi ve izleme yalnız yapımcıya (anahtarın doğruluğu ayrıca denetlenir). */
+  const isOwnerToken = (auth: string | null) => ownerIds.includes(parseToken(auth)?.id ?? '');
+
   /** Test araçları şifresi: test oyuncusu hesabı + şifre. 200: tamam. */
   async function testerPass(auth: string | null, pass: unknown, ip: string): Promise<ApiResult> {
     const t = parseToken(auth);
@@ -790,6 +793,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'spectate': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
         void testerPass(`Bearer ${String(msg.token ?? '')}`, msg.pass, client.ip).then((t) => {
+          if (t.status === 200 && !isOwnerToken(`Bearer ${String(msg.token ?? '')}`)) return client.send({ t: 'error', message: 'Bunu yapma yetkin yok.', fatal: true });
           if (t.status !== 200) return client.send({ t: 'error', message: t.status === 429 ? String((t.body as { error?: unknown }).error) : 'Bunu yapma yetkin yok.', fatal: true });
           if (!room) return client.send({ t: 'error', message: 'Oda bulunamadı.', fatal: true });
           const err = room.spectate(client, msg.caps);

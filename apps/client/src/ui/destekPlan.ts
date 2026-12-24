@@ -3,10 +3,6 @@ import type { IconName } from './icons';
 
 /** Mesaj formunun ve gelen kutusunun metinleri ve durum kuralları (çizim: destekForm.ts, gelenKutusu.ts). */
 
-/** Gizlilik metninin adresi. Metin yayınlanmadan form açılmaz: yayınlandığı gün `GIZLILIK_YAYINDA` true olur. */
-export const GIZLILIK_URL = 'https://kuralokey.com/gizlilik';
-export const GIZLILIK_YAYINDA: boolean = false;
-
 export const MESAJ_MAX = DESTEK.textMax;
 export const YANIT_MAX = POSTA.textMax;
 /** Gelen kutusunda bir ekrana sığan iş. */
