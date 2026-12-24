@@ -306,8 +306,8 @@ export async function destekGonder(store: AccountStore, id: string, secret: stri
 export type BildirHak = 'ok' | 'bekle' | 'hesap' | 'hata';
 
 export function bildirYanit(r: BildirHak): { ok: boolean; message: string } {
-  if (r === 'ok') return { ok: true, message: 'Bildirimin alındı.' };
-  return { ok: false, message: r === 'bekle' ? 'Çok sık bildirdin, biraz sonra yeniden dene.' : r === 'hesap' ? 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' : 'Şu an gönderilemedi, biraz sonra yeniden dene.' };
+  if (r === 'ok') return { ok: true, message: 'Şikâyetin alındı.' };
+  return { ok: false, message: r === 'bekle' ? 'Çok sık şikâyet ettin, biraz sonra yeniden dene.' : r === 'hesap' ? 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' : 'Şu an gönderilemedi, biraz sonra yeniden dene.' };
 }
 
 /** Bir bildirim hakkı harcar (kimliği oda ya da jeton doğrulamıştır). */
@@ -486,7 +486,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     if (!(await env.mail(is.acct, { id: `y:${ref}:${b.key}`, title, text }))) return lost();
     return done({ ne: 'yanit', text }, 'kutuYanit');
   }
-  if (is.k !== 'bildirim') return err(400, 'Bu işlem yalnız bildirimde yapılır.');
+  if (is.k !== 'bildirim') return err(400, 'Bu işlem yalnız şikâyette yapılır.');
   if (env.ownerIds.includes(is.acct)) return err(403, 'Yapımcı hesabına uygulanmaz.');
   const r = await env.takeName(is.acct, nameKey(is.ad)).catch(() => null);
   if (!r) return err(503, 'Şu an yapılamadı, biraz sonra yeniden dene.');
