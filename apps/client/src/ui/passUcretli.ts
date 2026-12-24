@@ -126,7 +126,7 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
     c.add([d, scene.add.image(x + w - 18, y + 18, icon('lock')).setScale(0.15)]);
   }
   if (al) {
-    c.add(fitText(txt(scene, cx, y + 77, '', 14, '#ffffff', 900).setOrigin(0.5), ad, w - 12, 14, 13));
+    c.add(fitText(txt(scene, cx, y + 73, '', 14, '#ffffff', 900).setOrigin(0.5), ad, w - 12, 14, 13));
     const b = new Button(scene, cx, y + h - 24, w - 20, 38, 'Al', o.onClaim, o.canClaim ? UI.green : UI.slate, 18);
     b.setName(`pass-uc-al-${tier}`);
     o.tut(b);
