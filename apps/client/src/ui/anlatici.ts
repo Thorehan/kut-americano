@@ -16,6 +16,7 @@ const METIN: Record<IpucuYeri, { yuz: UstaYuz; baslik: string; yazi: string }> =
   bot: { yuz: 'neseli', baslik: 'Burada acele yok.', yazi: 'Botlarla istediğin kadar alış. Vaktin azsa Kısa oyunu seç, beş elde biter.' },
   lobi: { yuz: 'neseli', baslik: 'Arkadaşlarınla burada buluşursun.', yazi: 'Oda kurup kodunu gönder ya da sana gelen dört haneli kodu gir.' },
   oda: { yuz: 'anlatan', baslik: 'Masan kuruldu.', yazi: 'Arkadaşların kodla gelir, boş koltukta bot oynar. Herkes hazır olunca oyun başlar.' },
+  odaKatil: { yuz: 'neseli', baslik: 'Odaya girdin.', yazi: "Hazırım'a dokun. Herkes hazır olunca oyun başlar, boş koltukta bot oynar." },
   profil: { yuz: 'sakin', baslik: 'Burası senin köşen.', yazi: "Resmin, adın ve sonuçların burada. Masadaki hâlini Görünüm'de ayarla." },
   gorevler: { yuz: 'anlatan', baslik: 'Bugünün işleri burada.', yazi: 'Görevini bitirince ödülünü buradan al. Günlük giriş hediyeni de unutma.' },
   rozetler: { yuz: 'neseli', baslik: 'Emeğin burada görünür.', yazi: 'Oynadıkça rozet kazanırsın. Birine dokun, nasıl alınacağını gör.' },

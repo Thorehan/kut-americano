@@ -10,7 +10,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void kutu.delete(k),
 });
 
-import { davetleGeldi, ipucuAcik, ipucuBastan, ipucuGor, ipucuGoruldu, karsilamaBekliyor, karsilamaBitti, setIpucuAcik } from '../src/ustaIpucu';
+import { davetleGeldi, ipucuAcik, ipucuBastan, ipucuGor, ipucuGoruldu, karsilamaBekliyor, karsilamaBitti, odaIpucu, setIpucuAcik } from '../src/ustaIpucu';
 
 beforeEach(() => {
   kutu.clear();
@@ -26,6 +26,15 @@ describe("Usta'nın ipuçları", () => {
     expect([ipucuAcik(), ipucuGoruldu('menu'), ipucuGoruldu('posta')]).toEqual([false, true, false]);
     ipucuBastan();
     expect([ipucuAcik(), ipucuGoruldu('menu')]).toEqual([true, false]);
+  });
+
+  it('odaya kodla giren "Masan kuruldu" görmez; oda balonunu gören ikinci kez uyarılmaz', () => {
+    expect([odaIpucu(true), odaIpucu(false)]).toEqual(['oda', 'odaKatil']);
+    ipucuGor('odaKatil');
+    expect(ipucuGoruldu(odaIpucu(false))).toBe(true);
+    expect(ipucuGoruldu(odaIpucu(true))).toBe(false); // sonra kendi odasını kurarsa
+    ipucuGor('oda');
+    expect(ipucuGoruldu(odaIpucu(false))).toBe(true);
   });
 
   it('bozuk kayıt açılışı bozmaz', () => {

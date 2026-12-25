@@ -5,7 +5,7 @@ import { profile } from './profile';
  * Usta'nın karşılaması ve ilk giriş ipuçları: neyin görüldüğü yalnız bu cihazda tutulur (hesaba yazılmaz).
  * Depolama kapalıysa bellekte kalır: aynı ipucu oturum içinde yinelenmez.
  */
-export type IpucuYeri = 'menu' | 'mac' | 'bot' | 'lobi' | 'oda' | 'profil' | 'gorevler' | 'rozetler' | 'magaza' | 'arkadaslar' | 'posta' | 'pass';
+export type IpucuYeri = 'menu' | 'mac' | 'bot' | 'lobi' | 'oda' | 'odaKatil' | 'profil' | 'gorevler' | 'rozetler' | 'magaza' | 'arkadaslar' | 'posta' | 'pass';
 
 const KEY = 'kut-usta';
 
@@ -47,6 +47,8 @@ export const ipucuGoruldu = (yer: IpucuYeri): boolean => oku().gor.includes(yer)
 export function ipucuGor(yer: IpucuYeri) {
   if (!ipucuGoruldu(yer)) yaz({ gor: [...oku().gor, yer] });
 }
+/** Odadaki balon: kurana "Masan kuruldu", kodla gelene "Odaya girdin". Oda balonunu bir kez gören, katılınca ikincisini görmez. */
+export const odaIpucu = (kurucu: boolean): IpucuYeri => (kurucu || ipucuGoruldu('oda') ? 'oda' : 'odaKatil');
 /** "Yeniden göster": ipuçları açılır, hepsi baştan çıkar. */
 export const ipucuBastan = () => yaz({ kapali: false, gor: [] });
 
