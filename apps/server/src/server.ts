@@ -279,7 +279,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const ipTries = new RateWindow(NAME_LIMITS.ipTriesPerHour);
   const testTries = memoryTries();
   // giriş sistemi: dizinler ve posta kutusu bellekte
-  const authIdx = memoryAuthIndex();
+  const authIdx = memoryAuthIndex(Date.now, () => ilk);
   const on: ProviderConfig['on'] = {};
   for (const p of PROVIDERS) {
     const x = opts.login?.providers?.[p];

@@ -20,6 +20,7 @@ import {
   ilkCaps,
   ilkOpOf,
   ilkRequest,
+  izSonu,
   memoryAccounts,
   memoryAuthIndex,
   newAccountCredentials,
@@ -42,7 +43,7 @@ const XP4 = 600; // 4. seviye
 function dunya(a: IlkAyar | null = AYAR) {
   let simdi = OCAK;
   const accounts = memoryAccounts();
-  const idx = memoryAuthIndex(() => simdi);
+  const idx = memoryAuthIndex(() => simdi, () => w.ayar);
   const kimlik: AuthEnv = { pepper: 'test-biberi', users: idx.users, mails: idx.mails, exts: idx.exts, send: idx.send };
   const w = {
     ayar: a,
@@ -141,9 +142,9 @@ describe('şart: kayıt ve seviye', () => {
     expect(await h.oku()).toBeUndefined();
   });
 
-  it('yalnız botlarla oynayan da hak alır; online oyun sayısı yalnız izlenir', async () => {
+  it('yalnız botlarla oynayan da hak alır; kayda yalnız hakkın anı yazılır', async () => {
     const w = dunya();
-    expect((await (await w.hakli()).rec()).ilk).toEqual({ hak: OCAK, oyun: 0 });
+    expect((await (await w.hakli()).rec()).ilk).toEqual({ hak: OCAK });
   });
 
   it('XP bozuk ya da yoksa hak doğmaz, hata çıkmaz', async () => {
@@ -269,6 +270,20 @@ describe('bileti alma', () => {
     w.git(AYAR.son);
     expect(await w.idx.exts.odul(key, 'baska', AYAR.son + GUN)).toBe(true);
   });
+});
+
+it('program bitmeden uzatılırsa silinen hesabın izi yeni bitişe kadar kalır', async () => {
+  const w = dunya();
+  const a = await w.hakli('g1');
+  const c = await w.hakli('g2');
+  await a.ilk('al');
+  await c.ilk('al');
+  await a.ist('delete');
+  w.ayar = ayar({ son: '2027-02-20' });
+  w.git(AYAR.son + GUN);
+  await c.ist('delete'); // eski bitişten sonra silinen hesap da aynı
+  for (const sub of ['g1', 'g2']) expect((await (await w.hakli(sub)).ilk('al')).body.reason, sub).toBe('kimlik');
+  expect([izSonu(5, null), izSonu(5, { son: 9 }), izSonu(5, { son: 3 })]).toEqual([5, 9, 5]); // öne çekmek izi kısaltmaz
 });
 
 describe('bileti kullanma', () => {

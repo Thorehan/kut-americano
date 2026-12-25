@@ -71,13 +71,17 @@ export const ilkCaps = (a: IlkAyar | null): string[] => (!a || a.mod === 'test' 
 export interface IlkData {
   /** Şartların sağlandığı an; bir kez yazılınca geri alınmaz. */
   hak?: number;
-  /** O anda sunucunun saydığı online oyun (yalnız izleme). */
-  oyun?: number;
   /** Biletin alındığı an. */
   al?: number;
   /** Biletin kullanıldığı Pass ayı. */
   ay?: string;
 }
+
+/**
+ * Ödül izinin bitişi: bilet alınırken yazılan an ya da şimdiki ayarın bitişi, hangisi geçse. Böylece program bitmeden
+ * uzatılırsa eski izler de yeni bitişe kadar kalır.
+ */
+export const izSonu = (until: number, a: Pick<IlkAyar, 'son'> | null | undefined): number => Math.max(until, a?.son ?? 0);
 
 /** Program bu hesaba açık mı. Durdurulunca yalnız hakkı doğmuş hesaplarda sürer. */
 function ilkAcik(rec: AccountRecord, a: IlkAyar | null): a is IlkAyar {
@@ -112,7 +116,7 @@ function durumOf(rec: AccountRecord, a: IlkAyar, now: number): Durum {
 /** Şartlar sağlandıysa hakkı yazar (çağıran kaydeder); değişiklik yoksa aynı nesne. */
 export function ilkHak(rec: AccountRecord, a: IlkAyar | null, now: number): AccountRecord {
   if (rec.ilk?.hak || !ilkAcik(rec, a) || durumOf(rec, a, now).neden) return rec;
-  return { ...rec, ilk: { ...rec.ilk, hak: now, oyun: rec.referral?.online ?? 0 } };
+  return { ...rec, ilk: { ...rec.ilk, hak: now } };
 }
 
 export type IlkView =

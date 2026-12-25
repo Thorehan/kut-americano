@@ -46,6 +46,7 @@ import { giftBalance } from './gifts';
 import { isBadName, isReservedName } from './nametext';
 import type { SocialEnv } from './social';
 import type { ExternalId } from './kimlik';
+import { izSonu } from './ilkOdul';
 
 export const AUTH_LIMITS = {
   /** Aynı e-posta adresine (hangi hesaptan olursa olsun) saatte en çok bu kadar doğrulama kodu. */
@@ -187,7 +188,7 @@ export interface ExtIndex {
   release(key: string, id: string): Promise<void>;
   /** Tek kullanımlık değeri tüket (daha önce kullanıldıysa false). */
   use(key: string, nonce: string, until: number): Promise<boolean>;
-  /** Bu kimlikle bir kez alınan ödülü hesaba işaretle; başka hesapta alındıysa false. İz `until` anına kadar kalır. */
+  /** Bu kimlikle bir kez alınan ödülü hesaba işaretle; başka hesapta alındıysa false. İz `until` anına, program uzatılırsa yeni bitişe kadar kalır (`izSonu`). */
   odul(key: string, id: string, until: number): Promise<boolean>;
 }
 
@@ -1121,7 +1122,7 @@ export async function authPublic(op: AuthPublicOp, body: unknown, env: AuthPubli
 
 // ------------------------------------------------------------------ bellekte dizinler (yerel sunucu ve testler)
 
-export function memoryAuthIndex(now: () => number = Date.now) {
+export function memoryAuthIndex(now: () => number = Date.now, ilk: () => { son: number } | null = () => null) {
   const users = new Map<string, string>();
   const mails = new Map<string, string[]>();
   const misses = new Map<string, { n: number; since: number }>();
@@ -1194,7 +1195,7 @@ export function memoryAuthIndex(now: () => number = Date.now) {
       },
       odul: async (k: string, id: string, until: number) => {
         const o = odul.get(k);
-        if (o && o.until > now() && o.h !== id) return false;
+        if (o && izSonu(o.until, ilk()) > now() && o.h !== id) return false;
         odul.set(k, { h: id, until });
         return true;
       },

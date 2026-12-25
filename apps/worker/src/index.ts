@@ -89,6 +89,7 @@ import {
   sureliCaps,
   sureliField,
   ilkAyarOf,
+  izSonu,
   GIZLILIK_PATH,
   gizlilikAcik,
   gizlilikRequest,
@@ -1399,7 +1400,7 @@ export class AccountDO extends DurableObject<Env> {
   /** Bu kimlikle ödül bir kez alınır; hesap silinse de iz program bitene kadar kalır. */
   async extOdul(id: string, until: number): Promise<boolean> {
     const cur = await this.ctx.storage.get<ExtOdul>('odul');
-    if (cur && cur.until > Date.now() && cur.h !== id) return false;
+    if (cur && izSonu(cur.until, ilkOf(this.env)) > Date.now() && cur.h !== id) return false;
     await this.ctx.storage.put('odul', { h: id, until });
     return true;
   }
@@ -1416,7 +1417,10 @@ export class AccountDO extends DurableObject<Env> {
   /** Hesaba bağlı olmayan dizin nesnesi, son değerin ve ödül izinin süresi geçince tamamen boşaltılır. */
   private async extSweep(): Promise<void> {
     if (await this.extLookup()) return;
-    const last = Math.max(0, (await this.ctx.storage.get<ExtOdul>('odul'))?.until ?? 0, ...((await this.ctx.storage.get<[string, number][]>('used')) ?? []).map(([, t]) => t));
+    const odul = await this.ctx.storage.get<ExtOdul>('odul');
+    const iz = odul ? izSonu(odul.until, ilkOf(this.env)) : 0;
+    if (odul && iz > odul.until) await this.ctx.storage.put('odul', { ...odul, until: iz }); // program uzatılmış
+    const last = Math.max(iz, ...((await this.ctx.storage.get<[string, number][]>('used')) ?? []).map(([, t]) => t));
     if (last > Date.now()) await this.ctx.storage.setAlarm(last + 1000);
     else await this.ctx.storage.deleteAll();
   }
