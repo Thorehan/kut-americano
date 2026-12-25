@@ -21,7 +21,7 @@ import { kapaliKutu } from './parcaCiz';
 import { parcaPencereAcik } from './parcaGeri';
 import { kutuAc } from './parcaKutusu';
 import { oranPenceresi } from './parcaWin';
-import { CELL_ART, ICE, SNOW, drawPiece, drawSet, ekCiz, emotePic, kuzeyIsigi, monthAt, monthName, sozBalonu } from './passCiz';
+import { CELL_ART, ICE, SNOW, drawPiece, drawSet, ekCiz, emotePic, esyaCiz, kuzeyIsigi, monthAt, monthName, sozBalonu } from './passCiz';
 import { anaPencere, ucretliAlindi, ucretliAlt, ucretliEtiket, ucretliHucre, ucretliSon } from './passUcretli';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
@@ -255,6 +255,14 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       sozBalonu(scene, c, ucSoz, cx, ay - 6, 32, true);
       kind = 'Ay sözü';
       use = 'Masada, ifade tepsisinin Sözler bölümünden gönderirsin.';
+    } else if (r.tur === 'ifade' && r.emote) {
+      c.add(emotePic(scene, r.emote, cx, ay, 150));
+      kind = 'Ay ifadesi';
+      use = 'Masada ifade olarak gönderebilirsin.';
+    } else if (ek?.tur) {
+      esyaCiz(scene, c, ek.item, ek.tur, cx, ay, 220);
+      kind = SLOT_KIND[ek.tur];
+      use = SLOT_USE[ek.tur];
     } else if (ek) {
       ekCiz(scene, c, ek, cx, ay, 62);
       kind = ek.yuz ? 'Profil resmi' : 'Çerçeve';
@@ -268,7 +276,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       kind = 'Pass yolu ödülü';
       use = PAID_USE.find(([re]) => re.test(r.label))?.[1] ?? '';
     }
-    name = ek?.ad ?? r.label;
+    name = ek?.ad ?? (r.tur === 'ifade' && r.emote ? WINTER_NAME[r.emote] : undefined) ?? r.label;
     // içeriği belli olmayan kademe: başlık kademenin adı, açıklama tek satır (aynı söz iki kez yazılmaz)
     if (r.label === PAID_SOON) {
       name = `Kademe ${tier}`;

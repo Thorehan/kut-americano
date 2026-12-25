@@ -14,10 +14,11 @@ import { Button } from './Button';
 import { groove } from './hud';
 import { icon } from './icons';
 import { openProtect } from './koru';
+import { WINTER_NAME } from './kisCiz';
 import { showNotice } from './notice';
 import { PARCA_OLCEK, dilimDoku, dilimKayma, esyaBoy, yapbozDoku } from './parcaCiz';
 import { birlestirAni } from './parcaKutusu';
-import { CELL_ART, drawPiece, drawSet, ekCiz, monthName, sozBalonu } from './passCiz';
+import { CELL_ART, drawPiece, drawSet, ekCiz, emotePic, esyaCiz, monthName, sozBalonu } from './passCiz';
 import { shownProviders } from './saglayici';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
 import { faceImage } from './yuzCiz';
@@ -103,6 +104,15 @@ export function ucretliHucre(scene: Phaser.Scene, c: Kap, o: UcretliHucre) {
   } else if (r?.tur === 'soz' && r.emote) {
     sozBalonu(scene, c, emoteText(r.emote), cx, ay, 13);
     ad = 'Ay sözü';
+  } else if (r?.tur === 'ifade' && r.emote) {
+    c.add(emotePic(scene, r.emote, cx, ay - 2, al ? 58 : 72));
+    const isim = WINTER_NAME[r.emote];
+    ad = (al && isim) || 'Ay ifadesi';
+    alt = isim ?? '';
+  } else if (ek?.tur) {
+    esyaCiz(scene, c, ek.item, ek.tur, cx, ay + 2, CELL_ART[ek.tur] * (al ? 0.62 : 0.78));
+    ad = al ? ek.ad : PASS_PIECE_NAME[ek.tur];
+    alt = ek.ad;
   } else if (ek) {
     // çerçeve yukarı ve aşağı taşar: daire küçük, önizlemenin 4 px'lik kayması geri alınır
     if (ek.yuz) ekCiz(scene, c, ek, cx, ay, al ? 25 : 30);
@@ -258,7 +268,22 @@ function biletCiz(scene: Phaser.Scene, c: Kap, x: number, y: number, k: number) 
 /** "Pass'te ne var?": ana ürün, ücretli set ve öbür ödüllerin sayısı. */
 function icerikPencere(scene: Phaser.Scene, v: PassView, theme: PassTheme) {
   const W = 940;
-  const H = 520;
+  const odul = (v.paid?.tiers ?? []).map((t) => ucretliOdul(theme, t));
+  const say = (sec: (r: UcretliOdul) => boolean) => odul.filter((r) => r && sec(r)).length;
+  const turler: [number, string][] = [
+    [say((r) => r.tur === 'cerceve'), 'çerçeve'],
+    [say((r) => r.tur === 'soz'), 'ay sözü'],
+    [say((r) => r.tur === 'ifade'), 'ay ifadesi'],
+    [say((r) => r.tur === 'arka'), 'taş arkası'],
+    [say((r) => r.tur === 'masa'), 'masa'],
+    [say((r) => r.tur === 'yuz'), 'profil resmi'],
+  ];
+  const hap: [string, number][] = [...turler.filter(([n]) => n).map(([n, s]): [string, number] => [`${n} ${s}`, 160]), ['Ücretsiz yolun ödülleri de senin', 340]];
+  // sığmayan satır ikiye bölünür, pencere o kadar uzar
+  const en = (l: [string, number][]) => l.reduce((n, [, w]) => n + w, 0) + 14 * (l.length - 1);
+  const bol = en(hap) > W - 48 ? Math.ceil(hap.length / 2) : 0;
+  const EK = bol ? 50 : 0;
+  const H = 520 + EK;
   const { c, g, x0, y0, yaz, kapat } = pencere(scene, 'PASS YOLUNDA NE VAR', W, H);
   const a = urun(theme);
   const cx = GAME_W / 2;
@@ -276,15 +301,16 @@ function icerikPencere(scene: Phaser.Scene, v: PassView, theme: PassTheme) {
   drawSet(scene, c, sag, y0 + 148, 1.35, true);
   yaz(sag, y0 + 262, `${theme.paid.name} Seti`, 23, UI.goldHex);
   yaz(sag, y0 + 294, '5 eşya, birer birer', 16, UI.cream, 800);
-  const say = (tur: UcretliOdul['tur']) => (v.paid?.tiers ?? []).filter((t) => ucretliOdul(theme, t)?.tur === tur).length;
-  const hap: [string, number][] = [...([[say('soz'), 'ay sözü'], [say('yuz'), 'profil resmi'], [say('cerceve'), 'çerçeve']] as const).filter(([n]) => n).map(([n, s]): [string, number] => [`${n} ${s}`, 160]), ['Ücretsiz yolun ödülleri de senin', 340]];
-  let x = cx - (hap.reduce((n, [, w]) => n + w, 0) + 14 * (hap.length - 1)) / 2;
-  for (const [s, w] of hap) {
-    groove(g, x, y0 + 346, w, 40, 20, 0.85);
-    yaz(x + w / 2, y0 + 366, s, 16);
-    x += w + 14;
-  }
-  yaz(cx, y0 + 412, `${YAZI}. Kazandığın eşya hep sende kalır.`, 17, UI.goldHex);
+  [hap.slice(0, bol), hap.slice(bol)].filter((l) => l.length).forEach((l, i) => {
+    const y = y0 + 346 + i * 50;
+    let x = cx - en(l) / 2;
+    for (const [s, w] of l) {
+      groove(g, x, y, w, 40, 20, 0.85);
+      yaz(x + w / 2, y + 20, s, 16);
+      x += w + 14;
+    }
+  });
+  yaz(cx, y0 + 412 + EK, `${YAZI}. Kazandığın eşya hep sende kalır.`, 17, UI.goldHex);
   c.add(new Button(scene, cx, y0 + H - 46, 240, 58, 'Tamam', kapat, UI.green, 21));
   popIn(scene, c);
 }
@@ -428,6 +454,10 @@ export function ucretliAlindi(scene: Phaser.Scene, r: UcretliOdul, v: PassView, 
   if (r.tur === 'ana' && a) {
     if (birlesir(v, a)) return anaPencere(scene, v, theme, yenile);
     return void showNotice(scene, 'success', `Ana parça senin · ${a.t.name} ${anaParcalar(v).length}/${a.tiers.length}`);
+  }
+  if (r.tur === 'ifade' && r.emote) {
+    const id = r.emote;
+    return void showNotice(scene, 'success', `${WINTER_NAME[id] ?? 'Ay ifadesi'} senin · masada ifade tepsinde`, { pic: (q, x, y, h) => emotePic(q, id, x, y, h) });
   }
   if (r.tur === 'soz' && r.emote) return void showNotice(scene, 'success', `"${emoteText(r.emote)}" senin · masada Sözler bölümünde`);
   const yuz = passEki(r)?.yuz;

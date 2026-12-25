@@ -9,6 +9,7 @@ import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
+import { ayazArka, golMasa, kutupArka } from './kisEsya';
 import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
@@ -211,14 +212,16 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-kis': ['#3f6fae', '#27508a', '#142d58'],
   // Kış Sarayı (pass yolu): derin gece, belirgin kuzey ışığı, altın işleme
   'felt-kis-ustun': ['#2b4c94', '#182f69', '#0a1538'],
+  // Donmuş Göl (pass yolu, set dışı): buz mavisi
+  'felt-kis-gol': ['#4f9fb8', '#2b6f8c', '#133e56'],
 };
 
-export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray';
+export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol';
 /** Bu çuhanın çizimi var mı. */
 export const feltVar = (id: string): boolean => !!FELT_STYLES[id];
 
 /** §72 usta çuhaları: renge ek işleme. */
-export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray' };
+export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray', 'felt-kis-gol': 'gol' };
 
 /** §72 B Kış Masalı: altı kollu kar tanesi (çizgi). */
 export function snowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, lw = 1.2) {
@@ -301,6 +304,7 @@ function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
 
 export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: FeltDeco, k = 1) {
   if (deco === 'saray') return sarayCuha(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES : []);
+  if (deco === 'gol') return golMasa(ctx, x, y, w, h, k, k === 1 ? FELT_HOLES : []);
   if (deco === 'kar') {
     // §72 B Kış Masalı: yukarıdan soluk ay ışığı, seyrek kar noktaları, kenarda ince buz çizgisi (ücretsiz, sade).
     const moon = ctx.createRadialGradient(x + w * 0.5, y - h * 0.1, 10, x + w * 0.5, y, w * 0.7);
@@ -841,7 +845,7 @@ interface BackStyle {
   motif: string;
   star?: boolean;
   /** §72 usta deseni. */
-  deco?: 'lale' | 'usta' | 'kar' | 'saray';
+  deco?: 'lale' | 'usta' | 'kar' | 'saray' | 'ayaz' | 'kutup';
 }
 
 export const BACK_STYLES: Record<string, BackStyle> = {
@@ -860,6 +864,9 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-kis': { top: '#3f74c0', bottom: '#132c5c', edge: '#081a3a', motif: 'rgba(214,236,255,0.9)', deco: 'kar' },
   // Kış Sarayı (pass yolu): lacivert mine, altın kafes, kuzey ışıklı saray penceresi, kristal kar tanesi
   'back-kis-ustun': { top: '#23408f', bottom: '#0a1334', edge: '#050a1c', motif: '#e6bd5c', deco: 'saray' },
+  // pass yolunun set dışı arkaları: iç çizgi yok, desen panoyu doldurur (kisEsya.ts)
+  'back-kis-ayaz': { top: '#8fd0f2', bottom: '#2f78b8', edge: '#174a78', motif: '#ffffff', deco: 'ayaz' },
+  'back-kis-yildiz': { top: '#1b2f6e', bottom: '#0b1538', edge: '#050a1c', motif: '#ffffff', deco: 'kutup' },
 };
 
 /** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
@@ -1015,6 +1022,14 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = b.edge;
   ctx.stroke();
+  if (b.deco === 'ayaz' || b.deco === 'kutup') {
+    ctx.save();
+    roundRect(ctx, 12, 11, w - 24, h - 30, 9);
+    ctx.clip();
+    (b.deco === 'ayaz' ? ayazArka : kutupArka)(ctx);
+    ctx.restore();
+    return;
+  }
   ctx.strokeStyle = b.motif;
   ctx.lineWidth = b.deco === 'kar' ? 1.4 : 2.5;
   roundRect(ctx, 17, 16, w - 34, h - 40, 7);

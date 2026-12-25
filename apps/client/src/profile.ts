@@ -248,9 +248,16 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-kis-ustun', kind: 'rack', name: 'Kış Sarayı Istakası', price: 0, pass: 'kis', ucretli: true },
   { id: 'felt-kis-ustun', kind: 'felt', name: 'Kış Sarayı Masası', price: 0, pass: 'kis', ucretli: true },
   { id: 'frame-kis-ustun', kind: 'frame', name: 'Kış Sarayı Çerçevesi', price: 0, pass: 'kis', ucretli: true },
-  // set dışı: ücretli yolun 13. ve 25. kademesinde (çizimleri ui/kisCerceve.ts'te)
+  // set dışı, yalnız ücretli yolda: çerçeveler (ui/kisCerceve.ts), taş arkaları ve masa (kisEsya.ts)
+  { id: 'frame-kis-cam', kind: 'frame', name: 'Çam Dalı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'frame-kis-pars', kind: 'frame', name: 'Kar Parsı', price: 0, pass: 'kis', ucretli: true },
   { id: 'frame-kis-isik', kind: 'frame', name: 'Kuzey Işığı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'frame-kis-fener', kind: 'frame', name: 'Kış Feneri', price: 0, pass: 'kis', ucretli: true },
+  { id: 'frame-kis-atesbuz', kind: 'frame', name: 'Ateş ve Buz', price: 0, pass: 'kis', ucretli: true },
   { id: 'frame-kis-kanat', kind: 'frame', name: 'Buz Kanadı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'back-kis-ayaz', kind: 'back', name: 'Ayaz', price: 0, pass: 'kis', ucretli: true },
+  { id: 'back-kis-yildiz', kind: 'back', name: 'Kutup Yıldızı', price: 0, pass: 'kis', ucretli: true },
+  { id: 'felt-kis-gol', kind: 'felt', name: 'Donmuş Göl', price: 0, pass: 'kis', ucretli: true },
   { id: 'rack-kis-gol', kind: 'rack', name: 'Gece Gölü', price: 0, pass: 'kis', ucretli: true },
   // kısa süreli satılan göl ıstakaları (çizimleri golIstaka.ts'te; satış günleri sunucudan)
   { id: 'rack-gol-kiyisi', kind: 'rack', name: 'Göl Kıyısı', price: 7000, sureli: true, added: 2 },

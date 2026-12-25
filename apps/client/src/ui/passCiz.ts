@@ -32,7 +32,11 @@ export const CELL_ART: Record<PassPiece, number> = { tile: 88, back: 88, felt: 1
  */
 export function drawPiece(scene: Phaser.Scene, c: Phaser.GameObjects.Container, kind: PassPiece, x: number, y: number, size: number, ucretli = false) {
   const theme = passTheme() ?? passTeaser()?.theme ?? PASS_THEMES.kis;
-  const id = (ucretli ? theme.paid.set : theme.set)[kind];
+  esyaCiz(scene, c, (ucretli ? theme.paid.set : theme.set)[kind], kind, x, y, size);
+}
+
+/** Kimliği verilen görünüm eşyasının önizlemesi. `size`: önizlemenin genişliği (px). */
+export function esyaCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Container, id: string, kind: PassPiece, x: number, y: number, size: number) {
   createThemePreviews(scene, [id]);
   // themeThumb ölçüleri (k = 1): taş/arka üçlüsü ~150, masa ~190, ıstaka 196, çerçeve ~120 px genişlik
   const k = size / (kind === 'tile' || kind === 'back' ? 150 : kind === 'frame' ? 120 : 196);
@@ -87,7 +91,7 @@ export function sozBalonu(scene: Phaser.Scene, c: Phaser.GameObjects.Container, 
   c.add([g, t]);
 }
 
-/** Ek eşya: profil resmi oyuncunun kendi renginde (r: dairenin yarıçapı); çerçeve mağazadaki önizlemesiyle. */
+/** Ek eşya: profil resmi oyuncunun kendi renginde (r: dairenin yarıçapı); çerçeve mağazadaki önizlemesiyle. Taş arkası ve masa `esyaCiz` ile çizilir. */
 export function ekCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Container, ek: PassEki, x: number, y: number, r: number) {
   if (!ek.yuz) return themeThumb(scene, c, THEMES.find((t) => t.id === ek.item)!, x, y, r / 46);
   const g = scene.add.graphics();

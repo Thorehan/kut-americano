@@ -19,6 +19,7 @@ const I = await import('../src/ilkOdul');
 const N = await import('../src/net/sureli');
 const B = await import('../src/balon');
 const { passEki } = await import('../src/passEk');
+const { WINTER_NAME, isWinter } = await import('../src/ui/kisCiz');
 const { sonGun } = await import('../src/gun');
 const { GOL_ISTAKA_IDS, golIstaka } = await import('../src/golIstaka');
 
@@ -73,16 +74,21 @@ describe('ücretli yol', () => {
     expect(U.kademeOdulu(view(), kis, 4)).toBeNull();
   });
 
+  const CERCEVE: Record<number, string> = { 5: 'Çam Dalı', 10: 'Kar Parsı', 13: 'Kuzey Işığı', 19: 'Kış Feneri', 22: 'Ateş ve Buz', 25: 'Buz Kanadı' };
+  const ESYA: Record<number, { ad: string; tur: string }> = { 14: { ad: 'Ayaz', tur: 'back' }, 26: { ad: 'Donmuş Göl', tur: 'felt' }, 27: { ad: 'Kutup Yıldızı', tur: 'back' } };
   it('her hazır ödülün istemcide adı ve çizimi var', () => {
     for (const tier of ucretliKademeler(kis)) {
       const r = ucretliOdul(kis, tier)!;
       if (r.tur === 'yuz') expect(passEki(r)).toEqual({ item: 'yuz-kis-sultani', ad: 'Kış Sultanı', yuz: '👳' });
-      else if (r.tur === 'cerceve') expect(passEki(r)).toEqual({ item: r.item, ad: r.item === 'frame-kis-isik' ? 'Kuzey Işığı' : 'Buz Kanadı' });
+      else if (r.tur === 'cerceve') expect(passEki(r)).toEqual({ item: r.item, ad: CERCEVE[tier] });
+      else if (r.tur === 'arka' || r.tur === 'masa') expect(passEki(r)).toEqual({ item: r.item, ...ESYA[tier] });
+      else if (r.tur === 'ifade') expect([isWinter(r.emote!), WINTER_NAME[r.emote!]]).toEqual([true, tier === 6 ? 'Üşüyen' : 'Salep keyfi']);
       else if (r.tur === 'set') expect(P.THEMES.some((t) => t.id === r.item), r.item).toBe(true);
       else if (r.tur === 'ana') expect(P.THEMES.some((t) => t.id === r.urun), r.urun).toBe(true);
       else expect(emoteText(r.emote!)).not.toBe('');
     }
     expect(ucretliOdul(kis, 1)).toMatchObject({ tur: 'soz', emote: 'saraybizim' });
+    expect(ucretliKademeler(kis)).toHaveLength(30); // boş kademe kalmadı
   });
 
   it('birleştirme gösterisi bir kez izlenir', () => {
