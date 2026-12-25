@@ -1449,7 +1449,8 @@ export class TutorialRunner {
       const h = Math.max(Math.ceil(y) + 14, buttons.length ? bh + 28 : 0);
       this.boxH = h;
       this.boxBg.clear();
-      panel(this.boxBg, -BOX_W / 2, 0, BOX_W, h, 20, UI.panel, 0.95, UI.gold, 1);
+      // zemin sağda 10 uzar: düğmeler kenardan 24 içeride kalsın
+      panel(this.boxBg, -BOX_W / 2, 0, BOX_W + 10, h, 20, UI.panel, 0.95, UI.gold, 1);
       for (const b of [this.next, this.example, this.why]) b.setVisible(buttons.includes(b));
       let by = (h - bh) / 2;
       for (const b of buttons) {

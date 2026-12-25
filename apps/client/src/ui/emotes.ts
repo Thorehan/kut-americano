@@ -21,10 +21,10 @@ export const EMOTE_BUBBLE = 0xfff8ea;
 
 /**
  * Tepsi yeri: masa keçesinin içinde, koltuk kartlarının arasında (sağ kenar 1120). Üstteki atılan taş yığınına
- * (y ≤ 78) ve ekran kenarına binmez. En uzun hâli de 430'da biter: altındaki durum yazısı ("Sıra sende", süre;
+ * (y ≤ 78) ve ekran kenarına binmez. En uzun hâli de 434'te biter: altındaki durum yazısı ("Sıra sende", süre;
  * üst kenarı ≈453) ve ıstaka hep görünür. Karartma yok (§62, §52 ilkesi). İki sekmede de yer ve genişlik aynı.
  */
-const TRAY = { x: 156, y: 86, w: 964, pad: 16 };
+const TRAY = { x: 156, y: 82, w: 964, pad: 24 };
 const EDGE = 24;
 const GAP = 8;
 const INNER = TRAY.w - 2 * EDGE;
