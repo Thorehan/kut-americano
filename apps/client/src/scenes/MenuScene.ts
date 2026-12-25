@@ -583,7 +583,7 @@ export class MenuScene extends Phaser.Scene {
     star8(st, 72, 64, 15, 0.7);
     st.fillStyle(UI.gold, 1);
     star8(st, 72, 64, 12.5, 0.7);
-    txt(this, 72, 65, String(lvl), lvl >= 100 ? 12 : 14, '#5a3300', 900).setOrigin(0.5);
+    txt(this, 72, 65, String(lvl), lvl >= 100 ? 13 : 14, '#5a3300', 900).setOrigin(0.5);
     const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
     // §60: uzun ad kutuda kalır (TEST rozeti varsa onun solunda): önce küçülür, sonra "…"
     this.paintName = () => nameT.active && fitText(nameT, profile().name, p.tester ? 154 : 198, 20, 15);
@@ -596,7 +596,7 @@ export class MenuScene extends Phaser.Scene {
       tg.fillRoundedRect(tx - 1, 21, 50, 22, 11);
       tg.fillStyle(0x8a55ec, 1);
       tg.fillRoundedRect(tx, 22, 48, 20, 10);
-      txt(this, tx + 24, 32, 'TEST', 12, '#ffffff', 900).setOrigin(0.5);
+      txt(this, tx + 24, 32, 'TEST', 13, '#ffffff', 900).setOrigin(0.5);
     }
     const frac = (p.xp - xpForLevel(lvl)) / (xpForLevel(lvl + 1) - xpForLevel(lvl));
     const xb = this.add.graphics();

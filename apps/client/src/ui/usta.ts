@@ -201,7 +201,7 @@ export function showUstaUnlock(scene: Phaser.Scene, items: ThemeItem[], onClose?
       themeThumb(scene, c, t, bx + bw / 2, by + ih / 2 + 8, t.kind === 'rack' ? 0.84 : t.kind === 'frame' ? 0.8 : 0.86);
       ustaSheen(scene, c, bx, by, bw, bh);
       c.add(fitText(txt(scene, bx + bw / 2, by + bh - 50, '', 18, '#ffffff', 900).setOrigin(0.5), t.name, bw - 16, 18, 13));
-      c.add(fitText(txt(scene, bx + bw / 2, by + bh - 24, '', 13, UI.goldHex, 900).setOrigin(0.5), badgeLabel(t), bw - 14, 13, 10));
+      c.add(fitText(txt(scene, bx + bw / 2, by + bh - 24, '', 13, UI.goldHex, 900).setOrigin(0.5), badgeLabel(t), bw - 14, 13, 13));
     });
     c.add(new Button(scene, cx, y0 + H - 53, 260, 58, 'Harika', () => close(), UI.green, 21).setIcon(icon('check'), 22));
   }
@@ -241,7 +241,7 @@ export function showSetComplete(scene: Phaser.Scene, st: ThemeSet, onClose?: () 
     bg.strokeRoundedRect(bx, by, bw, 118, 14);
     c.add(bg);
     themeThumb(scene, c, t, bx + bw / 2, by + 50, t.kind === 'rack' ? 0.56 : t.kind === 'frame' ? 0.6 : 0.5);
-    c.add(fitText(txt(scene, bx + bw / 2, by + 102, '', 14, '#ffffff', 900).setOrigin(0.5), t.name, bw - 12, 14, 10));
+    c.add(fitText(txt(scene, bx + bw / 2, by + 102, '', 14, '#ffffff', 900).setOrigin(0.5), t.name, bw - 12, 14, 13));
   });
   const cx = GAME_W / 2;
   const ry = y0 + 258;

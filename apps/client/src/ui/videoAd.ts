@@ -52,7 +52,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
     frame.lineStyle(2, 0xffffff, 0.15);
     frame.strokeRoundedRect(vx - vw / 2, vy - vh / 2, vw, vh, 18);
     c.add(frame);
-    c.add(txt(scene, vx - vw / 2 + 18, vy - vh / 2 + 14, 'SPONSORLU · ÖDÜLLÜ VİDEO (simülasyon)', 12, 'rgba(255,255,255,0.6)', 900));
+    c.add(txt(scene, vx - vw / 2 + 18, vy - vh / 2 + 14, 'SPONSORLU · ÖDÜLLÜ VİDEO (simülasyon)', 13, 'rgba(255,255,255,0.6)', 900));
 
     const keys = ['tile-red-7', 'tile-yellow-7', 'tile-blue-7', 'tile-joker', 'tile-black-7'];
     const flying: Phaser.GameObjects.Image[] = [];

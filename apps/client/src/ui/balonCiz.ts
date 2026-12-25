@@ -9,11 +9,12 @@ import { txt } from './text';
 export function balonCiz(s: Phaser.Scene, x: number, y: number, n: Balon): Phaser.GameObjects.Container | null {
   if (!n) return null;
   const r = n === 'nokta' ? 8 : 13;
+  const w = n !== 'nokta' && n > 99 ? 36 : 2 * r; // "99+" yuvarlağa sığmaz: yanlara uzayan hap
   const g = s.add.graphics();
-  g.fillStyle(0x06191b, 1).fillCircle(0, 0, r);
-  g.fillStyle(0xe8483c, 1).fillCircle(0, 0, r - 2);
+  g.fillStyle(0x06191b, 1).fillRoundedRect(-w / 2, -r, w, 2 * r, r);
+  g.fillStyle(0xe8483c, 1).fillRoundedRect(-w / 2 + 2, 2 - r, w - 4, 2 * r - 4, r - 2);
   const c = s.add.container(x, y, [g]).setDepth(6);
-  if (n !== 'nokta') c.add(txt(s, 0, 0.5, n > 99 ? '99+' : String(n), n > 99 ? 9 : 12, '#fff', 900).setOrigin(0.5));
+  if (n !== 'nokta') c.add(txt(s, 0, 0.5, n > 99 ? '99+' : String(n), 13, '#fff', 900).setOrigin(0.5));
   return c;
 }
 

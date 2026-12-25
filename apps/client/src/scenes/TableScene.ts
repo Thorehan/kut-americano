@@ -5391,7 +5391,7 @@ export class TableScene extends Phaser.Scene {
     // solda dikey "HAZIRLIK" sekmesi
     g.fillStyle(UI.gold, 0.95);
     g.fillRoundedRect(x + 6, y + 6, 54, h - 12, 11);
-    const label = txt(this, x + 33, y + h / 2, 'HAZIR\nLIK', 12, '#3a2600', 900, { align: 'center', lineSpacing: -3 }).setOrigin(0.5);
+    const label = txt(this, x + 33, y + h / 2, 'HAZIR\nLIK', 13, '#3a2600', 900, { align: 'center', lineSpacing: -3 }).setOrigin(0.5);
     this.stripTag.add(label);
     this.stripLiftObjs.push({ obj: label, baseY: label.y });
     return true;
@@ -5431,7 +5431,7 @@ export class TableScene extends Phaser.Scene {
     if (this.newMeldSlot) {
       const s = this.newMeldSlot;
       this.dashedRect(g, s.x, s.y - 4, s.width, s.height + 4, UI.gold);
-      const fs = Phaser.Math.Clamp(Math.round(s.height * 0.26), 11, 17);
+      const fs = Phaser.Math.Clamp(Math.round(s.height * 0.26), 13, 17);
       const lbl = txt(this, s.centerX, s.centerY - 2, '+ yeni per', fs, '#ffe08a', 900, { align: 'center' }).setOrigin(0.5);
       if (lbl.width > s.width - 6) lbl.setText('+ yeni\nper'); // dar yuva: iki satır
       this.stripTag.add(lbl);
@@ -5655,7 +5655,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.claimTag) {
       // §73: hapta küçük kilit + "İSTEK YOK" (812-s73-c-5); deste ve yuvalarda kilit yok
       const g = this.add.graphics();
-      const t = txt(this, 0, 0, 'İSTEK YOK', 11, '#ffffff', 900).setOrigin(0.5);
+      const t = txt(this, 0, 0, 'İSTEK YOK', 13, '#ffffff', 900).setOrigin(0.5);
       const lockW = 13;
       const pw = t.width + 16 + lockW;
       g.fillStyle(0x06191b, 1);
@@ -7504,7 +7504,7 @@ export class TableScene extends Phaser.Scene {
     }
     if (!this.clockBadge) {
       const nb = this.add.container(RACK.board.x + RACK.board.w - 40, RACK.board.y - 4).setDepth(190);
-      nb.add([this.add.graphics(), txt(this, 0, 2, '', 26, '#fff', 900).setOrigin(0.5), txt(this, 0, -40, '', 12, '#fff', 900).setOrigin(0.5).setStroke('#06191b', 4)]);
+      nb.add([this.add.graphics(), txt(this, 0, 2, '', 26, '#fff', 900).setOrigin(0.5), txt(this, 0, -40, '', 13, '#fff', 900).setOrigin(0.5).setStroke('#06191b', 4)]);
       this.clockBadge = nb;
     }
     // ifade tepsisi açıkken rozetin "ACELE ET!" yazısı tepsinin alt boşluğuna denk gelir: üstte kalsın
@@ -7534,7 +7534,8 @@ export class TableScene extends Phaser.Scene {
     g.fillRect(r - 3, -r - 1, 2.5, 6);
     g.fillRect(r - 3, -r + 7, 2.5, 2.5);
     t.setText(`${left}`).setFontSize(urgent ? 32 : 26);
-    cap.setText(urgent ? 'ACELE ET!' : 'SÜRE').setY(-r - 16);
+    // bölme açıkken rozet 0,8 katında: yazısı yine 13 birim görünsün, yuvarlağa değmesin
+    cap.setText(urgent ? 'ACELE ET!' : 'SÜRE').setFontSize(this.stepOpen ? 16.5 : 13).setY(-r - (this.stepOpen ? 19 : 16));
     if (urgent) {
       this.tweens.add({ targets: b, scale: { from: 1.35 * kk, to: kk }, duration: 380, ease: 'Back.easeOut' });
       sfx.tok();
@@ -7646,14 +7647,16 @@ export class TableScene extends Phaser.Scene {
       // §64: yapımcı — avatarda mühür, adın yanında hap (yer varsa)
       c.add(ownerSeal(this, cx - W / 2 + 70 - 31, top + 70 - 31, 12, true));
       const px = pillX;
-      if (px + ownerPillWidth(this, 22, 12) <= sag) {
-        c.add(ownerPill(this, px, top + 57, 22, 12));
-        pillX = px + ownerPillWidth(this, 22, 12) + 8;
+      const fs = ownerPillWidth(this, 22, 13) <= sag - px ? 13 : 12; // hap kaybolmasın: 13 sığmayan uzun adda eski boy
+      if (px + ownerPillWidth(this, 22, fs) <= sag) {
+        c.add(ownerPill(this, px, top + 57, 22, fs));
+        pillX = px + ownerPillWidth(this, 22, fs) + 8;
       }
     }
     if (cift) {
       const lab = ciftOkeyLabel(cift, true);
-      if (pillX + ciftOkeyPillWidth(this, lab, 22, 12) <= sag) c.add(ciftOkeyPill(this, pillX, top + 57, lab, cift, 22, 12));
+      const fs = ciftOkeyPillWidth(this, lab, 22, 13) <= sag - pillX ? 13 : 12;
+      if (pillX + ciftOkeyPillWidth(this, lab, 22, fs) <= sag) c.add(ciftOkeyPill(this, pillX, top + 57, lab, cift, 22, fs));
     } else if (glowSet) {
       // set şeridi adın yanında (yer varsa; yoksa yalnız ışıltı)
       const rb = setRibbon(this, glowSet, nameT.x + nameT.width + 12, top + 57);

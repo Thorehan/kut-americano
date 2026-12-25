@@ -56,7 +56,7 @@ export function ownerSeal(scene: Phaser.Scene, x: number, y: number, r: number, 
 }
 
 /** Hapın genişliği (yerleşim hesabı için; çizmeden). */
-export function ownerPillWidth(scene: Phaser.Scene, h = 20, fs = 12): number {
+export function ownerPillWidth(scene: Phaser.Scene, h = 20, fs = 13): number {
   const t = txt(scene, 0, 0, OWNER_LABEL, fs, '#5a3300', 900);
   const w = Math.round(8 + h * 0.84 + 5 + t.width + 9);
   t.destroy();
@@ -64,7 +64,7 @@ export function ownerPillWidth(scene: Phaser.Scene, h = 20, fs = 12): number {
 }
 
 /** Hap: sol kenarı x, ortası y. Kapsayıcının `width` verisi genişliktir. `tap`: dokununca bilgi. */
-export function ownerPill(scene: Phaser.Scene, x: number, y: number, h = 20, fs = 12, tap = true): Phaser.GameObjects.Container {
+export function ownerPill(scene: Phaser.Scene, x: number, y: number, h = 20, fs = 13, tap = true): Phaser.GameObjects.Container {
   const cw = h * 0.42;
   const t = txt(scene, 0, 0.5, OWNER_LABEL, fs, '#5a3300', 900).setOrigin(0, 0.5);
   const w = Math.round(8 + cw * 2 + 5 + t.width + 9);

@@ -221,7 +221,7 @@ export class SpectateScene extends Phaser.Scene {
       let my = y + 214;
       const ms = 0.22;
       const step = TILE_W * ms - 3;
-      this.body.add(txt(this, x + 16, y + 198, melds.length ? 'Yerde:' : 'Yerde per yok', 12, UI.muted, 900));
+      this.body.add(txt(this, x + 16, y + 198, melds.length ? 'Yerde:' : 'Yerde per yok', 13, UI.muted, 900));
       for (const m of melds) {
         const w = m.tiles.length * step + 8;
         if (mx + w > x + W - 90) {
@@ -235,7 +235,7 @@ export class SpectateScene extends Phaser.Scene {
       // son attığı taş
       const last = p.discards[p.discards.length - 1];
       if (last) {
-        this.body.add(txt(this, x + W - 46, y + 214, 'Son attığı', 11, UI.muted, 900).setOrigin(0.5, 0));
+        this.body.add(txt(this, x + W - 46, y + 214, 'Son attığı', 13, UI.muted, 900).setOrigin(0.5, 0));
         this.body.add(this.add.image(x + W - 46, y + 262, tileKey(last)).setScale(0.3));
       }
     });

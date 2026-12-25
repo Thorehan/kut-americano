@@ -161,7 +161,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     const n = add(fitName(txt(scene, RX + 100, y + 14, '', 22, '#fff', 900), card?.name ?? 'Oyuncu', RW - 100 - 230, 22));
     if (!card) return;
     let lx = n.x + n.width + 12;
-    if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 11)).getData('width') as number) + 10;
+    if (owner) lx += (add(ownerPill(scene, lx, y + 28, 20, 13)).getData('width') as number) + 10;
     const lv = add(txt(scene, lx, y + 18, `Seviye ${card.level}`, 15, UI.goldHex, 900));
     // §61: ad değiştiren arkadaş 14 gün eski adıyla da görünür
     if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));

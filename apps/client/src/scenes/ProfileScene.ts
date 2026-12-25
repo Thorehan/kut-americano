@@ -453,22 +453,22 @@ export class ProfileScene extends Phaser.Scene {
     if (cift) c.add(ciftOkeySeal(this, cx - 58, 266, 22, cift, !!ciftOkeyMorUntil())); // haftalık çift okey rozeti: avatarın sol altı
     // test oyuncusu ve yapımcı etiketleri isim altında yan yana, ortalı (dokununca açıklama). Yapımcı hapı
     // varsa satır kalem düğmesinin altından taşmasın diye 10 px, alttaki seviye bloğu 18 px aşağı iner.
-    const ow = owner ? ownerPillWidth(this, 24, 12) : 0;
+    const ow = owner ? ownerPillWidth(this, 24, 13) : 0;
     const pillY = owner ? 374 : 364;
     const dy = owner ? 18 : 0;
-    let px = cx - ((p.tester ? 140 : 0) + (p.tester && owner ? 8 : 0) + ow) / 2;
+    let px = cx - ((p.tester ? 150 : 0) + (p.tester && owner ? 8 : 0) + ow) / 2;
     if (p.tester) {
       const tg = this.add.graphics();
       tg.fillStyle(0x8a55ec, 1);
-      tg.fillRoundedRect(px, pillY - 12, 140, 24, 12);
+      tg.fillRoundedRect(px, pillY - 12, 150, 24, 12);
       c.add(tg);
-      c.add(txt(this, px + 70, pillY, '★ TEST OYUNCUSU', 12, '#ffffff', 900).setOrigin(0.5));
-      const z = this.add.zone(px + 70, pillY, 140, 24).setInteractive({ useHandCursor: true });
+      c.add(txt(this, px + 75, pillY, '★ TEST OYUNCUSU', 13, '#ffffff', 900).setOrigin(0.5));
+      const z = this.add.zone(px + 75, pillY, 150, 24).setInteractive({ useHandCursor: true });
       z.on('pointerdown', () => showNotice(this, 'info', 'Test oyuncusu: maçtan çıkış gibi cezalar uygulanmaz'));
       c.add(z);
-      px += 148;
+      px += 158;
     }
-    if (owner) c.add(ownerPill(this, px, pillY, 24, 12));
+    if (owner) c.add(ownerPill(this, px, pillY, 24, 13));
     c.add(
       new Button(this, Math.min(410, cx + name.width / 2 + 34), 334, 46, 46, '', async () => {
         if (await renamePlayer(this, { x: cx, y: 290 })) this.redraw();
@@ -1781,7 +1781,7 @@ export class ProfileScene extends Phaser.Scene {
         sh.lineStyle(2, MEDAL[u.tier].face, 0.9).strokeCircle(bx + bw - 20, by + 20, 14);
         c.add([sh, this.add.image(bx + bw - 20, by + 20, icon('lock')).setScale(0.16)]);
       }
-      c.add(fitText(txt(this, bx + bw / 2, by + 112, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 14, 15, 11));
+      c.add(fitText(txt(this, bx + bw / 2, by + 112, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 14, 15, 13));
       let stt = '';
       let sc = UI.cream;
       if (q.has) {
@@ -1796,7 +1796,7 @@ export class ProfileScene extends Phaser.Scene {
         stt = `${fmt(q.price)} KP`;
         sc = UI.goldHex;
       }
-      c.add(fitText(txt(this, bx + bw / 2, by + 136, '', 13, sc, 900).setOrigin(0.5), stt, bw - 12, 13, 10));
+      c.add(fitText(txt(this, bx + bw / 2, by + 136, '', 13, sc, 900).setOrigin(0.5), stt, bw - 12, 13, 13));
       if (q.item) {
         const hit = this.add.zone(bx, by, bw, bh).setOrigin(0).setInteractive({ useHandCursor: true });
         onTap(hit, () => this.showThemePreview(q.item!));
@@ -1868,8 +1868,8 @@ export class ProfileScene extends Phaser.Scene {
       rg.fillRoundedRect(RX, ry, RW, 48, 12);
       c.add(rg);
       const kn = SHOP_KINDS.find((k) => k.kind === q.kind)?.label ?? '';
-      c.add(txt(this, RX + 12, ry + 12, kn, 12, UI.muted, 900).setOrigin(0, 0.5));
-      c.add(fitText(txt(this, RX + 12, ry + 34, '', 16, '#ffffff', 900).setOrigin(0, 0.5), q.name, RW - 150, 16, 12));
+      c.add(txt(this, RX + 12, ry + 12, kn, 13, UI.muted, 900).setOrigin(0, 0.5));
+      c.add(fitText(txt(this, RX + 12, ry + 34, '', 16, '#ffffff', 900).setOrigin(0, 0.5), q.name, RW - 150, 16, 13));
       const u = q.item ? ustaOf(q.item) : null;
       const pt = passPieceText(q);
       const s2 = q.has ? 'Senin ✓' : u ? `${u.tierName} · ${fmt(u.cur)}/${fmt(u.goal)}` : pt ? pt : `${fmt(q.price)} KP`;
@@ -1968,7 +1968,7 @@ export class ProfileScene extends Phaser.Scene {
       bg.lineStyle(2, q.has ? 0x5fe08a : UI.gold, q.has ? 0.9 : 0.8).strokeRoundedRect(bx, by, bw, 150, 14);
       c.add(bg);
       if (q.item) this.preview(c, q.item, bx + bw / 2, by + (q.kind === 'frame' ? 56 : 50), q.kind === 'rack' ? 0.56 : q.kind === 'frame' ? 0.56 : 0.5);
-      c.add(fitText(txt(this, bx + bw / 2, by + 108, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 12, 15, 11));
+      c.add(fitText(txt(this, bx + bw / 2, by + 108, '', 15, '#ffffff', 900).setOrigin(0.5), q.name, bw - 12, 15, 13));
       c.add(txt(this, bx + bw / 2, by + 132, q.has ? '✓ Senin' : birlestirilebilir(q.id) ? 'Birleştir' : `${fmt(q.price)} KP`, 13, q.has ? UI.greenHex : UI.goldHex, 900).setOrigin(0.5));
       if (q.has) {
         const sh = this.add.graphics();

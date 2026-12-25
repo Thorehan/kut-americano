@@ -296,7 +296,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
     : paid ? `Kademe ${tier} · Pass yolu · yakında` : `Kademe ${tier} · Ücretsiz yol · ${claimed ? 'alındı, senin' : 'kalıcı olarak senin'}`;
   const lg = scene.add.graphics();
   groove(lg, cx - 210, Y0 + 300, 420, 34, 17, 0.9);
-  c.add([lg, fitText(txt(scene, cx, Y0 + 317, '', 16, UI.goldHex, 900).setOrigin(0.5), line, 400, 16, 12)]);
+  c.add([lg, fitText(txt(scene, cx, Y0 + 317, '', 16, UI.goldHex, 900).setOrigin(0.5), line, 400, 16, 13)]);
   let done = false;
   const close = () => {
     if (done) return;
@@ -433,7 +433,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   drawSet(scene, c, 300, 316, 1.75);
   const icerik = passIcerik(theme, passSozSayisi(theme));
   icerik.forEach((yazi, i) => c.add(txt(scene, 300, icerik.length > 1 ? 459 + i * 25 : 472, yazi, 19, '#ffffff', 900).setOrigin(0.5)));
-  c.add(fitText(txt(scene, 300, icerik.length > 1 ? 510 : 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 12));
+  c.add(fitText(txt(scene, 300, icerik.length > 1 ? 510 : 504, '', 15, UI.cream, 800).setOrigin(0.5), `${monthName(t.month)} boyunca puan topla, kademe atla, ödülleri al.`, 470, 15, 13));
   const emoteTiers = Array.from({ length: PASS.tiers }, (_, i) => i + 1).filter((k) => freeReward(theme, k).kind === 'emote');
   theme.emotes.slice(0, 2).forEach((id, i) => {
     const x = 300 + (i ? 88 : -88);
@@ -441,7 +441,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     groove(eg, x - 80, 534, 160, 44, 22, 0.85);
     c.add(eg);
     c.add(emotePic(scene, id, x - 52, 555, 40));
-    c.add(fitText(txt(scene, x - 30, 556, '', 15, UI.goldHex, 900).setOrigin(0, 0.5), `Kademe ${emoteTiers[i] ?? ''}`, 100, 15, 12));
+    c.add(fitText(txt(scene, x - 30, 556, '', 15, UI.goldHex, 900).setOrigin(0, 0.5), `Kademe ${emoteTiers[i] ?? ''}`, 100, 15, 13));
   });
 
   // sağ: ücretsiz yoldaki parçalar, sonra nasıl puan toplanır
@@ -465,7 +465,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     c.add(kg);
     c.add(txt(scene, 1144, y, `Kademe ${tier}`, 15, UI.goldHex, 900).setOrigin(0.5));
   });
-  c.add(fitText(txt(scene, 915, 476, '', 15, UI.cream, 800).setOrigin(0.5), `Aradaki kademelerde KP ödülleri · toplam ${PASS.tiers} kademe`, 600, 15, 12));
+  c.add(fitText(txt(scene, 915, 476, '', 15, UI.cream, 800).setOrigin(0.5), `Aradaki kademelerde KP ödülleri · toplam ${PASS.tiers} kademe`, 600, 15, 13));
   c.add(txt(scene, 915, 516, 'PUAN NASIL TOPLANIR', 15, UI.goldHex, 900).setOrigin(0.5));
   const chips: [string, number][] = [['Botlarla oyun', 170], ['Günlük/haftalık görev', 230], ['Online oyun', 170]];
   let x = 915 - (chips.reduce((a, [, w]) => a + w, 0) + 2 * 12) / 2;
@@ -473,10 +473,10 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
     const hg = scene.add.graphics();
     groove(hg, x, 538, w, 40, 20, 0.85);
     c.add(hg);
-    c.add(fitText(txt(scene, x + w / 2, 558, '', 15, '#ffffff', 900).setOrigin(0.5), label, w - 20, 15, 12));
+    c.add(fitText(txt(scene, x + w / 2, 558, '', 15, '#ffffff', 900).setOrigin(0.5), label, w - 20, 15, 13));
     x += w + 12;
   }
-  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur, internete bağlanınca açılır.', 600, 14, 12));
+  if (noAcc) c.add(fitText(txt(scene, 915, 598, '', 14, UI.muted, 800).setOrigin(0.5), 'Puanlar hesabında tutulur, internete bağlanınca açılır.', 600, 14, 13));
   c.add(new Button(scene, GAME_W / 2, 664, 260, 56, 'Tamam', close, UI.green, 20));
 }
 
@@ -1165,7 +1165,7 @@ export function showPassPieceWon(scene: Phaser.Scene, tier: number, v: PassView)
     drawPiece(scene, c, k, bx + BW / 2, by + 30, k === 'frame' ? 38 : 62);
     // henüz alınmamış parça: önizlemenin üstünde karartma
     if (!has) c.add(scene.add.graphics().fillStyle(0x06191b, 0.62).fillRoundedRect(bx, by, BW, 74, 12));
-    c.add(txt(scene, bx + BW / 2, by + 62, has ? PASS_PIECE_NAME[k] : `${t}. kademe`, 12, has ? UI.cream : UI.muted, 900).setOrigin(0.5));
+    c.add(txt(scene, bx + BW / 2, by + 62, has ? PASS_PIECE_NAME[k] : `${t}. kademe`, 13, has ? UI.cream : UI.muted, 900).setOrigin(0.5));
   });
   c.add(
     new Button(scene, GAME_W / 2 - 115, y0 + H - 51, 200, 54, 'Tak', () => {
@@ -1220,7 +1220,7 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   c.add(txt(scene, 0, -44, 'KÜT PASS', 19, UI.goldHex, 900).setOrigin(0.5));
   if (tease) {
     // kapalı ay: tanıtım (taş + arka üçlüsü, "Ocak'ta başlıyor")
-    c.add(fitText(txt(scene, 0, -22, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 11));
+    c.add(fitText(txt(scene, 0, -22, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 13));
     drawPiece(scene, c, 'tile', -40, 13, 74);
     drawPiece(scene, c, 'back', 40, 13, 74);
     const pw = 150;
@@ -1229,13 +1229,13 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
     pg.fillStyle(0x06191b, 1).fillRoundedRect(-pw / 2 - 2, py - 12, pw + 4, 24, 12);
     pg.fillStyle(UI.gold, 1).fillRoundedRect(-pw / 2, py - 10, pw, 20, 10);
     c.add(pg);
-    c.add(fitText(txt(scene, 0, py, '', 13, '#3a2600', 900).setOrigin(0.5), `${monthAt(tease.month)} başlıyor`, pw - 16, 13, 11));
+    c.add(fitText(txt(scene, 0, py, '', 13, '#3a2600', 900).setOrigin(0.5), `${monthAt(tease.month)} başlıyor`, pw - 16, 13, 13));
   } else if (noAcc) {
-    c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 11));
+    c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), theme.name, w - 24, 14, 13));
     c.add(txt(scene, 0, 22, 'Hesabını bağla', 16, UI.goldHex, 900).setOrigin(0.5));
-    c.add(txt(scene, 0, 46, 'puanlar hesapta tutulur', 12, UI.muted, 800).setOrigin(0.5));
+    c.add(txt(scene, 0, 46, 'puanlar hesapta tutulur', 13, UI.muted, 800).setOrigin(0.5));
   } else if (v) {
-    c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), `${theme.name} · ${passDaysLeft(v)} gün`, w - 24, 14, 11));
+    c.add(fitText(txt(scene, 0, -18, '', 14, '#ffffff', 900).setOrigin(0.5), `${theme.name} · ${passDaysLeft(v)} gün`, w - 24, 14, 13));
     const bar = scene.add.graphics();
     groove(bar, -w / 2 + 18, 4, w - 36, 16, 8, 0.95);
     if (v.tier > 0) bar.fillStyle(UI.gold, 1).fillRoundedRect(-w / 2 + 20, 6, Math.max(12, (w - 40) * (v.tier / PASS.tiers)), 12, 6);

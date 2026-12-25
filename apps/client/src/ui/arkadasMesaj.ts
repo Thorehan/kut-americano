@@ -162,7 +162,7 @@ export function mesajEkrani(s: Phaser.Scene, o: MesajKap): { ciz: (rows: FriendR
     c.add(n);
     let lx = n.x + n.width + 12;
     if (f.owner) {
-      const p = ownerPill(s, lx, UST + 25, 20, 11);
+      const p = ownerPill(s, lx, UST + 25, 20, 13);
       c.add(p);
       lx += (p.getData('width') as number) + 10;
     }

@@ -781,7 +781,9 @@ export class LobbyScene extends Phaser.Scene {
           // §64: yapımcı (sunucunun yazdığı işaret) — avatarda mühür, adın yanında hap (yer varsa)
           card.add(ownerSeal(this, ax - 21, y - 21, 9, true));
           const px = tx0 + nameT.displayWidth + 10;
-          if (px + ownerPillWidth(this, 20, 11) <= x + W / 2 - 44) card.add(ownerPill(this, px, nameT.y, 20, 11));
+          const yer = x + W / 2 - 44 - px;
+          const fs = ownerPillWidth(this, 20, 13) <= yer ? 13 : 11; // hap kaybolmasın: 13 sığmayan adda eski boy
+          if (ownerPillWidth(this, 20, fs) <= yer) card.add(ownerPill(this, px, nameT.y, 20, fs));
         }
         const sent = you && mine;
         const tag = sent ? 'İstek gönderildi…' : s.connected ? (s.ready ? 'Hazır ✓' : you ? 'Sen · hazır değil' : 'Hazır değil') : 'Bağlantı koptu';
@@ -1629,7 +1631,7 @@ export class LobbyScene extends Phaser.Scene {
         row.add([b, box]);
         if (sel) row.add(this.add.image(left + 30, y - 1, icon('check')).setScale(0.2).setTint(0x3a2600));
         row.add(txt(this, left + 56, y - 13, 'ÖZEL', 13, sel ? '#6b4300' : '#9fd0ff', 900).setOrigin(0, 0.5));
-        row.add(fitW(txt(this, left + 56, y + 7, customName(d), 16, sel ? '#3a2600' : '#ffffff', 900).setOrigin(0, 0.5), 305 - 56 - 14));
+        row.add(fitW(txt(this, left + 56, y + 7, customName(d), 16, sel ? '#3a2600' : '#ffffff', 900).setOrigin(0, 0.5), 305 - 56 - 14, 13 / 16));
       });
       const bx = all.length > 1 ? slot(2) : slot(1);
       row.add(
@@ -1704,13 +1706,13 @@ export class LobbyScene extends Phaser.Scene {
 }
 
 /** Yazı en fazla w genişliğinde: taşarsa küçültülür (okunaklılık için en çok %80'e kadar, sonra kırpılır). */
-function fitW(t: Phaser.GameObjects.Text, w: number): Phaser.GameObjects.Text {
+function fitW(t: Phaser.GameObjects.Text, w: number, enAz = 0.8): Phaser.GameObjects.Text {
   if (t.width <= w) return t;
   const k = w / t.width;
-  if (k >= 0.8) return t.setScale(k);
-  t.setScale(0.8);
+  if (k >= enAz) return t.setScale(k);
+  t.setScale(enAz);
   let s = t.text;
-  while (s.length > 1 && t.width * 0.8 > w) {
+  while (s.length > 1 && t.width * enAz > w) {
     s = s.slice(0, -1);
     t.setText(s.trimEnd() + '…');
   }
