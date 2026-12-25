@@ -32,6 +32,7 @@ import { parcaGeri } from '../ui/parcaGeri';
 import { DavetIzle } from '../ui/davetIzle';
 import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
+import { odaIpucu } from '../ustaIpucu';
 import { ustaTam } from '../ui/ustaCiz';
 import { friendsAvailable, setWhere } from '../net/friends';
 
@@ -621,9 +622,9 @@ export class LobbyScene extends Phaser.Scene {
     this.sendTester(l);
     if (this.handsInfoOn === 'home') this.closeHandsInfo();
     const c = this.clearView();
-    ustaIpucu(this, 'oda', { gecerli: () => !!this.lobby && !this.lobby.started });
     this.closeSeatPop();
     const isHost = l.hostSeat === l.yourSeat;
+    ustaIpucu(this, odaIpucu(isHost), { gecerli: () => !!this.lobby && !this.lobby.started && (this.lobby.hostSeat === this.lobby.yourSeat) === isHost });
 
     // oda kodu (48 px) + Davet Et aynı satırda
     const codeY = 110;
