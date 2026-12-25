@@ -10,6 +10,7 @@ import { EASE, decorative } from './tokens';
  * - Balonu olan sahne (menü, profil) `registerKp` ile bildirir; balonu olmayan ya da balonu tam ekran bir
  *   pencerenin altında kalan yerde küçük geçici balon belirir.
  * - Art arda kazançlar aynı uçuşa katılır; son jeton inince sayı profildeki gerçek KP olur.
+ * - Geçici balonda bakiye ile kazanç yan yana sığmaz: sayı durunca bakiyenin yerinde kazanç ("+1.500 KP") görünür.
  * - "Animasyon" azaltılmışsa jeton yok: sayı doğrudan yazılır.
  */
 
@@ -38,6 +39,8 @@ interface Flight {
 
 const targets = new Map<Phaser.Scene, KpTarget>();
 const flights = new Map<Phaser.Scene, Flight>();
+/** Uçuşu bitmiş, sönmeyi bekleyen geçici balon: yeni kazanç gelirse hemen kalkar (üst üste binmesin). */
+const sonen = new Map<Phaser.Scene, Phaser.GameObjects.Container>();
 
 const COIN_MS = 470;
 const COIN_GAP = 45;
@@ -45,6 +48,11 @@ const DEPTH = 9500;
 /** Masadaki geçici balon: kural kutusunun sağı ile üstteki oyuncunun solu arası (iki yanda en az 4 px). */
 const PILL_X = 351;
 const PILL_W = 138;
+/** Geçici balonda jetonun sağından iç kenara kadar yazı yeri: bakiye ve kazanç sırayla aynı yeri kullanır. */
+const PILL_TEXT = PILL_W - 36 - 14;
+/** Sayı durduktan sonra bakiyenin, ardından kazancın görünme süresi. */
+const BAKIYE_MS = 600;
+const KAZANC_MS = 1100;
 
 /** KP balonu olmayan sahnede (masa) kısa XP yazısının yeri: geçici balonun altı; balonu olanda null. */
 export function xpSpot(scene: Phaser.Scene): { x: number; y: number } | null {
@@ -112,8 +120,7 @@ function tempPill(scene: Phaser.Scene, from: number, center: boolean): { target:
   let shown = from;
   const write = (v: number) => {
     shown = v;
-    const label = flights.get(scene)?.label;
-    fitText(text, fmt(v), w - 36 - 14 - (label ? label.width + 8 : 44), 18, 12, false);
+    fitText(text, fmt(v), PILL_TEXT, 18, 13, false);
   };
   return { c, target: { coin, text, shown: () => shown, write, held: true, reserve: 0 } };
 }
@@ -133,13 +140,29 @@ function finish(scene: Phaser.Scene, f: Flight) {
   if (flights.get(scene) === f) flights.delete(scene);
   f.target.held = f.target.reserve > 0;
   if (f.target.text.active) f.target.write(real(f.target));
-  const gone = f.temp ? [f.temp] : [f.label];
-  const end = () => {
-    f.label.destroy();
-    f.temp?.destroy();
-  };
+  if (f.temp) return kazancGoster(scene, f, f.temp);
+  const gone = [f.label];
+  const end = () => f.label.destroy();
   if (decorative()) scene.tweens.add({ targets: gone, alpha: 0, delay: 800, duration: 260, onComplete: end });
   else scene.time.delayedCall(1200, end);
+}
+
+/** Geçici balon: bakiye durur, yerini kazanca bırakır, balon söner. */
+function kazancGoster(scene: Phaser.Scene, f: Flight, c: Phaser.GameObjects.Container) {
+  sonen.set(scene, c);
+  const ms = decorative() ? 160 : 0;
+  scene.tweens.add({ targets: f.target.text, alpha: 0, delay: BAKIYE_MS, duration: ms });
+  scene.tweens.add({ targets: f.label, alpha: 1, delay: BAKIYE_MS + ms, duration: ms });
+  scene.tweens.add({
+    targets: c,
+    alpha: 0,
+    delay: BAKIYE_MS + 2 * ms + KAZANC_MS,
+    duration: decorative() ? 260 : 0,
+    onComplete: () => {
+      if (sonen.get(scene) === c) sonen.delete(scene);
+      c.destroy();
+    },
+  });
 }
 
 /** (x, y): kazancın çıktığı nokta. KP çağırandan ÖNCE profile yazılmış olmalı (grant). `labelDy`: "+N KP" yazısı balonun ne kadar altında. */
@@ -151,9 +174,15 @@ export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number, lab
     const over = !!own && covered(scene);
     let target = own;
     let temp: Phaser.GameObjects.Container | null = null;
+    const eski = sonen.get(scene);
+    if (eski?.active) {
+      scene.tweens.killTweensOf([eski, ...eski.list]);
+      eski.destroy();
+    }
+    sonen.delete(scene);
     if (!own?.coin.active || over) ({ target, c: temp } = tempPill(scene, Math.max(0, profile().kp - kp), over));
     const { coin, text } = target!;
-    const label = temp ? txt(scene, text.x - 36 + PILL_W - 12, text.y, '', 14, UI.goldHex, 900).setOrigin(1, 0.5) : txt(scene, coin.x + 30, coin.y + labelDy, '', 18, UI.goldHex, 900).setOrigin(0, 0.5).setStroke('#06191b', 5).setDepth(DEPTH);
+    const label = temp ? txt(scene, text.x, text.y, '', 18, UI.goldHex, 900).setOrigin(0, 0.5).setAlpha(0) : txt(scene, coin.x + 30, coin.y + labelDy, '', 18, UI.goldHex, 900).setOrigin(0, 0.5).setStroke('#06191b', 5).setDepth(DEPTH);
     temp?.add(label);
     f = { target: target!, left: 0, sum: 0, label, temp };
     flights.set(scene, f);
@@ -166,7 +195,8 @@ export function flyKp(scene: Phaser.Scene, kp: number, x: number, y: number, lab
   const { target } = cur;
   target.held = true;
   cur.sum += kp;
-  cur.label.setText(cur.temp ? `+${fmt(cur.sum)}` : `+${fmt(cur.sum)} ${KP}`);
+  if (cur.temp) fitText(cur.label, `+${fmt(cur.sum)} ${KP}`, PILL_TEXT, 18, 13, false);
+  else cur.label.setText(`+${fmt(cur.sum)} ${KP}`);
   target.write(target.shown());
   if (!decorative()) return finish(scene, cur);
 
