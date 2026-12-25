@@ -264,7 +264,7 @@ function rewardInfo(scene: Phaser.Scene, r: PassReward, tier: number, paid: bool
       kind = SLOT_KIND[ek.tur];
       use = SLOT_USE[ek.tur];
     } else if (ek) {
-      ekCiz(scene, c, ek, cx, ay, 62);
+      ekCiz(scene, c, ek, cx, ay, ek.yuz ? 62 : 54);
       kind = ek.yuz ? 'Profil resmi' : 'Çerçeve';
       use = ek.yuz ? yuzUse : SLOT_USE.frame;
     } else if (r.slot) {
