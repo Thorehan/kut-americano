@@ -20,8 +20,8 @@ export interface RowSpec {
 const PAD = 24;
 const BTN_H = 62;
 
-/** Tek zeminde çizgilerle ayrılan satırlar (Ayarlar'ın alt sayfaları, Hesabım); dönen değer listenin boyu. */
-export function settingList(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, rows: RowSpec[], maxH = Infinity): number {
+/** Tek zeminde çizgilerle ayrılan satırlar (Ayarlar'ın alt sayfaları, Hesabım); dönen değer listenin boyu. `pay`: ilk satırın dokunma alanı yukarı, son satırınki aşağı bu kadar taşar. */
+export function settingList(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, rows: RowSpec[], maxH = Infinity, pay = 0): number {
   const g = scene.add.graphics();
   c.add(g);
   const parts = rows.map((r) => {
@@ -43,7 +43,11 @@ export function settingList(scene: Phaser.Scene, c: Phaser.GameObjects.Container
     const my = ry + h / 2;
     if (i) g.fillStyle(0x2a6a70, 0.7).fillRect(x + PAD, ry - 1, w - 2 * PAD, 2);
     if (r.run) {
+      const ust = i ? 0 : pay;
+      const alt = i === parts.length - 1 ? pay : 0;
       const z = scene.add.zone(x + w / 2, my, w, h).setInteractive({ useHandCursor: true });
+      // yalnız dokunma alanı büyür: basınca koyulaşan yer satırın kendisi kalır
+      (z.input!.hitArea as Phaser.Geom.Rectangle).setTo(0, -ust, w, h + ust + alt);
       c.add(z);
       pressable(z, r.run, 18);
       const ax = x + w - PAD;

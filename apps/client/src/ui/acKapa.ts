@@ -14,8 +14,9 @@ export interface AcKapaSerit {
   ic: () => IconName;
   on: () => boolean;
   flip: () => void;
-  /** Dokunma alanının altta uzadığı pay. */
+  /** Dokunma alanının altta ve üstte uzadığı pay. */
   alt?: number;
+  ust?: number;
 }
 
 /** Boydan boya aç/kapa şeridi (Ayarlar ve oyun içi menü): açıkken yeşil, kapalıyken koyu; dokununca hemen döner. */
@@ -45,10 +46,11 @@ export function acKapaSerit(scene: Phaser.Scene, c: Phaser.GameObjects.Container
     ciz();
   };
   pressable(z, cevir, 20);
-  if (o.alt) {
-    const alt = scene.add.zone(x + w / 2, y + h + o.alt / 2, w, o.alt).setInteractive({ useHandCursor: true });
-    c.add(alt);
-    onTap(alt, cevir);
+  for (const [pay, py] of [[o.alt ?? 0, y + h + (o.alt ?? 0) / 2], [o.ust ?? 0, y - (o.ust ?? 0) / 2]]) {
+    if (!pay) continue;
+    const ek = scene.add.zone(x + w / 2, py, w, pay).setInteractive({ useHandCursor: true });
+    c.add(ek);
+    onTap(ek, cevir);
   }
   ciz();
 }
