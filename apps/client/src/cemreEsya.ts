@@ -194,6 +194,8 @@ export function bademMasa(c: Ctx, x: number, y: number, w: number, h: number, r:
   c.lineWidth = e;
   c.stroke();
 }
+/** Derenin renkleri: suyun üstü ve altı, kıyı çizgisi. */
+const DERE = { ust: '#5fa3bd', alt: '#4b8dab', kiyi: '#8dba86' };
 /** Dere Kenarı: çayırın ortasından geçen tek dere. */
 export function dereMasa(c: Ctx, x: number, y: number, w: number, h: number) {
   const q = (a: number) => x + w * a, v = (a: number) => y + h * a;
@@ -209,8 +211,8 @@ export function dereMasa(c: Ctx, x: number, y: number, w: number, h: number) {
     c.fillStyle = dolgu;
     c.fill();
   };
-  dere(0.011, '#8dba86');
-  dere(0, gecis(c, 0, y, 0, y + h, '#5fa3bd', '#4b8dab'));
+  dere(0.011, DERE.kiyi);
+  dere(0, gecis(c, 0, y, 0, y + h, DERE.ust, DERE.alt));
 }
 
 // ───── ıstakalar: süs sağ uca bağlı, 198 yüksekliğe göre ölçeklenir (yerel x: tahtanın sağ kenarı 924)
