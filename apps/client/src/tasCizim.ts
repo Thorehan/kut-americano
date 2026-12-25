@@ -9,21 +9,21 @@ type Nokta = readonly [number, number];
 
 const TAM = Math.PI * 2;
 // taş yüzünün dış hattı (textures.ts tileBody ile aynı)
-const X = 4, Y = 3, W = 96, H = 130;
+export const X = 4, Y = 3, W = 96, H = 130;
 
 /** Renkler çizgi boyunca eşit aralıkla dizilir. */
-const gecis = (c: Ctx, x0: number, y0: number, x1: number, y1: number, ...renk: string[]) => {
+export const gecis = (c: Ctx, x0: number, y0: number, x1: number, y1: number, ...renk: string[]) => {
   const g = c.createLinearGradient(x0, y0, x1, y1);
   renk.forEach((k, i) => g.addColorStop(i / (renk.length - 1), k));
   return g;
 };
-const daire = (c: Ctx, x: number, y: number, r: number, f: Dolgu) => {
+export const daire = (c: Ctx, x: number, y: number, r: number, f: Dolgu) => {
   c.beginPath();
   c.arc(x, y, r, 0, TAM);
   c.fillStyle = f;
   c.fill();
 };
-const cokgen = (c: Ctx, l: readonly Nokta[], f: Dolgu) => {
+export const cokgen = (c: Ctx, l: readonly Nokta[], f: Dolgu) => {
   c.beginPath();
   l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
   c.closePath();
@@ -48,14 +48,14 @@ const hat = (c: Ctx, t: number) => {
   c.closePath();
 };
 /** Dış hattan t piksel içeri giren halka. */
-const halka = (c: Ctx, t: number, f: Dolgu) => {
+export const halka = (c: Ctx, t: number, f: Dolgu) => {
   c.beginPath();
   hat(c, 0);
   hat(c, t);
   c.fillStyle = f;
   c.fill('evenodd');
 };
-const cizgi = (c: Ctx, t: number, renk: string, en: number) => {
+export const cizgi = (c: Ctx, t: number, renk: string, en: number) => {
   c.beginPath();
   hat(c, t);
   c.strokeStyle = renk;

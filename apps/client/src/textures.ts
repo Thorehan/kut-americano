@@ -9,6 +9,7 @@ import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
+import { bademArka, bademMasa, bademTas, cayirMasa, cemreIstaka, cemreIstakaCiz, dereMasa, eriyenTas, korArka, leylekArka, yagmurArka } from './cemreEsya';
 import { ayazArka, golMasa, kutupArka } from './kisEsya';
 import { ebruArka, firuzeTas, kehribarTas, kilimArka, koyArka, kundekariArka, kundekariTas, samanyoluArka, samanyoluTas, telkariArka, telkariTas } from './tasCizim';
 import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
@@ -242,6 +243,25 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     okey: '#62f0a6',
     ciz: samanyoluTas,
   },
+  // Küt Pass · Cemre: ücretsiz yolun taşı ve ücretli yolun Badem Çiçeği taşı (cemreEsya.ts)
+  'tile-cemre': {
+    body: '#3f6b52',
+    face: ['#ffffff', '#f7faf4', '#e6eedc'],
+    stroke: 'rgba(38,84,62,0.9)',
+    shine: 0.6,
+    colors: { red: '#c22a22', yellow: '#cf8f00', blue: '#1f63c4', black: '#1d1d1f' },
+    okey: '#14783f',
+    ciz: eriyenTas,
+  },
+  'tile-cemre-ustun': {
+    body: '#8f4460',
+    face: ['#ffffff', '#fffafb', '#fbe9ee'],
+    stroke: 'rgba(120,48,76,0.9)',
+    shine: 0.6,
+    colors: { red: '#c22a22', yellow: '#cf8f00', blue: '#1f63c4', black: '#1d1d1f' },
+    okey: '#14783f',
+    ciz: bademTas,
+  },
 };
 
 /** Masa çuhası renkleri: [orta, ara, kenar]. */
@@ -263,14 +283,18 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-kis-ustun': ['#2b4c94', '#182f69', '#0a1538'],
   // Donmuş Göl (pass yolu, set dışı): buz mavisi
   'felt-kis-gol': ['#4f9fb8', '#2b6f8c', '#133e56'],
+  // Küt Pass · Cemre: Bahar Çayırı, Badem Çiçeği, Dere Kenarı
+  'felt-cemre': ['#7fa86a', '#658f58', '#4c7547'],
+  'felt-cemre-ustun': ['#5b98a0', '#437d88', '#2f6070'],
+  'felt-cemre-dere': ['#6da36c', '#558b5b', '#3f7049'],
 };
 
-export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol';
+export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol' | 'cayir' | 'badem' | 'dere';
 /** Bu çuhanın çizimi var mı. */
 export const feltVar = (id: string): boolean => !!FELT_STYLES[id];
 
 /** §72 usta çuhaları: renge ek işleme. */
-export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray', 'felt-kis-gol': 'gol' };
+export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray', 'felt-kis-gol': 'gol', 'felt-cemre': 'cayir', 'felt-cemre-ustun': 'badem', 'felt-cemre-dere': 'dere' };
 
 /** §72 B Kış Masalı: altı kollu kar tanesi (çizgi). */
 export function snowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, lw = 1.2) {
@@ -353,6 +377,9 @@ function tulipPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
 
 export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, deco: FeltDeco, k = 1) {
   if (deco === 'saray') return sarayCuha(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES : []);
+  if (deco === 'cayir') return cayirMasa(ctx, x, y, w, h, k);
+  if (deco === 'badem') return bademMasa(ctx, x, y, w, h, r, k);
+  if (deco === 'dere') return dereMasa(ctx, x, y, w, h);
   if (deco === 'gol') return golMasa(ctx, x, y, w, h, k, k === 1 ? FELT_HOLES : []);
   if (deco === 'kar') {
     // §72 B Kış Masalı: yukarıdan soluk ay ışığı, seyrek kar noktaları, kenarda ince buz çizgisi (ücretsiz, sade).
@@ -926,6 +953,11 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   'back-ebru': { top: '#226874', bottom: '#174f5a', edge: '#0a2c34', motif: '#4fb3aa', ciz: ebruArka },
   'back-koy': { top: '#1a93a8', bottom: '#1a93a8', edge: '#0a5a68', motif: '#f0d7a2', ciz: koyArka },
   'back-samanyolu': { top: '#33246e', bottom: '#1a1144', edge: '#0a0520', motif: '#b9b4f2', ciz: samanyoluArka },
+  // Küt Pass · Cemre (cemreEsya.ts)
+  'back-cemre': { top: '#2f5f83', bottom: '#25496b', edge: '#122a42', motif: '#ffb04e', ciz: korArka },
+  'back-cemre-ustun': { top: '#3f7a8c', bottom: '#2f6470', edge: '#17333c', motif: '#ffe3eb', ciz: bademArka },
+  'back-cemre-yagmur': { top: '#5d6f96', bottom: '#46577d', edge: '#232d47', motif: '#f2f7ff', ciz: yagmurArka },
+  'back-cemre-leylek': { top: '#5fa9b5', bottom: '#478e9c', edge: '#1d4650', motif: '#ffffff', ciz: leylekArka },
 };
 
 /** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
@@ -1392,7 +1424,7 @@ export const RACK_STYLES: Record<string, RackStyle> = {
 };
 
 /** Bu kimliğin çizimi var mı (yoksa Ceviz çizilir). */
-export const rackVar = (id: string | undefined): boolean => !!RACK_STYLES[id ?? ''] || yeniIstaka(id) || golIstaka(id);
+export const rackVar = (id: string | undefined): boolean => !!RACK_STYLES[id ?? ''] || yeniIstaka(id) || golIstaka(id) || cemreIstaka(id);
 
 /** Desen sabit kalsın diye küçük tohumlu rastgele (ıstaka kimliğine göre). */
 function seeded(seed: number): () => number {
@@ -1523,6 +1555,7 @@ function drawRackBase(ctx: CanvasRenderingContext2D, w: number, h: number, base:
 export function drawRackBoard(ctx: CanvasRenderingContext2D, w: number, h: number, id: string | undefined, shelves: number[], r: number) {
   const rnd = seeded([...(golIstaka(id) ? golTohumu(id!) : istakaTohumu(id ?? 'x'))].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
   if (golIstaka(id)) return golIstakaCiz(ctx, w, h, id!, shelves, rnd, (...a) => roundRect(ctx, ...a), r);
+  if (cemreIstaka(id)) return cemreIstakaCiz(ctx, w, h, id!, shelves, (...a) => roundRect(ctx, ...a), r);
   if (yeniIstaka(id)) return yeniIstakaCiz(ctx, w, h, id!, shelves, rnd, (...a) => roundRect(ctx, ...a), r);
   const st = RACK_STYLES[id ?? ''] ?? RACK_STYLES['rack-ceviz'];
   const k = Math.min(1, h / 198 + 0.25);

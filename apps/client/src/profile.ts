@@ -259,6 +259,29 @@ export const THEMES: ThemeItem[] = [
   { id: 'back-kis-yildiz', kind: 'back', name: 'Kutup Yıldızı', price: 0, pass: 'kis', ucretli: true },
   { id: 'felt-kis-gol', kind: 'felt', name: 'Donmuş Göl', price: 0, pass: 'kis', ucretli: true },
   { id: 'rack-kis-gol', kind: 'rack', name: 'Gece Gölü', price: 0, pass: 'kis', ucretli: true },
+  // Küt Pass · Cemre: ücretsiz yol, ardından ücretli yol (Badem Çiçeği takımı, set dışı eşyalar, ana ürün); cemreEsya.ts, ui/cemreCerceve.ts
+  { id: 'tile-cemre', kind: 'tile', name: 'Eriyen Kar', price: 0, pass: 'cemre' },
+  { id: 'back-cemre', kind: 'back', name: 'Düşen Cemre', price: 0, pass: 'cemre' },
+  { id: 'rack-cemre', kind: 'rack', name: 'İlk Cemre', price: 0, pass: 'cemre' },
+  { id: 'felt-cemre', kind: 'felt', name: 'Bahar Çayırı', price: 0, pass: 'cemre' },
+  { id: 'frame-cemre', kind: 'frame', name: 'Cemre Halkası', price: 0, pass: 'cemre' },
+  { id: 'frame-cemre-filiz', kind: 'frame', name: 'Filiz', price: 0, pass: 'cemre' },
+  { id: 'tile-cemre-ustun', kind: 'tile', name: 'Badem Çiçeği Taşı', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'back-cemre-ustun', kind: 'back', name: 'Badem Çiçeği Arkası', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'rack-cemre-ustun', kind: 'rack', name: 'Badem Çiçeği Istakası', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'felt-cemre-ustun', kind: 'felt', name: 'Badem Çiçeği Masası', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-ustun', kind: 'frame', name: 'Badem Çiçeği Çerçevesi', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-cig', kind: 'frame', name: 'Çiğ Damlası', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-kelebek', kind: 'frame', name: 'Kelebek', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-kardelen', kind: 'frame', name: 'Kardelen', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-kirlangic', kind: 'frame', name: 'Kırlangıç', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-gokkusagi', kind: 'frame', name: 'Gökkuşağı', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-nergis', kind: 'frame', name: 'Nergis', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'frame-cemre-uckor', kind: 'frame', name: 'Üç Cemre', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'back-cemre-yagmur', kind: 'back', name: 'Yağmur', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'back-cemre-leylek', kind: 'back', name: 'Leylek', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'felt-cemre-dere', kind: 'felt', name: 'Dere Kenarı', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'rack-cemre-kardelen', kind: 'rack', name: 'Kardelen Vakti', price: 0, pass: 'cemre', ucretli: true },
   // kısa süreli satılan göl ıstakaları (çizimleri golIstaka.ts'te; satış günleri sunucudan)
   { id: 'rack-gol-kiyisi', kind: 'rack', name: 'Göl Kıyısı', price: 7000, sureli: true, added: 2 },
   { id: 'rack-sabah-buzu', kind: 'rack', name: 'Sabah Buzu', price: 5500, sureli: true, added: 3 },
@@ -314,6 +337,7 @@ export const SETS: ThemeSet[] = [
   { id: 'set-nar', name: 'Nar', type: 'kp', items: ['tile-nar', 'felt-bordo', 'back-nar', 'frame-nar', 'rack-kiraz'] },
   // §72 B: Küt Pass ay seti (parça parça kazanılır, satılmaz)
   { id: 'set-kis', name: 'Kış Masalı', type: 'pass', items: ['tile-kis', 'felt-kis', 'back-kis', 'frame-kis', 'rack-kis'] },
+  { id: 'set-cemre', name: 'Cemre', type: 'pass', items: ['tile-cemre', 'felt-cemre', 'back-cemre', 'frame-cemre', 'rack-cemre'] },
 ];
 
 /** Istaka adı (ör. "Abanoz"); bilinmeyen ya da yoksa Ceviz. */
@@ -1049,13 +1073,25 @@ export function testSelfPenalty(step: number | null, sec = 0): { kp: number; min
 
 // ------------------------------------------------------------------ temalar
 
+/** Ekrandaki Küt Pass ayının teması: açık ay ya da duyurusu çıkan gelecek ay (pass.ts bağlar). */
+let ekrandakiPass: () => string | null = () => null;
+export function bindEkrandakiPass(f: () => string | null) {
+  ekrandakiPass = f;
+}
+
+/** Pass eşyası mağazada görünür mü: ilk tema hep, sonrakiler yalnız kendi ayında ve sahibine (ay gelmeden içerik ele verilmez). */
+const passGorunur = (t: ThemeItem, p: Profile) => !t.pass || t.pass === 'kis' || t.pass === ekrandakiPass() || p.ownedThemes.includes(t.id);
+
+/** Mağazadaki setler: ayı gelmemiş Pass seti, parçası olmayana görünmez. */
+export const magazaSetleri = (p: Profile = profile()): ThemeSet[] => SETS.filter((st) => st.type !== 'pass' || st.items.some((id) => passGorunur(THEMES.find((t) => t.id === id)!, p)));
+
 /**
  * Mağazada bu türün eşyaları, gösterim sırasıyla: satıştaki süreliler başta, sonra katalog sırası. Satışta olmayan
- * süreli eşya ve ücretli Pass eşyası yalnız sahibine görünür.
+ * süreli eşya, ücretli Pass eşyası ve ayı gelmemiş Pass eşyası yalnız sahibine görünür.
  */
 export function magazaTemalari(kind: ThemeKind, p: Profile = profile()): ThemeItem[] {
   const satista = (t: ThemeItem) => !!t.sureli && sureliSon(t.id) !== null;
-  const hepsi = THEMES.filter((t) => t.kind === kind && ((!t.ucretli && !t.sureli) || satista(t) || p.ownedThemes.includes(t.id)));
+  const hepsi = THEMES.filter((t) => t.kind === kind && ((!t.ucretli && !t.sureli && passGorunur(t, p)) || satista(t) || p.ownedThemes.includes(t.id)));
   return [...hepsi.filter(satista), ...hepsi.filter((t) => !satista(t))];
 }
 

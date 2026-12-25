@@ -20,7 +20,6 @@ import {
   DAILY_REWARDS,
   KP,
   THEMES,
-  SETS,
   SET_DISCOUNT,
   ThemeSet,
   ThemeItem,
@@ -32,6 +31,7 @@ import {
   equipTheme,
   grant,
   levelOf,
+  magazaSetleri,
   magazaTemalari,
   profile,
   saveProfile,
@@ -1206,12 +1206,13 @@ export class ProfileScene extends Phaser.Scene {
     const isSet = this.shopKind === 'set';
     const all = isSet ? [] : magazaTemalari(this.shopKind as ThemeKind);
     const per = isSet ? 2 : 4;
-    const pages = Math.ceil((isSet ? SETS.length : all.length) / per);
+    const setler = isSet ? magazaSetleri() : [];
+    const pages = Math.ceil((isSet ? setler.length : all.length) / per);
     this.shopPage = Phaser.Math.Clamp(this.shopPage, 0, pages - 1);
     // K33: kartlar kendi kabında; parmakla yana kaydırılınca birlikte kayar
     const strip = this.add.container(0, 0);
     c.add(strip);
-    if (isSet) SETS.slice(this.shopPage * per, this.shopPage * per + per).forEach((st, i) => this.setRow(strip, st, 40, 280 + i * 192));
+    if (isSet) setler.slice(this.shopPage * per, this.shopPage * per + per).forEach((st, i) => this.setRow(strip, st, 40, 280 + i * 192));
     else all.slice(this.shopPage * per, this.shopPage * per + per).forEach((t, i) => this.themeCard(strip, t, 40 + i * 306, 280));
     if (this.shopEnter) {
       strip.setX(this.shopEnter * SHOP_SLIDE).setAlpha(0);

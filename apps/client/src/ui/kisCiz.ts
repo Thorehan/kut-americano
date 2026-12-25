@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import { RENDER_SCALE } from '../layout';
+import { CEMRE_IFADE } from './cemreIfade';
 import { INK as K, type PathRow, paintRows, pathTexture } from './yolCiz';
 
 /**
- * K13: Küt Pass kış tepkileri (kardan adam, kar tanesi; ücretli yolda üşüyen ve salep içen taşçık). Taşçık ifadelerle aynı dil (kalın çizgi, parlak göz,
+ * K13: Küt Pass ay tepkileri; Cemre'ninkiler cemreIfade.ts'te, kıştakiler burada (kardan adam, kar tanesi; ücretli yolda üşüyen ve salep içen taşçık). Taşçık ifadelerle aynı dil (kalın çizgi, parlak göz,
  * pembe yanak), hareketsiz tek görüntü. Kimlikler çekirdekteki gibi: eski istemci emojiyi gösterir.
  */
-export const WINTER_NAME: Record<string, string> = { kardan: 'Kardan adam', kartanesi: 'Kar tanesi', usuyen: 'Üşüyen', salep: 'Salep keyfi' };
+export const WINTER_NAME: Record<string, string> = { kardan: 'Kardan adam', kartanesi: 'Kar tanesi', usuyen: 'Üşüyen', salep: 'Salep keyfi', filiz: 'Filizlenen', cemre: 'Cemre', cicekveren: 'Çiçek veren', hapsiran: 'Hapşıran' };
 /** Dar yerlerde (ifade tepsisi hücresi) kısa ad. */
-export const WINTER_SHORT: Record<string, string> = { kardan: 'Kardan', kartanesi: 'Kar tanesi', usuyen: 'Üşüyen', salep: 'Salep' };
+export const WINTER_SHORT: Record<string, string> = { kardan: 'Kardan', kartanesi: 'Kar tanesi', usuyen: 'Üşüyen', salep: 'Salep', filiz: 'Filizlenen', cemre: 'Cemre', cicekveren: 'Çiçek', hapsiran: 'Hapşıran' };
 
 const BOX = { w: 120, h: 130 };
 /** Kar tanesinin altı kolu. */
@@ -16,6 +17,7 @@ const ARMS =
   'M60 64L60 12M49 17L60 25L71 17M60 64L105.03 38M95.2 30.97L93.77 44.5L106.2 50.03M60 64L105.03 90M106.2 77.97L93.77 83.5L95.2 97.03M60 64L60 116M71 111L60 103L49 111M60 64L14.97 90M24.8 97.03L26.23 83.5L13.8 77.97M60 64L14.97 38M13.8 50.03L26.23 44.5L24.8 30.97';
 // prettier-ignore
 const ROWS: Record<string, PathRow[]> = {
+  ...CEMRE_IFADE,
   kardan: [
     ['M26 122a34 5 0 1 0 68 0a34 5 0 1 0 -68 0z', '#000', '', 0, 0.18],
     ['M30 88 Q16 84 12 70', '', K, 5],
