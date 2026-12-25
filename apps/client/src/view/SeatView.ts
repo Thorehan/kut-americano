@@ -11,6 +11,7 @@ import { botFace } from '../ui/badgeIcons';
 import { rackImage } from '../ui/rackArt';
 import { faceTexture } from '../ui/yuzCiz';
 import { decorative } from '../ui/tokens';
+import { RUTIN_BALON } from '../ui/masaBildirim';
 import { adHarfi } from './koltukAdi';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
@@ -31,6 +32,9 @@ export class SeatView {
   private badgeT: Phaser.GameObjects.Text;
   private scoreT: Phaser.GameObjects.Text;
   private thinkT: Phaser.GameObjects.Text;
+  /** Olağan durum yazısı ("yan taşı düşünüyor…") ve onun yerinde kısa süre görünen not ("yan taşı almadı"). */
+  private thinking = '';
+  private not: string | null = null;
   private backs: Phaser.GameObjects.Image[] = [];
   /** K11: arka taşların oturduğu küçük ıstaka şeridi (o oyuncunun ıstakası). */
   private strip: Phaser.GameObjects.Image | null = null;
@@ -194,7 +198,8 @@ export class SeatView {
     this.ciftMark?.setVisible(!!cift);
     this.countT.setText(`${p.hand.length}`);
     // yan kartlarda uzun durum iki satır: tek satırda ekranın kenarından taşıyordu
-    this.thinkT.setText(this.vertical ? thinking.replace(' · ', '\n') : thinking);
+    this.thinking = thinking;
+    this.paintThink();
 
     const opened = p.opened;
     this.badgeT.setText(opened ? 'AÇTI ✓' : 'AÇMADI');
@@ -271,16 +276,30 @@ export class SeatView {
     this.clockEvt = this.scene.time.addEvent({ delay: 200, loop: true, callback: draw });
   }
 
+  private paintThink() {
+    const t = this.not ?? this.thinking;
+    this.thinkT.setText(this.vertical ? t.replace(' · ', '\n') : t);
+  }
+
+  /**
+   * Kartın altında kısa süreli not ("yan taşı aldı / almadı"): durum yazısının yerinde, onunla aynı görünümde.
+   * null: not kalkar, durum yazısı (varsa) geri gelir. Süreyi çağıran tutar.
+   */
+  altNot(text: string | null) {
+    this.not = text;
+    this.paintThink();
+  }
+
   /** Kısa süreli konuşma balonu (ör. "İSTEDİ!"). */
   /** pick (K9): bugünkü yer verilir; masa oraya per taşı varsa boş bir yer seçer. */
-  bubble(text: string, color: number = UI.gold, dark = true, size = 17, pick?: (w: number, def: { x: number; y: number }) => { x: number; y: number }): Phaser.GameObjects.Container {
+  bubble(text: string, color: number = UI.gold, dark = true, size = 17, pick?: (w: number, def: { x: number; y: number }) => { x: number; y: number }, rutin = false): Phaser.GameObjects.Container {
     const s = this.scene;
     const { x, y } = this.anchor;
     const bx = this.vertical ? x : x;
     // büyük yazılı balon (emoji) kartın üstüne binmesin: yüksekliği kadar dışarı
     const extra = (size - 17) / 2;
     const by = this.vertical ? y - this.h / 2 - 22 - extra : y + this.h / 2 + 22 + extra;
-    return showBubble(s, bx, by, text, color, dark, pick && ((w) => pick(w, { x: bx, y: by })), size);
+    return showBubble(s, bx, by, text, color, dark, pick && ((w) => pick(w, { x: bx, y: by })), size, rutin);
   }
 }
 
@@ -295,7 +314,14 @@ export function showBubble(
   pick?: (w: number) => { x: number; y: number },
   /** Yazı boyu (emoji ifadeleri büyük gösterilir, §54 K9); balon yüksekliği buna göre. */
   size = 17,
+  /** Olağan hamle ("Per dizdi", "İşledi"): küçük, koyu, kısa süreli balon; büyüyerek açılmaz, yükselmez. */
+  rutin = false,
 ): Phaser.GameObjects.Container {
+  if (rutin) {
+    color = RUTIN_BALON.zemin;
+    dark = false;
+    size = RUTIN_BALON.boy;
+  }
   const t = txt(scene, 0, 0, text, size, dark ? '#1b1405' : '#fff', 900).setOrigin(0.5);
   const h = size + 15;
   const w = Math.max(t.width + 30, h + 8);
@@ -305,7 +331,16 @@ export function showBubble(
   g.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
   g.fillStyle(color, 1);
   g.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-  const c = scene.add.container(Phaser.Math.Clamp(x, w / 2 + 6, 1280 - w / 2 - 6), y, [g, t]).setDepth(3000).setScale(0.4).setAlpha(0);
+  const c = scene.add.container(Phaser.Math.Clamp(x, w / 2 + 6, 1280 - w / 2 - 6), y, [g, t]).setDepth(3000).setScale(rutin ? 1 : 0.4).setAlpha(0);
+  if (rutin) {
+    g.lineStyle(RUTIN_BALON.cerceveKalin, RUTIN_BALON.cerceve, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    scene.tweens.add({ targets: c, alpha: 1, duration: RUTIN_BALON.belirMs });
+    // süre saatle sayılır: azaltılmış animasyonda (ara geçişler hızlanır) okuma süresi kısalmaz
+    scene.time.delayedCall(RUTIN_BALON.kalMs, () => {
+      if (c.active) scene.tweens.add({ targets: c, alpha: 0, duration: RUTIN_BALON.sonMs, onComplete: () => c.destroy() });
+    });
+    return c;
+  }
   scene.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: c, y: y - 14, alpha: 0, delay: 2600, duration: 450, onComplete: () => c.destroy() });
   return c;
