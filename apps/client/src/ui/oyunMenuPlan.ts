@@ -24,3 +24,21 @@ export function oyunMenuRows(k: OyunMenuSatirlari): RowSpec[] {
   if (k.test) rows.push({ title: 'Test', run: k.test });
   return rows;
 }
+
+export type CikisDurumu = { tur: 'muaf' | 'ilkEl' | 'ogretici' | 'botlu' } | { tur: 'ceza'; kp: string; dk: number };
+
+/** Çıkış onayında, çıkınca ne olacağını söyleyen yazı. */
+export function cikisBilgisi(d: CikisDurumu): string {
+  switch (d.tur) {
+    case 'muaf':
+      return 'Test oyuncususun: çıkarsan yerine bot oynar,\nceza almazsın.';
+    case 'ilkEl':
+      return ['İlk el bitmeden çıkarsan maç bozulur,', 'diğer oyuncular sıraya geri döner.', 'İlk seferde ceza yok; 60 dk içinde', 'ikinci kez olursa normal çıkış cezası alırsın.'].join('\n');
+    case 'ceza':
+      return ['Masadan çıkarsan yerine bot oynar ve ceza alırsın:', `• ${d.kp} kesilir`, `• ${d.dk} dakika online oyuna giremezsin`, 'Art arda çıkışlarda ceza büyür (1 → 5 → 10 dk).'].join('\n');
+    case 'ogretici':
+      return 'Öğreticiyi istediğin zaman\nana menüden yeniden açabilirsin.';
+    case 'botlu':
+      return 'Bu oyundaki ilerlemen kaybolur.\n(Botlu oyunda ceza yok.)';
+  }
+}

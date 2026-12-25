@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/layout', () => ({ UI: { goldHex: 'sari', muted: 'soluk' } }));
 
-import { oyunMenuRows } from '../src/ui/oyunMenuPlan';
+import { cikisBilgisi, oyunMenuRows } from '../src/ui/oyunMenuPlan';
 
 const cagri: string[] = [];
 const f = (ad: string) => () => void cagri.push(ad);
@@ -23,5 +23,17 @@ describe('oyun içi menü: hiçbir satır kaybolmaz', () => {
     const [, row] = oyunMenuRows({ cik: f('cik'), durdur: durdur({ on: false, note: 'Bu elde oyun zaten durduruldu' }) });
     expect(row).toMatchObject({ title: 'Oyunu Durdur', sub: 'Bu elde oyun zaten durduruldu', subColor: 'sari' });
     expect(row.run).toBeUndefined();
+  });
+});
+
+describe('çıkış onayı: her durumda ne olacağını söyler', () => {
+  it('ceza yazısı kesilen KP ve süreyle; muaf, ilk el, öğretici ve botlu ayrı', () => {
+    const ceza = cikisBilgisi({ tur: 'ceza', kp: '40 KP', dk: 5 });
+    expect(ceza).toContain('• 40 KP kesilir');
+    expect(ceza).toContain('• 5 dakika online oyuna giremezsin');
+    expect(cikisBilgisi({ tur: 'muaf' })).toContain('ceza almazsın');
+    expect(cikisBilgisi({ tur: 'ilkEl' })).toContain('maç bozulur');
+    expect(cikisBilgisi({ tur: 'ogretici' })).toContain('ana menüden yeniden');
+    expect(cikisBilgisi({ tur: 'botlu' })).toContain('ilerlemen kaybolur');
   });
 });

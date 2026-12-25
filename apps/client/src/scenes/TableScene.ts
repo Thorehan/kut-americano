@@ -139,7 +139,9 @@ import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent } from '../view/birakma';
 import { onerPlans } from '../view/onerPlan';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
+import { CIKIS_ONAY_W, cikisOnayi } from '../ui/cikisOnay';
 import { OYUN_MENU_W, oyunMenusu } from '../ui/oyunMenu';
+import { type CikisDurumu, cikisBilgisi } from '../ui/oyunMenuPlan';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
@@ -7793,37 +7795,18 @@ export class TableScene extends Phaser.Scene {
   }
 
   private confirmExit() {
-    const cx = GAME_W / 2;
-    const cy = GAME_H / 2;
-    const c = this.openOverlay('menu', 520, 330, true);
-    this.closeOnOutside(c, 520, 330);
-    c.add(txt(this, cx, cy - 140, 'Maçtan çıkmak istediğine emin misin?', 22, '#fff', 900).setOrigin(0.5, 0));
-    let info: string;
-    if (this.leaveIsPenalized && penaltyExempt()) {
-      info = 'Test oyuncususun: çıkarsan yerine bot oynar,\nceza almazsın.';
-    } else if (this.inFirstHand && firstHandLeaveFree()) {
-      info = [
-        'İlk el bitmeden çıkarsan maç bozulur,',
-        'diğer oyuncular sıraya geri döner.',
-        'İlk seferde ceza yok; 60 dk içinde',
-        'ikinci kez olursa normal çıkış cezası alırsın.',
-      ].join('\n');
-    } else if (this.leaveIsPenalized) {
+    let durum: CikisDurumu;
+    if (this.leaveIsPenalized && penaltyExempt()) durum = { tur: 'muaf' };
+    else if (this.inFirstHand && firstHandLeaveFree()) durum = { tur: 'ilkEl' };
+    else if (this.leaveIsPenalized) {
       const pen = leavePenalty();
-      info = [
-        'Masadan çıkarsan yerine bot oynar ve ceza alırsın:',
-        `• ${pen.kp} ${KP} kesilir`,
-        `• ${pen.min} dakika online oyuna giremezsin`,
-        'Art arda çıkışlarda ceza büyür (1 → 5 → 10 dk).',
-      ].join('\n');
-    } else if (this.tutorial) {
-      info = 'Öğreticiyi istediğin zaman ana menüden yeniden açabilirsin.';
-    } else {
-      info = 'Bu oyundaki ilerlemen kaybolur.\n(Botlu oyunda ceza yok.)';
-    }
-    c.add(txt(this, cx, cy - 92, info, 16, UI.cream, 700, { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0));
-    c.add(new Button(this, cx - 120, cy + 110, 210, 56, 'Evet, Çık', () => this.leaveMatch(), UI.red, 19));
-    c.add(new Button(this, cx + 120, cy + 110, 210, 56, 'Vazgeç', () => this.closeOverlay(), UI.slate, 19));
+      durum = { tur: 'ceza', kp: `${pen.kp} ${KP}`, dk: pen.min };
+    } else durum = { tur: this.tutorial ? 'ogretici' : 'botlu' };
+    cikisOnayi(this, { bilgi: cikisBilgisi(durum), cik: () => this.leaveMatch(), vazgec: () => this.closeOverlay() }, (h, cy) => {
+      const c = this.openOverlay('menu', CIKIS_ONAY_W, h, true, cy, false);
+      this.closeOnOutside(c, CIKIS_ONAY_W, h, cy);
+      return c;
+    });
   }
 
   private leaveMatch() {
