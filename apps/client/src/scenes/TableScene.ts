@@ -7535,7 +7535,7 @@ export class TableScene extends Phaser.Scene {
     g.fillRect(r - 3, -r + 7, 2.5, 2.5);
     t.setText(`${left}`).setFontSize(urgent ? 32 : 26);
     // bölme açıkken rozet 0,8 katında: yazısı yine 13 birim görünsün, yuvarlağa değmesin
-    cap.setText(urgent ? 'ACELE ET!' : 'SÜRE').setFontSize(this.stepOpen ? 16.5 : 13).setY(-r - (this.stepOpen ? 19 : 16));
+    cap.setText(urgent ? 'ACELE ET!' : 'SÜRE').setFontSize(this.stepOpen ? 16.5 : 13).setY(-r - (this.stepOpen ? 20 : 18));
     if (urgent) {
       this.tweens.add({ targets: b, scale: { from: 1.35 * kk, to: kk }, duration: 380, ease: 'Back.easeOut' });
       sfx.tok();

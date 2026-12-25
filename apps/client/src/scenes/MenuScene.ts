@@ -580,10 +580,11 @@ export class MenuScene extends Phaser.Scene {
     // seviye: safran çini yıldızı
     const st = this.add.graphics();
     st.fillStyle(0x06191b, 1);
-    star8(st, 72, 64, 15, 0.7);
+    const uc = lvl >= 100; // üç hane: yıldız biraz büyük ve dolgun, sayı içinde kalsın
+    star8(st, 72, 64, uc ? 16 : 15, uc ? 0.84 : 0.7);
     st.fillStyle(UI.gold, 1);
-    star8(st, 72, 64, 12.5, 0.7);
-    txt(this, 72, 65, String(lvl), lvl >= 100 ? 13 : 14, '#5a3300', 900).setOrigin(0.5);
+    star8(st, 72, 64, uc ? 13.5 : 12.5, uc ? 0.84 : 0.7);
+    txt(this, 72, 65, String(lvl), uc ? 13 : 14, '#5a3300', 900).setOrigin(0.5);
     const nameT = txt(this, 92, 21, p.name, 20, '#fff', 900).setShadow(0, 2, 'rgba(0,0,0,0.35)', 0, true, false);
     // §60: uzun ad kutuda kalır (TEST rozeti varsa onun solunda): önce küçülür, sonra "…"
     this.paintName = () => nameT.active && fitText(nameT, profile().name, p.tester ? 154 : 198, 20, 15);

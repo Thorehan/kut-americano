@@ -221,7 +221,7 @@ export class SpectateScene extends Phaser.Scene {
       let my = y + 214;
       const ms = 0.22;
       const step = TILE_W * ms - 3;
-      this.body.add(txt(this, x + 16, y + 198, melds.length ? 'Yerde:' : 'Yerde per yok', 13, UI.muted, 900));
+      this.body.add(txt(this, x + 16, y + 194, melds.length ? 'Yerde:' : 'Yerde per yok', 13, UI.muted, 900));
       for (const m of melds) {
         const w = m.tiles.length * step + 8;
         if (mx + w > x + W - 90) {
