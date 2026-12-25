@@ -8,6 +8,9 @@ export interface RowSpec {
   title: string;
   sub?: string;
   danger?: boolean;
+  /** Dokunulmayan satırda: soluk ad, sarı neden. */
+  titleColor?: string;
+  subColor?: string;
   /** status: değer adın hemen yanında yazar · button: satırın sağında. */
   right?: { kind: 'status'; text: string; color: string } | { kind: 'button'; text: string; run: () => void; color?: number };
   /** Satıra dokununca (sağda ok işareti çıkar). */
@@ -25,9 +28,9 @@ export function settingList(scene: Phaser.Scene, c: Phaser.GameObjects.Container
     const btn = r.right?.kind === 'button' ? r.right : null;
     const bw = btn ? (btn.text.length < 5 ? 132 : 164) : 0;
     const room = w - 2 * PAD - (btn ? bw + 20 : r.run ? 36 : 0);
-    const title = txt(scene, x + PAD, 0, r.title, 30, r.danger ? UI.redHex : '#ffffff', 900);
+    const title = txt(scene, x + PAD, 0, r.title, 30, r.titleColor ?? (r.danger ? UI.redHex : '#ffffff'), 900);
     const val = r.right?.kind === 'status' ? fitText(txt(scene, x + PAD + title.width + 18, 0, '', 24, r.right.color, 900).setOrigin(0, 0.5), r.right.text, room - title.width - 18, 24, 14, false) : null;
-    const sub = r.sub ? txt(scene, x + PAD, 0, r.sub, 22, UI.muted, 700, { wordWrap: { width: room, useAdvancedWrap: true }, lineSpacing: 1 }) : null;
+    const sub = r.sub ? txt(scene, x + PAD, 0, r.sub, 22, r.subColor ?? UI.muted, 700, { wordWrap: { width: room, useAdvancedWrap: true }, lineSpacing: 1 }) : null;
     if (sub) balance(sub, room);
     return { r, btn, bw, title, val, sub, content: title.height + (sub ? sub.height + 1 : 0) };
   });

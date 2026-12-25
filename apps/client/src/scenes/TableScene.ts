@@ -139,6 +139,7 @@ import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent } from '../view/birakma';
 import { onerPlans } from '../view/onerPlan';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
+import { OYUN_MENU_W, oyunMenusu } from '../ui/oyunMenu';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
@@ -7557,74 +7558,51 @@ export class TableScene extends Phaser.Scene {
     return true;
   }
 
-  /** Oyun içi küçük menü: ses, devam, maçtan çık (onaylı). */
+  /** Oyun içi menü: ses, devam, maçtan çık (onaylı); görünümü Ayarlar penceresiyle aynı (ui/oyunMenu.ts). */
   private showGameMenu() {
     if (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
     if (this.overlayKind === 'menu') {
       this.closeOverlay();
       return;
     }
-    const cx = GAME_W / 2;
-    const tut = !!this.tutorial;
-    const H = tut ? 410 : 340;
-    const top = GAME_H / 2 - H / 2;
-    // test oyuncusu: panel yalnız aşağı doğru uzar (üst kenar ve düğmeler yerinde), test düğmesine yer açılır
-    const tester = !!profile().tester;
-    // online oyunu durdurma: en altta yeni satır (Durdur / Oyunu Durdur) ve altında açıklaması
+    // online oyunu durdurma satırı (Durdur / Oyunu Durdur) ve altında açıklaması
     const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
     const row = oc ? pauseMenuRow(oc.pauseCan, { paused: !!oc.pause, humans: this.humansOn().length }) : null;
     if (row) hideNotice(this); // "Oyun durmadı" bildirimi bu satırın üstüne gelirdi
-    const extra = (tester ? 20 : 0) + (row ? (tester ? 110 : 52) : 0);
-    const c = this.openOverlay('menu', 420, H + extra, true, GAME_H / 2 + extra / 2);
-    this.closeOnOutside(c, 420, H + extra, GAME_H / 2 + extra / 2);
-    c.add(header(this, cx, top, 'MENÜ'));
-    let y = top + 82;
-    const sound = new Button(this, cx, y, 320, 58, '', () => {
-      this.toggleSound();
-      label();
-    }, UI.slate, 20);
-    const label = () => sound.setLabel(sfx.muted ? 'Ses: Kapalı' : 'Ses: Açık').setIcon(icon(sfx.muted ? 'mute' : 'sound'), 28);
-    label();
-    c.add(sound);
-    y += 72;
-    c.add(new Button(this, cx, y, 320, 58, 'Oyuna Dön', () => this.closeOverlay(), UI.green, 20).setIcon(icon('play'), 26));
-    if (tut) {
-      // öğretici takılırsa: hazır eli baştan kur
-      y += 72;
-      c.add(
-        new Button(this, cx, y, 320, 58, 'Öğreticiyi baştan başlat', () => {
-          this.scene.restart(ogreticiMasasi(ogreticiTuru(this.mode.tutorial), this.mode.tutorialSection));
-        }, UI.amber, 19).setIcon(icon('cap'), 28),
-      );
-    }
-    y += 72;
-    c.add(new Button(this, cx, y, 320, 58, 'Maçtan Çık', () => this.confirmExit(), UI.red, 20).setIcon(icon('exit'), 26));
-    if (row && oc) {
-      y += 72;
-      c.add(
-        new Button(this, cx, y, 320, 58, row.label, () => {
-          this.closeOverlay();
-          oc.pauseOp(row.op);
-        }, row.op === 'stop' ? UI.amber : UI.blue, 20)
-          .setIcon(icon('pause'), 26)
-          .setEnabled(row.on),
-      );
-      c.add(txt(this, cx, y + 47, row.note, 16, row.on ? '#cfe3df' : UI.goldHex, 800).setOrigin(0.5));
-    }
-    // test oyuncusu (§50): panelin sol alt köşesinde, Maçtan Çık'ın sol kenarı hizasında test araçları; başka
-    // hiçbir şey kaymaz. 812'de görünen ≈73×28, dokunma ≈78×48 CSS px (≥44)
-    if (tester) {
-      c.add(
-        new Button(this, cx - 160 + 70, top + H + extra - 52, 140, 54, 'Test', async () => {
-          const r = await unlockTesterTools(this);
-          if (r !== 'ok' || !this.scene.isActive()) return;
-          const local = this.ctrl instanceof LocalController ? this.ctrl : null;
-          showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });
-        }, 0x8a55ec, 18)
-          .setIcon(icon('bolt'), 22)
-          .setHitSize(150, 92),
-      );
-    }
+    oyunMenusu(
+      this,
+      {
+        ses: () => this.toggleSound(),
+        kapat: () => this.closeOverlay(),
+        // öğretici takılırsa: hazır eli baştan kur
+        ogretici: this.tutorial ? () => void this.scene.restart(ogreticiMasasi(ogreticiTuru(this.mode.tutorial), this.mode.tutorialSection)) : undefined,
+        cik: () => this.confirmExit(),
+        durdur:
+          row && oc
+            ? {
+                row,
+                run: () => {
+                  this.closeOverlay();
+                  oc.pauseOp(row.op);
+                },
+              }
+            : undefined,
+        // test oyuncusu (§50)
+        test: profile().tester ? () => void this.testAraclari() : undefined,
+      },
+      (h, cy) => {
+        const c = this.openOverlay('menu', OYUN_MENU_W, h, true, cy, false);
+        this.closeOnOutside(c, OYUN_MENU_W, h, cy);
+        return c;
+      },
+    );
+  }
+
+  private async testAraclari() {
+    const r = await unlockTesterTools(this);
+    if (r !== 'ok' || !this.scene.isActive()) return;
+    const local = this.ctrl instanceof LocalController ? this.ctrl : null;
+    showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });
   }
 
   /**

@@ -8,6 +8,7 @@ import { sfx } from '../sfx';
 import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
 import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { accountPanel } from './accountPanel';
+import { acKapaSerit } from './acKapa';
 import { Button } from './Button';
 import { GIZLILIK_YAYINDA } from '../gizlilik';
 import { gizlilikMetni } from './gizlilikWin';
@@ -16,7 +17,7 @@ import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
 import { settingList } from './settingRows';
 import { type KutuSatiri, type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
-import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
+import { fitText, header, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, applyMotion, dur, motionReduced } from './tokens';
 
 /**
@@ -166,37 +167,22 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
   };
 
   /** Kutuların altında boydan boya aç/kapa: arkadaş odasında kurucunun masası yerine kendi masam. Yeni oyunda geçerli olur. */
-  const masaSeridi = (bx: number, by: number) => {
-    const w = 3 * TILE_W + 2 * GAP;
-    const my = by + SERIT_H / 2 - 3;
-    const b = scene.add.graphics();
-    const img = scene.add.image(bx + 42, my, icon('home')).setDisplaySize(28, 28);
-    const ad = txt(scene, bx + 80, my, 'Hep kendi masamı göster', 25, '#ffffff', 900).setOrigin(0, 0.5);
-    const not = txt(scene, ad.x + ad.width + 14, my + 1, 'arkadaş odasında', 21, UI.muted, 800).setOrigin(0, 0.5);
-    const d = txt(scene, bx + w - 24, my, '', 23, UI.muted, 900).setOrigin(1, 0.5);
-    const z = scene.add.zone(bx + w / 2, by + SERIT_H / 2, w, SERIT_H).setInteractive({ useHandCursor: true });
-    const alt = scene.add.zone(bx + w / 2, by + SERIT_H + 12, w, 24).setInteractive({ useHandCursor: true });
-    body.add([b, img, ad, not, d, z, alt]);
-    const ciz = () => {
-      const on = profile().kendiMasam === true;
-      b.clear();
-      b.fillStyle(0x06191b, 1).fillRoundedRect(bx, by, w, SERIT_H, 20);
-      b.fillStyle(on ? 0x1d7a50 : 0x173034, 1).fillRoundedRect(bx + 3, by + 3, w - 6, SERIT_H - 9, 18);
-      b.lineStyle(3, on ? 0x5fe08a : 0x3a5c60, 1).strokeRoundedRect(bx + 4.5, by + 4.5, w - 9, SERIT_H - 12, 16.5);
-      b.fillStyle(on ? 0x0f4a30 : 0x0a2023, 1).fillCircle(bx + 42, my, 22);
-      img.setAlpha(on ? 1 : 0.65);
-      not.setColor(on ? '#d2ffe2' : UI.muted);
-      d.setText(on ? 'Açık' : 'Kapalı').setColor(on ? '#d2ffe2' : UI.muted);
-    };
-    const cevir = () => {
-      profile().kendiMasam = profile().kendiMasam ? undefined : true;
-      saveProfile();
-      ciz();
-    };
-    pressable(z, cevir, 20);
-    onTap(alt, cevir);
-    ciz();
-  };
+  const masaSeridi = (bx: number, by: number) =>
+    acKapaSerit(scene, body, {
+      x: bx,
+      y: by,
+      w: 3 * TILE_W + 2 * GAP,
+      h: SERIT_H,
+      name: 'Hep kendi masamı göster',
+      note: 'arkadaş odasında',
+      ic: () => 'home',
+      on: () => profile().kendiMasam === true,
+      flip: () => {
+        profile().kendiMasam = profile().kendiMasam ? undefined : true;
+        saveProfile();
+      },
+      alt: 24,
+    });
 
   const home = () => {
     const y = size(HOME_W, HOME_H);
