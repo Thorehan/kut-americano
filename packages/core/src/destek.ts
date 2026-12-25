@@ -227,7 +227,7 @@ export async function kutuList(store: KutuStore, f: KutuFiltre, now = Date.now()
     .sort(orderOf)
     .filter((x) => !cur || x.at < Number(cur[1]) || (x.at === Number(cur[1]) && x.ref > cur[2]));
   const list = rows.slice(0, DESTEK.sayfa);
-  const last = list.at(-1);
+  const last = list[list.length - 1];
   return { list, ...(rows.length > list.length && last ? { sonra: `${last.at}.${last.ref}` } : {}), yeni: { mesaj: count('mesaj'), bildirim: count('bildirim') } };
 }
 

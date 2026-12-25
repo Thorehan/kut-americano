@@ -50,14 +50,14 @@ type Kume = Parca[];
 /** İşaretli yazıyı `maxW` genişliğe satırlar. `olc` yazının, `tw` taşın genişliği. */
 export function satirla(metin: string, olc: (s: string) => number, tw: number, maxW: number): Satir[] {
   const paragraflar: Kume[][] = [[[]]];
-  const ekle = (p: Parca) => paragraflar.at(-1)!.at(-1)!.push(p);
+  const ekle = (p: Parca) => paragraflar.slice(-1)[0].slice(-1)[0].push(p);
   for (const p of parcala(metin)) {
     if (typeof p !== 'string') ekle(p);
     else
       for (const q of p.split(/(\n| +)/)) {
         if (!q) continue;
         if (q === '\n') paragraflar.push([[]]);
-        else if (/^ +$/.test(q)) paragraflar.at(-1)!.push([]);
+        else if (/^ +$/.test(q)) paragraflar[paragraflar.length - 1].push([]);
         else ekle(q);
       }
   }

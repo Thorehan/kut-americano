@@ -42,7 +42,7 @@ let acik: { sc: Phaser.Scene; c: Kap; kapat: () => void }[] = [];
 /** Android geri tuşu: en üstteki öğretici penceresi X'ine basılmış gibi kapanır. Pencere yoksa false. */
 export function ogreticiGeri(sc: Phaser.Scene): boolean {
   acik = acik.filter((w) => w.c.active && !w.c.getData('closing'));
-  const w = acik.filter((x) => x.sc === sc).at(-1);
+  const w = acik.filter((x) => x.sc === sc).pop();
   w?.kapat();
   return !!w;
 }

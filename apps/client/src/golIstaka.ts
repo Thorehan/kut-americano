@@ -67,7 +67,7 @@ const GOLLER: Record<string, Gol> = {
 export const GOL_ISTAKA_IDS = Object.keys(GOLLER);
 
 /** Bu ıstakanın çizimi burada mı. */
-export const golIstaka = (id: string | undefined): boolean => Object.hasOwn(GOLLER, id ?? '');
+export const golIstaka = (id: string | undefined): boolean => Object.prototype.hasOwnProperty.call(GOLLER, id ?? '');
 
 export const golTohumu = (id: string): string => GOLLER[id].tohum;
 

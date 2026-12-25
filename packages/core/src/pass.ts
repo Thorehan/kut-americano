@@ -350,7 +350,7 @@ export function paidReward(tier: number, theme?: PassTheme | null): PassReward {
  */
 export function ucretliOdul(theme: PassTheme, tier: number): Extract<PassReward, { kind: 'paid' }> | null {
   const { sozler, esyalar, ana } = theme.paid;
-  if (Object.hasOwn(PAID_SET_TIERS, tier)) {
+  if (Object.prototype.hasOwnProperty.call(PAID_SET_TIERS, tier)) {
     const r = paidReward(tier, theme);
     return r.kind === 'paid' ? { ...r, tur: 'set' } : null;
   }

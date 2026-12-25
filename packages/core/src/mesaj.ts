@@ -30,7 +30,7 @@ export function msg(strings: TemplateStringsArray, ...vals: (string | number | P
   const parts: MsgPart[] = [];
   const add = (p: MsgPart | undefined) => {
     if (p === undefined || p === '') return;
-    if (typeof p === 'string' && typeof parts.at(-1) === 'string') parts[parts.length - 1] += p;
+    if (typeof p === 'string' && typeof parts[parts.length - 1] === 'string') parts[parts.length - 1] += p;
     else parts.push(p);
   };
   strings.forEach((s, i) => {

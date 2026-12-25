@@ -1755,7 +1755,7 @@ export class TutorialRunner {
       }
     }
     this.removeGuides();
-    const h = this.getState().history.at(-1);
+    const h = this.getState().history.slice(-1)[0];
     const okeyle = h?.finishType === 'okey' || h?.finishType === 'ciftOkey';
     ogreticiBitis(this.scene, { id, bolum: this.stage === 'long' ? this.section : null, hepsi, okeyle, rozet, cik: this.onExit });
     sfx.win();

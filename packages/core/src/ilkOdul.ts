@@ -188,7 +188,7 @@ export async function ilkRequest(
   if (op === 'test') {
     if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const ilk: Record<string, IlkData | undefined> = { sifirla: undefined, hak: { hak: now }, bilet: { hak: now, al: now } };
-    if (typeof b.op !== 'string' || !Object.hasOwn(ilk, b.op)) return err(400, 'Geçersiz istek.');
+    if (typeof b.op !== 'string' || !Object.prototype.hasOwnProperty.call(ilk, b.op)) return err(400, 'Geçersiz istek.');
     rec = { ...rec, ilk: ilk[b.op] };
     await store.save(rec);
     return { status: 200, body: ilkField(rec, a, now) };

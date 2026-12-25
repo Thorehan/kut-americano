@@ -405,7 +405,7 @@ const ISTAKALAR: Readonly<Record<string, Istaka>> = {
 export const CEMRE_ISTAKA_IDS = Object.keys(ISTAKALAR);
 
 /** Bu ıstakanın çizimi burada mı. */
-export const cemreIstaka = (id: string | undefined): boolean => Object.hasOwn(ISTAKALAR, id ?? '');
+export const cemreIstaka = (id: string | undefined): boolean => Object.prototype.hasOwnProperty.call(ISTAKALAR, id ?? '');
 
 /** Istaka tahtası (`yol` tahtanın yuvarlak köşeli sınırını açar; bkz. drawRackBoard). */
 export function cemreIstakaCiz(c: Ctx, w: number, h: number, id: string, shelves: number[], yol: Yol, r: number) {

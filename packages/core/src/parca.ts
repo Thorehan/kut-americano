@@ -84,7 +84,7 @@ for (const [id, d] of Object.entries(PARCA_ESYA)) HAVUZ[d].push(id);
 /** Derecenin mağazadaki en ucuz eşyası (set indirimiyle): parçaların KP karşılığı bunu geçemez. İstemci testi fiyatlarla karşılaştırır. */
 export const PARCA_TABAN: Readonly<Record<ParcaDerece, number>> = { seyrek: 750, nadir: 3375, efsane: 9000 };
 
-const dereceOf = (esya: unknown): ParcaDerece | null => (typeof esya === 'string' && Object.hasOwn(PARCA_ESYA, esya) ? PARCA_ESYA[esya] : null);
+const dereceOf = (esya: unknown): ParcaDerece | null => (typeof esya === 'string' && Object.prototype.hasOwnProperty.call(PARCA_ESYA, esya) ? PARCA_ESYA[esya] : null);
 
 // ------------------------------------------------------------------ sunucu ayarı
 
@@ -263,7 +263,7 @@ const yuzde = (p: number, rand: Rand): boolean => rand() * 100 < p;
 function dereceCek(a: ParcaDeger, rand: Rand): ParcaDerece {
   let x = rand() * 100;
   for (const d of PARCA_DERECE) if ((x -= a.dagilim[d]) < 0) return d;
-  return PARCA_DERECE.filter((d) => a.dagilim[d] > 0).at(-1)!;
+  return PARCA_DERECE.filter((d) => a.dagilim[d] > 0).pop()!;
 }
 
 /** Parçası gelecek eşya: başlanmış eşya sayısı sınırdaysa onlardan biri, değilse yenisi. */

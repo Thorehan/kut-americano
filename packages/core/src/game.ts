@@ -291,7 +291,7 @@ function contractMissed(c: Contract): { text: string; parts?: MsgPart[] } {
   const tail = ' (fazlalık taş o sırada inemez)';
   const [first, ...rest] = c.descriptionParts ?? [];
   // örnek hep yazıyla başlar ve biter: baş ve son bitişik yazıya eklenir
-  const parts = typeof first === 'string' ? [head + first, ...rest.slice(0, -1), `${rest.at(-1)}${tail}`] : undefined;
+  const parts = typeof first === 'string' ? [head + first, ...rest.slice(0, -1), `${rest[rest.length - 1]}${tail}`] : undefined;
   return { text: `${head}${c.description}${tail}`, ...(parts ? { parts } : {}) };
 }
 

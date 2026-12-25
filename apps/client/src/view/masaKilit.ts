@@ -51,5 +51,5 @@ export function masaAcilis(onceki: MasaKayit | null, id: string, acikMi: (t: Tab
   const acik = TABLES.map((t) => t.id).filter(acikMi);
   if (!onceki || onceki.id !== id) return { kayit: { id, acik, yeni: [] }, kutla: null };
   const yeni = acik.filter((t) => !onceki.acik.includes(t));
-  return { kayit: { id, acik: TABLES.map((t) => t.id).filter((t) => acik.includes(t) || onceki.acik.includes(t)), yeni: [...onceki.yeni.filter((t) => !yeni.includes(t)), ...yeni] }, kutla: yeni.at(-1) ?? null };
+  return { kayit: { id, acik: TABLES.map((t) => t.id).filter((t) => acik.includes(t) || onceki.acik.includes(t)), yeni: [...onceki.yeni.filter((t) => !yeni.includes(t)), ...yeni] }, kutla: yeni[yeni.length - 1] ?? null };
 }

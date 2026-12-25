@@ -96,7 +96,7 @@ export function rackLines(order: readonly (number | null)[], maxW: number): { li
   }
   const trim = (l: (number | null)[]) => {
     while (l[0] === null) l.shift();
-    while (l.at(-1) === null) l.pop();
+    while (l[l.length - 1] === null) l.pop();
     return l;
   };
   const lines = [trim(order.slice(0, cut)), trim(order.slice(cut))];
