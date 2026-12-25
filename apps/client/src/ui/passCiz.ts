@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { EMOTES, PASS_THEMES, type PassPiece } from '@kut/core';
 import { sarayIsik } from '../kisSarayi';
-import { passTeaser, passTheme } from '../pass';
+import { ekranTemasi, passTeaser, passTheme } from '../pass';
 import type { PassEki } from '../passEk';
 import { ikiSatir } from '../passSoz';
 import { profile, THEMES, type ThemeItem } from '../profile';
@@ -43,26 +43,44 @@ export function esyaCiz(scene: Phaser.Scene, c: Phaser.GameObjects.Container, id
   themeThumb(scene, c, { id, kind } as ThemeItem, x, y, k);
 }
 
-/** Pass setinin arkasındaki durağan kuzey ışığı (w×h). */
-export function kuzeyIsigi(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.Image {
-  const key = 'pass-kuzey-isigi';
+/** Ekrandaki ay Kış Masalı mı: kar noktaları ve kuzey ışığı yalnız onda çizilir. */
+export const kisAyi = (): boolean => (ekranTemasi()?.id ?? 'kis') === 'kis';
+
+/** Pass setinin arkasındaki durağan ışık (w×h): kışın kuzey ışığı, öbür aylarda sade bahar ışığı. */
+export function setIsigi(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.Image {
+  const kis = kisAyi();
+  const key = kis ? 'pass-kuzey-isigi' : 'pass-bahar-isigi';
   if (!scene.textures.exists(key)) {
     const tx = scene.textures.createCanvas(key, 480, 300)!;
-    sarayIsik(tx.getContext(), 480, 300);
+    if (kis) sarayIsik(tx.getContext(), 480, 300);
+    else baharIsigi(tx.getContext(), 480, 300);
     tx.refresh();
   }
   return scene.add.image(x, y, key).setDisplaySize(w, h);
 }
 
+/** Ortadan yayılan yumuşak yeşil ışık. */
+function baharIsigi(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.save();
+  c.scale(1, h / w);
+  const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  g.addColorStop(0, 'rgba(142,205,150,0.5)');
+  g.addColorStop(0.55, 'rgba(96,170,150,0.24)');
+  g.addColorStop(1, 'rgba(96,170,150,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, w);
+  c.restore();
+}
+
 /** Beş parçalı set kolajı: masa arkada, ıstaka önde, taş ve arka üst köşelerde, çerçeve ortada. */
 export function drawSet(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, s: number, ucretli = false) {
-  if (ucretli) c.add(kuzeyIsigi(scene, x, y - 4 * s, 214 * s, 124 * s));
+  if (ucretli) c.add(setIsigi(scene, x, y - 4 * s, 214 * s, 124 * s));
   drawPiece(scene, c, 'felt', x, y - 6 * s, 128 * s, ucretli);
   drawPiece(scene, c, 'tile', x - 46 * s, y - 42 * s, 60 * s, ucretli);
   drawPiece(scene, c, 'back', x + 46 * s, y - 42 * s, 60 * s, ucretli);
   drawPiece(scene, c, 'rack', x, y + 36 * s, 100 * s, ucretli);
   drawPiece(scene, c, 'frame', x, y - 13 * s, 46 * s, ucretli);
-  if (ucretli) {
+  if (ucretli && kisAyi()) {
     const g = scene.add.graphics();
     g.fillStyle(SNOW, 0.95);
     for (const [dx, dy, r] of [[-62, -4, 5], [62, -2, 5], [-56, 44, 4], [58, 46, 5]]) star8(g, x + dx * s, y + dy * s, r * s, 0.3);

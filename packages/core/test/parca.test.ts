@@ -637,8 +637,9 @@ describe('Küt Pass kutuları', () => {
     const gec = await dolu();
     await gec.kademe(3, null);
     const subat = await gec.al(A, { posta: 1, parca: 1 }, NOW + 30 * GUN);
-    expect(pass(subat)).not.toHaveProperty('kutu');
+    expect(pass(subat)).toMatchObject({ m: '2027-02', kutu: PASS_THEMES.cemre.kutu, claimed: [] });
     expect(await gec.kutular()).toEqual([]);
+    expect(pass(await gec.al(A, { posta: 1, parca: 1 }, NOW + 60 * GUN))).not.toHaveProperty('kutu'); // Mart: Pass yok
   });
 
   it('ertesi yıl aynı ayda kutular yeniden kazanılır', async () => {

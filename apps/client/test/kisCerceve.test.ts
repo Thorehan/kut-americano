@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PAID_ITEMS } from '@kut/core';
 import { THEMES } from '../src/profile';
+import { CEMRE_CERCEVE } from '../src/ui/cemreCerceve';
 import { KIS_CERCEVE } from '../src/ui/kisCerceve';
 
 /** Çizilen her noktayı toplayan sahte çizim yüzeyi. */
@@ -35,11 +36,13 @@ const YERLER: [string, number, number, number, number][] = [
 
 it('ücretli yolun set dışı her çerçevesinin çizimi ve adı var', () => {
   const ids = [...PAID_ITEMS].filter((i) => i.startsWith('frame-') && i !== 'frame-kis-ustun').sort();
-  expect(Object.keys(KIS_CERCEVE).sort()).toEqual(ids);
+  const ucretsiz = ['frame-cemre', 'frame-cemre-filiz'];
+  expect([...Object.keys(KIS_CERCEVE), ...Object.keys(CEMRE_CERCEVE)].filter((i) => !ucretsiz.includes(i)).sort()).toEqual(ids);
+  for (const id of ucretsiz) expect([!!CEMRE_CERCEVE[id], THEMES.find((t) => t.id === id)?.ucretli], id).toEqual([true, undefined]);
   for (const id of ids) expect(THEMES.find((t) => t.id === id), id).toMatchObject({ kind: 'frame', price: 0, ucretli: true });
 });
 
-describe.each(Object.entries(KIS_CERCEVE))('%s', (_, ciz) => {
+describe.each([...Object.entries(KIS_CERCEVE), ...Object.entries(CEMRE_CERCEVE)])('%s', (_, ciz) => {
   it.each(YERLER)('%s: adla arasında en az 3 birim kalır', (_yer, r, x, ust, alt) => {
     const sag = Math.max(...noktalar(ciz, r).filter(([, y]) => y >= ust && y <= alt).map(([px]) => px));
     expect(x - sag).toBeGreaterThanOrEqual(3);

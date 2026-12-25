@@ -5,7 +5,7 @@
  * Taş yüzü, taş arkası ve çuha yalnız oyuncu profilinde gösterilir; masada herkes kendi seçtiğini görür.
  */
 
-import { isPaidPassItem } from './pass';
+import { PASS_THEMES, isPaidPassItem } from './pass';
 
 export const RACK_IDS = [
   'rack-ceviz',
@@ -45,6 +45,10 @@ export const RACK_IDS = [
   // mağazada süreli satılanlar (Göl Kıyısı, Sabah Buzu; sureli.ts)
   'rack-gol-kiyisi',
   'rack-sabah-buzu',
+  // Küt Pass: Cemre (sonrakiler ücretli yol; kardelen ana ürün)
+  'rack-cemre',
+  'rack-cemre-ustun',
+  'rack-cemre-kardelen',
 ] as const;
 export type RackId = (typeof RACK_IDS)[number];
 export const DEFAULT_RACK: RackId = 'rack-ceviz';
@@ -74,6 +78,17 @@ export const FRAME_IDS = [
   'frame-kis-pars',
   'frame-kis-fener',
   'frame-kis-atesbuz',
+  // Küt Pass: Cemre (ücretsiz yol iki çerçeve, sonrakiler ücretli yol)
+  'frame-cemre',
+  'frame-cemre-filiz',
+  'frame-cemre-ustun',
+  'frame-cemre-cig',
+  'frame-cemre-kelebek',
+  'frame-cemre-kardelen',
+  'frame-cemre-kirlangic',
+  'frame-cemre-gokkusagi',
+  'frame-cemre-nergis',
+  'frame-cemre-uckor',
 ] as const;
 export type FrameId = (typeof FRAME_IDS)[number];
 
@@ -103,6 +118,9 @@ export const TILE_IDS = [
   'tile-firuze',
   'tile-kehribar',
   'tile-samanyolu',
+  // Küt Pass: Cemre, ücretli yolda Badem Çiçeği
+  'tile-cemre',
+  'tile-cemre-ustun',
 ] as const;
 export type TileId = (typeof TILE_IDS)[number];
 
@@ -130,6 +148,11 @@ export const BACK_IDS = [
   'back-ebru',
   'back-koy',
   'back-samanyolu',
+  // Küt Pass: Cemre (sonrakiler ücretli yol)
+  'back-cemre',
+  'back-cemre-ustun',
+  'back-cemre-yagmur',
+  'back-cemre-leylek',
 ] as const;
 export type BackId = (typeof BACK_IDS)[number];
 
@@ -149,12 +172,18 @@ export const FELT_IDS = [
   'felt-kis-ustun',
   // ücretli Pass, set dışı (Donmuş Göl)
   'felt-kis-gol',
+  // Küt Pass: Cemre (sonrakiler ücretli yol)
+  'felt-cemre',
+  'felt-cemre-ustun',
+  'felt-cemre-dere',
 ] as const;
 export type FeltId = (typeof FELT_IDS)[number];
 
+const PASS_RACKS: ReadonlySet<string> = new Set(Object.values(PASS_THEMES).map((t) => t.set.rack));
+
 /** Rozetle ya da pass'le açılan ıstakalar (Altın Varak, usta ve ay ıstakaları): botlara verilmez. */
 export function isEarnedRack(id: string): boolean {
-  return id === 'rack-altin' || id.startsWith('rack-usta-') || id === 'rack-kis' || isPaidPassItem(id);
+  return id === 'rack-altin' || id.startsWith('rack-usta-') || PASS_RACKS.has(id) || isPaidPassItem(id);
 }
 
 /** Yalnız oyuncuların taktığı satılık ıstakalar: botlara verilmez. */

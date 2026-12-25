@@ -59,7 +59,7 @@ describe('§72 A katalog', () => {
   });
 
   it('setler: beş farklı tür; usta setinde hepsi usta, KP setinde hiçbiri usta değil', () => {
-    expect(P.SETS).toHaveLength(7); // + §72 B Kış Masalı (pass seti)
+    expect(P.SETS).toHaveLength(8); // + §72 B Kış Masalı ve Cemre (pass setleri)
     for (const st of P.SETS) {
       const items = st.items.map((id) => P.THEMES.find((t) => t.id === id)!);
       expect(items.every(Boolean), st.id).toBe(true);

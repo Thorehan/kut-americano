@@ -1,5 +1,5 @@
 import { PASS, PASS_THEMES, freeReward, nextPassMonth, passMonthEnd, passMonthKey, passMonthStart, passThemeOf, type PassReward, type PassTheme, type PassView } from '@kut/core';
-import { profile, saveProfile, thisWeek, today, type Gain, grant } from './profile';
+import { bindEkrandakiPass, profile, saveProfile, thisWeek, today, type Gain, grant } from './profile';
 import { DAILY_TASKS, WEEKLY_TASKS, taskDef } from './progress';
 import { applyIlk } from './ilkOdul';
 import { applyParca } from './parca';
@@ -218,6 +218,10 @@ export function passCardKind(v: PassView | null = view, hasAccount = true, now =
 export function passTheme(v: PassView | null = view) {
   return v?.theme ? (PASS_THEMES[v.theme] ?? null) : null;
 }
+
+/** Ekrandaki ayın teması: açık ayınki, takvimdeki ay ya da duyurusu çıkan gelecek ay. */
+export const ekranTemasi = (now = Date.now()): PassTheme | null => passTheme() ?? passThemeOf(passMonthKey(now)) ?? passTeaser(now)?.theme ?? null;
+bindEkrandakiPass(() => ekranTemasi()?.id ?? null);
 
 export function passRewardOf(tier: number, v: PassView | null = view): PassReward | null {
   const t = passTheme(v);

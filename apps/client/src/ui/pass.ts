@@ -21,7 +21,7 @@ import { kapaliKutu } from './parcaCiz';
 import { parcaPencereAcik } from './parcaGeri';
 import { kutuAc } from './parcaKutusu';
 import { oranPenceresi } from './parcaWin';
-import { CELL_ART, ICE, SNOW, drawPiece, drawSet, ekCiz, emotePic, esyaCiz, kuzeyIsigi, monthAt, monthName, sozBalonu } from './passCiz';
+import { CELL_ART, ICE, SNOW, drawPiece, drawSet, ekCiz, emotePic, esyaCiz, kisAyi, monthAt, monthName, setIsigi, sozBalonu } from './passCiz';
 import { anaPencere, ucretliAlindi, ucretliAlt, ucretliEtiket, ucretliHucre, ucretliSon } from './passUcretli';
 import { fmt, showGain } from './rewards';
 import { fitText, header, onTap, panel, popIn, star8, txt } from './text';
@@ -427,7 +427,7 @@ function closedTeaser(scene: Phaser.Scene, c: Phaser.GameObjects.Container, t: {
   panel(g, 40, 104, 520, 512, 26, 0x10305a, 0.96, UI.gold, 0.9);
   panel(g, 590, 104, 650, 512, 26, UI.panel, 0.96, UI.stroke, 1);
   g.fillStyle(SNOW, 0.45);
-  for (const [x, y, r] of [[78, 140, 5], [520, 150, 4], [86, 470, 4], [524, 456, 5], [150, 210, 3], [470, 220, 3]]) star8(g, x, y, r, 0.35);
+  if (kisAyi()) for (const [x, y, r] of [[78, 140, 5], [520, 150, 4], [86, 470, 4], [524, 456, 5], [150, 210, 3], [470, 220, 3]]) star8(g, x, y, r, 0.35);
   c.add(g);
   c.add(header(scene, 300, 104, `${theme.name.toLocaleUpperCase('tr')} SETİ`));
   drawSet(scene, c, 300, 316, 1.75);
@@ -853,7 +853,7 @@ function showIkiSet(scene: Phaser.Scene, theme: PassTheme, ucAcik: boolean) {
   pg.lineStyle(2, UI.stroke, 0.9).strokeRoundedRect(sol - PW / 2, PY, PW, PH, 18);
   pg.fillStyle(0x0a1538, 1).fillRoundedRect(sag - PW / 2, PY, PW, PH, 18);
   pg.lineStyle(3, UI.gold, 1).strokeRoundedRect(sag - PW / 2, PY, PW, PH, 18);
-  c.add([pg, kuzeyIsigi(scene, sag, PY + 120, PW - 16, 214)]);
+  c.add([pg, setIsigi(scene, sag, PY + 120, PW - 16, 214)]);
   const yaz = (x: number, dy: number, s: string, boy: number, renk: string) => c.add(fitText(txt(scene, x, PY + dy, '', boy, renk, 900).setOrigin(0.5), s, PW - 40, boy, 13));
   yaz(sol, 250, theme.name, 24, '#ffffff');
   yaz(sag, 250, theme.paid.name, 24, UI.goldHex);
@@ -1212,7 +1212,7 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   g.fillStyle(SNOW, 0.5);
   // alttaki iki kar noktası ilerleme kartında yok: "Kademe 8 · 40 puan kaldı" satırının uçlarına biner
   const ilerleme = !tease && !noAcc && !!v;
-  for (const [dx, dy, r] of [[-84, -62, 3], [84, -60, 3], ...(ilerleme ? [] : [[-80, 44, 4], [80, 40, 4]])]) star8(g, dx, dy, r, 0.35);
+  if (kisAyi()) for (const [dx, dy, r] of [[-84, -62, 3], [84, -60, 3], ...(ilerleme ? [] : [[-80, 44, 4], [80, 40, 4]])]) star8(g, dx, dy, r, 0.35);
   g.fillStyle(UI.gold, 1);
   star8(g, -66, -44, 8, 0.5);
   star8(g, 66, -44, 8, 0.5);

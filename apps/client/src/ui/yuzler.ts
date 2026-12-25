@@ -1,3 +1,4 @@
+import { CEMRE_YUZ_ROWS } from './cemreYuz';
 import type { PathRow } from './yolCiz';
 
 /**
@@ -25,6 +26,9 @@ export const PASS_FACES: readonly { item: string; deger: string; ad: string }[] 
   { item: 'yuz-atkili', deger: '👨‍🦰', ad: 'Atkılı' },
   { item: 'yuz-kestaneci', deger: '🧑‍🍳', ad: 'Kestaneci' },
   { item: 'yuz-kis-sultani', deger: '👳', ad: 'Kış Sultanı' }, // ücretli yol
+  { item: 'yuz-yagmurluk', deger: '🧒', ad: 'Yağmurluklu' },
+  { item: 'yuz-cicekci', deger: '👩‍🌾', ad: 'Çiçekçi' },
+  { item: 'yuz-bahcivan', deger: '👨‍🌾', ad: 'Bahçıvan' },
 ];
 
 /** Oyuncunun seçebileceği resimler: 8 karakter, ardından Pass'te kazandıkları. */
@@ -323,4 +327,6 @@ export const FACE_ROWS: PathRow[][] = [
     ['M44 70.4 q6 5 12 0 q-1 5.4 -6 5.4 q-5 0 -6 -5.4z', '#fff', K, 2.2],
     ['M50 63.4 q-7 -3.6 -12 1.6 q-3 3 -6 1.4 q3.6 6.6 11 4.8 q4.6 -1.2 7 -3.6 q2.4 2.4 7 3.6 q7.4 1.8 11 -4.8 q-3 1.6 -6 -1.4 q-5 -5.2 -12 -1.6z', '#4a2f22', K, 2.4],
   ],
+  // Yağmurluklu, Çiçekçi, Bahçıvan (Küt Pass · Cemre)
+  ...CEMRE_YUZ_ROWS,
 ];

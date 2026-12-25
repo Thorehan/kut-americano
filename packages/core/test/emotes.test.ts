@@ -24,13 +24,17 @@ function roomWith(n: number) {
 }
 
 describe('hazır ifade listesi', () => {
-  it('7 emoji + 16 söz (+ Küt Pass: dört tepki, on söz), kimlikler benzersiz', () => {
+  it('7 emoji + 16 söz (+ Küt Pass: iki ayın sekiz tepkisi, yirmi sözü), kimlikler benzersiz', () => {
     expect(EMOTES.filter((e) => e.kind === 'emoji' && !e.pass)).toHaveLength(7);
     expect(EMOTES.filter((e) => e.kind === 'say' && !e.pass)).toHaveLength(16);
     // sözlerde klavye emojisi yok
     expect(EMOTES.filter((e) => e.kind === 'say' && /\p{Extended_Pictographic}/u.test(e.text))).toEqual([]);
-    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual(['kardan', 'kartanesi', 'usuyen', 'salep', 'soba', 'elim', 'kestane', 'kartatili', 'saraybizim', 'saraya', 'buzhamle', 'cig', 'kartopu', 'kisuykusu']);
-    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(37);
+    expect(EMOTES.filter((e) => e.pass).map((e) => e.id)).toEqual([
+      ...['kardan', 'kartanesi', 'usuyen', 'salep', 'filiz', 'cemre', 'cicekveren', 'hapsiran'],
+      ...['soba', 'elim', 'kestane', 'kartatili', 'saraybizim', 'saraya', 'buzhamle', 'cig', 'kartopu', 'kisuykusu'],
+      ...['cemredustu', 'buzlar', 'elimisindi', 'baharkapida', 'cicekgibi', 'yeserdi', 'nezle', 'tomurcuk', 'leylekgetirdi', 'cicekactim'],
+    ]);
+    expect(new Set(EMOTES.map((e) => e.id)).size).toBe(51);
     expect(isEmoteId('think')).toBe(true);
     expect(emoteText('think')).toBe('🤔');
     expect(emoteText('congrats')).toBe('Tebrikler!');
