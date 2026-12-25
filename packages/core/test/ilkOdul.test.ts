@@ -309,9 +309,13 @@ describe('bileti kullanma', () => {
     const h = await w.hakli();
     await h.ilk('al');
     expect((await h.ilk('kullan', { ay: '2026-12' })).body.reason).toBe('ay');
+    // ay dönünce bilet yeni ayın Pass'ine geçer; eski ayla kullanılamaz
     w.git(an(2027, 2, 1, 0));
+    expect(await h.oku()).toMatchObject({ durum: 'bilet', ay: '2027-02' });
+    expect((await h.ilk('kullan', { ay: '2027-01' })).body.reason).toBe('ay');
+    w.git(an(2027, 3, 1, 0));
     expect(await h.oku()).toEqual({ durum: 'bilet' });
-    expect((await h.ilk('kullan', { ay: '2027-01' })).body.reason).toBe('sezon');
+    expect((await h.ilk('kullan', { ay: '2027-02' })).body.reason).toBe('sezon');
     w.git(an(2028, 1, 5));
     expect((await h.ilk('kullan', { ay: '2028-01' })).body.pass?.paid?.sahip).toBe(true);
     w.git(an(2029, 1, 5));

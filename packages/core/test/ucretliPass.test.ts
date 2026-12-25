@@ -47,6 +47,7 @@ import {
 // Küt Pass'in ücretli yolu: sahiplik kaydı, ödül alma, ücretli eşya denetimi.
 const JAN = Date.UTC(2027, 0, 13, 9);
 const FEB = Date.UTC(2027, 1, 3, 9);
+const MART = Date.UTC(2027, 2, 3, 9);
 const JAN28 = Date.UTC(2028, 0, 5, 9);
 const KIS = PASS_THEMES.kis;
 const SET = KIS.paid.set;
@@ -106,8 +107,21 @@ describe('ayar', () => {
 
   it('pass olmayan ayda alan yok, ödül yok', async () => {
     const h = await sahip();
-    expect((await h.ask('get', null, FEB)).body.pass).not.toHaveProperty('paid');
-    expect((await h.al('paid', 3, FEB)).status).toBe(404);
+    expect((await h.ask('get', null, MART)).body.pass).not.toHaveProperty('paid');
+    expect((await h.al('paid', 3, MART)).status).toBe(404);
+  });
+
+  it('Ocak yolu Şubat yolunu açmaz; Şubat kendi eşyalarını verir, Ocak eşyaları kalır', async () => {
+    const CEMRE = PASS_THEMES.cemre;
+    const h = await sahip();
+    await h.al('paid', 3);
+    expect((await h.ask('get', null, FEB)).body.pass).toMatchObject({ m: '2027-02', theme: 'cemre', claimed: [], paid: { sahip: false, claimed: [], ana: { urun: CEMRE.paid.ana!.item, parca: [] } } });
+    expect((await h.al('paid', 3, FEB)).status).toBe(403);
+    const rec = await h.rec();
+    await h.store.save(ucretliVer({ ...rec, pass: { ...emptyPass(FEB), pts: PASS.tiers * PASS.step } }, '2027-02', 'test', FEB));
+    for (const t of KADEME) expect((await h.al('paid', t, FEB)).status, `kademe ${t}`).toBe(200);
+    expect((await h.rec()).passItems).toEqual(expect.arrayContaining([SET.tile, ...Object.values(CEMRE.paid.set), CEMRE.paid.ana!.item]));
+    expect((await h.rec()).passItems).not.toContain(ANA.item);
   });
 });
 

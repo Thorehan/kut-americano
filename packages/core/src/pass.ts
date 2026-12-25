@@ -230,9 +230,9 @@ export function isPaidPassItem(id: string): boolean {
 
 /**
  * Hangi ay hangi tema (yılın ayı → tema; her yıl aynı ay yeniden kazanılabilir). Listede olmayan
- * ayda pass yoktur. İlk ay Ocak 2027 (İstişare §72 B kararı: Kış Masalı); Şubat boş, sonraki tema ayrı karar.
+ * ayda pass yoktur. İlk ay Ocak 2027 (İstişare §72 B kararı: Kış Masalı), ardından Şubat (Cemre); sonraki temalar ayrı karar.
  */
-export const PASS_SCHEDULE: Record<number, string> = { 1: 'kis' };
+export const PASS_SCHEDULE: Record<number, string> = { 1: 'kis', 2: 'cemre' };
 
 let previewTheme: string | null = null;
 let previewPts = 0;

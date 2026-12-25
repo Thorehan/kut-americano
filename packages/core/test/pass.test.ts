@@ -57,9 +57,11 @@ describe('Küt Pass: takvim (İstanbul saati)', () => {
   it('yalnız takvimdeki aylarda pass var; sıradaki ay bulunur', () => {
     expect(passThemeOf('2027-01')?.name).toBe('Kış Masalı');
     expect(passThemeOf('2026-12')).toBeNull();
-    expect(passThemeOf('2027-02')).toBeNull();
+    expect(passThemeOf('2027-02')?.name).toBe('Cemre');
+    expect(passThemeOf('2027-03')).toBeNull();
     expect(nextPassMonth('2026-12')).toBe('2027-01');
-    expect(nextPassMonth('2027-01')).toBe('2028-01');
+    expect(nextPassMonth('2027-01')).toBe('2027-02');
+    expect(nextPassMonth('2027-02')).toBe('2028-01');
   });
 
   it('istemci gün anahtarı ayrıştırılır; bozuk anahtar reddedilir', () => {
@@ -363,7 +365,7 @@ describe('Küt Pass: hesap uçları', () => {
     expect(acc.map.get(id)!.pass!.claimed).toEqual([1, 6]);
     // ay dönünce kademeler yeniden alınabilir, eşyalar kalır
     const feb = (await call('GET', '/v1/pass', auth, null, Date.UTC(2027, 1, 2)))!;
-    expect((feb.body as { pass: PassView }).pass).toMatchObject({ active: false, claimed: [], items: ['tile-kis', 'yuz-karbereli'] });
+    expect((feb.body as { pass: PassView }).pass).toMatchObject({ active: true, theme: 'cemre', pts: 0, claimed: [], items: ['tile-kis', 'yuz-karbereli'] });
   });
 });
 

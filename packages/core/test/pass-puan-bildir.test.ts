@@ -15,7 +15,7 @@ class FakeClient implements Client {
 }
 const T = { scale: 0.001, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000, restoreGraceMs: 20_000 };
 const OCAK = Date.UTC(2027, 0, 13, 9);
-const SUBAT = Date.UTC(2027, 1, 13, 9);
+const MART = Date.UTC(2027, 2, 13, 9); // Pass olmayan ay
 type Inner = { broadcast(e: unknown[]): void; payOut(): void };
 const kapat: Room[] = [];
 
@@ -69,7 +69,7 @@ describe('oyun sonunda Küt Pass puanı', () => {
   });
 
   it('Pass olmayan ayda ve özel elli oyunda alan yok', () => {
-    vi.setSystemTime(SUBAT);
+    vi.setSystemTime(MART);
     const a = setup();
     endGame(a.room);
     expect(a.c[0].state()).not.toHaveProperty('passPts');
@@ -96,7 +96,7 @@ describe('oyun sonunda Küt Pass puanı', () => {
     const n = c[0].state().passPts;
     expect(n).toBeGreaterThan(0);
     room.disconnect(c[0]);
-    vi.setSystemTime(SUBAT);
+    vi.setSystemTime(MART);
     const a = new FakeClient();
     room.rejoin(a, token);
     expect(a.state().passPts).toBe(n);
