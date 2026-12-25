@@ -1,4 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  // iOS 15.0 ve Chrome 87'de olmayan komut (ör. .at, Object.hasOwn) tür denetiminde düşsün. "types" sınırlı: Node türleri yenilerini geri getiriyor.
+  "compilerOptions": { "lib": ["ES2021", "DOM"], "types": ["vite/client"] },
   "include": ["src"]
 }

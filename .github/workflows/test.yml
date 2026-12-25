@@ -35,6 +35,8 @@ jobs:
         run: npm run test -w @kut/client
       - name: Derleme
         run: npm run build
+      - name: Eski tarayıcı uyumu (derlenmiş oyun)
+        run: node apps/client/tools/ekran-denetimi/uyum.mjs apps/client/dist
       - name: Site üretimi (fark çıkmamalı)
         run: |
           npm run site
