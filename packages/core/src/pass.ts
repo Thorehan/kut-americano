@@ -184,6 +184,35 @@ export const PASS_THEMES: Record<string, PassTheme> = {
     ekler: { 1: 'yuz-karbereli', 14: 'yuz-atkili', 20: 'frame-kis-orgu', 23: 'yuz-kestaneci' },
     kutu: [3, 9, 21, 27],
   },
+  cemre: {
+    id: 'cemre',
+    name: 'Cemre',
+    set: { tile: 'tile-cemre', back: 'back-cemre', rack: 'rack-cemre', felt: 'felt-cemre', frame: 'frame-cemre' },
+    paid: {
+      name: 'Badem Çiçeği',
+      set: { tile: 'tile-cemre-ustun', back: 'back-cemre-ustun', rack: 'rack-cemre-ustun', felt: 'felt-cemre-ustun', frame: 'frame-cemre-ustun' },
+      sozler: { 1: 'cicekgibi', 2: 'yeserdi', 7: 'nezle', 11: 'tomurcuk', 17: 'leylekgetirdi', 23: 'cicekactim' },
+      esyalar: {
+        5: 'frame-cemre-cig',
+        6: 'emote-cicekveren',
+        10: 'frame-cemre-kelebek',
+        13: 'frame-cemre-kardelen',
+        14: 'back-cemre-yagmur',
+        18: 'emote-hapsiran',
+        19: 'frame-cemre-kirlangic',
+        22: 'frame-cemre-gokkusagi',
+        25: 'frame-cemre-nergis',
+        26: 'felt-cemre-dere',
+        27: 'frame-cemre-uckor',
+        29: 'back-cemre-leylek',
+      },
+      ana: { item: 'rack-cemre-kardelen', tiers: [4, 8, 12, 16, 20, 24, 28] },
+    },
+    emotes: ['filiz', 'cemre'],
+    sozler: { 8: 'cemredustu', 11: 'buzlar', 17: 'elimisindi', 26: 'baharkapida' },
+    ekler: { 1: 'yuz-yagmurluk', 14: 'yuz-cicekci', 20: 'frame-cemre-filiz', 23: 'yuz-bahcivan' },
+    kutu: [3, 9, 21, 27],
+  },
 };
 
 /** Yalnız ücretli Pass'te verilen bütün eşyalar: set, ay sözleri, set dışı eşyalar, ana ürün. */

@@ -17,6 +17,8 @@ import {
   cleanFrameId,
   ifadeAcik,
   cleanRackId,
+  cleanTileId,
+  themeItems,
   yuzAcik,
   type PassView,
   type PlayerCard,
@@ -51,6 +53,8 @@ const SET = KIS.paid.set;
 const SET_KADEME = Object.keys(PAID_SET_TIERS).map(Number);
 const KADEME = ucretliKademeler(KIS);
 const ANA = KIS.paid.ana!;
+/** Kış Sarayı'nın bütün eşyaları (öbür ayların eşyaları PAID_ITEMS'te ayrıca durur). */
+const KIS_ESYA = [...Object.values(SET), ...Object.values(KIS.paid.sozler!).map((e) => `emote-${e}`), ...Object.values(KIS.paid.esyalar!), ANA.item];
 const BOS_ANA = { urun: ANA.item, parca: [] };
 
 async function hesap(ayar: UcretliAyar | null, ek: Partial<AccountRecord> = {}) {
@@ -122,7 +126,7 @@ describe('ödül alma', () => {
     const rec = await h.rec();
     expect(rec.pass?.claimed).toEqual(KADEME);
     expect(rec.paidPass?.['2027-01'].al).toEqual(KADEME);
-    expect(rec.passItems).toEqual(expect.arrayContaining([...PAID_ITEMS]));
+    expect(rec.passItems!.filter(isPaidPassItem).sort()).toEqual([...KIS_ESYA].sort());
     expect(new Set(rec.passItems).size).toBe(rec.passItems?.length);
   });
 
@@ -156,7 +160,8 @@ describe('ödül tablosu ve ana ürün', () => {
     for (const t of SET_KADEME) expect(ucretliOdul(KIS, t)).toMatchObject({ tur: 'set', item: SET[PAID_SET_TIERS[t]] });
     expect(oduller.flatMap((r) => (r.no ? [r.no] : []))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const esya = oduller.flatMap((r) => (r.item ? [r.item] : []));
-    expect([...esya, ANA.item].sort()).toEqual([...PAID_ITEMS].sort());
+    expect([...esya, ANA.item].sort()).toEqual([...KIS_ESYA].sort());
+    expect(KIS_ESYA.every(isPaidPassItem)).toBe(true);
     for (const r of oduller.filter((x) => x.tur === 'soz')) expect(EMOTES.find((e) => e.id === r.emote)).toMatchObject({ kind: 'say', pass: true });
     expect([5, 6, 14, 26].map((t) => ucretliOdul(KIS, t))).toEqual([
       { kind: 'paid', tur: 'cerceve', label: 'Çerçeve', item: 'frame-kis-cam' },
@@ -284,6 +289,30 @@ describe('profildeki ücretli eşya', () => {
     await t.ask('put', { profile: sahte, baseRev: 0 });
     expect((await t.rec()).profile).toEqual(sahte);
   });
+});
+
+it('her ay: otuz kademe dolu, kimlikler sunucu listelerinde, hiçbir eşya iki yerde ya da iki ayda değil', () => {
+  const taninir = (id: string) => (id.startsWith('emote-') ? !!EMOTES.find((e) => e.id === id.slice(6))?.pass : id in PASS_YUZLERI || !!(cleanTileId(id) ?? cleanBackId(id) ?? cleanRackId(id) ?? cleanFeltId(id) ?? cleanFrameId(id)));
+  const hepsi: string[] = [];
+  for (const t of Object.values(PASS_THEMES)) {
+    expect(ucretliKademeler(t), t.id).toHaveLength(PASS.tiers);
+    const { sozler, esyalar, ana } = t.paid;
+    // bir kademeye iki içerik yazılmamış
+    const kademeler = [...Object.keys(PAID_SET_TIERS), ...Object.keys(sozler ?? {}), ...Object.keys(esyalar ?? {}), ...(ana?.tiers ?? [])].map(Number);
+    expect([kademeler.length, new Set(kademeler).size], t.id).toEqual([PASS.tiers, PASS.tiers]);
+    const ucretli = ucretliKademeler(t).flatMap((n) => ucretliOdul(t, n)!.item ?? []);
+    // ücretsiz yolun tablosundaki her şey bir kademeden gerçekten çıkıyor
+    const ucretsiz = ucretliKademeler(t).flatMap((n) => {
+      const r = freeReward(t, n);
+      return r.kind === 'kp' ? [r.soz?.item ?? [], r.ek?.item ?? []].flat() : (r.item ?? []);
+    });
+    expect([...ucretsiz].sort(), t.id).toEqual([...themeItems(t)].sort());
+    expect((t.kutu ?? []).every((n) => { const r = freeReward(t, n); return r.kind === 'kp' && !r.soz && !r.ek; }), t.id).toBe(true);
+    hepsi.push(...ucretsiz, ...ucretli, ana!.item);
+  }
+  expect(hepsi.filter((id) => !taninir(id))).toEqual([]);
+  expect(new Set(hepsi).size).toBe(hepsi.length);
+  expect(hepsi.filter((id) => id in PARCA_ESYA || (BOT_RACKS as readonly string[]).includes(id))).toEqual([]);
 });
 
 it('test yetkisi kalkınca yalnız kazanılmış ücretli eşya kalır', async () => {

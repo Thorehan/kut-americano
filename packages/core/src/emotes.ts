@@ -25,6 +25,11 @@ export const EMOTES: readonly Emote[] = [
   // ücretli yol 6 ve 18 (Üşüyen, Salep keyfi)
   { id: 'usuyen', text: '🥶', kind: 'emoji', pass: true },
   { id: 'salep', text: '☕', kind: 'emoji', pass: true },
+  // Cemre: ücretsiz yol 5 ve 15, ücretli yol 6 ve 18
+  { id: 'filiz', text: '🌱', kind: 'emoji', pass: true },
+  { id: 'cemre', text: '🔥', kind: 'emoji', pass: true },
+  { id: 'cicekveren', text: '🌸', kind: 'emoji', pass: true },
+  { id: 'hapsiran', text: '🤧', kind: 'emoji', pass: true },
   { id: 'hi', text: 'Selam!', kind: 'say' },
   { id: 'luck', text: 'Bol şans', kind: 'say' },
   { id: 'congrats', text: 'Tebrikler!', kind: 'say' },
@@ -54,6 +59,18 @@ export const EMOTES: readonly Emote[] = [
   { id: 'cig', text: 'Çığ geliyor!', kind: 'say', pass: true },
   { id: 'kartopu', text: 'Kar topu gibi', kind: 'say', pass: true },
   { id: 'kisuykusu', text: 'Kış uykusu bitti', kind: 'say', pass: true },
+  // Cemre'nin sözleri (ücretsiz yol, PASS_THEMES.cemre.sozler)
+  { id: 'cemredustu', text: 'Cemre düştü!', kind: 'say', pass: true },
+  { id: 'buzlar', text: 'Buzlar çözüldü', kind: 'say', pass: true },
+  { id: 'elimisindi', text: 'Elim ısındı', kind: 'say', pass: true },
+  { id: 'baharkapida', text: 'Bahar kapıda', kind: 'say', pass: true },
+  // Badem Çiçeği'nin sözleri (ücretli yol, PASS_THEMES.cemre.paid.sozler)
+  { id: 'cicekgibi', text: 'Çiçek gibi el', kind: 'say', pass: true },
+  { id: 'yeserdi', text: 'Taşlar yeşerdi', kind: 'say', pass: true },
+  { id: 'nezle', text: 'Bahar nezlesi', kind: 'say', pass: true },
+  { id: 'tomurcuk', text: 'Tomurcuk bu daha', kind: 'say', pass: true },
+  { id: 'leylekgetirdi', text: 'Leylek getirdi!', kind: 'say', pass: true },
+  { id: 'cicekactim', text: 'Çiçek açtım!', kind: 'say', pass: true },
 ];
 
 /** Hız sınırı: koltuk başına EMOTE_WINDOW_MS içinde en çok EMOTE_LIMIT ifade; fazlası sessizce düşer. */

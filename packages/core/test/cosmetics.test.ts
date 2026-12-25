@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BOT_RACKS, Client, MatchPlayer, Matchmaker, MMClient, MMServerMsg, RACK_IDS, Room, ServerMsg, botRack, cleanCard, isEarnedRack, viewFor } from '../src';
+import { BOT_RACKS, Client, MatchPlayer, Matchmaker, MMClient, MMServerMsg, RACK_IDS, Room, ServerMsg, botRack, cleanCard, cleanRackId, isEarnedRack, viewFor } from '../src';
 
 class FakeClient implements Client {
   msgs: ServerMsg[] = [];
@@ -37,7 +37,7 @@ describe('K11 kimlik kozmetikleri (ıstaka, çerçeve)', () => {
   it('bot ıstakası katalogdan; rozetle açılanlar (Altın Varak, usta ıstakaları) botlarda yok', () => {
     // yeni satılık ıstakalar botlarda yok; eskilerin listesi ve sırası aynı
     expect(BOT_RACKS).toEqual(['rack-ceviz', 'rack-mese', 'rack-kiraz', 'rack-kahvehane', 'rack-abanoz', 'rack-cini', 'rack-sedef', 'rack-bakir', 'rack-gul']);
-    expect(BOT_RACKS).not.toContain('rack-kis');
+    for (const id of ['rack-kis', 'rack-cemre', 'rack-cemre-ustun', 'rack-cemre-kardelen']) expect([cleanRackId(id), (BOT_RACKS as readonly string[]).includes(id)]).toEqual([id, false]);
     expect(BOT_RACKS).not.toContain('rack-altin');
     expect(BOT_RACKS).not.toContain('rack-usta-lale');
     expect(BOT_RACKS).not.toContain('rack-usta-saray');
