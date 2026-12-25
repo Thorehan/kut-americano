@@ -11,7 +11,7 @@ vi.mock('../src/ui/ustaCiz', () => ({ ustaBust: () => {} }));
 vi.mock('../src/ui/text', () => ({ panel: () => {}, txt: () => {} }));
 vi.mock('../src/ui/icons', () => ({ icon: (n: string) => n }));
 
-import { Game, type Action, type Color } from '@kut/core';
+import { Game, addPosition, asKut, asSeri, type Action, type Color } from '@kut/core';
 import { BOLUMLER, EK_KONULAR, bitenler, ogreticiBasladi, ogreticiSifirla, parcaBitti, siradaki, type OgreticiParca } from '../src/ogretici';
 import { GOREV_SAYISI, ogreticiEsli, ogreticiMasasi, ogreticiTuru, setupTutorialGame, tutorialBotAction, type TutorialStage } from '../src/tutorial';
 
@@ -51,8 +51,8 @@ describe('öğretici ilerlemesi', () => {
 
 /** Oyuncunun taşları: `r7` gibi; J okey. */
 const RENK: Record<string, Color> = { r: 'red', y: 'yellow', b: 'blue', k: 'black' };
-const kur = (stage: TutorialStage, section = 0) => {
-  const game = new Game({ mode: ogreticiEsli(stage, section) ? 'team' : 'solo', names: ['Sen', 'A', 'B', 'C'], seed: 7, startRound: 0, endRound: 0 });
+const kur = (stage: TutorialStage, section = 0, seed = 7) => {
+  const game = new Game({ mode: ogreticiEsli(stage, section) ? 'team' : 'solo', names: ['Sen', 'A', 'B', 'C'], seed, startRound: 0, endRound: 0 });
   setupTutorialGame(game, stage, section);
   const s = game.state;
   const kullan = (spec: string) => {
@@ -148,6 +148,61 @@ describe('bölümlerin elleri gerçek kurallarla sonuna kadar oynanır', () => {
     expect([o.s.mode, o.s.melds.find((m) => m.id === 901)?.owner]).toEqual(['team', 2]);
     o.isle('r4', 901);
     expect([o.game.isOpponent(0, 2), o.game.isOpponent(0, 1)]).toEqual([false, true]);
+  });
+});
+
+describe('"Almıyoruz" denen yan taş gerçekten işe yaramaz', () => {
+  type Masa = ReturnType<typeof kur>;
+  const isteyip = (o: Masa) => {
+    o.botlar();
+    o.ben({ type: 'claim', want: true });
+    o.botlar();
+  };
+  const YOL: [string, TutorialStage, number, (o: Masa) => void][] = [
+    ['kısa', 'basic', 0, (o) => (o.diz('r7 b7 k7'), o.at('k1'), isteyip(o))],
+    ['okeyle bitiş', 'okey', 0, (o) => (o.at('k12'), o.botlar())],
+    ['2. bölüm', 'long', 1, (o) => (o.ben({ type: 'takeDiscard' }), o.at('k13'), o.botlar())],
+    ['3. bölüm', 'long', 2, (o) => (o.diz('r7 b7 k7'), o.at('r13'), o.botlar())],
+    ['5. bölüm', 'long', 4, isteyip],
+  ];
+  /** Yan taş: yerdeki pere uymaz, eldeki hiçbir iki taşla (okey dahil) per olmaz. */
+  const yanTas = (o: Masa) => {
+    expect([o.s.phase, o.s.current]).toEqual(['draw', 0]);
+    const x = o.s.pendingDiscard!.tile;
+    const el = o.s.players[0].hand;
+    expect(x.joker || o.s.melds.some((m) => addPosition(m, x))).toBe(false);
+    for (const a of el) for (const b of el) if (a.id < b.id) expect(asKut([x, a, b]) ?? asSeri([x, a, b]), `${x.color} ${x.value}`).toBeNull();
+    return `${x.color} ${x.value}`;
+  };
+
+  it.each(YOL)('%s', (_ad, stage, section, oyna) => {
+    const o = kur(stage, section);
+    oyna(o);
+    yanTas(o);
+  });
+
+  it('yazıda adı geçen ya da eli bitirtebilecek taş destenin sırasına bağlı değildir', () => {
+    for (let seed = 1; seed <= 40; seed++)
+      for (const [i, tas] of [[0, 'black 11'], [4, 'black 10']] as const) {
+        const [, stage, section, oyna] = YOL[i];
+        const o = kur(stage, section, seed);
+        oyna(o);
+        expect(yanTas(o), `deste ${seed}`).toBe(tas);
+      }
+  });
+
+  it('kısa öğretici gerçek kurallarla sonuna kadar oynanır', () => {
+    const o = kur('basic');
+    YOL[0][3](o);
+    o.cek();
+    o.diz('y3 y4 y5 y6');
+    o.isle('r4', 901);
+    o.isle('r5', 901);
+    o.okeyAl('b9', 902);
+    o.diz('J y12 y13');
+    expect(o.el()).toBe(1);
+    o.at('k2');
+    expect(o.s.history.at(-1)).toMatchObject({ winner: 0, finishType: 'normal' });
   });
 });
 

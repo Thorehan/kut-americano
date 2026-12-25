@@ -127,26 +127,25 @@ function deal(game: Game, d: DealSpec) {
 type BotScript = (game: Game, seat: number) => Action | null;
 let script: BotScript | null = null;
 
-const holds = (game: Game, seat: number, spec: string) =>
-  game.state.players[seat].hand.find((t) => !t.joker && t.color === C[spec[0]] && t.value === Number(spec.slice(1)));
 const pendingIs = (game: Game, spec: string) => {
   const pd = game.state.pendingDiscard;
   return !!pd && !pd.tile.joker && pd.tile.color === C[spec[0]] && pd.tile.value === Number(spec.slice(1));
 };
 
-/** Kısa öğretici: Bot 1 sarı 3 atar, Bot 2 almaz (sen istersin), Bot 3 sana işe yaramaz siyah 11'i atar. */
+/** Botun elindeki belirli taşı atması; o taş elinde yoksa ya da atamıyorsa null. */
+const atar = (game: Game, seat: number, spec: string): Action | null => {
+  const t = game.state.phase === 'action' ? game.legalDiscards(seat).find((x) => !x.joker && x.color === C[spec[0]] && x.value === Number(spec.slice(1))) : undefined;
+  return t ? { type: 'discard', tileId: t.id } : null;
+};
+
+/**
+ * Kısa öğretici: Bot 1 sarı 3 atar, Bot 2 almaz (sen istersin), Bot 3 sana işe yaramaz siyah 11'i atar.
+ * Bot 2 ortadan çektiği mavi 13'ü atar: siyah 11'in eşini atsaydı onu yandan alan Bot 3 kendi siyah 11'ini atamazdı.
+ */
 const BASIC_SCRIPT: BotScript = (game, seat) => {
   const s = game.state;
-  if (s.phase === 'action' && seat === 1) {
-    const y3 = holds(game, 1, 'y3');
-    if (y3) return { type: 'discard', tileId: y3.id };
-  }
   if (s.phase === 'draw' && seat === 2 && pendingIs(game, 'y3')) return { type: 'drawDeck' };
-  if (s.phase === 'action' && seat === 3) {
-    const k11 = holds(game, 3, 'k11');
-    if (k11 && s.sideTaken?.tileId !== k11.id) return { type: 'discard', tileId: k11.id };
-  }
-  return null;
+  return seat === 1 ? atar(game, 1, 'y3') : seat === 2 ? atar(game, 2, 'b13') : seat === 3 ? atar(game, 3, 'k11') : null;
 };
 
 function setupBasic(game: Game) {
@@ -902,12 +901,9 @@ const LONG: Section[] = [
     },
     bot: (game, seat) => {
       const s = game.state;
-      if (s.phase === 'action' && seat === 2) {
-        const y7 = holds(game, 2, 'y7');
-        if (y7) return { type: 'discard', tileId: y7.id };
-      }
       if (s.phase === 'draw' && seat === 3 && pendingIs(game, 'y7')) return { type: 'drawDeck' };
-      return null;
+      // Bot 3 çektiği siyah 10'u atar: "Almıyoruz" denen yan taş gerçekten işe yaramasın (kırmızı 11 gelse okeyle bitirirdi)
+      return seat === 2 ? atar(game, 2, 'y7') : seat === 3 ? atar(game, 3, 'k10') : null;
     },
     steps: [
       waitStep('Bot 2 bir taş atacak. Sıradaki Bot 3 almazsa, sıran gelmeden sana sorulacak.', claimToMe),
