@@ -319,7 +319,8 @@ describe('odada süre dolunca: per açılmaz, işlenmez, okey yere konmaz', () =
   for (const kop of [false, true])
     it(kop ? 'kopmuş oyuncu' : 'bağlı oyuncu', () => {
       const { room, s, jokers, melds, logAt } = atMyAction(kop);
-      vi.advanceTimersByTime(T.turnMs + T.roundHoldMs + T.disconnectGraceMs + 500);
+      // botlar bu sürede eli bitirebilir: el bitince dur (elde okey cezası ve yeni dağıtım bu testin konusu değil)
+      for (let ms = T.turnMs + T.roundHoldMs + T.disconnectGraceMs + 500; ms > 0 && s.phase !== 'roundOver' && s.phase !== 'gameOver'; ms -= 10) vi.advanceTimersByTime(10);
       const me = s.players[0];
       expect(me.opened).toBe(false);
       expect(s.melds.filter((m) => m.owner === 0)).toHaveLength(0);
@@ -327,7 +328,7 @@ describe('odada süre dolunca: per açılmaz, işlenmez, okey yere konmaz', () =
       const held = new Set(me.hand.map((t: Tile) => t.id));
       expect(jokers.every((id) => held.has(id))).toBe(true);
       // yalnız çek / at (kopmuşta sonraki turları da böyle geçer); sonraki oyuncu yandan almış olabilir: olay kaydına bakılır
-      const mine = s.log.slice(logAt).filter((e) => e.seat === 0);
+      const mine = s.log.slice(logAt).filter((e) => e.seat === 0 && e.type !== 'okeyHeld');
       expect(mine[0].type).toBe('discard');
       expect(mine.every((e) => ['discard', 'drawDeck', 'pass'].includes(e.type))).toBe(true);
       expect(mine.every((e) => e.type !== 'discard' || !e.tile!.joker)).toBe(true);
