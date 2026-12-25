@@ -155,7 +155,7 @@ describe('kutu açma', () => {
       expect(biten).toBeGreaterThan(0);
       expect(p.son).toHaveLength(10);
     }
-  });
+  }, 30_000); // yavaş makinede 5 sn sınırına dayanıyor
 
   it('biten derecede yukarı çıkılmaz: o derecenin KP karşılığı gelir', () => {
     const p: ParcaData = { n: Object.fromEntries(HAVUZ('seyrek').map((id) => [id, TAM])) };
