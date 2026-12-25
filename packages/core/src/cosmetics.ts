@@ -97,6 +97,12 @@ export const TILE_IDS = [
   'tile-nar',
   'tile-kis',
   'tile-kis-ustun',
+  // KP ile satılan yeni taşlar (kimlikler kalıcıdır)
+  'tile-kundekari',
+  'tile-telkari',
+  'tile-firuze',
+  'tile-kehribar',
+  'tile-samanyolu',
 ] as const;
 export type TileId = (typeof TILE_IDS)[number];
 
@@ -117,6 +123,13 @@ export const BACK_IDS = [
   // ücretli Pass, set dışı (Ayaz, Kutup Yıldızı)
   'back-kis-ayaz',
   'back-kis-yildiz',
+  // KP ile satılan yeni taş arkaları (koy: Turkuaz Koy; back-turkuaz eski, düz Turkuaz)
+  'back-kundekari',
+  'back-kilim',
+  'back-telkari',
+  'back-ebru',
+  'back-koy',
+  'back-samanyolu',
 ] as const;
 export type BackId = (typeof BACK_IDS)[number];
 
