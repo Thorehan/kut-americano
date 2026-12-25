@@ -10,6 +10,7 @@ import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
 import { ayazArka, golMasa, kutupArka } from './kisEsya';
+import { ebruArka, kilimArka, koyArka, kundekariArka, kundekariTas, samanyoluArka, samanyoluTas, telkariArka, telkariTas } from './tasCizim';
 import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
@@ -34,6 +35,8 @@ interface TileStyle {
    * ve okey serbest kalır. Bütün taşlarda aynıdır, taşın değerini belli etmez.
    */
   frame?: 'altin' | 'cini' | 'sedef' | 'saray';
+  /** Kendi çizimi olan yüz süsü (tasCizim.ts); parlamanın üstüne çizilir. */
+  ciz?: (ctx: CanvasRenderingContext2D) => void;
 }
 
 const BASE_COLORS: Record<Color, string> = { red: '#d0352b', yellow: '#d89a00', blue: '#1f63c4', black: '#1d1d1f' };
@@ -66,7 +69,7 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     face: ['#fff2bf', '#f4d576', '#e2b84a'],
     stroke: 'rgba(120,80,0,0.6)',
     shine: 0.5,
-    colors: { red: '#b8231a', yellow: '#7a4b00', blue: '#16489a', black: '#2a1d02' },
+    colors: { red: '#a01018', yellow: '#b06a00', blue: '#16489a', black: '#1c1301' },
     okey: '#0f6e3a',
     frame: 'altin',
   },
@@ -102,7 +105,7 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     face: ['#fffaf0', '#f5ead2', '#e9d8b2'],
     stroke: 'rgba(38,42,92,0.85)',
     shine: 0.6,
-    colors: { red: '#b52a1f', yellow: '#a86b00', blue: '#1a4b9a', black: '#2a1d02' },
+    colors: { red: '#b52a1f', yellow: '#d08600', blue: '#1a4b9a', black: '#2a1d02' },
     okey: '#0f6e3a',
     pattern: { kind: 'frame', color: 'rgba(176,128,30,0.85)' },
   },
@@ -138,7 +141,7 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     face: ['#c0303f', '#9c1f2e', '#7d1622'],
     stroke: 'rgba(255,220,220,0.25)',
     shine: 0.25,
-    colors: { red: '#ffd6c2', yellow: '#ffd75e', blue: '#a9d4ff', black: '#fff6ea' },
+    colors: { red: '#ffb596', yellow: '#ffde5a', blue: '#9fd0ff', black: '#ffffff' },
     okey: '#8dffb6',
   },
   // §72 A usta setleri ve KP setlerinin yeni parçaları
@@ -192,6 +195,34 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: BASE_COLORS,
     okey: '#18924f',
     frame: 'saray',
+  },
+  // yeni ıstakaların eşleri (sade çizim dili)
+  'tile-kundekari': {
+    body: '#5a3216',
+    face: ['#fff8ea', '#faeed6', '#f1deb9'],
+    stroke: 'rgba(74,40,18,0.9)',
+    shine: 0.5,
+    colors: { red: '#b3201c', yellow: '#cc8800', blue: '#1f63c4', black: '#1d1d1f' },
+    okey: '#14783f',
+    ciz: kundekariTas,
+  },
+  'tile-telkari': {
+    body: '#3a2246',
+    face: ['#ffffff', '#f6f6fb', '#e4e5ef'],
+    stroke: 'rgba(44,24,54,0.95)',
+    shine: 0.6,
+    colors: { red: '#c22a22', yellow: '#cf8f00', blue: '#1f63c4', black: '#1d1d1f' },
+    okey: '#14783f',
+    ciz: telkariTas,
+  },
+  'tile-samanyolu': {
+    body: '#0a0520',
+    face: ['#2a2060', '#1f1850', '#160f3a'],
+    stroke: 'rgba(240,206,120,0.95)',
+    shine: 0.08,
+    colors: { red: '#ff8072', yellow: '#ffd24a', blue: '#66c4ff', black: '#f6f3ff' },
+    okey: '#62f0a6',
+    ciz: samanyoluTas,
   },
 };
 
@@ -527,6 +558,7 @@ function tileBody(ctx: CanvasRenderingContext2D, okey = false) {
   ctx.fillStyle = `rgba(255,255,255,${style.shine})`;
   ctx.fill();
   if (style.frame) drawTileFrame(ctx, style.frame);
+  style.ciz?.(ctx);
 }
 
 /** Taş çerçevesi (bkz. TileStyle.frame). Yüzle aynı dış hat; ölçüler taş dokusunun pikseli. */
@@ -846,6 +878,8 @@ interface BackStyle {
   star?: boolean;
   /** §72 usta deseni. */
   deco?: 'lale' | 'usta' | 'kar' | 'saray' | 'ayaz' | 'kutup';
+  /** Panoyu dolduran kendi çizimi (tasCizim.ts, kisEsya.ts): iç çizgi yok. */
+  ciz?: (ctx: CanvasRenderingContext2D) => void;
 }
 
 export const BACK_STYLES: Record<string, BackStyle> = {
@@ -867,6 +901,13 @@ export const BACK_STYLES: Record<string, BackStyle> = {
   // pass yolunun set dışı arkaları: iç çizgi yok, desen panoyu doldurur (kisEsya.ts)
   'back-kis-ayaz': { top: '#8fd0f2', bottom: '#2f78b8', edge: '#174a78', motif: '#ffffff', deco: 'ayaz' },
   'back-kis-yildiz': { top: '#1b2f6e', bottom: '#0b1538', edge: '#050a1c', motif: '#ffffff', deco: 'kutup' },
+  // yeni ıstakaların eşleri (sade çizim dili): düz zemin, tek motif
+  'back-kundekari': { top: '#8a5430', bottom: '#6c3d1e', edge: '#3a1c0a', motif: '#e8c08a', ciz: kundekariArka },
+  'back-kilim': { top: '#ae3032', bottom: '#8a1f28', edge: '#4a0f16', motif: '#f3e3c2', ciz: kilimArka },
+  'back-telkari': { top: '#573468', bottom: '#38204a', edge: '#1c0e26', motif: '#dfe4ec', ciz: telkariArka },
+  'back-ebru': { top: '#226874', bottom: '#174f5a', edge: '#0a2c34', motif: '#4fb3aa', ciz: ebruArka },
+  'back-koy': { top: '#1a93a8', bottom: '#1a93a8', edge: '#0a5a68', motif: '#f0d7a2', ciz: koyArka },
+  'back-samanyolu': { top: '#33246e', bottom: '#1a1144', edge: '#0a0520', motif: '#b9b4f2', ciz: samanyoluArka },
 };
 
 /** §72 usta taş arkası: telkâri nokta kenarı + karşılıklı lale ya da sedef yıldız. */
@@ -1022,11 +1063,12 @@ function drawTileBack(ctx: CanvasRenderingContext2D, b: BackStyle, st: TileStyle
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = b.edge;
   ctx.stroke();
-  if (b.deco === 'ayaz' || b.deco === 'kutup') {
+  const ciz = b.ciz ?? (b.deco === 'ayaz' ? ayazArka : b.deco === 'kutup' ? kutupArka : undefined);
+  if (ciz) {
     ctx.save();
     roundRect(ctx, 12, 11, w - 24, h - 30, 9);
     ctx.clip();
-    (b.deco === 'ayaz' ? ayazArka : kutupArka)(ctx);
+    ciz(ctx);
     ctx.restore();
     return;
   }
