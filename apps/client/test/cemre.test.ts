@@ -44,7 +44,7 @@ describe('Küt Pass · Cemre', () => {
   it('ücretli yolda boş kademe yok; her eşyanın adı ve çizimi var, KP ile satılmaz', () => {
     expect(ucretliKademeler(cemre)).toHaveLength(30);
     const adlar = Object.fromEntries(Object.entries(cemre.paid.esyalar!).map(([k, id]) => [k, ad(id) ?? WINTER_NAME[id.replace('emote-', '')]]));
-    expect(adlar).toEqual({ 5: 'Çiğ Damlası', 6: 'Çiçek veren', 10: 'Kelebek', 13: 'Kardelen', 14: 'Yağmur', 18: 'Hapşıran', 19: 'Kırlangıç', 22: 'Gökkuşağı', 25: 'Nergis', 26: 'Dere Kenarı', 27: 'Üç Cemre', 29: 'Leylek' });
+    expect(adlar).toEqual({ 5: 'Çiğ Damlası', 6: 'Çiçek veren', 10: 'Kelebek', 13: 'Kardelen', 14: 'Yağmur', 18: 'Hapşıran', 19: 'Kırlangıç', 22: 'Gökkuşağı', 25: 'Nergis', 26: 'Bahar Dalı', 27: 'Üç Cemre', 29: 'Leylek' });
     expect(ad(cemre.paid.ana!.item)).toBe('Kardelen Vakti');
     for (const id of [...Object.values(cemre.paid.set), ...Object.values(cemre.paid.esyalar!), cemre.paid.ana!.item]) {
       expect([cizimi(id), isPaidPassItem(id)], id).toEqual([true, true]);

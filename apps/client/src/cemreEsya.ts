@@ -149,6 +149,39 @@ export function leylekArka(c: Ctx) {
 
 // ───── masa çuhaları: zemin rengi FELT_STYLES'ta, burada yalnız süs (çuhaya kırpılmış bağlamda; k masanın ölçeği)
 
+/** Çuhanın kenarından i içerideki yuvarlak köşeli yol. */
+const kenarYolu = (c: Ctx, x: number, y: number, w: number, h: number, r: number, i: number) => {
+  const q = Math.max(1, r - i);
+  c.beginPath();
+  c.moveTo(x + i + q, y + i);
+  c.arcTo(x + w - i, y + i, x + w - i, y + h - i, q);
+  c.arcTo(x + w - i, y + h - i, x + i, y + h - i, q);
+  c.arcTo(x + i, y + h - i, x + i, y + i, q);
+  c.arcTo(x + i, y + i, x + w - i, y + i, q);
+  c.closePath();
+};
+/** Aynı yolda üst ortadan başlayan, yaklaşık `ara` aralıklı noktalar (sayısı altının katı): x, y, yolun yönü. */
+const kenarNoktalari = (x: number, y: number, w: number, h: number, r: number, i: number, ara: number): [number, number, number][] => {
+  const q = Math.max(1, r - i), yay = (Math.PI / 2) * q, en = w - 2 * (i + q), boy = h - 2 * (i + q);
+  const cevre = 2 * (en + boy) + 4 * yay, n = 6 * Math.max(1, Math.round(cevre / ara / 6));
+  // dört kenar saat yönünde: başı, yönü, uzunluğu; her birinin ardından bir köşe yayı
+  const kenarlar = [[x + i + q, y + i, 0, en], [x + w - i, y + i + q, 1, boy], [x + w - i - q, y + h - i, 2, en], [x + i, y + h - i - q, 3, boy]];
+  return Array.from({ length: n }, (_, j) => {
+    let s = ((j / n) * cevre + en / 2) % cevre;
+    for (const [bx, by, d, uz] of kenarlar) {
+      const a = (d * Math.PI) / 2, cs = Math.cos(a), sn = Math.sin(a);
+      if (s < uz) return [bx + cs * s, by + sn * s, a];
+      s -= uz;
+      if (s < yay) {
+        const b = s / q; // köşe: merkez kenarın sonundan içeri doğru q
+        const mx = bx + cs * uz - sn * q, my = by + sn * uz + cs * q;
+        return [mx + Math.sin(a + b) * q, my - Math.cos(a + b) * q, a + b];
+      }
+      s -= yay;
+    }
+    return [x + w / 2, y + i, 0];
+  });
+};
 /** Bahar Çayırı: kenarda eriyen kar. */
 export function cayirMasa(c: Ctx, x: number, y: number, w: number, h: number, k: number) {
   const q = k * 1.4;
@@ -182,37 +215,72 @@ export function bademMasa(c: Ctx, x: number, y: number, w: number, h: number, r:
     c.ellipse(ox + Math.cos(a) * s * 0.6, oy + Math.sin(a) * s * 0.6, s * 0.44, s * 0.3, a, 0, TAM);
     c.fill();
   }
-  const e = 8 * k, i = e / 2, q = Math.max(1, r - i);
-  c.beginPath();
-  c.moveTo(x + i + q, y + i);
-  c.arcTo(x + w - i, y + i, x + w - i, y + h - i, q);
-  c.arcTo(x + w - i, y + h - i, x + i, y + h - i, q);
-  c.arcTo(x + i, y + h - i, x + i, y + i, q);
-  c.arcTo(x + i, y + i, x + w - i, y + i, q);
-  c.closePath();
+  kenarYolu(c, x, y, w, h, r, 4 * k);
   c.strokeStyle = '#f3bccb';
-  c.lineWidth = e;
+  c.lineWidth = 8 * k;
   c.stroke();
 }
-/** Derenin renkleri: suyun üstü ve altı, kıyı çizgisi. */
-const DERE = { ust: '#5fa3bd', alt: '#4b8dab', kiyi: '#8dba86' };
-/** Dere Kenarı: çayırın ortasından geçen tek dere. */
-export function dereMasa(c: Ctx, x: number, y: number, w: number, h: number) {
-  const q = (a: number) => x + w * a, v = (a: number) => y + h * a;
-  const dere = (e: number, dolgu: Dolgu) => {
-    c.beginPath();
-    c.moveTo(q(0.62 - e), v(-0.02));
-    c.bezierCurveTo(q(0.52 - e), v(0.3), q(0.3 - e), v(0.45), q(0.38 - e), v(0.72));
-    c.bezierCurveTo(q(0.41 - e), v(0.84), q(0.4 - e), v(0.92), q(0.34 - e), v(1.02));
-    c.lineTo(q(0.56 + e), v(1.02));
-    c.bezierCurveTo(q(0.62 + e), v(0.92), q(0.63 + e), v(0.8), q(0.6 + e), v(0.68));
-    c.bezierCurveTo(q(0.54 + e), v(0.45), q(0.74 + e), v(0.3), q(0.8 + e), v(-0.02));
-    c.closePath();
-    c.fillStyle = dolgu;
-    c.fill();
+/**
+ * Bahar Dalı: ince baklava örgüsü, düğümlerinde soluk tomurcuklar; kenar şeridinde altın dal ve badem çiçekleri.
+ * `at`: atma yuvasındaki "AT" yazısının yeri; oraya kenar süsü gelmez.
+ */
+export function baharDaliMasa(c: Ctx, x: number, y: number, w: number, h: number, r: number, k: number, at: readonly number[] | null) {
+  const cizgili = (i: number, renk: string, en: number) => {
+    kenarYolu(c, x, y, w, h, r, i * k);
+    c.strokeStyle = renk;
+    c.lineWidth = en * k;
+    c.stroke();
   };
-  dere(0.011, DERE.kiyi);
-  dere(0, gecis(c, 0, y, 0, y + h, DERE.ust, DERE.alt));
+  const filiz = (px: number, py: number, a: number, boy: number, en: number, renk: string) => {
+    c.save();
+    c.translate(px, py);
+    c.rotate(a);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(boy * 0.45 * k, -en * 2 * k, boy * k, 0);
+    c.quadraticCurveTo(boy * 0.45 * k, en * 2 * k, 0, 0);
+    c.closePath();
+    c.fillStyle = renk;
+    c.fill();
+    c.restore();
+  };
+
+  // örgü: masanın ortasından iki yana, şaşırtmalı
+  const A = 78 * k, B = 36 * k;
+  const n = Math.ceil(w / A / 2), m = Math.ceil(h / B / 2);
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(226,246,232,0.11)';
+  c.lineWidth = 1.5 * k;
+  for (let j = -m; j <= m; j++)
+    for (let i = -n - 1; i <= n; i++) {
+      const px = x + w / 2 + (i + (j & 1 ? 0.5 : 0)) * A, py = y + h / 2 + j * B;
+      c.beginPath();
+      for (const s of [1, -1]) {
+        c.moveTo(px + s * 9 * k, py + 4.2 * k);
+        c.lineTo(px + s * (A / 2 - 9 * k), py + B - 4.2 * k);
+      }
+      c.stroke();
+      for (const [a, boy] of [[0, 13], [-0.8, 10.5], [0.8, 10.5]]) filiz(px, py + 5 * k, a - Math.PI / 2, boy, 2.1, 'rgba(236,250,226,0.2)');
+    }
+
+  // kenar şeridi
+  cizgili(9, '#173f37', 18);
+  cizgili(18, '#e3bf6a', 2.2);
+  cizgili(9.2, '#b8924a', 1.6);
+  kenarNoktalari(x, y, w, h, r, 9.2 * k, 31 * k).forEach(([px, py, a], i) => {
+    if (at && px > at[0] + 8 && px < at[0] + at[2] - 8 && py > at[1]) return;
+    if (i % 6) return filiz(px, py, a + (i % 2 ? 0.62 : -0.62), 11.5, 2.3, '#e3bf6a');
+    const q = 6.6 * k;
+    c.beginPath();
+    for (let s = 0; s < 5; s++) {
+      const b = (s / 5) * TAM, bx = px + Math.cos(b) * q * 0.62, by = py + Math.sin(b) * q * 0.62;
+      c.moveTo(bx + Math.cos(b) * q * 0.42, by + Math.sin(b) * q * 0.42);
+      c.ellipse(bx, by, q * 0.42, q * 0.24, b, 0, TAM);
+    }
+    c.fillStyle = '#ffe3eb';
+    c.fill();
+    daire(c, px, py, q * 0.3, '#d2557c');
+  });
 }
 
 // ───── ıstakalar: süs sağ uca bağlı, 198 yüksekliğe göre ölçeklenir (yerel x: tahtanın sağ kenarı 924)

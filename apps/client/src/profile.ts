@@ -280,7 +280,7 @@ export const THEMES: ThemeItem[] = [
   { id: 'frame-cemre-uckor', kind: 'frame', name: 'Üç Cemre', price: 0, pass: 'cemre', ucretli: true },
   { id: 'back-cemre-yagmur', kind: 'back', name: 'Yağmur', price: 0, pass: 'cemre', ucretli: true },
   { id: 'back-cemre-leylek', kind: 'back', name: 'Leylek', price: 0, pass: 'cemre', ucretli: true },
-  { id: 'felt-cemre-dere', kind: 'felt', name: 'Dere Kenarı', price: 0, pass: 'cemre', ucretli: true },
+  { id: 'felt-cemre-dere', kind: 'felt', name: 'Bahar Dalı', price: 0, pass: 'cemre', ucretli: true },
   { id: 'rack-cemre-kardelen', kind: 'rack', name: 'Kardelen Vakti', price: 0, pass: 'cemre', ucretli: true },
   // kısa süreli satılan göl ıstakaları (çizimleri golIstaka.ts'te; satış günleri sunucudan)
   { id: 'rack-gol-kiyisi', kind: 'rack', name: 'Göl Kıyısı', price: 7000, sureli: true, added: 2 },

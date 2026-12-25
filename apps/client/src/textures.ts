@@ -9,7 +9,7 @@ import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
-import { bademArka, bademMasa, bademTas, cayirMasa, cemreIstaka, cemreIstakaCiz, dereMasa, eriyenTas, korArka, leylekArka, yagmurArka } from './cemreEsya';
+import { bademArka, bademMasa, bademTas, baharDaliMasa, cayirMasa, cemreIstaka, cemreIstakaCiz, eriyenTas, korArka, leylekArka, yagmurArka } from './cemreEsya';
 import { ayazArka, golMasa, kutupArka } from './kisEsya';
 import { ebruArka, firuzeTas, kehribarTas, kilimArka, koyArka, kundekariArka, kundekariTas, samanyoluArka, samanyoluTas, telkariArka, telkariTas } from './tasCizim';
 import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
@@ -283,22 +283,22 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-kis-ustun': ['#2b4c94', '#182f69', '#0a1538'],
   // Donmuş Göl (pass yolu, set dışı): buz mavisi
   'felt-kis-gol': ['#4f9fb8', '#2b6f8c', '#133e56'],
-  // Küt Pass · Cemre: Bahar Çayırı, Badem Çiçeği, Dere Kenarı
+  // Küt Pass · Cemre: Bahar Çayırı, Badem Çiçeği, Bahar Dalı
   'felt-cemre': ['#7fa86a', '#658f58', '#4c7547'],
   'felt-cemre-ustun': ['#5b98a0', '#437d88', '#2f6070'],
-  'felt-cemre-dere': ['#6da36c', '#558b5b', '#3f7049'],
+  'felt-cemre-dere': ['#3f8872', '#2e6d5b', '#1e5044'],
 };
 
 /** Atma yuvasının altındaki "AT" yazısının rengi: kenarı açık renkli çuhalarda koyu, yoksa soluk beyaz. */
 const FELT_AT: Record<string, string> = { 'felt-cemre': 'rgba(34,66,42,0.8)', 'felt-cemre-ustun': 'rgba(14,42,52,0.85)' };
 export const atRengi = (felt: string): string => FELT_AT[felt] ?? 'rgba(255,255,255,0.45)';
 
-export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol' | 'cayir' | 'badem' | 'dere';
+export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol' | 'cayir' | 'badem' | 'bahar';
 /** Bu çuhanın çizimi var mı. */
 export const feltVar = (id: string): boolean => !!FELT_STYLES[id];
 
 /** §72 usta çuhaları: renge ek işleme. */
-export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray', 'felt-kis-gol': 'gol', 'felt-cemre': 'cayir', 'felt-cemre-ustun': 'badem', 'felt-cemre-dere': 'dere' };
+export const FELT_DECO: Record<string, FeltDeco> = { 'felt-usta-lale': 'kadife', 'felt-usta-saray': 'hali', 'felt-kis': 'kar', 'felt-kis-ustun': 'saray', 'felt-kis-gol': 'gol', 'felt-cemre': 'cayir', 'felt-cemre-ustun': 'badem', 'felt-cemre-dere': 'bahar' };
 
 /** §72 B Kış Masalı: altı kollu kar tanesi (çizgi). */
 export function snowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, lw = 1.2) {
@@ -383,7 +383,7 @@ export function drawFeltDeco(ctx: CanvasRenderingContext2D, x: number, y: number
   if (deco === 'saray') return sarayCuha(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES : []);
   if (deco === 'cayir') return cayirMasa(ctx, x, y, w, h, k);
   if (deco === 'badem') return bademMasa(ctx, x, y, w, h, r, k);
-  if (deco === 'dere') return dereMasa(ctx, x, y, w, h);
+  if (deco === 'bahar') return baharDaliMasa(ctx, x, y, w, h, r, k, k === 1 ? FELT_HOLES[0] : null);
   if (deco === 'gol') return golMasa(ctx, x, y, w, h, k, k === 1 ? FELT_HOLES : []);
   if (deco === 'kar') {
     // §72 B Kış Masalı: yukarıdan soluk ay ışığı, seyrek kar noktaları, kenarda ince buz çizgisi (ücretsiz, sade).
