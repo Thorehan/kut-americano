@@ -277,6 +277,18 @@ export const THEMES: ThemeItem[] = [
   { id: 'rack-tombak', kind: 'rack', name: 'Tombak', price: 12000, added: 1 },
   { id: 'rack-yakut', kind: 'rack', name: 'Yakut Hazine', price: 16000, added: 1 },
   { id: 'rack-samanyolu', kind: 'rack', name: 'Samanyolu', price: 20000, added: 1 },
+  // yeni ıstakaların eşi olan taşlar ve taş arkaları, ucuzdan pahalıya (core TILE_IDS / BACK_IDS ile aynı kimlikler)
+  { id: 'tile-kundekari', kind: 'tile', name: 'Kündekâri', price: 3500, added: 1 },
+  { id: 'tile-telkari', kind: 'tile', name: 'Telkâri', price: 4500, added: 1 },
+  { id: 'tile-firuze', kind: 'tile', name: 'Firuze', price: 5500, added: 1 },
+  { id: 'tile-kehribar', kind: 'tile', name: 'Kehribar', price: 5500, added: 1 },
+  { id: 'tile-samanyolu', kind: 'tile', name: 'Samanyolu', price: 9000, added: 1 },
+  { id: 'back-kundekari', kind: 'back', name: 'Kündekâri', price: 1800, added: 1 },
+  { id: 'back-kilim', kind: 'back', name: 'Kilim', price: 2000, added: 1 },
+  { id: 'back-telkari', kind: 'back', name: 'Telkâri', price: 2200, added: 1 },
+  { id: 'back-ebru', kind: 'back', name: 'Ebru', price: 2500, added: 1 },
+  { id: 'back-koy', kind: 'back', name: 'Turkuaz Koy', price: 2800, added: 1 },
+  { id: 'back-samanyolu', kind: 'back', name: 'Samanyolu', price: 4500, added: 1 },
 ];
 
 /** §72 A set: aynı temada beş türden birer parça (taş, masa, taş arkası, çerçeve, ıstaka). */
