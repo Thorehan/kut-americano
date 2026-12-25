@@ -130,6 +130,7 @@ import { flatRack, noWinnerLine, okeyHeldPenalty, roundMult, roundNote, penaltyR
 import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
+import { siraUyarisi } from '../view/siraUyari';
 import { pauseMenuRow } from '../view/pauseText';
 import { PauseView } from '../ui/pauseView';
 import { accountToken, botOkeyReward } from '../account';
@@ -795,6 +796,10 @@ export class TableScene extends Phaser.Scene {
   }
   private get me() {
     return this.ctrl.game.state.players[0];
+  }
+  /** Çekme/bekleme sırasında atma, işleme ya da bitirme denendi. */
+  private siraDegil(is: Parameters<typeof siraUyarisi>[0]) {
+    this.showError(siraUyarisi(is, { cek: this.myDraw, yan: !!this.s.pendingDiscard }), { seat: this.s.current });
   }
   private get myAction() {
     return this.s.phase === 'action' && this.s.current === 0 && !this.dealBusy;
@@ -4159,7 +4164,7 @@ export class TableScene extends Phaser.Scene {
     ) {
       // elde sadece iki okey: biri masaya sürüklenince ikisi birden ortaya vurulur
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
-      else this.showError('Sıranı bekle.', { seat: this.s.current });
+      else this.siraDegil('bitir');
     } else if (
       // Atma yalnızca atma yuvasının kendisine bırakınca (bir perin üstündeyse per önceliklidir):
       // işlek taşı pere götürürken yanlışlıkla atılmasın.
@@ -4167,7 +4172,7 @@ export class TableScene extends Phaser.Scene {
       (this.onDiscardSlot(x, y) || (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80))
     ) {
       if (this.myAction) this.tryDiscard(id);
-      else this.showError('Taş atmak için sıranı bekle.', { seat: this.s.current });
+      else this.siraDegil('at');
     } else {
       let hit = this.meldHits.find((h) => h.rect.contains(x, y));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) {
@@ -4176,7 +4181,7 @@ export class TableScene extends Phaser.Scene {
         hit = undefined;
       }
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
-      else if (hit) this.showError('İşlemek için sıranı bekle.', { seat: this.s.current }); // çoklu taşla aynı (onGroupDrop)
+      else if (hit) this.siraDegil('isle'); // çoklu taşla aynı (onGroupDrop)
       // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
       else if (this.isStageDrop(x, y) && !this.dealBusy && this.ctrl.game.contract.mode !== 'eldenBitme') {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
@@ -4264,12 +4269,12 @@ export class TableScene extends Phaser.Scene {
       if (rackMoved(before, this.shownSlots())) sfx.tok();
     } else if (this.doubleOkeyReady() && ids.length === 2 && tiles.every((t) => t.joker) && !hit && this.isOnTable(x, y)) {
       if (this.myAction) this.humanAct({ type: 'finishDoubleOkey' });
-      else this.showError('Sıranı bekle.', { seat: this.s.current });
+      else this.siraDegil('bitir');
     } else if (hit && ask) {
       this.askNewOrAdd(ids, tiles, hit.id);
     } else if (hit) {
       if (this.myAction) this.addGroupToMeld(ids, hit.id);
-      else this.showError('İşlemek için sıranı bekle.', { seat: this.s.current });
+      else this.siraDegil('isle');
     } else if (this.isStageDrop(x, y) && this.ctrl.game.contract.mode === 'eldenBitme') {
       this.showError("Elden Bitme'de yere taş dizilmez · elin hazır olunca Elden Bit'e bas.");
     } else if (this.isStageDrop(x, y)) {
