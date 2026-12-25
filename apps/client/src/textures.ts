@@ -10,7 +10,7 @@ import { ThemeFields, textureParts, withThemePreview } from './themePreview';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
 import { ayazArka, golMasa, kutupArka } from './kisEsya';
-import { ebruArka, kilimArka, koyArka, kundekariArka, kundekariTas, samanyoluArka, samanyoluTas, telkariArka, telkariTas } from './tasCizim';
+import { ebruArka, firuzeTas, kehribarTas, kilimArka, koyArka, kundekariArka, kundekariTas, samanyoluArka, samanyoluTas, telkariArka, telkariTas } from './tasCizim';
 import { sarayArka, sarayCuha, sarayTabanlik, sarayTas } from './kisSarayi';
 
 /** Taş yüzü temaları (profilde KP ile açılır). */
@@ -214,6 +214,24 @@ export const TILE_STYLES: Record<string, TileStyle> = {
     colors: { red: '#c22a22', yellow: '#cf8f00', blue: '#1f63c4', black: '#1d1d1f' },
     okey: '#14783f',
     ciz: telkariTas,
+  },
+  'tile-firuze': {
+    body: '#0f6f73',
+    face: ['#ffffff', '#f5fbfb', '#dff2f0'],
+    stroke: 'rgba(8,76,80,0.9)',
+    shine: 0.6,
+    colors: { red: '#c22a22', yellow: '#cf8f00', blue: '#1f63c4', black: '#1d1d1f' },
+    okey: '#14783f',
+    ciz: firuzeTas,
+  },
+  'tile-kehribar': {
+    body: '#8a3c0a',
+    face: ['#fffcf4', '#fff3da', '#fce3b4'],
+    stroke: 'rgba(122,47,6,0.9)',
+    shine: 0.55,
+    colors: { red: '#a81a18', yellow: '#c98200', blue: '#1a56ac', black: '#241408' },
+    okey: '#0f6e3a',
+    ciz: kehribarTas,
   },
   'tile-samanyolu': {
     body: '#0a0520',

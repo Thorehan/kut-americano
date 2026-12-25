@@ -1,6 +1,6 @@
 /**
  * Yeni ıstakaların eşi olan taş yüzleri ve taş arkaları. Sade çizim dili: bir eşyada tek süs, en çok üç renk,
- * telefonda seçilmeyen ayrıntı yok. Taş süsü yüzün dış hattından en çok 8 piksel içeri girer (köşe süsü 17);
+ * telefonda seçilmeyen ayrıntı yok. Taş süsü yüzün dış hattından en çok 8 piksel içeri girer (köşe süsü 22);
  * sayı, renk noktası ve okey serbest kalır. Hepsi durağan. Ölçüler 104 × 144 taş dokusunun pikselidir.
  */
 type Ctx = CanvasRenderingContext2D;
@@ -11,10 +11,10 @@ const TAM = Math.PI * 2;
 // taş yüzünün dış hattı (textures.ts tileBody ile aynı)
 const X = 4, Y = 3, W = 96, H = 130;
 
-const gecis = (c: Ctx, x0: number, y0: number, x1: number, y1: number, a: string, b: string) => {
+/** Renkler çizgi boyunca eşit aralıkla dizilir. */
+const gecis = (c: Ctx, x0: number, y0: number, x1: number, y1: number, ...renk: string[]) => {
   const g = c.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, a);
-  g.addColorStop(1, b);
+  renk.forEach((k, i) => g.addColorStop(i / (renk.length - 1), k));
   return g;
 };
 const daire = (c: Ctx, x: number, y: number, r: number, f: Dolgu) => {
@@ -88,6 +88,56 @@ export function telkariTas(c: Ctx) {
   koseler(c, () => {
     daire(c, 9, 9, 4.4, '#c3cad6');
     daire(c, 9, 9, 3, '#ffffff');
+  });
+}
+/** Turkuaz halka, altın çizgi, köşelerde birer altın kelebek köşebent. */
+export function firuzeTas(c: Ctx) {
+  halka(c, 6.5, gecis(c, 0, Y, 0, Y + H, '#3cc9c2', '#1b9a98'));
+  cizgi(c, 7, '#d9b25a', 1.6);
+  c.save();
+  c.beginPath();
+  hat(c, 0);
+  c.clip();
+  koseler(c, () => {
+    c.beginPath();
+    c.moveTo(-2, 21);
+    c.quadraticCurveTo(7, 20, 9, 9);
+    c.quadraticCurveTo(20, 7, 21, -2);
+    c.lineTo(-2, -2);
+    c.closePath();
+    c.fillStyle = gecis(c, 0, 0, 16, 16, '#f8e2a0', '#cf9f3e');
+    c.fill();
+    c.strokeStyle = '#8a6420';
+    c.lineWidth = 1.2;
+    c.stroke();
+  });
+  c.restore();
+}
+/** Kehribar halka, köşelerde boncuktan çıkan ikişer yaprak. */
+export function kehribarTas(c: Ctx) {
+  halka(c, 6.5, gecis(c, X, Y, X + W, Y + H, '#ffc04e', '#ee9526', '#c9620f'));
+  cizgi(c, 2.2, 'rgba(255,246,206,0.75)', 1.2);
+  koseler(c, () => {
+    for (const [a, b] of [[0.12, 1], [Math.PI / 2 - 0.12, -1]]) {
+      c.save();
+      c.translate(7, 7);
+      c.rotate(a);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(7, -5.4 * b, 15, 0);
+      c.quadraticCurveTo(7, 3.4 * b, 0, 0);
+      c.closePath();
+      c.fillStyle = '#e0831c';
+      c.fill();
+      c.strokeStyle = '#9a4a0c';
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+    }
+    daire(c, 8, 8, 3.2, '#ffcf70');
+    c.strokeStyle = '#9a4a0c';
+    c.lineWidth = 1;
+    c.stroke();
   });
 }
 /** Gece moru yüz, altın kenar, köşelerde birer dört uçlu yıldız. */

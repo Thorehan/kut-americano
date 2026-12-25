@@ -30,10 +30,12 @@ const enYakin = (id: string) => {
 const enAz = (st: (typeof TILE_STYLES)[string]) => Math.min(...Object.values(st.colors).flatMap((c) => st.face.map((f) => karsitlik(c, f))));
 
 describe('yeni taşlar ve taş arkaları', () => {
-  it('hepsi onaylanan ad ve fiyatla, ucuzdan pahalıya, var olanların arkasında', () => {
+  it('on biri de onaylanan ad ve fiyatla, ucuzdan pahalıya, var olanların arkasında', () => {
     expect(yeni('tile').map((t) => [t.id, t.name, t.price])).toEqual([
       ['tile-kundekari', 'Kündekâri', 3500],
       ['tile-telkari', 'Telkâri', 4500],
+      ['tile-firuze', 'Firuze', 5500],
+      ['tile-kehribar', 'Kehribar', 5500],
       ['tile-samanyolu', 'Samanyolu', 9000],
     ]);
     expect(yeni('back').map((t) => [t.id, t.name, t.price])).toEqual([
@@ -61,7 +63,7 @@ describe('yeni taşlar ve taş arkaları', () => {
     expect(enAz(TILE_STYLES[id])).toBeGreaterThanOrEqual(enAz(TILE_STYLES['tile-klasik']));
   });
 
-  it.each(['tile-kundekari', 'tile-telkari', 'tile-samanyolu'])('%s: dört renk renk körlüğünde de ayrılır, sayılar zeminde Klasik kadar okunur', (id) => {
+  it.each(['tile-kundekari', 'tile-telkari', 'tile-firuze', 'tile-kehribar', 'tile-samanyolu'])('%s: dört renk renk körlüğünde de ayrılır, sayılar zeminde Klasik kadar okunur', (id) => {
     const st = TILE_STYLES[id];
     const klasik = TILE_STYLES['tile-klasik'];
     expect(st).toBeDefined();
