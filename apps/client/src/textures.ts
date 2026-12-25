@@ -289,6 +289,10 @@ export const FELT_STYLES: Record<string, [string, string, string]> = {
   'felt-cemre-dere': ['#6da36c', '#558b5b', '#3f7049'],
 };
 
+/** Atma yuvasının altındaki "AT" yazısının rengi: kenarı açık renkli çuhalarda koyu, yoksa soluk beyaz. */
+const FELT_AT: Record<string, string> = { 'felt-cemre': 'rgba(34,66,42,0.8)', 'felt-cemre-ustun': 'rgba(14,42,52,0.85)' };
+export const atRengi = (felt: string): string => FELT_AT[felt] ?? 'rgba(255,255,255,0.45)';
+
 export type FeltDeco = 'kadife' | 'hali' | 'kar' | 'saray' | 'gol' | 'cayir' | 'badem' | 'dere';
 /** Bu çuhanın çizimi var mı. */
 export const feltVar = (id: string): boolean => !!FELT_STYLES[id];

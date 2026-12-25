@@ -108,7 +108,7 @@ import {
 import { pickOrder } from '../pickOrder';
 import { insertBlock, rackMoved } from '../rackBlock';
 import { haptic, sfx } from '../sfx';
-import { TILE_H, TILE_STYLES, TILE_W, createTextures, currentTileStyle, feltVar, tileKey } from '../textures';
+import { TILE_H, TILE_STYLES, TILE_W, atRengi, createTextures, currentTileStyle, feltVar, tileKey } from '../textures';
 import { Button } from '../ui/Button';
 import { CARD_W, drawOkeyCard, okeyCardHeight } from '../ui/okeyOdulKart';
 import { fitText, fitName, header, inkCenterY, onTap, panel, popIn, popOut, pressable, star8, txt } from '../ui/text';
@@ -148,7 +148,7 @@ import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits 
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
 import { withThemePreview } from '../themePreview';
-import { masaDokusu, setMasaDokusu } from '../masaGorunumu';
+import { masaDokusu, masaUygula, setMasaDokusu } from '../masaGorunumu';
 import { ogreticiGeri } from '../ui/ogreticiWin';
 import { SpotCtx, TUT_USTA, TutorialRunner, ogreticiMasasi, ogreticiTuru } from '../tutorial';
 import { passBotPoints } from '../pass';
@@ -1460,7 +1460,7 @@ export class TableScene extends Phaser.Scene {
     const left = DISCARD_POS[3];
     this.sideSlotGfx.lineStyle(2, 0xffffff, 0.16);
     this.sideSlotGfx.strokeRoundedRect(left.x - 26, left.y - 35, 52, 66, 9);
-    this.atT = txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, 'rgba(255,255,255,0.45)', 900).setOrigin(0.5, 0).setDepth(1);
+    this.atT = txt(this, DISCARD_POS[0].x, DISCARD_POS[0].y + 38, 'AT', 13, atRengi(masaUygula(profile()).feltTheme), 900).setOrigin(0.5, 0).setDepth(1);
     this.sabitMasa = [sabit, this.sideSlotGfx, this.sideShade];
     this.applyRailLift();
   }
