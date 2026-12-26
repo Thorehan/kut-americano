@@ -153,6 +153,7 @@ export class Matchmaker {
         if (!p || p.starting) return;
         const i = p.entries.findIndex((e) => e.client === client);
         if (msg.t === 'decline') return this.fail(p, i, 'Biri maçı reddetti, sıraya geri döndün.');
+        if (p.accepted[i]) return; // yinelenen kabulde gereksiz yayın yapılmaz
         p.accepted[i] = true;
         this.sendMatch(p);
         if (p.accepted.every((a) => a)) void this.launch(p);

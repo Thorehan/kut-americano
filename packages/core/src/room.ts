@@ -675,6 +675,7 @@ export class Room {
     switch (msg.t) {
       case 'settings':
         if (seat !== this.hostSeat || (this.game && this.game.state.phase !== 'gameOver') || this.isMatch) return;
+        const onceki = this.settingsKey();
         // §82: özel el tanımları önce doğrulanır; geçersizse ya da eski istemcili oyuncu oturuyorsa ayarın TAMAMI reddedilir
         if (msg.custom !== undefined) {
           const customs = cleanCustomContracts(msg.custom);
@@ -703,6 +704,8 @@ export class Room {
         this.maxRounds = this.seats[seat]?.tester ? clampInt(msg.maxRounds ?? this.maxRounds, ORDER_MAX, ORDER_MAX_TESTER) : ORDER_MAX;
         // gelişmiş el seçimi: order dizi ise açık (serbest sıra, tekrarlı), değilse kapalı (eski istemci dahil)
         this.order = Array.isArray(msg.order) ? cleanOrder(msg.order, this.maxRounds, this.customs.length) : null;
+        // aynı ayar yeniden geldi, düşecek hazır da yok: yalnız gönderene yanıt
+        if (!this.ready.size && this.settingsKey() === onceki) return client.send({ t: 'lobby', lobby: this.lobbyFor(seat) });
         // ayar değişti: herkes yeniden onaylasın
         this.ready.clear();
         this.broadcastLobby();
@@ -720,9 +723,12 @@ export class Room {
         if (this.pause) return client.send({ t: 'error', message: PAUSED_TEXT });
         if (this.game?.state.phase === 'roundOver') return this.setRoundReady(seat, msg.ready === true);
         if (this.isMatch || (this.game && this.game.state.phase !== 'gameOver')) return;
+        const ayni = this.ready.has(seat) === !!msg.ready;
+        const sayim = this.startAt;
         if (msg.ready) this.ready.add(seat);
         else this.ready.delete(seat);
-        this.broadcastLobby(); // geri sayımı başlatır ya da iptal eder
+        this.checkCountdown(); // geri sayımı başlatır ya da iptal eder
+        if (!ayni || this.startAt !== sayim) this.broadcastLobby();
         return;
       }
       case 'start':
@@ -787,6 +793,11 @@ export class Room {
         return;
       }
     }
+  }
+
+  /** Kurucunun ayarlarının özeti: aynı ayar yeniden geldi mi. */
+  private settingsKey(): string {
+    return JSON.stringify([this.customs, this.mode, this.rules, this.length, this.ruleOrder, this.maxRounds, this.order]);
   }
 
   // ---------------------------------------------------------------- koltuk seçimi / yer kapma (§28 D)
@@ -1311,11 +1322,12 @@ export class Room {
 
   /** Oyuncu el sonunda hazır verdi ya da geri aldı. Masada tek insan varsa beklenecek kimse yok: hemen geçer. */
   private setRoundReady(seat: number, on: boolean) {
+    const ayni = this.roundReady.has(seat) === on;
     if (on) this.roundReady.add(seat);
     else this.roundReady.delete(seat);
     if (on && this.seats.filter((s) => s?.human).length === 1) return this.act(seat, { type: 'nextRound' }, null);
-    this.schedule();
-    this.broadcast([]);
+    this.schedule(); // sayım değiştiyse kendisi yayınlar
+    if (!ayni) this.broadcast([]);
   }
 
   private act(seat: number, action: Action, client: Client | null) {
@@ -1484,6 +1496,7 @@ export class Room {
     const v = this.vote;
     const err = (message: string) => client.send({ t: 'error', message });
     if (!this.playing) return;
+    let ayni = false;
     switch (op) {
       case 'stop':
       case 'go':
@@ -1495,6 +1508,7 @@ export class Room {
       case 'ready':
       case 'unready':
         if (!p || p.staff) return;
+        ayni = p.ready.has(seat) === (op === 'ready');
         if (op === 'ready') p.ready.add(seat);
         else p.ready.delete(seat);
         break;
@@ -1512,6 +1526,7 @@ export class Room {
       case 'yes':
       case 'no':
         if (!v || seat === v.by) return;
+        ayni = v[op].has(seat);
         v.yes.delete(seat);
         v.no.delete(seat);
         v[op].add(seat);
@@ -1521,7 +1536,7 @@ export class Room {
     }
     if (p) this.schedule();
     else if (this.checkVote()) return;
-    this.broadcast([]);
+    if (!ayni) this.broadcast([]);
   }
 
   private endVote() {
