@@ -3,6 +3,7 @@ import { FONT, TEXT_RES, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { DUR, EASE, HAPTIC, dur, motionReduced } from './tokens';
 import { BACKDROP_OUT_MS, disableAll } from './backdrop';
+import { cilaPanel, cilaVar } from './cila';
 
 export type Weight = 600 | 700 | 800 | 900;
 
@@ -172,6 +173,7 @@ export function panel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: n
     star8(g, x + 16, y + 16, 5.5);
     star8(g, x + w - 16, y + 16, 5.5);
   }
+  if (cilaVar(g.scene)) cilaPanel(g, x, y, w, h, rr);
 }
 
 /**
