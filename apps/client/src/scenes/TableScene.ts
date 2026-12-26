@@ -66,6 +66,7 @@ import { zarfCiz } from '../ui/balonCiz';
 import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
+import { kutuBirakildi } from '../kutuNotu';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
 import { bildirKoltuk } from '../net/destek';
 import { parcaGeri } from '../ui/parcaGeri';
@@ -986,6 +987,7 @@ export class TableScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       // online oyundan çıkış: menüye dönünce logo yeniden "küt" diye iner (MenuScene logoPlayed)
       if (this.ctrl.online) this.registry.set('logoKut', true);
+      if (this.oyunKutu && !this.oyunKutu.sonuc) kutuBirakildi(this.oyunKutu.id);
       this.ctrl.destroy();
     });
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
