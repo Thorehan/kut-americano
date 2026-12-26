@@ -140,7 +140,7 @@ import { layWaitText } from '../view/layHint';
 import { blockedByFresh, meldDropIntent } from '../view/birakma';
 import { onerPlans } from '../view/onerPlan';
 import { hideNotice, relayoutNotice, setNoticeHost, showNotice } from '../ui/notice';
-import { GorevBekleme, HEDEF_CERCEVE, ISTEK, KART_ALTI, KART_PARLAMA, RUTIN_BALON, hazirlikUyariyiKapatir, kartAltiYazi, rutinBalon } from '../ui/masaBildirim';
+import { GorevBekleme, HEDEF_CERCEVE, KART_ALTI, KART_PARLAMA, RUTIN_BALON, hazirlikUyariyiKapatir, kartAltiYazi, rutinBalon } from '../ui/masaBildirim';
 import { CIKIS_ONAY_W, cikisOnayi } from '../ui/cikisOnay';
 import { OYUN_MENU_W, oyunMenusu } from '../ui/oyunMenu';
 import { type CikisDurumu, cikisBilgisi } from '../ui/oyunMenuPlan';
@@ -6003,31 +6003,37 @@ export class TableScene extends Phaser.Scene {
     const cl = s.claim!;
     const cx = GAME_W / 2;
     const cy = this.tutorial ? 350 : DECK.y; // öğreticide anlatım kutusunun altında (kutu okunabilsin)
-    const c = this.openOverlay('claim', ISTEK.w, ISTEK.h, false, cy);
-    // içerik: üstte taş + kimin taşı, altında tek satır açıklama, sonra iki düğme ve süre çubuğu (iç boşluk 14)
-    const sol = cx - ISTEK.w / 2 + 14;
-    const ic = ISTEK.w - 28;
-    c.add(this.add.image(sol + 25, cy - 45, tileKey(cl.tile)).setScale(ISTEK.tas));
+    const c = this.openOverlay('claim', 470, 176, false, cy);
+    c.add(this.add.image(cx - 170, cy - 2, tileKey(cl.tile)).setScale(0.66));
     // uzun ad (16, testte 32 karakter) kartın sağ iç kenarını (24 px) aşmaz: önce küçülür, sonra ad "…" ile kısalır, ek kalır
     const fromName = s.players[cl.from].name;
     const ek = possessive(fromName).slice(fromName.length);
-    const fromT = txt(this, sol + 60, cy - 58, `${fromName}${ek} taşı`, 20, '#fff', 900);
-    const fromMax = ic - 60;
+    const fromT = txt(this, cx - 112, cy - 70, `${fromName}${ek} taşı`, 20, '#fff', 900);
+    const fromMax = cx + 235 - 24 - (cx - 112);
     while (fromT.width > fromMax && Number.parseFloat(String(fromT.style.fontSize)) > 15) fromT.setFontSize(Number.parseFloat(String(fromT.style.fontSize)) - 1);
     for (let n = fromName.length - 1; n > 0 && fromT.width > fromMax; n--) fromT.setText(`${fromName.slice(0, n).trimEnd()}…${ek} taşı`);
     c.add(fromT);
-    // açıklama tek satır: sığana dek küçülür (en az ISTEK.aciklamaBoy.enAz)
-    const aciklama = txt(this, sol, cy - 9, cl.pair ? ISTEK.aciklamaCift : ISTEK.aciklama, ISTEK.aciklamaBoy.enCok, cl.pair ? UI.goldHex : UI.cream, cl.pair ? 900 : 800);
-    for (let fs = ISTEK.aciklamaBoy.enCok - 1; aciklama.width > ic && fs >= ISTEK.aciklamaBoy.enAz; fs--) aciklama.setFontSize(fs);
-    c.add(aciklama);
+    c.add(
+      txt(
+        this,
+        cx - 112,
+        cy - 40,
+        cl.pair
+          ? 'ÇİFTİ SENDE! Sıradakinden önce sen alırsın:\nyan taş + ortadan 1 taş (+2 taş).'
+          : 'Sıradaki almadı. İstersen yan taşı\nortadan 1 taşla birlikte alırsın (+2 taş).',
+        14,
+        cl.pair ? UI.goldHex : UI.muted,
+        cl.pair ? 900 : 700,
+      ),
+    );
     const answer = (want: boolean) => {
       if (this.overlayKind !== 'claim') return;
       this.closeOverlay();
       this.humanAct({ type: 'claim', want });
     };
-    c.add(new Button(this, cx - 69, cy + 42, 130, 50, cl.pair ? 'ÇİFTİ BENDE' : 'İSTE', () => answer(true), UI.green, cl.pair ? 15 : 19));
-    this.claimYesRect = { x: cx - 69 - 65, y: cy + 42 - 25, w: 130, h: 50 };
-    c.add(new Button(this, cx + 69, cy + 42, 130, 50, 'PAS', () => answer(false), UI.red, 19));
+    c.add(new Button(this, cx + 10, cy + 42, 130, 50, cl.pair ? 'ÇİFTİ BENDE' : 'İSTE', () => answer(true), UI.green, cl.pair ? 15 : 19));
+    this.claimYesRect = { x: cx + 10 - 65, y: cy + 42 - 25, w: 130, h: 50 };
+    c.add(new Button(this, cx + 158, cy + 42, 130, 50, 'PAS', () => answer(false), UI.red, 19));
     const bar = this.add.graphics();
     c.add(bar);
     const prog = { v: 1 };
@@ -6035,9 +6041,9 @@ export class TableScene extends Phaser.Scene {
     const draw = () => {
       bar.clear();
       bar.fillStyle(0xffffff, 0.12);
-      bar.fillRoundedRect(sol, cy + 76, ic, 6, 3);
+      bar.fillRoundedRect(cx - 215, cy + 76, 430, 6, 3);
       bar.fillStyle(prog.v > 0.3 ? UI.gold : UI.red, 1);
-      bar.fillRoundedRect(sol, cy + 76, ic * prog.v, 6, 3);
+      bar.fillRoundedRect(cx - 215, cy + 76, 430 * prog.v, 6, 3);
     };
     draw();
     c.setScale(0.92);

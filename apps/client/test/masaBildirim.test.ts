@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GorevBekleme, ISTEK, KART_ALTI, RUTIN_BALON, SERIT, hazirlikUyariyiKapatir, kartAltiYazi, kisaUyari, rutinBalon } from '../src/ui/masaBildirim';
+import { GorevBekleme, KART_ALTI, RUTIN_BALON, SERIT, hazirlikUyariyiKapatir, kartAltiYazi, kisaUyari, rutinBalon } from '../src/ui/masaBildirim';
 
 describe('uyarının kapanma koşulu (hazırlık)', () => {
   it('geçerli hazırlık eski uyarıyı kapatır', () => {
@@ -56,7 +56,6 @@ describe('yer değiştiren yalnız "yan taşı aldı / almadı"', () => {
 describe('ölçüler', () => {
   it('yazılar 13 birimden küçük değil, süreler okunacak kadar', () => {
     expect(RUTIN_BALON.boy).toBeGreaterThanOrEqual(13);
-    expect(ISTEK.aciklamaBoy.enAz).toBeGreaterThanOrEqual(13);
     expect(SERIT.yaziEnCok).toBeGreaterThanOrEqual(13);
     expect(RUTIN_BALON.kalMs).toBeGreaterThanOrEqual(1500);
     expect(KART_ALTI.kalMs).toBeGreaterThanOrEqual(1500);

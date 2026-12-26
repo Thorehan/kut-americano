@@ -36,22 +36,6 @@ export const KART_ALTI = {
   ustBosluk: 1,
 };
 
-/**
- * "Yan taşı istiyor musun?" penceresi: aynı merkez, daha dar; düğmeler aynı boyda (130 × 50).
- * Genişlik: sağdaki oyuncunun perleri x ≈ 795'te başlar, soldakininkiler en çok ≈ 470'e uzanır; merkezi 640 olan
- * pencere 300 genişlikte ikisine de değmez (sağda ≈ 5, solda ≈ 20 birim boşluk).
- */
-export const ISTEK = {
-  w: 300,
-  h: 176,
-  /** Penceredeki taşın ölçeği. */
-  tas: 0.52,
-  /** Açıklama tek satır: sığana dek bu aralıkta küçülür. */
-  aciklamaBoy: { enCok: 17, enAz: 14 },
-  aciklama: 'Alırsan +2 taş (biri ortadan)',
-  aciklamaCift: 'Çiftin var: önce sen alırsın (+2 taş)',
-};
-
 /** Koltuk balonu metni olağan hamle mi (küçük balon)? */
 export function rutinBalon(text: string): boolean {
   return text === 'Per dizdi' || text === 'İşledi';
