@@ -49,7 +49,7 @@ import {
   dealerOf,
 } from '@kut/core';
 import { EMOTES, EmoteLimiter, type GiftResult, PASS, ciftOkeyOn, contractOf, dative, emoteText, possessive } from '@kut/core';
-import { GameController, LocalController, OnlineController } from '../controller';
+import { GameController, LocalController, OnlineController, testOyunu } from '../controller';
 import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { isWinter, winterImage } from '../ui/kisCiz';
@@ -7701,8 +7701,20 @@ export class TableScene extends Phaser.Scene {
   private async testAraclari() {
     const r = await unlockTesterTools(this);
     if (r !== 'ok' || !this.scene.isActive()) return;
-    const local = this.ctrl instanceof LocalController ? this.ctrl : null;
-    showTesterTools(this, () => undefined, { depth: 4500, table: { local, online: this.ctrl.online } });
+    showTesterTools(this, () => undefined, {
+      depth: 4500,
+      table: {
+        local: testOyunu(this.ctrl),
+        online: this.ctrl.online,
+        // eli değiştiren araçlardan önce: seçim ve şeritteki taşlar ıstakaya döner
+        hazirla: () => {
+          if (this.dealBusy || this.dealing || this.introPhase) return 'El başlıyor: birazdan dene';
+          this.selected.clear();
+          this.staged = [];
+          return null;
+        },
+      },
+    });
   }
 
   /**

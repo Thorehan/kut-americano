@@ -3,6 +3,7 @@ import {
   CustomContract,
   DealInfo,
   DealState,
+  FinishType,
   Game,
   GameEvent,
   GameLength,
@@ -24,6 +25,7 @@ import {
   botRack,
 } from '@kut/core';
 import { HazirBasis } from './hazirBasis';
+import { type TestEl, type TestYer, bitisHazirla, desteBitir, elVer, oyunBitisi } from './testArac';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
 import { TutorialStage, ogreticiEsli, ogreticiTuru, setupTutorialGame, tutorialBotAction } from './tutorial';
@@ -71,6 +73,10 @@ export interface PauseFields {
   pauseVote?: PauseVoteInfo;
   pauseCan?: PauseCan;
 }
+
+/** Test araçları: hızlı botların hız çarpanı ve hazırlanan hamleler arası (ms). */
+const TEST_HIZ = 6;
+const TEST_ARA_MS = 900;
 
 /** Yerelde dağıtma bitince botlar bu kadar daha bekler (el başı kural sekansı; sahne ayrıca uzatır). */
 const LOCAL_DEAL_HOLD = 2600;
@@ -249,6 +255,7 @@ export class LocalController implements GameController {
   destroy() {
     this.destroyed = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.testTimer) clearTimeout(this.testTimer);
     if (this.dealTimer) clearTimeout(this.dealTimer);
     this.listeners.clear();
   }
@@ -269,7 +276,7 @@ export class LocalController implements GameController {
   private vitrin = false;
 
   private schedule() {
-    if (this.timer || this.destroyed || this.vitrin) return;
+    if (this.timer || this.testTimer || this.destroyed || this.vitrin) return;
     // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa kalan kendiliğinden dağıtılır
     const d = this.dealSt;
     if (d && !dealDone(d)) {
@@ -295,7 +302,7 @@ export class LocalController implements GameController {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.botStep(who);
-    }, hold + base / this.speed);
+    }, hold + base / (this.testHizli ? TEST_HIZ : this.speed));
   }
 
   // ---------------------------------------------------------------- test araçları (§50, yalnız botlu oyun)
@@ -330,6 +337,89 @@ export class LocalController implements GameController {
     }
     if (added) this.emit([]);
     return added;
+  }
+
+  /** Botlar hızlı oynar (yalnız bu masa). */
+  private testHizli = false;
+  get testFast(): boolean {
+    return this.testHizli;
+  }
+  set testFast(on: boolean) {
+    this.testHizli = on && this.testable;
+    this.yenidenKur();
+  }
+
+  /** Test aracının sıradaki hamlesi bekliyor: botlar oynamaz. */
+  private testTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Bitiş ve el araçları şu an neden çalışmaz; null: çalışır. */
+  private testEngel(): string | null {
+    const s = this.game.state;
+    if (!this.testable || this.destroyed) return 'Yalnız botlu oyunda çalışır';
+    if (s.phase === 'roundOver' || s.phase === 'gameOver') return 'El bitti: sonraki elde dene';
+    if (Date.now() < this.holdUntil) return 'El başlıyor: birazdan dene'; // dağıtma ve kural gösterimi
+    if (this.testTimer) return 'Önceki test hamlesi sürüyor';
+    return null;
+  }
+
+  /** Eli hemen bitirir: koltuk (0 ben) ve bitiş türü; koltuk null: ortada taş kalmadı. Dönen yazı: neden olmaz. */
+  testFinishRound(seat: number | null, tur: FinishType = 'normal'): string | null {
+    const engel = this.testEngel();
+    if (engel) return engel;
+    if (seat === null) {
+      const d = desteBitir(this.game);
+      return this.testOynat(d.seat, d.hamleler);
+    }
+    const h = bitisHazirla(this.game, seat, tur);
+    return typeof h === 'string' ? h : this.testOynat(seat, h);
+  }
+
+  /** Bu eli son el yapıp oyunu bitirir; sıralamadaki yerim seçilir. Dönen yazı: neden olmaz. */
+  testFinishGame(yer: TestYer): string | null {
+    const engel = this.testEngel();
+    if (engel) return engel;
+    const b = oyunBitisi(this.game, yer);
+    return typeof b === 'string' ? b : this.testOynat(b.seat, b.hamleler);
+  }
+
+  /** Elime belirli taş verir. Dönen yazı: neden olmaz. */
+  testGiveHand(ne: TestEl): string | null {
+    const engel = this.testEngel();
+    if (engel) return engel;
+    // çifti olana sorulurken eli değişirse soru boşa düşer
+    if (this.game.state.claim?.pair && ne !== 'sonTas') return 'Yan taş sorusu bitince dene';
+    const neden = elVer(this.game, ne);
+    if (neden) return neden;
+    this.emit([]);
+    this.yenidenKur();
+    return null;
+  }
+
+  /** Hazırlanan hamleleri aralıklarla, oyunun kendi hamlesi olarak oynatır. */
+  private testOynat(seat: number, hamleler: Action[]): null {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const kalan = [...hamleler];
+    const adim = () => {
+      this.testTimer = null;
+      if (this.destroyed) return;
+      const r = this.game.act(seat, kalan.shift()!);
+      if (r.ok) {
+        if (kalan.length) this.testTimer = setTimeout(adim, TEST_ARA_MS);
+        this.emit(r.events);
+      } else console.warn('Test hamlesi reddedildi:', r.error);
+      this.schedule();
+    };
+    this.testTimer = setTimeout(adim, TEST_ARA_MS);
+    this.emit([]);
+    return null;
+  }
+
+  /** Kurulu bot hamlesini şimdiki duruma göre yeniden kurar. */
+  private yenidenKur() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.schedule();
   }
 
   /** El başında başlayanı değiştirir (fazlalık taş da ona geçer); dağıtmadan önce çağrılır. */
@@ -396,6 +486,11 @@ export class LocalController implements GameController {
     this.emit(r.events);
     this.schedule();
   }
+}
+
+/** Test araçlarının çalışacağı oyun: yalnız botlu masa (çevrim içi, öğretici, önizleme ve vitrin değil). */
+export function testOyunu(ctrl: GameController): LocalController | null {
+  return ctrl instanceof LocalController && ctrl.testable ? ctrl : null;
 }
 
 /**

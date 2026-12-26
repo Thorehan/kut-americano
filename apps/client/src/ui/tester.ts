@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode } from '@kut/core';
+import { CONTRACTS, FinishType, OwnerTestersReply, RoomSummary, TesterRow, normalizeCode } from '@kut/core';
 import { checkTesterPass, fetchOwnerTesters, isOwnerAccount, ownerNewTesters, ownerTesterAction, ownerTestersCached, recheckOwner, testerRooms, wipeProgressForTest } from '../account';
 import type { LocalController } from '../controller';
 import { connection } from '../net/connection';
@@ -135,7 +135,9 @@ function sheet(scene: Phaser.Scene, title: string, W: number, H: number, depth =
 /** Masadan açılınca (§50): oyunla ilgili araçlar. */
 export interface TableTestHooks {
   /** Botlu oyun (öğretici/önizleme değil); yoksa null. */
-  local: Pick<LocalController, 'testNextContract' | 'testFillHand' | 'testDealerMe' | 'testable' | 'game'> | null;
+  local: Pick<LocalController, 'testNextContract' | 'testFillHand' | 'testDealerMe' | 'testable' | 'game' | 'testFinishRound' | 'testFinishGame' | 'testGiveHand' | 'testFast'> | null;
+  /** Eli değiştiren araçtan önce masayı hazırlar; yazı: şu an neden olmaz. */
+  hazirla?: () => string | null;
   /** Online masa. */
   online: boolean;
 }
@@ -161,11 +163,16 @@ type ToolAct = {
   off?: () => string | null;
 };
 type ToolRow = { title: string; desc: string; value?: () => string; valueHex?: string; acts: ToolAct[]; danger?: boolean };
-type ToolTab = { key: string; label: string; icon: IconName; rows: ToolRow[]; note?: string; /** Satır yerine özel çizim (K10 sahip sekmesi). */ custom?: boolean };
+type ToolTab = { key: string; label: string; icon: IconName; rows: ToolRow[]; /** İkinci sayfa: satırlar ve ona geçiren düğmenin adı (dönüş düğmesinin adı). */ ikinci?: { rows: ToolRow[]; git: string; don: string }; note?: string; /** Satır yerine özel çizim (K10 sahip sekmesi). */ custom?: boolean };
 
 const PURPLE = 0x8a55ec;
 /** Son açılan sekme (pencere kapanıp açılınca hatırlanır). */
 let lastTab = 'ceza';
+/** İkinci sayfası olan sekmede o sayfa mı açık. */
+let ikinciSayfa = false;
+
+const BITIS: { tur: FinishType; ad: string }[] = [{ tur: 'normal', ad: 'Normal' }, { tur: 'okey', ad: 'Okeyle' }, { tur: 'ciftOkey', ad: 'Çift okey' }];
+let bitis = 0;
 
 const mmss = (ms: number) => {
   const t = Math.max(0, Math.ceil(ms / 1000));
@@ -232,6 +239,19 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     else showNotice(scene, 'penalty', pen.text, pen.kp ? { amount: `−${pen.kp} ${KP}` } : {});
   };
   const onlyTable = () => (local ? null : table ? 'Yalnız botlu oyunda çalışır' : 'Masada çalışır (masa menüsündeki test düğmesi)');
+  /** Masayı değiştiren araç: olursa pencere kapanır (masa görünsün), olmazsa nedeni yazılır. */
+  const masada = (is: (l: NonNullable<typeof local>) => string | null, text: string) => {
+    if (!local) return;
+    const neden = table?.hazirla?.() ?? is(local);
+    if (neden) {
+      sfx.error();
+      showNotice(scene, 'warn', neden);
+      return;
+    }
+    popOut(scene, c);
+    sfx.select();
+    showNotice(scene, 'success', text);
+  };
   const onlyOnline = () => (table?.online ? null : 'Yalnız online masada çalışır');
 
   const p = () => profile();
@@ -763,6 +783,57 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
           ],
         },
       ],
+      ikinci: {
+        git: 'Bitiş araçları ›',
+        don: '‹ Önceki araçlar',
+        rows: [
+          {
+            title: 'Eli hemen bitir',
+            desc: 'Soldaki düğme bitiş türünü değiştirir.',
+            acts: [
+              { label: () => BITIS[bitis].ad, color: UI.blue, w: 130, off: onlyTable, run: () => ((bitis = (bitis + 1) % BITIS.length), sfx.select(), paint()) },
+              { label: 'Ben', w: 90, off: onlyTable, run: () => masada((l) => l.testFinishRound(0, BITIS[bitis].tur), `Eli sen bitiriyorsun · ${BITIS[bitis].ad}`) },
+              { label: 'Bot', w: 90, off: onlyTable, run: () => masada((l) => l.testFinishRound(1, BITIS[bitis].tur), `Eli bot bitiriyor · ${BITIS[bitis].ad}`) },
+              { label: 'Taş bitti', w: 120, off: onlyTable, run: () => masada((l) => l.testFinishRound(null), 'Ortada taş kalmadı: el berabere bitiyor') },
+            ],
+          },
+          {
+            title: 'Oyunu hemen bitir',
+            desc: 'Bu el son el olur. Ödüller ve istatistik gerçekten işler.',
+            acts: [
+              { label: 'Birinci', color: UI.green, w: 130, off: onlyTable, run: () => masada((l) => l.testFinishGame('birinci'), 'Oyun bitiyor: birincisin') },
+              { label: 'Sonuncu', w: 130, off: onlyTable, run: () => masada((l) => l.testFinishGame('sonuncu'), 'Oyun bitiyor: sonuncusun') },
+            ],
+          },
+          {
+            title: 'Elime taş ver',
+            desc: 'Kuralı açan el ya da bitişe tek taş da olur.',
+            acts: [
+              { label: 'Okey', w: 90, off: onlyTable, run: () => masada((l) => l.testGiveHand('okey'), 'Eline okey geldi') },
+              { label: 'Çift okey', w: 120, off: onlyTable, run: () => masada((l) => l.testGiveHand('ciftOkey'), 'Eline iki okey geldi') },
+              { label: 'Kural hazır', w: 132, off: onlyTable, run: () => masada((l) => l.testGiveHand('kural'), 'Elin kuralı açmaya hazır') },
+              { label: 'Son taş', w: 104, off: onlyTable, run: () => masada((l) => l.testGiveHand('sonTas'), 'Elinde tek taş kaldı: Bitir!') },
+            ],
+          },
+          {
+            title: 'Botlar hızlı oynasın',
+            desc: 'Yalnız bu masada, açık kaldıkça.',
+            acts: [
+              {
+                label: () => (local?.testFast ? 'Açık' : 'Kapalı'),
+                color: () => (local?.testFast ? UI.green : UI.slate),
+                w: 150,
+                off: onlyTable,
+                run: () => {
+                  if (!local) return;
+                  local.testFast = !local.testFast;
+                  done(local.testFast ? 'Botlar hızlı oynuyor' : 'Botlar normal hızda');
+                },
+              },
+            ],
+          },
+        ],
+      },
       note: table ? (table.online ? 'Botlu oyun araçları online masada çalışmaz.' : '') : 'Soluk araçlar masada çalışır (masa menüsünde test düğmesi).',
     },
   ];
@@ -1074,7 +1145,8 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
     }
     const g = scene.add.graphics();
     body.add(g);
-    tab.rows.forEach((r, i) => {
+    const iki = tab.ikinci;
+    (iki && ikinciSayfa ? iki.rows : tab.rows).forEach((r, i) => {
       const y = tabTop + i * rowH;
       const h = rowH - 10;
       g.fillStyle(r.danger ? 0x3a1512 : 0x06191b, r.danger ? 0.75 : 0.55);
@@ -1122,7 +1194,17 @@ export function showTesterTools(scene: Phaser.Scene, onChange: () => void, opts:
       painters.push(rowPaint);
       rowPaint();
     });
-    foot.setText([tab.note, 'Sıfırlamalar onay ister · her araç sonucu kartla bildirir'].filter(Boolean).join('   ·   '));
+    if (iki) {
+      // sağ altta sayfa düğmesi var: not onun solunda, satırlarla aynı kapta
+      foot.setText('');
+      body.add(txt(scene, cx0 + (cw - 250) / 2, y0 + H - 40, tab.note || 'Her araç sonucu kartla bildirir', 15, UI.muted, 800).setOrigin(0.5));
+      const git = () => {
+        ikinciSayfa = !ikinciSayfa;
+        sfx.select();
+        render();
+      };
+      body.add(new Button(scene, cx0 + cw - 120, y0 + H - 40, 240, 52, ikinciSayfa ? iki.don : iki.git, git, UI.blue, 20).setHitSize(250, 78));
+    } else foot.setText([tab.note, 'Sıfırlamalar onay ister · her araç sonucu kartla bildirir'].filter(Boolean).join('   ·   '));
   };
   render();
   // kalan kilit süresi gibi değerler saniyede bir tazelenir
