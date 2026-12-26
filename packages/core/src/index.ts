@@ -48,3 +48,4 @@ export * from './ucretliPass';
 export * from './ilkOdul';
 export * from './sureli';
 export * from './parca';
+export * from './sayac';

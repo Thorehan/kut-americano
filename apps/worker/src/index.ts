@@ -92,6 +92,18 @@ import {
   izSonu,
   GIZLILIK_PATH,
   gizlilikAcik,
+  SAYAC_PATH,
+  SayacArtis,
+  SayacDeposu,
+  SayacGun,
+  ownerSayac,
+  sayacAcik,
+  sayacDavet,
+  sayacEkle,
+  sayacGeldi,
+  sayacYeni,
+  trDayNum,
+  yazimIzle,
   gizlilikRequest,
   gizlilikView,
   ilkCaps,
@@ -320,6 +332,8 @@ export interface Env extends SsvEnv {
   SURELI_SATIS?: string;
   /** '1': gizlilik bilgilendirmesinin görüldüğü (metin sürümü, zaman) hesaba yazılır (core/gizlilikKayit.ts). Yoksa uç 404. */
   GIZLILIK_KAYIT?: string;
+  /** '1': günlük toplam sayaçlar (core/sayac.ts). Yoksa hiçbir şey yazılmaz, uç 404. Gizli değişken olarak girilir. */
+  GUNLUK_SAYAC?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
   HAREKETSIZ_SIL?: string;
   /** Yalnız yerel geliştirme (DEV_MAIL=1 iken): sahte anahtarların adresi. */
@@ -489,6 +503,8 @@ let generalCache: { at: number; data: GeneralData } | null = null;
 const generalStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('posta:genel'));
 /** Yapımcının gelen kutusu: tek nesne, her iş ayrı anahtarda. */
 const kutuStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('destek:kutu'));
+/** Günlük toplam sayaçlar: tek nesne, gün başına bir satır; yalnız sayılar. */
+const sayacStub = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('sayac:gunluk'));
 
 /** Okunamazsa eldeki eski kopya, o da yoksa null (profil yanıtı bu yüzden asla bozulmaz). */
 async function generalCached(env: Env): Promise<GeneralData | null> {
@@ -644,6 +660,13 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
     if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerAccountRemove(tok.id, tok.secret, body));
+  }
+  // günlük sayaçlar: yalnız okuma. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
+  if (sayacAcik(env) && path === SAYAC_PATH && req.method === 'GET') {
+    const tok = parseToken(req.headers.get('Authorization'));
+    if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+    if (!ownerIdsOf(env.OWNER_IDS).includes(tok.id)) return json({ status: 403, body: { error: 'Bunu yapma yetkin yok.' } });
+    return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).ownerSayac(tok.id, tok.secret));
   }
   // K10: yalnız sahibe test oyuncusu listesi. Kimlik OWNER_IDS'te değilse hesap nesnesine hiç gidilmez.
   if (ownerOp) {
@@ -906,6 +929,7 @@ export class RoomDO extends DurableObject<Env> {
         void send().catch(send).catch(() => {});
       }
     };
+    if (sayacAcik(this.env)) room.onGiris = (tur) => this.ctx.waitUntil(sayacStub(this.env).sayacArt([[trDayNum(Date.now()), tur]]).catch(() => {}));
     room.onGiftCharge = (acct, key, kp) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).giftSpend(key, kp);
     const parca = parcaOf(this.env);
     room.ucretliDenetim = !!ucretliAyarOf(this.env);
@@ -1030,7 +1054,43 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   async create(id: string, secret: string): Promise<ApiResult> {
-    return createAccount(this.store(), id, secret);
+    const r = await createAccount(this.store(), id, secret);
+    if (r.status === 201) this.say(() => sayacYeni(this.store()));
+    return r;
+  }
+
+  /** Günlük sayaç: asıl iş bittikten sonra, yanıtı bekletmeden; hatası oyuncuya yansımaz. Ayar kapalıyken hiçbir şey yapmaz. */
+  private say(is: () => Promise<SayacArtis[]>): void {
+    if (!sayacAcik(this.env)) return;
+    this.ctx.waitUntil(
+      is()
+        .then((art) => (art.length ? sayacStub(this.env).sayacArt(art) : undefined))
+        .catch(() => {}),
+    );
+  }
+
+  // Yalnız `sayac:gunluk` nesnesi: `g:<gün>` → o günün sayıları.
+  private sayacDepo(): SayacDeposu {
+    const st = this.ctx.storage;
+    return {
+      get: async (gun) => (await st.get<SayacGun>(`g:${gun}`)) ?? null,
+      put: async (gun, satir) => st.put(`g:${gun}`, satir),
+      all: async () => [...(await st.list<SayacGun>({ prefix: 'g:' }))].map(([k, v]): [number, SayacGun] => [Number(k.slice(2)), v]),
+    };
+  }
+
+  /** Yalnız Worker içinden (hesap ve oda nesneleri). */
+  async sayacArt(art: SayacArtis[]): Promise<void> {
+    await sayacEkle(this.sayacDepo(), art);
+  }
+
+  async sayacOku(): Promise<{ gun: number; satir: SayacGun }[]> {
+    return (await this.sayacDepo().all()).map(([gun, satir]) => ({ gun, satir }));
+  }
+
+  /** Yapımcı tarafı: yetki burada, sayılar `sayac:gunluk` nesnesinde. */
+  async ownerSayac(id: string, secret: string): Promise<ApiResult> {
+    return ownerSayac(this.store(), id, secret, ownerIdsOf(this.env.OWNER_IDS), secretMatches, async () => (await sayacStub(this.env).sayacOku()).map((x): [number, SayacGun] => [x.gun, x.satir]));
   }
 
   /**
@@ -1044,8 +1104,9 @@ export class AccountDO extends DurableObject<Env> {
       const stop = rec && (await secretMatches(rec, secret)) ? await deleteAllowed(rec, body, aenv) : null;
       if (stop) return stop;
     }
+    const izle = op === 'put' && sayacAcik(this.env) ? yazimIzle(this.store()) : null;
     const r = await accountRequest(
-      this.store(),
+      izle?.store ?? this.store(),
       op,
       secret,
       body,
@@ -1078,6 +1139,7 @@ export class AccountDO extends DurableObject<Env> {
     if (id && op === 'get' && r.status === 200 && aenv) await dropExtMail(this.store(), id, aenv).catch(() => false);
     // §64 kuru sayım: profil okununca kayıtlı ad süzgece takılıyor mu (yazım yalnız durum değişince)
     if (id && op === 'get' && r.status === 200) await syncNameAudit(this.store(), id, this.audits(), ownerIdsOf(this.env.OWNER_IDS).includes(id)).catch(() => false);
+    if (id && (op === 'get' || op === 'put') && r.status === 200) this.say(() => sayacGeldi(this.store(), id, ownerIdsOf(this.env.OWNER_IDS), izle?.yazim()));
     if (gizlilikAcik(this.env) && (op === 'get' || op === 'put') && r.status === 200) return { ...r, body: { ...(r.body as object), ...gizlilikView(await this.store().load()) } };
     return r;
   }
@@ -1607,7 +1669,9 @@ export class AccountDO extends DurableObject<Env> {
 
   /** §61 Faz B: davet kaydı / bekleyen ödül onayı. `ip`: isteğin ağ özeti (claim). */
   async referral(op: ReferralOp, id: string, secret: string, body: unknown, ip?: string): Promise<ApiResult> {
-    return referralRequest(this.store(), id, secret, op, body, this.social(), secretMatches, ip);
+    const r = await referralRequest(this.store(), id, secret, op, body, this.social(), secretMatches, ip);
+    if (op === 'claim' && r.status === 200) this.say(() => sayacDavet(this.store(), id, ownerIdsOf(this.env.OWNER_IDS)));
+    return r;
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */

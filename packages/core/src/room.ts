@@ -33,6 +33,9 @@ export interface Client {
   close(): void;
 }
 
+/** Günlük sayaç (sayac.ts): oda kuruldu / odaya kodla girildi. */
+export type OdaGirisi = 'oda' | 'katilan';
+
 interface Seat {
   name: string;
   avatar?: string;
@@ -50,6 +53,8 @@ interface Seat {
   acct?: string;
   /** Maçı hakkından sayılacak misafir hesabı (misafir.ts); sayılınca silinir. İstemciye gitmez. */
   guest?: string;
+  /** Arkadaş odasına nasıl geldi; hesap doğrulanınca bir kez bildirilir (onGiris) ve silinir. Kayda yazılmaz. */
+  giris?: OdaGirisi;
   /**
    * Dağıtma tercihi (§34): true = taşları kendisi dağıtır, false = otomatik. undefined: istemci dağıtmayı
    * bilmiyor (eski istemci). Kayda yazılmaz; yeniden bağlanan istemci yeniden bildirir.
@@ -309,6 +314,8 @@ export class Room {
   onGameOver: ((results: GameOverResult[]) => void) | null = null;
   /** Misafirlerin bu maçı haklarından sayılır (misafir.ts); `game`: maçın tekil kimliği. */
   onGuestGame: ((accts: string[], game: string) => void) | null = null;
+  /** Arkadaş odası kuruldu ya da birine katılındı (hesap doğrulandı; test oyuncusu ve yapımcı hariç). Günlük sayaç. */
+  onGiris: ((tur: OdaGirisi) => void) | null = null;
   /**
    * Hediye harcaması: hesabın KP'sinden `kp` düşülür (AccountDO; anahtar tekil, iki kez düşmez). Yoksa (sunucu
    * hesap bilmiyor) hediye gönderilemez.
@@ -566,6 +573,7 @@ export class Room {
     const token = newToken();
     this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined };
     if (this.humans === 1) this.hostSeat = seat;
+    this.seats[seat]!.giris = this.humans === 1 ? 'oda' : 'katilan';
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
     this.broadcastLobby();
@@ -823,6 +831,10 @@ export class Room {
     if (facts.id && isAccountId(facts.id) && s.acct !== facts.id) {
       s.acct = facts.id;
       this.requestPersist();
+    }
+    if (facts.id && s.giris) {
+      if (!facts.tester && !facts.owner) this.onGiris?.(s.giris);
+      s.giris = undefined;
     }
     if (facts.id) s.ifade = facts.ifade?.length ? facts.ifade : undefined; // masada görünmez, yayın gerekmez
     let changed = false;
