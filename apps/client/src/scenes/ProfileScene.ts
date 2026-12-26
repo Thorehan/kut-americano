@@ -349,12 +349,8 @@ export class ProfileScene extends Phaser.Scene {
     this.taskDot.removeAll(true);
     const n = claimableCount();
     if (!n) return;
-    const g = this.add.graphics();
-    g.fillStyle(0x06191b, 1);
-    g.fillCircle(0, 0, 13);
-    g.fillStyle(0xe8483c, 1);
-    g.fillCircle(0, 0, 11);
-    this.taskDot.add([g, txt(this, 0, 0.5, String(n), 13, '#fff', 900).setOrigin(0.5)]);
+    const dot = balonCiz(this, 0, 0, n); // öbür bildirim noktalarıyla aynı çizim (CILA.nokta)
+    if (dot) this.taskDot.add(dot);
   }
 
   private show(i: number, animate = true) {

@@ -25,7 +25,12 @@ export interface VideoYol {
   yeter: boolean;
 }
 
+/** Tasarım görüntüsü için elle verilen yol (yalnız geliştirme ve VITE_E2E derlemesi). */
+let denemeYol: VideoYol | null = null;
+if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_E2E)) (window as unknown as { __videoYol?: (v: VideoYol | null) => void }).__videoYol = (v) => void (denemeYol = v);
+
 export function videoYol(): VideoYol | null {
+  if (denemeYol) return denemeYol;
   const v = videoGunu();
   // kutunun basamağı yolda yoksa (sunucu farklı sayı gönderirse) kutu sözü verilmez
   return v && v.gerek >= 1 && v.gerek <= VIDEO_DAILY_LIMIT ? { say: v.say, gerek: v.gerek, alindi: v.kutu, yeter: videosLeft() >= v.gerek - v.say } : null;

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { RENDER_SCALE, UI } from '../layout';
+import { cilaEk } from './cila';
 import { panel } from './text';
 
 /**
@@ -85,7 +86,7 @@ export function repaintPanel(img: Phaser.GameObjects.Image, x: number, y: number
   const { r = 14, fill = UI.panel, alpha = 0.92, stroke = UI.stroke, strokeAlpha = 0.9 } = look;
   // taşmalar: dış çizgi 3 px, gölge alta 5 px
   const box = { x: x - 3, y: y - 3, w: w + 6, h: h + 11 };
-  const key = `panel-${w}x${h}-r${r}-${fill.toString(16)}-${alpha}-${stroke.toString(16)}-${strokeAlpha}`;
+  const key = `panel-${w}x${h}-r${r}-${fill.toString(16)}-${alpha}-${stroke.toString(16)}-${strokeAlpha}${cilaEk(img.scene)}`;
   const b = bakeTexture(img.scene, key, box, (g) => panel(g, x, y, w, h, r, fill, alpha, stroke, strokeAlpha), at);
   return img.setTexture(b.key).setPosition(b.x, b.y);
 }

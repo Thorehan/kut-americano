@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { InviteRoom, PublicCard, ReferralView } from '@kut/core';
+import { balonCiz } from './balonCiz';
 import { NAME_MAX_TESTER, ciftOkeyOn } from '@kut/core';
 import { GAME_W, GAME_H, UI } from '../layout';
 import { Button } from './Button';
@@ -167,11 +168,8 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
     if (prev) add(txt(scene, lv.x + lv.width + 10, y + 18, `· eski adı: ${prev}`, 15, UI.muted, 800));
   };
   const badge = (x: number, y: number, n: number) => {
-    const bg = scene.add.graphics();
-    bg.fillStyle(0x06191b, 1).fillCircle(x, y, 14);
-    bg.fillStyle(0xe8483c, 1).fillCircle(x, y, 12);
-    add(bg);
-    add(txt(scene, x, y + 0.5, String(n), 13, '#fff', 900).setOrigin(0.5));
+    const dot = balonCiz(scene, x, y, n); // öbür bildirim noktalarıyla aynı boy (CILA.nokta)
+    if (dot) add(dot);
   };
 
   /** "⋯" altında küçük seçim listesi. */
