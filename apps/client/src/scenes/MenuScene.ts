@@ -69,6 +69,7 @@ import { parcaGeri } from '../ui/parcaGeri';
 import { kutuKarti } from '../ui/kutuKart';
 import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
 import { onParca } from '../parca';
+import { gorevNotlariAl } from '../gorevNotu';
 import { kutuNotuAl } from '../kutuNotu';
 import { videoYazi, videoYol, videoYoluCiz } from '../ui/videoYolu';
 import { openPosta } from '../ui/postaWin';
@@ -342,6 +343,8 @@ export class MenuScene extends Phaser.Scene {
     this.time.delayedCall(600, () => {
       const not = kutuNotuAl();
       if (not) showNotice(this, 'info', not);
+      // yarıda bırakılan elde tamamlanan görevler
+      gorevNotlariAl().forEach((t) => showNotice(this, 'success', t));
     });
     checkBadges().forEach((b, i) => this.time.delayedCall(1200 + i * 2600, () => showBadge(this, b)));
     this.ustaMenu();

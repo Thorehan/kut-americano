@@ -3,7 +3,7 @@ import { contractOf, teamOf, type GameState, type RoundResult, type Tile } from 
 import { GAME_H, GAME_W, UI } from '../layout';
 import { TILE_H, TILE_W, tileKey } from '../textures';
 import { bitirdiYazi } from '../view/bitiren';
-import { discardNote, finishLine, flowGroups, seatPoints, stripFit } from '../view/finishPlan';
+import { discardNote, finishLine, flowGroups, hesapYazisi, seatPoints, stripFit } from '../view/finishPlan';
 import { Button } from './Button';
 import { icon } from './icons';
 import { rackImage } from './rackArt';
@@ -126,7 +126,8 @@ export function showFinishView(scene: Phaser.Scene, d: FinishViewData): Phaser.G
   const ownMelds = (seat: number) => st.melds.filter((m) => m.owner === seat).map((m) => m.tiles);
   const others = [0, 1, 2, 3].filter((i) => i !== w);
   const pointsText = (seat: number) => {
-    const p = seatPoints(r, seat, team);
+    const s = seatPoints(r, seat, team);
+    const p = { ...s, calc: hesapYazisi(s.calc) };
     return { p, label: `${p.own > 0 ? '+' : ''}${p.own} puan` };
   };
   const twoLine = (seat: number) => {

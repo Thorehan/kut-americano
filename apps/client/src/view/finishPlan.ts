@@ -17,6 +17,9 @@ export function seatPoints(r: RoundResult, i: number, team: boolean): { own: num
   return { own, calc, extra: ex > 0 };
 }
 
+/** "Biten el" penceresinde hesabın yazısı: ek cezanın ne olduğu belli olsun ("39 +50" → "39 + 50 ceza"). */
+export const hesapYazisi = (calc: string): string => calc.replace(/ ?\+(\d+)$/, (_, n, at) => `${at ? ' + ' : ''}${n} ceza`);
+
 /**
  * El sonu tablosunun "Cezalar" sütunu: oyuncunun ek cezaları tür tür. Çarpılmazlar; `hand` (elde kalan, çarpanlı)
  * ile toplamları `seatPoints().own` eder. Döküm yoksa (ek ceza yok, eski kayıt ya da eski sunucu) null: tablo

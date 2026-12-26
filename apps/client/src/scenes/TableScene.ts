@@ -66,6 +66,7 @@ import { zarfCiz } from '../ui/balonCiz';
 import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
+import { gorevBirakildi, gorevYazisi } from '../gorevNotu';
 import { kutuBirakildi } from '../kutuNotu';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
 import { bildirKoltuk } from '../net/destek';
@@ -783,6 +784,7 @@ export class TableScene extends Phaser.Scene {
     this.seatBubbles = [0, 1, 2, 3].map(() => ({ c: null, shownAt: 0, nextAt: 0 }));
     this.notTimers = [null, null, null, null];
     this.gorevBekleme = new GorevBekleme<TaskDef>();
+    this.gorevSirada = [];
     this.artEmotes = [null, null, null, null];
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
@@ -992,6 +994,8 @@ export class TableScene extends Phaser.Scene {
       // online oyundan çıkış: menüye dönünce logo yeniden "küt" diye iner (MenuScene logoPlayed)
       if (this.ctrl.online) this.registry.set('logoKut', true);
       if (this.oyunKutu && !this.oyunKutu.sonuc) kutuBirakildi(this.oyunKutu.id);
+      // el yarıda bırakıldı: bekleyen görev bildirimi dönülen ekranda çıkar
+      gorevBirakildi([...this.gorevSirada, ...this.gorevBekleme.kalan]);
       this.ctrl.destroy();
     });
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
@@ -5942,7 +5946,7 @@ export class TableScene extends Phaser.Scene {
           : s.claim!.pair
             ? `${dative(s.players[s.claim!.queue[0]].name)} soruluyor: çifti onda…`
             : s.current === 0
-            ? 'Yan taşı almadın · diğerlerine soruluyor, sonra ortadan çekeceksin…'
+            ? 'Diğerlerine soruluyor, sonra ortadan çekeceksin…'
             : 'Yan taş isteniyor mu…',
         'info',
       );
@@ -6918,6 +6922,8 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ profil / ödüller
 
   private gorevBekleme = new GorevBekleme<TaskDef>();
+  /** El bitti, bildirimi birazdan çıkacak görevler. */
+  private gorevSirada: TaskDef[] = [];
 
   /** Oyundaki olaylardan istatistik, XP, Küt Puanı ve rozet üretir. */
   private track(e: GameEvent) {
@@ -7038,9 +7044,13 @@ export class TableScene extends Phaser.Scene {
     badges.filter((b): b is Badge => !!b).forEach((b, i) => this.time.delayedCall(1500 + i * 2800, () => showBadge(this, b)));
     // görev tamamlandı: kısa bildirim (ödül Profil → Görevler'den alınır)
     // el ortasında tamamlanan görev el bitince bildirilir (gorevBekleme): elin ortasında şerit çıkmaz
-    this.gorevBekleme.olay(e.type, tasks).forEach((t, i) =>
-      this.time.delayedCall(900 + i * 1600, () => showNotice(this, 'success', `Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`, { place: 'table' })),
-    );
+    this.gorevBekleme.olay(e.type, tasks).forEach((t, i) => {
+      this.gorevSirada.push(t);
+      this.time.delayedCall(900 + i * 1600, () => {
+        this.gorevSirada = this.gorevSirada.filter((x) => x !== t);
+        showNotice(this, 'success', gorevYazisi(t), { place: 'table' });
+      });
+    });
   }
 
   /**
@@ -7914,7 +7924,7 @@ export class TableScene extends Phaser.Scene {
       const pen = leavePenalty();
       durum = { tur: 'ceza', kp: `${pen.kp} ${KP}`, dk: pen.min };
     } else durum = { tur: this.tutorial ? 'ogretici' : 'botlu' };
-    cikisOnayi(this, { bilgi: cikisBilgisi(durum), cik: () => this.leaveMatch(), vazgec: () => this.closeOverlay() }, (h, cy) => {
+    cikisOnayi(this, { ogretici: !!this.tutorial, bilgi: cikisBilgisi(durum), cik: () => this.leaveMatch(), vazgec: () => this.closeOverlay() }, (h, cy) => {
       const c = this.openOverlay('menu', CIKIS_ONAY_W, h, true, cy, false);
       this.closeOnOutside(c, CIKIS_ONAY_W, h, cy);
       return c;

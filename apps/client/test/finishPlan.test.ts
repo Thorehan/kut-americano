@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FINISH_BONUS, Game, asKut, decideBotAction, teamOf, type RoundResult } from '@kut/core';
-import { discardNote, finishLine, flatRack, flowGroups, okeyHeldPenalty, penaltyRows, seatPoints, stripFit } from '../src/view/finishPlan';
+import { discardNote, finishLine, flatRack, flowGroups, okeyHeldPenalty, penaltyRows, hesapYazisi, seatPoints, stripFit } from '../src/view/finishPlan';
 
 const res = (o: Partial<RoundResult>): RoundResult => ({
   roundIndex: 0, contractName: 'x', winner: 2, finishType: 'normal', multiplier: 1, penalties: [0, 0, 0, 0], extras: [0, 0, 0, 0], deltas: [0, 0, 0, 0], ...o,
@@ -38,6 +38,8 @@ describe('§74 puanlar gerçek hesapla (el sonu tablosuyla aynı)', () => {
     expect(seatPoints(r, 2, false).calc).toBe(`${FINISH_BONUS} ×2`);
     expect(seatPoints(r, 0, false).calc).toBe('37 ×2');
     expect(seatPoints(r, 3, false)).toEqual({ own: 70, calc: '10 ×2 +50', extra: true });
+    // "Biten el" penceresi: ek cezanın ne olduğu yazılır
+    expect(['10 ×2 +50', '39 +50', '+50', '37 ×2', ''].map(hesapYazisi)).toEqual(['10 ×2 + 50 ceza', '39 + 50 ceza', '50 ceza', '37 ×2', '']);
   });
 });
 

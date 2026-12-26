@@ -70,6 +70,11 @@ export class GorevBekleme<T> {
     return hepsi;
   }
 
+  /** Henüz gösterilmeyenler (el yarıda bırakılırsa dönülen ekranda çıkar). */
+  get kalan(): readonly T[] {
+    return this.bekleyen;
+  }
+
   get sayi(): number {
     return this.bekleyen.length;
   }

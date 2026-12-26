@@ -80,25 +80,31 @@ const MENU_ISIK: [number, number, number, number] = [424, 268, 432, 210];
 
 const X = 297;
 const Y = 487;
+/**
+ * Ana düğmesi altta olan pencerelerde balon düğmenin hemen üstünde durur (BAŞLA 478'de, Maç Ara 592'de başlar).
+ * Ekranın üstüne alınmaz: rozet bildirimleri orada çıkar.
+ */
+const YUKARIDA: Partial<Record<IpucuYeri, number>> = { bot: 250, mac: 364 };
 const W = 953;
 const H = 206;
 
 function balon(s: Phaser.Scene, yer: IpucuYeri, bitti: () => void): Kap {
   const m = METIN[yer];
+  const y = YUKARIDA[yer] ?? Y;
   const { c, ic, arka } = sahne(s, 0.5, yer === 'menu' ? MENU_ISIK : undefined);
   const g = s.add.graphics();
-  kutu(g, X, Y, W, H, Y + 104);
-  ic.add([g, ustaBust(s, 150, 590, 229, m.yuz)]);
+  kutu(g, X, y, W, H, y + 104);
+  ic.add([g, ustaBust(s, 150, y + 103, 229, m.yuz)]);
   const baslik = txt(s, X + 42, 0, m.baslik, 33, '#2b2118', 900);
   const yazi = txt(s, X + 42, 0, m.yazi, 29, '#2b2118', 700, { wordWrap: { width: 654 }, lineSpacing: 2 });
-  const y0 = Y + (H - baslik.height - 4 - yazi.height) / 2;
+  const y0 = y + (H - baslik.height - 4 - yazi.height) / 2;
   baslik.setY(y0);
   yazi.setY(y0 + baslik.height + 4);
   const kapat = () => {
     ipucuGor(yer);
     popOut(s, c, bitti);
   };
-  const dugme = new Button(s, X + W - 30 - 98, Y + H / 2, 196, 78, 'Anladım', kapat, UI.green, 28).setHitSize(212, 110);
+  const dugme = new Button(s, X + W - 30 - 98, y + H / 2, 196, 78, 'Anladım', kapat, UI.green, 28).setHitSize(212, 110);
   // kutunun dışına dokunmak kapatmaz: düğme bir kez kıpırdar
   arka.on('pointerdown', () => {
     if (decorative() && !s.tweens.isTweening(dugme)) s.tweens.add({ targets: dugme, scale: 1.07, duration: 110, yoyo: true });

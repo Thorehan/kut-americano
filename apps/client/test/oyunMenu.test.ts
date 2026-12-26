@@ -10,13 +10,13 @@ const durdur = (o = {}) => ({ row: { label: 'Oyunu Durdur', note: 'Masadakilere 
 beforeEach(() => void (cagri.length = 0));
 
 describe('oyun içi menü: hiçbir satır kaybolmaz', () => {
-  it('botlu oyunda yalnız Maçtan Çık; hepsi varken Maçtan Çık en altta', () => {
+  it('botlu oyunda yalnız Maçtan Çık; hepsi varken çıkış en altta; öğretici bir maç değil', () => {
     expect(oyunMenuRows({ cik: f('cik') }).map((r) => r.title)).toEqual(['Maçtan Çık']);
     const rows = oyunMenuRows({ cik: f('cik'), ogretici: f('ogretici'), durdur: durdur(), test: f('test') });
-    expect(rows.map((r) => r.title)).toEqual(['Öğreticiyi baştan başlat', 'Oyunu Durdur', 'Test', 'Maçtan Çık']);
+    expect(rows.map((r) => r.title)).toEqual(['Öğreticiyi baştan başlat', 'Oyunu Durdur', 'Test', 'Öğreticiden Çık']);
     rows.forEach((r) => r.run!());
     expect(cagri).toEqual(['ogretici', 'durdur', 'test', 'cik']);
-    expect(rows.filter((r) => r.danger).map((r) => r.title)).toEqual(['Maçtan Çık']);
+    expect(rows.filter((r) => r.danger).map((r) => r.title)).toEqual(['Öğreticiden Çık']);
   });
 
   it('durdurma kapalıysa satır nedeniyle durur, dokunulmaz', () => {

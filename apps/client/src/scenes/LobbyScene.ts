@@ -19,6 +19,7 @@ import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
 import { HAZIR_BEKLE_MS, HazirBasis, hazirOda } from '../hazirBasis';
+import { gorevNotlariAl } from '../gorevNotu';
 import { kutuNotuAl } from '../kutuNotu';
 import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
@@ -187,7 +188,9 @@ export class LobbyScene extends Phaser.Scene {
     this.time.delayedCall(600, () => {
       const not = kutuNotuAl();
       // oda kur/katıl kartlarının altındaki boşluk; odadayken orası dolu, üstte çıkar
-      if (not) showNotice(this, 'info', not, this.lobby ? {} : { y: 684 });
+      const yer = this.lobby ? {} : { y: 684 };
+      if (not) showNotice(this, 'info', not, yer);
+      gorevNotlariAl().forEach((t) => showNotice(this, 'success', t, yer));
     });
 
     if (!connection.available) {

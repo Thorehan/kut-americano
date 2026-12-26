@@ -21,7 +21,7 @@ export function oyunMenuRows(k: OyunMenuSatirlari): RowSpec[] {
     rows.push(row.on ? { title: row.label, sub: row.note, run } : { title: row.label, sub: row.note, titleColor: UI.muted, subColor: UI.goldHex });
   }
   if (k.test) rows.push({ title: 'Test', run: k.test });
-  rows.push({ title: 'Maçtan Çık', danger: true, run: k.cik });
+  rows.push({ title: k.ogretici ? 'Öğreticiden Çık' : 'Maçtan Çık', danger: true, run: k.cik });
   return rows;
 }
 
