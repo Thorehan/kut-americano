@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { emoteText, FREE_SET_TIERS, PAID_SET_TIERS, PAID_SOON, PASS, freeReward, PASS_PIECE_NAME, PASS_THEMES, paidReward, passMonthKey, passThemeOf, type PassPiece, type PassReward, type PassTheme, type PassView } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { accountId, syncState } from '../account';
-import { equipTheme, SETS, THEMES, wearSet } from '../profile';
+import { equipTheme, profile, SETS, THEMES, wearSet } from '../profile';
 import { claimPassTier, passBekleyen, passCardKind, passClaimable, passDaysLeft, passGor, passGorulen, passKutulu, passRewardOf, passSirada, passSonGun, passState, passTeaser, passTheme, passUyari, refreshPass, YOL_GORUNEN, YOL_SON, yolAcilis, yolDisinda, yolKonum } from '../pass';
 import { passEki, passIcerik } from '../passEk';
 import { passSozSayisi, passSozu } from '../passSoz';
@@ -10,7 +10,7 @@ import { sfx } from '../sfx';
 import { kademeOdulu, ucretliGorunur } from '../ucretliYol';
 import { Button } from './Button';
 import { ustaIpucu } from './anlatici';
-import { groove } from './hud';
+import { avatar, groove } from './hud';
 import { icon } from './icons';
 import { WINTER_NAME } from './kisCiz';
 import { showNotice } from './notice';
@@ -686,8 +686,8 @@ function acikYol(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassVi
     yol.elle = true;
     kay.git(k);
   };
-  const prev = new Button(scene, 270, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) - YOL_GORUNEN), UI.slate).setIcon(icon('back'), 24);
-  const next = new Button(scene, 660, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) + YOL_GORUNEN), UI.slate).setIcon(icon('play'), 24);
+  const prev = new Button(scene, 248, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) - YOL_GORUNEN), UI.slate).setIcon(icon('back'), 24);
+  const next = new Button(scene, 804, 622, 60, 50, '', () => git(Math.round(yol.konum ?? 0) + YOL_GORUNEN), UI.slate).setIcon(icon('play'), 24);
   c.add([prev, next]);
   const seritGoster = ayinSeridi(scene, c, v, git);
 
@@ -887,25 +887,27 @@ const SERIT_KUTU: boolean = false;
  * çerçeveli. Dokununca yol oraya kayar. Dönen: çerçeveyi ve "Kademe 7–12" yazısını konuma göre çizer.
  */
 function ayinSeridi(scene: Phaser.Scene, c: Phaser.GameObjects.Container, v: PassView, git: (k: number) => void) {
-  const X = 312;
+  const X = 294;
   const Y = 632;
-  const D = 10;
+  const D = 15.5;
   const g = scene.add.graphics();
   g.fillStyle(0x06191b, 0.95).fillRoundedRect(X - 3, Y - 8, PASS.tiers * D + 6, 16, 8);
   const dolu = (Math.min(v.pts, PASS.tiers * PASS.step) / PASS.step) * D;
   if (dolu > 0) g.fillStyle(UI.gold, 1).fillRoundedRect(X, Y - 5, Math.max(10, dolu), 10, 5);
   for (const t of passClaimable(v)) g.fillStyle(0x06191b, 1).fillCircle(X + (t - 0.5) * D, Y, 5).fillStyle(0x7ee2a0, 1).fillCircle(X + (t - 0.5) * D, Y, 4);
   c.add(g);
-  for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 603 - (kind === 'frame' ? 8 : 0), kind === 'frame' ? 30 : 34);
+  for (const [t, kind] of Object.entries(FREE_SET_TIERS)) drawPiece(scene, c, kind, X + (Number(t) - 0.5) * D, 597 - (kind === 'frame' ? 8 : 0), kind === 'frame' ? 32 : 46);
   if (SERIT_KUTU) for (const t of v.kutu ?? []) c.add(kapaliKutu(scene, X + (t - 0.5) * D, 606, 18));
   const cerceve = scene.add.graphics();
   const yazi = txt(scene, X + (PASS.tiers * D) / 2, 662, '', 17, '#ffffff', 900).setOrigin(0.5);
-  const alan = scene.add.zone(304, 586, 322, 90).setOrigin(0).setInteractive({ useHandCursor: true });
+  const alan = scene.add.zone(X - 8, 586, PASS.tiers * D + 16, 90).setOrigin(0).setInteractive({ useHandCursor: true });
   alan.on('pointerdown', () => sfx.select());
   let px = 0;
   alan.on('pointerdown', (p: Phaser.Input.Pointer) => (px = p.worldX));
   onTap(alan, () => git(Math.floor((px - X) / D) - 2));
-  c.add([cerceve, yazi, alan]);
+  // oyuncunun resmi bulunduğu kademenin üstünde (ilk kademeden önce başta)
+  const yer = scene.add.graphics();
+  c.add([cerceve, yer, avatar(scene, yer, X + (Phaser.Math.Clamp(v.tier, 1, PASS.tiers) - 0.5) * D, Y, 14, profile().color, profile().avatar, 'frame-yok'), yazi, alan]);
   return (k: number) => {
     cerceve.clear().lineStyle(3, SNOW, 1).strokeRoundedRect(X + k * D - 1, Y - 11, YOL_GORUNEN * D + 2, 22, 8);
     const ilk = Math.round(k) + 1;
