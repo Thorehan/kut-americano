@@ -383,15 +383,16 @@ export function promptText(opts: {
   });
 }
 
-/** Paylaşma: telefonda sistem paylaşım menüsü, değilse panoya kopyalar. */
-export async function shareLink(title: string, text: string, url: string): Promise<'shared' | 'copied' | 'failed'> {
+/** Paylaşma: telefonda sistem paylaşım menüsü, o yoksa panoya kopyalar. Menüde vazgeçilirse ('cancelled') hiçbir şey yapılmaz. */
+export async function shareLink(title: string, text: string, url: string): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
   try {
     if (navigator.share) {
       await navigator.share({ title, text, url });
       return 'shared';
     }
-  } catch {
-    /* kullanıcı vazgeçti ya da desteklenmiyor */
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === 'AbortError') return 'cancelled';
+    /* desteklenmiyor: kopyala */
   }
   try {
     await navigator.clipboard.writeText(`${text} ${url}`);

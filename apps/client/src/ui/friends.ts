@@ -518,6 +518,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
         ? `Küt'e gel, ${ref.need} online oyun bitirince ikimiz de ${KP} kazanalım! Oyun adım: ${profile().name}`
         : `Küt'te arkadaş olalım! Oyun adım: ${profile().name}`;
       const r = await shareLink('Küt: Kural Okey', msg, link);
+      if (r === 'cancelled') return;
       note(r === 'failed' ? 'info' : 'success', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Paylaşılamadı · Bağlantıyı Kopyala\'yı dene');
     }, UI.blue, 19).setIcon(icon('globe'), 22), 260));
     add(hit(new Button(scene, cx, Y0 + 428, 260, 58, 'Bağlantıyı Kopyala', async () => {

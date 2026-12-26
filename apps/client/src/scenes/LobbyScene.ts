@@ -635,6 +635,7 @@ export class LobbyScene extends Phaser.Scene {
     const inviteX = codeT.x + codeT.width / 2 + 24 + 80;
     const share = async () => {
       const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);
+      if (r === 'cancelled') return;
       showNotice(this, r === 'copied' || r === 'shared' ? 'success' : 'info', r === 'copied' ? 'Bağlantı kopyalandı' : r === 'shared' ? 'Paylaşıldı' : 'Kod: ' + l.code, { at: { x: inviteX, y: codeY - 44 } });
     };
     c.add(
