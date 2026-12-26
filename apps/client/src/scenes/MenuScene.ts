@@ -71,6 +71,7 @@ import { donusenBildir, parcaPenceresi } from '../ui/parcaWin';
 import { onParca } from '../parca';
 import { videoYazi, videoYol, videoYoluCiz } from '../ui/videoYolu';
 import { openPosta } from '../ui/postaWin';
+import { CILA, cilaIcGolge, cilaTel, cilaYuva } from '../ui/cila';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { openFriends } from '../ui/friends';
@@ -616,6 +617,7 @@ export class MenuScene extends Phaser.Scene {
     kg.fillRoundedRect(328, 22, 206, 44, 22);
     kg.lineStyle(2, UI.gold, 0.55);
     kg.strokeRoundedRect(328, 22, 206, 44, 22);
+    cilaIcGolge(kg, 330, 24, 202, 40, 20);
     const coin = this.add.image(340, 44, 'coin').setScale(0.66);
     this.kpText = txt(this, 370, 44, fmt(p.kp), 25, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
     this.setKp = kpCounter(this, this.kpText, coin, p.kp, kpAlGorunur() ? 117 : 148); // KP sayarak artar (§26 G2) · §60: "+"nın 6 px solunda, "+" yoksa hapın iç kenarında biter
@@ -818,6 +820,7 @@ export class MenuScene extends Phaser.Scene {
     if (yol) {
       // düğme ile Küt Pass kartının arası 48 birim: kutu ışığıyla birlikte ikisine de 4 birim uzak durur, dokunma alanı son jetonları da kapsar
       videoYoluCiz(this, this.videoBadge, 4, 12, yol, { ara: 30, jeton: 24, kutu: 60, isik: 3, dokun: { w: 164, h: 46, dx: -42 }, derinlik: 2600 });
+      this.videoSayac(yol.say, 100, 12);
       this.setKp(profile().kp);
       return;
     }
@@ -831,7 +834,14 @@ export class MenuScene extends Phaser.Scene {
       pg.fillCircle(x, 0, 5);
     }
     this.videoBadge.add(pg);
+    this.videoSayac(done, 46, 0);
     this.setKp(profile().kp);
+  }
+
+  /** Günün video sayacı ("3/5"): zincirin sağ ucunda; (x, y) rozet kabına göre sol-orta. */
+  private videoSayac(say: number, x: number, y: number) {
+    const n = Math.max(0, Math.min(VIDEO_DAILY_LIMIT, say));
+    this.videoBadge.add(txt(this, x, y, `${n}/${VIDEO_DAILY_LIMIT}`, 14, n >= VIDEO_DAILY_LIMIT ? UI.greenHex : UI.cream, 900).setOrigin(0, 0.5).setStroke('#06191b', 4));
   }
 
   /** Android geri tuşu: açık pencere (ayarlar, kurallar) kapanır; yoksa uygulama arka plana alınır. */
@@ -1192,6 +1202,7 @@ export class MenuScene extends Phaser.Scene {
     sg.fillRoundedRect(-118, -17, 236, 34, 17);
     sg.lineStyle(2, UI.stroke, 0.8);
     sg.strokeRoundedRect(-118, -17, 236, 34, 17);
+    cilaTel(sg, -120.5, -19.5, 241, 39, 19.5, CILA.telAlfa * 0.8);
     sg.fillStyle(UI.gold, 1);
     star8(sg, -100, 0, 5);
     star8(sg, 100, 0, 5);
@@ -2215,6 +2226,7 @@ export class MenuScene extends Phaser.Scene {
     g.fillRoundedRect(-w / 2 + 2, -h / 2 + 10, w, h, 26);
     g.fillStyle(0x06191b, 1);
     g.fillRoundedRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 28);
+    cilaTel(g, -w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 28);
     g.fillStyle(0xcdb98e, 1); // taşın kalınlığı
     g.fillRoundedRect(-w / 2, -h / 2, w, h, 26);
     g.fillStyle(0xfff8ea, 1);
@@ -2225,7 +2237,11 @@ export class MenuScene extends Phaser.Scene {
     g.fillStyle(0x06191b, 0.25);
     g.fillCircle(0, -40, 50);
     const disk = this.add.graphics();
-    const paintDisk = (col: number) => disk.clear().fillStyle(col, 1).fillCircle(0, -44, 46).fillStyle(0xffffff, 0.22).fillCircle(0, -58, 30);
+    const paintDisk = (col: number) => {
+      disk.clear().fillStyle(col, 1).fillCircle(0, -44, 46).fillStyle(0xffffff, 0.22).fillCircle(0, -58, 30);
+      cilaYuva(disk, 0, -44, 46);
+      return disk;
+    };
     paintDisk(net && isOffline() ? 0x8a9a98 : color);
     c.add([g, disk]);
     c.add(this.add.image(0, -44, icon(ic)).setScale(0.58));
@@ -2375,12 +2391,7 @@ export class MenuScene extends Phaser.Scene {
     const n = friendsBadge();
     if (!n || !this.friendsBadgeAt.x) return;
     const { x, y } = this.friendsBadgeAt;
-    const bg = this.add.graphics();
-    bg.fillStyle(0x06191b, 1);
-    bg.fillCircle(x, y, 13);
-    bg.fillStyle(0xe8483c, 1);
-    bg.fillCircle(x, y, 11);
-    this.friendsBadgeG = this.add.container(0, 0, [bg, txt(this, x, y + 0.5, String(Math.min(n, 99)), 13, '#fff', 900).setOrigin(0.5)]).setDepth(6);
+    this.friendsBadgeG = balonCiz(this, x, y, Math.min(n, 99)); // öbür sekmelerle aynı boy ve çizim (CILA.nokta)
   }
 
   // ------------------------------------------------------------ alt sekme çubuğu
@@ -2407,6 +2418,9 @@ export class MenuScene extends Phaser.Scene {
     g.fillRoundedRect(x0, y - 40, w, 84, 30);
     g.lineStyle(2, UI.stroke, 0.45);
     g.strokeRoundedRect(x0, y - 40, w, 84, 30);
+    // cila: altta iç gölge, dışta pirinç tel (şerit pencerelerle aynı dilde)
+    cilaIcGolge(g, x0 + 3, y - 37, w - 6, 78, 27);
+    cilaTel(g, x0 - 2, y - 42, w + 4, 88, 32);
     items.forEach((it, i) => {
       const cx = x0 + 12 + step / 2 + i * step;
       const b = new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);

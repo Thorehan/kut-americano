@@ -16,6 +16,7 @@ import { WINTER_NAME } from './kisCiz';
 import { showNotice } from './notice';
 import { balon, sawBalon } from '../balon';
 import { balonCiz } from './balonCiz';
+import { cilaIcGolge, cilaTel, cilaVar } from './cila';
 import { parcaView } from '../parca';
 import { kapaliKutu } from './parcaCiz';
 import { parcaPencereAcik } from './parcaGeri';
@@ -1209,6 +1210,10 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
   g.fillStyle(0x06191b, 1).fillRoundedRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 24);
   g.fillStyle(0x10305a, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 22);
   g.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 18);
+  if (cilaVar(scene)) {
+    cilaIcGolge(g, -w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 17);
+    cilaTel(g, -w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 24);
+  }
   g.fillStyle(SNOW, 0.5);
   // alttaki iki kar noktası ilerleme kartında yok: "Kademe 8 · 40 puan kaldı" satırının uçlarına biner
   const ilerleme = !tease && !noAcc && !!v;
@@ -1246,10 +1251,8 @@ export function passMenuCard(scene: Phaser.Scene, x: number, y: number, open: ()
     if (uyari) c.add(fitText(txt(scene, 0, 55, '', 14, UI.goldHex, 900).setOrigin(0.5), 'Ödülünü ay bitmeden al', w - 24, 14, 13));
   }
   if (claim > 0) {
-    const d = scene.add.graphics();
-    d.fillStyle(0x06191b, 1).fillCircle(w / 2 - 6, -h / 2 + 6, 14);
-    d.fillStyle(0xe8483c, 1).fillCircle(w / 2 - 6, -h / 2 + 6, 12);
-    c.add([d, txt(scene, w / 2 - 6, -h / 2 + 6, String(claim), 14, '#fff', 900).setOrigin(0.5)]);
+    const d = balonCiz(scene, w / 2 - 6, -h / 2 + 6, claim); // öbür bildirim noktalarıyla aynı boy (CILA.nokta)
+    if (d) c.add(d);
   } else {
     // yeni ay başladı, ekran henüz açılmadı (N8)
     const dot = balonCiz(scene, w / 2 - 6, -h / 2 + 6, balon('pass'));
