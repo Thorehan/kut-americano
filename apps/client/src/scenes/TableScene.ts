@@ -74,6 +74,8 @@ import { koltukSikayeti } from '../ui/sikayetPlan';
 import { adHarfi, susturmaKalir } from '../view/koltukAdi';
 import { kutuAc } from '../ui/parcaKutusu';
 import { KAZANIM, kazanimCiz } from '../ui/kazanimCiz';
+import { ESLESME_MS, eslesmeKisileri, eslesmeVar } from '../eslesme';
+import { eslesmeKart } from '../ui/eslesmeKart';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
@@ -784,6 +786,8 @@ export class TableScene extends Phaser.Scene {
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
     this.spinning = false;
+    this.eslesme = null;
+    this.eslesmeSonra = null;
     this.finalGain = null;
     this.finalAnimated = false;
     this.oyunKutu = null;
@@ -1157,6 +1161,7 @@ export class TableScene extends Phaser.Scene {
     // yerel oyun burada dağıtmayı başlatır (yeni oyun); online'da dağıtma sunucudan gelir
     this.ctrl.start();
     const dealt = this.beginDeal(true);
+    if (dealt) this.eslesmeGoster();
     if (!dealt) {
       this.ruleIntro();
       this.dealBacks();
@@ -1387,9 +1392,32 @@ export class TableScene extends Phaser.Scene {
     this.dealHide.clear();
     this.resetWaiting();
     this.roundHoldUntil = Date.now() + ROUND_HOLD_MS;
-    this.ruleIntro();
+    // "Animasyon: az"da dağıtma anında biter: kural kartı eşleşme kartının altında kalmasın
+    if (this.eslesme) this.eslesmeSonra = () => this.ruleIntro();
+    else this.ruleIntro();
     this.ctrl.hold(this.bannerMs + 100);
     this.sync();
+  }
+
+  /** Maç Ara oyununun başındaki eşleşme kartı ve kapanınca yapılacak iş. */
+  private eslesme: Phaser.GameObjects.Container | null = null;
+  private eslesmeSonra: (() => void) | null = null;
+
+  /** Dört oyuncu, ilk dağıtmanın karıştırma bölümü boyunca görünür (o sırada kimse oynayamaz); dokununca kapanır. */
+  private eslesmeGoster() {
+    const s = this.s;
+    if (!eslesmeVar({ mac: !!this.mode.match, yeni: !!this.mode.roundStartAt, el: s.roundIndex, biten: s.history.length })) return;
+    const kapat = () => {
+      const c = this.eslesme;
+      if (!c) return;
+      this.eslesme = null;
+      popOut(this, c);
+      const sonra = this.eslesmeSonra;
+      this.eslesmeSonra = null;
+      sonra?.();
+    };
+    this.eslesme = eslesmeKart(this, eslesmeKisileri(s.players, (i) => this.frameOf(i), playerCard().level), kapat);
+    this.time.delayedCall(ESLESME_MS, kapat);
   }
 
   /**
