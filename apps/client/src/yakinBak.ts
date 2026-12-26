@@ -25,3 +25,8 @@ export function setYakinBak(on: boolean) {
     secim = on; // depolama kapalı: ayar yalnız bu oturumda tutulur
   }
 }
+
+/** Pere uzun basınca yakından bakma açılır mı: yalnız elde seçili taş yokken. Seçili taş varsa basış, uzun da olsa taşı pere işler. */
+export function uzunBasisBakar(seciliTas: number): boolean {
+  return seciliTas === 0;
+}

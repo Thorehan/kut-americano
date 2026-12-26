@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { contractOf, teamOf, type GameState, type RoundResult, type Tile } from '@kut/core';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { TILE_H, TILE_W, tileKey } from '../textures';
+import { bitirdiYazi } from '../view/bitiren';
 import { discardNote, finishLine, flowGroups, seatPoints, stripFit } from '../view/finishPlan';
 import { Button } from './Button';
 import { icon } from './icons';
@@ -159,7 +160,7 @@ export function showFinishView(scene: Phaser.Scene, d: FinishViewData): Phaser.G
   c.add(g);
   c.add(header(scene, cx, top, 'BİTEN EL'));
   const who =
-    w === null ? 'Ortada taş kalmadı' : team ? `${st.players[w].name} bitirdi (${TEAMS[teamOf(w)].name})` : `${st.players[w].name} bitirdi`;
+    w === null ? 'Ortada taş kalmadı' : `${bitirdiYazi(w, st.players[w].name)}${team ? ` (${TEAMS[teamOf(w)].name})` : ''}`;
   const sub = txt(scene, cx, 0, `${d.roundNo}. el · ${resultName(st, r, d.roundNo - 1)} · ${who} · destede ${st.deck.length} taş`, 15, UI.muted, 800).setOrigin(0.5);
   c.add(fitName(sub, sub.text, W - 60, 15, 13));
   inkCenterY(sub, top + 48);

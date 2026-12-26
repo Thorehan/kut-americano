@@ -58,3 +58,10 @@ it('kayıt sonradan silinirse (sıfırlama) aynı oturumda da varsayılan açık
   mem.delete(KEY);
   expect(Y.yakinBakOn()).toBe(true);
 });
+
+it('uzun basış: seçili taş yokken yakından bakar, seçili taş varken bakmaz (taş işlenir)', async () => {
+  const Y = await ac();
+  expect(Y.uzunBasisBakar(0)).toBe(true);
+  expect(Y.uzunBasisBakar(1)).toBe(false);
+  expect(Y.uzunBasisBakar(3)).toBe(false);
+});

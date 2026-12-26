@@ -185,7 +185,8 @@ import { IconName, icon } from '../ui/icons';
 import { attachTileGlow, tileGlowKey } from '../ui/glow';
 import { drawLock } from '../ui/lock';
 import { TEAMS, teamBadge } from '../ui/team';
-import { yakinBakOn } from '../yakinBak';
+import { uzunBasisBakar, yakinBakOn } from '../yakinBak';
+import { bitirdiYazi } from '../view/bitiren';
 import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
@@ -3978,14 +3979,17 @@ export class TableScene extends Phaser.Scene {
     this.tableTap = null;
   }
 
-  /** Masaya basıldı. Farede perlerin dışı bugünkü gibi hemen işlenir; perde ve parmakta bırakınca. */
+  /**
+   * Masaya basıldı. Farede perlerin dışı bugünkü gibi hemen işlenir; perde ve parmakta bırakınca.
+   * Elde seçili taş varken pere uzun basmak da dokunuş sayılır (taş işlenir); yakından bakma açılmaz.
+   */
   private armTableTap(p: Phaser.Input.Pointer) {
     if (!this.yakin) return this.onTablePointer(p.worldX, p.worldY);
     this.cancelTableTap();
     const seat = this.meldSeatAt(p.worldX, p.worldY);
     if (seat < 0 && !p.wasTouch) return this.onTablePointer(p.worldX, p.worldY);
     if (this.pinch) return;
-    this.tableTap = { id: p.id, x: p.worldX, y: p.worldY, timer: seat < 0 ? null : this.time.delayedCall(ODAK.holdMs, () => this.openPeek(seat)) };
+    this.tableTap = { id: p.id, x: p.worldX, y: p.worldY, timer: seat < 0 ? null : this.time.delayedCall(ODAK.holdMs, () => uzunBasisBakar(this.selected.size) && this.openPeek(seat)) };
   }
 
   /** Bu noktadaki perlerin sahibi (perlerin arası da sayılır); yoksa -1. */
@@ -6802,7 +6806,7 @@ export class TableScene extends Phaser.Scene {
       this.tweens.add({ targets: title, scale: 1, duration: 420, delay: 560, ease: 'Back.easeOut' });
     }
     const how = `${double ? 'Çift okey ×4' : 'Okey ×2'}${ciftEli ? ' · Çift Eli ×2' : ''}`;
-    const sub = txt(this, cx, titleY + 62, `${winner === 0 ? 'Sen' : name} bitirdi · ${how} → cezalar ×${mult}`, 22, '#ffffff', 900).setOrigin(0.5).setAlpha(0);
+    const sub = txt(this, cx, titleY + 62, `${bitirdiYazi(winner, name)} · ${how} → cezalar ×${mult}`, 22, '#ffffff', 900).setOrigin(0.5).setAlpha(0);
     c.add(sub);
     this.tweens.add({ targets: sub, alpha: 1, duration: 300, delay: double ? 1800 : 900 });
 
