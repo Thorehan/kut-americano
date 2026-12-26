@@ -10,6 +10,7 @@ import { MAX_FAVS, toggleFav, visibleFavs } from './favori';
 import { WINTER_SHORT, winterImage } from './kisCiz';
 import { ikiSatir, oyuncununSozleri, sozSekmeleri, sozSutunu } from '../passSoz';
 import { TRAY_ART_IDS, emoteArt, makeEmote, type EmoteArt } from './emoteArt';
+import { sekmeDokun } from './sekmeDokun';
 
 /** Masada hazır ifadeler (§54 K9): Ayarlar'daki "İfadeler" kapalıysa düğme gizlenir, gelenler gösterilmez. */
 export function emotesOn(): boolean {
@@ -241,11 +242,15 @@ export function openEmoteTray(scene: Phaser.Scene, onPick: (id: string) => void,
         render();
       }, UI.slate, 18);
       b.setSelected(t === lastTab, UI.slate);
+      const d = sekmeDokun(TAB.w, TAB.h, GAP, favRow ? GAP / 2 : TRAY.pad);
+      b.setHitSize(d.w, d.h, d.dy);
       body!.add(b);
     });
     const bw = edit ? 130 : 164;
     const fb = new Button(scene, right - bw / 2, tabY + TAB.h / 2, bw, TAB.h, edit ? 'Bitti' : 'Favoriler', () => setEdit(!edit), edit ? UI.green : UI.slate, 18);
     if (!edit) fb.setIcon(starTexture(scene, 'dugme'), 22);
+    const fd = sekmeDokun(bw, TAB.h, GAP, favRow ? GAP / 2 : TRAY.pad);
+    fb.setHitSize(fd.w, fd.h, fd.dy);
     body.add(fb);
     // sekmelerle düğmenin arası: bekleme süresi, düzenleme yönergesi ya da "En fazla 5 favori"
     const hx = left + tabs.length * (TAB.w + GAP) + 10;
