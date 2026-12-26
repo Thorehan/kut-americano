@@ -54,7 +54,8 @@ import { EMOTE_BUBBLE, emotesOn, openEmoteTray } from '../ui/emotes';
 import { EMOTE_ART, emoteArt, emoteBox, makeEmote, type EmoteArt } from '../ui/emoteArt';
 import { isWinter, winterImage } from '../ui/kisCiz';
 import { setWhere } from '../net/friends';
-import { clearIslek, gameKey, readIslek, writeIslek } from '../oyunIzi';
+import { type Sayac, gorevIzi, gorevSayaci, passSayaci, seviyeSayaci } from '../kazanim';
+import { clearIslek, gameKey, gorevBasi, readIslek, writeIslek } from '../oyunIzi';
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
@@ -72,6 +73,7 @@ import { kartSikayeti, sikayetAcik } from '../ui/sikayet';
 import { koltukSikayeti } from '../ui/sikayetPlan';
 import { adHarfi, susturmaKalir } from '../view/koltukAdi';
 import { kutuAc } from '../ui/parcaKutusu';
+import { KAZANIM, kazanimCiz } from '../ui/kazanimCiz';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
@@ -156,8 +158,8 @@ import { withThemePreview } from '../themePreview';
 import { masaDokusu, masaUygula, setMasaDokusu } from '../masaGorunumu';
 import { ogreticiGeri } from '../ui/ogreticiWin';
 import { SpotCtx, TUT_USTA, TutorialRunner, ogreticiMasasi, ogreticiTuru } from '../tutorial';
-import { passBotPoints } from '../pass';
-import { TaskDef, checkBadges, contractStat, record } from '../progress';
+import { passBotPoints, passToplam } from '../pass';
+import { TaskDef, checkBadges, contractStat, record, refreshTasks } from '../progress';
 import {
   Badge,
   KP,
@@ -680,6 +682,8 @@ export class TableScene extends Phaser.Scene {
     mailed: boolean;
     /** Bu oyunun Küt Pass puanı; yalnız yazılır, puana eklenmez (pass yoksa ya da günlük sınır dolduysa 0: yazılmaz). */
     pass: number;
+    /** Ödül kutusunun üstündeki sayaçlar: seviye, Küt Pass, ilerleyen görev. */
+    sayac: Sayac[];
     doubled: boolean;
     /** Kutlama bir kez: "Tablo"dan dönünce jetonlar yeniden uçmaz. */
     shown: boolean;
@@ -6880,6 +6884,8 @@ export class TableScene extends Phaser.Scene {
     if (this.trackedKey !== key) {
       this.trackedKey = key;
       this.islekThisGame = readIslek(key);
+      refreshTasks();
+      this.gorevBasta = gorevBasi(key, gorevIzi(p));
       if (p.openGame !== key) {
         if (p.openGame) st.winStreak = 0;
         p.openGame = key;
@@ -6971,10 +6977,12 @@ export class TableScene extends Phaser.Scene {
       const mailed = !!pay && pay.now !== all.kp + all.okeyKp;
       const r = mailed ? mailedReward(all, pay.later) : all;
       const now = mailed ? 0 : r.kp + r.okeyKp;
+      const xpOnce = p.xp;
       const g = grant(now, r.xp);
       // online oyunda puanı sunucu yazar ve bildirir; bildirmediyse (özel eller, misafir, eski sunucu) satır çıkmaz
       const pass = this.ctrl.online ? (oc?.passPts ?? 0) : passBotPoints(PASS.game + (place === 0 ? PASS.first : 0), key);
-      this.finalGain = { ...r, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, pass, doubled: false, shown: false, cardShown: false };
+      const sayac = [seviyeSayaci(xpOnce, r.xp), passSayaci(passToplam(pass, !!this.ctrl.online), pass), gorevSayaci(p, this.gorevBasta)].filter((x): x is Sayac => !!x);
+      this.finalGain = { ...r, sayac, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, pass, doubled: false, shown: false, cardShown: false };
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -7017,6 +7025,8 @@ export class TableScene extends Phaser.Scene {
   private islekThisGame = 0;
   /** Sayaçların okunduğu oyunun anahtarı (oyunIzi.gameKey). */
   private trackedKey = '';
+  /** Görevlerin bu oyunun başındaki ilerlemesi (oyun sonu sayacı için). */
+  private gorevBasta: Record<string, number> = {};
   /** Bu oyunda bitirdiğim el sayısı (Üçleme rozeti için). */
   private roundsWonThisGame = 0;
 
@@ -7064,10 +7074,12 @@ export class TableScene extends Phaser.Scene {
     );
 
     // kürsü
-    const baseY = top + 400;
+    // kazanım sayaçları varken kürsü onlara yer açar (eşlide altında takım adları da var)
+    const sayac = this.finalGain?.sayac ?? [];
+    const baseY = top + (!sayac.length ? 400 : s.mode === 'solo' ? 382 : 356);
     const steps = entries.length >= 3 ? [1, 0, 2] : [1, 0]; // ekrandaki sıra: 2. · 1. · 3.
     const stepX = entries.length >= 3 ? [-220, 0, 220] : [-130, 130];
-    const stepH = [150, 112, 82];
+    const stepH = sayac.length && s.mode !== 'solo' ? [116, 92, 82] : [150, 112, 82];
     const numColor = ['#d23b3b', '#2f6fd6', '#262626'];
     const team = s.mode !== 'solo';
     // isim basamağın (çerçevesinin) tepesinden, avatar isimden ayrı durur (§68: yazı/simge birbirine değmez)
@@ -7240,41 +7252,14 @@ export class TableScene extends Phaser.Scene {
           ? `${KP}, internet gelince posta kutuna düşer`
           : `İnternetsiz günlük ${KP} sınırı doldu`
         : [okeyRewardLine(fg, KP, fg.levelKp > 0), seviye].filter(Boolean).join(' · ');
-      // Küt Pass puanı şeridin hemen üstünde kendi hapında: dar ekranda da okunur, öbür ödüllerle yarışmaz
-      if (fg.pass && !team) {
-        const py = ry - 51;
-        const ph = txt(this, cx + 14, py, `Küt Pass +${fg.pass}`, 20, '#ffffff', 900).setOrigin(0.5);
-        const pw = ph.width + 64;
-        const pg = this.add.graphics();
-        pg.fillStyle(0x10305a, 1).fillRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
-        pg.lineStyle(2, UI.gold, 0.9).strokeRoundedRect(cx - pw / 2, py - 16, pw, 32, 16);
-        pg.fillStyle(UI.gold, 1);
-        star8(pg, cx - pw / 2 + 22, py, 9, 0.5);
-        c.add([pg, ph]);
-      }
-      // Eşlide şeridin üstü takım adlarının yeri: puan alt satırın başında, öbür ödüllerle sığmazsa üst satırın sağında
-      const pass = fg.pass && team ? `Küt Pass +${fg.pass}` : '';
-      const olcu = txt(this, 0, 0, [pass, odul].filter(Boolean).join(' · '), 13, UI.goldHex, 800);
-      const altta = !!pass && olcu.width <= 345;
-      const more = altta ? olcu.text : odul;
-      olcu.destroy();
-      if (more) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), more, 345, 16, 13));
-      const rt = txt(this, cx - 270, more ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
+      if (odul) c.add(fitText(txt(this, cx - 270, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0, 0.5), odul, 345, 16, 13));
+      const rt = txt(this, cx - 270, odul ? ry - 11 : ry, fg.mailed && !mail ? `+${fg.xp} XP` : `+${fmt(mail || fg.kp)} ${KP}   +${fg.xp} XP`, 22, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4);
       c.add(rt);
       // internetsizken alt satır KP'nin yerini söyler: seviye ödülü (hemen verildi) üst satırın sağında
       const lt = fg.mailed && seviye ? fitText(txt(this, rt.x + rt.width + 12, ry - 10, '', 15, UI.goldHex, 800).setOrigin(0, 0.5), seviye, 345 - rt.width - 12, 15, 13) : null;
       if (lt) c.add(lt);
-      const pt = pass && !altta ? txt(this, 0, ry - 10, pass, 15, UI.goldHex, 800).setOrigin(0, 0.5) : null;
-      const passYeri = () => {
-        if (!pt) return void fitText(rt, rt.text, 345 - (lt?.active ? lt.width + 12 : 0), 22, 14, false); // "2 kat ✓" eklenince sığsın
-        // "2 kat ✓" eklenince üst satır küçülür, Küt Pass yazısı yerinde kalır
-        const ara = lt?.active ? lt : null;
-        fitText(rt, rt.text, 345 - pt.width - 12 - (ara ? ara.width + 12 : 0), 22, 14, false);
-        ara?.setX(rt.x + rt.width + 12);
-        pt.setX((ara ? ara.x + ara.width : rt.x + rt.width) + 12);
-      };
-      if (pt) c.add(pt);
-      passYeri();
+      const sigdir = () => fitText(rt, rt.text, 345 - (lt?.active ? lt.width + 12 : 0), 22, 14, false); // "2 kat ✓" eklenince sığsın
+      sigdir();
       const dbl = new Button(this, cx + 200, ry, 230, 50, fg.kp ? `2 Kat · +${fmt(fg.kp)}` : '2 Kat', async () => {
         if (fg.doubled) return;
         if (!fg.kp) return showNotice(this, 'info', `Günlük sınır doldu, bu oyunda katlanacak ${KP} yok.`);
@@ -7286,7 +7271,7 @@ export class TableScene extends Phaser.Scene {
         // internetsiz biten oyunda asıl ödül postada, katı hesapta: toplam tek sayı gibi yazılmaz
         lt?.destroy();
         rt.setText(fg.mailed ? `${rt.text}  · 2 kat ✓` : `+${fmt(fg.kp * 2)} ${KP}   +${fg.xp} XP  · 2 kat ✓`);
-        passYeri();
+        sigdir();
         dbl.setEnabled(false);
       }, UI.green, 18);
       dbl.setIcon(icon('video'), 24).setEnabled(!fg.doubled);
@@ -7321,7 +7306,17 @@ export class TableScene extends Phaser.Scene {
       c.add(rb);
     }
 
-    if (this.oyunKutu) this.kutuKosesi(c, rise ? 260 + 300 + RISE : 0);
+    // kazanımlar sırayla: KP kutusu (kürsüyle birlikte) → sayaçlar → parça kutusu; boş yere dokununca hepsi hemen görünür
+    const sayBasla = rise ? 260 + 300 + RISE : 0;
+    const sayim: Phaser.Tweens.Tween[] = [];
+    const sayBitir = sayac.length ? kazanimCiz(this, c, sayac, cx, top + 436, rise ? sayBasla : null, sayim) : null;
+    const kutuBitir = this.oyunKutu ? this.kutuKosesi(c, rise ? sayBasla + sayac.length * KAZANIM.adim : 0) : null;
+    this.overlayTimers.push(...sayim);
+    if (rise)
+      (c.list[0] as Phaser.GameObjects.Rectangle).on('pointerdown', () => {
+        sayBitir?.();
+        kutuBitir?.();
+      });
 
     // butonlar: yeni oyun / lobi · puan tablosu · menü
     const by = top + H - 55; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
@@ -7341,9 +7336,10 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Oyun sonu penceresinin sol üst köşesi (K15): "Kutu kazandın · Aç", sağdaki "Ücretin yarısı"nın aynası. Açılınca
-   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. `bekle`: kürsü yükselsin diye geçen süre.
+   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. `bekle`: kürsü ve sayaçlar bitsin diye
+   * geçen süre. Dönen: beklemeden gösterir.
    */
-  private kutuKosesi(c: Phaser.GameObjects.Container, bekle: number) {
+  private kutuKosesi(c: Phaser.GameObjects.Container, bekle: number): () => void {
     const k = this.oyunKutu!;
     const x = GAME_W / 2 - 450 + 150;
     const y = GAME_H / 2 - 320 + 44;
@@ -7372,9 +7368,14 @@ export class TableScene extends Phaser.Scene {
       ic.add(b);
     };
     ciz();
-    if (!bekle) return;
+    if (!bekle) return () => {};
     ic.setAlpha(0);
-    this.overlayTimers.push(this.tweens.add({ targets: ic, alpha: 1, delay: bekle, duration: DUR.base, ease: EASE.out }));
+    const tw = this.tweens.add({ targets: ic, alpha: 1, delay: bekle, duration: DUR.base, ease: EASE.out });
+    this.overlayTimers.push(tw);
+    return () => {
+      tw.remove();
+      if (ic.active) ic.setAlpha(1);
+    };
   }
 
   /**

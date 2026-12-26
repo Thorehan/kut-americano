@@ -7,6 +7,7 @@ import type { GameState } from '@kut/core';
  */
 
 const KEY = 'kut-islek';
+const GOREV_KEY = 'kut-gorev-bas';
 
 /** Oyunun anahtarı: yerel oyunda tohum; çevrimiçinde (tohum gizli) oyunun değişmeyen alanları. */
 export function gameKey(s: Pick<GameState, 'seed' | 'mode' | 'firstRound' | 'contractOrder' | 'players'>): string {
@@ -35,7 +36,20 @@ export function writeIslek(key: string, n: number) {
 export function clearIslek() {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(GOREV_KEY); // aynı oyuncularla kurulan yeni oyunun anahtarı aynı olabilir
   } catch {
     /* yok */
   }
+}
+
+/** Görevlerin oyun başındaki ilerlemesi: oyunun kaydı varsa o, yoksa `simdi` kaydedilir (sürdürülen oyunda baştaki kalır). */
+export function gorevBasi(key: string, simdi: Record<string, number>): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(GOREV_KEY) ?? 'null') as { k?: unknown; g?: unknown } | null;
+    if (v && v.k === key && v.g && typeof v.g === 'object') return v.g as Record<string, number>;
+    localStorage.setItem(GOREV_KEY, JSON.stringify({ k: key, g: simdi }));
+  } catch {
+    /* depolama yok: bu oturumdaki durum kullanılır */
+  }
+  return simdi;
 }

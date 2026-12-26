@@ -69,6 +69,15 @@ export function passBotPoints(n: number, oyun = ''): number {
   return toplam;
 }
 
+/**
+ * Oyun sonunda pass'in toplam puanı (gösterim). Çevrimiçi oyunun puanı (`puan`) görünüme henüz işlenmedi; bot oyununda
+ * cihazda birikip sunucuya gitmemiş puan eklenir. Pass yoksa null.
+ */
+export function passToplam(puan: number, online: boolean): number | null {
+  if (!view?.active) return null;
+  return view.pts + (online ? puan : Math.max(0, loadEv().bot - (view.bot ?? 0)));
+}
+
 /** Profil PUT'una eklenen olaylar (o günün toplamı + tamamlanan görevler). Pass yoksa gönderilmez. */
 export function passEvents(): Record<string, unknown> | undefined {
   if (!view?.active) return undefined;
