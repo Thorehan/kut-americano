@@ -957,7 +957,11 @@ export class TableScene extends Phaser.Scene {
         if (this.statusTone === 'kopuk') this.noteUntil = 0;
         this.updateStatus();
       };
-      const offConn = connection.onStatus((st) => (st === 'open' ? up() : down()));
+      const offConn = connection.onStatus((st) => {
+        if (this.ctrl instanceof OnlineController) this.ctrl.hazirSil();
+        if (st === 'open') up();
+        else down();
+      });
       // ağ sessizce gidince soket uzun süre açık görünebilir: yoklanır, 4 sn'de hiçbir ileti gelmezse kopmuş sayılır
       let rx = 0;
       const offRx = connection.on(() => {
@@ -6415,11 +6419,13 @@ export class TableScene extends Phaser.Scene {
       c.add(new Button(this, cx + 135, by, 240, 60, 'Önizlemeler', () => this.scene.start('preview'), UI.green, 21));
       return;
     }
+    let hazirYaz = () => {};
     const nextBtn = new Button(this, cx, by, 280, 64, last ? 'Sonuçlar' : 'Sonraki El', () => {
       if (last) this.showFinal();
       else if (this.ctrl instanceof OnlineController && this.ctrl.nextReady) {
         sfx.select();
-        this.ctrl.setNextReady(!this.ctrl.nextReady[0]);
+        this.ctrl.hazirCevir();
+        hazirYaz();
       } else this.humanAct({ type: 'nextRound' });
     }, UI.green, 24).setIcon(icon(last ? 'trophy' : 'play'), 30);
     c.add(nextBtn);
@@ -6433,12 +6439,14 @@ export class TableScene extends Phaser.Scene {
       let info = '';
       const tick = () => {
         if (!nextBtn.active || oc.game.state.phase !== 'roundOver') return;
-        const v = nextRoundView(oc.nextReady, oc.nextGo, oc.presence, oc.game.state.players, oc.nextAt ? oc.nextAt.at - Date.now() : null);
+        const d = oc.hazirDurumu();
+        const v = nextRoundView(d.ready, d.go, oc.presence, oc.game.state.players, d.leftMs);
         if (v.label !== label) nextBtn.setLabel((label = v.label));
         const col = v.tone === 'wait' ? UI.slate : v.tone === 'amber' ? 0xf59e0b : UI.green;
         if (col !== color) nextBtn.setColor((color = col));
         if (v.info !== info) noteT.setText((info = v.info) || roundNote(r, team)).setColor(v.info ? UI.goldHex : UI.muted);
       };
+      hazirYaz = tick;
       tick();
       const ev = this.time.addEvent({ delay: 250, loop: true, callback: tick });
       nextBtn.once('destroy', () => ev.remove());

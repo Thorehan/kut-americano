@@ -23,6 +23,7 @@ import {
   newDeal,
   botRack,
 } from '@kut/core';
+import { HazirBasis } from './hazirBasis';
 import { writeSave } from './savegame';
 import { Connection } from './net/connection';
 import { TutorialStage, ogreticiEsli, ogreticiTuru, setupTutorialGame, tutorialBotAction } from './tutorial';
@@ -414,6 +415,7 @@ export class OnlineController implements GameController {
   /** El sonunda hazır diyenler (görünüm sırasıyla) ve 3-2-1 sürüyor mu; eski sunucuda null. */
   nextReady: boolean[] | null = null;
   nextGo = false;
+  private hazir = new HazirBasis();
   dealKnown = false;
   /** Oyunu durdurma: duran oyun, süren oylama, haklarım (eski sunucuda hep null). */
   pause: PauseNow | null = null;
@@ -451,6 +453,8 @@ export class OnlineController implements GameController {
         this.nextAt = typeof m.nextLeft === 'number' && m.view.phase === 'roundOver' ? { round: m.view.roundIndex, at: Date.now() + m.nextLeft } : null;
         this.nextReady = m.nextReady ?? null;
         this.nextGo = m.nextGo === true;
+        if (this.nextReady) this.hazir.bildirildi(this.nextReady[0]);
+        else this.hazir.sil(); // yeni el başladı
         this.setDeal(m.view, m.deal);
         this.setPause(m);
         this.okeyMail = m.okeyMail;
@@ -461,6 +465,7 @@ export class OnlineController implements GameController {
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
+        this.hazir.sil();
         for (const l of this.errorListeners) l(m.parts ? isaretle(m.parts) : m.message);
       }
     });
@@ -497,8 +502,21 @@ export class OnlineController implements GameController {
     this.conn.send({ t: 'act', action });
     return null;
   }
-  /** El sonunda sonraki ele hazır ver ya da vazgeç. */
-  setNextReady(on: boolean) {
+  /** El sonunda sonraki ele hazır ver ya da vazgeç: son basışımın tersi. */
+  hazirCevir() {
+    if (this.nextReady) this.setNextReady(this.hazir.cevir(this.nextReady[0]));
+  }
+  /** Bağlantı değişti: yanıt beklenen basış kalmaz, sunucunun bildireceği geçerli. */
+  hazirSil() {
+    this.hazir.sil();
+  }
+  /** El sonu düğmesinin durumu: yanıtı beklenen basışım hazırlara işlenmiş; sayım ve süresi yanıt gelene dek yok. */
+  hazirDurumu(): { ready: boolean[] | null; go: boolean; leftMs: number | null } {
+    const r = this.nextReady;
+    if (r && this.hazir.bekliyor) return { ready: [this.hazir.deger(r[0]), ...r.slice(1)], go: false, leftMs: this.nextGo || !this.nextAt ? null : this.nextAt.at - Date.now() };
+    return { ready: r, go: this.nextGo, leftMs: this.nextAt ? this.nextAt.at - Date.now() : null };
+  }
+  private setNextReady(on: boolean) {
     this.conn.send(on ? { t: 'act', action: { type: 'nextRound' } } : { t: 'ready', ready: false });
   }
   sendRack(r: RackLayout) {

@@ -18,6 +18,7 @@ import { formBack } from '../ui/formWindow';
 import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
+import { HAZIR_BEKLE_MS, HazirBasis, hazirOda } from '../hazirBasis';
 import { kutuNotuAl } from '../kutuNotu';
 import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
@@ -75,6 +76,7 @@ export class LobbyScene extends Phaser.Scene {
   private status!: Phaser.GameObjects.Text;
   private nameT!: Phaser.GameObjects.Text;
   private lobby: LobbyInfo | null = null;
+  private hazir = new HazirBasis();
   private unsub: (() => void)[] = [];
   private createMode: GameMode = 'solo';
   private createOrder: RuleOrder = 'classic';
@@ -152,6 +154,7 @@ export class LobbyScene extends Phaser.Scene {
     this.dragging = false;
     this.renderPending = false;
     this.pendingSince = 0;
+    this.hazir.sil();
     this.swapCard = null;
     this.handsPop = null;
     this.seatPop = null;
@@ -195,6 +198,7 @@ export class LobbyScene extends Phaser.Scene {
     this.unsub.push(connection.on((m) => this.onMsg(m)));
     this.unsub.push(
       connection.onStatus((st) => {
+        this.hazirUnut();
         if (st === 'connecting') this.setStatus('Sunucuya bağlanılıyor…');
         else if (st === 'open') this.setStatus('');
         else if (st === 'closed' && !this.leaving) this.setStatus('Bağlantı koptu, yeniden deneniyor…', true);
@@ -242,6 +246,8 @@ export class LobbyScene extends Phaser.Scene {
   private onMsg(m: ServerMsg) {
     if (m.t === 'lobby' || m.t === 'state' || m.t === 'error' || m.t === 'left') this.hideBusy();
     if (m.t === 'lobby') {
+      if (this.lobby?.code !== m.lobby.code) this.hazir.sil();
+      this.hazir.bildirildi(!!m.lobby.seats[m.lobby.yourSeat]?.ready);
       this.lobby = m.lobby;
       if (this.customSent) {
         this.customSent = false;
@@ -285,6 +291,7 @@ export class LobbyScene extends Phaser.Scene {
         if (ok && code) this.join(code);
       });
     } else if (m.t === 'error') {
+      this.hazirUnut();
       sfx.error();
       haptic(HAPTIC.strong);
       // §38: sunucunun uyarısı uyarı kartında (durum satırı bağlantı durumuna kalır)
@@ -623,9 +630,34 @@ export class LobbyScene extends Phaser.Scene {
     popIn(this, m);
   }
 
-  private showRoom(l: LobbyInfo) {
+  /** Hazırım'a bastım: ekran yanıtı beklemeden döner (bir sonraki karede çizilir). */
+  private hazirBas() {
+    const me = this.lobby?.seats[this.lobby.yourSeat];
+    if (!me) return;
+    connection.send({ t: 'ready', ready: this.hazir.cevir(!!me.ready) });
+    this.sonraCiz();
+    // yanıt hiç gelmediyse sunucunun bildirdiğine döner
+    this.time.delayedCall(HAZIR_BEKLE_MS + 50, () => {
+      if (this.hazir.doldu()) this.sonraCiz();
+    });
+  }
+
+  /** Ret geldi ya da bağlantı değişti: yanıt beklenen basış kalmaz. */
+  private hazirUnut() {
+    if (!this.hazir.bekliyor) return;
+    this.hazir.sil();
+    this.sonraCiz();
+  }
+
+  private sonraCiz() {
+    if (!this.renderPending) this.pendingSince = Date.now();
+    this.renderPending = true;
+  }
+
+  private showRoom(oda: LobbyInfo) {
     setWhere('room');
-    this.roomFeedback(l);
+    this.roomFeedback(oda);
+    const l = hazirOda(oda, this.hazir);
     this.sendTester(l);
     if (this.handsInfoOn === 'home') this.closeHandsInfo();
     const c = this.clearView();
@@ -683,7 +715,7 @@ export class LobbyScene extends Phaser.Scene {
 
     // herkes "Hazırım" der; bağlı herkes hazır olunca oyun kendiliğinden başlar
     const me = l.seats[l.yourSeat];
-    const readyBtn = new Button(this, GAME_W / 2, 616, 320, 66, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => connection.send({ t: 'ready', ready: !me?.ready }), me?.ready ? UI.slate : UI.green, me?.ready ? 19 : 24);
+    const readyBtn = new Button(this, GAME_W / 2, 616, 320, 66, me?.ready ? 'Hazırsın ✓ (geri al)' : 'Hazırım', () => this.hazirBas(), me?.ready ? UI.slate : UI.green, me?.ready ? 19 : 24);
     if (!me?.ready) readyBtn.setCall(true);
     c.add(readyBtn);
     const humans = l.seats.filter((s) => s.human && s.connected);
