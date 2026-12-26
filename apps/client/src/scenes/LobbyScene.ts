@@ -18,6 +18,7 @@ import { formBack } from '../ui/formWindow';
 import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
 import { showNotice } from '../ui/notice';
+import { kutuNotuAl } from '../kutuNotu';
 import { icon } from '../ui/icons';
 import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
@@ -178,6 +179,12 @@ export class LobbyScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.unsub.forEach((u) => u());
       this.unsub = [];
+    });
+
+    this.time.delayedCall(600, () => {
+      const not = kutuNotuAl();
+      // oda kur/katıl kartlarının altındaki boşluk; odadayken orası dolu, üstte çıkar
+      if (not) showNotice(this, 'info', not, this.lobby ? {} : { y: 684 });
     });
 
     if (!connection.available) {

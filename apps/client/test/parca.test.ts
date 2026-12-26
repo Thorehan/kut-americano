@@ -311,3 +311,17 @@ describe('parça kutuları: plan ve dilimler', () => {
     for (let no = 1; no <= 7; no++) expect(icinde(ds[no - 1], ...(dilimOrta(yatay, w, h, no) as [number, number]))).toBe(true);
   });
 });
+
+describe('açılmadan bırakılan kutu', () => {
+  it('satır bir kez verilir; kutu açıldıysa ya da bırakılmadıysa yok', async () => {
+    const N = await import('../src/kutuNotu');
+    M.applyParca(gorunum({ kutular: [{ id: 'k1', k: 'oyun' }] }));
+    expect(N.kutuNotuAl()).toBeNull();
+    N.kutuBirakildi('k1');
+    expect(N.kutuNotuAl()).toBe(N.KUTU_NOTU);
+    expect(N.kutuNotuAl()).toBeNull();
+    N.kutuBirakildi('k1');
+    M.applyParca(gorunum());
+    expect(N.kutuNotuAl()).toBeNull();
+  });
+});
