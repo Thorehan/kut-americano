@@ -67,7 +67,7 @@ import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
 import { gorevBirakildi, gorevYazisi } from '../gorevNotu';
-import { kutuBirakildi } from '../kutuNotu';
+import { kutuBirakildi, kutuYokYazi } from '../kutuNotu';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
 import { bildirKoltuk } from '../net/destek';
 import { parcaGeri } from '../ui/parcaGeri';
@@ -137,6 +137,7 @@ import { SeatView, showBubble } from '../view/SeatView';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
 import { siraUyarisi } from '../view/siraUyari';
+import { type MasaDugmesi, sonukNeden } from '../view/sonukNeden';
 import { pauseMenuRow } from '../view/pauseText';
 import { PauseView } from '../ui/pauseView';
 import { accountToken, botOkeyReward } from '../account';
@@ -696,6 +697,8 @@ export class TableScene extends Phaser.Scene {
   private finalAnimated = false;
   /** Bu oyunun sonunda çıkan parça kutusu (K15); `sonuc` açılınca dolar. */
   private oyunKutu: { id: string; sonuc: KutuSonuc | null } | null = null;
+  /** Bu oyunun sonunda kutu verilemedi: nedeni (tek satır). */
+  private kutuYok: string | null = null;
 
   /** Online oyunu durdurma ekranı (yalnız online). */
   private pauseView: PauseView | null = null;
@@ -794,6 +797,7 @@ export class TableScene extends Phaser.Scene {
     this.finalGain = null;
     this.finalAnimated = false;
     this.oyunKutu = null;
+    this.kutuYok = null;
     this.islekConfirm = -1;
     this.pauseView = null;
     this.wasPaused = false;
@@ -934,8 +938,10 @@ export class TableScene extends Phaser.Scene {
         'shutdown',
         connection.on((m) => {
           const id = oyunKutusu(m);
-          if (!id || !parcaAcik()) return;
-          this.oyunKutu = { id, sonuc: null };
+          const yok = kutuYokYazi(m);
+          if (!(id || yok) || !parcaAcik()) return;
+          this.oyunKutu = id ? { id, sonuc: null } : null;
+          this.kutuYok = yok;
           if (this.overlayKind === 'final' && this.overlay) this.kutuKosesi(this.overlay, 0);
         }),
       );
@@ -2132,6 +2138,7 @@ export class TableScene extends Phaser.Scene {
       menu: new Button(this, 1220, 40, 54, 54, '', () => this.showGameMenu(), UI.slate).setIcon(icon('menu'), 28),
     };
     Object.values(this.buttons).forEach((b) => b.setDepth(80));
+    for (const k of ['group', 'cancel', 'lay', 'discard'] as const) this.buttons[k].setSonukBasis(() => this.sonukSoyle(k));
     // kendi oyuncu kartım: ☰'nin hemen altında küçük simge (vitrin ve önizlemede yok). Dokunma alanı 86 birim
     // (telefonda ≥44 px): üst kenarı ☰'nin altında başlar, alt kenarı sağdaki oyuncunun kartına değmez
     if (!this.mode.preview && !this.mode.vitrin) {
@@ -5957,6 +5964,27 @@ export class TableScene extends Phaser.Scene {
     }
   }
 
+  /** Sönük oyun düğmesine basıldı: nedeni bugünkü uyarı şeridinde tek satır (ses ve titreşim düğmenin kendisinde). */
+  private sonukSoyle(k: MasaDugmesi) {
+    const c = this.ctrl.game.contract;
+    // öğreticide atma ve gösterim bölümü kapalıysa öğreticinin kendi sözü geçer
+    const ders = !this.tutorial || !this.myAction ? null
+      : k === 'discard' ? this.tutorial.guard({ type: 'discard', tileId: -1 })
+      : k === 'lay' && this.tutorial.stageOnly() ? this.tutorial.guard({ type: 'lay', melds: [] })
+      : null;
+    const neden = ders ?? sonukNeden(k, {
+      oyunda: !this.dealBusy && this.s.phase !== 'roundOver' && this.s.phase !== 'gameOver',
+      sira: this.myAction,
+      cek: this.myDraw,
+      yan: !!this.s.pendingDiscard,
+      secili: this.selected.size,
+      hazir: this.staged.length,
+      buSiraAcildi: !!this.me.openedThisTurn,
+      cift: c.mode === 'ciftEli' && !this.me.opened,
+    });
+    if (neden) showNotice(this, 'warn', neden, { place: 'table' });
+  }
+
   private updateButtons() {
     const b = this.buttons;
     const c = this.ctrl.game.contract;
@@ -7369,7 +7397,7 @@ export class TableScene extends Phaser.Scene {
     const sayBasla = rise ? 260 + 300 + RISE : 0;
     const sayim: Phaser.Tweens.Tween[] = [];
     const sayBitir = sayac.length ? kazanimCiz(this, c, sayac, cx, top + 436, rise ? sayBasla : null, sayim) : null;
-    const kutuBitir = this.oyunKutu ? this.kutuKosesi(c, rise ? sayBasla + sayac.length * KAZANIM.adim : 0) : null;
+    const kutuBitir = this.oyunKutu || this.kutuYok ? this.kutuKosesi(c, rise ? sayBasla + sayac.length * KAZANIM.adim : 0) : null;
     this.overlayTimers.push(...sayim);
     if (rise)
       (c.list[0] as Phaser.GameObjects.Rectangle).on('pointerdown', () => {
@@ -7395,11 +7423,11 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Oyun sonu penceresinin sol üst köşesi (K15): "Kutu kazandın · Aç", sağdaki "Ücretin yarısı"nın aynası. Açılınca
-   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. `bekle`: kürsü ve sayaçlar bitsin diye
-   * geçen süre. Dönen: beklemeden gösterir.
+   * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. Kutu verilemediyse aynı yerde nedeni
+   * yazar (basılmaz). `bekle`: kürsü ve sayaçlar bitsin diye geçen süre. Dönen: beklemeden gösterir.
    */
   private kutuKosesi(c: Phaser.GameObjects.Container, bekle: number): () => void {
-    const k = this.oyunKutu!;
+    const k = this.oyunKutu;
     const x = GAME_W / 2 - 450 + 150;
     const y = GAME_H / 2 - 320 + 44;
     // pencere açılırken nesneler iç kaba taşınır (popIn): köşe kendi kabında durur
@@ -7407,16 +7435,19 @@ export class TableScene extends Phaser.Scene {
     const kap = c.list.find((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.x === GAME_W / 2 && o.y === GAME_H / 2 && o !== c);
     if (kap) ic.setPosition(-GAME_W / 2, -GAME_H / 2);
     (kap ?? c).add(ic);
+    const satir = (yazi: string, renk: string, kalin: 800 | 900) => {
+      const g = this.add.graphics();
+      g.fillStyle(0x06191b, 0.85).fillRoundedRect(x - 130, y - 22, 260, 44, 22);
+      ic.add([g, kapaliKutu(this, x - 98, y, 40), fitText(txt(this, x - 68, y, '', 16, renk, kalin).setOrigin(0, 0.5), yazi, 180, 16, 13)]);
+    };
     const ciz = () => {
       ic.removeAll(true);
+      if (!k) return satir(this.kutuYok ?? '', UI.cream, 800);
       const s = k.sonuc;
       if (s) {
         const ad = s.tur === 'biten' ? null : THEMES.find((t) => t.id === s.esya)?.name;
         const yazi = s.tur === 'parca' ? `${ad} · ${s.sayi}/${PARCA_GEREK}` : `+${fmt(s.kp)} ${KP}`;
-        const g = this.add.graphics();
-        g.fillStyle(0x06191b, 0.85).fillRoundedRect(x - 130, y - 22, 260, 44, 22);
-        ic.add([g, kapaliKutu(this, x - 98, y, 40), fitText(txt(this, x - 68, y, '', 16, UI.goldHex, 900).setOrigin(0, 0.5), yazi, 180, 16, 13)]);
-        return;
+        return satir(yazi, UI.goldHex, 900);
       }
       const b = new Button(this, x, y, 260, 50, 'Kutu kazandın · Aç', () => kutuAc(this, { id: k.id, masada: true, bitince: (r) => {
         if (!r) return;

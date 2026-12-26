@@ -205,6 +205,8 @@ export class Button extends Phaser.GameObjects.Container {
   private label: Phaser.GameObjects.Text;
   private icon: Phaser.GameObjects.Image | null = null;
   private enabled = true;
+  /** Sönükken basılınca ayrıca çalışır (ör. nedenini tek satırla söylemek). */
+  private sonukBasis: (() => void) | null = null;
   get isEnabled() {
     return this.enabled;
   }
@@ -270,6 +272,7 @@ export class Button extends Phaser.GameObjects.Container {
         sfx.error();
         haptic(HAPTIC.error);
         this.shake();
+        this.sonukBasis?.();
         return;
       }
       this.pressed = true;
@@ -451,6 +454,12 @@ export class Button extends Phaser.GameObjects.Container {
   setHitSize(w: number, h: number, dy = 0): this {
     const hit = this.input?.hitArea as Phaser.Geom.Rectangle | undefined;
     if (hit) hit.setTo((this.bw - w) / 2, (this.bh - h) / 2 + dy, Math.max(w, 1), Math.max(h, 1));
+    return this;
+  }
+
+  /** Sönükken basılınca ses, titreşim ve sallanmanın yanında yapılacak iş; görünüşü değiştirmez. */
+  setSonukBasis(fn: () => void): this {
+    this.sonukBasis = fn;
     return this;
   }
 

@@ -29,7 +29,7 @@ import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, ThemeItem, magazaTemalari, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
-import { banner, fmt, holdBanners, showBadge, showDailyPopup, showGain } from '../ui/rewards';
+import { banner, fmt, gunlukKendiliginden, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
@@ -415,10 +415,10 @@ export class MenuScene extends Phaser.Scene {
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
       this.registry.set('resumeOffered', true);
-      this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => showDailyPopup(this, () => this.refreshVideo()))));
+      this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => gunlukKendiliginden(this, () => this.refreshVideo()))));
     } else if (karsilamaBekliyor()) this.whenFree(900, () => this.karsila());
     else if (load('kut-seen-howto') !== '1') this.whenFree(900, () => this.showHowTo());
-    else this.whenFree(900, () => showDailyPopup(this, () => this.refreshVideo()));
+    else this.whenFree(900, () => gunlukKendiliginden(this, () => this.refreshVideo()));
   }
 
   /** Usta'nın menü balonu: açılış pencereleri (0,9–1,5 sn'de gelir) kapanıp ekran bir süre boş kalınca. */
@@ -2555,7 +2555,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 + 130, y0 + H - 53, 230, 58, 'Atla', () => {
         close();
-        this.whenFree(200, () => showDailyPopup(this, () => this.refreshVideo()));
+        this.whenFree(200, () => gunlukKendiliginden(this, () => this.refreshVideo()));
         this.ustaMenu();
       }, UI.slate, 18),
     );

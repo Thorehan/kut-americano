@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { HAPTIC } from './tokens';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { Badge, DAILY_REWARDS, Gain, KP, claimDaily, dailyAvailable } from '../profile';
+import { gunlukBugunKapali, gunlukKapatildi } from '../gunlukKapat';
 import { haptic, sfx } from '../sfx';
 import { Button } from './Button';
 import { header, panel, popIn, popOut, txt } from './text';
@@ -139,7 +140,12 @@ function gunKutusuAc(scene: Phaser.Scene, soz: boolean, onDone?: () => void) {
   });
 }
 
-/** Günlük ödül penceresi: al ya da video izleyip 2 kat al. */
+/** Menünün kendiliğinden açtığı günlük ödül. Görevler'deki "Al" doğrudan showDailyPopup'ı çağırır, her zaman açar. */
+export function gunlukKendiliginden(scene: Phaser.Scene, onDone?: () => void) {
+  if (!gunlukBugunKapali()) showDailyPopup(scene, onDone);
+}
+
+/** Günlük ödül penceresi: al ya da video izleyip 2 kat al. Çarpı ödülü yakmaz: Görevler'den alınır. */
 export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
   const d = dailyAvailable();
   if (!d) return;
@@ -191,5 +197,10 @@ export function showDailyPopup(scene: Phaser.Scene, onDone?: () => void) {
   dbl.setIcon(icon('video'), 28);
   netButton(dbl, () => dbl.setColor(UI.green).setShine('video', '2×'));
   c.add(dbl);
+  const kapat = () => {
+    gunlukKapatildi();
+    popOut(scene, c);
+  };
+  c.add(new Button(scene, GAME_W / 2 + 400 - 10, 150 + 10, 46, 46, '', kapat, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
   popIn(scene, c);
 }

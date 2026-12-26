@@ -325,3 +325,13 @@ describe('açılmadan bırakılan kutu', () => {
     expect(N.kutuNotuAl()).toBeNull();
   });
 });
+
+describe('oyun sonunda verilemeyen kutu', () => {
+  it('nedeni tek satır, sayı yazmaz; tanınmayan neden ve başka ileti satır çizmez', async () => {
+    const { kutuYokYazi } = await import('../src/kutuNotu');
+    const y = ['dolu', 'gun'].map((neden) => kutuYokYazi({ t: 'kutuYok', neden }));
+    expect(y).toEqual(['Kutuların dolu · birini aç', 'Bugünkü kutuların tamam']);
+    expect(y.join('')).not.toMatch(/\d/);
+    for (const m of [{ t: 'kutuYok' }, { t: 'kutuYok', neden: 'baska' }, { t: 'kutu', id: 'o:1' }, { t: 'gift' }]) expect(kutuYokYazi(m)).toBeNull();
+  });
+});
