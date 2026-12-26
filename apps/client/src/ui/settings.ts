@@ -17,6 +17,7 @@ import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
 import { settingList } from './settingRows';
 import { type KutuSatiri, type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
+import { cilaIcGolge, cilaVar, cilaYuva } from './cila';
 import { fitText, header, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, applyMotion, dur, motionReduced } from './tokens';
 
@@ -159,7 +160,9 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       b.fillStyle(0x06191b, 1).fillRoundedRect(bx, by, TILE_W, h, 22);
       b.fillStyle(o.fill, 1).fillRoundedRect(bx + 3, by + 3, TILE_W - 6, h - 9, 20);
       if (o.edge) b.lineStyle(3, o.edge, 1).strokeRoundedRect(bx + 4.5, by + 4.5, TILE_W - 9, h - 12, 18.5);
+      if (cilaVar(scene)) cilaIcGolge(b, bx + 6, by + 6, TILE_W - 12, h - 15, 17, 0.14);
       b.fillStyle(o.disc, 1).fillCircle(bx + 42, my, 28);
+      if (cilaVar(scene)) cilaYuva(b, bx + 42, my, 28);
       img.setTexture(icon(o.ic)).setDisplaySize(32, 32).setAlpha(o.dim ? 0.65 : 1);
       fitText(d.setColor(o.color), o.text, TILE_W - 80 - 14, 23, 18, false);
       return b;

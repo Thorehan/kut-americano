@@ -7,6 +7,7 @@ import { masaUygula } from './masaGorunumu';
 import { golIstaka, golIstakaCiz, golTohumu } from './golIstaka';
 import { istakaTohumu, yeniIstaka, yeniIstakaCiz } from './istakaCizim';
 import { ThemeFields, textureParts, withThemePreview } from './themePreview';
+import { masaIsigi } from './ui/cila';
 import { createIcons } from './ui/icons';
 import { RackBody, RackLux, drawRackBody, drawRackLux, drawRackSheen } from './rackLux';
 import { bademArka, bademMasa, bademTas, baharDaliMasa, cayirMasa, cemreIstaka, cemreIstakaCiz, eriyenTas, korArka, leylekArka, yagmurArka } from './cemreEsya';
@@ -1185,6 +1186,7 @@ export function paintMenuBg(ctx: CanvasRenderingContext2D, x: number, y: number,
   vig.addColorStop(1, 'rgba(0,0,0,0.45)');
   ctx.fillStyle = vig;
   ctx.fillRect(x, y, w, h);
+  masaIsigi(ctx, x, y, w, h);
 }
 
 /** Masanın çevre zemini (çuha ve ahşap kenarın dışı); K24: tuvalin dışına da uzatılır. */
