@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, RENDER_SCALE, TEXT_RES } from '../layout';
 import { haptic, sfx } from '../sfx';
+import { cilaDugmeTel, cilaDugmeYuz, cilaVar } from './cila';
 import { sallanma } from './sallan';
 import { EASE, HAPTIC, decorative, dur } from './tokens';
 
@@ -90,7 +91,8 @@ let shineSeq = 0;
 
 /** Butonun dokusunu (bir kez) çizer ve anahtarını döndürür. */
 function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number, hover: boolean, pressed = false): string {
-  const key = `btn-${w}x${h}-${color.toString(16)}-${pressed ? 'p' : hover ? 'h' : 'n'}`;
+  const cila = cilaVar(scene);
+  const key = `btn-${w}x${h}-${color.toString(16)}-${pressed ? 'p' : hover ? 'h' : 'n'}${cila ? '-c' : ''}`;
   if (scene.textures.exists(key)) return key;
   const S = RENDER_SCALE * 1.4; // keskin kenar için büyük çiz
   const pad = 8;
@@ -125,6 +127,7 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(10,20,22,0.55)';
   ctx.stroke();
+  if (cila) cilaDugmeTel(ctx, (d) => rr(ctx, -d, -d, w + 2 * d, h + 2 * d, r + d));
 
   // yüz (basılıyken drop kadar aşağıda)
   ctx.translate(0, drop);
@@ -151,6 +154,7 @@ function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number,
     ctx.fill();
     ctx.globalAlpha = 1;
   }
+  if (cila) cilaDugmeYuz(ctx, w, fh);
   ctx.restore();
   // ince iç ışık çizgisi
   rr(ctx, 3, 3, w - 6, fh - 4, Math.max(2, r - 3));
