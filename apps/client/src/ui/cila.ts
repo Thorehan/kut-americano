@@ -14,7 +14,7 @@ import { GAME_H, GAME_W } from '../layout';
  * birkaç durağan komuttur; hiçbir şey her karede yeniden hesaplanmaz, hiçbir şey hareket etmez.
  *
  * Kapsam: `panel()` bu dosyaya bağlıdır, yani bütün pencereler kendiliğinden gelir. Masa ve izleme sahneleri
- * şimdilik dışarıda (`DISARIDA`): oradaki kabuk ayrı adımda açılacak. Eşya çizimlerine (taş, ıstaka, masa
+ * de içeride: oyuncu kartı pişmiş dokudur, pencereler açıkken çizilir. Eşya çizimlerine (taş, ıstaka, masa
  * örtüsü, çerçeve, ifade) dokunmaz.
  */
 export const CILA = {
@@ -29,13 +29,9 @@ export const CILA = {
   isik: { orta: 0.085, kose: 0.2 },
 } as const;
 
-/** Cilanın henüz açılmadığı sahneler. */
-const DISARIDA = new Set<string>(['table', 'spectate']);
-
 export function cilaVar(scene: Phaser.Scene | null | undefined): boolean {
   // deneme ortamındaki sahte sahnelerde `sys` olmayabilir
-  const key = scene?.sys?.settings?.key;
-  return !!key && !DISARIDA.has(key);
+  return !!scene?.sys?.settings?.key;
 }
 
 /** Doku anahtarı eki: cilalı ve cilasız çizim aynı önbelleğe düşmesin. */
