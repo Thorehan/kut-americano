@@ -129,10 +129,11 @@ try {
   await asama('görüldü kaydı kapalı', 'kapali', {}, ['gizlilik'], { HESAPLAR: hesaplar[0] });
   const { a: yapimci } = JSON.parse(readFileSync(hesaplar[0], 'utf8'));
   await asama('yapımcı yetkisi', 'bak', { TEST_KODU: KOD, TEST_SIFRESI: SIFRE, OWNER_IDS: yapimci.id }, ['yetki'], { YEREL_SIFRE: SIFRE, HESAPLAR: hesaplar[0] });
-  const S = (acik) => ({ OWNER_IDS: yapimci.id, ...(acik ? { GUNLUK_SAYAC: '1' } : {}) });
-  for (const [ad, adim, acik] of [['kapalı', 'kapali', false], ['açık', 'ac', true], ['yeniden kapalı', 'kapali', false], ['yeniden açık', 'yine', true]]) await asama(`günlük sayaçlar: ${ad}`, adim, S(acik), ['sayac'], { HESAPLAR: hesaplar[0] });
   await asama('ayarlar: 1', 'acik', P('1'));
   await asama('ayarlar: dur', 'dur', P('dur'));
+  // öbür denemelerden sonra: yapımcının profilini değiştirir
+  const S = (acik) => ({ OWNER_IDS: yapimci.id, ...(acik ? { GUNLUK_SAYAC: '1' } : {}) });
+  for (const [ad, adim, acik] of [['kapalı', 'kapali', false], ['açık', 'ac', true], ['yeniden kapalı', 'kapali', false], ['yeniden açık', 'yine', true]]) await asama(`günlük sayaçlar: ${ad}`, adim, S(acik), ['sayac'], { HESAPLAR: hesaplar[0] });
   const gun = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
