@@ -2,13 +2,12 @@ import type Phaser from 'phaser';
 import { authStatus, isOwnerAccount, sessionDropped, shortAccountId, syncState } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { destekAcik, kutuOku } from '../net/destek';
-import { giftsOn } from '../net/hediye';
 import { profile, saveProfile } from '../profile';
-import { sfx } from '../sfx';
 import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
 import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { accountPanel } from './accountPanel';
 import { acKapaSerit } from './acKapa';
+import { ANIMASYON, HEDIYELER, IFADELER, SES, type Secenek } from './ayarSecenek';
 import { Button } from './Button';
 import { GIZLILIK_YAYINDA } from '../gizlilik';
 import { gizlilikMetni } from './gizlilikWin';
@@ -19,7 +18,7 @@ import { settingList } from './settingRows';
 import { type KutuSatiri, type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
 import { cilaIcGolge, cilaVar, cilaYuva } from './cila';
 import { fitText, header, panel, popIn, popOut, pressable, txt } from './text';
-import { DUR, applyMotion, dur, motionReduced } from './tokens';
+import { DUR, dur } from './tokens';
 
 /**
  * AYARLAR: ilk ekranda altı aç/kapa kutusu, altlarında bir aç/kapa şeridi (tek dokunuş) ve üç kapı (Hesap, Yardım, Hakkında). Kapının içi dar
@@ -53,14 +52,6 @@ const PAD = 24;
 /** Başlık şeridi pencerenin üstüne taşar: en uzun liste de ekranda kalır. */
 const LIST_MAX = GAME_H - 64 - LIST_TOP - PAD;
 
-interface Tile {
-  name: string;
-  ic: () => IconName;
-  on: () => boolean;
-  labels?: [string, string];
-  flip: () => void;
-}
-
 export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWindow {
   const c = scene.add.container(0, 0).setDepth(1000);
   c.add(scene.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive());
@@ -90,46 +81,11 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
     return y;
   };
 
-  const tiles: Tile[] = [
-    {
-      name: 'Ses',
-      ic: () => (sfx.muted ? 'mute' : 'sound'),
-      on: () => !sfx.muted,
-      flip: () => {
-        sfx.setMuted(!sfx.muted);
-        sfx.unlock();
-      },
-    },
-    {
-      // §26 G6: seçilmediyse cihazın "hareketi azalt" tercihi geçerli
-      name: 'Animasyon',
-      ic: () => 'sparkle',
-      on: () => !motionReduced(),
-      labels: ['Tam', 'Az'],
-      flip: () => {
-        profile().reduceMotion = !motionReduced();
-        saveProfile();
-        applyMotion(scene);
-      },
-    },
-    {
-      name: 'İfadeler',
-      ic: () => 'smile',
-      on: () => profile().showEmotes !== false,
-      flip: () => {
-        profile().showEmotes = profile().showEmotes === false;
-        saveProfile();
-      },
-    },
-    {
-      name: 'Masada\nhediyeler',
-      ic: () => 'gift',
-      on: giftsOn,
-      flip: () => {
-        profile().giftsOff = giftsOn() || undefined;
-        saveProfile();
-      },
-    },
+  const tiles: Secenek[] = [
+    SES,
+    ANIMASYON,
+    IFADELER,
+    { ...HEDIYELER, name: 'Masada\nhediyeler' },
     // yeni masada geçerli olur
     { name: 'Yakından\nbakma', ic: () => 'zoom', on: yakinBakOn, flip: () => setYakinBak(!yakinBakOn()) },
     {
@@ -195,7 +151,7 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
     label('Dokun: aç / kapat', y + 56);
     tiles.forEach((t, i) => {
       const draw = box(col(i), y + 80 + Math.floor(i / 3) * (TILE_H + 12), TILE_H, t.name, () => {
-        t.flip();
+        t.flip(scene);
         paintTile();
       });
       const paintTile = () => {

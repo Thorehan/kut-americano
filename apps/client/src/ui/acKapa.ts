@@ -14,12 +14,11 @@ export interface AcKapaSerit {
   ic: () => IconName;
   on: () => boolean;
   flip: () => void;
-  /** Dokunma alanının altta ve üstte uzadığı pay. */
+  /** Dokunma alanının altta uzadığı pay. */
   alt?: number;
-  ust?: number;
 }
 
-/** Boydan boya aç/kapa şeridi (Ayarlar ve oyun içi menü): açıkken yeşil, kapalıyken koyu; dokununca hemen döner. */
+/** Boydan boya aç/kapa şeridi (Ayarlar): açıkken yeşil, kapalıyken koyu; dokununca hemen döner. */
 export function acKapaSerit(scene: Phaser.Scene, c: Phaser.GameObjects.Container, o: AcKapaSerit) {
   const { x, y, w, h } = o;
   const my = y + h / 2 - 3; // görünen yüzün ortası (altta koyu dudak var)
@@ -46,9 +45,8 @@ export function acKapaSerit(scene: Phaser.Scene, c: Phaser.GameObjects.Container
     ciz();
   };
   pressable(z, cevir, 20);
-  for (const [pay, py] of [[o.alt ?? 0, y + h + (o.alt ?? 0) / 2], [o.ust ?? 0, y - (o.ust ?? 0) / 2]]) {
-    if (!pay) continue;
-    const ek = scene.add.zone(x + w / 2, py, w, pay).setInteractive({ useHandCursor: true });
+  if (o.alt) {
+    const ek = scene.add.zone(x + w / 2, y + h + o.alt / 2, w, o.alt).setInteractive({ useHandCursor: true });
     c.add(ek);
     onTap(ek, cevir);
   }

@@ -16,12 +16,12 @@ export interface OyunMenuSatirlari {
 export function oyunMenuRows(k: OyunMenuSatirlari): RowSpec[] {
   const rows: RowSpec[] = [];
   if (k.ogretici) rows.push({ title: 'Öğreticiyi baştan başlat', run: k.ogretici });
-  rows.push({ title: 'Maçtan Çık', danger: true, run: k.cik });
   if (k.durdur) {
     const { row, run } = k.durdur;
     rows.push(row.on ? { title: row.label, sub: row.note, run } : { title: row.label, sub: row.note, titleColor: UI.muted, subColor: UI.goldHex });
   }
   if (k.test) rows.push({ title: 'Test', run: k.test });
+  rows.push({ title: 'Maçtan Çık', danger: true, run: k.cik });
   return rows;
 }
 

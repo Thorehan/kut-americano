@@ -1008,16 +1008,14 @@ export class TableScene extends Phaser.Scene {
     this.stripTag = this.add.container(0, 0).setDepth(171);
     this.stagedTags = this.add.container(0, 0).setDepth(170);
     this.jokerMarks = this.add.container(0, 0).setDepth(160);
-    // hazırlık etiketleri yanıp söner ("Animasyon: az" kipinde sabit)
-    if (decorative()) this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.rackGlow = this.add.graphics().setDepth(159.1);
     {
-      // dışa doğru sönen ince katmanlar; çerçevenin (rackGlow) arkasında. "Animasyonları azalt" açıksa sabit.
+      // dışa doğru sönen ince katmanlar; çerçevenin (rackGlow) arkasında
       const g = this.add.graphics().setDepth(4).setVisible(false);
       this.turnGlow = g;
       this.paintRail(0);
-      if (decorative()) this.tweens.add({ targets: g, alpha: { from: 1, to: 0.6 }, duration: 2600, yoyo: true, repeat: -1, ease: EASE.inOut });
     }
+    this.surekliHareket();
     this.buildStaticTable();
     this.buildRulePanel();
     this.buildDeck();
@@ -2137,13 +2135,31 @@ export class TableScene extends Phaser.Scene {
     }
     // arkadaştan gelen okunmamış mesaj: ☰'nin sağ üstünde yalnız sayı (öğretici, vitrin ve önizlemede yok)
     if (!this.mode.tutorial && !this.mode.vitrin && !this.mode.preview) masaMesajSayisi(this, 1245, 16, 81);
-    // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; Ayarlar'dan kapatılabilir)
-    if (!this.mode.tutorial && !this.mode.preview && emotesOn()) {
-      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80);
+    // §54 K9: hazır ifade düğmesi puan düğmesinin solunda (öğretici ve önizlemede yok; "İfadeler" kapalıyken gizli)
+    if (!this.mode.tutorial && !this.mode.preview) {
+      this.emoteBtn = new Button(this, 1022, 40, 54, 54, '', () => this.toggleEmoteTray(), UI.slate).setHitSize(86, 86).setDepth(80).setVisible(emotesOn());
       this.emoteBtn.add(makeEmote(this, EMOTE_ART.gul, 0, -2, 0.4, { t: 0.3, word: false })); // K13: klavye emojisi değil, oyunun taşçığı
       this.time.addEvent({ delay: 500, loop: true, callback: () => this.emoteBtn?.setAlpha(this.emoteLimit.waitMs(0, Date.now()) > 0 ? 0.55 : 1) });
       if (!this.ctrl.online) this.time.delayedCall(2400, () => this.botGreeting());
     }
+  }
+
+  /** Durmadan süren hareketler: hazırlık etiketleri yanıp söner, sıra ışığı hafifçe söner. "Animasyon: az"da ikisi de sabit. */
+  private surekliHareket() {
+    this.tweens.killTweensOf([this.stagedTags, this.turnGlow]);
+    this.stagedTags.setAlpha(1);
+    this.turnGlow.setAlpha(1);
+    if (!decorative()) return;
+    this.tweens.add({ targets: this.stagedTags, alpha: { from: 1, to: 0.45 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.turnGlow, alpha: { from: 1, to: 0.6 }, duration: 2600, yoyo: true, repeat: -1, ease: EASE.inOut });
+  }
+
+  /** Menüde bir ayar çevrildi: ifade düğmesi, sunucudaki hediye tercihi ve süren hareketler bu masada hemen uyar. */
+  private ayarDegisti() {
+    this.emoteBtn?.setVisible(emotesOn());
+    if (this.ctrl.online && this.gifts) sendGiftPref();
+    this.surekliHareket();
+    this.sync(); // koltuk halkaları ve düğme ışığı
   }
 
   // ================================================================ hazır ifadeler (§54 K9)
@@ -5083,11 +5099,6 @@ export class TableScene extends Phaser.Scene {
     this.manualSlots = [...this.slots];
   }
 
-  private toggleSound() {
-    sfx.setMuted(!sfx.muted);
-    sfx.unlock();
-  }
-
   /** İpucu: açılabilecek / dizilebilecek perleri hazırlık alanına koyar. */
   /** Öner'in seçenekleri (aynı el ve durumda tekrar basınca sıradakine geçer; §26 D4). */
   private suggestState: { key: string; idx: number } | null = null;
@@ -7647,7 +7658,7 @@ export class TableScene extends Phaser.Scene {
     return true;
   }
 
-  /** Oyun içi menü: ses, devam, maçtan çık (onaylı); görünümü Ayarlar penceresiyle aynı (ui/oyunMenu.ts). */
+  /** Oyun içi menü: dört ayar, satırlar, maçtan çık (onaylı); görünümü Ayarlar penceresiyle aynı (ui/oyunMenu.ts). */
   private showGameMenu() {
     if (this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'claim') return;
     if (this.overlayKind === 'menu') {
@@ -7661,7 +7672,7 @@ export class TableScene extends Phaser.Scene {
     oyunMenusu(
       this,
       {
-        ses: () => this.toggleSound(),
+        degisti: () => this.ayarDegisti(),
         kapat: () => this.closeOverlay(),
         // öğretici takılırsa: hazır eli baştan kur
         ogretici: this.tutorial ? () => void this.scene.restart(ogreticiMasasi(ogreticiTuru(this.mode.tutorial), this.mode.tutorialSection)) : undefined,

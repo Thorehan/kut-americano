@@ -10,17 +10,17 @@ const durdur = (o = {}) => ({ row: { label: 'Oyunu Durdur', note: 'Masadakilere 
 beforeEach(() => void (cagri.length = 0));
 
 describe('oyun içi menü: hiçbir satır kaybolmaz', () => {
-  it('botlu oyunda yalnız Maçtan Çık; hepsi varken sıra eskisi gibi', () => {
+  it('botlu oyunda yalnız Maçtan Çık; hepsi varken Maçtan Çık en altta', () => {
     expect(oyunMenuRows({ cik: f('cik') }).map((r) => r.title)).toEqual(['Maçtan Çık']);
     const rows = oyunMenuRows({ cik: f('cik'), ogretici: f('ogretici'), durdur: durdur(), test: f('test') });
-    expect(rows.map((r) => r.title)).toEqual(['Öğreticiyi baştan başlat', 'Maçtan Çık', 'Oyunu Durdur', 'Test']);
+    expect(rows.map((r) => r.title)).toEqual(['Öğreticiyi baştan başlat', 'Oyunu Durdur', 'Test', 'Maçtan Çık']);
     rows.forEach((r) => r.run!());
-    expect(cagri).toEqual(['ogretici', 'cik', 'durdur', 'test']);
+    expect(cagri).toEqual(['ogretici', 'durdur', 'test', 'cik']);
     expect(rows.filter((r) => r.danger).map((r) => r.title)).toEqual(['Maçtan Çık']);
   });
 
   it('durdurma kapalıysa satır nedeniyle durur, dokunulmaz', () => {
-    const [, row] = oyunMenuRows({ cik: f('cik'), durdur: durdur({ on: false, note: 'Bu elde oyun zaten durduruldu' }) });
+    const [row] = oyunMenuRows({ cik: f('cik'), durdur: durdur({ on: false, note: 'Bu elde oyun zaten durduruldu' }) });
     expect(row).toMatchObject({ title: 'Oyunu Durdur', sub: 'Bu elde oyun zaten durduruldu', subColor: 'sari' });
     expect(row.run).toBeUndefined();
   });
