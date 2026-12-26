@@ -79,6 +79,7 @@ import {
   hazirOpOf,
   hazirRequest,
   type KutuOyun,
+  type KutuYok,
   type ParcaOp,
   oyunKutusu,
   parcaAyarOf,
@@ -1653,8 +1654,8 @@ export class AccountDO extends DurableObject<Env> {
     return ilkRequest(this.store(), id, secret, op, body, { ayar: ilkOf(this.env), ucretli: ucretliAyarOf(this.env), parca: parcaOf(this.env), env: this.authEnv() }, secretMatches);
   }
 
-  /** Yalnız RoomDO'dan: biten oyunun parça kutusu (istemci çağıramaz). Çıktıysa kutunun kimliği. */
-  async oyunKutusu(oyun: KutuOyun): Promise<string | null> {
+  /** Yalnız RoomDO'dan: biten oyunun parça kutusu (istemci çağıramaz). Çıktıysa kutunun kimliği, verilemediyse nedeni. */
+  async oyunKutusu(oyun: KutuOyun): Promise<string | { yok: KutuYok } | null> {
     return oyunKutusu(this.store(), oyun, parcaOf(this.env));
   }
 

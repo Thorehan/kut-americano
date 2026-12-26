@@ -325,8 +325,11 @@ export interface KutuOyun {
   ozel?: true;
 }
 
-/** Oyun sonu kutusu: çıktıysa kutunun kimliği, çıkmadıysa null (kayda hiçbir şey yazılmaz). */
-export async function oyunKutusu(store: AccountStore, oyun: KutuOyun, a: ParcaAyar | null, now = Date.now(), rand: Rand = secureRand): Promise<string | null> {
+/** Maç Ara oyunu sonunda kutu verilemedi: bugünkü hak tamam ('gun') ya da bekleyen kutular dolu ('dolu'). İkisi birdense 'gun'. */
+export type KutuYok = 'gun' | 'dolu';
+
+/** Oyun sonu kutusu: çıktıysa kutunun kimliği, verilemediyse nedeni; şans tutmadıysa ya da hak yoksa null. Çıkmayınca kayda yazılmaz. */
+export async function oyunKutusu(store: AccountStore, oyun: KutuOyun, a: ParcaAyar | null, now = Date.now(), rand: Rand = secureRand): Promise<string | { yok: KutuYok } | null> {
   const rec = await store.load();
   if (!rec || !yeniKutu(rec, a)) return null;
   // odanın bildirdiğine ek olarak hesabın kendi kaydı da denetlenir (yetki arada kaldırılmış olabilir)
@@ -336,7 +339,8 @@ export async function oyunKutusu(store: AccountStore, oyun: KutuOyun, a: ParcaAy
   if (p.gun?.id === oyun.id || p.kutu?.some((x) => x.id === id) || p.son?.some((x) => x.id === id)) return null;
   const d = trDayNum(now);
   const bugun = p.gun?.d === d ? p.gun.k : 0;
-  if ((!oyun.ozel && bugun >= a.gunluk) || (p.kutu?.length ?? 0) >= a.bekleyen) return null;
+  if (!oyun.ozel && bugun >= a.gunluk) return { yok: 'gun' };
+  if ((p.kutu?.length ?? 0) >= a.bekleyen) return oyun.ozel ? null : { yok: 'dolu' };
   // uzun oyun: Kısa oyunun kaç katı el sürdüyse o kadar kez çekilir, yine en çok bir kutu
   const kez = Math.max(1, Math.min(3, Math.round(oyun.hands / SHORT_ROUNDS)));
   const oran = a.sira[Math.max(1, Math.min(4, oyun.place)) - 1];

@@ -192,6 +192,8 @@ export type ServerMsg =
   | { t: 'gift'; from: number; to: number; id: string }
   /** Yalnız kazanana, oyun bittikten sonra: parça kutusu çıktı (hesapta bekler; içeriği açılınca belli olur). */
   | { t: 'kutu'; id: string }
+  /** Yalnız o oyuncuya, Maç Ara oyunu bittikten sonra: kutu verilemedi (nedeni; sayı gitmez). Şans tutmadıysa gelmez. Bilmeyen istemci yok sayar. */
+  | { t: 'kutuYok'; neden: 'gun' | 'dolu' }
   /** Yalnız gönderene: KP düşüldü; istemci `kp`yi düşer, `key`i profile (`giftsDone`) yazar. */
   | { t: 'giftPaid'; id: string; kp: number; key: string }
   /** Yalnız gönderene: bildirim sonucu. Koltukta kim olduğuna göre değişmez; ret yalnız gönderenle ilgilidir. */

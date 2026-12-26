@@ -292,11 +292,21 @@ describe('oyun sonu kutusu', () => {
     const bir = oyun();
     expect(await oyunKutusu(h.store, bir, A, NOW)).toBe(`o:${bir.id}`);
     expect(await oyunKutusu(h.store, bir, A, NOW)).toBeNull();
-    expect(await oyunKutusu(h.store, oyun(), A, NOW)).not.toBeNull();
-    expect(await oyunKutusu(h.store, oyun(), A, NOW)).toBeNull();
-    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).not.toBeNull();
-    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).not.toBeNull();
-    expect(await oyunKutusu(h.store, oyun(), A, NOW + 48 * HOUR)).toBeNull(); // bekleyen 4
+    expect(await oyunKutusu(h.store, oyun(), A, NOW)).toMatch(/^o:/);
+    expect(await oyunKutusu(h.store, oyun(), A, NOW)).toEqual({ yok: 'gun' });
+    expect(await oyunKutusu(h.store, bir, A, NOW)).toBeNull(); // aynı oyun yinelenirse neden de gitmez
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).toMatch(/^o:/);
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).toMatch(/^o:/);
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 24 * HOUR)).toEqual({ yok: 'gun' }); // ikisi birden: bugünkü hak
+    const once = await h.rec();
+    expect(await oyunKutusu(h.store, oyun(), A, NOW + 48 * HOUR)).toEqual({ yok: 'dolu' });
+    expect(await h.rec()).toEqual(once);
+  });
+
+  it('neden, kutu verilmeyen hesaba gitmez (özellik kapalı, durdurulmuş ya da yalnız test)', async () => {
+    const h = await hesap();
+    for (let i = 0; i < 2; i++) await oyunKutusu(h.store, oyun(), A, NOW);
+    for (const a of [null, { ...A, mod: 'dur' as const }, { ...A, mod: 'test' as const }]) expect(await oyunKutusu(h.store, oyun(), a, NOW)).toBeNull();
   });
 
   it('şans sıraya bağlı; çıkmadıysa kayıtta iz kalmaz', async () => {
@@ -324,7 +334,9 @@ describe('oyun sonu kutusu', () => {
     expect(await oyunKutusu((await hesap()).store, ozel(), A, NOW)).toBeNull();
     expect(await oyunKutusu((await hesap({ ...TESTER, testerRevoked: { at: 1 } })).store, ozel(), A, NOW)).toBeNull();
     const t = await hesap(TESTER);
-    for (let i = 0; i < 3; i++) expect(await oyunKutusu(t.store, ozel(), A, NOW)).not.toBeNull(); // günlük sınır yok
+    for (let i = 0; i < 3; i++) expect(await oyunKutusu(t.store, ozel(), A, NOW)).toMatch(/^o:/); // günlük sınır yok
+    await oyunKutusu(t.store, ozel(), A, NOW);
+    expect(await oyunKutusu(t.store, ozel(), A, NOW)).toBeNull(); // dolu: neden yalnız Maç Ara'da
   });
 });
 
@@ -558,12 +570,21 @@ describe('oda', () => {
     expect(tek.got).toHaveLength(1);
   });
 
+  it('kutu verilemeyince nedeni yalnız o oyuncuya gider; şans tutmadıysa hiçbir ileti gitmez', async () => {
+    const [a, b, c] = [kimlik(), kimlik(), kimlik()];
+    const { room, cs } = mac([a, b, c]);
+    room.onKutu = async (acct) => (acct === a ? { yok: 'dolu' } : acct === b ? { yok: 'gun' } : null);
+    bitir(room, [0, 1, 2, 3]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cs.map((x) => x.msgs.filter((m) => m.t.startsWith('kutu')))).toEqual([[{ t: 'kutuYok', neden: 'dolu' }], [{ t: 'kutuYok', neden: 'gun' }], []]);
+  });
+
   it('kapalıyken oyun sonu olduğu gibi: kutu iletisi yok', async () => {
     const { room, cs } = mac([kimlik(), kimlik()]);
     room.onKutu = null;
     bitir(room, [0, 1, 2, 3]);
     await new Promise((r) => setTimeout(r, 0));
-    expect(cs.flatMap((c) => c.msgs).some((m) => m.t === 'kutu')).toBe(false);
+    expect(cs.flatMap((c) => c.msgs).some((m) => m.t.startsWith('kutu'))).toBe(false);
   });
 });
 

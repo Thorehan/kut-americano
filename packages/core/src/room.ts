@@ -21,7 +21,7 @@ import { isAccountId } from './account';
 import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
-import type { KutuOyun } from './parca';
+import type { KutuOyun, KutuYok } from './parca';
 import { ucretliKart } from './ucretliPass';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
@@ -327,10 +327,10 @@ export class Room {
    */
   onReport: ((from: string, target: { acct: string; ad: string } | null, neden: BildirNeden, oda: string) => Promise<BildirHak>) | null = null;
   /**
-   * Parça kutusu (parca.ts): biten oyun hesaba bildirilir, kutu çıktıysa kimliği döner ve yalnız o oyuncuya gider.
+   * Parça kutusu (parca.ts): biten oyun hesaba bildirilir, kutu çıktıysa kimliği, verilemediyse nedeni döner ve yalnız o oyuncuya gider.
    * Yoksa (özellik kapalı) hiçbir şey yapılmaz.
    */
-  onKutu: ((acct: string, oyun: KutuOyun) => Promise<string | null>) | null = null;
+  onKutu: ((acct: string, oyun: KutuOyun) => Promise<string | { yok: KutuYok } | null>) | null = null;
   /** Ücretli Pass eşyası denetlensin mi (sunucu kabı, UCRETLI_PASS açıkken kurar). */
   ucretliDenetim = false;
   private reportBusy = new Set<number>();
@@ -1208,8 +1208,8 @@ export class Room {
       const score = g.state.players[i].score;
       const place = 1 + g.state.players.filter((p) => p.score < score).length;
       sor(acct, { id: newToken(), place, hands: g.state.history.length, ...(mac ? {} : { ozel: true as const }) })
-        .then((id) => {
-          if (id) this.seats.find((x) => x?.human && x.acct === acct)?.client?.send({ t: 'kutu', id });
+        .then((r) => {
+          if (r) this.seats.find((x) => x?.human && x.acct === acct)?.client?.send(typeof r === 'string' ? { t: 'kutu', id: r } : { t: 'kutuYok', neden: r.yok });
         })
         .catch(() => {});
     });
