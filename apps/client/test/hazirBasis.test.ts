@@ -100,3 +100,71 @@ describe('el sonu', () => {
     expect(v.info).toContain('Herkes hazır');
   });
 });
+
+describe('duran oyun penceresi', () => {
+  const kur = () => {
+    let gonder: (m: ServerMsg) => void = () => {};
+    const giden: unknown[] = [];
+    const conn = { on: (fn: (m: ServerMsg) => void) => ((gonder = fn), () => {}), send: (m: ClientMsg) => giden.push(m.t === 'pause' ? m.op : m) } as unknown as Connection;
+    const view = new Game({ mode: 'solo', names: ['A', 'B', 'C', 'D'], seed: 7 }).state;
+    const online = [true, true, false, false];
+    const c = new OnlineController(conn, { view, online });
+    const durum = (pause?: object) => gonder({ t: 'state', view, online, events: [], pause } as unknown as ServerMsg);
+    return { c, giden, durum };
+  };
+  const dur = (ben: boolean, o = {}) => ({ by: 1, staff: false, left: 200_000, ready: [ben, true, false, false], ...o });
+
+  it('yanıt gelmeden iki basış: hazır, sonra vazgeç; araya giren 3-2-1 vazgeçmeyi geri çevirmez', () => {
+    const { c, giden, durum } = kur();
+    durum(dur(false));
+    const bitis = c.pause!.endsAt;
+    c.pauseOp('ready');
+    expect(c.durdurmaDurumu()?.ready[0]).toBe(true);
+    c.pauseOp('unready');
+    expect(giden).toEqual(['ready', 'unready']);
+    durum(dur(true, { left: 3000, go: 3000 }));
+    expect(c.durdurmaDurumu()).toMatchObject({ goAt: null, endsAt: bitis, ready: [false, true, false, false] });
+    durum(dur(false));
+    c.pauseOp('ready');
+    expect(giden[2]).toBe('ready');
+    c.destroy();
+  });
+
+  it('düğme eski durumla çizilmiş olsa da son basışın tersi gider', () => {
+    const { c, giden, durum } = kur();
+    durum(dur(false));
+    c.pauseOp('ready');
+    c.pauseOp('ready');
+    expect(giden).toEqual(['ready', 'unready']);
+    c.destroy();
+  });
+
+  it('başkasının başlattığı sayım, yolda olan "hazır" yüzünden gizlenmez', () => {
+    const { c, durum } = kur();
+    durum(dur(false));
+    c.pauseOp('ready');
+    durum(dur(false, { left: 3000, go: 3000 }));
+    expect(c.durdurmaDurumu()?.goAt).not.toBeNull();
+    c.destroy();
+  });
+
+  it('oyun sürünce, yetkili durdurunca ve bağlantı değişince basış silinir; öteki işlemler aynen gider', () => {
+    const { c, giden, durum } = kur();
+    durum(dur(false));
+    c.pauseOp('ready');
+    durum();
+    durum(dur(false));
+    expect(c.durdurmaDurumu()?.ready[0]).toBe(false);
+    c.pauseOp('ready');
+    durum(dur(false, { staff: true, left: undefined }));
+    expect(c.durdurmaDurumu()?.ready[0]).toBe(false);
+    durum(dur(false));
+    c.pauseOp('ready');
+    c.hazirSil();
+    expect(c.durdurmaDurumu()?.ready[0]).toBe(false);
+    giden.length = 0;
+    for (const op of ['ask', 'yes', 'no', 'stop', 'go'] as const) c.pauseOp(op);
+    expect(giden).toEqual(['ask', 'yes', 'no', 'stop', 'go']);
+    c.destroy();
+  });
+});

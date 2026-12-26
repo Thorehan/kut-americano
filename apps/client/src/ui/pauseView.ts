@@ -249,7 +249,10 @@ export class PauseView {
     const n = w.buttons.length;
     const bw = n > 1 ? 158 : 220;
     w.buttons.forEach((b2, i) => {
-      const btn = new Button(sc, cx + (i - (n - 1) / 2) * (bw + 14), y + H - 48, bw, 58, b2.label, () => h.send(b2.op), TONE[b2.tone], 20);
+      const btn = new Button(sc, cx + (i - (n - 1) / 2) * (bw + 14), y + H - 48, bw, 58, b2.label, () => {
+        h.send(b2.op);
+        this.update();
+      }, TONE[b2.tone], 20);
       btn.setHitSize(bw + 12, 84);
       c.add(btn);
     });

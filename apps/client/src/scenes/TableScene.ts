@@ -2729,7 +2729,7 @@ export class TableScene extends Phaser.Scene {
     const oc = this.ctrl as OnlineController;
     const s = this.s;
     return {
-      pause: oc.pause,
+      pause: oc.durdurmaDurumu(),
       vote: oc.vote,
       can: oc.pauseCan,
       names: s.players.map((p) => p.name),

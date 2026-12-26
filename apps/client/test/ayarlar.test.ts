@@ -75,8 +75,15 @@ describe('Ayarlar: hiçbir satır kaybolmaz', () => {
   });
 
   it('ilk ekranda altı aç/kapa kutusu', () => {
-    const s = readFileSync(new URL('../src/ui/settings.ts', import.meta.url), 'utf8');
-    for (const ad of ["'Ses'", "'Animasyon'", "'İfadeler'", "'Masada\\nhediyeler'", "'Yakından\\nbakma'", '"Usta\'nın\\nipuçları"']) expect(s).toContain(`name: ${ad}`);
+    const oku = (ad: string) => readFileSync(new URL(`../src/ui/${ad}.ts`, import.meta.url), 'utf8');
+    // ortak tanımlar (oyun içi menü de kullanır) ve pencerenin listesi
+    const ortak = oku('ayarSecenek');
+    for (const [k, ad] of [['SES', 'Ses'], ['ANIMASYON', 'Animasyon'], ['IFADELER', 'İfadeler'], ['HEDIYELER', 'Hediyeler']]) expect(ortak).toMatch(new RegExp(`export const ${k}: Secenek = {\\s+name: '${ad}'`));
+    const s = oku('settings');
+    const liste = s.slice(s.indexOf('const tiles: Secenek[] = ['));
+    expect(liste).toMatch(/^.*\[\s+SES,\s+ANIMASYON,\s+IFADELER,\s+\{ \.\.\.HEDIYELER, name: 'Masada\\nhediyeler' \},/);
+    for (const ad of ["'Yakından\\nbakma'", '"Usta\'nın\\nipuçları"']) expect(liste).toContain(`name: ${ad}`);
+    expect(oku('oyunMenu')).toContain('[SES, IFADELER, HEDIYELER, ANIMASYON]');
   });
 });
 

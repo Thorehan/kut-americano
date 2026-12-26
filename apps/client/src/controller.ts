@@ -416,6 +416,10 @@ export class OnlineController implements GameController {
   nextReady: boolean[] | null = null;
   nextGo = false;
   private hazir = new HazirBasis();
+  /** Duran oyun penceresindeki Hazırım / Vazgeç. */
+  private durHazir = new HazirBasis();
+  /** Durmanın 3-2-1'den önceki bitiş anı (sayımda sunucu yalnız sayımın süresini yollar). */
+  private durBitis: number | null = null;
   dealKnown = false;
   /** Oyunu durdurma: duran oyun, süren oylama, haklarım (eski sunucuda hep null). */
   pause: PauseNow | null = null;
@@ -465,7 +469,7 @@ export class OnlineController implements GameController {
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {
-        this.hazir.sil();
+        this.hazirSil();
         for (const l of this.errorListeners) l(m.parts ? isaretle(m.parts) : m.message);
       }
     });
@@ -475,12 +479,28 @@ export class OnlineController implements GameController {
     const now = Date.now();
     const at = (left: number | undefined) => (typeof left === 'number' ? now + left : null);
     this.pause = p ? { by: p.by, staff: p.staff, endsAt: at(p.left), goAt: at(p.go), ready: p.ready } : null;
+    if (p && !p.staff) this.durHazir.bildirildi(p.ready[0]);
+    else this.durHazir.sil(); // oyun sürüyor ya da yetkili durdurdu: hazır sorulmaz
+    if (!this.pause || this.pause.goAt === null) this.durBitis = this.pause?.endsAt ?? null;
     this.vote = v ? { by: v.by, endsAt: now + v.left, yes: v.yes, no: v.no, need: v.need } : null;
     this.pauseCan = pauseCan ?? null;
   }
 
+  /** Hazırım / Vazgeç son basışımın tersini yollar; öteki işlemler olduğu gibi gider. */
   pauseOp(op: PauseOp) {
+    if (op === 'ready' || op === 'unready') {
+      if (!this.pause) return;
+      op = this.durHazir.cevir(this.pause.ready[0]) ? 'ready' : 'unready';
+    }
     this.conn.send({ t: 'pause', op });
+  }
+  /** Duran oyun, yanıtı beklenen basışım işlenmiş; vazgeçtiysem 3-2-1 yanıt gelmeden kalkar. */
+  durdurmaDurumu(): PauseNow | null {
+    const p = this.pause;
+    if (!p || !this.durHazir.bekliyor) return p;
+    const ben = this.durHazir.deger(p.ready[0]);
+    const vazgectim = p.goAt !== null && p.ready[0] && !ben;
+    return { ...p, ready: [ben, ...p.ready.slice(1)], ...(vazgectim ? { goAt: null, endsAt: this.durBitis } : {}) };
   }
 
   private setClock(v: GameState, left: number | undefined) {
@@ -506,9 +526,10 @@ export class OnlineController implements GameController {
   hazirCevir() {
     if (this.nextReady) this.setNextReady(this.hazir.cevir(this.nextReady[0]));
   }
-  /** Bağlantı değişti: yanıt beklenen basış kalmaz, sunucunun bildireceği geçerli. */
+  /** Bağlantı değişti ya da ret geldi: yanıt beklenen basış kalmaz, sunucunun bildireceği geçerli. */
   hazirSil() {
     this.hazir.sil();
+    this.durHazir.sil();
   }
   /** El sonu düğmesinin durumu: yanıtı beklenen basışım hazırlara işlenmiş; sayım ve süresi yanıt gelene dek yok. */
   hazirDurumu(): { ready: boolean[] | null; go: boolean; leftMs: number | null } {
