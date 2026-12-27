@@ -815,7 +815,7 @@ describe('sürüm ucu', () => {
     const body = (await r.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(['derleme', 'protokol']);
     expect(body.derleme).toBe(buildCode(process.env.KUT_DERLEME));
-    expect(body.protokol).toEqual([...SERVER_CAPS]);
+    expect(body.protokol).toEqual([...SERVER_CAPS, 'ekMasa']);
     // yetki başlığı gerekmez; başka yöntem bu uca düşmez (hesap API'sinin yanıtını alır)
     const post = await fetch(`${base}/v1/surum`, { method: 'POST' });
     expect(post.status).not.toBe(200);

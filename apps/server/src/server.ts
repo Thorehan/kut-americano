@@ -8,6 +8,8 @@ import {
   noRoomText,
   prefGameOptions,
   tableFee,
+  ekMasaAcik,
+  CAP_EK_MASA,
   MAX_PROFILE_BYTES,
   MMClientMsg,
   MMServerMsg,
@@ -188,6 +190,8 @@ export interface ServerOptions {
   bildir?: boolean;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
+  /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
+  ekMasa?: string;
   /** Parça kutuları (Worker'daki PARCA, PARCA_KUTU, PARCA_AYAR); verilmezse kapalı. */
   parca?: ParcaEnv;
   /** Küt Pass'in ücretli yolu (Worker'daki UCRETLI_PASS); verilmezse kapalı. */
@@ -297,6 +301,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   /** Tam giriş sistemi (kayıt şartı, parolalı yollar); yalnız korumada kapalı. */
   const fullLogin = !!authEnv && !opts.login?.keepOnly;
   const guests = guestLimitOf(opts.login?.guestMatches, !!authEnv);
+  const ekMasa = ekMasaAcik(opts.ekMasa);
   const loginFields = { ...(fullLogin ? { login: true } : {}), ...(cfg ? { loginWith: providersOn(cfg) } : {}) };
   const userChecks = new RateWindow(AUTH_LIMITS.checksPerMinute, 60_000);
   const authTries = Object.fromEntries(Object.entries(AUTH_LIMITS.ip).map(([k, l]) => [k, new RateWindow(l.max, l.ms)])) as Record<AuthTry, RateWindow>;
@@ -369,7 +374,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk), ...sureliCaps(sureli)])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(ekMasa ? [CAP_EK_MASA] : []), ...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk), ...sureliCaps(sureli)])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -735,6 +740,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       const gate = new QueueGate({
         login: fullLogin,
         guests,
+        ekMasa,
         facts: (t) => accountFacts(`Bearer ${t}`),
         alive: () => ws.readyState === WebSocket.OPEN,
         run: (m, guest) => matchmaker.handle(mmc, m, guest),

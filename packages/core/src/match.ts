@@ -45,12 +45,36 @@ export const TABLES: { id: TableId; name: string; fee: number }[] = [
   { id: 'aga', name: 'Ağa', fee: 10000 },
 ];
 
-export function cleanTable(t: unknown): TableId {
-  return TABLES.some((x) => x.id === t) ? (t as TableId) : 'caylak';
+/**
+ * Sonradan eklenen masalar. Ayrı listede dururlar: `TABLES`ı çizen istemci sunucu duyurmadan (`CAP_EK_MASA`) dört masa
+ * görür, geri alınırsa da kayıtlardaki kimlikler zararsızca durur. Adları yalnız burada yazar.
+ */
+export type EkMasaId = 'ustabasi' | 'pasa';
+export type MasaId = TableId | EkMasaId;
+export interface MasaTanimi {
+  id: MasaId;
+  name: string;
+  fee: number;
+}
+export const EK_MASALAR: (MasaTanimi & { id: EkMasaId })[] = [
+  { id: 'ustabasi', name: 'Ustabaşı', fee: 5000 },
+  { id: 'pasa', name: 'Paşa', fee: 25000 },
+];
+
+/** Bütün masalar, ücret sırasıyla (küçükten büyüğe). */
+export const TUM_MASALAR: readonly MasaTanimi[] = [...TABLES, ...EK_MASALAR].sort((a, b) => a.fee - b.fee);
+
+export const ekMasaMi = (t: unknown): t is EkMasaId => EK_MASALAR.some((x) => x.id === t);
+
+/** EK_MASA ayarı: 'dur' ek masaları kapatır (duyurulmaz, sıraya alınmaz); başka her değer ya da yokluğu açık demek. */
+export const ekMasaAcik = (raw: unknown): boolean => String(raw ?? '').trim() !== 'dur';
+
+export function cleanTable(t: unknown): MasaId {
+  return TUM_MASALAR.some((x) => x.id === t) ? (t as MasaId) : 'caylak';
 }
 
-export function tableFee(t: TableId): number {
-  return TABLES.find((x) => x.id === t)?.fee ?? 0;
+export function tableFee(t: MasaId): number {
+  return TUM_MASALAR.find((x) => x.id === t)?.fee ?? 0;
 }
 
 export function cleanPref(p: unknown): MatchPref {
@@ -66,7 +90,7 @@ export function prefGameOptions(pref: MatchPref): { length: 'short' | 'full'; fi
 }
 
 export type MMClientMsg =
-  | { t: 'queue'; name: string; avatar?: string; color?: number; card?: PlayerCard; pref?: MatchPref; table?: TableId; /** Bkz. protocol.ts create.acc. */ acc?: string }
+  | { t: 'queue'; name: string; avatar?: string; color?: number; card?: PlayerCard; pref?: MatchPref; table?: MasaId; /** Bkz. protocol.ts create.acc. */ acc?: string }
   | { t: 'accept' }
   | { t: 'decline' }
   | { t: 'leaveQueue' }
@@ -77,7 +101,7 @@ export type MMServerMsg =
   | { t: 'match'; seats: MatchSeat[]; you: number; msLeft: number }
   | { t: 'matchReady'; code: string; ticket: string }
   | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit'; /** Misafirin maç hakkı bitti (misafir.ts); yoksa kayıt baştan şart. */ misafir?: GuestView }
-  /** İstenen masa bu hesaba kilitli (masa.ts); sıraya alınmadı. Eski istemci yalnız `message`ı gösterir. */
+  /** İstenen masa bu hesaba kilitli (masa.ts); sıraya alınmadı. Ek masa (EkMasaId) da gelebilir; yalnız onu isteyen istemciye gider. Eski istemci yalnız `message`ı gösterir. */
   | { t: 'matchFailed'; requeued: false; message: string; reason: 'kilit'; table: TableId; masa: MasaView }
   | { t: 'pong' };
 
@@ -98,18 +122,18 @@ export interface MatchTiming {
 export const DEFAULT_MATCH_TIMING: MatchTiming = { acceptMs: 10_000, botFillMs: 30_000, minHumans: 2, tickMs: 1000 };
 
 /** Maç odası açar; her insan oyuncu için bir bilet döner (sırası players ile aynı). */
-export type CreateMatchRoom = (players: RoomPlayer[], pref: MatchPref, table: TableId) => Promise<{ code: string; tickets: string[] }>;
+export type CreateMatchRoom = (players: RoomPlayer[], pref: MatchPref, table: MasaId) => Promise<{ code: string; tickets: string[] }>;
 
 interface Entry extends RoomPlayer {
   client: MMClient;
   since: number;
   pref: MatchPref;
-  table: TableId;
+  table: MasaId;
 }
 
 interface Pending {
   pref: MatchPref;
-  table: TableId;
+  table: MasaId;
   entries: Entry[];
   accepted: (boolean | null)[];
   bots: number;
@@ -193,7 +217,7 @@ export class Matchmaker {
       }
     }
     // her maç türü kendi sırasında eşleşir
-    for (const pref of MATCH_PREFS) for (const { id: table } of TABLES) {
+    for (const pref of MATCH_PREFS) for (const { id: table } of TUM_MASALAR) {
       const take = (n: number) => {
         const out: Entry[] = [];
         for (const e of this.queue) if (e.pref === pref && e.table === table && out.length < n) out.push(e);

@@ -34,6 +34,8 @@ describe('masa kilidi: eşikler', () => {
       esnaf: { level: 5, table: 'caylak', wins: 3 },
       usta: { level: 10, table: 'esnaf', wins: 5 },
       aga: { level: 15, table: 'usta', wins: 8 },
+      ustabasi: { level: 13, table: 'usta', wins: 4 },
+      pasa: { level: 20, table: 'aga', wins: 10 },
     });
     const none = masaView(undefined);
     expect(none).toMatchObject({ xp: 0, level: 1, tables: { caylak: { games: 0, wins: 0 }, aga: { games: 0, wins: 0 } } });

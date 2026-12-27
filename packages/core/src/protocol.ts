@@ -84,6 +84,9 @@ export const CAP_FRIEND_LIVE = 'istekCanli';
 /** Sunucu online masa kilidini denetler ve sayaçları profil yanıtında verir (masa.ts). Yalnız sürüm yanıtında görünür. */
 export const CAP_TABLE_LOCK = 'masaKilidi';
 
+/** Ek online masalar açık (match.ts `EK_MASALAR`): istemci onları yalnız bu duyurulursa gösterir. Yalnız sürüm yanıtında görünür. */
+export const CAP_EK_MASA = 'ekMasa';
+
 export function hasCap(caps: unknown, cap: string): boolean {
   return Array.isArray(caps) && caps.includes(cap);
 }
