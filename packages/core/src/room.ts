@@ -82,6 +82,15 @@ interface Seat {
   giftOff?: boolean;
 }
 
+/**
+ * Biletle gelip koltuğu bulunamayan oyuncu: maça geç kaldı (koltuğu bota geçti ya da maç odası kapandı). Oda var mı, oyun
+ * başladı mı, bilet hiç geçerli oldu mu ayrılmaz: hepsinde aynı yazı.
+ */
+export const MATCH_LATE_TEXT = 'Maça yetişemedin, yeniden ara.';
+
+/** Bağlanılmak istenen oda yok. */
+export const noRoomText = (ticket: unknown): string => (typeof ticket === 'string' && ticket ? MATCH_LATE_TEXT : 'Böyle bir oda yok. Kodu kontrol et.');
+
 /** §82: özel el tanımlı odaya özel eli bilmeyen (eski) istemci alınmaz. */
 export const CUSTOM_GATE_TEXT = 'Bu odada özel el var: oyunu güncelle.';
 export const CUSTOM_OLD_SEATED_TEXT = 'Odadaki bir oyuncunun sürümü eski: özel el eklenemez.';
@@ -550,7 +559,7 @@ export class Room {
     const ozelEl = hasCap(look.caps, CAP_CUSTOM);
     if (this.isMatch) {
       const seat = this.seats.findIndex((s) => !!ticket && s?.token === ticket);
-      if (seat < 0) return this.game ? 'Bu maç başladı.' : 'Geçersiz maç bileti.';
+      if (seat < 0) return ticket ? MATCH_LATE_TEXT : this.game ? 'Bu maç başladı.' : 'Geçersiz maç bileti.';
       const s = this.seats[seat]!;
       if (s.client && s.client !== client) s.client.close();
       s.client = client;
