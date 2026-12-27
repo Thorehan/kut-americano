@@ -194,7 +194,7 @@ import { drawLock } from '../ui/lock';
 import { TEAMS, teamBadge } from '../ui/team';
 import { uzunBasisBakar, yakinBakOn } from '../yakinBak';
 import { bitirdiYazi } from '../view/bitiren';
-import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
+import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced, yumusakAc } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -838,6 +838,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.vitrin) setWhere('game'); // §54 K8: arkadaşlara "oyunda"; gelen çağrı oyun bitince menüde gösterilir
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     if (this.mode.vitrin) this.vitrinCamera();
+    else yumusakAc(this);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     // online masanın çuhası ve kenarı; masadan çıkınca kendi seçimim geri gelir
     setMasaDokusu(masaDokusu(this.mode.online?.game.state.masa, profile().kendiMasam === true, feltVar));
@@ -3595,7 +3596,7 @@ export class TableScene extends Phaser.Scene {
    * masanın iç üst kenarı (üstteki oyuncunun per alanına kısa süre biner; kendi perine, raya değmez).
    */
   private noticeSpot(measure: (fs: number, maxW?: number) => { w: number; h: number }): { x: number; y: number; fs: number; maxW?: number } {
-    const alt = pencereSeridi(this.overlayKind);
+    const alt = pencereSeridi(this.overlayKind, isOver(this.s) && this.roundShown < this.s.history.length);
     if (alt) return alt;
     const m = measure(22);
     const right = this.railTilesRight();
