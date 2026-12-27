@@ -26,6 +26,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | `public/sahne.js` | N32: sahnelerde taşı basılı tutup sürükleyerek oynatma (bağımlılıksız, ~4,3 KB, gzip ~1,7 KB). Yalnız sürüklemeli sahnesi olan sayfaya `defer` ile yüklenir. Adımlar yine radyo düğmelerindedir; betik yalnız doğru yere bırakılan (ya da dokunulan) taşla bir sonraki adımı seçer. Betik yüklenmezse (`onerror`), hareketi azalt açıksa ya da tarayıcıda PointerEvent yoksa sahne düğmelerle ve ok tuşlarıyla aynen oynanır. `<html class="surukle">` sayfa başında konur, ipucu satırı sonradan eklenip sayfayı kaydırmaz. |
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
+| `public/_redirects` | Kısa bağlantılar (`/oda/<kod>`, `/davet/<kod>`); elle yazılır, `build.mjs` dokunmaz. Cloudflare okur, dosyanın kendisi sunulmaz. Aşağıda "Kısa bağlantılar". |
 | `tools/_dar.html` | Yalnız ölçüm için: 390 px görüntü almak için çerçeve. Yayına girmez. |
 | `tools/paylasim.html`, `tools/paylasim.mjs` | Paylaşım görseli (og:image) kaynağı ve üreticisi: `node apps/site/tools/paylasim.mjs` → `public/paylasim.jpg` (1200×630, JPEG %92, ~72 KB; 300 KB'ı geçerse hata verir). Yerel Chrome ister (`CHROME=<yol>` ile değiştirilir). `build.mjs`'e bağlı değildir; görünüm değişince elle çalıştırılır, görsel depoya üretilmiş hâliyle girer. Aynı kaynaktan iki üretim bayt bayt aynı çıkar. "Reklamsız" yazılmaz (istişare kararı). |
 | `tools/simge.mjs`, `tools/simge/` | Site simgesi üreticisi ve çizimleri (kullanıcı kararı 2026-12-14: "Krem taş üstünde okey"). `okey.svg`: oyundaki okey çiçeği, 8 yaprak (`apps/client/src/textures.ts` `drawRosette` oranları). `okey-16.svg`: 16 px için 6 yapraklı sade çizim. `node apps/site/tools/simge.mjs` → `public/favicon.ico` (16 sade, 32 ve 48 tam; PNG katmanlı, saydam), `public/favicon.svg` (tam çizim), `public/apple-touch-icon.png` (180, saydamlıksız, yeşil keçe zemin). Yerel Chrome ister; `build.mjs`'e bağlı değildir. Taslaklar: `site-simge-taslak` dalı. |
@@ -33,6 +34,22 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 
 - **Sayfa ekleme ya da değiştirme:** `src/` altındaki parçayı düzenle, sonra `npm run site` çalıştır; `public/` yenilenir. Üretilmiş HTML depoya girer, yayın hattının ayrıca derleme yapması gerekmez.
 - **Yerelde açmak:** `npx wrangler dev --local -c apps/site/wrangler.jsonc --port 8791`
+
+## Kısa bağlantılar
+
+Oda daveti ve arkadaş ekleme ayrı iki adrestir; ikisi de `public/_redirects` ile web oyununa gider. Yeni sunucu kodu ve panel ayarı yok.
+
+| Adres | Gittiği yer |
+|---|---|
+| `/oda/<kod>` | oyun, `?oda=<kod>` |
+| `/davet/<kod>` | oyun, `?davet=<kod>` |
+| `/oda`, `/davet` (kodsuz) ve kodun ardında fazladan bölüm olan adres | sitenin ana sayfası |
+
+- **302 (geçici):** 301 olursa tarayıcı ezberler; oyunun adresi değişince eski yol takılı kalır.
+- **Sonunda `/`** olan adres de çalışır. Adresin arkasına başka uygulamanın eklediği sorgu (`?…`) oyuna taşınmaz.
+- **Kodun biçimi burada denetlenmez** (`_redirects` desen desteklemez). Denetimi oyun yapar: `packages/core/src/protocol.ts` `normalizeCode`, `apps/client/src/scenes/MenuScene.ts` (`oda`, `davet`).
+- **Paylaşım kartı** oyun sayfasından gelir (`apps/client/index.html` `og:` etiketleri).
+- `sitemap.xml`'e girmez. Oyunun adresi değişirse `build.mjs` içindeki `GAME` ile birlikte bu dosya da değişir.
 
 ## Sayfalar
 
