@@ -83,13 +83,13 @@ export function applyMasaGame(d: MasaData | undefined, g: MasaGame): MasaData {
 export interface MasaView {
   xp: number;
   level: number;
-  /** Ek masalar eski sunucunun yanıtında ve cihazda saklanmış eski sayılarda yoktur. */
+  /** Ek masa yalnız orada oynanmışsa gelir; yoksa 0 sayılır (`ustGalibiyet`). */
   tables: Record<TableId, TableCount> & Partial<Record<EkMasaId, TableCount>>;
 }
 
 export function masaView(d: MasaData | undefined): MasaView {
   const xp = d?.xp ?? 0;
-  return { xp, level: onlineLevelOf(xp), tables: Object.fromEntries(TUM_MASALAR.map(({ id }) => [id, d?.tables[id] ?? { games: 0, wins: 0 }])) as Record<MasaId, TableCount> };
+  return { xp, level: onlineLevelOf(xp), tables: Object.fromEntries(TUM_MASALAR.filter(({ id }) => !ekMasaMi(id) || d?.tables[id]).map(({ id }) => [id, d?.tables[id] ?? { games: 0, wins: 0 }])) as MasaView['tables'] };
 }
 
 export interface LockState {

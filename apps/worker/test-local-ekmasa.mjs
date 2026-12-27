@@ -16,7 +16,7 @@ const sor = (table) =>
   });
 for (const t of ['ustabasi', 'pasa']) {
   const m = await sor(t);
-  ok(m?.t === 'matchFailed' && !m.requeued && (ADIM === 'acik' ? m.reason === 'kilit' && m.table === t && m.masa.tables[t].wins === 0 : !m.reason), `yeni hesap: ${t}`, m);
+  ok(m?.t === 'matchFailed' && !m.requeued && (ADIM === 'acik' ? m.reason === 'kilit' && m.table === t && !m.masa.tables[t] : !m.reason), `yeni hesap: ${t}`, m);
 }
 ok((await sor('aga'))?.reason === 'kilit' && (await sor('caylak'))?.t === 'queued', 'eski masalar aynı');
 console.log(`${iyi} geçti, ${bad} hata`);

@@ -24,7 +24,7 @@ async function sor(ekMasa?: string) {
 }
 
 it('ek masalar duyurulur; yeni hesapta kilitlidir', async () => {
-  expect(await sor()).toMatchObject({ duyuru: true, yanit: { t: 'matchFailed', reason: 'kilit', table: 'pasa', masa: { tables: { pasa: { games: 0, wins: 0 }, ustabasi: { games: 0, wins: 0 } } } } });
+  expect(await sor()).toMatchObject({ duyuru: true, yanit: { t: 'matchFailed', reason: 'kilit', table: 'pasa', masa: { tables: { aga: { games: 0, wins: 0 } } } } });
 });
 
 it('kapatılınca duyurulmaz ve sıraya alınmaz', async () => {

@@ -63,6 +63,12 @@ describe('ek masalar', () => {
     expect(tableLock('pasa', eski).wins).toEqual({ table: 'aga', need: 10, have: 9 });
   });
 
+  it('yanıtta ek masa yalnız orada oynanmışsa bulunur', () => {
+    expect(Object.keys(masaView(undefined).tables)).toEqual(TABLES.map((t) => t.id));
+    expect(masaView({ xp: 0, tables: { pasa: { games: 2, wins: 1 } } }).tables).toMatchObject({ aga: { games: 0, wins: 0 }, pasa: { games: 2, wins: 1 } });
+    expect(masaView({ xp: 0, tables: { pasa: { games: 2, wins: 1 } } }).tables).not.toHaveProperty('ustabasi');
+  });
+
   it('ek masa oyunu yalnız kendi sayacını ekler, ötekilere dokunmaz', () => {
     const once = { xp: 50, tables: { usta: { games: 7, wins: 4 } } };
     expect(applyMasaGame(once, { id: 'a', table: 'ustabasi', win: true, xp: 10 })).toEqual({ xp: 60, tables: { usta: { games: 7, wins: 4 }, ustabasi: { games: 1, wins: 1 } }, last: 'a' });
