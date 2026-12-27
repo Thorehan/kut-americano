@@ -22,6 +22,7 @@ import { HAZIR_BEKLE_MS, HazirBasis, hazirOda } from '../hazirBasis';
 import { gorevNotlariAl } from '../gorevNotu';
 import { kutuNotuAl } from '../kutuNotu';
 import { icon } from '../ui/icons';
+import { paylasAdresi } from '../paylasAdresi';
 import { playerCard, profile } from '../profile';
 import { holdBanners } from '../ui/rewards';
 import { TEAMS } from '../ui/team';
@@ -693,7 +694,7 @@ export class LobbyScene extends Phaser.Scene {
     const codeT = txt(this, GAME_W / 2 - 30, codeY, l.code.split('').join(' '), 48, UI.goldHex, 900).setOrigin(0.5);
     c.add(codeT);
     c.add(txt(this, codeT.x - codeT.width / 2 - 18, codeY, 'ODA KODU', 14, UI.muted, 900).setOrigin(1, 0.5));
-    const url = `${location.origin}${location.pathname}?oda=${l.code}`;
+    const url = paylasAdresi('oda', l.code);
     const inviteX = codeT.x + codeT.width / 2 + 24 + 80;
     const share = async () => {
       const r = await shareLink('Küt: Kural Okey', `Küt odama gel! Kod: ${l.code}`, url);

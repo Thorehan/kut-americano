@@ -15,6 +15,7 @@ import { ownerPill, ownerSeal } from './ownerMark';
 import { ciftOkeySeal } from './ciftOkeyRozet';
 import { noticeMs, showNotice } from './notice';
 import { promptText, shareLink } from './htmlPrompt';
+import { paylasAdresi } from '../paylasAdresi';
 import { KP, profile } from '../profile';
 import {
   FriendRow,
@@ -495,7 +496,7 @@ export function openFriends(scene: Phaser.Scene, opts: FriendsOpts): { close: ()
 
     // davet bağlantısı (§61 A-5): hesaba özgü, yenilenebilir; ad ve kimlik içermez
     const code = v?.code ?? '';
-    const link = `${location.origin}${location.pathname}?davet=${code}`;
+    const link = paylasAdresi('davet', code);
     // §61 Faz B (n-1): yeni sunucu davet bölümünü gönderir; eski sunucuda bugünkü yazılar
     const ref = (v as (typeof v & { referral?: ReferralView }) | null)?.referral;
     add(txt(scene, cx, Y0 + 330, ref ? 'DAVET ET · İKİNİZ DE KP KAZANIN' : 'DAVET BAĞLANTIN', 15, UI.goldHex, 900).setOrigin(0.5, 0));
