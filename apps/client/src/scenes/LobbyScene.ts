@@ -17,7 +17,7 @@ import { ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { formBack } from '../ui/formWindow';
 import { accountAsked } from '../ui/login';
 import { renamePlayer } from '../ui/rename';
-import { showNotice } from '../ui/notice';
+import { noticeOpen, showNotice } from '../ui/notice';
 import { HAZIR_BEKLE_MS, HazirBasis, hazirOda } from '../hazirBasis';
 import { gorevNotlariAl } from '../gorevNotu';
 import { kutuNotuAl } from '../kutuNotu';
@@ -139,7 +139,9 @@ export class LobbyScene extends Phaser.Scene {
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     this.cameras.main.fadeIn(fadeDur(200), 7, 29, 21);
     createTextures(this);
-    holdBanners(this); // önceki sahneden kalan rozet şeritleri (§26 C)
+    // önceki sahneden kalan rozet şeritleri (§26 C): kutu ve görev satırları önce, üst üste binmesinler
+    let notlar = false;
+    holdBanners(this, () => !notlar || noticeOpen(this));
     menuBackdrop(this);
     this.input.on('pointerdown', () => sfx.unlock());
     this.view = null;
@@ -191,6 +193,7 @@ export class LobbyScene extends Phaser.Scene {
       const yer = this.lobby ? {} : { y: 684 };
       if (not) showNotice(this, 'info', not, yer);
       gorevNotlariAl().forEach((t) => showNotice(this, 'success', t, yer));
+      notlar = true;
     });
 
     if (!connection.available) {
@@ -246,7 +249,20 @@ export class LobbyScene extends Phaser.Scene {
     this.status.setText(s).setColor(warn ? UI.redHex : UI.muted);
   }
 
+  /**
+   * Maç Ara oyunu bitti: odası yeniden oynanmaz, ondan çıkılır ve oda kur / katıl ekranı açılır. (Arkadaş odasında
+   * oyun bitince odada kalınır.)
+   */
+  private macBitti() {
+    this.leaving = true; // kapanan bağlantı "koptu" diye yazılmasın
+    connection.leave();
+    this.time.delayedCall(300, () => (this.leaving = false));
+    this.setStatus('');
+    this.showHome();
+  }
+
   private onMsg(m: ServerMsg) {
+    if (this.leaving) return;
     if (m.t === 'lobby' || m.t === 'state' || m.t === 'error' || m.t === 'left') this.hideBusy();
     if (m.t === 'lobby') {
       if (this.lobby?.code !== m.lobby.code) this.hazir.sil();
@@ -281,7 +297,11 @@ export class LobbyScene extends Phaser.Scene {
       } else if (!m.lobby.started) this.showRoom(m.lobby);
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
-      if (m.view.phase === 'gameOver') return; // biten oyunun son durumu: lobide kal
+      if (m.view.phase === 'gameOver') {
+        // biten oyunun son durumu: arkadaş odasında lobide kal
+        if (this.lobby?.match) this.macBitti();
+        return;
+      }
       this.goTable(m.view, m.online, m.events?.some((e) => e.type === 'roundStart') ?? false, m.turnLeft, m.deal, m.nextLeft, m.nextReady, m.nextGo, m);
     } else if (m.t === 'error' && m.reason === 'kayit') {
       // giriş sistemi: uyarı yerine "hesabını tamamla"; tamamlanınca davet bağlantısındaki odaya yeniden girilir

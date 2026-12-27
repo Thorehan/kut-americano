@@ -194,6 +194,12 @@ export function hideNotice(scene: Phaser.Scene): void {
   if (s.main.kind === 'warn') close(scene, s.main);
 }
 
+/** Üstteki uyarı kartı ekranda mı ya da sırada bekleyen var mı. */
+export function noticeOpen(scene: Phaser.Scene): boolean {
+  const m = slots.get(scene)?.main;
+  return !!m && (!!m.c?.active || m.queue.length > 0);
+}
+
 /**
  * Ekrandaki ana kartı (metni `text` olan) devral: kendi kapanma zamanlayıcısı durur, kart artık uyarı
  * sisteminin değildir; çağıran onu dönüştürür ve yok eder (§46: kart → kalıcı sayaç). Kart yoksa
