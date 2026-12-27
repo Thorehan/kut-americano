@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, prefGameOptions, roundsFor } from '@kut/core';
+import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, roundsFor } from '@kut/core';
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccountWith, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
@@ -9,14 +9,15 @@ import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
 import type { MatchPref, MatchSeat, TableId } from '@kut/core';
 import { tableName } from '../net/economy';
 import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
-import { onlineMacCiz } from '../ui/onlineMac';
+import { onlineMacCiz, type OnlineMacPenceresi, type Secim } from '../ui/onlineMac';
+import { turElleri } from '../view/macAra';
 
-/** Online maç türleri (ad · açıklama · ikon · bilgi penceresindeki tahmini süre, §53). */
-const PREF_INFO: Record<MatchPref, { name: string; desc: string; ic: IconName; time: string }> = {
-  short: { name: 'Kısa Maç', desc: '5 el · ~15 dk', ic: 'bolt', time: '~15 dk' },
-  full: { name: 'Tam Maç', desc: '15 el · ~50 dk', ic: 'star', time: '~50 dk' },
-  elden: { name: 'Sadece Elden Bitme', desc: '4 el Elden Bitme', ic: 'bolt', time: '~12 dk' },
-  cift: { name: 'Sadece Çift Eli', desc: '4 el Çift Eli · ×2', ic: 'trophy', time: '~12 dk' },
+/** Online maç türleri (ad · ikon · tahmini süre, §53). */
+const PREF_INFO: Record<MatchPref, { name: string; ic: IconName; time: string }> = {
+  short: { name: 'Kısa Maç', ic: 'bolt', time: '~15 dk' },
+  full: { name: 'Tam Maç', ic: 'star', time: '~50 dk' },
+  elden: { name: 'Sadece Elden Bitme', ic: 'bolt', time: '~12 dk' },
+  cift: { name: 'Sadece Çift Eli', ic: 'trophy', time: '~12 dk' },
 };
 import { createTextures } from '../textures';
 import { kuralListesi } from '../ui/kurallar';
@@ -875,6 +876,7 @@ export class MenuScene extends Phaser.Scene {
     }
     if (this.friendsWin?.geri()) return true;
     if (this.settings && this.overlay === this.settings.c && this.overlay.active && this.settings.back()) return true; // alt sayfadan kutulara
+    if (this.picker?.geri()) return true; // Online Maç: masalardan türlere
     if (!this.overlay) return false;
     popOut(this, this.overlay);
     this.overlay = null;
@@ -1442,8 +1444,8 @@ export class MenuScene extends Phaser.Scene {
     this.renderOnline();
   }
 
-  /** Online maç türü seçimi: Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli → Maç Ara. */
-  private showOnlinePicker(sec?: { pref?: MatchPref; table?: TableId; yerinde?: boolean }) {
+  /** Online maç seçimi, iki adım: tür (Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli) → masa ve Maç Ara. `sec`: açık pencere yerinde yenilenir. */
+  private showOnlinePicker(sec?: Secim) {
     this.overlay?.destroy();
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
@@ -1453,17 +1455,21 @@ export class MenuScene extends Phaser.Scene {
       this.prefInfoClose = null;
       popOut(this, c);
       this.overlay = null;
+      this.picker = null;
     };
-    c.once('destroy', () => this.pickerRedraw === redraw && (this.pickerRedraw = null));
+    c.once('destroy', () => this.picker === pencere && (this.picker = null));
     const kp = profile().kp;
-    let pref: MatchPref = sec?.pref ?? ((load('kut-online-pref') as MatchPref) || 'short');
-    if (!PREF_INFO[pref]) pref = 'short';
+    const son = load('kut-online-pref') as MatchPref | null;
+    const secti = !!son && !!PREF_INFO[son];
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
     let table: TableId = sec?.table ?? ((load('kut-online-table') as TableId) || 'caylak');
     if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp || !tableLockOf(table).open) table = 'caylak';
-    const secim = onlineMacCiz(this, c, {
+    const pencere = onlineMacCiz(this, c, {
       turler: (['short', 'full', 'elden', 'cift'] as const).map((id) => ({ id, ...PREF_INFO[id] })),
-      pref,
+      pref: secti ? son : 'short',
+      adim: 'tur',
+      secti,
+      ...sec,
       table,
       kp,
       close,
@@ -1486,15 +1492,13 @@ export class MenuScene extends Phaser.Scene {
         this.renderOnline();
       },
     });
-    // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (seçim korunur)
-    const redraw = () => this.showOnlinePicker({ ...secim(), yerinde: true });
-    this.pickerRedraw = redraw;
-    if (!sec?.yerinde) popIn(this, c);
-    ustaIpucu(this, 'mac', { kap: c });
+    this.picker = pencere;
+    if (!sec) popIn(this, c);
+    ustaIpucu(this, 'mac', { kap: c, gecerli: () => pencere.secim().adim === 'tur' });
   }
 
-  /** Açık seçim penceresini yeniden çizer; pencere yoksa null. */
-  private pickerRedraw: (() => void) | null = null;
+  /** Açık Online Maç penceresi; yoksa null. */
+  private picker: OnlineMacPenceresi | null = null;
 
   /** Kilitli masanın açıklaması (seçim penceresinin üstünde ya da tek başına). */
   private showTableLock(table: TableId) {
@@ -1524,7 +1528,8 @@ export class MenuScene extends Phaser.Scene {
     bak();
     const off = onOnlineProgress(() => {
       if (!this.sys.isActive()) return;
-      if (this.overlay) this.pickerRedraw?.();
+      // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (adım, seçim ve kaydırma korunur)
+      if (this.overlay && this.picker) this.showOnlinePicker(this.picker.secim());
       bak();
     });
     this.events.once('shutdown', off);
@@ -1537,8 +1542,7 @@ export class MenuScene extends Phaser.Scene {
    */
   private showPrefInfo(pref: MatchPref) {
     const info = PREF_INFO[pref];
-    const opt = prefGameOptions(pref);
-    this.openHandsInfo({ title: info.name, list: opt.fixedOrder ?? (opt.length === 'short' ? SHORT_ORDER : FULL_ORDER), time: info.time });
+    this.openHandsInfo({ title: info.name, list: turElleri(pref), time: info.time });
   }
 
   /** Ortak "oynanacak eller" penceresi açık seçim penceresinin (online / botlar) üstünde (§54 K2). */
@@ -1739,6 +1743,7 @@ export class MenuScene extends Phaser.Scene {
     panel(g, x0, y0, W, H, 24, UI.panel, 0.99, UI.gold, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'MAÇ BULUNDU!'));
+    c.add(txt(this, GAME_W / 2, y0 + 56, `${PREF_INFO[matchQueue.pref]?.name ?? 'Maç'} · ${tableName(matchQueue.table)}`, 22, UI.cream, 900).setOrigin(0.5));
     seats.forEach((s, i) => {
       const x = GAME_W / 2 + (i - 1.5) * 190;
       const y = y0 + 140;

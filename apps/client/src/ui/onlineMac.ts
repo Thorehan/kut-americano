@@ -3,30 +3,47 @@ import { TABLES, tableFee, type MatchPref, type TableId } from '@kut/core';
 import { onlineProgress, tableLockOf } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { KP } from '../profile';
+import { haptic, sfx } from '../sfx';
+import { tileKey } from '../textures';
+import { kaydirma } from '../view/kurallar';
+import { KAYMA_ESIK, siraGoster, siraKarti, siraKonum, siraOlcu, siraSavrul, turElleri, turKarti, type Sira } from '../view/macAra';
 import { MASA_SEVIYE, kosullar, masaDurum, potEnCok } from '../view/masaKilit';
 import { Button } from './Button';
 import { infoBadge } from './handsInfo';
+import { howToExample } from './howToExamples';
 import { type IconName, icon } from './icons';
 import { kosulSatiri, masaGoruldu, yeniMi } from './masaKilidi';
 import { fmt } from './rewards';
-import { fitText, header, onTap, panel, pressable, txt } from './text';
+import { header, onTap, panel, pressable, txt } from './text';
+import { DUR, EASE, HAPTIC, decorative, dur } from './tokens';
 
-// Online Maç penceresi ("masa vitrini"): üstte tür sekmeleri, ortada dört masa kartı, altta Maç Ara.
-// Yalnız çizim ve seçim; arama, kilit açıklaması ve kayıt MenuScene'de.
+// Online Maç penceresi, iki adım: önce tür (dört geniş kart, eller taşlarla), sonra masa (yana kayan kartlar) ve Maç Ara.
+// Yalnız çizim ve seçim; arama, kilit açıklaması ve kayıt MenuScene'de, hesap view/macAra.ts'te.
 
 type Kap = Phaser.GameObjects.Container;
 
 export interface Tur {
   id: MatchPref;
   name: string;
-  desc: string;
+  /** Tahmini süre ("~15 dk"). */
+  time: string;
   ic: IconName;
 }
 
-export interface OnlineMac {
-  turler: Tur[];
+export type Adim = 'tur' | 'masa';
+
+export interface Secim {
   pref: MatchPref;
   table: TableId;
+  adim: Adim;
+  /** Masa sırasının kaydırması; yoksa seçili masa görünür açılır. */
+  kay?: number;
+  /** Oyuncu bir türü daha önce seçti mi ("Son seçtiğin" etiketi). */
+  secti: boolean;
+}
+
+export interface OnlineMac extends Secim {
+  turler: Tur[];
   kp: number;
   close: () => void;
   bilgi: (p: MatchPref) => void;
@@ -36,10 +53,11 @@ export interface OnlineMac {
 }
 
 const [X, Y, W, H] = [30, 42, 1220, 660];
-/** Sekme genişlikleri adlarına göre (en uzun ad da küçülmeden sığar); araları 12. */
-const SEKME_W: Record<MatchPref, number> = { short: 262, full: 258, elden: 326, cift: 290 };
-const SEKME_H = 78;
-const [KART_W, KART_H] = [280, 346];
+/** Türün rengi: tür kartının başlığı ile masa adımındaki tür başlığı aynı. */
+const TUR_RENK: Record<MatchPref, number> = { short: 0x1f6d62, full: 0x24598a, elden: 0x8a4a2f, cift: 0x5a4392 };
+const [KART_W, KART_H, KART_Y] = [258, 356, Y + 126];
+/** Adım değişince yeni adım bu kadar süre dokunuş almaz: çift dokunuş alttaki masayı ya da Maç Ara'yı tetiklemesin. */
+const GECIS_KORUMA = 300;
 
 const MASA: Record<TableId, { cuha: number; koyu: number; kenar: number; ic: IconName }> = {
   caylak: { cuha: 0x23935a, koyu: 0x176b41, kenar: 0x8a4f26, ic: 'dice' },
@@ -104,109 +122,331 @@ function hap(s: Phaser.Scene, c: Kap, x: number, y: number, yazi: string, px: nu
   c.add([g, t]);
 }
 
-/** Masa kartı. Dönen işlev kartı seçili / seçili değil boyar. */
-function masaKarti(s: Phaser.Scene, c: Kap, x: number, y: number, t: (typeof TABLES)[number], kp: number, tap: () => void): (secili: boolean) => void {
+type Kutu = (renk: number, x: number, y: number, w: number, h: number, r: number, a?: number) => void;
+const kutucu = (g: Phaser.GameObjects.Graphics): Kutu => (renk, x, y, w, h, r, a = 1) => void g.fillStyle(renk, a).fillRoundedRect(x, y, w, h, r);
+
+const elYazisi = (t: Tur) => `${turElleri(t.id).length} el · ${t.time}`;
+
+/** Elin örnek taşları yan yana; kendi kutucuğunda. Dönen: kutunun genişliği. */
+function elTaslari(s: Phaser.Scene, c: Kap, g: Phaser.GameObjects.Graphics, ad: string, x: number, y: number, k: number): number {
+  const [tw, th] = [104 * k, 144 * k];
+  const perler = howToExample(ad).slice(0, ad === 'Çift Eli' ? 3 : undefined); // beş çift bu kutuya sığmaz; tamamı "i"de
+  const en = perler.reduce((n, p) => n + p.length * (tw + 2) + 8, 12);
+  kutucu(g)(0x0c2f34, x, y, en, th + 18, 12);
+  let px = x + 10;
+  for (const p of perler) {
+    p.forEach((t, j) => c.add(s.add.image(px + tw / 2 + j * (tw + 2), y + 9 + th / 2, tileKey(t)).setScale(k)));
+    px += p.length * (tw + 2) + 8;
+  }
+  return en;
+}
+
+/** Bütün elleri aynı olan türün (Elden Bitme, Çift Eli) büyük örneği, ortalanmış. */
+function tekEl(s: Phaser.Scene, c: Kap, ad: string, cx: number, cy: number) {
+  const k = 0.43;
+  const [tw, th] = [104 * k, 144 * k];
+  const perler = howToExample(ad);
+  const sutun = ad === 'Çift Eli' ? perler.length : 2;
+  const ara = sutun > 2 ? 14 : 28;
+  const satir = Math.ceil(perler.length / sutun);
+  for (let r = 0; r < satir; r++) {
+    const sira = perler.slice(r * sutun, (r + 1) * sutun);
+    const en = sira.reduce((n, p) => n + p.length * (tw + 2) - 2 + ara, -ara);
+    const py = cy + (r - (satir - 1) / 2) * (th + 8);
+    let px = cx - en / 2;
+    for (const p of sira) {
+      p.forEach((t, j) => c.add(s.add.image(px + tw / 2 + j * (tw + 2), py, tileKey(t)).setScale(k)));
+      px += p.length * (tw + 2) - 2 + ara;
+    }
+  }
+}
+
+/** 1. adım: dört tür, ikişer ikişer. Karta dokunmak türü seçer ve masalara geçer. */
+function turAdimi(s: Phaser.Scene, c: Kap, o: OnlineMac, son: MatchPref | null, sec: (p: MatchPref) => void) {
+  c.add(txt(s, GAME_W / 2, Y + 50, 'Ne oynamak istiyorsun?', 24, UI.cream, 900).setOrigin(0.5));
+  const [w, h, bas] = [576, 268, 62];
+  o.turler.forEach((t, i) => {
+    const [x, y] = [X + 26 + (i % 2) * 592, Y + 82 + Math.floor(i / 2) * (h + 18)];
+    const g = s.add.graphics();
+    const kutu = kutucu(g);
+    kutu(0x06191b, x, y + 5, w, h, 22, 0.55);
+    kutu(0x17474e, x, y, w, h, 22);
+    g.fillStyle(TUR_RENK[t.id], 1).fillRoundedRect(x, y, w, bas, { tl: 22, tr: 22, bl: 0, br: 0 });
+    c.add([g, s.add.image(x + 38, y + bas / 2, icon(t.ic)).setDisplaySize(34, 34)]);
+    c.add(txt(s, x + 66, y + bas / 2, t.name, 26, '#ffffff', 900).setOrigin(0, 0.5));
+    c.add(txt(s, x + w - 72, y + bas / 2, elYazisi(t), 21, UI.cream, 800).setOrigin(1, 0.5));
+    const { tek, satirlar, kalan, son: sonEl } = turKarti(t.id);
+    if (tek) {
+      tekEl(s, c, tek, x + w / 2, y + bas + 82);
+      c.add(txt(s, x + 24, y + h - 27, `${turElleri(t.id).length} elin hepsi ${tek}${t.id === 'cift' ? ' · puanlar ×2' : ''}`, 20, UI.muted, 800).setOrigin(0, 0.5));
+    }
+    satirlar.forEach((eller, r) => {
+      const y0 = y + bas + 16 + r * 75;
+      let px = x + 16;
+      for (const ad of eller) px += elTaslari(s, c, g, ad, px, y0, 0.31) + 8;
+      if (kalan && r) c.add(txt(s, px + 8, y0 + 31, `ve ${kalan} el daha,\nsonu ${sonEl}`, 20, UI.cream, 800, { lineSpacing: 4 }).setOrigin(0, 0.5));
+    });
+    if (t.id === son) hap(s, c, x + w - 90, y + h - 27, 'Son seçtiğin', 18, UI.gold, '#3a2400', 3);
+    const z = s.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+    pressable(z, () => sec(t.id), 22);
+    c.add([z, ...infoBadge(s, x + w - 34, y + bas / 2, 20, () => o.bilgi(t.id))]);
+  });
+}
+
+/** Masa kartı; dokunuşu sıra yönetir. Dönen işlev kartı seçili / seçili değil boyar. */
+function masaKarti(s: Phaser.Scene, k: Kap, t: (typeof TABLES)[number], kp: number): (secili: boolean) => void {
   const lock = tableLockOf(t.id);
   const d = masaDurum(t.fee, kp, lock);
   const kilit = d === 'kilitli';
-  const k = s.add.container(x, y);
-  c.add(k);
   const g = s.add.graphics();
-  const z = s.add.zone(KART_W / 2, KART_H / 2, KART_W, KART_H).setInteractive({ useHandCursor: true });
   const alt = s.add.container(0, 0); // seçime göre değişen kısım
   k.add(g);
   const cx = KART_W / 2;
-  masaResmi(s, k, cx, 76, KART_W - 56, 108, t.id, kilit);
-  k.add(txt(s, cx, 160, t.name, 32, kilit ? '#cfe0dc' : '#ffffff', 900).setOrigin(0.5));
+  masaResmi(s, k, cx, 76, KART_W - 52, 104, t.id, kilit);
+  k.add(txt(s, cx, 160, t.name, 31, kilit ? '#cfe0dc' : '#ffffff', 900).setOrigin(0.5));
   kpSatiri(s, k, cx, 200, 'Giriş', t.fee, 22, d === 'kpaz' ? UI.redHex : '#ffffff');
-  if (kilit) kosullar(lock).forEach((o, i) => kosulSatiri(s, k, 22, 246 + i * 52, KART_W - 44, o.kisa, o, 20, 8));
-  else kpSatiri(s, k, cx, 236, 'Pot en çok', potEnCok(t.fee), 23, UI.goldHex);
-  k.add([alt, z]);
-  pressable(z, tap, 21);
+  if (kilit) kosullar(lock).forEach((o, i) => kosulSatiri(s, k, 20, 248 + i * 52, KART_W - 40, o.kisa, o, 20, 8));
+  else kpSatiri(s, k, cx, 238, 'Pot en çok', potEnCok(t.fee), 22, UI.goldHex);
+  k.add(alt);
   return (secili) => {
     g.clear();
-    const kutu = (renk: number, a: number, p: number, r: number) => {
-      g.fillStyle(renk, a);
-      g.fillRoundedRect(-p, -p, KART_W + p * 2, KART_H + p * 2, r);
-    };
-    if (secili) kutu(UI.gold, 0.22, 7, 27);
-    kutu(secili ? UI.gold : 0x06191b, 1, secili ? 4 : 3, 24);
-    kutu(secili ? 0x1f6168 : kilit ? 0x0d2f34 : 0x17474e, 1, 0, 21);
-    g.fillStyle(0xffffff, kilit ? 0.02 : 0.05);
-    g.fillRoundedRect(4, 4, KART_W - 8, KART_H * 0.3, 18);
+    const kutu = kutucu(g);
+    const cerceve = (renk: number, p: number, r: number, a = 1) => kutu(renk, -p, -p, KART_W + p * 2, KART_H + p * 2, r, a);
+    if (secili) cerceve(UI.gold, 7, 27, 0.22);
+    cerceve(secili ? UI.gold : 0x06191b, secili ? 4 : 3, 24);
+    cerceve(secili ? 0x1f6168 : kilit ? 0x0d2f34 : 0x17474e, 0, 21);
+    kutu(0xffffff, 4, 4, KART_W - 8, KART_H * 0.3, 18, kilit ? 0.02 : 0.05);
     alt.removeAll(true);
-    if (d === 'kpaz') hap(s, alt, cx, 296, `${fmt(t.fee - kp)} ${KP} eksik`, 21, 0x5a1f1c, '#ffb3a8');
-    else if (secili) hap(s, alt, cx, 296, 'Seçildi', 21, UI.gold, '#3a2400');
-    else if (!kilit) alt.add(txt(s, cx, 296, 'Seçmek için dokun', 19, UI.muted, 800).setOrigin(0.5));
-    if (!kilit && yeniMi(t.id)) hap(s, alt, KART_W - 46, 2, 'YENİ', 18, 0x21a957, '#ffffff', 3);
+    if (d === 'kpaz') hap(s, alt, cx, 302, `${fmt(t.fee - kp)} ${KP} eksik`, 21, 0x5a1f1c, '#ffb3a8');
+    else if (secili) hap(s, alt, cx, 302, 'Seçildi', 21, UI.gold, '#3a2400');
+    else if (!kilit) alt.add(txt(s, cx, 302, 'Seçmek için dokun', 19, UI.muted, 800).setOrigin(0.5));
+    if (!kilit && yeniMi(t.id)) hap(s, alt, KART_W - 42, 2, 'YENİ', 18, 0x21a957, '#ffffff', 3);
   };
 }
 
-/** Pencereyi `c`ye çizer; dönen işlev o anki seçimi verir (yerinde yenileme için). */
-export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): () => { pref: MatchPref; table: TableId } {
-  let { pref, table } = o;
+/**
+ * Masa kartları tek sırada; sığmazsa parmakla, tekerlekle kayar. Dokunuş sıranın tek alanından gelir: parmak
+ * KAYMA_ESIK'ten çok oynadıysa kaydırmadır, masa seçilmez; süzülen sırayı durduran dokunuş da seçmez.
+ */
+function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: TableId, kay: number | undefined, dokun: (t: (typeof TABLES)[number]) => void) {
+  const sira: Sira = { x: X + 12, gor: W - 24, n: TABLES.length, w: KART_W, ara: 20, pay: 28 };
+  const { ilk, icerik, enCok } = siraOlcu(sira);
+  const adimW = sira.w + sira.ara;
+  const list = s.add.container(0, 0).setName('masa-sirasi');
+  c.add(list);
+  const kaplar = TABLES.map((_, i) => s.add.container(ilk + i * adimW, KART_Y));
+  list.add(kaplar);
+  const kartlar = TABLES.map((t, i) => masaKarti(s, kaplar[i], t, o.kp));
+  const ok = s.add.graphics().fillStyle(UI.gold, 1);
+  for (let i = 1; i < TABLES.length; i++) {
+    const x = ilk + i * adimW - sira.ara;
+    ok.fillTriangle(x + 5, KART_Y + 62, x + 5, KART_Y + 90, x + 16, KART_Y + 76);
+  }
+  list.add(ok);
+
+  const st = { v: enCok ? siraGoster(sira, siraKonum(sira, kay ?? 0), Math.max(0, TABLES.findIndex((t) => t.id === table))) : 0 };
+  if (enCok && kay !== undefined) st.v = siraKonum(sira, kay); // yerinde yenileme: oyuncunun bıraktığı yer
+  const ust = s.add.graphics();
+  c.add(ust);
+  const ciz = () => {
+    list.x = -st.v;
+    list.setData('kaydir', { konum: st.v, enCok });
+    ust.clear();
+    if (!enCok) return;
+    // kenarda devam eden kart pencere zeminine karışır; altta ince konum çizgisi
+    const [y, h, w] = [KART_Y - 20, KART_H + 34, 5];
+    for (let j = 0; j < 9; j++) {
+      ust.fillStyle(UI.panel, 0.11 * (j + 1));
+      if (st.v < enCok - 1) ust.fillRect(sira.x + sira.gor - 45 + j * w, y, w, h);
+      if (st.v > 1) ust.fillRect(sira.x + 40 - j * w, y, w, h);
+    }
+    const yol = 240;
+    const k = kaydirma(yol, (yol * icerik) / sira.gor, (st.v * yol) / sira.gor);
+    const kutu = kutucu(ust);
+    kutu(0x000000, GAME_W / 2 - yol / 2, KART_Y + KART_H + 18, yol, 6, 3, 0.25);
+    kutu(UI.stroke, GAME_W / 2 - yol / 2 + k.cubukY, KART_Y + KART_H + 18, k.cubuk, 6, 3);
+  };
+  if (enCok) {
+    const m = s.make.graphics({}, false);
+    m.fillStyle(0xffffff, 1).fillRect(sira.x, KART_Y - 20, sira.gor, KART_H + 34);
+    list.setMask(m.createGeometryMask());
+    list.once('destroy', () => m.destroy());
+  }
+  ciz();
+
+  const alan = s.add.zone(sira.x, KART_Y - 8, sira.gor, KART_H + 16).setOrigin(0).setInteractive({ useHandCursor: true });
+  c.add(alan);
+  let tut: { id: number; x: number; konum: number; kart: number; kaydi: boolean; iz: { t: number; x: number }[] } | null = null;
+  let golge: Phaser.GameObjects.Graphics | null = null;
+  const golgeSil = () => {
+    golge?.destroy();
+    golge = null;
+  };
+  const his = () => {
+    sfx.select();
+    haptic(HAPTIC.light);
+  };
+  alan.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (tut && p.id !== tut.id && s.input.manager.pointers[tut.id]?.isDown) return; // ikinci parmak
+    golgeSil();
+    const suzuluyor = s.tweens.isTweening(st);
+    s.tweens.killTweensOf(st);
+    const kart = suzuluyor ? -1 : siraKarti(sira, st.v, p.worldX);
+    tut = { id: p.id, x: p.worldX, konum: st.v, kart, kaydi: false, iz: [{ t: performance.now(), x: p.worldX }] };
+    if (kart < 0) return;
+    golge = s.add.graphics().fillStyle(0x000000, 0.16).fillRoundedRect(0, 0, KART_W, KART_H, 21);
+    kaplar[kart].add(golge);
+    if (!enCok) his();
+  });
+  const oynat = (p: Phaser.Input.Pointer) => {
+    if (!tut || p.id !== tut.id) return;
+    const dx = p.worldX - tut.x;
+    if (!tut.kaydi && Math.abs(dx) > KAYMA_ESIK) {
+      tut.kaydi = true;
+      golgeSil();
+      tut.x += Math.sign(dx) * KAYMA_ESIK; // eşik kadar kaymış sıçramasın
+    }
+    if (!tut.kaydi || !enCok) return;
+    st.v = siraKonum(sira, tut.konum - (p.worldX - tut.x));
+    tut.iz.push({ t: performance.now(), x: p.worldX });
+    if (tut.iz.length > 5) tut.iz.shift();
+    ciz();
+  };
+  const birak = (p: Phaser.Input.Pointer) => {
+    if (!tut || p.id !== tut.id) return;
+    const { kart, kaydi, iz } = tut;
+    tut = null;
+    golgeSil();
+    if (!kaydi) {
+      const uzerinde = p.worldY >= alan.y && p.worldY <= alan.y + alan.height;
+      if (kart < 0 || !uzerinde || siraKarti(sira, st.v, p.worldX) !== kart) return;
+      if (enCok) his();
+      return dokun(TABLES[kart]);
+    }
+    const simdi = performance.now();
+    const ms = simdi - iz[0].t;
+    if (!enCok || ms <= 0 || simdi - iz[iz.length - 1].t > 80) return; // parmak durup kalktı: süzülme yok
+    const v = siraSavrul(sira, st.v, (iz[0].x - p.worldX) / ms);
+    if (Math.abs(v - st.v) < 2) return;
+    if (!decorative()) return;
+    s.tweens.add({ targets: st, v, duration: 420, ease: 'Cubic.easeOut', onUpdate: ciz });
+  };
+  if (enCok)
+    alan.on('wheel', (_p: Phaser.Input.Pointer, dx: number, dy: number) => {
+      s.tweens.killTweensOf(st);
+      st.v = siraKonum(sira, st.v + (dy || dx) * 0.6);
+      ciz();
+    });
+  s.input.on('pointermove', oynat);
+  s.input.on('pointerup', birak);
+  s.input.on('pointerupoutside', birak);
+  alan.once('destroy', () => {
+    s.tweens.killTweensOf(st);
+    s.input.off('pointermove', oynat);
+    s.input.off('pointerup', birak);
+    s.input.off('pointerupoutside', birak);
+  });
+  return { boya: (t: TableId) => TABLES.forEach((m, i) => kartlar[i](m.id === t)), konum: () => st.v };
+}
+
+/** Pencerenin çağırana açtığı kısım: o anki seçim (yerinde yenileme için) ve Android geri tuşu. */
+export interface OnlineMacPenceresi {
+  secim: () => Secim;
+  /** Masa adımındaysa tür adımına döner (true); tür adımında false. */
+  geri: () => boolean;
+}
+
+/** Pencereyi `c`ye çizer. */
+export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPenceresi {
+  let { pref, table, adim, kay, secti } = o;
   const dim = s.add.rectangle(0, 0, GAME_W, GAME_H, 0x000000, 0.6).setOrigin(0).setInteractive();
   onTap(dim, o.close);
   const g = s.add.graphics();
   panel(g, X, Y, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
-  c.add([dim, s.add.zone(X + W / 2, Y + H / 2, W, H).setInteractive(), g]);
+  const govde = s.add.container(0, 0); // adımın içeriği
+  c.add([dim, s.add.zone(X + W / 2, Y + H / 2, W, H).setInteractive(), g, govde]);
   c.add(header(s, GAME_W / 2, Y, 'ONLINE MAÇ').setScale(1.15));
   c.add(new Button(s, X + W - 12, Y + 12, 56, 56, '', o.close, UI.red).setIcon(icon('close'), 26));
-  c.add(txt(s, GAME_W / 2, Y + 50, 'Ne oynamak istiyorsun? Aynı türü seçenlerle eşleşirsin.', 19, UI.cream, 800).setOrigin(0.5));
 
-  // tür sekmeleri: "i" sekmenin içinde, kendi dokunma alanı üstte (türü seçmez)
-  const sekmeler: Button[] = [];
-  let sx = X + 24;
-  for (const t of o.turler) {
-    const w = SEKME_W[t.id];
-    const [x0, my] = [sx, Y + 74 + SEKME_H / 2];
-    const b = new Button(s, x0 + w / 2, my, w, SEKME_H, '', () => {
-      pref = t.id;
-      boya();
-    }, UI.slate, 18);
-    sekmeler.push(b);
-    c.add([b, s.add.image(x0 + 32, my - 3, icon(t.ic)).setDisplaySize(30, 30)]);
-    c.add(fitText(txt(s, x0 + 56, my - 15, '', 21, '#ffffff', 900).setOrigin(0, 0.5).setStroke('#06191b', 4), t.name, w - 114, 21, 17, false));
-    c.add(txt(s, x0 + 56, my + 13, t.desc, 17, UI.cream, 800).setOrigin(0, 0.5).setStroke('#06191b', 3));
-    c.add(infoBadge(s, x0 + w - 32, my - 3, 20, () => o.bilgi(t.id)));
-    sx += w + 12;
-  }
+  let konum: (() => number) | null = null;
 
-  const kartlar = TABLES.map((t, i) =>
-    masaKarti(s, c, X + 26 + i * 296, Y + 178, t, o.kp, () => {
-      if (!tableLockOf(t.id).open) return o.kilitli(t.id);
-      masaGoruldu(t.id);
-      if (t.fee > o.kp) {
+  const masaAdimi = (ic: Kap) => {
+    const t = o.turler.find((x) => x.id === pref)!;
+    const [bx, by, bh] = [X + 110, Y + 38, 64];
+    const my = by + bh / 2;
+    ic.add(new Button(s, X + 62, my, 64, 60, '', () => gec('tur'), UI.slate).setIcon(icon('back'), 28).setHitSize(88, 88));
+    const ad = txt(s, bx + 62, my, t.name, 26, '#ffffff', 900).setOrigin(0, 0.5);
+    const alt = txt(s, bx + 62 + ad.width + 18, my, elYazisi(t), 21, UI.cream, 800).setOrigin(0, 0.5);
+    const bw = 62 + ad.width + 18 + alt.width + 76;
+    const zemin = s.add.graphics();
+    kutucu(zemin)(TUR_RENK[pref], bx, by, bw, bh, 18);
+    ic.add([zemin, ad, alt, s.add.image(bx + 36, my, icon(t.ic)).setDisplaySize(32, 32), ...infoBadge(s, bx + bw - 36, my, 20, () => o.bilgi(pref))]);
+    ic.add(txt(s, X + W - 74, my - 15, 'Masanı seç', 22, UI.cream, 900).setOrigin(1, 0.5));
+    ic.add(txt(s, X + W - 74, my + 15, 'Aynı türü seçenlerle eşleşirsin.', 19, UI.muted, 800).setOrigin(1, 0.5));
+
+    const sira = masaSirasi(s, ic, o, table, kay, (m) => {
+      if (!tableLockOf(m.id).open) return o.kilitli(m.id);
+      masaGoruldu(m.id);
+      if (m.fee > o.kp) {
         boya();
-        return o.kpAz(t.fee - o.kp);
+        return o.kpAz(m.fee - o.kp);
       }
-      table = t.id;
+      table = m.id;
       boya();
-    }),
-  );
-  const ok = s.add.graphics();
-  ok.fillStyle(UI.gold, 1);
-  for (let i = 1; i < TABLES.length; i++) ok.fillTriangle(X + 11 + i * 296, Y + 240, X + 11 + i * 296, Y + 270, X + 25 + i * 296, Y + 255);
-  c.add(ok);
+    });
+    konum = sira.konum;
 
-  // alt şerit: solda masa seviyesi (sunucu sayıyorsa), ortada Maç Ara, sağda seçimin özeti
-  const v = onlineProgress();
-  if (v) {
-    c.add(s.add.image(X + 44, Y + 574, icon('globe')).setDisplaySize(24, 24).setTint(UI.gold));
-    c.add(txt(s, X + 64, Y + 574, `${MASA_SEVIYE} ${v.level}`, 22, UI.goldHex, 900).setOrigin(0, 0.5));
-  }
-  c.add(txt(s, X + 32, Y + (v ? 608 : 591), 'Potu maçı kazanan alır', 19, UI.muted, 800).setOrigin(0, 0.5));
-  c.add(new Button(s, GAME_W / 2, Y + 592, 380, 84, 'Maç Ara', () => o.ara(pref, table), UI.green, 30).setIcon(icon('globe'), 34));
-  const ozet = txt(s, X + W - 32, Y + 574, '', 22, '#ffffff', 900).setOrigin(1, 0.5);
-  const giris = txt(s, X + W - 32, Y + 608, '', 19, UI.muted, 800).setOrigin(1, 0.5);
-  c.add([ozet, giris]);
-
-  const boya = () => {
-    o.turler.forEach((t, i) => sekmeler[i].setSelected(t.id === pref, UI.slate));
-    TABLES.forEach((t, i) => kartlar[i](t.id === table));
-    ozet.setText(`${o.turler.find((t) => t.id === pref)!.name} · ${TABLES.find((t) => t.id === table)!.name}`);
-    giris.setText(`Giriş ${fmt(tableFee(table))} ${KP}`);
+    // alt şerit: solda masa seviyesi (sunucu sayıyorsa), ortada Maç Ara, sağda seçimin özeti
+    const v = onlineProgress();
+    if (v) {
+      ic.add(s.add.image(X + 44, Y + 566, icon('globe')).setDisplaySize(24, 24).setTint(UI.gold));
+      ic.add(txt(s, X + 64, Y + 566, `${MASA_SEVIYE} ${v.level}`, 22, UI.goldHex, 900).setOrigin(0, 0.5));
+    }
+    ic.add(txt(s, X + 32, Y + (v ? 602 : 585), 'Potu maçı kazanan alır', 19, UI.muted, 800).setOrigin(0, 0.5));
+    ic.add(new Button(s, GAME_W / 2, Y + 588, 380, 84, 'Maç Ara', () => o.ara(pref, table), UI.green, 30).setIcon(icon('globe'), 34));
+    const ozet = txt(s, X + W - 32, Y + 566, '', 22, '#ffffff', 900).setOrigin(1, 0.5);
+    const giris = txt(s, X + W - 32, Y + 602, '', 19, UI.muted, 800).setOrigin(1, 0.5);
+    ic.add([ozet, giris]);
+    const boya = () => {
+      sira.boya(table);
+      ozet.setText(`${t.name} · ${TABLES.find((m) => m.id === table)!.name}`);
+      giris.setText(`Giriş ${fmt(tableFee(table))} ${KP}`);
+    };
+    boya();
   };
-  boya();
-  return () => ({ pref, table });
+
+  const ciz = (yon: number) => {
+    konum = null;
+    govde.removeAll(true);
+    const ic = s.add.container(0, 0);
+    govde.add(ic);
+    if (adim === 'masa') masaAdimi(ic);
+    else
+      turAdimi(s, ic, o, secti ? pref : null, (p) => {
+        pref = p;
+        secti = true;
+        gec('masa');
+      });
+    if (!yon) return;
+    ic.setAlpha(0);
+    s.tweens.add({ targets: ic, alpha: 1, duration: dur(DUR.base), ease: EASE.out });
+    if (decorative()) s.tweens.add({ targets: ic.setX(28 * yon), x: 0, duration: DUR.slow, ease: EASE.out });
+    const perde = s.add.zone(X + W / 2, Y + H / 2, W, H).setInteractive();
+    govde.add(perde);
+    s.time.delayedCall(GECIS_KORUMA, () => perde.destroy());
+  };
+  const gec = (a: Adim) => {
+    kay = konum?.() ?? kay;
+    adim = a;
+    ciz(a === 'masa' ? 1 : -1);
+  };
+  ciz(0);
+  return {
+    secim: () => ({ pref, table, adim, kay: konum?.() ?? kay, secti }),
+    geri: () => {
+      if (adim === 'tur') return false;
+      gec('tur');
+      return true;
+    },
+  };
 }

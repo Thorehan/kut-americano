@@ -12,7 +12,7 @@ import { type UstaYuz, ustaBust, ustaTam } from './ustaCiz';
 /** Usta'nın balonları: her ekrana ilk girişte bir kez, "Anladım" ile kapanır (masada hiç çıkmaz). */
 const METIN: Record<IpucuYeri, { yuz: UstaYuz; baslik: string; yazi: string }> = {
   menu: { yuz: 'anlatan', baslik: 'Burası ana menü.', yazi: "Online oynamak için Online Oyna'ya, alışmak için Botlarla Oyna'ya dokun." },
-  mac: { yuz: 'anlatan', baslik: 'Rakiplerini burada bulursun.', yazi: 'Oyun türünü ve masanı seç. Giriş ücretini herkes koyar, potu kazanan alır.' },
+  mac: { yuz: 'anlatan', baslik: 'Rakiplerini burada bulursun.', yazi: 'Önce oyun türünü, sonra masanı seç. Giriş ücretini herkes koyar, potu kazanan alır.' },
   bot: { yuz: 'neseli', baslik: 'Burada acele yok.', yazi: 'Botlarla istediğin kadar alış. Vaktin azsa Kısa oyunu seç, beş elde biter.' },
   lobi: { yuz: 'neseli', baslik: 'Arkadaşlarınla burada buluşursun.', yazi: 'Oda kurup kodunu gönder ya da sana gelen dört haneli kodu gir.' },
   oda: { yuz: 'anlatan', baslik: 'Masan kuruldu.', yazi: 'Arkadaşların kodla gelir, boş koltukta bot oynar. Herkes hazır olunca oyun başlar.' },
@@ -81,10 +81,10 @@ const MENU_ISIK: [number, number, number, number] = [424, 268, 432, 210];
 const X = 297;
 const Y = 487;
 /**
- * Ana düğmesi altta olan pencerelerde balon düğmenin hemen üstünde durur (BAŞLA 478'de, Maç Ara 592'de başlar).
+ * Ana düğmesi altta olan pencerede balon düğmenin hemen üstünde durur (BAŞLA 478'de).
  * Ekranın üstüne alınmaz: rozet bildirimleri orada çıkar.
  */
-const YUKARIDA: Partial<Record<IpucuYeri, number>> = { bot: 250, mac: 364 };
+const YUKARIDA: Partial<Record<IpucuYeri, number>> = { bot: 250 };
 const W = 953;
 const H = 206;
 
