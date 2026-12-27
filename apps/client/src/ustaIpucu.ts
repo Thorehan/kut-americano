@@ -52,16 +52,20 @@ export const odaIpucu = (kurucu: boolean): IpucuYeri => (kurucu || ipucuGoruldu(
 /** "Yeniden göster": ipuçları açılır, hepsi baştan çıkar. */
 export const ipucuBastan = () => yaz({ kapali: false, gor: [] });
 
+/** Öğreticiyi bitirmiş: bu cihazda ya da hesabın rozetinden (başka cihazda bitirdiyse). */
+export function ogreticiBitti(): boolean {
+  if (profile().badges.includes('tutorial')) return true;
+  try {
+    return localStorage.getItem('kut-tutorial-done') === '1';
+  } catch {
+    return false; // depolama yok
+  }
+}
+
 /** Hiç oynamamış, öğretici görmemiş oyuncu. */
 export function yeniOyuncu(): boolean {
   const p = profile();
-  let ogretici: string | null = null;
-  try {
-    ogretici = localStorage.getItem('kut-tutorial-done');
-  } catch {
-    /* depolama yok */
-  }
-  return p.stats.gamesPlayed === 0 && !p.badges.includes('tutorial') && ogretici !== '1' && !ogreticiBasladi(p);
+  return p.stats.gamesPlayed === 0 && !ogreticiBitti() && !ogreticiBasladi(p);
 }
 
 /** Davet bağlantısıyla gelen yeni oyuncu doğrudan odaya gider; karşılama menüye ilk dönüşünde çıkar. */

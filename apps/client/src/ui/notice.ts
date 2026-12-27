@@ -20,7 +20,7 @@ import { SERIT, kisaUyari } from './masaBildirim';
  *   aynı uyarı yinelenirse süre uzar. Azaltılmış animasyonda yalnız belirme/solma.
  * Ses ve titreşim çağıranda kalır (bugünkü gibi).
  *
- * Ana menü (`stackNotices`): tek kart yerine yığın. En eski üstte, yeni gelen beklemeden altına çıkar (en çok 3);
+ * Ana menü (`stackNotices`): tek kart yerine yığın. En eski üstte, yeni gelen beklemeden altına çıkar (ana menüde yer iki karta yeter);
  * üstteki sönünce alttakiler bir basamak yukarı kayar. Yeri: alt yazı ile alt çubuk arasındaki boş bant (logoya,
  * düğmelere binmez); pencere açıkken ekranın en üstü (pencerenin düğmelerini örtmesin).
  *
@@ -432,11 +432,11 @@ function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
 
 // ---------------------------------------------------------------- ana menü yığını
 
-/** Boş bant: alt yazının altı (479) ile alt çubuğun üstü (600) arası. Üç kart 34 + 4 + 34 + 4 + 34 = 110. */
+/** Boş bant: alt yazının altı (479) ile alt şeridin üstü (585) arası. İki kart sığar (34 + 4 + 34, ikişer satırsa 53 + 4 + 34); üçüncü sırasını bekler. */
 const PILE_TOP = 485;
 /** Pencere açıkken: ekranın en üstü (kararmış üst çubuğun önü; pencere başlığı ve düğmeleri açıkta kalır). */
 const PILE_TOP_MODAL = 6;
-const PILE_MAX_H = 112;
+const PILE_MAX_H = 96;
 const PILE_H = 34;
 /** İki yan kartın arası (x 245–1035). */
 const PILE_MAX_W = 790;

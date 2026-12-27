@@ -16,8 +16,8 @@ export function davetAnahtari(inv: Invite | undefined): string {
   return [inv.ref, code, inv.exp, mode, length, n].join('|');
 }
 
-/** Kartın menüdeki üst kenarı ve boyu (Botlarla Oyna yazısıyla alt çubuk arası, y 498–586). */
-export const DAVET_Y = 498;
+/** Kartın menüdeki üst kenarı ve boyu (Botlarla Oyna yazısıyla alt şerit arası, y 486–574). */
+export const DAVET_Y = 486;
 export const DAVET_H = 88;
 const PENCEREDE = { ust: 2, olcek: 0.9 };
 

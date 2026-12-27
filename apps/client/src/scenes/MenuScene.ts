@@ -44,7 +44,7 @@ import { silAdimi, silIstendi, silsizAdres } from '../silBaglanti';
 import { linkedProviders } from '../ui/saglayici';
 import { askProtect, openProtect, protectDue } from '../ui/koru';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
-import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, yeniOyuncu } from '../ustaIpucu';
+import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, ogreticiBitti, yeniOyuncu } from '../ustaIpucu';
 import { ustaGeri, ustaIpucu, ustaKarsilama } from '../ui/anlatici';
 import { ustaBust } from '../ui/ustaCiz';
 import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur } from '../ui/tokens';
@@ -74,6 +74,7 @@ import { kutuNotuAl } from '../kutuNotu';
 import { videoYazi, videoYol, videoYoluCiz } from '../ui/videoYolu';
 import { openPosta } from '../ui/postaWin';
 import { cilaIcGolge, cilaYuva } from '../ui/cila';
+import { SERIT, SERIT_ORTA, seritYerlesim } from '../view/altSerit';
 import { avatar, kpCounter, menuBackdrop } from '../ui/hud';
 import { holdKp, releaseKp } from '../ui/kpFly';
 import { openFriends } from '../ui/friends';
@@ -170,6 +171,8 @@ const OWNER_NEWS_KEY = 'kut-sahip-haber';
  * arasındaki boş bant, iki yan kartın arasında. Logoya ve menü öğelerine binmez (§52).
  */
 const OWNER_NEWS_Y = 542;
+/** Posta zarfının yeri. */
+const POSTA = { x: 989, y: 149 };
 
 function save(key: string, v: string) {
   try {
@@ -279,8 +282,8 @@ export class MenuScene extends Phaser.Scene {
     this.watchUpdate(); // güncelleme kartı (§36 B3); menüye her dönüşte sürüme bakılır
     this.watchInstall(); // K34 "Uygulamayı yükle": aynı yerde, güncelleme kartı yokken
     this.watchFriends(); // §54 K8: sekme rozeti, çağrı kartı
-    // alt çubuğun solundaki boş yer; konuşma yoksa ya da özellik kapalıysa çizilmez
-    this.netPaint.push(mesajlarDugmesi(this, 146, 604, () => netYok(this) || this.openFriendsWin()));
+    // Posta'nın logoya göre karşısı (alt şerit artık yan kartların hizasına uzanıyor); konuşma yoksa ya da özellik kapalıysa çizilmez
+    this.netPaint.push(mesajlarDugmesi(this, GAME_W - POSTA.x, POSTA.y, () => netYok(this) || this.openFriendsWin()));
     // internetsiz görünüm (K36): ilk hâlini her parça kurulurken boyar; açılış animasyonu sürerken değiştiyse sonunda düzelir
     this.events.once('shutdown', onOfflineChange(() => this.paintNet()));
     this.time.delayedCall(2500, () => this.paintNet());
@@ -417,7 +420,7 @@ export class MenuScene extends Phaser.Scene {
       this.registry.set('resumeOffered', true);
       this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => gunlukKendiliginden(this, () => this.refreshVideo()))));
     } else if (karsilamaBekliyor()) this.whenFree(900, () => this.karsila());
-    else if (load('kut-seen-howto') !== '1') this.whenFree(900, () => this.showHowTo());
+    else if (load('kut-seen-howto') !== '1' && !ogreticiBitti()) this.whenFree(900, () => this.showHowTo());
     else this.whenFree(900, () => gunlukKendiliginden(this, () => this.refreshVideo()));
   }
 
@@ -2167,8 +2170,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Posta kutusu (N23): zarf, Küt Pass kartının solunda, üst kenarı kartla aynı hizada. */
   private buildPosta() {
-    const x = 989;
-    const y = 149;
+    const { x, y } = POSTA;
     new Button(this, x, y, 64, 58, '', () => this.openMail(), UI.slate).setHitSize(88, 92).add(zarfCiz(this, 0, -3, 34));
     txt(this, x, y + 45, 'Posta', 16, UI.cream, 900).setOrigin(0.5).setStroke('#06191b', 4);
     let dot: Phaser.GameObjects.Container | null = null;
@@ -2320,7 +2322,7 @@ export class MenuScene extends Phaser.Scene {
   private friendsWin: ReturnType<typeof openFriends> | null = null;
   private friendsBadgeG: Phaser.GameObjects.Container | null = null;
   private friendsBadgeAt = { x: 0, y: 0 };
-  /** Çağrı kartı: Botlarla Oyna yazısıyla alt çubuk arasında (y 498–586); pencere açıkken ekranın en üstünde, pencerenin önünde. */
+  /** Çağrı kartı: Botlarla Oyna yazısıyla alt şerit arasında (y 486–574); pencere açıkken ekranın en üstünde, pencerenin önünde. */
   private davet: DavetIzle | null = null;
 
   private watchFriends() {
@@ -2423,22 +2425,22 @@ export class MenuScene extends Phaser.Scene {
       { label: 'Mağaza', ic: 'shop', color: 0x5b3f8f, onTap: open(PROFILE_TAB.magaza), badge: balon('magaza') },
       { label: 'Kurallar', ic: 'book', color: UI.red, onTap: () => this.showHowTo(), badge: balon('kurallar') },
     ];
-    const step = 128;
-    const w = step * items.length + 24;
-    const x0 = GAME_W / 2 - w / 2;
-    const y = 640; // alt kenardan uzak (iPhone ana ekran çubuğu)
+    const { x, y, w, h, r } = SERIT;
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.3);
-    g.fillRoundedRect(x0, y - 40 + 6, w, 84, 30);
+    g.fillRoundedRect(x, y + 6, w, h, r);
     g.fillStyle(0x06191b, 0.92);
-    g.fillRoundedRect(x0, y - 40, w, 84, 30);
+    g.fillRoundedRect(x, y, w, h, r);
     g.lineStyle(2, UI.stroke, 0.45);
-    g.strokeRoundedRect(x0, y - 40, w, 84, 30);
-    cilaIcGolge(g, x0 + 3, y - 37, w - 6, 78, 27); // cila: şerit pencerelerle aynı dilde
+    g.strokeRoundedRect(x, y, w, h, r);
+    cilaIcGolge(g, x + 3, y + 3, w - 6, h - 6, r - 3); // cila: şerit pencerelerle aynı dilde
+    const yazilar = items.map((it) => txt(this, 0, SERIT_ORTA - 1, it.label, SERIT.yazi, UI.cream, 900).setOrigin(0, 0.5));
+    const yer = seritYerlesim(yazilar.map((t) => t.width));
     items.forEach((it, i) => {
-      const cx = x0 + 12 + step / 2 + i * step;
-      const b = new Button(this, cx, y - 8, 64, 58, '', it.onTap, it.color).setIcon(icon(it.ic), 32);
-      const t = txt(this, cx, y + 31, it.label, 16, UI.cream, 900).setOrigin(0.5);
+      const { dugme, yazi, sol, sag } = yer[i];
+      const t = yazilar[i].setX(yazi);
+      const b = new Button(this, dugme, SERIT_ORTA, SERIT.dugmeW, SERIT.dugmeH, '', it.onTap, it.color).setIcon(icon(it.ic), SERIT.simge);
+      b.setHitSize(sag - sol, SERIT.dokunH, 0, (sol + sag) / 2 - dugme); // yazıya dokunmak da açar
       if (it.friends) {
         const paint = (off: boolean) => {
           b.setColor(off ? NET_GRI : it.color).setAlpha(off ? NET_SOLUK : 1);
@@ -2447,8 +2449,9 @@ export class MenuScene extends Phaser.Scene {
         paint(isOffline());
         this.netPaint.push(paint);
       }
-      if (it.friends) this.friendsBadgeAt = { x: cx + 28, y: y - 36 };
-      const dot = balonCiz(this, cx + 28, y - 36, it.badge ?? 0);
+      const at = { x: dugme + 24, y: SERIT_ORTA - 24 };
+      if (it.friends) this.friendsBadgeAt = at;
+      const dot = balonCiz(this, at.x, at.y, it.badge ?? 0);
       if (it.label === 'Kurallar') this.rulesDot = dot; // alınacak ödül sayısı ya da "yeni" noktası (N8)
     });
   }
