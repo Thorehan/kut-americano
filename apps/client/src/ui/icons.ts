@@ -375,8 +375,7 @@ const ICONS: Record<IconName, Draw> = {
     c.lineWidth = 8;
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.beginPath();
-    c.roundRect(33, 16, 30, 64, 7);
+    rr(c, 33, 16, 30, 64, 7);
     c.stroke();
     c.beginPath();
     for (const [x, u] of [[20, 14], [76, 14], [7, 7], [89, 7]]) {
