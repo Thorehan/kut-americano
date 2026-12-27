@@ -19,6 +19,7 @@ export type IconName =
   | 'plus'
   | 'sound'
   | 'mute'
+  | 'vibrate'
   | 'close'
   | 'back'
   | 'dice'
@@ -367,6 +368,21 @@ const ICONS: Record<IconName, Draw> = {
     c.lineTo(84, 62);
     c.moveTo(84, 34);
     c.lineTo(60, 62);
+    c.stroke();
+  },
+  // telefon ve iki yanında titreşim çizgileri
+  vibrate: (c) => {
+    c.lineWidth = 8;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.roundRect(33, 16, 30, 64, 7);
+    c.stroke();
+    c.beginPath();
+    for (const [x, u] of [[20, 14], [76, 14], [7, 7], [89, 7]]) {
+      c.moveTo(x, 48 - u);
+      c.lineTo(x, 48 + u);
+    }
     c.stroke();
   },
   close: (c) => {
