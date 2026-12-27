@@ -2,16 +2,47 @@ import Phaser from 'phaser';
 import { GAME_W, UI } from '../layout';
 import { KP } from '../profile';
 import { SERIT_ORTA } from '../view/altSerit';
+import { DavetSuresi } from '../view/davetSuresi';
 import { icon } from './icons';
 import { panel, txt } from './text';
 import { motionReduced } from './tokens';
 
+export interface DavetBilgi {
+  name: string;
+  need: number;
+  you: number;
+  them: number;
+}
+
 /**
  * §61 Faz B (n-2): davet bağlantısıyla gelen yeni oyuncuya alt şerit — "X seni davet etti · arkadaş listene
- * eklendi" ve koşul. Alt panelin tam üstünde (586–658; HOŞ GELDİN penceresi 560'ta biter); karartmanın üstünde
- * okunur. Engellemez: yalnız kendi alanına dokununca kapanır, kendiliğinden ≈10 sn'de söner.
+ * eklendi" ve koşul. Alt panelin tam üstünde (586–658). Engellemez: yalnız kendi alanına dokununca kapanır,
+ * kendiliğinden ≈10 sn'de söner. Pencere (`pencere`) açıkken çıkmaz ve süresi işlemez; `gorundu`: ilk göründüğü an.
  */
-export function showReferralStrip(scene: Phaser.Scene, r: { name: string; need: number; you: number; them: number }): Phaser.GameObjects.Container {
+export function showReferralStrip(scene: Phaser.Scene, r: DavetBilgi, pencere: () => boolean, gorundu: () => void) {
+  const sure = new DavetSuresi();
+  let serit: ReturnType<typeof ciz> | null = null;
+  const bak = scene.time.addEvent({
+    delay: 100,
+    loop: true,
+    callback: () => {
+      if (serit && !serit.c.active) return bak.remove();
+      const hal = sure.adim(100, pencere());
+      if (hal === 'gizli') return void serit?.c.setVisible(false);
+      if (!serit) {
+        serit = ciz(scene, r);
+        gorundu();
+      }
+      serit.c.setVisible(true);
+      if (hal === 'bitti') {
+        bak.remove();
+        serit.close();
+      }
+    },
+  });
+}
+
+function ciz(scene: Phaser.Scene, r: DavetBilgi) {
   const W = 808; // ortadaki dört öğeyi tam örter (236–1044): yazıları yarıdan kesmez
   const H = 72;
   const cy = SERIT_ORTA;
@@ -33,10 +64,9 @@ export function showReferralStrip(scene: Phaser.Scene, r: { name: string; need: 
     scene.tweens.add({ targets: c, alpha: 0, duration: 200, onComplete: () => c.destroy() });
   };
   z.on('pointerup', close);
-  scene.time.delayedCall(10_000, close);
   if (!motionReduced()) {
     c.setAlpha(0).setY(cy + 16);
     scene.tweens.add({ targets: c, alpha: 1, y: cy, duration: 260, delay: 300, ease: 'Back.easeOut' });
   }
-  return c;
+  return { c, close };
 }

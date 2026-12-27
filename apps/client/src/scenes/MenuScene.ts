@@ -31,7 +31,7 @@ import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, ThemeItem, magazaTemalari, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
 import { banner, fmt, gunlukKendiliginden, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
-import { showReferralStrip } from '../ui/referral';
+import { showReferralStrip, type DavetBilgi } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
@@ -2325,7 +2325,17 @@ export class MenuScene extends Phaser.Scene {
   /** Çağrı kartı: Botlarla Oyna yazısıyla alt şerit arasında (y 486–574); pencere açıkken ekranın en üstünde, pencerenin önünde. */
   private davet: DavetIzle | null = null;
 
+  /**
+   * "X seni davet etti" şeridi, açılış pencereleri kapanınca. Oyuncu görmeden öğreticiye ya da masaya geçtiyse
+   * menüye dönüşünde çıkar.
+   */
+  private davetSeridi() {
+    const r = this.registry.get('davetSeridi') as DavetBilgi | undefined;
+    if (r) showReferralStrip(this, r, () => this.modalOpen(), () => this.registry.remove('davetSeridi'));
+  }
+
   private watchFriends() {
+    this.davetSeridi();
     this.friendsWin = null;
     this.davet = new DavetIzle(this, {
       ustte: () => this.modalOpen(),
@@ -2347,9 +2357,10 @@ export class MenuScene extends Phaser.Scene {
       // §61 Faz B: yeni hesapsa davet edene bağlanır (arkadaş + ödül kaydı) ve alt şerit çıkar; değilse
       // (eski hesap, zaten davetle gelmiş, eski sunucu) bugünkü akış: Ekle sekmesi "istek gönder"
       void claimReferral(code).then((r) => {
+        if (r) this.registry.set('davetSeridi', r);
         if (!this.scene.isActive()) return;
         if (!r) return void this.time.delayedCall(300, () => this.openFriendsWin('add', code));
-        showReferralStrip(this, r);
+        this.davetSeridi();
         void refreshFriends();
       });
     }
