@@ -59,6 +59,15 @@ export function fadeDur(ms: number): number {
   return motionReduced() ? 1 : ms;
 }
 
+/** Ekran yumuşakça açılır (kararan önceki ekranla aynı renkten); azaltılmış harekette hemen görünür. Hiçbir şeyi bekletmez. */
+export function yumusakAc(scene: Phaser.Scene) {
+  if (motionReduced()) return;
+  const ac = (ms: number) => scene.cameras.main?.fadeIn(ms, 7, 29, 21);
+  ac(3000); // ilk iki kare kapalı durur
+  // sahne kurulurken geçen uzun ilk kareler geçişin yarısını yutmasın: süre ikinci kareden sonra işler
+  scene.events.once('postupdate', () => scene.events.once('postupdate', () => ac(200)));
+}
+
 /** Süs amaçlı (döngülü) animasyon başlatılsın mı (süzülme, ışık süpürmesi, arka plan kayması). */
 export function decorative(): boolean {
   return !motionReduced();

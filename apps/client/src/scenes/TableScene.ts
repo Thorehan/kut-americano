@@ -195,7 +195,7 @@ import { drawLock } from '../ui/lock';
 import { TEAMS, teamBadge } from '../ui/team';
 import { uzunBasisBakar, yakinBakOn } from '../yakinBak';
 import { bitirdiYazi } from '../view/bitiren';
-import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced } from '../ui/tokens';
+import { HAPTIC, DUR, EASE, LONG_PRESS, applyMotion, decorative, dur, motionReduced, yumusakAc } from '../ui/tokens';
 import { playRewardedVideo } from '../ui/videoAd';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -719,6 +719,8 @@ export class TableScene extends Phaser.Scene {
   private overlayKind: OverlayKind = 'none';
   private overlayTimers: (Phaser.Tweens.Tween | Phaser.Time.TimerEvent)[] = [];
   private roundShown = 0;
+  /** El bitti, sonuç penceresi birazdan açılacak: bu arada çıkan şerit doğrudan pencere varkenki yerinde belirir. */
+  private pencereYolda = false;
 
   constructor() {
     super('table');
@@ -820,6 +822,7 @@ export class TableScene extends Phaser.Scene {
     this.overlayKind = 'none';
     this.overlayTimers = [];
     this.roundShown = 0;
+    this.pencereYolda = false;
     this.noteUntil = 0;
   }
 
@@ -851,6 +854,7 @@ export class TableScene extends Phaser.Scene {
     if (!this.mode.vitrin) setWhere('game'); // §54 K8: arkadaşlara "oyunda"; gelen çağrı oyun bitince menüde gösterilir
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_W / 2, GAME_H / 2);
     if (this.mode.vitrin) this.vitrinCamera();
+    else yumusakAc(this);
     applyMotion(this); // "Animasyonları azalt" (§26 G6)
     // online masanın çuhası ve kenarı; masadan çıkınca kendi seçimim geri gelir
     setMasaDokusu(masaDokusu(this.mode.online?.game.state.masa, profile().kendiMasam === true, feltVar));
@@ -3633,7 +3637,7 @@ export class TableScene extends Phaser.Scene {
    * masanın iç üst kenarı (üstteki oyuncunun per alanına kısa süre biner; kendi perine, raya değmez).
    */
   private noticeSpot(measure: (fs: number, maxW?: number) => { w: number; h: number }): { x: number; y: number; fs: number; maxW?: number } {
-    const alt = pencereSeridi(this.overlayKind);
+    const alt = pencereSeridi(this.overlayKind, this.pencereYolda);
     if (alt) return alt;
     const m = measure(22);
     const right = this.railTilesRight();
@@ -6163,7 +6167,12 @@ export class TableScene extends Phaser.Scene {
     }
     if ((s.phase === 'roundOver' || s.phase === 'gameOver') && this.roundShown < s.history.length) {
       this.roundShown = s.history.length;
-      this.sonTastanSonra(this.resultDelay, () => (this.tutorial ? this.tutorial.complete() : this.showRoundResult()));
+      this.pencereYolda = !this.tutorial;
+      this.sonTastanSonra(this.resultDelay, () => {
+        this.pencereYolda = false;
+        if (this.tutorial) this.tutorial.complete();
+        else this.showRoundResult();
+      });
     }
   }
 

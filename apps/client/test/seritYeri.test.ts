@@ -10,6 +10,10 @@ describe('el sonu penceresinde görev şeridi', () => {
       expect(s.y + 20).toBeLessThanOrEqual(720);
     }
   });
+  it('el bitti, pencere birazdan açılacak: şerit baştan aynı yerde (pencere açılınca zıplamaz)', () => {
+    expect(pencereSeridi('none', true)).toEqual(pencereSeridi('round'));
+    expect(pencereSeridi('claim', true)).toBeNull();
+  });
   it('masada ve öbür pencerelerde yeri değişmez', () => {
     for (const p of ['none', 'claim', 'scores', 'menu', 'confirm', 'player']) expect(pencereSeridi(p)).toBeNull();
   });

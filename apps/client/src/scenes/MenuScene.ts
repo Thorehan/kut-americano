@@ -47,7 +47,7 @@ import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { davetleGeldi, karsilamaBekliyor, karsilamaBitti, ogreticiBitti, yeniOyuncu } from '../ustaIpucu';
 import { ustaGeri, ustaIpucu, ustaKarsilama } from '../ui/anlatici';
 import { ustaBust } from '../ui/ustaCiz';
-import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur } from '../ui/tokens';
+import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, yumusakAc } from '../ui/tokens';
 import { siradaki } from '../ogretici';
 import { type TutorialStage, ogreticiMasasi } from '../tutorial';
 import { ogreticiHarita } from '../ui/ogreticiWin';
@@ -265,6 +265,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Giriş tek zamanlamada (GIRIS): açılışta logo inerken, dönüşte hemen
     this.giris = logoPlayed ? GIRIS.don : GIRIS.ac;
+    if (logoPlayed) yumusakAc(this); // masadan, lobiden, profilden dönüş (ilk açılışın kendi girişi var)
     stackNotices(this, () => this.modalOpen()); // bildirimler üst üste yığılır (yalnız ana menü)
     const top = this.grab(() => this.buildTopBar());
     this.buildHero();
