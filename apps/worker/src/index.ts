@@ -13,7 +13,9 @@ import {
   noRoomText,
   MatchPref,
   prefGameOptions,
-  TableId,
+  type MasaId,
+  ekMasaAcik,
+  CAP_EK_MASA,
   tableFee,
   MAX_PROFILE_BYTES,
   MMClientMsg,
@@ -312,6 +314,8 @@ export interface Env extends SsvEnv {
    * (GIRIS ya da GOOGLE_KORU / APPLE_KORU) işler; GIRIS'in "online için kayıt şart" kuralının yerine geçer.
    */
   MISAFIR_MAC?: string;
+  /** Ek online masalar: 'dur' kapatır (istemci dört masa görür, süren oyunlar biter); tanımsızken açık. */
+  EK_MASA?: string;
   /** Yapımcıya mesaj formu / oyuncu bildirme: yalnız '1' açar. Tanımsızken uçları YOKTUR (404), odadaki bildirme yok sayılır. */
   DESTEK?: string;
   BILDIR?: string;
@@ -419,7 +423,7 @@ const ilkOf = (env: Env) => ilkAyarOf(env, ucretliAyarOf(env), providersOn(provi
 /** Misafirin online maç hakkı; 0: sınır yok. */
 const guestLimit = (env: Env) => guestLimitOf(env.MISAFIR_MAC, loginOpen(env) || keepOpen(env));
 
-const loginCaps = (env: Env) => [...(guestLimit(env) ? [CAP_GUEST] : []), ...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
+const loginCaps = (env: Env) => [...(ekMasaAcik(env.EK_MASA) ? [CAP_EK_MASA] : []), ...(guestLimit(env) ? [CAP_GUEST] : []), ...(loginOpen(env) ? [CAP_LOGIN] : []), ...providersOn(providerConfig(env)).map((p) => CAP_PROVIDER[p])];
 const boxCaps = (env: Env) => [...(env.DESTEK === '1' ? [CAP_DESTEK] : []), ...(env.BILDIR === '1' ? [CAP_BILDIR] : [])];
 
 /** Parça kutularının ayarı; kapalıysa null. */
@@ -907,7 +911,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
-  async prepareMatch(code: string, players: RoomPlayer[], pref: MatchPref = 'short', table: TableId = 'caylak'): Promise<string[]> {
+  async prepareMatch(code: string, players: RoomPlayer[], pref: MatchPref = 'short', table: MasaId = 'caylak'): Promise<string[]> {
     if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
     this.code = code;
     this.room?.dispose();
@@ -2057,6 +2061,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     const gate = new QueueGate({
       login: loginOpen(this.env),
       guests: guestLimit(this.env),
+      ekMasa: ekMasaAcik(this.env.EK_MASA),
       facts: (t) => accountFacts(this.env, `Bearer ${t}`),
       alive: () => !closed,
       run: (m, guest) => this.mm.handle(client, m, guest),
