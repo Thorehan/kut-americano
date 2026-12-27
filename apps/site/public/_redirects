@@ -1,10 +1,15 @@
 # Kısa bağlantılar: oda daveti ve arkadaş ekleme, web oyununa. Açıklama: apps/site/README.md "Kısa bağlantılar".
-# Geçici (302): kalıcı olursa tarayıcı ezberler. Üstteki satır önce gelir.
+# Geçici (302): kalıcı olursa tarayıcı ezberler.
+# Hiçbir adres iki kurala birden uymamalı: canlıda satır sırasına güvenilmez (/oda/* eklenirse kodlu adresi de yakalar).
 /oda / 302
+/oda/ / 302
 /davet / 302
+/davet/ / 302
 /oda/:kod https://thorehan.github.io/kut-americano/?oda=:kod 302
 /oda/:kod/ https://thorehan.github.io/kut-americano/?oda=:kod 302
+/oda/:kod/:fazla / 302
+/oda/:kod/:fazla/* / 302
 /davet/:kod https://thorehan.github.io/kut-americano/?davet=:kod 302
 /davet/:kod/ https://thorehan.github.io/kut-americano/?davet=:kod 302
-/oda/* / 302
-/davet/* / 302
+/davet/:kod/:fazla / 302
+/davet/:kod/:fazla/* / 302

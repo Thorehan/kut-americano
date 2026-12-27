@@ -46,6 +46,7 @@ Oda daveti ve arkadaş ekleme ayrı iki adrestir; ikisi de `public/_redirects` i
 | `/oda`, `/davet` (kodsuz) ve kodun ardında fazladan bölüm olan adres | sitenin ana sayfası |
 
 - **302 (geçici):** 301 olursa tarayıcı ezberler; oyunun adresi değişince eski yol takılı kalır.
+- **Kurallar çakışmaz:** hiçbir adres iki kurala birden uymamalı. İlk sürümde sondaki `/oda/*` kuralı canlıda `/oda/<kod>` adresini de yakaladı (yerelde satır sırası geçerliydi, canlıda değildi). Bu yüzden `/oda/*` ve `/davet/*` yazılmaz.
 - **Sonunda `/`** olan adres de çalışır. Adresin arkasına başka uygulamanın eklediği sorgu (`?…`) oyuna taşınmaz.
 - **Kodun biçimi burada denetlenmez** (`_redirects` desen desteklemez). Denetimi oyun yapar: `packages/core/src/protocol.ts` `normalizeCode`, `apps/client/src/scenes/MenuScene.ts` (`oda`, `davet`).
 - **Paylaşım kartı** oyun sayfasından gelir (`apps/client/index.html` `og:` etiketleri).
