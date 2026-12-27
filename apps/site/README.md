@@ -147,7 +147,8 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Özel elli oyun istatistik, rozet, sıralama ve ödüle sayılmaz | `room.ts:1050,1088`; `profile.ts` `gameReward`; `TableScene.ts:6324` |
 | Online eşlide durdurma: takıma 2 istek (reddedilen de düşer), bir elde en çok 1 duruş, en çok 5 dakika, herkes hazırsa erken başlar | `pause.ts:7-23` |
 | Okeyle bitiş 50 KP, çift okey 150 KP, Çift Eli'nde çift okey 250 KP; rozet 7 gün (Çift Eli'nde mor) | `ciftOkey.ts:9-38`; yalnız online `room.ts:1085` |
-| Online masalar: girişler 100 / 500 / 2.000 / 10.000 KP; Esnaf = masa seviyesi 5 + 3 Çaylak galibiyeti, Usta = 10 + 5 Esnaf, Ağa = 15 + 8 Usta (1fb0039) | `match.ts` `TABLES`; `masa.ts:21-26,98-105` |
+| Online masalar (altı): girişler Çaylak 100, Esnaf 500, Usta 2.000, Ustabaşı 5.000, Ağa 10.000, Paşa 25.000 KP; Esnaf = masa seviyesi 5 + 3 Çaylak galibiyeti, Usta = 10 + 5 Esnaf, Ustabaşı = 13 + 4 Usta, Ağa = 15 + 8 Usta, Paşa = 20 + 10 Ağa (2b5630c) | `match.ts` `TABLES`, `EK_MASALAR`; `masa.ts` `TABLE_LOCKS`, `tableLock` |
+| Üst masadaki galibiyet alt masanın koşuluna da sayılır (2b5630c) | `masa.ts` `ustGalibiyet` |
 | Masa seviyesini ve galibiyeti yalnız eşleşmeli, sonuna kadar oynanan online oyun ilerletir; arkadaş odası ve botlarla oyun ilerletmez; galibiyet = potu kazanmak (1fb0039) | `masa.ts:5-8`; `room.ts:1052-1060` |
 | Pot = girişi kesilen oyuncuların girişleri (en çok giriş × 4); en düşük puan alır, eşitlikte bölünür (1fb0039) | `room.ts:1023-1046`; ekranda "Pot en çok" `ui/onlineMac.ts:123` |
 | 12 hediye ve fiyatları; KP gönderenden düşer, alana gitmez; kapatan oyuncuya gönderilemez | `gifts.ts:13-26`; `room.ts:959-985` |
@@ -178,7 +179,7 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Mağaza fiyat aralıkları (KP ile alınanlar), 14 yeni ıstaka, setler (%25) | `profile.ts` `THEMES` (`added: 1`), `SETS`, `SET_DISCOUNT` |
 | Istaka ve çerçeve masada herkese görünür; öbürleri oyuncu kartında | `ProfileScene.ts:1436,1477`; `TableScene.ts:6368` |
 | Arkadaş odasında kurucunun masası herkeste görünür; "Hep kendi masamı göster" (Ayarlar, yeni oyunda geçerli) açıksa kendi masası (03e6cd7) | `room.ts:938-943`; `masaGorunumu.ts`; `ui/settings.ts:163` |
-| Online masanın kenarı: Çaylak sade ceviz, Esnaf bakır, Usta gümüş, Ağa altın (03e6cd7) | `masaKenar.ts:21` `MASA_KENAR` |
+| Online masanın kenarı: Çaylak sade ceviz, Esnaf bakır, Usta gümüş, Ustabaşı gümüş ve altın, Ağa altın, Paşa altın ve lacivert (2b5630c) | `masaKenar.ts` `MASA_KENAR` |
 
 Yayında olmayan özellikler siteye yazılmaz.
 Fiyat ya da ödül değişirse `src/sik-sorulanlar.html`'deki tablo ve cümleler elle güncellenir; FAQPage görünen
