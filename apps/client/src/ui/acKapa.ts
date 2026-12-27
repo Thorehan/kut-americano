@@ -11,6 +11,8 @@ export interface AcKapaSerit {
   name: string;
   /** Adın yanında soluk açıklama. */
   note?: string;
+  /** Açıklama adın altında durur (dar şerit); açıklama yoksa oraya durum yazılır. */
+  ikiSatir?: boolean;
   ic: () => IconName;
   on: () => boolean;
   flip: () => void;
@@ -26,7 +28,14 @@ export function acKapaSerit(scene: Phaser.Scene, c: Phaser.GameObjects.Container
   const img = scene.add.image(x + 42, my, icon(o.ic())).setDisplaySize(28, 28);
   const ad = txt(scene, x + 80, my, o.name, 25, '#ffffff', 900).setOrigin(0, 0.5);
   const not = o.note ? txt(scene, ad.x + ad.width + 14, my + 1, o.note, 21, UI.muted, 800).setOrigin(0, 0.5) : null;
-  const d = txt(scene, x + w - 24, my, '', 23, UI.muted, 900).setOrigin(1, 0.5);
+  const altta = !!o.ikiSatir && !not;
+  const d = altta ? txt(scene, x + 80, my, 'Açık', 20, UI.muted, 900).setOrigin(0, 0.5) : txt(scene, x + w - 24, my, '', 23, UI.muted, 900).setOrigin(1, 0.5);
+  if (o.ikiSatir) {
+    const alt = not ? not.setX(ad.x) : d;
+    const ust = my - (ad.height + alt.height - 1) / 2;
+    ad.setY(ust + ad.height / 2);
+    alt.setY(ust + ad.height - 1 + alt.height / 2);
+  }
   const z = scene.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
   c.add([b, img, ad, ...(not ? [not] : []), d, z]);
   const ciz = () => {

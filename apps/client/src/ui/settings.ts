@@ -7,7 +7,8 @@ import { ipucuAcik, ipucuBastan, setIpucuAcik } from '../ustaIpucu';
 import { setYakinBak, yakinBakOn } from '../yakinBak';
 import { accountPanel } from './accountPanel';
 import { acKapaSerit } from './acKapa';
-import { ANIMASYON, HEDIYELER, IFADELER, SES, type Secenek } from './ayarSecenek';
+import { ANIMASYON, HEDIYELER, IFADELER, SES, TITRESIM, type Secenek } from './ayarSecenek';
+import { titresimVar } from '../sfx';
 import { Button } from './Button';
 import { GIZLILIK_YAYINDA } from '../gizlilik';
 import { gizlilikMetni } from './gizlilikWin';
@@ -46,6 +47,8 @@ const HOME_W = 3 * TILE_W + 2 * GAP + 58;
 const HOME_H = 656;
 /** Masa şeridi: görünen boyu; dokunma alanı alttaki açıklamaya da uzanır (640 genişlikte 44 px). */
 const SERIT_H = 64;
+/** Yanına Titreşim gelince şerit daralır, açıklaması adın altına iner. */
+const SERIT_IKI_H = 78;
 const LIST_W = 640;
 const LIST_TOP = 110;
 const PAD = 24;
@@ -126,12 +129,14 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
   };
 
   /** Kutuların altında boydan boya aç/kapa: arkadaş odasında kurucunun masası yerine kendi masam. Yeni oyunda geçerli olur. */
-  const masaSeridi = (bx: number, by: number) =>
+  const masaSeridi = (bx: number, by: number, iki: boolean) => {
+    if (iki) acKapaSerit(scene, body, { ...TITRESIM, x: bx + 2 * (TILE_W + GAP), y: by, w: TILE_W, h: SERIT_IKI_H, ikiSatir: true, flip: () => TITRESIM.flip(scene), alt: 24 });
     acKapaSerit(scene, body, {
       x: bx,
       y: by,
-      w: 3 * TILE_W + 2 * GAP,
-      h: SERIT_H,
+      w: iki ? 2 * TILE_W + GAP : 3 * TILE_W + 2 * GAP,
+      h: iki ? SERIT_IKI_H : SERIT_H,
+      ikiSatir: iki,
       name: 'Hep kendi masamı göster',
       note: 'arkadaş odasında',
       ic: () => 'home',
@@ -142,9 +147,12 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       },
       alt: 24,
     });
+  };
 
   const home = () => {
-    const y = size(HOME_W, HOME_H);
+    const iki = titresimVar();
+    const seritH = iki ? SERIT_IKI_H : SERIT_H;
+    const y = size(HOME_W, HOME_H + seritH - SERIT_H);
     const x0 = GAME_W / 2 - HOME_W / 2 + 29;
     const col = (i: number) => x0 + (i % 3) * (TILE_W + GAP);
     const label = (t: string, ly: number) => body.add(txt(scene, x0 + 4, ly, t, 24, UI.goldHex, 900).setOrigin(0, 0.5));
@@ -168,8 +176,8 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
       };
       paintTile();
     });
-    masaSeridi(x0, y + 80 + 2 * (TILE_H + 12));
-    const y2 = y + 80 + 2 * (TILE_H + 12) + SERIT_H;
+    masaSeridi(x0, y + 80 + 2 * (TILE_H + 12), iki);
+    const y2 = y + 80 + 2 * (TILE_H + 12) + seritH;
     body.add(txt(scene, GAME_W / 2, y2 + 24, 'Yakından bakma: perlere basılı tut ya da iki parmakla yakınlaştır', 22, UI.muted, 700).setOrigin(0.5));
     label('Diğer', y2 + 60);
     const acc = accountDoor();

@@ -561,7 +561,28 @@ export function setNativeHaptic(fn: (ms: number) => void) {
   nativeHaptic = fn;
 }
 
+const TITRESIM_KEY = 'kut-titresim';
+let titresim = ((): boolean => {
+  try {
+    return localStorage.getItem(TITRESIM_KEY) !== '0';
+  } catch {
+    return true;
+  }
+})();
+export const titresimAcik = (): boolean => titresim;
+export function setTitresim(on: boolean) {
+  titresim = on;
+  try {
+    localStorage.setItem(TITRESIM_KEY, on ? '1' : '0');
+  } catch {
+    /* depolama yok */
+  }
+}
+/** Cihaz titreşebiliyor mu; değilse (iPhone tarayıcısı, bilgisayar) ayarı gösterilmez. */
+export const titresimVar = (): boolean => !!nativeHaptic || (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && navigator.maxTouchPoints > 0);
+
 export function haptic(ms: number) {
+  if (!titresim) return;
   try {
     if (nativeHaptic) nativeHaptic(ms);
     else navigator.vibrate?.(ms);

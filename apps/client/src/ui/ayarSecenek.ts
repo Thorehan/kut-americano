@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import { giftsOn } from '../net/hediye';
 import { profile, saveProfile } from '../profile';
-import { sfx } from '../sfx';
+import { haptic, setTitresim, sfx, titresimAcik } from '../sfx';
 import type { IconName } from './icons';
-import { applyMotion, motionReduced } from './tokens';
+import { HAPTIC, applyMotion, motionReduced } from './tokens';
 
 /** Aç/kapa ayarı: Ayarlar penceresinde ve oyun içi menüde aynı. */
 export interface Secenek {
@@ -22,6 +22,17 @@ export const SES: Secenek = {
   flip: () => {
     sfx.setMuted(!sfx.muted);
     sfx.unlock();
+  },
+};
+
+/** Sesten ayrı, cihaza özel. Açılınca bir kez titreşir. Yalnız `titresimVar()` iken gösterilir. */
+export const TITRESIM: Secenek = {
+  name: 'Titreşim',
+  ic: () => 'vibrate',
+  on: titresimAcik,
+  flip: () => {
+    setTitresim(!titresimAcik());
+    haptic(HAPTIC.strong);
   },
 };
 

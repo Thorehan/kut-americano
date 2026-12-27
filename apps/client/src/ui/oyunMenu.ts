@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { GAME_H, GAME_W, UI } from '../layout';
-import { ANIMASYON, HEDIYELER, IFADELER, SES, type Secenek } from './ayarSecenek';
+import { titresimVar } from '../sfx';
+import { ANIMASYON, HEDIYELER, IFADELER, SES, TITRESIM, type Secenek } from './ayarSecenek';
 import { Button } from './Button';
 import { cilaIcGolge, cilaVar, cilaYuva } from './cila';
 import { icon } from './icons';
@@ -26,7 +27,7 @@ export const DOKUN = 96;
 const PAY = (DOKUN - KUTU_H) / 2;
 
 /**
- * Oyun içi MENÜ: Ayarlar'daki kutulardan masada işe yarayan dördü, altında satırlar, en altta "Maçtan Çık".
+ * Oyun içi MENÜ: Ayarlar'daki kutulardan masada işe yarayan dördü, altlarında (cihaz titreşebiliyorsa) boydan boya Titreşim, altında satırlar, en altta "Maçtan Çık".
  * Karartmayı ve kapanmayı çağıran yönetir: `ac` pencerenin boyuyla ve dikey ortasıyla bir kez çağrılır, dönen kaba çizilir.
  */
 export function oyunMenusu(scene: Phaser.Scene, k: OyunMenu, ac: (h: number, cy: number) => Phaser.GameObjects.Container) {
@@ -36,6 +37,10 @@ export function oyunMenusu(scene: Phaser.Scene, k: OyunMenu, ac: (h: number, cy:
   const kw = (w - ARA) / 2;
   [SES, IFADELER, HEDIYELER, ANIMASYON].forEach((t, i) => kutu(scene, icerik, (i % 2) * (kw + ARA), Math.floor(i / 2) * (KUTU_H + ARA), kw, t, k.degisti));
   let alt = 2 * KUTU_H + ARA;
+  if (titresimVar()) {
+    kutu(scene, icerik, 0, alt + ARA, w, TITRESIM, k.degisti);
+    alt += ARA + KUTU_H;
+  }
   const satirlar = oyunMenuRows(k);
   const cik = satirlar.pop()!;
   if (satirlar.length) alt += ARA + settingList(scene, icerik, 0, alt + ARA, w, satirlar, Infinity, PAY);
