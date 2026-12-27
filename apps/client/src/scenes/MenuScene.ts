@@ -1314,6 +1314,8 @@ export class MenuScene extends Phaser.Scene {
   /** Arama ışıltısı çizili mi ("Animasyon: az" kipinde döngü olmadığı için tween'den ayrı tutulur). */
   private searchOn = false;
   private matchBox: Phaser.GameObjects.Container | null = null;
+  /** Parmak basılıyken gelen maç güncellemesi: kalkınca çizilir. */
+  private matchBekle: Phaser.Time.TimerEvent | null = null;
 
   /**
    * Giriş sistemi açıksa çevrimiçi işten önce hesap ister; hazır olunca `go` sürer. Kapalıyken (bugün) ve kayıtlı
@@ -1705,6 +1707,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** fade: kapanış sönerek (§48); yeniden çizimde eskisi hemen kalkar. */
   private closeMatchBox(fade = true) {
+    this.matchBekle?.remove(false);
+    this.matchBekle = null;
     if (fade) popOut(this, this.matchBox);
     else this.matchBox?.destroy();
     this.matchBox = null;
@@ -1713,6 +1717,12 @@ export class MenuScene extends Phaser.Scene {
   /** Maç bulundu: 4 koltuk, Kabul / Reddet ve süre çubuğu (C2). Aynı maç güncellenirse yeniden çizilir. */
   private showMatchFound(seats: MatchSeat[], you: number, msLeft: number) {
     const fresh = !this.matchBox;
+    // başkası kabul edince kart baştan kurulur: o anda "Kabul Et"e basılıysa dokunuş boşa gitmesin
+    if (!fresh && this.input.manager.pointers.some((p) => p.isDown)) {
+      this.matchBekle?.remove(false);
+      this.matchBekle = this.time.delayedCall(80, () => this.showMatchFound(seats, you, msLeft - 80));
+      return;
+    }
     this.closeMatchBox(false);
     const c = this.add.container(0, 0).setDepth(1500);
     this.matchBox = c;
