@@ -194,7 +194,7 @@ export class TileLayer {
             Math.abs(img.x - p.x) > 0.5 || Math.abs(img.y - p.y) > 0.5 || Math.abs(img.scaleY - p.scale) > 0.002 || img.texture.key !== key;
           if (moved) this.animateTo(img, key, t, speed(id) ?? dur, null, land);
           else {
-            img.setDepth(p.depth);
+            img.setDepth(p.depth).setData('birakildi', false);
             if (land) this.onLand(land.kind, land.index);
           }
           img.setAlpha(t.dim ? 0.55 : p.alpha ?? 1);
@@ -227,6 +227,20 @@ export class TileLayer {
     }
   }
 
+  /** Yalnız ıstakada yer açan taşları kaydırır (sürüklerken): masanın geri kalanı yeniden çizilmez. */
+  kaydir(targets: Map<number, Target>) {
+    for (const [id, t] of targets) {
+      const img = this.sprites.get(id);
+      if (!img || img.getData('dragging') || this.kinds.get(id) !== 'rack') continue;
+      if (img.depth >= FLY_DEPTH || img.texture.key !== tileKey(t.tile)) continue; // çekilen taş hâlâ uçuyor: yolunu bozma
+      const p = t.place;
+      if (img.getData('yerX') === p.x && img.getData('yerY') === p.y) continue; // zaten oraya gidiyor
+      this.halt(img);
+      img.setDepth(p.depth).setData('yerX', p.x).setData('yerY', p.y);
+      this.scene.tweens.add({ targets: img, x: p.x, y: p.y, scaleX: p.scale, scaleY: p.scale, angle: p.angle ?? 0, alpha: p.alpha ?? 1, duration: 140, ease: 'Quad.easeOut' });
+    }
+  }
+
   /**
    * Taşı hedefine götürür. `land` verilirse (desteden/yandan çekilen, atılan, pere inen taş) uzak
    * uçuş hafif bir yay çizer, altında yumuşak gölge gider, yere değince 2 px oturur (§26 G3).
@@ -236,14 +250,16 @@ export class TileLayer {
     const tw = this.scene.tweens;
     const p = t.place;
     this.halt(img);
+    img.setData('yerX', p.x).setData('yerY', p.y);
     const delay = (o?.delay ?? 0) + (land?.delay ?? 0);
     const alpha = t.dim ? 0.55 : p.alpha ?? 1;
     const dist = Phaser.Math.Distance.Between(img.x, img.y, p.x, p.y);
     const far = dist > 40;
-    img.setDepth(far ? FLY_DEPTH + p.depth : p.depth);
+    // parmaktan bırakılan taş, yer açan komşularının üstünde oturur
+    img.setDepth(img.getData('birakildi') ? FLY_DEPTH + 500 + p.depth : far ? FLY_DEPTH + p.depth : p.depth);
     const arc = !!land && far && decorative();
     const done = () => {
-      img.setDepth(p.depth);
+      img.setDepth(p.depth).setData('birakildi', false);
       if (!land) return;
       if (!land.silent) this.onLand(land.kind, land.index);
       if (arc && img.active) tw.add({ targets: img, y: p.y + 2, duration: 60, yoyo: true, ease: 'Quad.easeOut' });

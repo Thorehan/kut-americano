@@ -425,6 +425,8 @@ const TURN_MS = DEFAULT_TIMING.turnMs;
 const CLAIM_MS = DEFAULT_TIMING.claimMs;
 /** Sunucu el başında bu kadar bekler; ilk sıranın süresi bundan sonra işler (core RoomTiming.roundHoldMs). */
 const ROUND_HOLD_MS = DEFAULT_TIMING.roundHoldMs;
+/** Sürüklenen taş bir yuvanın üstünde bu kadar durunca komşuları yer açar (ms). */
+const YER_AC_MS = 70;
 /** Kendi bağlantım bu kadar kopuk kalınca "Bağlantın koptu" şeridi çıkar (kısa dalgalanmada yanıp sönmesin). */
 const KOPUK_MS = 1000;
 /** İstekten sonra sıradakinin ortadan çekişi bu kadar gecikir: önce isteyenin alışı okunur (N17). */
@@ -637,6 +639,10 @@ export class TableScene extends Phaser.Scene {
   private groupDrag: { ids: number[]; lead: number } | null = null;
   /** Sürüklenen taşlar (tek ya da grup); durum güncellemesinde elden çıktıysa sürükleme iptal edilir (§49). */
   private dragIds: number[] | null = null;
+  /** Sürüklerken parmağın durduğu yuva (-1: yok): komşular bırakınca olacağı yere şimdiden kayar. */
+  private yerSlot = -1;
+  /** Parmağın geçtiği yuva; orada YER_AC_MS durunca yerSlot olur (ıstakadan geçip giden taş ötekileri oynatmasın). */
+  private yerAday = -1;
   /** Istakada basılı tutma (§26 F1): zamanlayıcılar, kalkacak per ve basışın başladığı an. */
   private press: { id: number; x: number; y: number; run: number[]; at: number; timer: Phaser.Time.TimerEvent; charge: Phaser.Time.TimerEvent } | null = null;
   private pressGroup: number[] | null = null;
@@ -1106,6 +1112,7 @@ export class TableScene extends Phaser.Scene {
         }
       }
       this.dragIds = this.groupDrag?.ids ?? [id];
+      this.yerSlot = this.yerAday = -1;
       for (const gid of this.dragIds) {
         const img = this.tiles.get(gid);
         if (!img) continue;
@@ -1122,9 +1129,10 @@ export class TableScene extends Phaser.Scene {
       // §43: el açıkken kendi per alanının sonunda "+ yeni per" yuvası çıksın (şeridin bırakma hedefi işi)
       if (this.canStageOnFloor()) this.sync();
     });
-    this.input.on('drag', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image, x: number, y: number) => {
+    this.input.on('drag', (p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image, x: number, y: number) => {
       if (this.dragBlocked || !this.dragging) return;
       obj.setPosition(x, y);
+      this.yerAra(p.worldX, p.worldY);
       const gd = this.groupDrag;
       if (!gd) return;
       const step = RACK.slotW * 0.98;
@@ -1144,7 +1152,8 @@ export class TableScene extends Phaser.Scene {
       this.dragIds = null;
       const gd = this.groupDrag;
       this.groupDrag = null;
-      for (const gid of gd?.ids ?? [obj.getData('id') as number]) this.tiles.get(gid)?.setData('dragging', false);
+      this.yerSlot = this.yerAday = -1;
+      for (const gid of gd?.ids ?? [obj.getData('id') as number]) this.tiles.get(gid)?.setData('dragging', false).setData('birakildi', true);
       this.pressDrag = false;
       this.clearPressFocus();
       // bırakma rayın açık hâline göre yapılır; sonra ray boşsa geri çekilir
@@ -3725,6 +3734,42 @@ export class TableScene extends Phaser.Scene {
     this.slots[target] = id;
   }
 
+  /** Parmak bir yuvanın üstünde kısa süre durunca komşular yer açar; ıstakadan çıkınca yerlerine döner. */
+  private yerAra(x: number, y: number) {
+    const slot = this.slotAt(x, y) ?? -1;
+    if (slot === this.yerAday) return;
+    this.yerAday = slot;
+    const ids = this.dragIds;
+    this.time.delayedCall(YER_AC_MS, () => {
+      if (!this.dragging || this.dragIds !== ids || this.yerAday !== slot || this.yerSlot === slot) return;
+      this.yerSlot = slot;
+      const byId = new Map(this.me.hand.map((t) => [t.id, t]));
+      const staged = new Set(this.staged.flat());
+      const cols = this.cols();
+      const hedef = new Map<number, Target>();
+      this.yerlesim().forEach((id, i) => {
+        const t = id === null || staged.has(id) ? undefined : byId.get(id);
+        if (t) hedef.set(t.id, this.rafHedef(t, i, cols));
+      });
+      this.tiles.kaydir(hedef);
+    });
+  }
+
+  /** Istakanın gösterilecek dizilimi: sürüklerken taş şu anki yuvaya bırakılmış gibi (aynı bırakma kuralı), yoksa dizilimin kendisi. */
+  private yerlesim(): (number | null)[] {
+    const ids = this.dragging ? this.dragIds : null;
+    if (!ids || this.yerSlot < 0 || !ids.every((id) => this.slots.includes(id))) return this.slots;
+    const asil = this.slots;
+    this.slots = [...asil];
+    try {
+      if (this.groupDrag) this.placeBlock(ids, this.yerSlot, this.groupDrag.lead);
+      else this.moveToSlot(ids[0], this.yerSlot);
+      return this.slots;
+    } finally {
+      this.slots = asil;
+    }
+  }
+
   // ================================================================ etkileşim
 
   private cancelPress() {
@@ -5247,32 +5292,10 @@ export class TableScene extends Phaser.Scene {
     // --- ıstaka
     const stagedIds = new Set(this.staged.flat());
     const cols = this.cols();
-    this.slots.forEach((id, i) => {
+    this.yerlesim().forEach((id, i) => {
       if (id === null || stagedIds.has(id)) return;
       const t = byId.get(id);
-      if (!t) return;
-      const { x, y, row, col } = this.slotPos(i, cols);
-      const sel = this.selected.has(id);
-      const focus = !sel && !!this.tutorial?.highlights.has(id);
-      const hint = !sel && this.assist && this.ctrl.game.isIslek(t);
-      const rot = this.rotated.has(id);
-      const faded = !!this.pressFocus && !this.pressFocus.includes(id); // basılı tutma odağı dışında (§26 F4)
-      // eklentideki taş durum yazısının altında; seçilince öne/yukarı çıkar
-      // §69 B: sıra/sütundan (15 sütunda bugünkü 200 + i, ray 160/230 + sütun); sıklaşmış elde sağdaki taş
-      // soldakinin üstünde, seçilen taş komşularının üstüne çıkar (tam görünür)
-      const rail = row === RACK.rows;
-      const depth = rail ? (sel ? 230 + col : 160 + Math.min(col, 14) + Math.max(0, col - 14) * 0.01) : sel && cols > RACK.cols ? 260 + col : 200 + row * RACK.cols + col;
-      const lift = rail ? (sel ? RAIL.lift : 0) : sel ? 16 : 0;
-      // yan çevrilmiş taş ıstakada alt kenara, rayda üst kenara hizalanır (rayda tam görünsün)
-      const drop = rot ? (rail ? -ROTATED_DROP : ROTATED_DROP) : 0;
-      targets.set(id, {
-        tile: t,
-        kind: 'rack',
-        selected: sel,
-        hint,
-        focus,
-        place: { x, y: y - lift + drop, scale: RACK.scale, depth, angle: rot ? 90 : 0, alpha: this.dealHide.has(id) || this.spilled ? 0 : faded ? 0.6 : undefined },
-      });
+      if (t) targets.set(id, this.rafHedef(t, i, cols));
     });
 
     // --- atılan taşlar (her yığında en üstteki 2 taş)
@@ -5469,6 +5492,33 @@ export class TableScene extends Phaser.Scene {
 
     this.updateHud();
     this.odakAfterSync();
+  }
+
+  /** Istakadaki taşın yeri ve görünüşü (i: yuvası). */
+  private rafHedef(t: Tile, i: number, cols: number): Target {
+    const id = t.id;
+    const { x, y, row, col } = this.slotPos(i, cols);
+    const sel = this.selected.has(id);
+    const focus = !sel && !!this.tutorial?.highlights.has(id);
+    const hint = !sel && this.assist && this.ctrl.game.isIslek(t);
+    const rot = this.rotated.has(id);
+    const faded = !!this.pressFocus && !this.pressFocus.includes(id); // basılı tutma odağı dışında (§26 F4)
+    // eklentideki taş durum yazısının altında; seçilince öne/yukarı çıkar
+    // §69 B: sıra/sütundan (15 sütunda bugünkü 200 + i, ray 160/230 + sütun); sıklaşmış elde sağdaki taş
+    // soldakinin üstünde, seçilen taş komşularının üstüne çıkar (tam görünür)
+    const rail = row === RACK.rows;
+    const depth = rail ? (sel ? 230 + col : 160 + Math.min(col, 14) + Math.max(0, col - 14) * 0.01) : sel && cols > RACK.cols ? 260 + col : 200 + row * RACK.cols + col;
+    const lift = rail ? (sel ? RAIL.lift : 0) : sel ? 16 : 0;
+    // yan çevrilmiş taş ıstakada alt kenara, rayda üst kenara hizalanır (rayda tam görünsün)
+    const drop = rot ? (rail ? -ROTATED_DROP : ROTATED_DROP) : 0;
+    return {
+      tile: t,
+      kind: 'rack',
+      selected: sel,
+      hint,
+      focus,
+      place: { x, y: y - lift + drop, scale: RACK.scale, depth, angle: rot ? 90 : 0, alpha: this.dealHide.has(id) || this.spilled ? 0 : faded ? 0.6 : undefined },
+    };
   }
 
   /**
