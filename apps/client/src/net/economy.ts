@@ -1,4 +1,4 @@
-import { TABLES } from '@kut/core';
+import { TUM_MASALAR } from '@kut/core';
 import { profile, saveProfile } from '../profile';
 import { connection } from './connection';
 
@@ -23,7 +23,7 @@ let lostFee: { amount: number; claimed: boolean } | null = null;
 let started = false;
 
 export function tableName(id: string): string {
-  return TABLES.find((t) => t.id === id)?.name ?? '';
+  return TUM_MASALAR.find((t) => t.id === id)?.name ?? '';
 }
 
 export function initEconomy() {

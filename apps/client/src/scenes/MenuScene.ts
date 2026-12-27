@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, roundsFor } from '@kut/core';
-import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccountWith, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress, tableLockOf } from '../account';
+import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccountWith, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
-import { NAME_MAX_TESTER, TABLES, tableFee } from '@kut/core';
-import type { MatchPref, MatchSeat, TableId } from '@kut/core';
+import { NAME_MAX_TESTER, tableFee } from '@kut/core';
+import type { MasaId, MatchPref, MatchSeat } from '@kut/core';
+import { donulecekMasa, masaKilidi, masalar, masalariOgren } from '../masalar';
 import { tableName } from '../net/economy';
 import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
 import { onlineMacCiz, type OnlineMacPenceresi, type Secim } from '../ui/onlineMac';
@@ -1277,13 +1278,14 @@ export class MenuScene extends Phaser.Scene {
     // ilk elde biri çıkıp maç bozulduysa: otomatik sıraya dön
     if (this.registry.get('requeue')) {
       this.registry.remove('requeue');
-      this.time.delayedCall(400, () => {
+      this.time.delayedCall(400, async () => {
         // maç bozuldu: son seçilen türle doğrudan sıraya dön (pencere açılmaz)
+        const tbl = await donulecekMasa(load('kut-online-table'), () => profile().kp);
+        if (!this.sys.isActive()) return;
         if (matchQueue.active || onlineLockLeft() > 0) return this.renderOnline();
         const p = profile();
         const pref = (load('kut-online-pref') as MatchPref) || 'short';
-        const tbl = (load('kut-online-table') as TableId) || 'caylak';
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, PREF_INFO[pref] ? pref : 'short', tableFee(tbl) <= p.kp ? tbl : 'caylak');
+        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, PREF_INFO[pref] ? pref : 'short', tbl);
         this.renderOnline();
       });
     }
@@ -1462,8 +1464,8 @@ export class MenuScene extends Phaser.Scene {
     const son = load('kut-online-pref') as MatchPref | null;
     const secti = !!son && !!PREF_INFO[son];
     // masa: giriş ücreti; pot (girişlerin toplamı) en iyi dereceyi alanın
-    let table: TableId = sec?.table ?? ((load('kut-online-table') as TableId) || 'caylak');
-    if (!TABLES.some((t) => t.id === table) || tableFee(table) > kp || !tableLockOf(table).open) table = 'caylak';
+    let table: MasaId = sec?.table ?? ((load('kut-online-table') as MasaId) || 'caylak');
+    if (!masalar().some((t) => t.id === table) || tableFee(table) > kp || !masaKilidi(table).open) table = 'caylak';
     const pencere = onlineMacCiz(this, c, {
       turler: (['short', 'full', 'elden', 'cift'] as const).map((id) => ({ id, ...PREF_INFO[id] })),
       pref: secti ? son : 'short',
@@ -1471,6 +1473,7 @@ export class MenuScene extends Phaser.Scene {
       secti,
       ...sec,
       table,
+      masalar: masalar(),
       kp,
       close,
       bilgi: (p) => this.showPrefInfo(p),
@@ -1493,17 +1496,34 @@ export class MenuScene extends Phaser.Scene {
       },
     });
     this.picker = pencere;
-    if (!sec) popIn(this, c);
+    if (!sec) {
+      popIn(this, c);
+      this.masalariSor(); // açılışta sunucuya ulaşılamadıysa
+    }
     ustaIpucu(this, 'mac', { kap: c, gecerli: () => pencere.secim().adim === 'tur' });
   }
 
   /** Açık Online Maç penceresi; yoksa null. */
   private picker: OnlineMacPenceresi | null = null;
 
+  /** Açık Online Maç penceresi yerinde yenilenir (adım, seçim ve kaydırma korunur). */
+  private pickerYenile() {
+    if (this.overlay && this.picker) this.showOnlinePicker(this.picker.secim());
+  }
+
+  /** Sunucunun açtığı masaları öğrenir; liste değiştiyse açık pencere yenilenir, yeni açılan masa kutlanır. */
+  private masalariSor() {
+    void masalariOgren().then((degisti) => {
+      if (!degisti || !this.sys.isActive()) return;
+      this.pickerYenile();
+      this.yeniMasaBak();
+    });
+  }
+
   /** Kilitli masanın açıklaması (seçim penceresinin üstünde ya da tek başına). */
-  private showTableLock(table: TableId) {
+  private showTableLock(table: MasaId) {
     popOut(this, this.prefInfo);
-    const w = kilitPenceresi(this, table, tableLockOf(table), 1100, () => {
+    const w = kilitPenceresi(this, table, masaKilidi(table), 1100, () => {
       if (this.prefInfo !== w.c) return;
       this.prefInfo = null;
       this.prefInfoClose = null;
@@ -1513,24 +1533,25 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** Yeni açılan masa: menüdeki öbür pencereler kapanınca bir kez kutlanır. */
+  private yeniMasaBak() {
+    if (!yeniMasa()) return;
+    this.whenFree(700, () => {
+      const t = yeniMasa(true);
+      if (!t) return;
+      haptic(HAPTIC.medium);
+      sfx.win();
+      const w = yeniMasaPenceresi(this, t, 1000, () => this.overlay === w.c && (this.overlay = null), () => connection.available && this.onlineTap());
+      this.overlay = w.c;
+    });
+  }
+
   private watchTables() {
-    const bak = () => {
-      if (!yeniMasa()) return;
-      this.whenFree(700, () => {
-        const t = yeniMasa(true);
-        if (!t) return;
-        haptic(HAPTIC.medium);
-        sfx.win();
-        const w = yeniMasaPenceresi(this, t, 1000, () => this.overlay === w.c && (this.overlay = null), () => connection.available && this.onlineTap());
-        this.overlay = w.c;
-      });
-    };
-    bak();
+    this.yeniMasaBak();
+    this.masalariSor();
     const off = onOnlineProgress(() => {
       if (!this.sys.isActive()) return;
-      // sayılar pencere açıkken değişirse kartlar yerinde yenilenir (adım, seçim ve kaydırma korunur)
-      if (this.overlay && this.picker) this.showOnlinePicker(this.picker.secim());
-      bak();
+      this.pickerYenile(); // sayılar pencere açıkken değişti
+      this.yeniMasaBak();
     });
     this.events.once('shutdown', off);
   }
@@ -1700,7 +1721,7 @@ export class MenuScene extends Phaser.Scene {
         if (guestMatches()?.left === 0) this.guestOver();
         else showNotice(this, 'warn', e.message);
       } else if (e.reason === 'kayit') void accountAsked(this, e.message).then((ok) => ok && this.sys.isActive() && this.onlineTap());
-      else if (e.reason === 'kilit' && !tableLockOf(e.table).open) this.showTableLock(e.table);
+      else if (e.reason === 'kilit' && !masaKilidi(e.table).open) this.showTableLock(e.table);
       else showNotice(this, e.requeued ? 'info' : 'warn', e.message);
       this.renderOnline();
     } else if (e.t === 'matchReady') {

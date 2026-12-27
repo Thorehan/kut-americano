@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { TABLES, type LockState, type TableId } from '@kut/core';
-import { accountId, onlineProgress, tableLockOf } from '../account';
+import { TUM_MASALAR, type LockState, type MasaId } from '@kut/core';
+import { accountId, onlineProgress } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
+import { masaKilidi, masalar } from '../masalar';
 import { KP } from '../profile';
 import { kosullar, masaAcilis, type Kosul, type MasaKayit } from '../view/masaKilit';
 import { Button } from './Button';
@@ -30,30 +31,32 @@ function yaz(k: MasaKayit) {
 }
 
 /** Yeni açılan masa; yoksa null. Kutlama kayda ancak gösterilirken geçer (`goster`): menüden erken çıkılırsa kaybolmaz. */
-export function yeniMasa(goster = false): TableId | null {
+export function yeniMasa(goster = false): MasaId | null {
   const id = accountId();
   if (!id || !onlineProgress()) return null;
-  const { kayit, kutla } = masaAcilis(oku(), id, (t) => tableLockOf(t).open);
+  const { kayit, kutla } = masaAcilis(oku(), id, (t) => masalar().some((m) => m.id === t) && masaKilidi(t).open);
   if (!kutla || goster) yaz(kayit);
   return kutla;
 }
 
-export const yeniMi = (t: TableId): boolean => {
+export const yeniMi = (t: MasaId): boolean => {
   const k = oku();
   return !!k && k.id === accountId() && k.yeni.includes(t);
 };
 /** Masa seçildi: YENİ etiketi kalkar. */
-export function masaGoruldu(t: TableId) {
+export function masaGoruldu(t: MasaId) {
   const k = oku();
   if (k?.yeni.includes(t)) yaz({ ...k, yeni: k.yeni.filter((x) => x !== t) });
 }
 
-const masaAdi = (t: TableId): string => TABLES.find((x) => x.id === t)!.name;
+const masaAdi = (t: MasaId): string => TUM_MASALAR.find((x) => x.id === t)!.name;
 
 /** Koşul satırı: ad, var/gerek ve altında ilerleme çizgisi; dolan koşul yeşil. */
 export function kosulSatiri(s: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, w: number, ad: string, k: Kosul, px: number, h: number) {
   const tamam = k.var >= k.gerek;
-  c.add(txt(s, x, y, ad, px, tamam ? '#9fe8bd' : UI.cream, 900).setOrigin(0, 0.5));
+  // iki satırlı adın son satırı değerle ve çizgiyle aynı hizada kalır
+  const a = txt(s, x, y, ad, px, tamam ? '#9fe8bd' : UI.cream, 900);
+  c.add(a.setOrigin(0, 1 - 0.5 / ad.split('\n').length));
   c.add(txt(s, x + w, y, `${k.var}/${k.gerek}`, px, tamam ? '#9fe8bd' : UI.goldHex, 900).setOrigin(1, 0.5));
   const g = s.add.graphics();
   const ly = y + px * 0.72;
@@ -92,11 +95,11 @@ function pencere(s: Phaser.Scene, H: number, baslik: string, depth: number, onCl
 }
 
 /** Kilitli masaya dokununca: iki koşul ve neyin sayıldığı. */
-export function kilitPenceresi(s: Phaser.Scene, table: TableId, lock: LockState, depth: number, onClose: () => void): MasaPenceresi {
+export function kilitPenceresi(s: Phaser.Scene, table: MasaId, lock: LockState, depth: number, onClose: () => void): MasaPenceresi {
   const H = 330;
   const { c, close, x0, y0 } = pencere(s, H, `${masaAdi(table).toLocaleUpperCase('tr')} MASASI`, depth, onClose);
   c.add(txt(s, GAME_W / 2, y0 + 58, 'Bu masa ikisi de dolunca açılır', 19, '#ffffff', 900).setOrigin(0.5));
-  kosullar(lock).forEach((k, i) => kosulSatiri(s, c, x0 + 60, y0 + 104 + i * 52, 440, k.uzun, k, 18, 8));
+  kosullar(table, lock, masalar()).forEach((k, i) => kosulSatiri(s, c, x0 + 60, y0 + 104 + i * 52, 440, k.uzun, k, 18, 8));
   c.add(txt(s, GAME_W / 2, y0 + 212, 'Yalnız online oyunlar sayılır, botlarla oynanan oyunlar sayılmaz.', 15, UI.muted, 800).setOrigin(0.5));
   c.add(new Button(s, GAME_W / 2, y0 + H - 56, 220, 60, 'Tamam', close, UI.green, 22));
   popIn(s, c);
@@ -104,9 +107,9 @@ export function kilitPenceresi(s: Phaser.Scene, table: TableId, lock: LockState,
 }
 
 /** Masa açıldı: kısa kutlama; hareket yalnız pencerenin açılışında ("Animasyon: az"da da aynı görünür). */
-export function yeniMasaPenceresi(s: Phaser.Scene, table: TableId, depth: number, onClose: () => void, git: () => void): MasaPenceresi {
+export function yeniMasaPenceresi(s: Phaser.Scene, table: MasaId, depth: number, onClose: () => void, git: () => void): MasaPenceresi {
   const H = 340;
-  const t = TABLES.find((x) => x.id === table)!;
+  const t = TUM_MASALAR.find((x) => x.id === table)!;
   const { c, close, y0 } = pencere(s, H, 'YENİ MASA', depth, onClose);
   const cx = GAME_W / 2;
   const cy = y0 + 108;

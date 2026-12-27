@@ -49,6 +49,8 @@ export type IconName =
   | 'crown'
   | 'eagle'
   | 'tea'
+  | 'tokmak'
+  | 'sorguc'
   | 'clipboard'
   | 'checkCircle'
   | 'globeStar'
@@ -782,6 +784,76 @@ const ICONS: Record<IconName, Draw> = {
     c.lineTo(66, 84);
     c.stroke();
     c.globalCompositeOperation = 'source-over';
+  },
+  // Ustabaşı masası: çapraz tokmak ve keski
+  tokmak: (c) => {
+    const parca = (aci: number, ciz: () => void) => {
+      c.save();
+      c.translate(48, 50);
+      c.rotate(aci);
+      ciz();
+      c.restore();
+    };
+    parca(-Math.PI / 4, () => {
+      rr(c, -5, -8, 10, 48, 4); // keski sapı
+      c.fill();
+      c.beginPath();
+      c.moveTo(-9, -40);
+      c.lineTo(9, -40);
+      c.lineTo(6, -12);
+      c.lineTo(-6, -12);
+      c.closePath();
+      c.fill();
+    });
+    parca(Math.PI / 4, () => {
+      c.globalCompositeOperation = 'destination-out'; // sapların kesiştiği yerde ince ara
+      rr(c, -9, -16, 18, 58, 5);
+      c.fill();
+      c.globalCompositeOperation = 'source-over';
+      rr(c, -5, -14, 10, 56, 4);
+      c.fill();
+      rr(c, -23, -42, 46, 26, 6);
+      c.fill();
+    });
+  },
+  // Paşa masası: kavuk, sarığı ve önündeki sorguç
+  sorguc: (c) => {
+    c.beginPath(); // dilimli kavuk
+    c.moveTo(22, 60);
+    c.bezierCurveTo(12, 32, 30, 10, 48, 10);
+    c.bezierCurveTo(66, 10, 84, 32, 74, 60);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.lineWidth = 3.5;
+    for (const x of [31, 65]) {
+      c.beginPath();
+      c.moveTo(48 + (x - 48) * 0.4, 12);
+      c.quadraticCurveTo(x + (x - 48) * 0.3, 32, x, 58);
+      c.stroke();
+    }
+    rr(c, 6, 53, 84, 34, 17);
+    c.fill();
+    c.beginPath(); // tüyün çevresindeki ince ara
+    c.ellipse(48, 38, 13, 27, 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    rr(c, 9, 57, 78, 27, 13.5); // sarık
+    c.fill();
+    c.beginPath(); // tüy
+    c.moveTo(48, 62);
+    c.bezierCurveTo(34, 46, 38, 26, 50, 14);
+    c.bezierCurveTo(60, 28, 62, 46, 48, 62);
+    c.closePath();
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath();
+    c.arc(48, 69, 10, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    c.beginPath();
+    c.arc(48, 69, 6.5, 0, Math.PI * 2);
+    c.fill();
   },
   tea: (c) => {
     // ince belli çay bardağı, tabak, buhar

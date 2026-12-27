@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { TABLES } from '@kut/core';
+import { TUM_MASALAR } from '@kut/core';
 import { masaDokusu, masaUygula, setMasaDokusu } from '../src/masaGorunumu';
 import { KENAR_KALIN, MASA_KENAR, susYerleri } from '../src/masaKenar';
 import { type ThemeFields, textureParts } from '../src/themePreview';
@@ -45,8 +45,9 @@ describe('online masanın görünümü', () => {
 
 describe('ahşap kenar', () => {
   it('her masa seviyesinin ayrı kenarı var; Çaylak sade ceviz', () => {
-    expect(Object.keys(MASA_KENAR)).toEqual(TABLES.map((t) => t.id));
-    expect(new Set(TABLES.map((t) => MASA_KENAR[t.id]?.metal.join())).size).toBe(TABLES.length);
+    expect(Object.keys(MASA_KENAR)).toEqual(TUM_MASALAR.map((t) => t.id));
+    expect(new Set(TUM_MASALAR.map((t) => JSON.stringify(MASA_KENAR[t.id]))).size).toBe(TUM_MASALAR.length);
+    for (const t of TUM_MASALAR) expect(MASA_KENAR[t.id]?.en ?? 6).toBeLessThan(KENAR_KALIN); // ceviz iki yanda görünür kalır
     expect(MASA_KENAR.caylak).toBeNull();
   });
 

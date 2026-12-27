@@ -5,7 +5,7 @@ import { Message, MsgPart, msg, tilePiece } from './mesaj';
 import { AddPosition, MAX_SERI_LAY, Meld, MeldKind, MeldShape, addPosition, asCift, asKind, asKut, asSeri, jokerSwapIndex, withJokerSwapped, withTile, MELD_NAMES, meldKinds, meldProblem } from './melds';
 import { type Rand, mulberry32, secureInt, secureRand, shuffle } from './rng';
 import { Color, Tile, createTileSet, sayiLi, tileName, tilePenalty } from './tiles';
-import type { TableId } from './match';
+import type { MasaId } from './match';
 import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId } from './cosmetics';
 import { possessive } from './nametext';
 
@@ -223,7 +223,7 @@ export interface GameState {
 /** cuha: arkadaş odasında oyunu başlatan kurucunun masası · seviye: Maç Ara'da masanın seviyesi. */
 export interface MasaGorunumu {
   cuha?: FeltId;
-  seviye?: TableId;
+  seviye?: MasaId;
 }
 
 export type Action =

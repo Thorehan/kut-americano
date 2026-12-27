@@ -5,7 +5,7 @@
 import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
-import { cleanTable, type RoomPlayer, type TableId } from './match';
+import { cleanTable, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
@@ -1002,7 +1002,7 @@ export class Room {
 
   /** Bu oyunda masanın görünümü: Maç Ara'da masa seviyesi, arkadaş odasında o andaki kurucunun masası; yoksa null. */
   private masaGorunumu(): MasaGorunumu | null {
-    if (this.isMatch) return this.table ? { seviye: cleanTable(this.table) as TableId } : null; // tanımadığı masada istemci sade kenar çizer
+    if (this.isMatch) return this.table ? { seviye: cleanTable(this.table) } : null; // tanımadığı masada istemci sade kenar çizer
     const host = this.seats[this.hostSeat];
     const cuha = host?.human ? cleanFeltId(this.kartOf(host)?.felt) : undefined;
     return cuha ? { cuha } : null;

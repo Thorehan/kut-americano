@@ -102,7 +102,7 @@ export type MMServerMsg =
   | { t: 'matchReady'; code: string; ticket: string }
   | { t: 'matchFailed'; requeued: boolean; message: string; reason?: 'kayit'; /** Misafirin maç hakkı bitti (misafir.ts); yoksa kayıt baştan şart. */ misafir?: GuestView }
   /** İstenen masa bu hesaba kilitli (masa.ts); sıraya alınmadı. Ek masa (EkMasaId) da gelebilir; yalnız onu isteyen istemciye gider. Eski istemci yalnız `message`ı gösterir. */
-  | { t: 'matchFailed'; requeued: false; message: string; reason: 'kilit'; table: TableId; masa: MasaView }
+  | { t: 'matchFailed'; requeued: false; message: string; reason: 'kilit'; table: MasaId; masa: MasaView }
   | { t: 'pong' };
 
 export interface MMClient {

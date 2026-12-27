@@ -1,4 +1,4 @@
-import type { MasaGorunumu, TableId } from '@kut/core';
+import type { MasaGorunumu, MasaId } from '@kut/core';
 import type { ThemeFields } from './themePreview';
 
 /**
@@ -10,7 +10,7 @@ import type { ThemeFields } from './themePreview';
 export interface MasaDokusu {
   /** Çuhanın kimliği; yoksa kendi seçimim. */
   cuha?: string;
-  kenar?: TableId;
+  kenar?: MasaId;
 }
 
 /** `cizilir`: bu sürümde o çuhanın çizimi var mı (yeni sunucu, eski uygulama: kendi masam kalır). */

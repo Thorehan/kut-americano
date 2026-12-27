@@ -205,6 +205,6 @@ export class QueueGate {
     if (!TABLE_LOCKS[table]) return go;
     if (failed) return no(LOCK_CHECK_FAILED);
     const masa = f?.masa ?? masaView(undefined);
-    return tableLock(table, masa).open ? go : no(lockText(table, masa), { reason: 'kilit', table: table as TableId, masa });
+    return tableLock(table, masa).open ? go : no(lockText(table, masa), { reason: 'kilit', table, masa });
   }
 }

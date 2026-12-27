@@ -1,5 +1,5 @@
 import { reportNet } from './online';
-import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, TableId } from '@kut/core';
+import { MMClientMsg, MMServerMsg, MatchPlayer, MatchPref, MasaId } from '@kut/core';
 import { accountToken, applyGuest, applyMasa } from '../account';
 import { SERVER_URLS } from './connection';
 
@@ -52,9 +52,9 @@ export class MatchQueue {
   pref: MatchPref = 'short';
 
   /** Seçilen masa (giriş ücreti). */
-  table: TableId = 'caylak';
+  table: MasaId = 'caylak';
 
-  join(me: MatchPlayer, pref: MatchPref = 'short', table: TableId = 'caylak') {
+  join(me: MatchPlayer, pref: MatchPref = 'short', table: MasaId = 'caylak') {
     if (this.active) return;
     this.active = true;
     this.me = me;

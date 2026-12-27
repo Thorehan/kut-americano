@@ -1,4 +1,4 @@
-import type { TableId } from '@kut/core';
+import type { MasaId } from '@kut/core';
 
 /**
  * §70 mağazada önizleme: masa çizimi için geçici görünüm. Profile yazılmaz; önizleme kapanınca
@@ -12,7 +12,7 @@ export interface ThemeFields {
   rackTheme: string;
   frame: string;
   /** Maç Ara masasının seviyesi: ahşap kenar buna göre çizilir (masaGorunumu.ts); yoksa bilinen kenar. */
-  kenar?: TableId;
+  kenar?: MasaId;
 }
 
 let over: Partial<ThemeFields> | null = null;

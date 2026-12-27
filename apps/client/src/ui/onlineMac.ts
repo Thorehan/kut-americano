@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { TABLES, tableFee, type MatchPref, type TableId } from '@kut/core';
-import { onlineProgress, tableLockOf } from '../account';
+import { tableFee, type MasaId, type MasaTanimi, type MatchPref } from '@kut/core';
+import { onlineProgress } from '../account';
 import { GAME_H, GAME_W, UI } from '../layout';
+import { masaKilidi } from '../masalar';
 import { KP } from '../profile';
 import { haptic, sfx } from '../sfx';
 import { tileKey } from '../textures';
@@ -34,7 +35,7 @@ export type Adim = 'tur' | 'masa';
 
 export interface Secim {
   pref: MatchPref;
-  table: TableId;
+  table: MasaId;
   adim: Adim;
   /** Masa sırasının kaydırması; yoksa seçili masa görünür açılır. */
   kay?: number;
@@ -44,12 +45,14 @@ export interface Secim {
 
 export interface OnlineMac extends Secim {
   turler: Tur[];
+  /** Gösterilen masalar, ücret sırasıyla. */
+  masalar: readonly MasaTanimi[];
   kp: number;
   close: () => void;
   bilgi: (p: MatchPref) => void;
-  kilitli: (t: TableId) => void;
+  kilitli: (t: MasaId) => void;
   kpAz: (eksik: number) => void;
-  ara: (p: MatchPref, t: TableId) => void;
+  ara: (p: MatchPref, t: MasaId) => void;
 }
 
 const [X, Y, W, H] = [30, 42, 1220, 660];
@@ -59,15 +62,18 @@ const [KART_W, KART_H, KART_Y] = [258, 356, Y + 126];
 /** Adım değişince yeni adım bu kadar süre dokunuş almaz: çift dokunuş alttaki masayı ya da Maç Ara'yı tetiklemesin. */
 const GECIS_KORUMA = 300;
 
-const MASA: Record<TableId, { cuha: number; koyu: number; kenar: number; ic: IconName }> = {
+/** `tel`: kenarın ortasındaki ince çizgi; `tas`: kenardaki sekiz süsün rengi; `desen`: çuhadaki küçük silik baklavaların rengi. */
+const MASA: Record<MasaId, { cuha: number; koyu: number; kenar: number; ic: IconName; tel?: number; tas?: number; desen?: number }> = {
   caylak: { cuha: 0x23935a, koyu: 0x176b41, kenar: 0x8a4f26, ic: 'dice' },
   esnaf: { cuha: 0x2384b8, koyu: 0x175f88, kenar: 0x8a4f26, ic: 'tea' },
   usta: { cuha: 0x7a4fd0, koyu: 0x563499, kenar: 0x5b3a22, ic: 'stars' },
+  ustabasi: { cuha: 0xc0741f, koyu: 0x8a4f12, kenar: 0x5b3a22, ic: 'tokmak', tel: 0xd3dbe6, desen: 0xffe2a8 },
   aga: { cuha: 0xb02a45, koyu: 0x7c1b30, kenar: 0xd9a944, ic: 'crown' },
+  pasa: { cuha: 0x24408f, koyu: 0x162a63, kenar: 0xf0bd48, ic: 'sorguc', tel: 0x1d357c, tas: 0xfff3c4, desen: 0xffe2a8 },
 };
 
 /** Üstten görünen küçük masa: ahşap kenar, çuha, dört yanda taşlar, ortada masanın simgesi (kilitliyse karartılmış, kilitli). */
-function masaResmi(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h: number, id: TableId, kilit: boolean) {
+function masaResmi(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h: number, id: MasaId, kilit: boolean) {
   const r = MASA[id];
   const R = h * 0.36;
   const [x0, y0] = [x - w / 2, y - h / 2];
@@ -79,8 +85,26 @@ function masaResmi(s: Phaser.Scene, c: Kap, x: number, y: number, w: number, h: 
   kutu(0x000000, 0.3, 3, 8, w, h, R);
   kutu(r.kenar, 1, 0, 0, w, h, R);
   kutu(0xffffff, 0.2, R * 0.8, 3, w - R * 1.6, 4, 2);
+  if (r.tel !== undefined) g.lineStyle(3, r.tel, 1).strokeRoundedRect(x0 + 5, y0 + 5, w - 10, h - 10, R - 4);
+  if (r.tas !== undefined) {
+    const k = (R - 5) * Math.SQRT1_2;
+    const yer = [-1, 1].flatMap((i) => [[i * (w / 2 - 5), 0], [0, i * (h / 2 - 5)], ...[-1, 1].map((j) => [i * (w / 2 - R + k), j * (h / 2 - R + k)])]);
+    for (const [dx, dy] of yer) {
+      g.fillStyle(r.koyu, 1).fillCircle(x + dx, y + dy, 5);
+      g.fillStyle(r.tas, 1).fillCircle(x + dx, y + dy, 3.4);
+    }
+  }
   kutu(r.koyu, 1, 10, 10, w - 20, h - 20, R - 8);
   kutu(r.cuha, 1, 16, 15, w - 32, h - 32, R - 13);
+  if (r.desen !== undefined) {
+    // taşların içinde kalan alan: köşelere taşmaz
+    g.fillStyle(r.desen, 0.16);
+    for (let j = -1; j <= 1; j++)
+      for (let i = -4; i <= 4; i++) {
+        const [px, py] = [x + i * 15 + (j ? 7.5 : 0), y + j * 13];
+        if (Math.abs(px - x) <= 60) g.fillPoints([[px, py - 5], [px + 4, py], [px, py + 5], [px - 4, py]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
+      }
+  }
   const taslar = (tx: number, ty: number, tw: number, th: number, n: number, dik: boolean) => {
     for (let i = 0; i < n; i++) {
       const a = (i - (n - 1) / 2) * ((dik ? th : tw) + 2);
@@ -194,9 +218,9 @@ function turAdimi(s: Phaser.Scene, c: Kap, o: OnlineMac, son: MatchPref | null, 
 }
 
 /** Masa kartı; dokunuşu sıra yönetir. Dönen işlev kartı seçili / seçili değil boyar. */
-function masaKarti(s: Phaser.Scene, k: Kap, t: (typeof TABLES)[number], kp: number): (secili: boolean) => void {
-  const lock = tableLockOf(t.id);
-  const d = masaDurum(t.fee, kp, lock);
+function masaKarti(s: Phaser.Scene, k: Kap, t: MasaTanimi, o: OnlineMac): (secili: boolean) => void {
+  const lock = masaKilidi(t.id);
+  const d = masaDurum(t.fee, o.kp, lock);
   const kilit = d === 'kilitli';
   const g = s.add.graphics();
   const alt = s.add.container(0, 0); // seçime göre değişen kısım
@@ -205,8 +229,10 @@ function masaKarti(s: Phaser.Scene, k: Kap, t: (typeof TABLES)[number], kp: numb
   masaResmi(s, k, cx, 76, KART_W - 52, 104, t.id, kilit);
   k.add(txt(s, cx, 160, t.name, 31, kilit ? '#cfe0dc' : '#ffffff', 900).setOrigin(0.5));
   kpSatiri(s, k, cx, 200, 'Giriş', t.fee, 22, d === 'kpaz' ? UI.redHex : '#ffffff');
-  if (kilit) kosullar(lock).forEach((o, i) => kosulSatiri(s, k, 20, 248 + i * 52, KART_W - 40, o.kisa, o, 20, 8));
-  else kpSatiri(s, k, cx, 238, 'Pot en çok', potEnCok(t.fee), 22, UI.goldHex);
+  if (kilit) {
+    let y = 248 - 52;
+    for (const q of kosullar(t.id, lock, o.masalar)) kosulSatiri(s, k, 20, (y += q.kisa.includes('\n') ? 76 : 52), KART_W - 40, q.kisa, q, 20, 8);
+  } else kpSatiri(s, k, cx, 238, 'Pot en çok', potEnCok(t.fee), 22, UI.goldHex);
   k.add(alt);
   return (secili) => {
     g.clear();
@@ -217,7 +243,7 @@ function masaKarti(s: Phaser.Scene, k: Kap, t: (typeof TABLES)[number], kp: numb
     cerceve(secili ? 0x1f6168 : kilit ? 0x0d2f34 : 0x17474e, 0, 21);
     kutu(0xffffff, 4, 4, KART_W - 8, KART_H * 0.3, 18, kilit ? 0.02 : 0.05);
     alt.removeAll(true);
-    if (d === 'kpaz') hap(s, alt, cx, 302, `${fmt(t.fee - kp)} ${KP} eksik`, 21, 0x5a1f1c, '#ffb3a8');
+    if (d === 'kpaz') hap(s, alt, cx, 302, `${fmt(t.fee - o.kp)} ${KP} eksik`, 21, 0x5a1f1c, '#ffb3a8');
     else if (secili) hap(s, alt, cx, 302, 'Seçildi', 21, UI.gold, '#3a2400');
     else if (!kilit) alt.add(txt(s, cx, 302, 'Seçmek için dokun', 19, UI.muted, 800).setOrigin(0.5));
     if (!kilit && yeniMi(t.id)) hap(s, alt, KART_W - 42, 2, 'YENİ', 18, 0x21a957, '#ffffff', 3);
@@ -228,23 +254,23 @@ function masaKarti(s: Phaser.Scene, k: Kap, t: (typeof TABLES)[number], kp: numb
  * Masa kartları tek sırada; sığmazsa parmakla, tekerlekle kayar. Dokunuş sıranın tek alanından gelir: parmak
  * KAYMA_ESIK'ten çok oynadıysa kaydırmadır, masa seçilmez; süzülen sırayı durduran dokunuş da seçmez.
  */
-function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: TableId, kay: number | undefined, dokun: (t: (typeof TABLES)[number]) => void) {
-  const sira: Sira = { x: X + 12, gor: W - 24, n: TABLES.length, w: KART_W, ara: 20, pay: 28 };
+function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: MasaId, kay: number | undefined, dokun: (t: MasaTanimi) => void) {
+  const sira: Sira = { x: X + 12, gor: W - 24, n: o.masalar.length, w: KART_W, ara: 20, pay: 28 };
   const { ilk, icerik, enCok } = siraOlcu(sira);
   const adimW = sira.w + sira.ara;
   const list = s.add.container(0, 0).setName('masa-sirasi');
   c.add(list);
-  const kaplar = TABLES.map((_, i) => s.add.container(ilk + i * adimW, KART_Y));
+  const kaplar = o.masalar.map((_, i) => s.add.container(ilk + i * adimW, KART_Y));
   list.add(kaplar);
-  const kartlar = TABLES.map((t, i) => masaKarti(s, kaplar[i], t, o.kp));
+  const kartlar = o.masalar.map((t, i) => masaKarti(s, kaplar[i], t, o));
   const ok = s.add.graphics().fillStyle(UI.gold, 1);
-  for (let i = 1; i < TABLES.length; i++) {
+  for (let i = 1; i < o.masalar.length; i++) {
     const x = ilk + i * adimW - sira.ara;
     ok.fillTriangle(x + 5, KART_Y + 62, x + 5, KART_Y + 90, x + 16, KART_Y + 76);
   }
   list.add(ok);
 
-  const st = { v: enCok ? siraGoster(sira, siraKonum(sira, kay ?? 0), Math.max(0, TABLES.findIndex((t) => t.id === table))) : 0 };
+  const st = { v: enCok ? siraGoster(sira, siraKonum(sira, kay ?? 0), Math.max(0, o.masalar.findIndex((t) => t.id === table))) : 0 };
   if (enCok && kay !== undefined) st.v = siraKonum(sira, kay); // yerinde yenileme: oyuncunun bıraktığı yer
   const ust = s.add.graphics();
   c.add(ust);
@@ -321,7 +347,7 @@ function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: TableId, kay: 
       const uzerinde = p.worldY >= alan.y && p.worldY <= alan.y + alan.height;
       if (kart < 0 || !uzerinde || siraKarti(sira, st.v, p.worldX) !== kart) return;
       if (enCok) his();
-      return dokun(TABLES[kart]);
+      return dokun(o.masalar[kart]);
     }
     const simdi = performance.now();
     const ms = simdi - iz[0].t;
@@ -346,7 +372,7 @@ function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: TableId, kay: 
     s.input.off('pointerup', birak);
     s.input.off('pointerupoutside', birak);
   });
-  return { boya: (t: TableId) => TABLES.forEach((m, i) => kartlar[i](m.id === t)), konum: () => st.v };
+  return { boya: (t: MasaId) => o.masalar.forEach((m, i) => kartlar[i](m.id === t)), konum: () => st.v };
 }
 
 /** Pencerenin çağırana açtığı kısım: o anki seçim (yerinde yenileme için) ve Android geri tuşu. */
@@ -385,7 +411,7 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
     ic.add(txt(s, X + W - 74, my + 15, 'Aynı türü seçenlerle eşleşirsin.', 19, UI.muted, 800).setOrigin(1, 0.5));
 
     const sira = masaSirasi(s, ic, o, table, kay, (m) => {
-      if (!tableLockOf(m.id).open) return o.kilitli(m.id);
+      if (!masaKilidi(m.id).open) return o.kilitli(m.id);
       masaGoruldu(m.id);
       if (m.fee > o.kp) {
         boya();
@@ -409,7 +435,7 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
     ic.add([ozet, giris]);
     const boya = () => {
       sira.boya(table);
-      ozet.setText(`${t.name} · ${TABLES.find((m) => m.id === table)!.name}`);
+      ozet.setText(`${t.name} · ${o.masalar.find((m) => m.id === table)!.name}`);
       giris.setText(`Giriş ${fmt(tableFee(table))} ${KP}`);
     };
     boya();
