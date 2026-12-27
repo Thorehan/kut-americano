@@ -300,6 +300,13 @@ describe('maç bulma (WebSocket /mm)', () => {
     b.ws.close();
     ca.close();
     cb.close();
+    // maç odası silinmişse biletle gelen kodu yanlış yazmış gibi uyarılmaz
+    for (const [ticket, yazi] of [['eski-bilet', 'Maça yetişemedin, yeniden ara.'], [undefined, 'Böyle bir oda yok. Kodu kontrol et.']]) {
+      const c = await client();
+      c.send({ t: 'join', code: 'ZZZZ', name: 'Geç', ticket });
+      expect(await c.wait('error')).toMatchObject({ message: yazi, fatal: true });
+      c.close();
+    }
   });
 });
 

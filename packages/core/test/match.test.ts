@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { Client, MMClient, MMServerMsg, MatchPlayer, Matchmaker, Room, ServerMsg } from '../src';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Client, MMClient, MMServerMsg, MatchPlayer, Matchmaker, Room, ServerMsg, noRoomText } from '../src';
 
 class FakeMM implements MMClient {
   msgs: MMServerMsg[] = [];
@@ -110,7 +110,7 @@ describe('maç odası', () => {
     const tickets = room.prepareMatch([{ name: 'A' }, { name: 'B' }], 'short', 20_000);
     const a = new FakeClient();
     const b = new FakeClient();
-    expect(room.join(a, 'x', {}, 'yanlış')).toBe('Geçersiz maç bileti.');
+    expect(room.join(a, 'x', {}, 'yanlış')).toBe('Maça yetişemedin, yeniden ara.');
     expect(room.join(a, 'x', {}, tickets[0])).toBe(0);
     expect(room.game).toBeNull();
     expect(room.join(b, 'x', {}, tickets[1])).toBe(1);
@@ -122,6 +122,42 @@ describe('maç odası', () => {
     expect(a.msgs.some((m) => m.t === 'cancelled')).toBe(true);
     expect(emptied).toBe(true);
     room.dispose();
+  });
+});
+
+describe('maça geç kalan', () => {
+  const T = { scale: 1, turnMs: 60_000, claimMs: 60_000, nextRoundMs: 1000, roundHoldMs: 10, disconnectGraceMs: 1000 };
+  const GEC = 'Maça yetişemedin, yeniden ara.';
+  afterEach(() => void vi.useRealTimers());
+  const mac = () => {
+    vi.useFakeTimers();
+    const room = new Room('GECK', 'solo', 'classic', T);
+    return { room, tickets: room.prepareMatch([{ name: 'A' }, { name: 'B' }], 'short', 20_000) };
+  };
+
+  it('kimse yetişemedi: bileti doğru da yanlış da olsa aynı yazı; biletsiz gelende eskisi', () => {
+    const { room, tickets } = mac();
+    vi.advanceTimersByTime(20_001);
+    expect(room.game).toBeNull();
+    for (const t of [...tickets, 'yanlış']) expect(room.join(new FakeClient(), 'x', {}, t)).toBe(GEC);
+    expect(room.join(new FakeClient(), 'x')).toBe('Geçersiz maç bileti.');
+    room.dispose();
+  });
+
+  it('öbür oyuncu geldi, maç başladı: geç kalan masaya alınmaz, aynı yazıyı görür', () => {
+    const { room, tickets } = mac();
+    expect(room.join(new FakeClient(), 'A', {}, tickets[0])).toBe(0);
+    vi.advanceTimersByTime(20_001);
+    expect(room.game).not.toBeNull();
+    for (const t of [tickets[1], 'yanlış']) expect(room.join(new FakeClient(), 'B', {}, t)).toBe(GEC);
+    expect(room.join(new FakeClient(), 'B')).toBe('Bu maç başladı.');
+    expect(room.humans).toBe(1);
+    room.dispose();
+  });
+
+  it('oda artık yoksa: biletle gelene aynı yazı, kodla gelene eskisi', () => {
+    expect(noRoomText('t1')).toBe(GEC);
+    for (const t of [undefined, '', null, 5]) expect(noRoomText(t)).toBe('Böyle bir oda yok. Kodu kontrol et.');
   });
 });
 

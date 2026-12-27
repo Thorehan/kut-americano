@@ -10,6 +10,7 @@ import {
   ClientMsg,
   DEFAULT_TIMING,
   MATCH_JOIN_MS,
+  noRoomText,
   MatchPref,
   prefGameOptions,
   TableId,
@@ -1063,7 +1064,7 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
       case 'join': {
-        if (!this.room) return client.send({ t: 'error', message: 'Böyle bir oda yok. Kodu kontrol et.', fatal: true });
+        if (!this.room) return client.send({ t: 'error', message: noRoomText(msg.ticket), fatal: true });
         const r = this.room.join(client, msg.name, msg, typeof msg.ticket === 'string' ? msg.ticket : undefined);
         if (typeof r === 'string') client.send({ t: 'error', message: r, fatal: true });
         return;

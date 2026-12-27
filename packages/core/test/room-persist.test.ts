@@ -121,7 +121,7 @@ describe('kalıcı oda: kayıt → JSON → geri yükleme', () => {
     expect(back.snapshot().matchDeadline).toBeGreaterThan(Date.now());
     const a = new FakeClient();
     const b = new FakeClient();
-    expect(back.join(a, 'x', {}, 'yanlış')).toBe('Geçersiz maç bileti.');
+    expect(back.join(a, 'x', {}, 'yanlış')).toBe('Maça yetişemedin, yeniden ara.');
     expect(back.join(a, 'x', {}, t0)).toBe(0);
     expect(back.join(b, 'x', {}, t1)).toBe(1);
     expect(back.game).not.toBeNull();

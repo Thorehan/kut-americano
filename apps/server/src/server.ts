@@ -5,6 +5,7 @@ import {
   ClientMsg,
   DEFAULT_TIMING,
   MATCH_JOIN_MS,
+  noRoomText,
   prefGameOptions,
   tableFee,
   MAX_PROFILE_BYTES,
@@ -801,7 +802,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       case 'join': {
         const room = rooms.get(normalizeCode(String(msg.code ?? '')));
-        if (!room) return client.send({ t: 'error', message: 'Böyle bir oda yok. Kodu kontrol et.', fatal: true });
+        if (!room) return client.send({ t: 'error', message: noRoomText(msg.ticket), fatal: true });
         if (client.room && client.room !== room) client.room.leave(client);
         const r = room.join(client, msg.name, msg, typeof msg.ticket === 'string' ? msg.ticket : undefined);
         if (typeof r === 'string') return client.send({ t: 'error', message: r, fatal: true });
