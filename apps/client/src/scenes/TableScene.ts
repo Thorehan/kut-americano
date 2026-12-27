@@ -156,6 +156,7 @@ import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
 import { nextRoundView } from '../view/nextRound';
 import { pencereSeridi } from '../view/seritYeri';
+import { BEKLE_MS, BekleyenTas, type Yer } from '../view/bekleyenTas';
 import { CLAIM_EXTRA_DELAY, CLAIM_FLY_MS, DRAW_AFTER_CLAIM_MS, claimPromptWaits } from '../view/claimTiming';
 import { DealMode, DealView, DeckPile, PILE_BOTTOM, PILE_S, TableSpill, WaitingStacks, drawPileLayers, makeStack } from '../view/DealView';
 import type { TableData } from './MenuScene';
@@ -637,6 +638,10 @@ export class TableScene extends Phaser.Scene {
   private groupDrag: { ids: number[]; lead: number } | null = null;
   /** Sürüklenen taşlar (tek ya da grup); durum güncellemesinde elden çıktıysa sürükleme iptal edilir (§49). */
   private dragIds: number[] | null = null;
+  /** Çevrim içi: yanıtı beklenen taşlar bırakıldıkları yerde durur (view/bekleyenTas). */
+  private bekleyen = new BekleyenTas();
+  /** Şu an işlenen bırakışta taşların yeri; bırakış dışında null (düğmeyle ya da pencereden yollanan hamle bekletmez). */
+  private birakis: Map<number, Yer> | null = null;
   /** Istakada basılı tutma (§26 F1): zamanlayıcılar, kalkacak per ve basışın başladığı an. */
   private press: { id: number; x: number; y: number; run: number[]; at: number; timer: Phaser.Time.TimerEvent; charge: Phaser.Time.TimerEvent } | null = null;
   private pressGroup: number[] | null = null;
@@ -805,6 +810,8 @@ export class TableScene extends Phaser.Scene {
     this.wasPaused = false;
     this.hadVote = false;
     this.netDownAt = 0;
+    this.bekleyen.birak();
+    this.birakis = null;
     this.overlay = null;
     this.overlayKind = 'none';
     this.overlayTimers = [];
@@ -898,6 +905,7 @@ export class TableScene extends Phaser.Scene {
       };
     }
     this.ctrl.onError((msg) => {
+      this.bekleyen.birak(); // hamle reddedildi: taş ıstakaya döner
       this.showError(msg);
       this.sync();
     });
@@ -972,7 +980,13 @@ export class TableScene extends Phaser.Scene {
       const offConn = connection.onStatus((st) => {
         if (this.ctrl instanceof OnlineController) this.ctrl.hazirSil();
         if (st === 'open') up();
-        else down();
+        else {
+          down();
+          if (this.bekleyen.var()) {
+            this.bekleyen.birak();
+            this.sync();
+          }
+        }
       });
       // ağ sessizce gidince soket uzun süre açık görünebilir: yoklanır, 4 sn'de hiçbir ileti gelmezse kopmuş sayılır
       let rx = 0;
@@ -1065,9 +1079,10 @@ export class TableScene extends Phaser.Scene {
       const id = obj.getData?.('id');
       if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep()) return;
       this.cancelPress();
+      if (this.bekleyen.var([id])) return;
       // geçerli bir yan yana perin içinde değilse hiçbir şey başlamaz (kısa dokunuş ve sürükleme aynı)
       const run = this.rackRun(id);
-      if (!run) return;
+      if (!run || this.bekleyen.var(run)) return;
       this.press = {
         id,
         x: p.worldX,
@@ -1088,7 +1103,7 @@ export class TableScene extends Phaser.Scene {
     this.input.on('pointerupoutside', () => this.endPress());
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
-      this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy || this.pinching();
+      this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy || this.pinching() || this.bekleyen.var([obj.getData('id') as number]);
       if (this.dragBlocked) return;
       this.dragging = true;
       this.closeIstakaMenu();
@@ -1154,8 +1169,10 @@ export class TableScene extends Phaser.Scene {
       // bırakma rayın açık hâline göre yapılır; sonra ray boşsa geri çekilir
       const railDrag = this.railDrag;
       this.railDrag = false;
+      this.birakis = new Map((gd?.ids ?? [obj.getData('id') as number]).map((gid) => [gid, { x: this.tiles.get(gid)?.x ?? p.worldX, y: this.tiles.get(gid)?.y ?? p.worldY }]));
       if (gd) this.onGroupDrop(gd.ids, gd.lead, p.worldX, p.worldY);
       else this.onDrop(obj.getData('id') as number, p.worldX, p.worldY);
+      this.birakis = null;
       if (railDrag) this.updateStep();
     });
     // basılı tutma odağı her karede taşların yerini izler (sahne olayları yeniden açılışta kalıcı: kapanınca çıkar)
@@ -2816,9 +2833,21 @@ export class TableScene extends Phaser.Scene {
     }
     const err = this.ctrl.act(action);
     if (err) this.showError(err, target);
-    else hideNotice(this); // başarılı hamle eski uyarıyı kaldırır
+    else {
+      this.beklet(action);
+      hideNotice(this); // başarılı hamle eski uyarıyı kaldırır
+    }
     this.sync();
     return !err;
+  }
+
+  /** Sürüklenip bırakılan taşın hamlesi sunucuya yollandı: yanıt gelene dek taş bırakıldığı yerde bekler. */
+  private beklet(action: Action) {
+    if (!this.ctrl.online || !this.birakis || connection.status !== 'open') return;
+    const ids = action.type === 'discard' || action.type === 'addToMeld' || action.type === 'swapJoker' ? [action.tileId] : action.type === 'finishDoubleOkey' ? [...this.birakis.keys()] : [];
+    if (!ids.length) return;
+    this.bekleyen.beklet(ids, this.birakis, Date.now());
+    this.time.delayedCall(BEKLE_MS + 20, () => this.bekleyen.var() && this.sync());
   }
 
   /**
@@ -3899,6 +3928,7 @@ export class TableScene extends Phaser.Scene {
     sfx.unlock();
     if (this.pinching()) return;
     if (this.dealBusy) return;
+    if (this.bekleyen.var([id])) return; // hamlesi yollandı, yanıtı bekleniyor
     // öğreticinin anlatım adımı: taş seçilmez, dokunmak "Devam" sayılır
     if (this.tutorial?.infoStep()) {
       this.tutorial.tapAdvance();
@@ -4512,6 +4542,7 @@ export class TableScene extends Phaser.Scene {
         failed = true;
         break;
       }
+      this.beklet(action);
       this.selected.delete(t.id);
     }
     if (failed) {
@@ -5251,10 +5282,13 @@ export class TableScene extends Phaser.Scene {
     // --- ıstaka
     const stagedIds = new Set(this.staged.flat());
     const cols = this.cols();
+    this.bekleyen.guncelle(this.myAction && !this.paused, new Set(this.me.hand.map((t) => t.id)), Date.now());
     this.slots.forEach((id, i) => {
       if (id === null || stagedIds.has(id)) return;
       const t = byId.get(id);
       if (!t) return;
+      const bek = this.bekleyen.yer(id);
+      if (bek) return void targets.set(id, { tile: t, kind: 'rack', place: { x: bek.x, y: bek.y, scale: RACK.scale, depth: 460 } });
       const { x, y, row, col } = this.slotPos(i, cols);
       const sel = this.selected.has(id);
       const focus = !sel && !!this.tutorial?.highlights.has(id);
