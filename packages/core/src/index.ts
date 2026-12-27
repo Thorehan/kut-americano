@@ -49,3 +49,4 @@ export * from './ilkOdul';
 export * from './sureli';
 export * from './parca';
 export * from './sayac';
+export * from './genelSinir';

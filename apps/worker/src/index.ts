@@ -94,6 +94,12 @@ import {
   GIZLILIK_PATH,
   gizlilikAcik,
   SAYAC_PATH,
+  type GenelSinir,
+  PencereSayaci,
+  type SayimSonucu,
+  type SinirTuru,
+  agAnahtari,
+  genelSinirOku,
   SayacArtis,
   SayacDeposu,
   SayacGun,
@@ -333,6 +339,8 @@ export interface Env extends SsvEnv {
   SURELI_SATIS?: string;
   /** '1': gizlilik bilgilendirmesinin görüldüğü (metin sürümü, zaman) hesaba yazılır (core/gizlilikKayit.ts). Yoksa uç 404. */
   GIZLILIK_KAYIT?: string;
+  /** Genel istek sınırı (JSON; core/genelSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
+  GENEL_SINIR?: string;
   /** '1': günlük toplam sayaçlar (core/sayac.ts). Yoksa hiçbir şey yazılmaz, uç 404. Gizli değişken olarak girilir. */
   GUNLUK_SAYAC?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
@@ -427,6 +435,49 @@ function authOpFor(req: Request, env: Env, path: string): AuthOp | null {
   if (env.GIRIS !== '1' && !keep) return null;
   const op = authOpOf(req.method, path, !!providerConfig(env));
   return op && (env.GIRIS === '1' || isKeepOp(op)) ? op : null;
+}
+
+// Genel istek sınırı. Sayaçlar Worker kopyasının belleğinde: ek istek ve depo yazması yok.
+let sinirAyar: { raw: string; ayar: GenelSinir | null } | null = null;
+function sinirOf(env: Env): GenelSinir | null {
+  if (!env.GENEL_SINIR) return null;
+  if (sinirAyar?.raw !== env.GENEL_SINIR) {
+    sinirAyar = { raw: env.GENEL_SINIR, ayar: genelSinirOku(env.GENEL_SINIR) };
+    if (!sinirAyar.ayar) console.error('GENEL_SINIR okunamadı: sınır kapalı');
+  }
+  return sinirAyar.ayar;
+}
+const agSayac = { istek: new PencereSayaci(), baglanti: new PencereSayaci() };
+
+/** Geri çevrilecek mi. Kayda yalnız tür düşer; adres ve değer yazılmaz. */
+function sinirAsti(ayar: GenelSinir, tur: SinirTuru, r: SayimSonucu): boolean {
+  if (r === 'ilk') console.warn(`genel sınır: ${tur}${ayar.izle ? ' (izleme)' : ''}`);
+  return r !== 'gec' && !ayar.izle;
+}
+
+function agSinirda(req: Request, env: Env, tur: 'istek' | 'baglanti'): boolean {
+  const ayar = sinirOf(env);
+  const d = ayar?.[tur];
+  return !!ayar && !!d && sinirAsti(ayar, tur, agSayac[tur].say(agAnahtari(clientIp(req)), d));
+}
+
+/** Yeni hesap: seyrek ve kalıcı kayıt açtığı için bütün Worker kopyalarında ortak sayılır (ağ nesnesinin belleği). */
+async function hesapSinirda(req: Request, env: Env): Promise<boolean> {
+  const ayar = sinirOf(env);
+  const d = ayar?.hesap;
+  if (!ayar || !d) return false;
+  const r = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(`ip:${agAnahtari(clientIp(req))}`)).genelSay(d.max, d.ms).catch((): SayimSonucu => 'gec');
+  return sinirAsti(ayar, 'hesap', r);
+}
+
+/** Tek bağlantının ileti sayacı; sınırı aşan ileti okunmadan atılır, bağlantı açık kalır. */
+class IletiSayaci {
+  private s = new PencereSayaci();
+  fazla(env: Env): boolean {
+    const ayar = sinirOf(env);
+    const d = ayar?.ileti;
+    return !!ayar && !!d && sinirAsti(ayar, 'ileti', this.s.say('', d));
+  }
 }
 
 const TOO_FAST: ApiResult = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra yeniden dene.' } };
@@ -535,6 +586,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const json = (r: ApiResult) => new Response(JSON.stringify(r.body), { status: r.status, headers: { ...cors, 'content-type': 'application/json; charset=utf-8' } });
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (!okOrigin) return json({ status: 403, body: { error: 'origin not allowed' } });
+  if (agSinirda(req, env, 'istek')) return json(TOO_FAST);
 
   let body: unknown = null;
   const friendsOp = friendsOpOf(req.method, path);
@@ -571,6 +623,7 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (env.GIRIS === '1' && env.DEV_MAIL === '1' && path === '/v1/dev/outbox' && req.method === 'GET')
     return json({ status: 200, body: { mails: await env.ACCOUNTS.get(env.ACCOUNTS.idFromName('dev:outbox')).outboxList(url.searchParams.get('to') ?? '') } });
   if (path === '/v1/account' && req.method === 'POST') {
+    if (await hesapSinirda(req, env)) return json(TOO_FAST);
     const { id, secret } = newAccountCredentials();
     return json(await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).create(id, secret));
   }
@@ -776,6 +829,7 @@ export default {
     const allowed = allowedOrigins(env);
     const origin = req.headers.get('Origin') ?? '';
     if (allowed.length && !allowed.includes(origin)) return new Response('origin not allowed', { status: 403 });
+    if (agSinirda(req, env, 'baglanti')) return new Response('too many requests', { status: 429 });
 
     if (url.pathname === '/mm') return env.MATCH.get(env.MATCH.idFromName('global')).fetch(req);
     if (url.pathname === '/presence') return env.PRESENCE.get(env.PRESENCE.idFromName('global')).fetch(req);
@@ -879,7 +933,9 @@ export class RoomDO extends DurableObject<Env> {
           () => client.send({ t: 'error', message: NEED_ACCOUNT, fatal: true, reason: 'kayit' }),
         )
       : null;
+    const sayac = new IletiSayaci();
     serverSide.addEventListener('message', (e) => {
+      if (sayac.fazla(this.env)) return;
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
       let msg: ClientMsg;
@@ -1776,6 +1832,13 @@ export class AccountDO extends DurableObject<Env> {
     return w.hit(kind);
   }
 
+  /** Genel sınırın yeni hesap sayacı: yalnız Worker içinden, ağ nesnesinin belleğinde. */
+  private genelSayac = new PencereSayaci();
+
+  async genelSay(max: number, ms: number): Promise<SayimSonucu> {
+    return this.genelSayac.say('', { max, ms });
+  }
+
   /** Test girişi denemeleri: ağ sayacı yalnız bellekte; genel sayaç depoda (nesne uyusa da sıfırlanmaz). */
   private testIp = new Map<TestTry, TryCount>();
 
@@ -1861,7 +1924,13 @@ export class PresenceDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: clientSide });
   }
 
+  /** Bağlantı başına ileti sayacı; nesne uyursa sıfırlanır (uyuyan bağlantı zaten ileti göndermiyordur). */
+  private iletiler = new WeakMap<WebSocket, IletiSayaci>();
+
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    let sayac = this.iletiler.get(ws);
+    if (!sayac) this.iletiler.set(ws, (sayac = new IletiSayaci()));
+    if (sayac.fazla(this.env)) return;
     if (typeof data !== 'string' || data.length > MAX_MSG) return;
     await this.hub.message(this.wrap(ws), data);
   }
@@ -1992,7 +2061,9 @@ export class MatchmakerDO extends DurableObject<Env> {
       run: (m, guest) => this.mm.handle(client, m, guest),
       send: client.send,
     });
+    const sayac = new IletiSayaci();
     serverSide.addEventListener('message', (e) => {
+      if (sayac.fazla(this.env)) return;
       const data = typeof e.data === 'string' ? e.data : '';
       if (!data || data.length > MAX_MSG) return;
       try {
