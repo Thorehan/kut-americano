@@ -46,6 +46,20 @@ describe('ana menü alt şeridi', () => {
     expect(say('PILE_TOP') + say('PILE_MAX_H')).toBeLessThanOrEqual(SERIT.y - 4);
   });
 
+  it('davetle gelenin şeridi panelin tam ortasında; öğeleri yarıdan kesmez', () => {
+    const r = oku('ui/referral.ts');
+    expect(r).toContain('const cy = SERIT_ORTA;');
+    expect(Number(/const H = (\d+);/.exec(r)![1])).toBeLessThanOrEqual(SERIT.h);
+    // ortadaki dört öğeyi tam örter, iki uçtakine değmez
+    const w = Number(/const W = (\d+);/.exec(r)![1]);
+    const y = seritYerlesim(YAZI);
+    const yarim = SERIT.dugmeW / 2;
+    expect(640 - w / 2).toBeLessThan(y[1].dugme - yarim);
+    expect(640 - w / 2).toBeGreaterThan(y[0].yazi + YAZI[0]);
+    expect(640 + w / 2).toBeGreaterThan(y[4].yazi + YAZI[4]);
+    expect(640 + w / 2).toBeLessThan(y[5].dugme - yarim);
+  });
+
   it('altı öğe aynı sırada', () => {
     const m = oku('scenes/MenuScene.ts');
     const b = m.slice(m.indexOf('private buildDock()'), m.indexOf('private startTutorial('));
