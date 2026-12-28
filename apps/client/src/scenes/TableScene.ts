@@ -77,6 +77,7 @@ import { adHarfi, susturmaKalir } from '../view/koltukAdi';
 import { kutuAc } from '../ui/parcaKutusu';
 import { KAZANIM, kazanimCiz } from '../ui/kazanimCiz';
 import { ESLESME_MS, eslesmeKisileri, eslesmeVar } from '../eslesme';
+import { TEKRAR_KEY, sonArama } from '../tekrarAra';
 import { eslesmeKart } from '../ui/eslesmeKart';
 import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
 import {
@@ -7210,6 +7211,16 @@ export class TableScene extends Phaser.Scene {
   /** Bu oyunda bitirdiğim el sayısı (Üçleme rozeti için). */
   private roundsWonThisGame = 0;
 
+  /** Maç Ara maçının sonu: "Yeniden ara" ile iki sıra düğme. Kürsü alçalır, altındakiler yukarı kayar, pencere biraz uzar. */
+  private get ikiSira(): boolean {
+    return !!this.ctrl.online && !!this.mode.match;
+  }
+
+  /** Oyun sonu penceresinin yüksekliği. */
+  private get sonucH(): number {
+    return this.ikiSira ? 656 : 640;
+  }
+
   /**
    * Oyun sonu: okey taşından kürsü. Basamaklar üzerinde dev 1-2-3 yazan taşlar (renkleri
    * taşlardaki gibi: kırmızı 1, mavi 2, siyah 3); oyuncular avatarlarıyla basamakların üstünde.
@@ -7224,8 +7235,9 @@ export class TableScene extends Phaser.Scene {
     const RISE_RAYS = 420; // ışınlar birinci basamak yükselince belirir
     const s = this.s;
     const cx = GAME_W / 2;
+    const ikiSira = this.ikiSira;
     const W = 900;
-    const H = 640;
+    const H = this.sonucH;
     const top = GAME_H / 2 - H / 2;
     const c = this.openOverlay('final', W, H, true);
     type Entry = { name: string; sub: string; score: number; mine: boolean; avatar: string; color: number };
@@ -7256,10 +7268,11 @@ export class TableScene extends Phaser.Scene {
     // kürsü
     // kazanım sayaçları varken kürsü onlara yer açar (eşlide altında takım adları da var)
     const sayac = this.finalGain?.sayac ?? [];
-    const baseY = top + (!sayac.length ? 400 : s.mode === 'solo' ? 382 : 356);
+    const baseY = top + (!sayac.length ? 400 : s.mode === 'solo' ? 382 : 356) - (ikiSira ? 41 : 0);
     const steps = entries.length >= 3 ? [1, 0, 2] : [1, 0]; // ekrandaki sıra: 2. · 1. · 3.
     const stepX = entries.length >= 3 ? [-220, 0, 220] : [-130, 130];
-    const stepH = sayac.length && s.mode !== 'solo' ? [116, 92, 82] : [150, 112, 82];
+    const dar = sayac.length > 0 && s.mode !== 'solo';
+    const stepH = ikiSira && dar ? [90, 78, 78] : ikiSira || dar ? [116, 92, 82] : [150, 112, 82];
     const numColor = ['#d23b3b', '#2f6fd6', '#262626'];
     const team = s.mode !== 'solo';
     // isim basamağın (çerçevesinin) tepesinden, avatar isimden ayrı durur (§68: yazı/simge birbirine değmez)
@@ -7414,7 +7427,7 @@ export class TableScene extends Phaser.Scene {
     // ödül şeridi
     const fg = this.finalGain;
     if (fg) {
-      const ry = top + H - 122;
+      const ry = top + H - (ikiSira ? 181 : 122);
       const rg = this.add.graphics();
       rg.fillStyle(0x06191b, 0.85);
       rg.fillRoundedRect(cx - 330, ry - 30, 660, 60, 26);
@@ -7489,7 +7502,7 @@ export class TableScene extends Phaser.Scene {
     // kazanımlar sırayla: KP kutusu (kürsüyle birlikte) → sayaçlar → parça kutusu; boş yere dokununca hepsi hemen görünür
     const sayBasla = rise ? 260 + 300 + RISE : 0;
     const sayim: Phaser.Tweens.Tween[] = [];
-    const sayBitir = sayac.length ? kazanimCiz(this, c, sayac, cx, top + 436, rise ? sayBasla : null, sayim) : null;
+    const sayBitir = sayac.length ? kazanimCiz(this, c, sayac, cx, top + (ikiSira ? 391 : 436), rise ? sayBasla : null, sayim) : null;
     const kutuBitir = this.oyunKutu || this.kutuYok ? this.kutuKosesi(c, rise ? sayBasla + sayac.length * KAZANIM.adim : 0) : null;
     this.overlayTimers.push(...sayim);
     if (rise)
@@ -7500,6 +7513,19 @@ export class TableScene extends Phaser.Scene {
 
     // butonlar: yeni oyun / lobi · puan tablosu · menü
     const by = top + H - 55; // N41: alt sıra düğmelerinin dudağı pencere kenarından 24 px yukarıda biter (merkez = alt kenar − 24 − yükseklik/2)
+    if (ikiSira) {
+      // üst sıra ödül şeridi genişliğinde (660), ikisi de pencerenin ortasına göre; yeşil yalnız ana düğme
+      const [w1, w2, h, ara] = [323, 200, 54, 14];
+      const y2 = top + H - 24 - h / 2;
+      const y1 = y2 - h - 10;
+      const x = (w: number, sag: boolean) => cx + ((sag ? 1 : -1) * (w + ara)) / 2;
+      const tekrar = new Button(this, x(w1, false), y1, w1, h, 'Yeniden ara', () => this.yenidenAra(), UI.green, 22).setIcon(icon('play'), 26);
+      c.add(netButton(tekrar, () => tekrar.setColor(UI.green)));
+      c.add(new Button(this, x(w1, true), y1, w1, h, 'Lobiye Dön', () => this.scene.start('lobby', {}), UI.slate, 22).setIcon(icon('globe'), 28));
+      c.add(new Button(this, x(w2, false), y2, w2, h, 'Tablo', () => this.showScores(() => this.showFinal()), UI.blue, 19).setIcon(icon('list'), 28));
+      c.add(new Button(this, x(w2, true), y2, w2, h, 'Menü', () => this.exitToMenu(), UI.slate, 19).setIcon(icon('back'), 24));
+      return;
+    }
     if (this.ctrl.online) {
       c.add(new Button(this, cx - 190, by, 250, 62, 'Lobiye Dön', () => this.scene.start('lobby', {}), UI.green, 21).setIcon(icon('globe'), 28));
     } else {
@@ -7522,7 +7548,7 @@ export class TableScene extends Phaser.Scene {
   private kutuKosesi(c: Phaser.GameObjects.Container, bekle: number): () => void {
     const k = this.oyunKutu;
     const x = GAME_W / 2 - 450 + 150;
-    const y = GAME_H / 2 - 320 + 44;
+    const y = GAME_H / 2 - this.sonucH / 2 + 44;
     // pencere açılırken nesneler iç kaba taşınır (popIn): köşe kendi kabında durur
     const ic = this.add.container(0, 0);
     const kap = c.list.find((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.x === GAME_W / 2 && o.y === GAME_H / 2 && o !== c);
@@ -8065,6 +8091,13 @@ export class TableScene extends Phaser.Scene {
       const pen = recordLeave();
       this.registry.set('leavePenalty', pen);
     }
+    this.exitToMenu();
+  }
+
+  /** Biten Maç Ara maçından aynı tür ve masayla yeni arama: menüye dönülür, arama orada başlar (denetimler menüdeki gibi). */
+  private yenidenAra() {
+    if (netYok(this)) return;
+    this.registry.set(TEKRAR_KEY, sonArama(this.s.masa?.seviye));
     this.exitToMenu();
   }
 

@@ -5,9 +5,10 @@ import { ownerSeal } from '../ui/ownerMark';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
-import { NAME_MAX_TESTER, tableFee } from '@kut/core';
+import { NAME_MAX_TESTER, ekMasaMi, tableFee } from '@kut/core';
 import type { MasaId, MatchPref, MatchSeat } from '@kut/core';
 import { donulecekMasa, masaKilidi, masalar, masalariOgren } from '../masalar';
+import { TEKRAR_KEY, type Tekrar } from '../tekrarAra';
 import { tableName } from '../net/economy';
 import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
 import { onlineMacCiz, type OnlineMacPenceresi, type Secim } from '../ui/onlineMac';
@@ -436,7 +437,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Usta'nın menü balonu: açılış pencereleri (0,9–1,5 sn'de gelir) kapanıp ekran bir süre boş kalınca. */
   private ustaMenu() {
-    this.time.delayedCall(900, () => ustaIpucu(this, 'menu', { sakin: 1400, mesgul: () => this.gunlukSirada }));
+    this.time.delayedCall(900, () => ustaIpucu(this, 'menu', { sakin: 1400, mesgul: () => this.gunlukSirada || this.tekrarAraniyor() }));
   }
 
   /** İlk açılış: Usta karşılar. Öğretici seçimi bugünkü pencereyle; "Oyuna geç" deneyim sorusunu açılışta bir daha sormaz. */
@@ -457,7 +458,15 @@ export class MenuScene extends Phaser.Scene {
    * kendisi bir pencere açtıysa (Ayarlar, test araçları, hediye kodu…) üstüne açılmaz, o kapanınca açılır.
    */
   private whenFree(delay: number, fn: () => void) {
-    this.time.delayedCall(delay, () => (this.modalOpen() || this.gunlukSirada ? this.whenFree(250, fn) : fn()));
+    this.time.delayedCall(delay, () => (this.modalOpen() || this.gunlukSirada || this.tekrarAraniyor() ? this.whenFree(250, fn) : fn()));
+  }
+
+  /** Bu menüye maç sonundaki "Yeniden ara" ile gelindi. */
+  private tekrarGeldi = false;
+
+  /** "Yeniden ara" araması sürüyor: açılış pencereleri "Maç Bulundu" kartını örtmesin diye arama bitene dek bekler. */
+  private tekrarAraniyor(): boolean {
+    return this.tekrarGeldi && matchQueue.active;
   }
 
   /** Günlük ödül uyarının sönmesini bekliyor: öbür açılış pencereleri önüne geçmez. */
@@ -1298,6 +1307,13 @@ export class MenuScene extends Phaser.Scene {
     });
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.renderOnline() });
     this.renderOnline();
+    // maç sonunda "Yeniden ara"ya basıldıysa: aynı tür ve masayla arama başlar
+    const tekrar = this.registry.get(TEKRAR_KEY) as Tekrar | undefined;
+    this.tekrarGeldi = !!tekrar;
+    if (tekrar) {
+      this.registry.remove(TEKRAR_KEY);
+      this.whenFree(400, () => this.onlineTap(tekrar));
+    }
     // ilk elde biri çıkıp maç bozulduysa: otomatik sıraya dön
     if (this.registry.get('requeue')) {
       this.registry.remove('requeue');
@@ -1443,7 +1459,9 @@ export class MenuScene extends Phaser.Scene {
     this.events.once('shutdown', off);
   }
 
-  private onlineTap() {
+  /** `tekrar`: maç sonundaki "Yeniden ara"; denetimler aynı, pencere açılmadan aynı tür ve masayla aranır. */
+  private onlineTap(tekrar?: Tekrar) {
+    if (tekrar && matchQueue.active) return;
     if (!connection.available) {
       showNotice(this, 'info', 'Online oyun şu an kapalı');
       return;
@@ -1461,16 +1479,41 @@ export class MenuScene extends Phaser.Scene {
     } else {
       // güncelleme varken yeni maç eski sürümle aranmaz: önce güncellenir (§36 B5)
       if (this.updateFirst()) return;
-      if (this.askAccount(() => this.onlineTap())) return;
+      if (this.askAccount(() => this.onlineTap(tekrar))) return;
       if (guestMatches()?.left === 0) return this.guestOver();
+      if (tekrar) return void this.tekrarAra(tekrar);
       // önce ne oynamak istediğini seç, sonra ara
       return this.showOnlinePicker();
     }
     this.renderOnline();
   }
 
-  /** Online maç seçimi, iki adım: tür (Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli) → masa ve Maç Ara. `sec`: açık pencere yerinde yenilenir. */
-  private showOnlinePicker(sec?: Secim) {
+  /** Aynı tür ve masayla arar; masa artık seçilemiyorsa (KP yetmiyor, kilitli, sunucuda yok) masa seçimi açılır. */
+  private async tekrarAra({ pref, table }: Tekrar) {
+    if (ekMasaMi(table)) await masalariOgren(); // sayfa yenilendiyse ek masalar henüz bilinmiyor olabilir
+    if (!this.sys.isActive() || matchQueue.active) return;
+    if (this.modalOpen()) return this.whenFree(250, () => this.onlineTap({ pref, table })); // o arada açılan pencere kapanınca
+    const t = masalar().find((m) => m.id === table);
+    if (t && t.fee <= profile().kp && masaKilidi(table).open) return this.aramaBaslat(pref, table);
+    this.showOnlinePicker({ pref, table, adim: 'masa', secti: true }, true);
+  }
+
+  /** Sıraya girer; seçim cihazda saklanır. */
+  private aramaBaslat(pref: MatchPref, table: MasaId) {
+    save('kut-online-pref', pref);
+    save('kut-online-table', table);
+    const p = profile();
+    this.waiting = 0;
+    matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pref, table);
+    haptic(HAPTIC.light);
+    this.renderOnline();
+  }
+
+  /**
+   * Online maç seçimi, iki adım: tür (Kısa · Tam · Sadece Elden Bitme · Sadece Çift Eli) → masa ve Maç Ara. `sec`: pencere bu
+   * seçimle açılır; `yeni` değilse açık pencere yerinde yenilenir.
+   */
+  private showOnlinePicker(sec?: Secim, yeni = !sec) {
     this.overlay?.destroy();
     const c = this.add.container(0, 0).setDepth(1000);
     this.overlay = c;
@@ -1508,18 +1551,12 @@ export class MenuScene extends Phaser.Scene {
           showNotice(this, 'warn', 'Bu masa için KP yetmiyor');
           return;
         }
-        save('kut-online-pref', pr);
-        save('kut-online-table', tb);
         close();
-        const p = profile();
-        this.waiting = 0;
-        matchQueue.join({ name: p.name, avatar: p.avatar, color: p.color, card: playerCard() }, pr, tb);
-        haptic(HAPTIC.light);
-        this.renderOnline();
+        this.aramaBaslat(pr, tb);
       },
     });
     this.picker = pencere;
-    if (!sec) {
+    if (yeni) {
       popIn(this, c);
       this.masalariSor(); // açılışta sunucuya ulaşılamadıysa
     }
