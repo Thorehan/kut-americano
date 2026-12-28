@@ -37,7 +37,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -76,12 +76,12 @@ async function kapat() {
 
 const acikMi = () => fetch(`${ADRES}/v1/surum`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 
-async function asama(ad, adim, vars = {}, kosan = ['parca', 'ucretli'], ortam = {}) {
+async function asama(ad, adim, vars = {}, kosan = ['parca', 'ucretli'], ortam = {}, giris = 'test-local-72-entry.ts') {
   console.log(`\n== ${ad}`);
   if (await acikMi()) throw new Error(`${PORT} kapısında başka bir sunucu açık`);
   let kayit = '';
   const v = Object.entries({ ALLOWED_ORIGINS: '', ...vars }).flatMap(([k, x]) => ['--var', `${k}:${x}`]);
-  const s = spawn(process.execPath, [wranglerYolu(), 'dev', 'apps/worker/test-local-72-entry.ts', '-c', 'wrangler.jsonc', '--local', '--port', String(PORT), '--inspector-port', String(PORT + 1), '--persist-to', join(dizin, 'depo'), ...v], {
+  const s = spawn(process.execPath, [wranglerYolu(), 'dev', `apps/worker/${giris}`, '-c', 'wrangler.jsonc', '--local', '--port', String(PORT), '--inspector-port', String(PORT + 1), '--persist-to', join(dizin, 'depo'), ...v], {
     cwd: KOK, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
   sunucu = s;
@@ -140,6 +140,7 @@ try {
   for (const [ad, adim, x] of [['açık', 'acik', DENEME], ['izleme', 'izle', { ...DENEME, izle: true }], ['bozuk ayar', 'izle', { ...DENEME, istek: 'x' }]])
     await asama(`genel istek sınırı: ${ad}`, adim, { GENEL_SINIR: JSON.stringify(x) }, ['sinir'], { HESAPLAR: hesaplar[0] });
   for (const [ad, adim, x] of [['açık', 'acik', {}], ['kapalı', 'dur', { EK_MASA: 'dur' }]]) await asama(`ek masalar: ${ad}`, adim, x, ['ekmasa']);
+  await asama('gerçek Ustabaşı ve Paşa maçı', 'mac', {}, ['masamac'], {}, 'test-local-masamac-entry.ts');
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
     ...GOOGLE,
