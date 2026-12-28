@@ -56,8 +56,8 @@ export interface OnlineMac extends Secim {
 }
 
 const [X, Y, W, H] = [30, 42, 1220, 660];
-/** Türün rengi: başlıktaki simgenin yuvarlağı. Tür kartının başlığı ile masa adımındaki tür başlığı aynı. */
-const TUR_RENK: Record<MatchPref, number> = { short: 0x2e9a5c, full: 0x2d68b8, elden: 0xe0872a, cift: 0x8a55ec };
+/** Türün rengi: başlıktaki simgenin yuvarlağı. Tür kartının başlığı ile masa adımındaki tür başlığı aynı. Beyaz simge üstünde seçilsin (en az 3:1). */
+export const TUR_RENK: Record<MatchPref, number> = { short: 0x278250, full: 0x2d68b8, elden: 0xc76a12, cift: 0x8a55ec };
 /** Tür başlığı ana menü kartları gibi: krem taş, altında taşın kalınlığı (`dudak`), koyu yazı. */
 const BASLIK = { zemin: 0xfff8ea, dudak: 0xcdb98e, yazi: '#123c41', alt: '#4d6b68' };
 const [KART_W, KART_H, KART_Y] = [258, 356, Y + 126];
