@@ -176,6 +176,8 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Günlük ödül 100 → 7. gün 500 KP | `profile.ts` `DAILY_REWARDS`, `dailyAvailable` |
 | 3 günlük + 3 haftalık görev; haftalık pazartesi yenilenir | `progress.ts` `refreshTasks`; `profile.ts` `thisWeek` |
 | Rozet seviyeleri Bronz'dan başlar; ödül Rozetler sekmesinden alınır | `profile.ts` `TIER_NAMES`, `TIERED_BADGES`, `claimBadges` |
+| Küt Pass: 1 Ocak 2027'de (İstanbul) başlar; metin kullanıcı kararıyla (28 Aralık 2026) önceden yayınlanır ve başlangıçtan sonra da doğru kalır. Puan oyunlardan ve görevlerden; 30 kademe; KP, 2 ay ifadesi (5·15), 4 ay sözü (8·11·17·26), 3 profil resmi (1·14·23), 5 set eşyası (6·12·18·24·30); liste tam değil, metinde "gibi" denir. Eşyalar kalıcı; ay değişince puan ve kademeler sıfırlanır. Kart ana menüde başlangıçtan önce de durur ("Ocak'ta başlıyor") (e5cf79a) | `packages/core/src/pass.ts` `PASS`, `PASS_THEMES`, `PASS_SCHEDULE`, `FREE_SET_TIERS`, `freeReward`, `passOf`, `claimPass`; `apps/client/src/pass.ts` `passTeaser`, `passCardKind`; `ui/pass.ts` `PASS_SOURCES`, `passMenuCard` |
+| Hesap silinince Küt Pass ilerlemesi ve Pass eşyaları da gider | `account.ts` `pass`, `passItems` (hesap kaydında) |
 | Mağaza fiyat aralıkları (KP ile alınanlar), 14 yeni ıstaka, setler (%25) | `profile.ts` `THEMES` (`added: 1`), `SETS`, `SET_DISCOUNT` |
 | Istaka ve çerçeve masada herkese görünür; öbürleri oyuncu kartında | `ProfileScene.ts:1436,1477`; `TableScene.ts:6368` |
 | Arkadaş odasında kurucunun masası herkeste görünür; "Hep kendi masamı göster" (Ayarlar, yeni oyunda geçerli) açıksa kendi masası (03e6cd7) | `room.ts:938-943`; `masaGorunumu.ts`; `ui/settings.ts:163` |
