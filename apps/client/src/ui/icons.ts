@@ -57,6 +57,7 @@ export type IconName =
   | 'pairs'
   | 'pairsOkey'
   | 'tileBolt'
+  | 'tilesCheck'
   | 'flame'
   | 'ticket'
   | 'fiveSet'
@@ -939,6 +940,34 @@ const ICONS: Record<IconName, Draw> = {
   },
   pairs: (c) => tilePair(c, 'dot'),
   pairsOkey: (c) => tilePair(c, 'star'),
+  // Sadece Elden Bitme: üst üste iki taş, üsttekinde tamam işareti
+  tilesCheck: (c) => {
+    c.save();
+    c.translate(32, 52);
+    c.rotate(-0.22);
+    rr(c, -20, -32, 40, 64, 8);
+    c.fill();
+    c.restore();
+    c.save();
+    c.translate(56, 48);
+    c.rotate(0.1);
+    c.globalCompositeOperation = 'destination-out'; // iki taşın arasındaki ince ara
+    rr(c, -30, -42, 60, 84, 13);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    rr(c, -25, -37, 50, 74, 9);
+    c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    c.lineWidth = 9;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-13, 1);
+    c.lineTo(-3, 12);
+    c.lineTo(14, -12);
+    c.stroke();
+    c.restore();
+  },
   tileBolt: (c) => {
     rr(c, 22, 8, 52, 80, 10);
     c.fill();
