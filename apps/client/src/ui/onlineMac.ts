@@ -56,8 +56,10 @@ export interface OnlineMac extends Secim {
 }
 
 const [X, Y, W, H] = [30, 42, 1220, 660];
-/** Türün rengi: tür kartının başlığı ile masa adımındaki tür başlığı aynı. */
-const TUR_RENK: Record<MatchPref, number> = { short: 0x1f6d62, full: 0x24598a, elden: 0x8a4a2f, cift: 0x5a4392 };
+/** Türün rengi: başlıktaki simgenin yuvarlağı. Tür kartının başlığı ile masa adımındaki tür başlığı aynı. */
+const TUR_RENK: Record<MatchPref, number> = { short: 0x2e9a5c, full: 0x2d68b8, elden: 0xe0872a, cift: 0x8a55ec };
+/** Tür başlığı ana menü kartları gibi: krem taş, altında taşın kalınlığı (`dudak`), koyu yazı. */
+const BASLIK = { zemin: 0xfff8ea, dudak: 0xcdb98e, yazi: '#123c41', alt: '#4d6b68' };
 const [KART_W, KART_H, KART_Y] = [258, 356, Y + 126];
 /** Adım değişince yeni adım bu kadar süre dokunuş almaz: çift dokunuş alttaki masayı ya da Maç Ara'yı tetiklemesin. */
 const GECIS_KORUMA = 300;
@@ -149,6 +151,12 @@ function hap(s: Phaser.Scene, c: Kap, x: number, y: number, yazi: string, px: nu
 type Kutu = (renk: number, x: number, y: number, w: number, h: number, r: number, a?: number) => void;
 const kutucu = (g: Phaser.GameObjects.Graphics): Kutu => (renk, x, y, w, h, r, a = 1) => void g.fillStyle(renk, a).fillRoundedRect(x, y, w, h, r);
 
+/** Tür simgesi, kendi renginde yuvarlakta. */
+function turSimgesi(s: Phaser.Scene, g: Phaser.GameObjects.Graphics, t: Tur, x: number, y: number) {
+  g.fillStyle(TUR_RENK[t.id], 1).fillCircle(x, y, 20);
+  return s.add.image(x, y, icon(t.ic)).setDisplaySize(26, 26);
+}
+
 const elYazisi = (t: Tur) => `${turElleri(t.id).length} el · ${t.time}`;
 
 /** Elin örnek taşları yan yana; kendi kutucuğunda. Dönen: kutunun genişliği. */
@@ -195,10 +203,11 @@ function turAdimi(s: Phaser.Scene, c: Kap, o: OnlineMac, son: MatchPref | null, 
     const kutu = kutucu(g);
     kutu(0x06191b, x, y + 5, w, h, 22, 0.55);
     kutu(0x17474e, x, y, w, h, 22);
-    g.fillStyle(TUR_RENK[t.id], 1).fillRoundedRect(x, y, w, bas, { tl: 22, tr: 22, bl: 0, br: 0 });
-    c.add([g, s.add.image(x + 38, y + bas / 2, icon(t.ic)).setDisplaySize(34, 34)]);
-    c.add(txt(s, x + 66, y + bas / 2, t.name, 26, '#ffffff', 900).setOrigin(0, 0.5));
-    c.add(txt(s, x + w - 72, y + bas / 2, elYazisi(t), 21, UI.cream, 800).setOrigin(1, 0.5));
+    g.fillStyle(BASLIK.dudak, 1).fillRect(x, y + bas / 2, w, bas / 2 + 4);
+    g.fillStyle(BASLIK.zemin, 1).fillRoundedRect(x, y, w, bas, { tl: 22, tr: 22, bl: 0, br: 0 });
+    c.add([g, turSimgesi(s, g, t, x + 35, y + bas / 2)]);
+    c.add(txt(s, x + 66, y + bas / 2, t.name, 26, BASLIK.yazi, 900).setOrigin(0, 0.5));
+    c.add(txt(s, x + w - 72, y + bas / 2, elYazisi(t), 21, BASLIK.alt, 800).setOrigin(1, 0.5));
     const { tek, satirlar, kalan, son: sonEl } = turKarti(t.id);
     if (tek) {
       tekEl(s, c, tek, x + w / 2, y + bas + 82);
@@ -401,12 +410,14 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
     const [bx, by, bh] = [X + 110, Y + 38, 64];
     const my = by + bh / 2;
     ic.add(new Button(s, X + 62, my, 64, 60, '', () => gec('tur'), UI.slate).setIcon(icon('back'), 28).setHitSize(88, 88));
-    const ad = txt(s, bx + 62, my, t.name, 26, '#ffffff', 900).setOrigin(0, 0.5);
-    const alt = txt(s, bx + 62 + ad.width + 18, my, elYazisi(t), 21, UI.cream, 800).setOrigin(0, 0.5);
+    const ad = txt(s, bx + 62, my, t.name, 26, BASLIK.yazi, 900).setOrigin(0, 0.5);
+    const alt = txt(s, bx + 62 + ad.width + 18, my, elYazisi(t), 21, BASLIK.alt, 800).setOrigin(0, 0.5);
     const bw = 62 + ad.width + 18 + alt.width + 76;
     const zemin = s.add.graphics();
-    kutucu(zemin)(TUR_RENK[pref], bx, by, bw, bh, 18);
-    ic.add([zemin, ad, alt, s.add.image(bx + 36, my, icon(t.ic)).setDisplaySize(32, 32), ...infoBadge(s, bx + bw - 36, my, 20, () => o.bilgi(pref))]);
+    const kutu = kutucu(zemin);
+    kutu(BASLIK.dudak, bx, by + 4, bw, bh, 18);
+    kutu(BASLIK.zemin, bx, by, bw, bh, 18);
+    ic.add([zemin, ad, alt, turSimgesi(s, zemin, t, bx + 33, my), ...infoBadge(s, bx + bw - 36, my, 20, () => o.bilgi(pref))]);
     ic.add(txt(s, X + W - 74, my - 15, 'Masanı seç', 22, UI.cream, 900).setOrigin(1, 0.5));
     ic.add(txt(s, X + W - 74, my + 15, 'Aynı türü seçenlerle eşleşirsin.', 19, UI.muted, 800).setOrigin(1, 0.5));
 
