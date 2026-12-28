@@ -99,7 +99,7 @@ export function playRewardedVideo(scene: Phaser.Scene, rewardText: string, count
       close.setColor(UI.red);
       if (close.getData('armed')) finish(false);
       close.setData('armed', true);
-    }, UI.slate, 18).setIcon(icon('close'), 20);
+    }, UI.slate, 18).setIcon(icon('close'), 20).setHitSize(88, 88);
     c.add(close);
 
     const claim = new Button(scene, vx, vy + vh / 2 + 48, 320, 62, `Ödülü Al · ${rewardText}`, () => finish(true), UI.green, 20);

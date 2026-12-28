@@ -1050,7 +1050,7 @@ export class ProfileScene extends Phaser.Scene {
     const block = this.add.zone(GAME_W / 2, GAME_H / 2, W, H).setInteractive();
     c.add([block, g]);
     c.add(header(this, GAME_W / 2, y0, view.title.toLocaleUpperCase('tr')));
-    c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => popOut(this, c), UI.red).setIcon(icon('close'), 20));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 44, 44, '', () => popOut(this, c), UI.red).setIcon(icon('close'), 20).setHitSize(88, 88));
     // madalyon + açıklama
     const mg = this.add.graphics();
     this.drawMedal(mg, x0 + 90, y0 + 104, view.earned ? view.tier : -1, 40);

@@ -57,7 +57,7 @@ function pencere(sc: Phaser.Scene, w: number, h: number, ad: string, derinlik: n
   panel(g, x, y, w, h, 22, UI.panel, 0.99, UI.stroke, 1);
   c.add(g);
   c.add(header(sc, GAME_W / 2, y, ad).setScale(1.2));
-  c.add(new Button(sc, x + w - 10, y + 10, 56, 56, '', kapat, UI.red).setIcon(icon('close'), 26));
+  c.add(new Button(sc, x + w - 10, y + 10, 56, 56, '', kapat, UI.red).setIcon(icon('close'), 26).setHitSize(88, 88, -8)); // beşinci bölüm kartına binmesin diye yukarıda
   acik.push({ sc, c, kapat });
   return { c, x, y };
 }

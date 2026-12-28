@@ -1880,7 +1880,7 @@ export class MenuScene extends Phaser.Scene {
     panel(g, x0, y0, W, H, 26, UI.panel, 0.99, UI.stroke, 1);
     c.add(g);
     c.add(header(this, GAME_W / 2, y0, 'BOTLARLA OYNA'));
-    c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+    c.add(new Button(this, x0 + W - 10, y0 + 10, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(88, 88));
 
     const inner = W - 236;
     const row = (y: number, label: string) => {
@@ -2585,7 +2585,7 @@ export class MenuScene extends Phaser.Scene {
         else if (it.k === 'okey') this.startTutorial('basic');
       });
     });
-    if (fromSettings) c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22));
+    if (fromSettings) c.add(new Button(this, x0 + W - 8, y0 + 8, 46, 46, '', close, UI.red).setIcon(icon('close'), 22).setHitSize(88, 88));
     popIn(this, c);
   }
 

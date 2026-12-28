@@ -34,7 +34,7 @@ export function showSessionDropped(scene: Phaser.Scene, onDone?: () => void): Ph
   let busy = false;
 
   const close = () => popOut(scene, c, () => onDone?.());
-  c.add(new Button(scene, x0 + w - 10, y0 + 10, 46, 46, '', close, UI.slate).setIcon(icon('close'), 22).setHitSize(64, 64));
+  c.add(new Button(scene, x0 + w - 10, y0 + 10, 46, 46, '', close, UI.slate).setIcon(icon('close'), 22).setHitSize(88, 88));
 
   const retry = new Button(scene, GAME_W / 2 + 166, y0 + h - 76, 300, 64, 'Yeniden dene', async () => {
     if (busy) return;

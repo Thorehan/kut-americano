@@ -401,7 +401,7 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
   const govde = s.add.container(0, 0); // adımın içeriği
   c.add([dim, s.add.zone(X + W / 2, Y + H / 2, W, H).setInteractive(), g, govde]);
   c.add(header(s, GAME_W / 2, Y, 'ONLINE MAÇ').setScale(1.15));
-  c.add(new Button(s, X + W - 12, Y + 12, 56, 56, '', o.close, UI.red).setIcon(icon('close'), 26));
+  c.add(new Button(s, X + W - 12, Y + 12, 56, 56, '', o.close, UI.red).setIcon(icon('close'), 26).setHitSize(88, 88));
 
   let konum: (() => number) | null = null;
 
