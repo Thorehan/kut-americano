@@ -32,6 +32,8 @@ export const SERVER_URL = SERVER_URLS[0];
 export interface Session {
   code: string;
   token: string;
+  /** Maç Ara odası (biletle girildi): odaya dönülemezse ana menüye gidilir. */
+  mac?: true;
 }
 
 export type ConnStatus = 'idle' | 'connecting' | 'open' | 'closed';
@@ -91,6 +93,8 @@ export class Connection {
   private queue: ClientMsg[] = [];
   /** Son sunucu mesajının zamanı (öne gelince yoklama için). */
   private lastRx = 0;
+  /** Biletle girilmek istenen Maç Ara odasının kodu. */
+  private biletli: string | null = null;
   status: ConnStatus = 'idle';
 
   get available(): boolean {
@@ -224,7 +228,10 @@ export class Connection {
         return;
       }
       if (m.t === 'joined') {
-        this.setSession({ code: m.code, token: m.token });
+        // jetonla dönüşte de 'joined' gelir: işaret eski oturumdan taşınır
+        const eski = this.session;
+        const mac = this.biletli === m.code || (eski?.code === m.code && eski.mac);
+        this.setSession({ code: m.code, token: m.token, ...(mac ? { mac: true as const } : {}) });
         this.target = { kind: 'code', code: m.code }; // yeniden bağlanırsa aynı odaya
         // dağıtma (§34): yeni sunucu bunu bilen istemciler için dağıtmayı oynatır; K23: her zaman kendiliğinden
         this.send({ t: 'dealPref', byHand: false });
@@ -285,6 +292,8 @@ export class Connection {
 
   private rawSend(m: ClientMsg) {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
+    if (m.t === 'join') this.biletli = m.ticket ? m.code : null;
+    else if (m.t === 'create') this.biletli = null;
     // §82: odaya giriş iletileri istemci yeteneklerini taşır (liste boşken alan hiç gitmez)
     const caps = clientCaps();
     const out = caps.length && (m.t === 'create' || m.t === 'join' || m.t === 'rejoin' || m.t === 'spectate') ? { ...m, caps } : m;

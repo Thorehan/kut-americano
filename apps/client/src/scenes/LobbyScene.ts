@@ -90,7 +90,7 @@ export class LobbyScene extends Phaser.Scene {
   private customSent = false;
   private picker: Phaser.GameObjects.Container | null = null;
   private leaving = false;
-  /** Maç Ara biletiyle girilen odanın yanıtı bekleniyor; oda kur / katıl ekranı açılınca biter. */
+  /** Maç Ara odasına (biletle ya da sayfa yenilenince jetonla) girişin yanıtı bekleniyor; oda kur / katıl ekranı açılınca biter. */
   private macGirisi = false;
   /** "Odaya giriliyor…" açılır penceresi ve zaman aşımı. */
   private busy: Phaser.GameObjects.Container | null = null;
@@ -227,9 +227,10 @@ export class LobbyScene extends Phaser.Scene {
     const session = connection.session;
     if (session) {
       // Yarım kalan oda: aynı odaya bağlan, koltuğu jetonla geri al
+      this.macGirisi = !!session.mac; // şimdi okunur: 'fatal' hatada oturum dinleyicilerden önce silinir
       this.setStatus('Odaya geri dönülüyor…');
       this.showBusy('Odaya geri dönülüyor…', () => connection.openRoom(session.code));
-      if (connection.status === 'open') connection.send({ t: 'rejoin', ...session });
+      if (connection.status === 'open') connection.send({ t: 'rejoin', code: session.code, token: session.token });
       else connection.openRoom(session.code);
     } else if (data?.match) {
       // maç bulundu: biletle maç odasına gir, herkes gelince oyun kendiliğinden başlar
