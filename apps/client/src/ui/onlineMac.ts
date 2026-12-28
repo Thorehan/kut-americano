@@ -470,7 +470,8 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
     if (decorative()) s.tweens.add({ targets: ic.setX(28 * yon), x: 0, duration: DUR.slow, ease: EASE.out });
     const perde = s.add.zone(X + W / 2, Y + H / 2, W, H).setInteractive();
     govde.add(perde);
-    s.time.delayedCall(GECIS_KORUMA, () => perde.destroy());
+    // gerçek saatle: ilk açılışta kare takılırsa oyun saati geride kalır, koruma uzayıp Maç Ara'ya dokunuşu yutar
+    setTimeout(() => perde.destroy(), GECIS_KORUMA);
   };
   const gec = (a: Adim) => {
     kay = konum?.() ?? kay;
