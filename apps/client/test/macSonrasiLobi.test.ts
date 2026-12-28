@@ -97,6 +97,25 @@ describe('Maç Ara odasına girilemedi', () => {
     expect(uyari).not.toHaveBeenCalled(); // kart iki ekranda birden çıkmaz
   });
 
+  it('masada beklerken bağlantı koptu, oda kapandı: boş ekranda kalınmaz, ana menüye dönülür', () => {
+    const YOK = 'Oda bulunamadı ya da süresi doldu.';
+    for (const giris of [true, false]) {
+      s.leaving = false;
+      s.macGirisi = giris; // false: sayfa yenilenip aynı maça dönülmüş
+      s.onMsg(lobi(true));
+      s.onMsg(hata(YOK));
+    }
+    expect(not.mock.calls).toEqual([['macNotu', YOK], ['macNotu', YOK]]);
+    expect(menu).toHaveBeenCalledTimes(2);
+  });
+
+  it('arkadaş odasındayken gelen hata: bugünkü gibi yalnız uyarı', () => {
+    s.onMsg(lobi());
+    s.onMsg(hata('Oda bulunamadı ya da süresi doldu.'));
+    expect(uyari).toHaveBeenCalledOnce();
+    expect(menu).not.toHaveBeenCalled();
+  });
+
   it('kodla ya da davetle girilen oda: bugünkü gibi oda kur / katıl ekranında kalınır', () => {
     s.onMsg(hata('Böyle bir oda yok. Kodu kontrol et.'));
     expect(uyari).toHaveBeenCalledOnce();

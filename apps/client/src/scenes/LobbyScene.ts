@@ -332,7 +332,7 @@ export class LobbyScene extends Phaser.Scene {
       haptic(HAPTIC.strong);
       // §38: sunucunun uyarısı uyarı kartında (durum satırı bağlantı durumuna kalır)
       this.setStatus('');
-      if (m.fatal && this.macGirisi && !this.lobby) return this.macaGirilemedi(m.message);
+      if (m.fatal && (this.macGirisi || this.lobby?.match)) return this.macaGirilemedi(m.message);
       showNotice(this, 'warn', m.message);
       if (m.fatal && !this.lobby) this.showHome();
     } else if (m.t === 'left') {
