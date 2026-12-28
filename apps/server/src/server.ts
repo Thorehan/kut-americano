@@ -101,6 +101,7 @@ import {
   isKeepOp,
   newNonce,
   LoginGate,
+  type MasaData,
   MasaView,
   QueueGate,
   CAP_GUEST,
@@ -192,6 +193,8 @@ export interface ServerOptions {
   hazirMesaj?: boolean;
   /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
   ekMasa?: string;
+  /** Yalnız yerel deneme ve test: yeni hesabın online masa sayaçları bununla başlar. Worker'da eşi yok. */
+  denemeMasa?: MasaData;
   /** Parça kutuları (Worker'daki PARCA, PARCA_KUTU, PARCA_AYAR); verilmezse kapalı. */
   parca?: ParcaEnv;
   /** Küt Pass'in ücretli yolu (Worker'daki UCRETLI_PASS); verilmezse kapalı. */
@@ -596,6 +599,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const run = async (): Promise<ApiResult> =>
           (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli, ilk)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
+        if (opts.denemeMasa && path === '/v1/account' && r.status === 201) {
+          const st = accounts.store((r.body as { id: string }).id);
+          const rec = await st.load();
+          if (rec) await st.save({ ...rec, masa: opts.denemeMasa });
+        }
         if (posta !== null && r.status === 200) r.body = { ...(r.body as object), ...generalFor(await general.list(), posta, Date.now()) };
         if (path === '/v1/profile' && r.status === 200) r.body = { ...withGuest(r.body as object, guests), ...sureliField(sureli, Date.now()), ...loginFields, ...(opts.gizlilikKayit && tok ? gizlilikView(await accounts.store(tok.id).load()) : {}) };
         // §64: kendi ekranındaki yapımcı işareti (anahtar doğrulandı ve kimlik OWNER_IDS'te)
