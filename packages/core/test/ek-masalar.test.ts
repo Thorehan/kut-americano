@@ -51,6 +51,11 @@ describe('ek masalar', () => {
     expect(acik('usta', at(10, { caylak: 99, esnaf: 4 }))).toBe(false);
   });
 
+  it('kilit yazısı, arada masa varsa üstteki galibiyetin de sayıldığını söyler', () => {
+    expect(lockText('aga', at(15, { usta: 1, ustabasi: 2 }))).toBe('Ağa masası kilitli: Usta masasında ya da üstünde galibiyet 3/8 · Çaylak masasını seçebilirsin');
+    for (const id of ['esnaf', 'usta', 'ustabasi', 'pasa'] as const) expect(lockText(id, at(1))).not.toContain('üstünde');
+  });
+
   it('eskiden açık olan hiçbir masa kapanmaz', () => {
     const eski: [MasaId, number, MasaId, number][] = [['esnaf', 5, 'caylak', 3], ['usta', 10, 'esnaf', 5], ['aga', 15, 'usta', 8]];
     for (const [id, level, table, n] of eski)

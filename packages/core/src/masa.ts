@@ -113,13 +113,15 @@ export function tableLock(table: MasaId, v: MasaView): LockState {
   return { open: level.have >= level.need && wins.have >= wins.need, level, wins };
 }
 
-/** Kilitli masa yanıtının yazısı: kilit kartını bilmeyen istemci bunu olduğu gibi gösterir. Yalnız eksik koşullar yazılır. */
+/** Kilitli masa yanıtının yazısı: kilit kartını bilmeyen istemci bunu olduğu gibi gösterir. Yalnız eksik koşullar yazılır; koşul masasıyla arada masa varsa oradaki galibiyetin de sayıldığı söylenir. */
 export function lockText(table: MasaId, v: MasaView): string {
   const name = (id: MasaId) => TUM_MASALAR.find((t) => t.id === id)!.name;
+  const sira = (id: MasaId) => TUM_MASALAR.findIndex((t) => t.id === id);
   const { level, wins } = tableLock(table, v);
+  const ust = !!wins && sira(table) - sira(wins.table) > 1;
   const miss = [
     ...(level && level.have < level.need ? [`masa seviyesi ${level.have}/${level.need}`] : []),
-    ...(wins && wins.have < wins.need ? [`${name(wins.table)} galibiyeti ${wins.have}/${wins.need}`] : []),
+    ...(wins && wins.have < wins.need ? [`${name(wins.table)} ${ust ? 'masasında ya da üstünde galibiyet' : 'galibiyeti'} ${wins.have}/${wins.need}`] : []),
   ];
   return `${name(table)} masası kilitli: ${miss.join(' · ')} · Çaylak masasını seçebilirsin`;
 }
