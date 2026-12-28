@@ -31,7 +31,7 @@ import { IconName, icon } from '../ui/icons';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { haptic, sfx } from '../sfx';
 import { EXPERIENCE_LABELS, Experience, KP, ThemeItem, magazaTemalari, VIDEO_DAILY_LIMIT, equipTheme, claimTeaMoney, grantTesterKp, playerCard, grant, today, levelOf, nextVideoReward, onlineLockLeft, profile, saveProfile, videosLeft, videosWatched, xpForLevel } from '../profile';
-import { banner, fmt, gunlukKendiliginden, holdBanners, showBadge, showGain } from '../ui/rewards';
+import { banner, fmt, gunlukAcilacak, gunlukKendiliginden, holdBanners, showBadge, showGain } from '../ui/rewards';
 import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip, type DavetBilgi } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
@@ -53,7 +53,7 @@ import { DUR, EASE, HAPTIC, applyMotion, decorative, dur, fadeDur, yumusakAc } f
 import { siradaki } from '../ogretici';
 import { type TutorialStage, ogreticiMasasi } from '../tutorial';
 import { ogreticiHarita } from '../ui/ogreticiWin';
-import { showNotice, stackNotices } from '../ui/notice';
+import { menuUyarisiVar, showNotice, stackNotices } from '../ui/notice';
 import { HANDS_MAX, customHandsOn, customKey } from '../customHands';
 import { openCustomList } from '../ui/customList';
 import { estimateMinutes } from '../ui/roomRules';
@@ -256,6 +256,7 @@ export class MenuScene extends Phaser.Scene {
     this.input.on('pointerdown', () => sfx.unlock());
     this.overlay = null;
     this.clearSheetRefs();
+    this.gunlukSirada = false;
 
     this.ownHands = [];
     this.ruleOrder = urlRuleOrder() ?? (load('kut-rule-order') === 'random' ? 'random' : 'classic');
@@ -379,7 +380,7 @@ export class MenuScene extends Phaser.Scene {
       // açılıştaki pencereler (günlük ödül, devam et, nasıl oynanır) kapanınca göster — üst üste binmesin
       const showTea = () => {
         const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500 && !o.getData('notice'));
-        if (modalOpen) return void this.time.delayedCall(400, showTea);
+        if (modalOpen || this.gunlukSirada) return void this.time.delayedCall(400, showTea);
         releaseKp(this, tea);
         showGain(this, { kp: tea, xp: 0, badges: [] });
         showNotice(this, 'success', `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`);
@@ -427,15 +428,15 @@ export class MenuScene extends Phaser.Scene {
     if (saved && !this.registry.get('resumeOffered')) {
       // uygulama açılışında bir kez: yarım kalan oyun → devam et / sonra (sonra günlük ödül)
       this.registry.set('resumeOffered', true);
-      this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => gunlukKendiliginden(this, () => this.refreshVideo()))));
+      this.whenFree(700, () => this.showResume(saved.state, saved.at, false, () => this.whenFree(0, () => this.gunlukAc())));
     } else if (karsilamaBekliyor()) this.whenFree(900, () => this.karsila());
     else if (load('kut-seen-howto') !== '1' && !ogreticiBitti()) this.whenFree(900, () => this.showHowTo());
-    else this.whenFree(900, () => gunlukKendiliginden(this, () => this.refreshVideo()));
+    else this.whenFree(900, () => this.gunlukAc());
   }
 
   /** Usta'nın menü balonu: açılış pencereleri (0,9–1,5 sn'de gelir) kapanıp ekran bir süre boş kalınca. */
   private ustaMenu() {
-    this.time.delayedCall(900, () => ustaIpucu(this, 'menu', { sakin: 1400 }));
+    this.time.delayedCall(900, () => ustaIpucu(this, 'menu', { sakin: 1400, mesgul: () => this.gunlukSirada }));
   }
 
   /** İlk açılış: Usta karşılar. Öğretici seçimi bugünkü pencereyle; "Oyuna geç" deneyim sorusunu açılışta bir daha sormaz. */
@@ -456,7 +457,23 @@ export class MenuScene extends Phaser.Scene {
    * kendisi bir pencere açtıysa (Ayarlar, test araçları, hediye kodu…) üstüne açılmaz, o kapanınca açılır.
    */
   private whenFree(delay: number, fn: () => void) {
-    this.time.delayedCall(delay, () => (this.modalOpen() ? this.whenFree(250, fn) : fn()));
+    this.time.delayedCall(delay, () => (this.modalOpen() || this.gunlukSirada ? this.whenFree(250, fn) : fn()));
+  }
+
+  /** Günlük ödül uyarının sönmesini bekliyor: öbür açılış pencereleri önüne geçmez. */
+  private gunlukSirada = false;
+
+  /**
+   * Günlük ödül penceresi. Menüde uyarı ya da ceza kartı varsa önce o okunur: pencere, kart sönünce (ya da dokunup
+   * kapatılınca) açılır. Oyuncu bu arada pencere açtıysa ya da maç arıyorsa araya girilmez, o bitince açılır.
+   */
+  private gunlukAc(bekledi = false) {
+    this.gunlukSirada = gunlukAcilacak() && menuUyarisiVar(this);
+    if (this.gunlukSirada || (bekledi && (this.modalOpen() || matchQueue.active))) {
+      this.time.delayedCall(250, () => this.gunlukAc(true));
+      return;
+    }
+    gunlukKendiliginden(this, () => this.refreshVideo());
   }
 
   /** Ekranı karartan bir pencere açık mı (kapanmakta olan sayılmaz). */
@@ -2612,7 +2629,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(
       new Button(this, GAME_W / 2 + 130, y0 + H - 53, 230, 58, 'Atla', () => {
         close();
-        this.whenFree(200, () => gunlukKendiliginden(this, () => this.refreshVideo()));
+        this.whenFree(200, () => this.gunlukAc());
         this.ustaMenu();
       }, UI.slate, 18),
     );

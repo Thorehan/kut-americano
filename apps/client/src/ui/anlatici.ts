@@ -122,6 +122,8 @@ interface Secenek {
   gecerli?: () => boolean;
   /** Ekran bu kadar süre penceresiz kalınca çıkar (ms). */
   sakin?: number;
+  /** Doğruyken balon bekler (ör. önce açılacak pencere sırada). */
+  mesgul?: () => boolean;
 }
 
 /**
@@ -160,7 +162,7 @@ export function ustaIpucu(s: Phaser.Scene, yer: IpucuYeri, o: Secenek = {}) {
       return;
     }
     if (cikmaz()) return birak();
-    if (baskaPencere(s, o.kap) || s.cameras.main.fadeEffect.isRunning) return void (bos = 0);
+    if (o.mesgul?.() || baskaPencere(s, o.kap) || s.cameras.main.fadeEffect.isRunning) return void (bos = 0);
     bos += 125;
     if (bos < sakin) return;
     c = balon(s, yer, birak);

@@ -200,6 +200,11 @@ export function hideNotice(scene: Phaser.Scene): void {
   if (s.main.kind === 'warn') close(scene, s.main);
 }
 
+/** Ana menü yığınında uyarı ya da ceza kartı görünüyor, sönüyor ya da sırada mı (bilgi ve başarı kartları sayılmaz). */
+export function menuUyarisiVar(scene: Phaser.Scene): boolean {
+  return piles.get(scene)?.uyariVar() ?? false;
+}
+
 /** Üstteki uyarı kartı ekranda mı ya da sırada bekleyen var mı. */
 export function noticeOpen(scene: Phaser.Scene): boolean {
   const m = slots.get(scene)?.main;
@@ -470,6 +475,8 @@ class Pile {
   private timer: Phaser.Time.TimerEvent | null = null;
   private watch: Phaser.Time.TimerEvent | null = null;
   private top = PILE_TOP;
+  /** Sönmekte olan uyarı ya da ceza kartı. */
+  private sonen: Phaser.GameObjects.Container | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -487,11 +494,15 @@ class Pile {
     c.setVisible(false);
     (c.getData('hit') as Phaser.GameObjects.Zone).on('pointerdown', () => {
       const e = this.stack.remove((x) => x.data.c === c);
-      if (e) this.fade(c);
+      if (e) this.fade(e.data);
       this.run();
     });
     this.stack.add(key, ms, c.getData('h') as number, { c, item });
     this.run();
+  }
+
+  uyariVar(): boolean {
+    return !!this.sonen?.active || [...this.stack.shown, ...this.stack.queue].some((e) => loud(e.data.item));
   }
 
   /** §46: kartı devret (kart → kalıcı sayaç); alttakiler yukarı kayar. */
@@ -511,7 +522,8 @@ class Pile {
     c.each((o: Phaser.GameObjects.GameObject) => o.input && o.disableInteractive());
   }
 
-  private fade(c: Phaser.GameObjects.Container) {
+  private fade({ c, item }: { c: Phaser.GameObjects.Container; item: Item }) {
+    if (loud(item)) this.sonen = c;
     this.freeze(c);
     this.scene.tweens.add({ targets: c, alpha: 0, duration: 180, onComplete: () => c.destroy() });
   }
@@ -519,7 +531,7 @@ class Pile {
   /** Süresi dolanları söndür, sıradakini al, kalanları yerine kaydır. */
   private run() {
     const { out, in: enter } = this.stack.step(this.scene.time.now);
-    for (const e of out) this.fade(e.data.c);
+    for (const e of out) this.fade(e.data);
     if (!this.watch) this.top = this.modalOpen() ? PILE_TOP_MODAL : PILE_TOP;
     this.place(new Set(enter.map((e) => e.data.c)));
     this.arm();

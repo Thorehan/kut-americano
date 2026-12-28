@@ -140,6 +140,9 @@ function gunKutusuAc(scene: Phaser.Scene, soz: boolean, onDone?: () => void) {
   });
 }
 
+/** Günlük ödül bugün kendiliğinden açılacak mı. */
+export const gunlukAcilacak = () => !gunlukBugunKapali() && !!dailyAvailable();
+
 /** Menünün kendiliğinden açtığı günlük ödül. Görevler'deki "Al" doğrudan showDailyPopup'ı çağırır, her zaman açar. */
 export function gunlukKendiliginden(scene: Phaser.Scene, onDone?: () => void) {
   if (!gunlukBugunKapali()) showDailyPopup(scene, onDone);
