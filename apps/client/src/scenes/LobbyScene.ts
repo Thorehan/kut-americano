@@ -90,6 +90,8 @@ export class LobbyScene extends Phaser.Scene {
   private customSent = false;
   private picker: Phaser.GameObjects.Container | null = null;
   private leaving = false;
+  /** Maç Ara biletiyle girilen odanın yanıtı bekleniyor; oda kur / katıl ekranı açılınca biter. */
+  private macGirisi = false;
   /** "Odaya giriliyor…" açılır penceresi ve zaman aşımı. */
   private busy: Phaser.GameObjects.Container | null = null;
   private busyTimer: Phaser.Time.TimerEvent | null = null;
@@ -148,6 +150,7 @@ export class LobbyScene extends Phaser.Scene {
     this.view = null;
     this.lobby = null;
     this.leaving = false;
+    this.macGirisi = false;
     this.busy = null;
     this.busyTimer = null;
     this.sheet = null;
@@ -231,6 +234,7 @@ export class LobbyScene extends Phaser.Scene {
     } else if (data?.match) {
       // maç bulundu: biletle maç odasına gir, herkes gelince oyun kendiliğinden başlar
       this.clearView();
+      this.macGirisi = true;
       const { code: mc, ticket } = data.match;
       const go = () => {
         connection.openRoom(mc);
@@ -260,6 +264,14 @@ export class LobbyScene extends Phaser.Scene {
     this.time.delayedCall(300, () => (this.leaving = false));
     this.setStatus('');
     this.showHome();
+  }
+
+  /** Maç Ara'dan gelinen odaya girilemedi: ana menüye dönülür, sunucunun yazısı orada görünür. */
+  private macaGirilemedi(yazi: string) {
+    this.leaving = true;
+    connection.close();
+    this.registry.set('macNotu', yazi);
+    this.scene.start('menu');
   }
 
   private onMsg(m: ServerMsg) {
@@ -320,6 +332,7 @@ export class LobbyScene extends Phaser.Scene {
       haptic(HAPTIC.strong);
       // §38: sunucunun uyarısı uyarı kartında (durum satırı bağlantı durumuna kalır)
       this.setStatus('');
+      if (m.fatal && this.macGirisi && !this.lobby) return this.macaGirilemedi(m.message);
       showNotice(this, 'warn', m.message);
       if (m.fatal && !this.lobby) this.showHome();
     } else if (m.t === 'left') {
@@ -497,6 +510,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private showHome() {
     setWhere('menu');
+    this.macGirisi = false;
     this.lobby = null;
     this.prevLobby = null;
     this.closeSeatPop();

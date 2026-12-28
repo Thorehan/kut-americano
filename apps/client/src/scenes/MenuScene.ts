@@ -314,6 +314,12 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
+    const macNotu = this.registry.get('macNotu') as string | undefined;
+    if (macNotu) {
+      this.registry.remove('macNotu');
+      this.time.delayedCall(450, () => showNotice(this, 'warn', macNotu)); // bulunan maça girilemedi
+    }
+
     // Davet linki (?oda=ABCD) ya da yarım kalan online oda → lobiye git
     const invite = normalizeCode(new URLSearchParams(location.search).get('oda') ?? '');
     if (invite.length === 4 && !this.registry.get('inviteUsed')) {

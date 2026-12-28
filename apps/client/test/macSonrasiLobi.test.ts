@@ -69,3 +69,47 @@ describe('oyun bitince lobiye dönüş', () => {
     expect(s.goTable).toHaveBeenCalledOnce();
   });
 });
+
+describe('Maç Ara odasına girilemedi', () => {
+  const GEC = 'Maça yetişemedin, yeniden ara.';
+  const hata = (message: string, reason?: string) => ({ t: 'error', message, fatal: true, reason });
+  let kapat: ReturnType<typeof vi.fn>;
+  let menu: ReturnType<typeof vi.fn>;
+  let not: ReturnType<typeof vi.fn>;
+  let uyari: ReturnType<typeof vi.fn>;
+  beforeEach(async () => {
+    const { connection } = await import('../src/net/connection');
+    kapat = vi.spyOn(connection, 'close').mockImplementation(() => {}) as unknown as typeof kapat;
+    uyari = vi.spyOn(await import('../src/ui/notice'), 'showNotice').mockImplementation(() => {}) as unknown as typeof uyari;
+    vi.spyOn((await import('../src/sfx')).sfx, 'error').mockImplementation(() => {});
+    menu = vi.fn();
+    not = vi.fn();
+    Object.assign(s, { scene: { start: menu }, registry: { set: not } });
+  });
+
+  it('geç kalan: ana menüye dönülür, yazı menüye taşınır', () => {
+    s.macGirisi = true;
+    s.onMsg(hata(GEC));
+    expect(kapat).toHaveBeenCalledOnce();
+    expect(not).toHaveBeenCalledWith('macNotu', GEC);
+    expect(menu).toHaveBeenCalledWith('menu');
+    expect(s.showHome).not.toHaveBeenCalled();
+    expect(uyari).not.toHaveBeenCalled(); // kart iki ekranda birden çıkmaz
+  });
+
+  it('kodla ya da davetle girilen oda: bugünkü gibi oda kur / katıl ekranında kalınır', () => {
+    s.onMsg(hata('Böyle bir oda yok. Kodu kontrol et.'));
+    expect(uyari).toHaveBeenCalledOnce();
+    expect(s.showHome).toHaveBeenCalledOnce();
+    expect(menu).not.toHaveBeenCalled();
+  });
+
+  it('"hesabını tamamla" yolu aynı', async () => {
+    vi.spyOn(await import('../src/ui/login'), 'accountAsked').mockResolvedValue(false as never);
+    s.macGirisi = true;
+    Object.assign(s, { sys: { isActive: () => false } });
+    s.onMsg(hata('Hesabını tamamla', 'kayit'));
+    expect(s.showHome).toHaveBeenCalledOnce();
+    expect(menu).not.toHaveBeenCalled();
+  });
+});
