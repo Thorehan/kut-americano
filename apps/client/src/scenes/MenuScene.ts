@@ -1484,7 +1484,7 @@ export class MenuScene extends Phaser.Scene {
       close,
       bilgi: (p) => this.showPrefInfo(p),
       kilitli: (t) => this.showTableLock(t),
-      kpAz: (eksik) => showNotice(this, 'warn', `${fmt(eksik)} ${KP} daha gerekli`),
+      kpAz: (eksik, pencere) => showNotice(this, 'warn', `${fmt(eksik)} ${KP} daha gerekli`, { pencere }),
       ara: (pr, tb) => {
         if (netYok(this)) return;
         if (tableFee(tb) > profile().kp) {

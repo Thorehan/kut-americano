@@ -43,6 +43,11 @@ export interface NoticeOpts {
   place?: 'table' | 'top';
   /** Küçük onay: bu noktanın (basılan düğmenin) yanında, küçük kart. Tek uyarı kuralı bunu bağlamaz. */
   at?: { x: number; y: number };
+  /**
+   * Açık pencerenin içinde ince kart: `kap` pencerenin kabı, `y` kartın ortası. Yığına girmez, sıra beklemez (yenisi
+   * eskisinin yerini hemen alır); pencere kapanınca onunla gider.
+   */
+  pencere?: { kap: Phaser.GameObjects.Container; y: number };
   /** Varsayılan derinlik yerine (ör. pencerelerin üstünde kalsın). */
   depth?: number;
   /** 'top' yerleşimde kartın merkez y'si (varsayılan: üst çubuğun altı). Logoya binmemesi gereken haberler için. */
@@ -82,7 +87,7 @@ interface Slot {
   queueTimer: Phaser.Time.TimerEvent | null;
 }
 
-const slots = new WeakMap<Phaser.Scene, { main: Slot; at: Slot }>();
+const slots = new WeakMap<Phaser.Scene, { main: Slot; at: Slot; pencere: Slot }>();
 
 /** Masa şeridinin yerini veren sahne (TableScene): yönlendirme şeridinin yeri ve onu gizleme/geri getirme. */
 export interface NoticeHost {
@@ -116,7 +121,7 @@ function slotsOf(scene: Phaser.Scene) {
   let s = slots.get(scene);
   if (!s) {
     const mk = (): Slot => ({ c: null, key: '', kind: null, shownAt: 0, timer: null, queue: [], queueTimer: null });
-    s = { main: mk(), at: mk() };
+    s = { main: mk(), at: mk(), pencere: mk() };
     slots.set(scene, s);
     // sahne yeniden açılınca eski kartlar yok olmuştur: kayıt da sıfırlansın
     scene.events.once('shutdown', () => slots.delete(scene));
@@ -132,12 +137,12 @@ export function noticeMs(text: string): number {
 /** Uyarı göster (tek giriş noktası). */
 export function showNotice(scene: Phaser.Scene, kind: NoticeKind, text: string, opts: NoticeOpts = {}): void {
   if (opts.place === 'table' && !opts.at) text = kisaUyari(text);
-  const slot = slotsOf(scene)[opts.at ? 'at' : 'main'];
+  const slot = slotsOf(scene)[opts.pencere ? 'pencere' : opts.at ? 'at' : 'main'];
   const key = `${kind}|${opts.amount ?? ''}|${text}`;
   const now = scene.time.now;
   if (opts.place === 'table' && !opts.at) return showStrip(scene, slot, { kind, text, opts }, key);
   const pile = piles.get(scene);
-  if (pile && !opts.at) return pile.push({ kind, text, opts }, key);
+  if (pile && !opts.at && !opts.pencere) return pile.push({ kind, text, opts }, key);
   // aynı uyarı yineleniyor: yenisini açma, süreyi uzat (uyarı/cezada yine hafifçe sallan)
   if (slot.c?.active && slot.key === key && !slot.queue.length) {
     slot.timer?.remove(false);
@@ -145,6 +150,7 @@ export function showNotice(scene: Phaser.Scene, kind: NoticeKind, text: string, 
     if (!motionReduced() && (kind === 'warn' || kind === 'penalty')) shake(scene, slot.c);
     return;
   }
+  if (opts.pencere) return open(scene, slot, { kind, text, opts }, key);
   // eskisi çok kısa göründüyse yenisi biraz bekler (hiçbir uyarı kaybolmaz)
   const wait = slot.c?.active ? slot.shownAt + MIN_MS - now : 0;
   if (wait > 0 || slot.queue.length) {
@@ -370,6 +376,12 @@ function placeStrip(scene: Phaser.Scene, c: Phaser.GameObjects.Container) {
 
 function build(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
   const { kind, text, opts } = item;
+  if (opts.pencere) {
+    const { kap, y } = opts.pencere;
+    const p = buildPiled(scene, item, PENCERE_H).setY(y);
+    kap.add(p);
+    return p;
+  }
   const k = KIND[kind];
   const small = !!opts.at;
   const fs = small ? 20 : 25;
@@ -438,6 +450,8 @@ const PILE_TOP = 485;
 const PILE_TOP_MODAL = 6;
 const PILE_MAX_H = 96;
 const PILE_H = 34;
+/** Pencerenin içindeki kart (`pencere`): dar bantta üstünde ve altında 4 boşluk kalsın. */
+export const PENCERE_H = 32;
 /** İki yan kartın arası (x 245–1035). */
 const PILE_MAX_W = 790;
 const PILE_SLIDE_MS = 240;
@@ -561,7 +575,7 @@ class Pile {
 const loud = (i: Item) => i.kind === 'warn' || i.kind === 'penalty';
 
 /** Yığın kartı: aynı görünümün küçüğü. Yazı tek satıra sığana dek 20'den 16'ya iner, sığmazsa iki satır. */
-function buildPiled(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Container {
+function buildPiled(scene: Phaser.Scene, item: Item, sabitH?: number): Phaser.GameObjects.Container {
   const { kind, text, opts } = item;
   const k = KIND[kind];
   const r = opts.pic ? 17 : 12;
@@ -575,7 +589,7 @@ function buildPiled(scene: Phaser.Scene, item: Item): Phaser.GameObjects.Contain
   // iki satır dengeli bölünür (son satırda tek kelime kalmasın)
   if (t.width > room) t.setLineSpacing(-3).setWordWrapWidth(Math.min(room, t.width / 2 + 70), true);
   const w = Math.ceil(left + t.width + pad + 6);
-  const h = Math.max(PILE_H, Math.ceil(t.height) + 8);
+  const h = sabitH ?? Math.max(PILE_H, Math.ceil(t.height) + 8);
   const g = scene.add.graphics();
   g.fillStyle(0x000000, 0.35);
   g.fillRoundedRect(-w / 2, -h / 2 + 2, w, h, 12);

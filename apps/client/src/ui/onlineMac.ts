@@ -51,7 +51,8 @@ export interface OnlineMac extends Secim {
   close: () => void;
   bilgi: (p: MatchPref) => void;
   kilitli: (t: MasaId) => void;
-  kpAz: (eksik: number) => void;
+  /** `yer`: uyarının masa adımındaki yeri (adım değişince onunla gider). */
+  kpAz: (eksik: number, yer: { kap: Kap; y: number }) => void;
   ara: (p: MatchPref, t: MasaId) => void;
 }
 
@@ -61,6 +62,11 @@ export const TUR_RENK: Record<MatchPref, number> = { short: 0x278250, full: 0x2d
 /** Tür başlığı ana menü kartları gibi: krem taş, altında taşın kalınlığı (`dudak`), koyu yazı. */
 const BASLIK = { zemin: 0xfff8ea, dudak: 0xcdb98e, yazi: '#123c41', alt: '#4d6b68' };
 const [KART_W, KART_H, KART_Y] = [258, 356, Y + 126];
+/** Kart sırasının altındaki konum çizgisi ve Maç Ara düğmesi. */
+const [CIZGI_Y, CIZGI_H, ARA_Y, ARA_H] = [KART_Y + KART_H + 18, 6, Y + 588, 84];
+/** "… KP daha gerekli" uyarısının yeri: konum çizgisi ile Maç Ara düğmesi arasındaki boş bant. */
+export const MAC_UYARI_BANDI = { ust: CIZGI_Y + CIZGI_H, alt: ARA_Y - ARA_H / 2 };
+export const MAC_UYARI_Y = (MAC_UYARI_BANDI.ust + MAC_UYARI_BANDI.alt) / 2;
 /** Adım değişince yeni adım bu kadar süre dokunuş almaz: çift dokunuş alttaki masayı ya da Maç Ara'yı tetiklemesin. */
 const GECIS_KORUMA = 300;
 
@@ -298,8 +304,8 @@ function masaSirasi(s: Phaser.Scene, c: Kap, o: OnlineMac, table: MasaId, kay: n
     const yol = 240;
     const k = kaydirma(yol, (yol * icerik) / sira.gor, (st.v * yol) / sira.gor);
     const kutu = kutucu(ust);
-    kutu(0x000000, GAME_W / 2 - yol / 2, KART_Y + KART_H + 18, yol, 6, 3, 0.25);
-    kutu(UI.stroke, GAME_W / 2 - yol / 2 + k.cubukY, KART_Y + KART_H + 18, k.cubuk, 6, 3);
+    kutu(0x000000, GAME_W / 2 - yol / 2, CIZGI_Y, yol, CIZGI_H, 3, 0.25);
+    kutu(UI.stroke, GAME_W / 2 - yol / 2 + k.cubukY, CIZGI_Y, k.cubuk, CIZGI_H, 3);
   };
   if (enCok) {
     const m = s.make.graphics({}, false);
@@ -426,7 +432,7 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
       masaGoruldu(m.id);
       if (m.fee > o.kp) {
         boya();
-        return o.kpAz(m.fee - o.kp);
+        return o.kpAz(m.fee - o.kp, { kap: ic, y: MAC_UYARI_Y });
       }
       table = m.id;
       boya();
@@ -440,7 +446,7 @@ export function onlineMacCiz(s: Phaser.Scene, c: Kap, o: OnlineMac): OnlineMacPe
       ic.add(txt(s, X + 64, Y + 566, `${MASA_SEVIYE} ${v.level}`, 22, UI.goldHex, 900).setOrigin(0, 0.5));
     }
     ic.add(txt(s, X + 32, Y + (v ? 602 : 585), 'Potu maçı kazanan alır', 19, UI.muted, 800).setOrigin(0, 0.5));
-    ic.add(new Button(s, GAME_W / 2, Y + 588, 380, 84, 'Maç Ara', () => o.ara(pref, table), UI.green, 30).setIcon(icon('globe'), 34));
+    ic.add(new Button(s, GAME_W / 2, ARA_Y, 380, ARA_H, 'Maç Ara', () => o.ara(pref, table), UI.green, 30).setIcon(icon('globe'), 34));
     const ozet = txt(s, X + W - 32, Y + 566, '', 22, '#ffffff', 900).setOrigin(1, 0.5);
     const giris = txt(s, X + W - 32, Y + 602, '', 19, UI.muted, 800).setOrigin(1, 0.5);
     ic.add([ozet, giris]);
