@@ -18,7 +18,7 @@ const PREF_INFO: Record<MatchPref, { name: string; ic: IconName; time: string }>
   short: { name: 'Kısa Maç', ic: 'bolt', time: '~15 dk' },
   full: { name: 'Tam Maç', ic: 'star', time: '~50 dk' },
   elden: { name: 'Sadece Elden Bitme', ic: 'tilesCheck', time: '~12 dk' },
-  cift: { name: 'Sadece Çift Eli', ic: 'trophy', time: '~12 dk' },
+  cift: { name: 'Sadece Çift Eli', ic: 'tilesPair', time: '~12 dk' },
 };
 import { createTextures } from '../textures';
 import { kuralListesi } from '../ui/kurallar';

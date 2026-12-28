@@ -58,6 +58,7 @@ export type IconName =
   | 'pairsOkey'
   | 'tileBolt'
   | 'tilesCheck'
+  | 'tilesPair'
   | 'flame'
   | 'ticket'
   | 'fiveSet'
@@ -967,6 +968,20 @@ const ICONS: Record<IconName, Draw> = {
     c.lineTo(14, -12);
     c.stroke();
     c.restore();
+  },
+  // Sadece Çift Eli: yan yana, aynı işaretli iki taş
+  tilesPair: (c) => {
+    for (const x of [5, 51]) {
+      rr(c, x, 14, 40, 68, 9);
+      c.fill();
+    }
+    c.globalCompositeOperation = 'destination-out';
+    for (const x of [25, 71]) {
+      c.beginPath();
+      c.arc(x, 48, 11, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalCompositeOperation = 'source-over';
   },
   tileBolt: (c) => {
     rr(c, 22, 8, 52, 80, 10);
