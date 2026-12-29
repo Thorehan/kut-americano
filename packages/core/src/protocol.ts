@@ -180,7 +180,7 @@ export type ServerMsg =
   | { t: 'left'; firstHand?: boolean }
   /**
    * Masa ekonomisi (yalnız online maç): fee = giriş ücreti kesildi · pot = pot kazanıldı ·
-   * refund = ücret iade (maç bozuldu) · lost = kaybettin (video ile yarısı geri alınabilir).
+   * refund = ücret iade (maç bozuldu) · lost = kaybettin (video ile bir kısmı geri alınabilir).
    * KP cihazdaki profile işlenir.
    */
   | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string }
