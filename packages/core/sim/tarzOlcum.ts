@@ -56,6 +56,6 @@ const ort = puan.reduce((a, b) => a + b, 0) / n;
 const sapma = Math.sqrt(puan.reduce((a, b) => a + (b - ort) ** 2, 0) / Math.max(1, n - 1) / n);
 const yuzde = (x: number, y: number) => ((100 * x) / Math.max(1, y)).toFixed(1);
 const ozet = karma
-  ? `karma ${n} oyun; tarz başına kazanma %: ${kazananTarz.map((k, t) => `${t}:${yuzde(k, oynayan[t])}`).join(' ')}`
-  : `tarz ${no} ${n} oyun; kazanma %${yuzde(kazanma, n)}; puan ${ort.toFixed(1)}±${sapma.toFixed(1)}; el bitirme %${yuzde(bitirme, el)}; istek/el ${(istek / el).toFixed(2)}; işlek/el ${(ceza / el).toFixed(3)}`;
+  ? `karma ${n} oyun; tarz başına kazanma (yüzde): ${kazananTarz.map((k, t) => `${t}:${yuzde(k, oynayan[t])}`).join(' ')}`
+  : `tarz ${no} ${n} oyun; kazanma yüzde ${yuzde(kazanma, n)}; puan ${ort.toFixed(1)}±${sapma.toFixed(1)}; el bitirme yüzde ${yuzde(bitirme, el)}; istek/el ${(istek / el).toFixed(2)}; işlek/el ${(ceza / el).toFixed(3)}`;
 console.log(`${process.env.GITHUB_ACTIONS ? '::notice title=denge::' : ''}${ozet}; ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
