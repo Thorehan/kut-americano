@@ -37,7 +37,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -140,6 +140,11 @@ try {
   for (const [ad, adim, x] of [['açık', 'acik', DENEME], ['izleme', 'izle', { ...DENEME, izle: true }], ['bozuk ayar', 'izle', { ...DENEME, istek: 'x' }]])
     await asama(`genel istek sınırı: ${ad}`, adim, { GENEL_SINIR: JSON.stringify(x) }, ['sinir'], { HESAPLAR: hesaplar[0] });
   for (const [ad, adim, x] of [['açık', 'acik', {}], ['kapalı', 'dur', { EK_MASA: 'dur' }]]) await asama(`ek masalar: ${ad}`, adim, x, ['ekmasa']);
+  // adlar ve süreler uydurmadır, yalnız bu deneme içindir
+  const EK = { bekle: [1500, 1500], oran: 1, masalar: ['caylak'], hazir: [100, 900], tempo: { istek: [50, 200], cek: [50, 200], oyna: [50, 200], devam: [50, 100], hazir: [100, 500], hiz: [1, 1] } };
+  const KADRO = JSON.stringify([1, 2, 3].map((n) => [`Örnek ${n}`, '🦊', 0x336699, 'rack-ceviz', 'frame-yok', 2, 9, 2, 0, n]));
+  for (const [ad, adim, ek] of [['açık', 'acik', EK], ['bozuk ayar', 'kapali', { ...EK, oran: 'x' }]])
+    await asama(`eşleşme kadrosu: ${ad}`, adim, { ESLESME_EK: JSON.stringify(ek), ESLESME_KADRO: KADRO }, ['kadro']);
   await asama('gerçek Ustabaşı ve Paşa maçı', 'mac', {}, ['masamac'], {}, 'test-local-masamac-entry.ts');
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),

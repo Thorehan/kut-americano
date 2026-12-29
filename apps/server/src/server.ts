@@ -15,6 +15,8 @@ import {
   MMServerMsg,
   MatchTiming,
   Matchmaker,
+  KADRO_DONUS_MS,
+  eslesmeEkOku,
   Room,
   RoomTiming,
   ServerMsg,
@@ -201,6 +203,8 @@ export interface ServerOptions {
   ucretliPass?: string;
   /** İlk oyuncu ödülü (Worker'daki ILK_ODUL, ILK_ODUL_AYAR); verilmezse kapalı. */
   ilk?: IlkEnv;
+  /** Eşleşme kadrosu (Worker'daki ESLESME_EK, ESLESME_KADRO); verilmezse kapalı. */
+  eslesme?: { ESLESME_EK?: string; ESLESME_KADRO?: string };
   /** Süreli satış tarihleri (Worker'daki SURELI_SATIS); verilmezse hiçbiri satılmaz. */
   sureliSatis?: string;
   /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
@@ -680,6 +684,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   const removeRoom = (room: Room) => {
+    matchmaker.birak(room.code, room.finished ? 0 : KADRO_DONUS_MS);
     // Kimse bağlı değilse bir süre bekle (yeniden bağlanma için), sonra sil.
     setTimeout(() => {
       if (room.connected === 0 && rooms.get(room.code) === room) {
@@ -690,13 +695,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   // Maç bulma: tek sıra; maç kurulunca bellekte bir maç odası açılır
-  const matchmaker = new Matchmaker(async (players, pref, table) => {
+  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
+  const matchmaker = new Matchmaker(async (players, pref, table, tempo) => {
     const code = makeCode((c) => rooms.has(c));
     const room = wireRoom(new Room(code, 'solo', 'classic', timing, removeRoom));
     rooms.set(code, room);
     const o = prefGameOptions(pref);
-    return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table) };
-  }, opts.matchTiming);
+    return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table, tempo) };
+  }, opts.matchTiming, undefined, () => eslesme);
 
   // Çevrimiçi durum (§54 K8): Worker'daki PresenceDO'nun yerel eşi
   type PresenceWs = WebSocket & { __att?: PresenceAtt | null };

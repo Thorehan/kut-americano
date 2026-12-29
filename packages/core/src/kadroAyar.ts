@@ -1,0 +1,128 @@
+import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
+import type { PlayerCard } from './game';
+import { type Aralik, type KadroTempo, kadroTempo } from './kadro';
+import { type MasaId, type RoomPlayer, TUM_MASALAR } from './match';
+import { NAME_MAX, isBadName, isReservedName, nameKey } from './nametext';
+import { cleanAvatar, isPassYuzu } from './yuzler';
+import { TARZ_SAYISI } from './bot';
+
+/**
+ * Eşleşme kadrosu ayarı. İki gizli değişkenden gelir; değerleri ve adları depoya yazılmaz. Biri yoksa ya da herhangi bir
+ * alanı bozuksa tamamı kapalıdır ve Maç Ara eskisi gibi işler.
+ *
+ * ESLESME_EK (JSON): bekle [ms, ms] · oran 0–1 · masalar [masa kimlikleri] · hazir [ms, ms] · tempo (kadro.ts KadroTempo) ·
+ *   artis [günde oyun, oyun başına galibiyet, seviye başına oyun] (isteğe bağlı) · basla 'YYYY-AA-GG' (artis varsa şart)
+ * ESLESME_KADRO (JSON): [ad, resim, renk, ıstaka, çerçeve, seviye, oyun, galibiyet, rozet, tarz] satırları
+ */
+export interface EslesmeEk {
+  /** Aramadan sonra boş koltukların kadrodan dolacağı süre. */
+  bekle: Aralik;
+  /** Aramanın kadrodan dolma olasılığı. */
+  oran: number;
+  /** Yalnız bu masalarda; öbürlerinde eski kural. */
+  masalar: readonly MasaId[];
+  /** "Maç bulundu" sorusunda hazır olma süresi. */
+  hazir: Aralik;
+  tempo: KadroTempo;
+  artis: { gunde: number; galibiyet: number; seviye: number; basla: number } | null;
+  kadro: readonly KadroUyesi[];
+}
+
+export interface KadroUyesi {
+  ad: string;
+  resim: string;
+  renk: number;
+  istaka: RackId;
+  cerceve: FrameId;
+  seviye: number;
+  oyun: number;
+  galibiyet: number;
+  rozet: number;
+  tarz: number;
+}
+
+const SURE_UST = 10 * 60_000;
+const GUN = 86_400_000;
+
+const sayi = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const tam = (v: unknown, lo: number, hi: number): v is number => sayi(v, lo, hi) && Number.isInteger(v);
+const aralik = (v: unknown): Aralik | null => (Array.isArray(v) && v.length === 2 && sayi(v[0], 0, SURE_UST) && sayi(v[1], v[0], SURE_UST) ? [v[0], v[1]] : null);
+
+function uye(v: unknown): KadroUyesi | null {
+  if (!Array.isArray(v) || v.length !== 10) return null;
+  const [ad, resim, renk, istaka, cerceve, seviye, oyun, galibiyet, rozet, tarz] = v as unknown[];
+  if (typeof ad !== 'string' || !ad || ad !== ad.trim() || ad.length > NAME_MAX || /[\u0000-\u001f<>]/.test(ad) || isReservedName(ad) || isBadName(ad)) return null;
+  const r = cleanAvatar(resim);
+  const i = cleanRackId(istaka);
+  const c = cleanFrameId(cerceve);
+  if (!r || isPassYuzu(r) || !i || !c) return null;
+  if (!tam(renk, 0, 0xffffff) || !tam(seviye, 1, 999) || !tam(oyun, 0, 1e6) || !tam(galibiyet, 0, oyun) || !tam(rozet, 0, 999) || !tam(tarz, 0, TARZ_SAYISI - 1)) return null;
+  return { ad, resim: r, renk, istaka: i, cerceve: c, seviye, oyun, galibiyet, rozet, tarz };
+}
+
+/** Ayar yoksa ya da bozuksa null. */
+export function eslesmeEkOku(ek: string | undefined | null, kadro: string | undefined | null): EslesmeEk | null {
+  if (!ek || !kadro) return null;
+  let e: Record<string, unknown>;
+  let k: unknown;
+  try {
+    e = JSON.parse(ek);
+    k = JSON.parse(kadro);
+  } catch {
+    return null;
+  }
+  if (!e || typeof e !== 'object' || !Array.isArray(k)) return null;
+  const bekle = aralik(e.bekle);
+  const hazir = aralik(e.hazir);
+  const tempo = kadroTempo(e.tempo);
+  if (!bekle || !hazir || !tempo || !sayi(e.oran, 0, 1)) return null;
+  if (!Array.isArray(e.masalar) || !e.masalar.every((m) => TUM_MASALAR.some((x) => x.id === m))) return null;
+  let artis: EslesmeEk['artis'] = null;
+  if (e.artis !== undefined) {
+    const a = e.artis;
+    const basla = typeof e.basla === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.basla) ? Date.parse(e.basla) : NaN;
+    if (!Array.isArray(a) || a.length !== 3 || !sayi(a[0], 0, 100) || !sayi(a[1], 0, 1) || !sayi(a[2], 1, 1e6) || !Number.isFinite(basla)) return null;
+    artis = { gunde: a[0], galibiyet: a[1], seviye: a[2], basla };
+  }
+  const uyeler = k.map(uye);
+  if (uyeler.length < 3 || uyeler.some((u) => !u)) return null;
+  const list = uyeler as KadroUyesi[];
+  if (new Set(list.map((u) => nameKey(u.ad))).size !== list.length) return null;
+  return { bekle, oran: e.oran, masalar: e.masalar as MasaId[], hazir, tempo, artis, kadro: list };
+}
+
+/** Üyenin masadaki görünümü. İstatistik yalnız güne bağlıdır: aynı gün aynı, hiç azalmaz. */
+export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: number): RoomPlayer & { kadro: number } {
+  const ek = artis ? Math.floor(Math.max(0, Math.floor((now - artis.basla) / GUN)) * artis.gunde) : 0;
+  const card: PlayerCard = {
+    level: Math.min(999, u.seviye + (artis ? Math.floor(ek / artis.seviye) : 0)),
+    badges: u.rozet,
+    games: u.oyun + ek,
+    wins: u.galibiyet + (artis ? Math.floor(ek * artis.galibiyet) : 0),
+    rack: u.istaka,
+    frame: u.cerceve,
+  };
+  return { name: u.ad, avatar: u.resim, color: u.renk, card, kadro: u.tarz };
+}
+
+/** Kadro üyelerinin kullanımı: ad → son oturduğu an ve hâlâ masadaysa oda kodu ile en geç bırakılacağı an. */
+export type KadroDefteri = Record<string, { son: number; oda?: string; bitis?: number }>;
+
+/** Oda kapandığı bildirilmezse adın en geç bırakılacağı süre. */
+export const KADRO_TUTMA_MS = 3 * 60 * 60_000;
+/** Masada bağlı kimse kalmadı ama dönebilirler: ad bu kadar daha tutulur. */
+export const KADRO_DONUS_MS = 30 * 60_000;
+
+/**
+ * Boştaki üyelerden `n` tanesi; yetmezse null. Bir ad aynı anda iki masada olmaz ve `disla` içindeki adlar (masadaki
+ * oyuncular) seçilmez. Uzun süredir oturmayanlar yeğlenir.
+ */
+export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: readonly string[], now: number, rand: () => number): KadroUyesi[] | null {
+  const yok = new Set(disla.map(nameKey));
+  const bos = ek.kadro.filter((u) => !yok.has(nameKey(u.ad)) && !((defter[u.ad]?.bitis ?? 0) > now));
+  if (bos.length < n) return null;
+  const son = (u: KadroUyesi) => defter[u.ad]?.son ?? 0;
+  const sira = bos.map((u) => ({ u, z: rand() })).sort((a, b) => son(a.u) - son(b.u) || a.z - b.z).map((x) => x.u);
+  const havuz = sira.slice(0, Math.max(n, Math.ceil(sira.length / 2)));
+  return Array.from({ length: n }, () => havuz.splice(Math.floor(rand() * havuz.length), 1)[0]);
+}

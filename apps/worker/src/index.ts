@@ -22,6 +22,11 @@ import {
   MMServerMsg,
   MatchPlayer,
   Matchmaker,
+  type EslesmeEk,
+  type KadroDefteri,
+  type KadroTempo,
+  KADRO_DONUS_MS,
+  eslesmeEkOku,
   Room,
   ServerMsg,
   accountRequest,
@@ -346,6 +351,9 @@ export interface Env extends SsvEnv {
   GIZLILIK_KAYIT?: string;
   /** Genel istek sınırı (JSON; core/genelSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   GENEL_SINIR?: string;
+  /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
+  ESLESME_EK?: string;
+  ESLESME_KADRO?: string;
   /** '1': günlük toplam sayaçlar (core/sayac.ts). Yoksa hiçbir şey yazılmaz, uç 404. Gizli değişken olarak girilir. */
   GUNLUK_SAYAC?: string;
   /** '1': 24 ay açılmayan misafir hesap uyarıdan sonra silinir (core/hareketsiz.ts). Yoksa hiçbir hesap silinmez. */
@@ -451,6 +459,18 @@ function sinirOf(env: Env): GenelSinir | null {
     if (!sinirAyar.ayar) console.error('GENEL_SINIR okunamadı: sınır kapalı');
   }
   return sinirAyar.ayar;
+}
+
+// Eşleşme kadrosu ayarı: değişmedikçe bir kez okunur.
+let eslesmeAyar: { ek: string; kadro: string; ayar: EslesmeEk | null } | null = null;
+function eslesmeOf(env: Env): EslesmeEk | null {
+  const { ESLESME_EK: ek, ESLESME_KADRO: kadro } = env;
+  if (!ek || !kadro) return null;
+  if (eslesmeAyar?.ek !== ek || eslesmeAyar.kadro !== kadro) {
+    eslesmeAyar = { ek, kadro, ayar: eslesmeEkOku(ek, kadro) };
+    if (!eslesmeAyar.ayar) console.error('ESLESME_EK / ESLESME_KADRO okunamadı: kapalı');
+  }
+  return eslesmeAyar.ayar;
 }
 const agSayac = { istek: new PencereSayaci(), baglanti: new PencereSayaci() };
 
@@ -911,7 +931,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** Maç bulma bu odayı maç odası olarak hazırlar; oyuncuların biletlerini döner. */
-  async prepareMatch(code: string, players: RoomPlayer[], pref: MatchPref = 'short', table: MasaId = 'caylak'): Promise<string[]> {
+  async prepareMatch(code: string, players: RoomPlayer[], pref: MatchPref = 'short', table: MasaId = 'caylak', tempo?: KadroTempo): Promise<string[]> {
     if (this.room && (this.room.humans > 0 || this.room.game)) throw new Error('oda dolu');
     this.code = code;
     this.room?.dispose();
@@ -919,7 +939,7 @@ export class RoomDO extends DurableObject<Env> {
       new Room(code, 'solo', 'classic', DEFAULT_TIMING, () => this.unlist()),
     );
     const o = prefGameOptions(pref);
-    return this.room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table);
+    return this.room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table, tempo);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -1013,7 +1033,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private unlist() {
-    if (this.code) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).unlistRoom(this.code).catch(() => {});
+    if (this.code) void this.env.MATCH.get(this.env.MATCH.idFromName('global')).unlistRoom(this.code, this.room?.finished ?? true).catch(() => {});
   }
 
   /** Süren oyunu izleme: yalnız yapımcı hesabı, test şifresiyle. */
@@ -1960,13 +1980,30 @@ export class PresenceDO extends DurableObject<Env> {
   }
 }
 
+/** Eşleşme kadrosunun kullanım kaydı (KadroDefteri). */
+const DEFTER_KEY = 'kadro';
+
 /** Maç bulma sırası: tek bir küresel Durable Object (bağlantılar açık kaldıkça bellekte). */
 export class MatchmakerDO extends DurableObject<Env> {
-  private mm = new Matchmaker(async (players, pref, table) => {
-    const code = newCode();
-    const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players, pref, table);
-    return { code, tickets };
-  });
+  private mm = new Matchmaker(
+    async (players, pref, table, tempo) => {
+      const code = newCode();
+      const tickets = await this.env.ROOMS.get(this.env.ROOMS.idFromName(code)).prepareMatch(code, players, pref, table, tempo);
+      return { code, tickets };
+    },
+    undefined,
+    undefined,
+    () => eslesmeOf(this.env),
+  );
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    if (!eslesmeOf(env)) return; // ayar yokken depoya hiç bakılmaz
+    this.mm.onDefter = (d) => void ctx.storage.put(DEFTER_KEY, d).catch(() => {});
+    void ctx.blockConcurrencyWhile(async () => {
+      this.mm.defter = (await ctx.storage.get<KadroDefteri>(DEFTER_KEY)) ?? {};
+    });
+  }
 
   /**
    * Açık odalar (test oyuncusu listesi, §28 A1/A5). Depoda da tutulur: bu DO uyuyup uyandığında
@@ -1987,7 +2024,8 @@ export class MatchmakerDO extends DurableObject<Env> {
     await this.ctx.storage.put(`room:${sm.code}`, sm);
   }
 
-  async unlistRoom(code: string) {
+  async unlistRoom(code: string, bitti = true) {
+    this.mm.birak(code, bitti ? 0 : KADRO_DONUS_MS);
     const m = await this.roomMap();
     if (!m.delete(code)) return;
     await this.ctx.storage.delete(`room:${code}`);
