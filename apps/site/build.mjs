@@ -5,12 +5,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OYUN, adresDenetle, oyunAdresi } from './adres.mjs';
 import { renderParca } from './sahne.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SITE = 'https://kuralokey.com';
-/** Oyunun adresi değişmez (§58). */
-export const GAME = 'https://thorehan.github.io/kut-americano/';
 
 /** Sayfalar: adres (slug), kısa ad (menü), kart alt yazısı, sonraki iki sayfa. */
 export const PAGES = [
@@ -83,7 +82,7 @@ function header(cur) {
     <nav class="nav" aria-label="Sayfalar">
       ${NAV.map((s) => link(s, cur)).join('\n      ')}
     </nav>
-    <a class="play-alan" href="${GAME}"><span class="play">Hemen oyna</span></a>
+    <a class="play-alan" href="${OYUN}"><span class="play">Hemen oyna</span></a>
   </div>
   <nav class="chips" aria-label="Sayfalar">
     ${CHIPS.map((s) => link(s, cur)).join('\n    ')}
@@ -102,7 +101,7 @@ function footer(cur) {
     <div>Küt: Kural Okey · tarayıcıda&nbsp;oynanır.</div>
   </div>
 </footer>
-<div class="dock"><a class="play" href="${GAME}">Hemen oyna</a></div>`;
+<div class="dock"><a class="play" href="${OYUN}">Hemen oyna</a></div>`;
 }
 
 function tail(page) {
@@ -111,7 +110,7 @@ function tail(page) {
     <div class="cta-box">
       <b>Kuralları oyunda dene</b>
       <span>Küt: Kural Okey bu kurallarla çalışır: geçersiz per yere inmez, 12-13-1 dizilmez.</span>
-      <a class="play" href="${GAME}">Hemen oyna</a>
+      <a class="play" href="${OYUN}">Hemen oyna</a>
     </div>
     <nav class="next" aria-label="Sonraki sayfalar">
       ${page.next.map((s) => `<a href="${href(s)}">${CARD[s][0]}<small>${CARD[s][1]}</small></a>`).join('\n      ')}
@@ -178,7 +177,8 @@ export function diziBolunmez(html) {
 }
 
 export function render(page) {
-  const { meta, body: raw } = readPart(page.src);
+  const { meta, body: kaynak } = readPart(page.src);
+  const raw = oyunAdresi(kaynak, `src/${page.src}.html`);
   // <!--sahne:KİMLİK-->, <!--serit:eller-->, <!--istaka:dizilir--> yerine oynatılan parça (sahne.mjs); durum CSS'i <head> içine
   const sahneCss = [];
   // sürükleme betiği olan sahne: <html class="surukle"> ilk boyamadan önce konur (ipucu satırı sonradan eklenip sayfayı kaydırmasın)
@@ -237,6 +237,7 @@ ${footer(page.slug)}
 }
 
 function build() {
+  adresDenetle(join(ROOT, 'public', '_redirects'));
   for (const p of PAGES) writeFileSync(join(ROOT, 'public', `${p.src}.html`), render(p));
   writeFileSync(join(ROOT, 'public', '404.html'), render({ slug: '404', src: '404' }).replace(/<link rel="canonical"[^>]*>\n/, '<meta name="robots" content="noindex">\n').replace(/<meta property="og:url"[^>]*>\n/, ''));
   writeFileSync(
