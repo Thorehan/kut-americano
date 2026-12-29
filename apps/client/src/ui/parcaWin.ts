@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { sawBalon } from '../balon';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { type Donusen, KUTU_DERECELERI, PARCA_GEREK, type ParcaOran, derece, donusenGoruldu, kutuAl, onParca, parcaView, toplananlar } from '../parca';
+import { hazirKutu } from '../kutuHal';
 import { passKutusuVar } from '../pass';
+import { onPosta, takeMail } from '../posta';
 import { KP, THEMES, type ThemeItem, profile } from '../profile';
 import { sfx } from '../sfx';
 import { Button } from './Button';
@@ -17,8 +19,8 @@ import { fmt } from './rewards';
 import { fitText, header, onTap, panel, popIn, popOut, pressable, txt } from './text';
 
 /**
- * "Parça kutusu" penceresi (K15; ana menüdeki kart açar): solda bekleyen kutu ya da KP ile kutu, sağda toplanan
- * eşyalar, altta kutunun geldiği yerler.
+ * "Parça kutusu" penceresi (K15; ana menüdeki kart açar): solda hazır kutu (Posta'daki de sayılır), hiç yoksa KP ile
+ * kutu; sağda toplanan eşyalar, altta kutunun geldiği yerler.
  * "İçinden ne çıkar?" aynı pencerede açılır. Bütün sayılar (fiyat, olasılık, KP) sunucudan gelir, burada yazmaz.
  */
 export interface ParcaWinOpts {
@@ -77,6 +79,7 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
 
   const kapat = () => {
     off();
+    offPosta();
     kaydiSil();
     popOut(scene, kok);
     o.degisti();
@@ -125,6 +128,21 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
     kutuAc(scene, { id, kullan: o.kullan, bitince: donus });
   };
 
+  /** Posta'daki kutu alınır ve hemen açılır (Posta'daki düğmeyle aynı istek). */
+  const postadanAc = async (mesaj: string) => {
+    if (mesgul || netYok(scene, DERINLIK + 100)) return;
+    mesgul = true;
+    ciz();
+    const r = await takeMail(mesaj);
+    mesgul = false;
+    if (!kok.active || kok.getData('closing')) return; // alındıysa kutu bekleyenlerde durur
+    ciz();
+    if (r.ok && 'kutu' in r) return ac(r.kutu);
+    if (r.ok) return; // başka cihazda alınmış
+    sfx.error();
+    showNotice(scene, 'warn', r.message, { depth: DERINLIK + 100 });
+  };
+
   const al = async () => {
     if (mesgul || netYok(scene, DERINLIK + 100)) return;
     mesgul = true;
@@ -148,16 +166,18 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
   const solCiz = () => {
     const v = parcaView();
     const cx = LX + LW / 2;
-    bolme(LX, LW, !!v?.kutular.length);
+    const hazir = hazirKutu();
+    if (hazir) onay = false; // kutu açılınca harcama onayına değil "Kutu al"a dönülür
+    bolme(LX, LW, !!hazir);
     govde!.add(kapaliKutu(scene, cx, ICY + 116, LW - 60));
     if (!v) return void yaz(cx, ICY + 244, 'Bağlantı gerekli', 20, UI.cream, LW - 48);
-    const n = v.kutular.length;
     const by = ICY + ICH - 54;
-    if (n) {
+    if (hazir) {
+      const { sayi: n, ilk, yalnizPosta } = hazir;
       yaz(cx, ICY + 244, n === 1 ? 'Bir kutun var' : `${n} kutun var`, 28, '#ffffff', LW - 48);
-      yaz(cx, ICY + 278, 'İçinden bir eşyanın parçası çıkar', 17, UI.muted, LW - 48);
-      const b = new Button(scene, cx, by, LW - 48, 68, 'Kutuyu aç', () => ac(v.kutular[0].id), UI.green, 23);
-      govde!.add(netButton(b, () => b.setColor(UI.green)));
+      yaz(cx, ICY + 278, yalnizPosta ? 'Posta kutunda bekliyor' : 'İçinden bir eşyanın parçası çıkar', 17, UI.muted, LW - 48);
+      const b = new Button(scene, cx, by, LW - 48, 68, mesgul ? 'Açılıyor…' : 'Kutuyu aç', () => (ilk.posta ? void postadanAc(ilk.id) : ac(ilk.id)), UI.green, 23);
+      govde!.add(netButton(b, () => b.setColor(UI.green)).setEnabled(!mesgul));
     } else if (!v.al) {
       yaz(cx, ICY + 240, 'Bekleyen kutun yok', 24, '#ffffff', LW - 48);
       const nerede = passKutusuVar() ? ['Maç Ara oyunlarının sonunda, 7 günlük', "girişte ve Küt Pass'te çıkabilir"] : ['Maç Ara oyunlarının sonunda', 've 7 günlük girişte çıkabilir'];
@@ -296,8 +316,10 @@ export function parcaPenceresi(scene: Phaser.Scene, o: ParcaWinOpts) {
     govde.add(new Button(scene, X0 + W - 8, Y0 + 8, 46, 46, '', kapat, UI.red).setIcon(icon('close'), 22).setHitSize(86, 86));
   };
 
-  const off = onParca(() => !mesgul && !ustte && ciz());
-  scene.events.once('shutdown', off);
+  const tazele = () => void (!mesgul && !ustte && ciz());
+  const off = onParca(tazele);
+  const offPosta = onPosta(tazele);
+  scene.events.once('shutdown', () => (off(), offPosta()));
   ciz();
   popIn(scene, kok);
 }
