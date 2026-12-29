@@ -5,7 +5,7 @@ import { SERVER_URLS } from './connection';
 
 /**
  * Maç bulma sırası bağlantısı (sunucuda /mm). Sıradayken açık kalır; maç hazır olunca
- * kapanır ve oyuncu biletle maç odasına geçer (LobbyScene). Asıl adres açılamazsa yedeğe geçer.
+ * kapanır ve oyuncu biletle maç odasına geçer (LobbyScene). İlk bağlantı açılamazsa bir kez daha denenir.
  * Sıra sunucuda yalnız bellekte durur: açık bağlantı koparsa (ör. sunucu yeni sürüme geçti) istemci
  * kendiliğinden yeniden bağlanıp sıraya tekrar girer (Paket 0c).
  */
@@ -35,6 +35,8 @@ export class MatchQueue {
   private me: MatchPlayer | null = null;
   /** Bu aramada bağlantı en az bir kez açıldı mı (açıldıysa kopunca yeniden denenir). */
   private everOpened = false;
+  /** Açılamayan ilk bağlantıdan sonraki tek deneme yapıldı mı. */
+  private ikinci = false;
   private retries = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -62,6 +64,7 @@ export class MatchQueue {
     this.table = table;
     this.since = Date.now();
     this.everOpened = false;
+    this.ikinci = false;
     this.retries = 0;
     this.open();
   }
@@ -113,9 +116,10 @@ export class MatchQueue {
       if (this.ws !== ws) return;
       this.ws = null;
       if (!this.active) return;
-      // açılamadıysa önce sıradaki adresi dene
-      if (!opened && !this.everOpened && this.urlIndex + 1 < SERVER_URLS.length) {
-        this.urlIndex++;
+      // açılamadıysa hemen bir kez daha (birden çok adres varsa sıradakinde)
+      if (!opened && !this.everOpened && !this.ikinci) {
+        this.ikinci = true;
+        this.urlIndex = (this.urlIndex + 1) % SERVER_URLS.length;
         this.open();
         return;
       }

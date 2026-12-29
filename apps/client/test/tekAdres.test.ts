@@ -126,24 +126,46 @@ describe('maç arama', () => {
     return { q: matchQueue, olay, ara: () => matchQueue.join({ name: 'Ali' } as never) };
   };
 
-  it('sunucu açılmazsa arama biter ve yeniden aranabilir', async () => {
+  it('ilk bağlantı açılmazsa aynı adreste bir kez daha denenir, oyuncu uyarı görmez', async () => {
     const { q, olay, ara } = await kur();
     ara();
+    son().close();
+    expect(Sock.all.map((s) => s.url)).toEqual([`${ADRES}/mm`, `${ADRES}/mm`]);
+    son().ac();
+    expect(son().sent[0]).toMatchObject({ t: 'queue' });
+    expect(olay).toEqual([]);
+    expect(q.active).toBe(true);
+  });
+
+  it('ikincisi de açılmazsa arama biter; yeniden arayınca hak yenilenir', async () => {
+    const { q, olay, ara } = await kur();
+    ara();
+    son().close();
     son().close();
     expect(olay).toEqual(['closed']);
     expect(q.active).toBe(false);
     await bekle(60_000);
-    expect(Sock.all).toHaveLength(1);
+    expect(Sock.all).toHaveLength(2);
+    ara();
+    son().close();
+    expect(Sock.all).toHaveLength(4);
     ara();
     son().ac();
     expect(son().url).toBe(`${ADRES}/mm`);
     expect(son().sent[0]).toMatchObject({ t: 'queue', acc: 'jeton' });
   });
 
-  it('askıda kalan arama süre dolunca biter', async () => {
-    const { olay, ara } = await kur();
+  it('askıda kalan arama iki denemede biter; arada vazgeçilirse yenisi açılmaz', async () => {
+    const { q, olay, ara } = await kur();
     ara();
     await bekle(6000);
+    expect(olay).toEqual([]);
+    await bekle(6000);
+    expect(olay).toEqual(['closed']);
+    ara();
+    q.stop();
+    await bekle(20_000);
+    expect(Sock.all).toHaveLength(3);
     expect(olay).toEqual(['closed']);
   });
 
