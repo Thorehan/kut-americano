@@ -150,6 +150,7 @@ bir fark bulunmadı: `tiles.ts` 95fc8b5'ten beri aynı, `game.ts` ve `melds.ts` 
 | Online masalar (altı): girişler Çaylak 100, Esnaf 500, Usta 2.000, Ustabaşı 5.000, Ağa 10.000, Paşa 25.000 KP; Esnaf = masa seviyesi 5 + 3 Çaylak galibiyeti, Usta = 10 + 5 Esnaf, Ustabaşı = 13 + 4 Usta, Ağa = 15 + 8 Usta, Paşa = 20 + 10 Ağa (2b5630c) | `match.ts` `TABLES`, `EK_MASALAR`; `masa.ts` `TABLE_LOCKS`, `tableLock` |
 | Üst masadaki galibiyet alt masanın koşuluna da sayılır (2b5630c) | `masa.ts` `ustGalibiyet` |
 | Masa seviyesini ve galibiyeti yalnız eşleşmeli, sonuna kadar oynanan online oyun ilerletir; arkadaş odası ve botlarla oyun ilerletmez; galibiyet = potu kazanmak (1fb0039) | `masa.ts:5-8`; `room.ts:1052-1060` |
+| Eşleşmeli oyunda boş koltuğa bilgisayar oyuncu oturabilir; o oyun da masa seviyesine sayılır (istişare 2026-12-29) | `room.ts` `masaSayilir` |
 | Pot = girişi kesilen oyuncuların girişleri (en çok giriş × 4); en düşük puan alır, eşitlikte bölünür (1fb0039) | `room.ts:1023-1046`; ekranda "Pot en çok" `ui/onlineMac.ts:123` |
 | 12 hediye ve fiyatları; KP gönderenden düşer, alana gitmez; kapatan oyuncuya gönderilemez | `gifts.ts:13-26`; `room.ts:959-985` |
 | Seri diz / Küt diz / Çift diz (yalnız Çift Eli) | `diz.ts:24`; `TableScene.ts:4420-4425` |
