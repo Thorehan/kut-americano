@@ -21,6 +21,7 @@ export * from './posta';
 export * from './destek';
 export * from './hazirmesaj';
 export * from './match';
+export * from './kadro';
 export * from './masa';
 export * from './hareketsiz';
 export * from './misafir';

@@ -18,6 +18,7 @@ import { BOT_EMOTE_MAX, EmoteLimiter, ifadeAcik } from './emotes';
 import { cleanAvatar, yuzAcik } from './yuzler';
 import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
+import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroSure, kadroTempo, kararAgirligi } from './kadro';
 import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
@@ -80,6 +81,8 @@ interface Seat {
   hediye?: boolean;
   /** "Hediyeleri kapat" (giftPref). Kayda yazılmaz; istemci masaya her girişte bildirir. */
   giftOff?: boolean;
+  /** Eşleşme kadrosundan oturan koltuğun tarzı (kadro.ts). İstemciye gitmez. */
+  kadro?: number;
 }
 
 /**
@@ -177,6 +180,8 @@ export interface SeatSnapshot {
   acct?: string;
   /** Maçı henüz sayılmamış misafir hesabı. */
   guest?: string;
+  /** Eşleşme kadrosu koltuğunun tarzı (yalnız varsa). */
+  kadro?: number;
   /** İstemcisi özel elleri biliyor (§82; eski kayıtlarda yok). */
   ozelEl?: boolean;
   /** İstemcisi okey ödülünü posta kutusundan alıyor. */
@@ -237,6 +242,8 @@ export interface RoomSnapshot {
   rejects: SwapRejectSnapshot[];
   fee: number;
   table: string;
+  /** Eşleşme kadrosunun süreleri (yalnız odada kadro koltuğu varsa). */
+  tempo?: KadroTempo;
   charged: number[];
   paidOut: boolean;
   /** Bu oyunun sonu hesaplara sayıldı (§61 Faz B; eski kayıtlarda yok). */
@@ -395,6 +402,14 @@ export class Room {
   private emoteLimit = new EmoteLimiter();
   private botEmotes = new Map<number, number>();
   private emoteTimers: ReturnType<typeof setTimeout>[] = [];
+  /** Eşleşme kadrosunun süreleri; null: odada kadro koltuğu yok. */
+  private tempo: KadroTempo | null = null;
+  /** Kadro koltuğunun şu anki hamlesini yapacağı an: hamle başına bir kez kurulur. */
+  private kadroClock: { key: string; at: number } | null = null;
+  /** Son otomatik hamlenin sırası: aynı turda ikinci hamle daha çabuk gelir. */
+  private kadroSon = '';
+  /** El sonunda kadro koltuklarının hazır vereceği anlar (yalnız `round` elinin sonunda). */
+  private kadroHazir: { round: number; timers: ReturnType<typeof setTimeout>[] } | null = null;
 
   /**
    * Kalıcılık kancası (Cloudflare RoomDO deposa yazar; Node sunucusu kullanmaz). snap null: kaydı sil.
@@ -489,11 +504,12 @@ export class Room {
     const custom = this.customs.length ? { custom: true as const } : {};
     const base = { code: this.code, mode: this.mode, match: this.isMatch, table: this.table || undefined, rules: list && this.customs.length ? list.filter((i) => !isCustomIndex(i)) : list, ruleOrder: this.order ? ('classic' as const) : this.ruleOrder, ...custom, updatedAt: now };
     if (g && this.playing) {
-      const online = this.online();
+      const online = this.onlineOut();
+      const kadro = this.kadroMu();
       return {
         ...base,
         status: 'playing',
-        players: g.state.players.map((p, i) => ({ name: p.name, human: !!this.seats[i]?.human, online: online[i], score: p.score })),
+        players: g.state.players.map((p, i) => ({ name: p.name, human: !!this.seats[i]?.human || kadro[i], online: online[i], score: p.score })),
         round: g.roundNumber,
         total: g.totalRounds,
         contract: g.contract.name,
@@ -504,7 +520,7 @@ export class Room {
     return {
       ...base,
       status: 'waiting',
-      players: this.seats.map((s) => ({ name: s?.human ? s.name : '', human: !!s?.human, online: !!s?.client, score: 0 })),
+      players: this.lobbyFor(0).seats.map((s) => ({ name: s.name, human: s.human, online: s.connected, score: 0 })),
       round: 0,
       total: this.fixedOrder?.length || this.order?.length || this.rules?.length || roundsFor(this.length),
       contract: '',
@@ -515,7 +531,7 @@ export class Room {
    * Maç odası hazırla: oyuncular sırayla koltuklara (bağlantısız) oturur; biletleri döner.
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
    */
-  prepareMatch(players: RoomPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = ''): string[] {
+  prepareMatch(players: RoomPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = '', tempo: KadroTempo | null = null): string[] {
     this.isMatch = true;
     this.fee = fee;
     this.table = table;
@@ -524,7 +540,9 @@ export class Room {
     const tickets = players.map(() => newToken());
     players.slice(0, SEATS).forEach((p, i) => {
       this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p), guest: p.guest };
+      if (tempo && p.kadro !== undefined) this.seats[i] = { ...this.seats[i]!, human: false, guest: undefined, kadro: p.kadro };
     });
+    if (this.seats.some((s) => s?.kadro !== undefined)) this.tempo = tempo;
     this.hostSeat = 0;
     const ms = joinMs * this.timing.scale;
     this.matchDeadline = Date.now() + ms;
@@ -540,7 +558,7 @@ export class Room {
     this.matchDeadline = 0;
     if (this.game) return;
     this.seats.forEach((s, i) => {
-      if (s && !s.client) this.seats[i] = null;
+      if (s && !s.client && s.kadro === undefined) this.seats[i] = null;
     });
     if (!this.seats.some((s) => s?.client)) {
       this.requestPersist(); // kimse gelmedi: kayıt silinir
@@ -571,7 +589,7 @@ export class Room {
         this.broadcastPresence();
       } else {
         this.broadcastLobby();
-        if (this.seats.every((x) => !x || x.client)) this.startMatch();
+        if (this.seats.every((x) => !x || x.client || x.kadro !== undefined)) this.startMatch();
       }
       return seat;
     }
@@ -1010,11 +1028,11 @@ export class Room {
 
   start() {
     let b = 0;
-    const names = this.seats.map((s) => (s?.human ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
+    const names = this.seats.map((s) => (s?.human || s?.kadro !== undefined ? s.name : BOT_NAMES[b++ % BOT_NAMES.length]));
     const bots = this.seats.map((s) => !s?.human);
     // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
     const profiles = this.seats.map((s, i) =>
-      s?.human
+      s && (s.human || s.kadro !== undefined)
         ? { avatar: yuzAcik(s.avatar, s.yuz), color: s.color, card: this.kartOf(s), owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey), ciftOkeyMor: ciftOkeyOn(s.ciftOkeyMor) }
         : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(secureRand()) } },
     );
@@ -1033,6 +1051,9 @@ export class Room {
     this.pinned = null;
     this.turnClock = null;
     this.lateDraw = -1;
+    this.kadroClock = null;
+    this.kadroSon = '';
+    this.clearKadroHazir();
     this.pause = null;
     this.endVote();
     this.pauseUsed = [];
@@ -1044,7 +1065,11 @@ export class Room {
     // §54 K9: online odadaki botlardan biri oyun başında selam verir (seyrek; bot başına oyunda en çok 2)
     this.botEmotes.clear();
     const botSeats = this.seats.map((s, i) => (s?.human ? -1 : i)).filter((i) => i >= 0);
-    if (botSeats.length && this.humans > 0) this.botEmote(botSeats[Math.floor(secureRand() * botSeats.length)], 'hi', 1800 + secureRand() * 1200);
+    if (botSeats.length && this.humans > 0) {
+      const seat = botSeats[Math.floor(secureRand() * botSeats.length)];
+      if (!this.tempo) this.botEmote(seat, 'hi', 1800 + secureRand() * 1200);
+      else if (secureRand() < 0.5) this.botEmote(seat, 'hi', 1800 + kadroSure(this.tempo.hazir, 1, 0.5, secureRand));
+    }
   }
 
   // ---------------------------------------------------------------- hazır ifadeler (§54 K9)
@@ -1333,7 +1358,76 @@ export class Room {
   private allRoundReady(): boolean {
     if (Date.now() < this.graceUntil && this.seats.some((s) => s?.human && !s.client)) return false;
     const h = this.connectedHumans();
-    return h.length > 0 && h.every((i) => this.roundReady.has(i));
+    return h.length > 0 && h.every((i) => this.roundReady.has(i)) && this.kadroKoltuklari().every((i) => this.roundReady.has(i));
+  }
+
+  // ---------------------------------------------------------------- eşleşme kadrosu (kadro.ts)
+
+  /** Koltukta kadrodan oturan var mı (gerçek koltuk sırası). */
+  private kadroMu(): boolean[] {
+    return this.seats.map((s) => !!s && !s.human && s.kadro !== undefined);
+  }
+
+  private kadroKoltuklari(): number[] {
+    return this.kadroMu().flatMap((x, i) => (x ? [i] : []));
+  }
+
+  /** Tarzın tempo düzeyine göre süre çarpanı. */
+  private kadroHizi(seat: number): number {
+    return this.tempo!.hiz[(this.seats[seat]!.kadro! >> 3) & 1];
+  }
+
+  /**
+   * Kadro koltuğunun şu anki hamlesine kalan süre (ms). Hamle başına bir kez belirlenir: birinin bağlanıp kopması
+   * yeniden kurdurmaz. Oyuncu süresini hiçbir zaman aşmaz.
+   */
+  private kadroGecikme(seat: number, now: number, hold: number): number {
+    const t = this.tempo!;
+    const g = this.game!;
+    const sc = this.timing.scale;
+    const key = this.turnKey();
+    if (this.kadroClock?.key !== key) {
+      const phase = g.state.phase;
+      const a = phase === 'claim' ? t.istek : phase === 'draw' ? t.cek : this.kadroSon === key ? t.devam : t.oyna;
+      const at = now + hold + kadroSure(a, this.kadroHizi(seat), kararAgirligi(g, seat), secureRand) * sc;
+      this.kadroClock = { key, at: Math.min(at, this.turnClock!.at - 0.1 * this.phaseMs(seat) * sc) };
+    }
+    return Math.max(0, this.kadroClock.at - now);
+  }
+
+  private clearKadroHazir() {
+    for (const t of this.kadroHazir?.timers ?? []) clearTimeout(t);
+    this.kadroHazir = null;
+  }
+
+  /** El sonu: kadro koltukları, öbür oyuncular gibi, kısa bir süre sonra hazır verir. */
+  private armKadroHazir() {
+    const tempo = this.tempo;
+    const round = this.game!.state.roundIndex;
+    if (!tempo || this.kadroHazir?.round === round) return;
+    this.clearKadroHazir();
+    const sc = this.timing.scale;
+    const ver = (seat: number, ms: number): ReturnType<typeof setTimeout> =>
+      setTimeout(() => {
+        const s = this.game?.state;
+        if (s?.phase !== 'roundOver' || s.roundIndex !== round) return;
+        // duran oyunda kimse hazır veremez: oyun sürünce
+        if (this.pause) return void this.kadroHazir?.timers.push(ver(seat, 1000 * sc));
+        this.setRoundReady(seat, true);
+      }, ms);
+    this.kadroHazir = { round, timers: this.kadroKoltuklari().map((i) => ver(i, kadroSure(tempo.hazir, this.kadroHizi(i), 0.5, secureRand) * sc)) };
+  }
+
+  /** Oyunculara giden ıstakalar: kadro koltuğunun dizilimi elinden kurulur. */
+  private racksOut(): (RackLayout | null)[] {
+    const g = this.game!;
+    const kadro = this.kadroMu();
+    const c = g.contract;
+    return this.racksNow().map((r, i) => {
+      if (!kadro[i]) return r;
+      const by = c.mode === 'ciftEli' ? 'cift' : this.seats[i]!.kadro! & 1 ? 'kut' : 'seri';
+      return kadroDizilimi(g.state.players[i].hand, by, c.reqs);
+    });
   }
 
   /** Yeni el süreyle kendiliğinden başlar mı: yalnız maçta ya da masada bağlı kimse yokken. */
@@ -1346,7 +1440,7 @@ export class Room {
     const ayni = this.roundReady.has(seat) === on;
     if (on) this.roundReady.add(seat);
     else this.roundReady.delete(seat);
-    if (on && this.seats.filter((s) => s?.human).length === 1) return this.act(seat, { type: 'nextRound' }, null);
+    if (on && this.seats.filter((s) => s?.human).length === 1 && !this.kadroKoltuklari().length) return this.act(seat, { type: 'nextRound' }, null);
     this.schedule(); // sayım değiştiyse kendisi yayınlar
     if (!ayni) this.broadcast([]);
   }
@@ -1421,6 +1515,7 @@ export class Room {
       this.roundReady.clear();
       this.goAt = 0;
       this.nextClock = null;
+      this.clearKadroHazir();
     }
 
     if (s.phase === 'gameOver') return;
@@ -1444,6 +1539,7 @@ export class Room {
     const seat = this.turnSeat();
     if (s.phase === 'roundOver') {
       kind = 'nextRound';
+      this.armKadroHazir();
       // kayıttan dönen odada süre kayıttaki andan sürer
       if (this.pinned?.key === this.turnKey()) this.nextClock = { round: s.roundIndex, at: this.pinned.at };
       this.pinned = null;
@@ -1485,17 +1581,20 @@ export class Room {
     // insan sırası: bitiş anı sıra başında bir kez kurulur; kopup dönmek süreyi baştan başlatmaz (§29 karar 5)
     const key = this.turnKey();
     const humanTurn = !!this.seats[seat]?.human;
-    if (humanTurn && this.turnClock?.key !== key) {
+    const kadroTurn = !!this.tempo && !humanTurn && this.seats[seat]?.kadro !== undefined;
+    if ((humanTurn || kadroTurn) && this.turnClock?.key !== key) {
       const hold = Math.max(0, this.holdUntil - now);
       this.turnClock = { key, at: now + hold + this.phaseMs(seat) * sc };
     }
     if (humanTurn && (kind === 'turn' || kind === 'claim')) delay = Math.max(0, this.turnClock!.at - now);
+    if (kadroTurn) delay = this.kadroGecikme(seat, now, Math.max(0, this.holdUntil - now));
     // geri yüklenen sıra: kayıttaki bitiş anı geçerli (yeniden bağlanmak süreyi uzatmaz)
     const pin = this.pinned;
     if (pin) {
       if (pin.key === key) {
         delay = Math.max(0, pin.at - now);
         if (humanTurn && (kind === 'turn' || kind === 'claim')) this.turnClock = { key, at: pin.at };
+        if (kadroTurn) this.kadroClock = { key, at: pin.at };
       } else this.pinned = null;
     }
     this.timerKind = kind;
@@ -1694,6 +1793,7 @@ export class Room {
     this.pause = null;
     this.holdUntil += d;
     if (this.turnClock) this.turnClock.at += d;
+    if (this.kadroClock) this.kadroClock.at += d;
     if (this.nextClock) this.nextClock.at += d;
     if (this.pinned) this.pinned.at += d;
     this.requestPersist();
@@ -1706,13 +1806,14 @@ export class Room {
     if (!p) return undefined;
     const now = Date.now();
     const left = Math.max(0, this.pauseEnd() - now);
+    const kadro = this.kadroMu();
     const turn = this.turnClock && this.turnClock.key === this.turnKey() ? Math.max(0, this.turnClock.at - p.at) : undefined;
     return {
       by: (p.by - seat + SEATS) % SEATS,
       staff: p.staff,
       ...(left !== Infinity ? { left } : {}),
       ...(left <= READY_COUNTDOWN_MS * this.timing.scale ? { go: left } : {}),
-      ready: this.seats.map((_, v) => p.ready.has((v + seat) % SEATS)),
+      ready: this.seats.map((_, v) => p.ready.has((v + seat) % SEATS) || kadro[(v + seat) % SEATS]),
       ...(turn !== undefined ? { turn } : {}),
     };
   }
@@ -1775,6 +1876,8 @@ export class Room {
     const s = g.state;
     const now = s.phase === 'claim' ? s.claim!.queue[0] : s.current;
     if (now !== seat || s.phase === 'roundOver' || s.phase === 'gameOver') return this.schedule();
+    this.kadroClock = null;
+    this.kadroSon = this.turnKey();
     const human = !!this.seats[seat]?.human;
     // Yan taşı mı alacak, ortadan mı çekecek: kısa süre dolunca ortadan çekilir, turu kalan süreyle kendisi oynar
     if (human && s.phase === 'draw' && this.seats[seat]?.client) {
@@ -1850,16 +1953,22 @@ export class Room {
     return this.seats.map((s) => !!s?.client);
   }
 
+  /** Oyunculara giden bağlılık bilgisi. */
+  private onlineOut(): boolean[] {
+    const kadro = this.kadroMu();
+    return this.online().map((x, i) => x || kadro[i]);
+  }
+
   private sendState(seat: number, events: GameEvent[]) {
     const s = this.seats[seat];
     if (!s?.client || !this.game) return;
-    const online = this.online();
+    const online = this.onlineOut();
     const ph = this.game.state.phase;
     // el bitince herkesin dizilimi de açılır (sonuç ekranında "ıstakayı gör")
-    const racks = ph === 'roundOver' || ph === 'gameOver' ? this.racksNow() : undefined;
+    const racks = ph === 'roundOver' || ph === 'gameOver' ? this.racksOut() : undefined;
     s.client.send({
       t: 'state',
-      view: viewFor(this.game.state, seat),
+      view: kadroGorunumu(viewFor(this.game.state, seat), this.kadroMu(), seat),
       events: rotateEvents(events, seat),
       online: online.map((_, v) => online[(v + seat) % SEATS]),
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
@@ -1900,6 +2009,8 @@ export class Room {
 
   /** Sıradaki bağlı insanın kalan süresi; zamanlayıcı henüz bu sıra için kurulmadıysa yok. */
   private turnLeftMs(): number | undefined {
+    if (this.timerKind === 'bot' && this.kadroMu()[this.timerSeat] && this.game && this.timerKey === this.turnKey() && this.turnClock?.key === this.timerKey)
+      return Math.max(0, this.turnClock.at - Date.now());
     if (this.timerKind !== 'turn' && this.timerKind !== 'claim') return undefined;
     if (!this.game || this.timerKey !== this.turnKey()) return undefined;
     return Math.max(0, this.deadline - Date.now());
@@ -1925,14 +2036,15 @@ export class Room {
       .filter((r) => r.from >= 0 && r.to >= 0);
     const mine = seat >= 0 ? this.seats[seat]?.token : undefined;
     const locks = mine ? this.seats.map((s, i) => (s?.human && this.swapRejectCount(mine, s.token) >= SWAP_MAX_REJECTS ? i : -1)).filter((i) => i >= 0) : [];
+    const kadro = this.kadroMu();
     return {
       code: this.code,
       seats: this.seats.map((s, i) => ({
-        name: s?.human ? s.name : '',
-        avatar: s?.human ? yuzAcik(s.avatar, s.yuz) : undefined,
-        color: s?.human ? s.color : undefined,
-        human: !!s?.human,
-        connected: !!s?.client,
+        name: s && (s.human || kadro[i]) ? s.name : '',
+        avatar: s && (s.human || kadro[i]) ? yuzAcik(s.avatar, s.yuz) : undefined,
+        color: s?.human || kadro[i] ? s?.color : undefined,
+        human: !!s?.human || (seat >= 0 && kadro[i]),
+        connected: !!s?.client || (seat >= 0 && kadro[i]),
         you: i === seat,
         ready: this.ready.has(i),
         ...(s?.human && s.owner ? { owner: true } : {}),
@@ -2019,6 +2131,7 @@ export class Room {
     this.swapTimer = null;
     for (const t of this.emoteTimers) clearTimeout(t);
     this.emoteTimers = [];
+    this.clearKadroHazir();
     this.endVote();
     this.cancelCountdown();
   }
@@ -2069,7 +2182,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli, ifade: s.ifade, yuz: s.yuz } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli, ifade: s.ifade, yuz: s.yuz, kadro: s.kadro } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -2083,6 +2196,7 @@ export class Room {
       rejects: this.rejectsSnapshot(),
       fee: this.fee,
       table: this.table,
+      ...(this.tempo ? { tempo: this.tempo } : {}),
       charged: [...this.charged],
       paidOut: this.paidOut,
       counted: this.counted || undefined,
@@ -2140,6 +2254,7 @@ export class Room {
     for (const r of snap.rejects) room.swapRejects.set(`${r.from}>${r.to}`, r.n);
     room.fee = snap.fee;
     room.table = snap.table;
+    room.tempo = snap.tempo ?? null;
     room.charged = snap.charged;
     room.paidOut = snap.paidOut;
     room.counted = snap.counted === true;
@@ -2225,11 +2340,12 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const savedAt = num(raw.savedAt, NaN);
   if (!Number.isFinite(savedAt) || now - savedAt > ROOM_SUMMARY_TTL_MS) return null;
   if (typeof raw.code !== 'string' || raw.code.length !== CODE_LENGTH) return null;
+  const tempo = kadroTempo(raw.tempo);
   const seatsRaw = Array.isArray(raw.seats) ? raw.seats : [];
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined, ifade: Array.isArray(s.ifade) ? s.ifade.filter((x): x is string => typeof x === 'string') : undefined, yuz: Array.isArray(s.yuz) ? s.yuz.filter((x): x is string => typeof x === 'string') : undefined };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined, ifade: Array.isArray(s.ifade) ? s.ifade.filter((x): x is string => typeof x === 'string') : undefined, yuz: Array.isArray(s.yuz) ? s.yuz.filter((x): x is string => typeof x === 'string') : undefined, ...(tempo && s.human === false && Number.isInteger(s.kadro) ? { kadro: s.kadro as number } : {}) };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -2286,6 +2402,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
       .map((r) => ({ from: r.from as string, to: r.to as string, n: r.n as number })),
     fee: Math.max(0, num(raw.fee)),
     table: typeof raw.table === 'string' ? raw.table : '',
+    ...(tempo ? { tempo } : {}),
     charged: (intList(raw.charged) ?? []).filter(seatIdx),
     paidOut: raw.paidOut === true,
     counted: raw.counted === true || undefined,

@@ -24,6 +24,8 @@ export interface MatchPlayer {
 /** Odaya giden oyuncu. `guest`: hakkından sayılacak misafir hesabı (sunucu doğruladı; oyunculara gitmez). */
 export interface RoomPlayer extends MatchPlayer {
   guest?: string;
+  /** Eşleşme kadrosundan oturan oyuncunun tarzı (kadro.ts; oyunculara gitmez). */
+  kadro?: number;
 }
 
 export interface MatchSeat extends MatchPlayer {
