@@ -62,3 +62,5 @@ apps/server/     Node WebSocket sunucusu (yerel geliştirme ve testler)
 apps/worker/     Cloudflare Worker + Durable Object sunucusu (yayın)
 docs/            istişare ve kural dokümanı
 ```
+
+**Telif:** © 2026 Küt: Kural Okey. Tüm hakları saklıdır. Ayrıntı ve üçüncü taraf parçalar: [LICENSE.md](LICENSE.md)

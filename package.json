@@ -1,6 +1,7 @@
 {
   "name": "kut-americano",
   "private": true,
+  "license": "UNLICENSED",
   "version": "0.1.0",
   "description": "Küt: Kural Okey — Küt (Amerikano) kurallarıyla, 101 okey görselliğinde okey",
   "type": "module",
