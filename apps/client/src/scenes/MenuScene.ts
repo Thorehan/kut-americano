@@ -11,6 +11,7 @@ import { donulecekMasa, masaKilidi, masalar, masalariOgren } from '../masalar';
 import { TEKRAR_KEY, type Tekrar } from '../tekrarAra';
 import { tableName } from '../net/economy';
 import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
+import { dkSn } from '../sureYazi';
 import { onlineMacCiz, type OnlineMacPenceresi, type Secim } from '../ui/onlineMac';
 import { turElleri } from '../view/macAra';
 
@@ -1902,11 +1903,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** Ceza ayrıntısı: kalan süre ve neden (C7). */
   private showPenalty() {
-    const left = onlineLockLeft();
-    const m = Math.floor(left / 60_000);
-    const sec = Math.ceil((left % 60_000) / 1000);
     sfx.error();
-    showNotice(this, 'penalty', `Maçtan çıktığın için ${m > 0 ? `${m} dk ` : ''}${sec} sn online oyuna giremezsin · botlarla oynayabilirsin`);
+    showNotice(this, 'penalty', `Maçtan çıktığın için ${dkSn(onlineLockLeft())} online oyuna giremezsin · botlarla oynayabilirsin`);
   }
 
   /** Botlarla Oyna alt sayfası: üç seçici, kısa açıklama ve Başla. */
@@ -2289,9 +2287,7 @@ export class MenuScene extends Phaser.Scene {
     if (netYok(this)) return;
     const left = onlineLockLeft();
     if (left > 0) {
-      const m = Math.floor(left / 60_000);
-      const s = Math.ceil((left % 60_000) / 1000);
-      showNotice(this, 'penalty', `Çıkış cezası: ${m > 0 ? `${m} dk ` : ''}${s} sn`);
+      showNotice(this, 'penalty', `Çıkış cezası: ${dkSn(left)}`);
       sfx.error();
       return;
     }
