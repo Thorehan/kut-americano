@@ -82,7 +82,7 @@ const HAVUZ: Record<ParcaDerece, string[]> = { seyrek: [], nadir: [], efsane: []
 for (const [id, d] of Object.entries(PARCA_ESYA)) HAVUZ[d].push(id);
 
 /** Derecenin mağazadaki en ucuz eşyası (set indirimiyle): parçaların KP karşılığı bunu geçemez. İstemci testi fiyatlarla karşılaştırır. */
-export const PARCA_TABAN: Readonly<Record<ParcaDerece, number>> = { seyrek: 750, nadir: 3375, efsane: 9000 };
+export const PARCA_TABAN: Readonly<Record<ParcaDerece, number>> = { seyrek: 3750, nadir: 13500, efsane: 37500 };
 
 const dereceOf = (esya: unknown): ParcaDerece | null => (typeof esya === 'string' && Object.prototype.hasOwnProperty.call(PARCA_ESYA, esya) ? PARCA_ESYA[esya] : null);
 

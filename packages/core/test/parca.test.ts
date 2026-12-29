@@ -95,6 +95,19 @@ describe('ayar', () => {
     }
   });
 
+  it('taban yükselince önceki tabana uyan her ayar geçerli ve aynı kalır', () => {
+    const onceki = { seyrek: 750, nadir: 3375, efsane: 9000 };
+    const ust = (d: ParcaDerece) => Math.ceil(onceki[d] / (PARCA_GEREK - 1)) - 1; // önceki tabanın kabul ettiği en büyük karşılık
+    for (const d of PARCA_DERECE) expect(PARCA_TABAN[d]).toBeGreaterThanOrEqual(onceki[d]);
+    for (const pay of [0, 0.25, 0.5, 0.75, 1]) {
+      const kp = Object.fromEntries(PARCA_DERECE.map((d) => [d, Math.max(1, Math.floor(ust(d) * pay))])) as Record<ParcaDerece, number>;
+      for (const fiyat of [kp.efsane + 1, 1e6]) {
+        const v = { ...DEGER, kp, fiyat, video: { sayi: 5, ara: 20 } };
+        expect(parcaDeger(JSON.stringify(v))).toEqual(v);
+      }
+    }
+  });
+
   it('duyuru: test kipinde yazılmaz', () => {
     expect(parcaCaps(null)).toEqual([]);
     expect(parcaCaps(A)).toEqual(['parca', 'parcaKutu']);
