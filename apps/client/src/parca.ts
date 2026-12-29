@@ -416,6 +416,16 @@ export function videoGunu(now = Date.now()): { say: number; gerek: number; kutu:
 /** Sunucuya henüz ulaşmamış video var mı? */
 export const videoBekliyor = (): boolean => videoListe().length > 0;
 
+/** Adres taşımadan önce: bekleyen videolar gönderilir. false: sunucuya ulaşılamadı (ret de yanıttır). */
+export async function videolariGonder(): Promise<boolean> {
+  if (!videoBekliyor() || !v()?.video) return true;
+  await videoBosalt();
+  const kalan = videoListe()[0];
+  if (!kalan) return true;
+  const r = videoSonuclari.get(kalan.key);
+  return !!r && !r.ok && r.neden !== 'baglanti';
+}
+
 const videoSonuclari = new Map<string, VideoSonuc>();
 let videoAkis: Promise<void> | null = null;
 let videoSaat: ReturnType<typeof setTimeout> | null = null;

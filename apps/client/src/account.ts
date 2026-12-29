@@ -1,4 +1,4 @@
-import { type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
+import { CAP_TASI, VERSION_PATH, newAccountCredentials, type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { payGiftDebits } from './net/hediye';
 import { bindGizlilikGonder, gizlilikKalsin, gizlilikUnut, gizlilikYaniti, kapidaBekle, kapiyiAc } from './net/gizlilikKayit';
@@ -7,7 +7,7 @@ import { type Gain, adoptProfile, grant, onProfile, playerCard, profile, resetPr
 import { applyMailReply, bindPosta, forgetPosta, postaActive, postaScreen, profilePath } from './posta';
 import { applyIlk } from './ilkOdul';
 import { applySureli } from './net/sureli';
-import { applyParca, forgetParca } from './parca';
+import { applyParca, forgetParca, videolariGonder } from './parca';
 import { applyOfflineReply, bindOfflineKp, forgetOfflineKp, offlineDays, pendingOfflineKp } from './offlineKp';
 import { applyPassView, bindPassApi, mergePassItems, passEvents } from './pass';
 
@@ -43,6 +43,8 @@ interface StoredAccount {
   linked?: AuthProvider[];
   /** Bu cihazda "tarayıcıda devam et" bağlantısı alındı. */
   move?: boolean;
+  /** Hesap oyunun başka adresine taşındı: buradaki anahtar kapandı. */
+  tasindi?: boolean;
 }
 
 /** signedOut: kayıtlı hesabın oturumu kapandı, giriş istenir (yalnız giriş sistemi açıkken olur). */
@@ -50,7 +52,7 @@ interface StoredAccount {
 export type SyncState = 'none' | 'syncing' | 'synced' | 'pending' | 'offline' | 'dropped' | 'signedOut';
 
 let acc: StoredAccount | null = load();
-let state: SyncState = acc ? (acc.signedOut ? 'signedOut' : acc.dirty ? 'pending' : 'synced') : 'none';
+let state: SyncState = acc ? (acc.signedOut ? 'signedOut' : acc.tasindi ? 'offline' : acc.dirty ? 'pending' : 'synced') : 'none';
 let timer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let busy: Promise<void> | null = null;
@@ -512,13 +514,14 @@ function markSignedOut() {
   authChanged();
 }
 
-/** Eşitleme duruyor mu: oturum düştü ya da kapandı (karar oyuncunun). */
+/** Eşitleme duruyor mu: oturum düştü, kapandı (karar oyuncunun) ya da hesap başka adrese taşındı. */
 function halted(): boolean {
-  return state === 'dropped' || state === 'signedOut';
+  return state === 'dropped' || state === 'signedOut' || !!acc?.tasindi;
 }
 
 function unauthorized(body: Record<string, unknown>) {
   if (body.reason === 'signedOut') markSignedOut();
+  else if (body.reason === 'tasindi') markTasindi();
   else markDropped();
 }
 
@@ -533,7 +536,10 @@ export type AuthResult<T = object> = ({ ok: true } & T) | { ok: false; status: n
 /** Giriş uçlarına çağrı. token=false: giriş, parola sıfırlama, hatırlatma (hesap anahtarı gönderilmez). */
 async function auth(method: string, op: string, body?: unknown, token = true): Promise<AuthResult<{ body: Record<string, unknown> }>> {
   if (token && !acc) await sync();
-  const r = token && !acc ? null : await api(method, `/v1/auth/${op}`, body, false, token);
+  return sonuc(token && !acc ? null : await api(method, `/v1/auth/${op}`, body, false, token));
+}
+
+function sonuc(r: Reply | null): AuthResult<{ body: Record<string, unknown> }> {
   if (!r) return { ok: false, status: 0, message: OFFLINE };
   if (r.status < 200 || r.status > 299) return { ok: false, status: r.status, message: String(r.body.error ?? 'İşlem yapılamadı.'), ...(typeof r.body.reason === 'string' ? { reason: r.body.reason } : {}), ...(r.body.mail === true ? { mail: true as const } : {}) };
   return { ok: true, body: r.body };
@@ -751,7 +757,8 @@ function moveReply<T>(r: AuthResult<T>): AuthResult<T> {
   return r;
 }
 
-async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, provider?: AuthProvider): Promise<AuthResult> {
+/** `misafir`: gelen hesap kayıtsız (adres taşıma). */
+async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, provider?: AuthProvider, misafir = false): Promise<AuthResult> {
   if (!r.ok) return r;
   const id = String(r.body.id);
   const token = String(r.body.token);
@@ -760,11 +767,12 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   timer = null;
   const prev = acc;
   const prevState = state;
-  acc = { id, token, rev: 0, dirty: false, ...(provider ? { linked: [provider] } : {}), ...(provider && !loginOn ? {} : { registered: true }), ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
+  acc = { id, token, rev: 0, dirty: false, ...(provider ? { linked: [provider] } : {}), ...(misafir || (provider && !loginOn) ? {} : { registered: true }), ...(typeof r.body.username === 'string' ? { user: r.body.username } : {}) };
   const p = await api('GET', profilePath());
   if (!p || p.status !== 200) {
     acc = prev;
     state = prevState;
+    store(); // gelen hesap reddedildiyse cihazda önceki hesap yazılı kalsın
     return { ok: false, status: p?.status ?? 0, message: p ? 'Hesap açılamadı, yeniden dene.' : OFFLINE };
   }
   const rev = Number(p.body.rev ?? 0);
@@ -797,6 +805,220 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   if (prevState === 'dropped') dropListeners.forEach((fn) => fn());
   authChanged();
   return { ok: true };
+}
+
+// ------------------------------------------------------------ misafir hesabını oyunun yeni adresine taşıma
+
+/*
+ * Uçlar ve sıra: core/adresTasima.ts. Tarayıcı deposu adrese bağlıdır; hesap eski sayfadan yenisine tek kullanımlık
+ * kodla geçer, anahtar adrese hiç yazılmaz. Buradaki hiçbir şey kendiliğinden çalışmaz: pencereler, sunucu taşımayı
+ * duyurduysa çağırır.
+ */
+const TASI_KOD = 'kut-tasi-kod';
+const TASI_KEY = 'kut-tasi';
+const KOD_RE = /^k[a-z2-9]{19}\.[A-Za-z0-9]{20,80}$/;
+const BITTI = { ok: false, status: 410, reason: 'bitti', message: 'Bu bağlantının süresi doldu ya da kullanıldı, eski adresten yeniden dene.' } as const;
+
+/** Sunucunun duyurduğu özellikler; hesap AÇMADAN okunur. Kısa sürede yanıt gelmezse null. */
+export async function surumYetenek(ms = 3000): Promise<readonly string[] | null> {
+  for (const base of API_URLS) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const res = await fetch(base + VERSION_PATH, { method: 'GET', headers: {}, signal: ctrl.signal });
+      const { protokol } = (await res.json()) as { protokol?: unknown };
+      if (res.status === 200 && Array.isArray(protokol)) return protokol.filter((x): x is string => typeof x === 'string');
+    } catch {
+      /* sıradaki adres */
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
+let hesapSozu: Promise<unknown> | null = null;
+/** initAccount'tan önce: bu cihazda hesap yokken yenisi, söz bitmeden açılmaz (gizlilik kapısından ayrı). Hesap varken etkisiz. */
+export function hesapBeklesin(soz: Promise<void>) {
+  hesapSozu = soz.catch(() => {});
+}
+
+/** Sunucu söyledi: hesap başka adrese taşınmış. Jeton ve ilerleme cihazda kalır, yeni hesap açılmaz, eşitleme durur. */
+function markTasindi() {
+  if (!acc || acc.tasindi) return;
+  acc.tasindi = true;
+  store();
+  if (timer) clearTimeout(timer);
+  timer = null;
+  state = 'offline';
+  authChanged();
+}
+
+/** Bu cihazdaki hesap oyunun başka adresine taşındı (yeniden açılışta da). Değişince onAuthState. */
+export function tasindiMi(): boolean {
+  return !!acc?.tasindi;
+}
+
+/** Eski sayfa: bekleyen her şey gönderilir, sonra kod alınır. Biri gidemezse kod alınmaz ('gonderilemedi'); hesap burada açık kalır. */
+export async function tasiBasla(): Promise<AuthResult<{ code: string; validMs: number }>> {
+  const yetenek = await surumYetenek();
+  if (!yetenek) return { ok: false, status: 0, message: OFFLINE };
+  if (!yetenek.includes(CAP_TASI)) return { ok: false, status: 404, reason: 'kapali', message: 'Taşıma şu an kapalı.' };
+  if (!acc) await sync();
+  if (acc?.tasindi) return { ok: false, status: 401, reason: 'tasindi', message: 'Hesabın yeni adrese taşındı, oradan devam et.' };
+  if (!acc) return { ok: false, status: 0, message: OFFLINE };
+  if (halted()) return { ok: false, status: 401, message: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' };
+  if (!(await hepsiniYaz()) || !(await videolariGonder())) return { ok: false, status: 0, reason: 'gonderilemedi', message: 'İlerlemen kaydedilemedi, internetini kontrol edip yeniden dene.' };
+  const r = sonuc(await api('POST', '/v1/tasi/bas', {}));
+  if (!r.ok) {
+    if (r.reason === 'tasindi') markTasindi();
+    return r;
+  }
+  return { ok: true, code: String(r.body.code), validMs: Number(r.body.validMs) };
+}
+
+/** Profil, internetsiz KP ve Pass puanı aynı yazmayla gider: değişiklik görünmese de yazılır. true: sunucu son hâli aldı. */
+async function hepsiniYaz(): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    if (pushing) await pushing;
+    if (!acc || halted()) return false;
+    acc.dirty = true;
+    const once = yazildi;
+    await push();
+    if (yazildi > once && !acc.dirty) return true;
+    if (state === 'offline') return false; // öbür durumda (başka cihaz yazmış, bu sırada değişmiş) yeniden
+  }
+  return false;
+}
+
+let tasiKod: string | null = null;
+/** Yeni sayfa: adresten okunan kod. Sekme yenilenirse kaybolmasın diye oturum deposunda bekler. */
+export function tasiKodu(code: string) {
+  if (!KOD_RE.test(code)) return;
+  tasiKod = code;
+  try {
+    sessionStorage.setItem(TASI_KOD, code);
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+function bekleyenKod(): string | null {
+  try {
+    tasiKod ??= sessionStorage.getItem(TASI_KOD);
+  } catch {
+    /* depolama kapalı */
+  }
+  return tasiKod;
+}
+
+function koduUnut() {
+  tasiKod = null;
+  try {
+    sessionStorage.removeItem(TASI_KOD);
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+interface YarimTasima {
+  code: string;
+  anahtar: string;
+}
+
+/** Oyuncu onayladı, yeni anahtar saklandı ama taşımanın bittiği görülmedi. */
+function yarim(): YarimTasima | null {
+  try {
+    const y = JSON.parse(localStorage.getItem(TASI_KEY) ?? 'null') as Partial<YarimTasima> | null;
+    return typeof y?.code === 'string' && KOD_RE.test(y.code) && typeof y.anahtar === 'string' ? (y as YarimTasima) : null;
+  } catch {
+    return null;
+  }
+}
+
+const kimin = (code: string) => code.split('.')[0];
+
+/** Yarım taşımanın anahtarı atılmaz, yedeğe geçer: sunucu onu kabul etmiş olabilir. */
+function yarimiKaldir(yedekle: boolean) {
+  const y = yarim();
+  if (y && yedekle) backupDropped({ id: kimin(y.code), token: `${kimin(y.code)}.${y.anahtar}`, rev: 0, dirty: false });
+  try {
+    localStorage.removeItem(TASI_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+/** Bekleyen kod var ya da taşıma yarıda kalmış (bu sayfada başka hesap açılmış olsa da). */
+export function tasiBekliyor(): boolean {
+  return !!bekleyenKod() || !!yarim();
+}
+
+/** Oyuncu onayladı ama taşıma bitmedi: `tasiBitir` sormadan yeniden çağrılabilir. */
+export function tasiYarim(): boolean {
+  return !!yarim();
+}
+
+/** Onay ekranı için hesabın özeti. 'bitti': kod geçersiz (yarıda kalmamışsa unutulur). */
+export async function tasiBilgi(): Promise<AuthResult<{ name: string; level: number; kp: number; badges: number }>> {
+  const code = bekleyenKod() ?? yarim()?.code;
+  if (!code) return BITTI;
+  const r = sonuc(await api('POST', '/v1/tasi/bilgi', { code }, false, false));
+  if (!r.ok) {
+    if (r.reason === 'bitti' && !yarim()) koduUnut();
+    return r;
+  }
+  return { ok: true, name: String(r.body.name), level: Number(r.body.level), kp: Number(r.body.kp), badges: Number(r.body.badges) };
+}
+
+let bitiyor: Promise<AuthResult> | null = null;
+/**
+ * Onaydan sonra: hesap bu sayfaya geçer, buluttaki ilerleme iner. Buradaki misafir ilerleme BİRLEŞTİRİLMEZ (ekran önceden
+ * sorar), hesabı `kut-account-eski`de kalır. Yanıt gelmezse (status 0) yeniden çağrılınca aynı anahtarla sürer.
+ * 'depo': bu tarayıcı saklayamıyor, taşıma başlamadı. Başarılıysa ekran oyunu yeniden yükler.
+ */
+export function tasiBitir(): Promise<AuthResult> {
+  return (bitiyor ??= bitir().finally(() => (bitiyor = null)));
+}
+
+async function bitir(): Promise<AuthResult> {
+  const kod = bekleyenKod();
+  let y = yarim();
+  if (kod && kod !== y?.code) {
+    if (y) yarimiKaldir(true);
+    y = { code: kod, anahtar: newAccountCredentials().secret };
+    try {
+      localStorage.setItem(TASI_KEY, JSON.stringify(y));
+    } catch {
+      /* aşağıda geri okunur */
+    }
+    // sunucuya gitmeden önce: saklanamayan anahtar hesabı ulaşılmaz bırakırdı
+    if (yarim()?.anahtar !== y.anahtar) {
+      yarimiKaldir(false);
+      return { ok: false, status: 0, reason: 'depo', message: 'Bu tarayıcı oyunu saklayamıyor, hesabın eski adreste duruyor.' };
+    }
+  }
+  if (!y) return BITTI;
+  const id = kimin(y.code);
+  const token = `${id}.${y.anahtar}`;
+  const r = sonuc(await api('POST', '/v1/tasi/bitir', { code: y.code, anahtar: y.anahtar }, false, false));
+  // kod düşmüş olsa da anahtar daha önce kabul edilmiş olabilir: hesap onunla açılıyorsa taşıma bitmiştir
+  if (!r.ok && r.status !== 410 && r.status !== 404) return r;
+  const a = await adoptLogin({ ok: true, body: { id, token } }, undefined, true);
+  if (a.ok) {
+    if (load()?.token === token) yarimiKaldir(false);
+    koduUnut();
+    return a;
+  }
+  if (a.status !== 401) return a;
+  tasiVazgec();
+  return r.ok ? BITTI : r;
+}
+
+/** Onaydan önce vazgeçildi ya da kod bitti: unutulur, bu sayfadaki hesapla sürülür. */
+export function tasiVazgec() {
+  koduUnut();
+  yarimiKaldir(true);
 }
 
 /**
@@ -1088,6 +1310,8 @@ let unread = false;
 /** Hesap yoksa aç; varsa buluttakini oku (daha yeniyse al), sonra bekleyeni gönder. */
 async function sync(): Promise<void> {
   if (busy) return busy;
+  // adres taşıması sürüyor: gelen hesap varken boşuna yenisi açılmaz
+  if (!acc && hesapSozu) await hesapSozu;
   // yeni oyuncu: hesap, gizlilik bilgilendirmesi görülünce açılır (kapı yoksa hemen)
   const kapi = !acc && !halted() ? kapidaBekle() : null;
   if (kapi) await kapi;
@@ -1150,6 +1374,8 @@ async function sync(): Promise<void> {
 
 /** Süren yükleme (aynı anda tek yükleme); sonucu: sunucu yanıtladı ve yedek güncel. */
 let pushing: Promise<boolean> | null = null;
+/** Sunucunun kabul ettiği yazma sayısı. */
+let yazildi = 0;
 /** Yükleme başladığından beri profil kaydedildi mi. */
 let edited = false;
 
@@ -1186,6 +1412,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     return false;
   }
   if (r.status === 200) {
+    yazildi++;
     acc.rev = Number(r.body.rev);
     // yükleme sürerken değişen ilerleme bu yedekte yok: ayrıca gönderilir (içerik aynıysa gönderilmez)
     acc.dirty = edited && JSON.stringify(profile()) !== before;
@@ -1244,6 +1471,10 @@ export async function deleteAccountWith(password?: string): Promise<AuthResult> 
   if (acc) {
     const r = await api('DELETE', '/v1/account', password !== undefined ? { password } : undefined);
     if (!r) return { ok: false, status: 0, message: OFFLINE };
+    if (r.status === 401 && r.body.reason === 'tasindi') {
+      markTasindi();
+      return { ok: false, status: 401, reason: 'tasindi', message: String(r.body.error ?? 'Hesabın yeni adrese taşındı.') };
+    }
     // oturumu kapanmış kayıtlı hesap silinmiş sayılmaz: önce giriş
     if (r.status === 401 && r.body.reason !== 'signedOut') return { ok: false, status: 401, reason: 'taninmadi', message: 'Sunucu bu hesabı tanımıyor, silme yapılamadı.' };
     if (r.status !== 200) return { ok: false, status: r.status, message: String(r.body.error ?? 'Hesap silinemedi.') };
