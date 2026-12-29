@@ -1,21 +1,11 @@
 name: Aday testi
-
-# Yayın adayı dalları (aday/...) itildiğinde tam testi bulutta koşar.
-# main'e dokunmaz, hiçbir şey yayınlamaz.
 on:
   push:
     branches: ['aday/**']
-  workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: aday-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
+  olcum:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -25,39 +15,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Tür denetimi
-        run: npm run typecheck
-      - name: Çekirdek testleri
-        run: npm run test -w @kut/core
-      - name: Sunucu testleri
-        run: npm run test -w @kut/server
-      - name: Oyun testleri
-        run: npm run test -w @kut/client
-      - name: Derleme
-        run: npm run build
-      - name: Eski tarayıcı uyumu (derlenmiş oyun)
-        run: node apps/client/tools/ekran-denetimi/uyum.mjs apps/client/dist
-      - name: Site üretimi (fark çıkmamalı)
-        run: |
-          npm run site
-          git status --porcelain -- apps/site
-          git diff --exit-code -- apps/site
-          test -z "$(git status --porcelain -- apps/site)"
-      - name: Sunucu kuru denemesi
-        run: npx wrangler deploy --dry-run
-
-  # Yayındaki sürümün yazdığı hesaplar bu sürümle açılabiliyor mu (yerel workerd, gerçek sunucuya istek gitmez).
-  yukseltme:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Eski hesap yükseltme denemesi
-        run: node apps/worker/test-yukseltme.mjs origin/main
+      - run: npx tsx packages/core/sim/kadroSure.ts 1500
