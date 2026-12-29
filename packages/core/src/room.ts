@@ -1893,7 +1893,7 @@ export class Room {
     // yeniden kurulmaz. İstek sorusunda "hayır". Yalnız zorunlu hamle: çek ve okey olmayan bir taş at (timeoutAction;
     // kullanıcı: "okeyse elde bulundurmaya devam etsin"). Per açılmaz, işlenmez, okey alınmaz.
     if (human && s.phase !== 'claim') return this.playOutTurn(seat);
-    const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : decideBotAction(g, seat);
+    const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : decideBotAction(g, seat, this.seats[seat]?.kadro);
     const r = g.act(seat, action);
     if (!r.ok) {
       const fallback: Action =

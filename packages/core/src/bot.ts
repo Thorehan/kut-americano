@@ -21,6 +21,39 @@ import { hasCift } from './contracts';
  */
 export const BOT_SLIP = { islek: 0.05, holdOkey: 0.08, carelessOkey: 0.06 };
 
+/** Oynama tarzının kararlara etkisi. Tarz verilmezse koltuğa göre değişen eski değerler geçerlidir. */
+export interface BotTarzi {
+  /** Rakip bu kadar taşa inince okeyini döker. */
+  caution: number;
+  /** Yalnız okeyle açabilirken açma olasılığı. */
+  initiative: number;
+  /** Yan taş iştahı (eşik çarpanı: küçük = daha istekli). */
+  appetite: number;
+  /** El kötüyken ortadaki taş için isteme olasılığı. */
+  fish: number;
+  slip: typeof BOT_SLIP;
+}
+
+/** Tarz sayısı: dört eksen (risk · istek · dikkat · tempo), her biri iki düzey. Tempo kararı değil süreyi etkiler (kadro.ts). */
+export const TARZ_SAYISI = 16;
+
+/** Tarz numarasının (0–15) karar ayarları: bit 0 risk, bit 1 istek, bit 2 dikkat, bit 3 tempo. */
+export function botTarzi(no: number): BotTarzi {
+  const risk = !!(no & 1);
+  const istek = !!(no & 2);
+  const dikkat = !!(no & 4);
+  return {
+    caution: risk ? 3 : 5,
+    initiative: risk ? 0.3 : 0.08,
+    appetite: istek ? 0.85 : 1.2,
+    fish: istek ? 0.35 : 0.12,
+    slip: dikkat ? { islek: 0.02, holdOkey: 0.04, carelessOkey: 0.03 } : { islek: 0.07, holdOkey: 0.12, carelessOkey: 0.09 },
+  };
+}
+
+/** Şu anda karar veren tarz (karar eşzamanlıdır: decideBotAction kurar, dönerken kaldırır). */
+let tarz: BotTarzi | null = null;
+
 /**
  * Hata zarı: oyun durumundan türetilir (aynı durum → aynı sonuç), böylece testler ve
  * tekrar oynatmalar tutarlı kalır; deste her sırada değiştiği için zar da değişir.
@@ -34,9 +67,11 @@ export function slipRoll(game: Game, seat: number, salt: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+const slips = () => tarz?.slip ?? BOT_SLIP;
+
 /** Bu koltuğun "tehlike" eşiği: rakip bu kadar ya da daha az taşa inince okeyini döker. */
 function caution(seat: number): number {
-  return [4, 3, 5, 4][seat % 4];
+  return tarz ? tarz.caution : [4, 3, 5, 4][seat % 4];
 }
 
 /** Bir rakip bitmeye yakın mı? (kuralı açmış ve az taşı kalmış ya da deste bitiyor) */
@@ -93,8 +128,18 @@ export function canFinishThisTurn(game: Game, seat: number, reserve = 0, handIn?
   return reserve > 0 ? pool.length === 0 : pool.length <= 1;
 }
 
-/** Her çağrıda tek bir hamle döndürür. */
-export function decideBotAction(game: Game, seat: number): Action {
+/** Her çağrıda tek bir hamle döndürür. `tarzNo`: oynama tarzı (botTarzi); verilmezse koltuğun kendi değerleri. */
+export function decideBotAction(game: Game, seat: number, tarzNo?: number): Action {
+  if (tarzNo === undefined) return decide(game, seat);
+  tarz = botTarzi(tarzNo);
+  try {
+    return decide(game, seat);
+  } finally {
+    tarz = null;
+  }
+}
+
+function decide(game: Game, seat: number): Action {
   const a = decideRaw(game, seat);
   if (a.type !== 'lay') return a;
   const melds = keepOneTile(game.state.players[seat].hand, a.melds);
@@ -186,9 +231,9 @@ function decideRaw(game: Game, seat: number): Action {
       let useAll = !okeyFinish && (canFinish || inDanger(game, seat));
       if (allJokers.length) {
         // hata: tehlikede okeyi dökmesi gerekirken elde tutar (bitebilecekken değil)
-        if (useAll && !canFinish && slipRoll(game, seat, 2) < BOT_SLIP.holdOkey) useAll = false;
+        if (useAll && !canFinish && slipRoll(game, seat, 2) < slips().holdOkey) useAll = false;
         // hata: saklaması gerekirken okeyi gereksiz yere pere koyar
-        else if (!useAll && !okeyFinish && slipRoll(game, seat, 3) < BOT_SLIP.carelessOkey) useAll = true;
+        else if (!useAll && !okeyFinish && slipRoll(game, seat, 3) < slips().carelessOkey) useAll = true;
       }
       const reservedSet = new Set(allJokers.slice(0, reserve));
       const usable = p.hand.filter((t) => !reservedSet.has(t) && (useAll || okeyFinish || !t.joker));
@@ -291,7 +336,7 @@ export function chooseDiscard(game: Game, seat: number): Tile {
   const hand = game.state.players[seat].hand;
   const inMeld = new Set(findGreedyMelds(hand, 0).flat().map((t) => t.id));
   // hata: bu sırada işlek taşı korumayı unutur (son taşta zaten ceza yok)
-  const forget = hand.length > 1 && slipRoll(game, seat, 1) < BOT_SLIP.islek;
+  const forget = hand.length > 1 && slipRoll(game, seat, 1) < slips().islek;
   // yandan alınan taş ve eşi bu tur, okey hiçbir zaman yana atılamaz (kural; Game.discardBlock)
   const legal = new Set(game.legalDiscards(seat).map((t) => t.id));
   let worst = hand.find((t) => legal.has(t.id)) ?? hand[0];
@@ -358,6 +403,8 @@ export function stage(game: Game, seat: number): Stage {
 const APPETITE = [1, 0.85, 1.15, 0.95];
 /** El çok kötüyken ortadaki taş için isteme olasılığı (koltuğa göre, §26 B4). */
 const FISH_RATE = [0.15, 0.25, 0.35, 0.2];
+const appetite = (seat: number) => tarz?.appetite ?? APPETITE[seat % 4];
+const fishRate = (seat: number) => tarz?.fish ?? FISH_RATE[seat % 4];
 /** 10 ve üstü taşı (yarım per kuruyorsa) isteme ihtimali, evreye göre (koltuk iştahıyla bölünür). */
 const HIGH_TILE_CLAIM: Record<Stage, number> = { early: 0.35, mid: 0.12, late: 0.02 };
 
@@ -443,7 +490,7 @@ export function wantsDiscard(game: Game, seat: number, tile: Tile): boolean {
   const next = handValue(game, seat, after);
   // orta evre: yalnız per tamamlayan; erken: yarım per kuran da (sırası gelen için maliyet yok)
   if (st === 'mid') return next.full > before.full;
-  return next.value - before.value >= BOT_TUNING.takeEarly * APPETITE[seat % 4];
+  return next.value - before.value >= BOT_TUNING.takeEarly * appetite(seat);
 }
 
 /** Sırası olmadan yan taşı istemeli mi? (isteyen yan taş + ortadan 1 taş alır: el büyür) */
@@ -462,11 +509,11 @@ export function wantsClaim(game: Game, seat: number, tile: Tile): boolean {
     if (hasDuplicate([...p.hand, tile], tile)) return p.hand.length <= 17;
     // açmadan önce 5 çifte uzak: erken evrede ortadan taş için iste (tek taş çokken çift yapma ihtimali yüksek)
     const pairs = findPairs(p.hand.filter((t) => !t.joker)).melds.length;
-    return !p.opened && pairs <= 2 && st === 'early' && roll() < FISH_RATE[seat % 4];
+    return !p.opened && pairs <= 2 && st === 'early' && roll() < fishRate(seat);
   }
   if (improvesContract(game, seat, tile)) return true;
   // yüksek (10+) taş tek eşiyle yarım per kuruyorsa evreye bağlı küçük bir ihtimalle istenir (§26 B1 eki)
-  if (c.mode === 'normal' && highHalfMeld(p.hand, tile) && slipRoll(game, seat, 13) < (HIGH_TILE_CLAIM[st] * BOT_TUNING.highClaim) / APPETITE[seat % 4]) return true;
+  if (c.mode === 'normal' && highHalfMeld(p.hand, tile) && slipRoll(game, seat, 13) < (HIGH_TILE_CLAIM[st] * BOT_TUNING.highClaim) / appetite(seat)) return true;
   if (st === 'late') return false; // geç evrede yalnız kuralı açtıran (yukarıda)
   if (c.mode === 'eldenBitme') {
     return st === 'early' && handValue(game, seat, [...p.hand, tile]).full > handValue(game, seat, p.hand).full;
@@ -474,9 +521,9 @@ export function wantsClaim(game: Game, seat: number, tile: Tile): boolean {
   const before = handValue(game, seat, p.hand);
   const next = handValue(game, seat, [...p.hand, tile]);
   if (st === 'mid') return next.full >= before.full + 3 && tilePenalty(tile) < 10;
-  if (next.value - before.value >= BOT_TUNING.claimEarly * APPETITE[seat % 4]) return true;
+  if (next.value - before.value >= BOT_TUNING.claimEarly * appetite(seat)) return true;
   // el çok kötüyse ortadaki taş için de iste (yan taş ucuzsa)
-  return BOT_TUNING.fish && !p.opened && before.full <= 3 && tilePenalty(tile) < 8 && roll() < FISH_RATE[seat % 4];
+  return BOT_TUNING.fish && !p.opened && before.full <= 3 && tilePenalty(tile) < 8 && roll() < fishRate(seat);
 }
 
 // ---------------------------------------------------------------- okey (§26 B6–B7)
@@ -505,7 +552,7 @@ function shouldOpenWithOkey(game: Game, seat: number, melds: Tile[][], locked: b
   const rest = without(p.hand, melds.flat());
   const plan = findMeldPlans(rest, rest.filter((t) => t.joker).length, 1, 4000)?.[0];
   if (plan && plan.leftovers.length <= 2) return true;
-  return slipRoll(game, seat, 11) < INITIATIVE[seat % 4];
+  return slipRoll(game, seat, 11) < (tarz?.initiative ?? INITIATIVE[seat % 4]);
 }
 
 /**
