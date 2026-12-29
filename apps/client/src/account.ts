@@ -1204,7 +1204,22 @@ export interface Reply {
   body: Record<string, unknown>;
 }
 
-/** İsteği sırayla adreslere dener (asıl adres engelliyse yedek). Hiçbirine ulaşılamazsa null. */
+/**
+ * Başarısı durum kodundan belli olan işlemler: gövdesi okunmasa da sonuç "oldu"dur. Yinelenirse sunucu "zaten yapılmış"
+ * diye reddedebilir, oyuncuya boşuna hata gösterilmez.
+ */
+const DURUM_YETER = /^(DELETE \/v1\/account|POST \/v1\/(name|destek|bildir|mesaj\/(ayar|okundu)|friends\/(respond|withdraw|remove|block|settings)|owner\/posta\/off|auth\/(verify|password|logout|forgot|remind|link)))$/;
+
+/** Yanıtın gövdesi; okunamadıysa (yolda kesildi, JSON değil) null. */
+const govdeOku = async (res: Response): Promise<Record<string, unknown> | null> => {
+  const v = (await res.json().catch(() => null)) as unknown;
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+};
+
+/**
+ * İsteği sırayla adreslere dener (asıl adres engelliyse yedek). Hiçbirine ulaşılamazsa null. Gövdesi okunamayan yanıt da
+ * null'dır (başarı, 401 ve 409: anlamı gövdededir); sunucu isteği işlemiş olabileceğinden kendiliğinden yinelenmez.
+ */
 async function api(method: string, path: string, body?: unknown, keepalive = false, auth = true): Promise<Reply | null> {
   const sent = auth ? acc?.token : undefined;
   for (const base of API_URLS) {
@@ -1221,8 +1236,10 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
         signal: ctrl.signal,
         keepalive,
       });
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const okunan = await govdeOku(res);
       if (res.status < 500) reportNet(true);
+      if (!okunan && ((res.status >= 200 && res.status < 300) || res.status === 401 || res.status === 409) && !DURUM_YETER.test(`${method} ${path}`)) return null;
+      const json = okunan ?? {};
       // hangi çağrı olursa olsun: bu anahtarın oturumu kapandıysa giriş istenir
       if (res.status === 401 && json.reason === 'signedOut' && sent && acc?.token === sent) markSignedOut();
       return { status: res.status, body: json };
