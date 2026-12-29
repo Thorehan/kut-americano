@@ -30,6 +30,7 @@ export * from './misafir';
 export * from './redeem';
 export * from './spectate';
 export * from './gizlilikKayit';
+export * from './adresTasima';
 export * from './testGate';
 export * from './deal';
 export * from './pause';

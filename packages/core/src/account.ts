@@ -115,6 +115,20 @@ export interface AccountRecord {
   auth?: AuthData;
   /** Oyun adı seçimi (yalnız kayıtlı hesapta): önerilen adla geçti / kendi adını seçti. Yoksa henüz sorulmadı. */
   nick?: 'suggested' | 'chosen';
+  /** Adres taşıma (adresTasima.ts; yalnız ADRES_TASIMA açıkken başlar). */
+  tasi?: TasiData;
+  /** Son taşımada kapanan anahtarın özeti: eski sayfaya "taşındı" denebilsin diye. */
+  tasindi?: string;
+}
+
+export interface TasiData {
+  /** Kodun özeti ve geçerlilik sonu. */
+  k: string;
+  until: number;
+  /** Taşınılan sayfanın anahtarının özeti. */
+  h?: string;
+  /** Yeni anahtarın ilk kullanıldığı an: eski anahtar o anda kapandı. */
+  bitti?: number;
 }
 
 /** Yapımcı işlem kaydı satırı (N40). Hesap işlemlerinde yalnız tür ve zaman: hangi hesap olduğu yazılmaz. */
@@ -202,7 +216,22 @@ export const SESSION_MS = 180 * 24 * 60 * 60_000;
 export async function secretMatches(rec: AccountRecord, secret: string, now = Date.now()): Promise<boolean> {
   const h = await sha256Hex(secret);
   if (sameHash(rec.secretHash, h)) return true;
+  if (tasiBekler(rec, h)) return true;
   return !!rec.auth?.sessions?.some((s) => sameHash(s.h, h) && now - s.seen < SESSION_MS);
+}
+
+/** Taşınılan sayfanın henüz kullanılmamış anahtarı mı. Hesap bu arada bağlandıysa geçmez (o girişle açılır). */
+const tasiBekler = (rec: AccountRecord, h: string): boolean => !!rec.tasi?.h && !rec.tasi.bitti && !isRegistered(rec) && sameHash(rec.tasi.h, h);
+
+/** Taşınan hesabın yeni anahtarı ilk kez kullanıldı: artık tek anahtar odur. Taşıma yoksa kayıt aynen döner, yazma yok. */
+async function tasiKapat(store: AccountStore, rec: AccountRecord, secret: string, now: number): Promise<AccountRecord> {
+  if (!rec.tasi?.h || rec.tasi.bitti) return rec;
+  const h = await sha256Hex(secret);
+  const cur = await store.load();
+  if (!cur || !tasiBekler(cur, h)) return cur ?? rec;
+  const next: AccountRecord = { ...cur, secretHash: h, tasindi: cur.secretHash, tasi: { ...cur.tasi!, bitti: now } };
+  await store.save(next);
+  return next;
 }
 
 /** Hesap kayıtlı mı: kullanıcı adı + parolası var ya da bir kimlik sağlayıcıya (Apple / Google) bağlı. */
@@ -224,8 +253,12 @@ export function nickRight(rec: AccountRecord): 'needed' | 'gift' | null {
   return 'needed';
 }
 
-/** Geçersiz jeton yanıtı. Kayıtlı hesapta oturum kapanmıştır: istemci misafir hesap açmaz, giriş ister. */
-export function authFail(rec: AccountRecord | null): ApiResult {
+/**
+ * Geçersiz jeton yanıtı. Kayıtlı hesapta oturum kapanmıştır: istemci misafir hesap açmaz, giriş ister.
+ * `h` (anahtarın özeti) verilirse adres taşımayla kapanmış anahtar ayrıca söylenir.
+ */
+export function authFail(rec: AccountRecord | null, h?: string): ApiResult {
+  if (h && rec?.tasindi && sameHash(rec.tasindi, h)) return { status: 401, body: { error: 'Hesabın yeni adrese taşındı, oradan devam et.', reason: 'tasindi' } };
   return isRegistered(rec) ? { status: 401, body: { error: 'Oturum kapandı.', reason: 'signedOut' } } : err(401, 'Hesap bulunamadı.');
 }
 
@@ -315,7 +348,8 @@ export async function accountRequest(
   ilk: IlkAyar | null = null,
 ): Promise<ApiResult> {
   let rec = await store.load();
-  if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec);
+  if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec, rec?.tasindi ? await sha256Hex(secret) : undefined);
+  if (op === 'get' || op === 'put') rec = await tasiKapat(store, rec, secret, now);
   // anahtar doğrulanırken gelen ödül (oyun sonu kutusu, masa sayacı) bu yazmayla ezilmesin
   if (op === 'put' || op === 'passClaim' || op === 'passTest') {
     rec = await store.load();

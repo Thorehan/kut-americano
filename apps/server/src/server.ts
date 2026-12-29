@@ -146,6 +146,12 @@ import {
   type IlkEnv,
   ilkAyarOf,
   GIZLILIK_PATH,
+  tasiBas,
+  tasiBilgi,
+  tasiBitir,
+  tasiKodu,
+  tasiOpOf,
+  CAP_TASI,
   gizlilikRequest,
   gizlilikView,
   ilkCaps,
@@ -210,6 +216,8 @@ export interface ServerOptions {
   sureliSatis?: string;
   /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
   gizlilikKayit?: boolean;
+  /** Misafir hesabını oyunun başka adresine taşıma (Worker'daki ADRES_TASIMA); verilmezse kapalı. */
+  adresTasima?: boolean;
   /**
    * Giriş sistemi (Worker'daki GIRIS bayrağının eşi; verilmezse KAPALI: /v1/auth yolları yok). E-posta
    * GÖNDERİLMEZ, sahte posta kutusuna yazılır (GET /v1/dev/outbox).
@@ -383,7 +391,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     // Sürüm (yetkisiz, yalnız okuma): worker ile aynı yanıt. Derleme kodu KUT_DERLEME ortam değişkeninden, yoksa "yerel".
     if (path === VERSION_PATH && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(ekMasa ? [CAP_EK_MASA] : []), ...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk), ...sureliCaps(sureli)])));
+      res.end(JSON.stringify(versionInfo(process.env.KUT_DERLEME, [...(ekMasa ? [CAP_EK_MASA] : []), ...(guests ? [CAP_GUEST] : []), ...(fullLogin ? [CAP_LOGIN] : []), ...providersOn(cfg).map((p) => CAP_PROVIDER[p]), ...boxCaps, ...(opts.hazirMesaj ? [CAP_HAZIR] : []), ...(opts.adresTasima ? [CAP_TASI] : []), ...parcaCaps(parca), ...ucretliCaps(ucretli), ...ilkCaps(ilk), ...sureliCaps(sureli)])));
       return;
     }
     if (path.startsWith('/v1/')) {
@@ -546,6 +554,24 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           const out: ApiResult = !t
             ? { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } }
             : await parcaRequest(accounts.store(t.id), t.secret, parcaOp, body, parca, secretMatches);
+          res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(out.body));
+          return;
+        }
+        const tasiOp = opts.adresTasima ? tasiOpOf(req.method ?? 'GET', path) : null;
+        if (tasiOp) {
+          const t = tasiOp === 'bas' ? parseToken(req.headers.authorization ?? null) : tasiKodu(body);
+          const st = accounts.store(t?.id ?? '');
+          const slow = { status: 429, body: { error: 'Çok fazla deneme, biraz sonra yeniden dene.' } };
+          const run = async (): Promise<ApiResult> => {
+            if (tasiOp === 'bas') {
+              if (!t) return { status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } };
+              return moves.hit(t.secret) ? tasiBas(st, t.id, t.secret, secretMatches) : slow;
+            }
+            if (!authTries.ext.hit(req.socket.remoteAddress ?? 'yerel')) return slow;
+            return tasiOp === 'bilgi' ? tasiBilgi(st, t?.secret ?? '') : tasiBitir(st, t?.id ?? '', t?.secret ?? '', (body as { anahtar?: unknown } | null)?.anahtar);
+          };
+          const out = await run();
           res.writeHead(out.status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(out.body));
           return;

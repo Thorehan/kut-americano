@@ -20,6 +20,8 @@ export const CAP_DESTEK = 'destek';
 export const CAP_BILDIR = 'bildir';
 /** Arkadaşlar arası hazır mesajlar (HAZIR_MESAJ) açıksa listeye eklenir. */
 export const CAP_HAZIR = 'hazirmesaj';
+/** Misafir hesabını oyunun yeni adresine taşıma (ADRES_TASIMA) açıksa listeye eklenir. */
+export const CAP_TASI = 'adresTasima';
 
 /** Derleme kodu bilinmiyorsa (yerel çalıştırma, elle yayın). */
 export const BUILD_UNKNOWN = 'yerel';

@@ -101,6 +101,13 @@ import {
   ilkAyarOf,
   izSonu,
   GIZLILIK_PATH,
+  adresTasimaAcik,
+  tasiBas,
+  tasiBilgi,
+  tasiBitir,
+  tasiKodu,
+  tasiOpOf,
+  CAP_TASI,
   gizlilikAcik,
   SAYAC_PATH,
   type GenelSinir,
@@ -350,6 +357,8 @@ export interface Env extends SsvEnv {
   SURELI_SATIS?: string;
   /** '1': gizlilik bilgilendirmesinin görüldüğü (metin sürümü, zaman) hesaba yazılır (core/gizlilikKayit.ts). Yoksa uç 404. */
   GIZLILIK_KAYIT?: string;
+  /** '1': misafir hesabı oyunun bir adresinden öbürüne taşınabilir (core/adresTasima.ts). Yoksa uçlar 404. Gizli değişken olarak girilir. */
+  ADRES_TASIMA?: string;
   /** Genel istek sınırı (JSON; core/genelSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   GENEL_SINIR?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
@@ -631,8 +640,9 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
   const kutuOp = boxCaps(env).length ? ownerKutuOpOf(req.method, path) : null;
   const passOp = passOpOf(req.method, path, !!ucretliAyarOf(env));
   const gizlilikOp = gizlilikAcik(env) && path === GIZLILIK_PATH && req.method === 'POST';
+  const tasiOp = adresTasimaAcik(env) ? tasiOpOf(req.method, path) : null;
   const authOp = authOpFor(req, env, path);
-  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp || ilkOp || gizlilikOp))) {
+  if (req.method === 'PUT' || (req.method === 'POST' && (path === '/v1/redeem' || path === '/v1/rooms' || friendsOp || nameOp || ownerOp || ownerRemove || ownerMail || postaOp || refOp || passOp || authOp || destekOp || kutuOp || hazirOp || parcaOp || ilkOp || gizlilikOp || tasiOp))) {
     const text = await req.text();
     if (text.length > MAX_PROFILE_BYTES + 1024) return json({ status: 413, body: { error: 'Profil çok büyük.' } });
     try {
@@ -758,6 +768,18 @@ async function accountApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (ownerOp === 'testers') return json(await own.ownerTesters(tok.id, tok.secret, url.searchParams.get('seen') === '1'));
     return json(await own.ownerTesterAction(ownerOp, tok.id, tok.secret, body));
   }
+  if (tasiOp) {
+    const at = (id: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id));
+    if (tasiOp === 'bas') {
+      const tok = parseToken(req.headers.get('Authorization'));
+      if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
+      return json((await at(tok.id).tasiBas(tok.id, tok.secret)) as ApiResult);
+    }
+    if (!(await at(`ip:${req.headers.get('CF-Connecting-IP') ?? 'yerel'}`).ipLimit('ext', AUTH_LIMITS.ip.ext.max, AUTH_LIMITS.ip.ext.ms))) return json(TOO_FAST);
+    const kod = tasiKodu(body);
+    // okunamayan kod, süresi dolmuş kodla aynı yanıtı alır
+    return json((await at(kod?.id ?? 'tasi:yok').tasiSon(tasiOp, kod?.id ?? '', kod?.secret ?? '', body)) as ApiResult);
+  }
   if (gizlilikOp) {
     const tok = parseToken(req.headers.get('Authorization'));
     if (!tok) return json({ status: 401, body: { error: 'Hesabın okunamadı, oyunu kapatıp yeniden aç.' } });
@@ -845,7 +867,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // Sürüm (yetkisiz, yalnız okuma): yayından sonra canlı sunucunun hangi commit'i ve protokolü taşıdığı görülür.
-    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env)), ...ilkCaps(ilkOf(env)), ...sureliCaps(sureliAyarOf(env))]);
+    if (url.pathname === VERSION_PATH && req.method === 'GET') return versionResponse([...loginCaps(env), ...boxCaps(env), ...(env.HAZIR_MESAJ === '1' ? [CAP_HAZIR] : []), ...(adresTasimaAcik(env) ? [CAP_TASI] : []), ...parcaCaps(parcaOf(env)), ...ucretliCaps(ucretliAyarOf(env)), ...ilkCaps(ilkOf(env)), ...sureliCaps(sureliAyarOf(env))]);
     if (url.pathname.startsWith('/v1/')) return accountApi(req, env, url);
     // K30: AdMob SSV geri çağrısı (iskelet; ADMOB_SSV=on olmadıkça 404, ödül yazma bağlı değil)
     if (url.pathname === '/ssv/admob') return handleAdmobSsv(req, env);
@@ -1520,6 +1542,16 @@ export class AccountDO extends DurableObject<Env> {
     const r = await authMoveEnd(this.store(), id, secret, who, body, env);
     if (r.status === 200) this.kickPresence(id);
     return r;
+  }
+
+  /** Adres taşıma: kod alma, oturum başına (taşıma bağlantısıyla ortak sayaç). */
+  async tasiBas(id: string, secret: string): Promise<ApiResult> {
+    if (!this.moves.hit(secret)) return TOO_FAST;
+    return tasiBas(this.store(), id, secret, secretMatches);
+  }
+
+  async tasiSon(op: 'bilgi' | 'bitir', id: string, kod: string, body: unknown): Promise<ApiResult> {
+    return op === 'bilgi' ? tasiBilgi(this.store(), kod) : tasiBitir(this.store(), id, kod, (body as { anahtar?: unknown } | null)?.anahtar);
   }
 
   // Dış kimlik dizini: `ext:<HMAC>` adlı nesne hesap kimliğini ve kullanılmış tek kullanımlık değerleri tutar.

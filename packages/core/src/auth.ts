@@ -867,8 +867,13 @@ async function movable(store: AccountStore, secret: string, now: number): Promis
 export async function authMoveInfo(store: AccountStore, secret: string, now = Date.now()): Promise<ApiResult> {
   const m = await movable(store, secret, now);
   if (!m) return MOVE_GONE;
-  const { nameReg, card } = m.rec;
-  return ok({ name: nameReg?.display ?? card?.name ?? 'Misafir', level: card?.level ?? 1, kp: Math.max(0, giftBalance(m.rec)), badges: card?.badges ?? 0 });
+  return ok(tasimaOzeti(m.rec));
+}
+
+/** Taşınacak hesabın onay ekranındaki özeti. */
+export function tasimaOzeti(rec: AccountRecord): { name: string; level: number; kp: number; badges: number } {
+  const { nameReg, card } = rec;
+  return { name: nameReg?.display ?? card?.name ?? 'Misafir', level: card?.level ?? 1, kp: Math.max(0, giftBalance(rec)), badges: card?.badges ?? 0 };
 }
 
 /** Kodun hesabına doğrulanmış dış kimlik bağlanır ve yeni oturum açılır; önceki anahtarların hepsi kapanır. */
