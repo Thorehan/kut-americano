@@ -16,8 +16,8 @@ const mem = new Map<string, string>();
 
 const P = await import('../src/profile');
 
-/** §72 A öncesi katalog (main 35474fd): [kimlik, fiyat, rozet] — değişmemeli. */
-const OLD: [string, number, string][] = [['tile-klasik', 0, ''], ['tile-gece', 1000, ''], ['tile-mermer', 1500, ''], ['tile-altin', 3000, ''], ['tile-gul', 1200, ''], ['tile-cini', 1600, ''], ['tile-lale', 1400, ''], ['tile-saray', 2800, ''], ['tile-buz', 1800, ''], ['tile-kahve', 2200, ''], ['tile-zumrut', 2500, ''], ['tile-yakut', 0, 'champion_1'], ['felt-yesil', 0, ''], ['felt-lacivert', 800, ''], ['felt-bordo', 800, ''], ['felt-mor', 800, ''], ['felt-turkuaz', 900, ''], ['felt-kahve', 1200, ''], ['felt-gul', 1200, ''], ['felt-gece', 1500, ''], ['felt-altin', 0, 'okeyMaster_1'], ['back-cini', 0, ''], ['back-lacivert', 600, ''], ['back-nar', 600, ''], ['back-altin', 1500, ''], ['back-turkuaz', 800, ''], ['back-mor', 900, ''], ['back-gul', 1000, ''], ['back-gece', 1200, ''], ['back-sultan', 0, 'closer_2'], ['frame-yok', 0, ''], ['frame-cini', 500, ''], ['frame-lale', 900, ''], ['frame-altin', 2000, ''], ['frame-gumus', 700, ''], ['frame-zumrut', 900, ''], ['frame-nar', 1200, ''], ['frame-gul', 1500, ''], ['frame-tac', 0, 'champion_3'], ['rack-ceviz', 0, ''], ['rack-mese', 800, ''], ['rack-kiraz', 1000, ''], ['rack-kahvehane', 1200, ''], ['rack-abanoz', 1600, ''], ['rack-cini', 2000, ''], ['rack-sedef', 2500, ''], ['rack-bakir', 2800, ''], ['rack-altin', 0, 'champion_2'], ];
+/** §72 A öncesi katalog (main 35474fd): [kimlik, fiyat, rozet]; fiyatlar onaylı "Orta" merdiven. */
+const OLD: [string, number, string][] = [['tile-klasik', 0, ''], ['tile-gece', 3000, ''], ['tile-mermer', 4500, ''], ['tile-altin', 10000, ''], ['tile-gul', 3500, ''], ['tile-cini', 6500, ''], ['tile-lale', 4000, ''], ['tile-saray', 9500, ''], ['tile-buz', 7000, ''], ['tile-kahve', 8000, ''], ['tile-zumrut', 8500, ''], ['tile-yakut', 0, 'champion_1'], ['felt-yesil', 0, ''], ['felt-lacivert', 2500, ''], ['felt-bordo', 2500, ''], ['felt-mor', 2500, ''], ['felt-turkuaz', 2750, ''], ['felt-kahve', 5500, ''], ['felt-gul', 5500, ''], ['felt-gece', 6000, ''], ['felt-altin', 0, 'okeyMaster_1'], ['back-cini', 0, ''], ['back-lacivert', 2000, ''], ['back-nar', 2000, ''], ['back-altin', 6000, ''], ['back-turkuaz', 2500, ''], ['back-mor', 2750, ''], ['back-gul', 5000, ''], ['back-gece', 5500, ''], ['back-sultan', 0, 'closer_2'], ['frame-yok', 0, ''], ['frame-cini', 2000, ''], ['frame-lale', 2750, ''], ['frame-altin', 5500, ''], ['frame-gumus', 2250, ''], ['frame-zumrut', 2750, ''], ['frame-nar', 3500, ''], ['frame-gul', 4500, ''], ['frame-tac', 0, 'champion_3'], ['rack-ceviz', 0, ''], ['rack-mese', 2500, ''], ['rack-kiraz', 3000, ''], ['rack-kahvehane', 3500, ''], ['rack-abanoz', 6500, ''], ['rack-cini', 7500, ''], ['rack-sedef', 8500, ''], ['rack-bakir', 9500, ''], ['rack-altin', 0, 'champion_2'], ];
 
 /** Kayıtlı (eski sürüm) profil ile başla. */
 function start(p: Record<string, unknown>) {
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('§72 A katalog', () => {
-  it('var olan parçaların fiyatı ve rozet ödülleri değişmedi (5 rozet ödülü aynı)', () => {
+  it('var olan parçalar onaylı fiyatta, rozet ödülleri değişmedi (5 rozet ödülü aynı)', () => {
     for (const [id, price, req] of OLD) {
       const t = P.THEMES.find((x) => x.id === id);
       expect(t, id).toBeDefined();
@@ -109,23 +109,23 @@ describe('§72 A KP seti', () => {
   it('fiyat: kalanların toplamı × 0,75, 50ye yuvarlı; sahip olunan düşülür', () => {
     start({ kp: 0, ownedThemes: ['tile-gul', 'felt-gul'] });
     const gul = P.SETS.find((s) => s.id === 'set-gul')!;
-    expect(P.setPrice(gul)).toMatchObject({ full: 3900, set: 2950 });
+    expect(P.setPrice(gul)).toMatchObject({ full: 13500, set: 10150 });
     // Çini: başlangıç taş arkası sahip sayılır
-    expect(P.setPrice(P.SETS.find((s) => s.id === 'set-cini')!)).toMatchObject({ full: 5000, set: 3750 });
+    expect(P.setPrice(P.SETS.find((s) => s.id === 'set-cini')!)).toMatchObject({ full: 18750, set: 14050 });
   });
 
   it('KP yetmezse hiçbir şey değişmez', () => {
-    const p = start({ kp: 2900, ownedThemes: ['tile-gul', 'felt-gul'] });
+    const p = start({ kp: 10100, ownedThemes: ['tile-gul', 'felt-gul'] });
     const before = JSON.stringify(p);
     expect(P.buySet('set-gul')).toBe('poor');
     expect(JSON.stringify(p)).toBe(before);
   });
 
   it('çift dokunuş iki kez ödetmez', () => {
-    const p = start({ kp: 8000, ownedThemes: ['tile-gul', 'felt-gul'] });
+    const p = start({ kp: 20000, ownedThemes: ['tile-gul', 'felt-gul'] });
     expect(P.buySet('set-gul')).toBe('ok');
     expect(P.buySet('set-gul')).toBe('owned');
-    expect(p.kp).toBe(8000 - 2950);
+    expect(p.kp).toBe(20000 - 10150);
     for (const id of P.SETS.find((s) => s.id === 'set-gul')!.items) expect(P.ownsTheme(id)).toBe(true);
   });
 

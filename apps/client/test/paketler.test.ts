@@ -29,9 +29,9 @@ describe('KP Al paketleri', () => {
   });
   it('görünümlü paketler: fiyat ve tek tek toplam', () => {
     expect(GORUNUM_PAKETLERI.map((p) => [p.ad, p.kp, tlYaz(p.kurus), tekTekToplam(p)])).toEqual([
-      ['Merhaba Paketi', 4000, '29,99 TL', 6100],
-      ['Keyif Paketi', 12000, '79,99 TL', 18100],
-      ['Şölen Paketi', 20000, '134,99 TL', 30800],
+      ['Merhaba Paketi', 4000, '29,99 TL', 11000],
+      ['Keyif Paketi', 12000, '79,99 TL', 35000],
+      ['Şölen Paketi', 20000, '134,99 TL', 57000],
     ]);
   });
   it('paketteki her görünüm mağazada KP ile alınabilen bir temadır', () => {
@@ -44,6 +44,6 @@ describe('KP Al paketleri', () => {
   it('sende olan parçanın yerine mağaza fiyatı kadar KP yazılır', () => {
     const [merhaba] = GORUNUM_PAKETLERI;
     expect(sendeOlan(merhaba, () => false)).toEqual({ adet: 0, kp: 0 });
-    expect(sendeOlan(merhaba, (id) => id !== 'rack-mese')).toEqual({ adet: 2, kp: 1300 });
+    expect(sendeOlan(merhaba, (id) => id !== 'rack-mese')).toEqual({ adet: 2, kp: 4500 });
   });
 });
