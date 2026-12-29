@@ -25,6 +25,17 @@ describe('ayarın okunması', () => {
     expect(oku({}, KADRO.slice(0, 2))).toBeNull();
   });
 
+  it('kartta oyuncu kartının bütün alanları var; taş, arka ve örtü isteğe bağlı', () => {
+    const kart = (...ek: unknown[]) => {
+      const e = oku({}, [[...satir(1), ...ek], ...KADRO.slice(1)]);
+      return e && kadroOyuncusu(e.kadro[0], null, 0).card!;
+    };
+    expect(Object.keys(kart()!).sort()).toEqual(['back', 'badges', 'felt', 'frame', 'games', 'level', 'rack', 'tile', 'wins']);
+    expect(kart()).toMatchObject({ tile: 'tile-klasik', back: 'back-cini', felt: 'felt-yesil' });
+    expect(kart('tile-cini', 'back-cini', 'felt-turkuaz')).toMatchObject({ tile: 'tile-cini', felt: 'felt-turkuaz' });
+    for (const ek of [['yok'], ['tile-cini', 'yok'], ['tile-cini', 'back-cini', 'yok'], ['tile-cini', 'back-cini', 'felt-yesil', 1]]) expect(kart(...ek), ek.join()).toBeNull();
+  });
+
   it('kart geçerli; istatistik aynı gün aynı, hiç azalmaz', () => {
     const ek = oku({ artis: [1.5, 0.25, 10], basla: '2026-01-01' })!;
     const gun = (n: number, saat = 0) => kadroOyuncusu(ek.kadro[0], ek.artis, Date.parse('2026-01-01') + n * 86_400_000 + saat * 3_600_000).card!;

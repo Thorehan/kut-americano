@@ -1,4 +1,4 @@
-import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
+import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, cleanFrameId, cleanRackId, cleanTileId } from './cosmetics';
 import type { PlayerCard } from './game';
 import { type Aralik, type KadroTempo, kadroTempo } from './kadro';
 import type { MasaId, RoomPlayer } from './match';
@@ -13,7 +13,8 @@ import { TARZ_SAYISI } from './bot';
  *
  * ESLESME_EK (JSON): bekle [ms, ms] · oran 0–1 · masalar [masa kimlikleri] · hazir [ms, ms] · tempo (kadro.ts KadroTempo) ·
  *   artis [günde oyun, oyun başına galibiyet, seviye başına oyun] (isteğe bağlı) · basla 'YYYY-AA-GG' (artis varsa şart)
- * ESLESME_KADRO (JSON): [ad, resim, renk, ıstaka, çerçeve, seviye, oyun, galibiyet, rozet, tarz] satırları
+ * ESLESME_KADRO (JSON): [ad, resim, renk, ıstaka, çerçeve, seviye, oyun, galibiyet, rozet, tarz] satırları; sonuna
+ *   isteğe bağlı taş, taş arkası, masa örtüsü (yoksa ilk görünümler)
  */
 export interface EslesmeEk {
   /** Aramadan sonra boş koltukların kadrodan dolacağı süre. */
@@ -40,6 +41,9 @@ export interface KadroUyesi {
   galibiyet: number;
   rozet: number;
   tarz: number;
+  tas: TileId;
+  arka: BackId;
+  ortu: FeltId;
 }
 
 /** Kadronun oturabileceği masalar. Ayarda başka masa yazılıysa ayarın tamamı kapalıdır: üst masalarda KP yoktan oluşmasın. */
@@ -53,16 +57,19 @@ const tam = (v: unknown, lo: number, hi: number): v is number => sayi(v, lo, hi)
 const aralik = (v: unknown): Aralik | null => (Array.isArray(v) && v.length === 2 && sayi(v[0], 0, SURE_UST) && sayi(v[1], v[0], SURE_UST) ? [v[0], v[1]] : null);
 
 function uye(v: unknown): KadroUyesi | null {
-  if (!Array.isArray(v) || v.length !== 10) return null;
-  const [ad, resim, renk, istaka, cerceve, seviye, oyun, galibiyet, rozet, tarz] = v as unknown[];
+  if (!Array.isArray(v) || v.length < 10 || v.length > 13) return null;
+  const [ad, resim, renk, istaka, cerceve, seviye, oyun, galibiyet, rozet, tarz, tas = 'tile-klasik', arka = 'back-cini', ortu = 'felt-yesil'] = v as unknown[];
   const m = typeof ad === 'string' ? checkNameText(ad) : null;
   if (!m?.ok || m.name !== ad) return null; // oyuncuların uyduğu ad kuralı
   const r = cleanAvatar(resim);
   const i = cleanRackId(istaka);
   const c = cleanFrameId(cerceve);
-  if (!r || isPassYuzu(r) || !i || !c) return null;
+  const t = cleanTileId(tas);
+  const b = cleanBackId(arka);
+  const f = cleanFeltId(ortu);
+  if (!r || isPassYuzu(r) || !i || !c || !t || !b || !f) return null;
   if (!tam(renk, 0, 0xffffff) || !tam(seviye, 1, 999) || !tam(oyun, 0, 1e6) || !tam(galibiyet, 0, oyun) || !tam(rozet, 0, 999) || !tam(tarz, 0, TARZ_SAYISI - 1)) return null;
-  return { ad, resim: r, renk, istaka: i, cerceve: c, seviye, oyun, galibiyet, rozet, tarz };
+  return { ad, resim: r, renk, istaka: i, cerceve: c, seviye, oyun, galibiyet, rozet, tarz, tas: t, arka: b, ortu: f };
 }
 
 /** Ayar yoksa ya da bozuksa null. */
@@ -107,6 +114,9 @@ export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: num
     wins: u.galibiyet + (artis ? Math.floor(ek * artis.galibiyet) : 0),
     rack: u.istaka,
     frame: u.cerceve,
+    tile: u.tas,
+    back: u.arka,
+    felt: u.ortu,
   };
   return { name: u.ad, avatar: u.resim, color: u.renk, card, kadro: u.tarz };
 }
