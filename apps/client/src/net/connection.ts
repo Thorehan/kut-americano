@@ -1,12 +1,8 @@
 import { ClientMsg, ServerMsg } from '@kut/core';
 import { reportNet } from './online';
 
-/**
- * Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda.
- * *.workers.dev Türkiye'deki bazı internet sağlayıcılarında engelli olduğu için sadece yedek.
- */
+/** Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda. Yedek adres yok. */
 export const PROD_SERVER_URL = 'wss://api.kuralokey.com';
-export const FALLBACK_SERVER_URL = 'wss://kut-americano.torehan-anbarli.workers.dev';
 
 /** Bağlantı bu sürede açılmazsa (engelli/askıda ağ) sıradaki adres denenir. */
 const OPEN_TIMEOUT_MS = 6000;
@@ -22,10 +18,10 @@ function resolveServerUrls(): string[] {
   if (env) return [env];
   const h = location.hostname;
   const local = h === 'localhost' || h === '127.0.0.1' || /^(\d{1,3}\.){3}\d{1,3}$/.test(h) || h.endsWith('.local');
-  return local ? [`ws://${h}:2567`] : [PROD_SERVER_URL, FALLBACK_SERVER_URL];
+  return local ? [`ws://${h}:2567`] : [PROD_SERVER_URL];
 }
 
-/** Denenecek sunucu adresleri (ilki asıl, sonrakiler yedek). */
+/** Denenecek sunucu adresleri, sırayla (bugün tek). */
 export const SERVER_URLS = resolveServerUrls();
 export const SERVER_URL = SERVER_URLS[0];
 
