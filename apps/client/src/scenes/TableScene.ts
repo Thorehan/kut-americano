@@ -66,7 +66,9 @@ import { zarfCiz } from '../ui/balonCiz';
 import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
-import { gorevBirakildi, gorevYazisi } from '../gorevNotu';
+import { gorevBirakildi } from '../gorevNotu';
+import { GorevSirasi } from '../view/gorevSirasi';
+import { gorevKarti, gorevKartiSondur } from '../ui/gorevKarti';
 import { kutuBirakildi, kutuYokYazi } from '../kutuNotu';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
 import { bildirKoltuk } from '../net/destek';
@@ -801,7 +803,9 @@ export class TableScene extends Phaser.Scene {
     this.seatBubbles = [0, 1, 2, 3].map(() => ({ c: null, shownAt: 0, nextAt: 0 }));
     this.notTimers = [null, null, null, null];
     this.gorevBekleme = new GorevBekleme<TaskDef>();
-    this.gorevSirada = [];
+    this.gorevSirasi = new GorevSirasi<TaskDef>();
+    this.gorevGorunen = null;
+    this.gorevKap = null;
     this.artEmotes = [null, null, null, null];
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
@@ -1026,7 +1030,7 @@ export class TableScene extends Phaser.Scene {
       if (this.ctrl.online) this.registry.set('logoKut', true);
       if (this.oyunKutu && !this.oyunKutu.sonuc) kutuBirakildi(this.oyunKutu.id);
       // el yarıda bırakıldı: bekleyen görev bildirimi dönülen ekranda çıkar
-      gorevBirakildi([...this.gorevSirada, ...this.gorevBekleme.kalan]);
+      gorevBirakildi([...this.gorevSirasi.kalan(this.time.now), ...this.gorevBekleme.kalan]);
       this.ctrl.destroy();
     });
     // güncellemeden sonra masaya dönüldü (kayıtlı oyun / online oda): kısa "Güncellendi ✓" (§36 B6);
@@ -1066,6 +1070,7 @@ export class TableScene extends Phaser.Scene {
 
     // rozet / seviye şeritleri el sonu, oyun sonu ve tablo penceresinin başlığını örtmesin: pencere kapanınca sırayla
     if (!this.mode.vitrin) holdBanners(this, () => this.overlayKind === 'round' || this.overlayKind === 'final' || this.overlayKind === 'scores');
+    this.time.addEvent({ delay: 100, loop: true, callback: () => this.gorevKartiBak() });
     this.input.dragDistanceThreshold = 8;
     if (this.mode.vitrin) this.input.enabled = false; // vitrin dokunuş almaz (dokunuşlar alttaki mağazaya gider)
     else sfx.loadEmoteVoices(); // menüden geçmeden (bağlantıyla) masaya gelindiyse de iner; ikinci çağrı bir şey yapmaz
@@ -7044,8 +7049,21 @@ export class TableScene extends Phaser.Scene {
   // ================================================================ profil / ödüller
 
   private gorevBekleme = new GorevBekleme<TaskDef>();
-  /** El bitti, bildirimi birazdan çıkacak görevler. */
-  private gorevSirada: TaskDef[] = [];
+  /** El bitti, kartı sonuç penceresiyle birlikte çıkacak görevler. */
+  private gorevSirasi = new GorevSirasi<TaskDef>();
+  private gorevGorunen: TaskDef | null = null;
+  private gorevKap: Phaser.GameObjects.Container | null = null;
+
+  /** Görev kartı el ve oyun sonu penceresiyle (ve oradan açılan Tablo'yla) durur; "Biten el" onu örter, o sırada bekler. */
+  private gorevKartiBak() {
+    const { phase } = this.s;
+    const pencere = ['round', 'final', 'scores'].includes(this.overlayKind) && (phase === 'roundOver' || phase === 'gameOver') && !this.finishView?.active;
+    const t = this.gorevSirasi.bak(this.time.now, pencere);
+    if (t === this.gorevGorunen) return;
+    this.gorevGorunen = t;
+    if (this.gorevKap) gorevKartiSondur(this, this.gorevKap);
+    this.gorevKap = t && gorevKarti(this, t.text);
+  }
 
   /** Oyundaki olaylardan istatistik, XP, Küt Puanı ve rozet üretir. */
   private track(e: GameEvent) {
@@ -7164,15 +7182,9 @@ export class TableScene extends Phaser.Scene {
     badges.push(...checkBadges());
     saveProfile();
     badges.filter((b): b is Badge => !!b).forEach((b, i) => this.time.delayedCall(1500 + i * 2800, () => showBadge(this, b)));
-    // görev tamamlandı: kısa bildirim (ödül Profil → Görevler'den alınır)
-    // el ortasında tamamlanan görev el bitince bildirilir (gorevBekleme): elin ortasında şerit çıkmaz
-    this.gorevBekleme.olay(e.type, tasks).forEach((t, i) => {
-      this.gorevSirada.push(t);
-      this.time.delayedCall(900 + i * 1600, () => {
-        this.gorevSirada = this.gorevSirada.filter((x) => x !== t);
-        showNotice(this, 'success', gorevYazisi(t), { place: 'table' });
-      });
-    });
+    // görev tamamlandı: kısa kart (ödül Profil → Görevler'den alınır)
+    // el ortasında tamamlanan görev el bitince bildirilir (gorevBekleme): elin ortasında kart çıkmaz
+    this.gorevSirasi.ekle(this.gorevBekleme.olay(e.type, tasks));
   }
 
   /**
