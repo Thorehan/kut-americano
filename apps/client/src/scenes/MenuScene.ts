@@ -38,6 +38,7 @@ import { hasUstaCelebration, showUstaCelebration } from '../ui/usta';
 import { showReferralStrip, type DavetBilgi } from '../ui/referral';
 import { playRewardedVideo } from '../ui/videoAd';
 import { formBack } from '../ui/formWindow';
+import { adresIsi, getirSatiri, hesabiniGetir } from '../ui/adresTasima';
 import { promptOpen, promptText } from '../ui/htmlPrompt';
 import { type SettingsWindow, openSettings } from '../ui/settings';
 import { openDestekForm } from '../ui/destekForm';
@@ -326,9 +327,13 @@ export class MenuScene extends Phaser.Scene {
     // Davet linki (?oda=ABCD) ya da yarım kalan online oda → lobiye git
     const invite = normalizeCode(new URLSearchParams(location.search).get('oda') ?? '');
     if (invite.length === 4 && !this.registry.get('inviteUsed')) {
-      this.registry.set('inviteUsed', true);
-      davetleGeldi(); // Usta'nın karşılaması menüye ilk dönüşte
-      this.time.delayedCall(250, () => this.scene.start('lobby', { join: invite }));
+      const git = () => {
+        this.registry.set('inviteUsed', true);
+        davetleGeldi(); // Usta'nın karşılaması menüye ilk dönüşte
+        this.time.delayedCall(250, () => this.scene.start('lobby', { join: invite }));
+      };
+      if (this.adres) void this.adres.then(() => this.sys.isActive() && git());
+      else git();
       return;
     }
     if (connection.session) {
@@ -348,6 +353,25 @@ export class MenuScene extends Phaser.Scene {
     const gizlilik = siradakiGizlilik();
     if (gizlilik) gizlilikPenceresi(this, gizlilik, () => this.acilisPencereleri());
     else this.acilisPencereleri();
+  }
+
+  /** Oyunun adresi değişince hesabı taşıma işi; bu adreste iş yoksa null. */
+  private adres: Promise<void> | null = null;
+
+  private adresBak(): Promise<void> | null {
+    const is = adresIsi();
+    if (!is) return null;
+    return is({
+      acik: () => this.sys.isActive(),
+      bosalinca: () => new Promise((r) => this.whenFree(300, r)),
+      oda: normalizeCode(new URLSearchParams(location.search).get('oda') ?? '').length === 4 && !this.registry.get('inviteUsed'),
+      oyunaDon: () => {
+        const s = loadSave();
+        if (!s) return;
+        this.registry.set('resumeOffered', true);
+        this.resume(s.state);
+      },
+    });
   }
 
   private acilisPencereleri() {
@@ -451,6 +475,7 @@ export class MenuScene extends Phaser.Scene {
         if (!goster) karsilamaBitti();
         ustaIpucu(this, 'menu');
       },
+      ...(getirSatiri() ? { getir: () => void hesabiniGetir() } : {}),
     });
   }
 
@@ -2436,7 +2461,8 @@ export class MenuScene extends Phaser.Scene {
     // davet bağlantısı (§61: ?davet=KOD; eski ?arkadas=KOD da çalışır): Ekle sekmesi "istek gönder" ile açılır
     const params = new URLSearchParams(location.search);
     const q = params.get('davet') ?? params.get('arkadas');
-    if (q && !this.registry.get('friendLinkUsed')) {
+    const davetAc = () => {
+      if (!q || this.registry.get('friendLinkUsed')) return;
       this.registry.set('friendLinkUsed', true);
       const code = q.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
       // §61 Faz B: yeni hesapsa davet edene bağlanır (arkadaş + ödül kaydı) ve alt şerit çıkar; değilse
@@ -2448,7 +2474,11 @@ export class MenuScene extends Phaser.Scene {
         this.davetSeridi();
         void refreshFriends();
       });
-    }
+    };
+    // oyunun eski / yeni adresi (başka yerde null): oda ve davet bağlantısı, hesabın hangi adreste açılacağı belli olunca sürer
+    this.adres = this.adresBak();
+    if (this.adres) void this.adres.then(() => this.sys.isActive() && davetAc());
+    else davetAc();
     // §61 Faz B: sunucunun yazdığı ödül (davet tamamlandı) uygulandıysa kartı; menüye her dönüşte bakılır
     const grantsNow = () => {
       for (const g of takeGrants()) {

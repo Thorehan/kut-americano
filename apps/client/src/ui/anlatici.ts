@@ -5,7 +5,7 @@ import { type IpucuYeri, ipucuAcik, ipucuGor, ipucuGoruldu, karsilamaBekliyor } 
 import { Button } from './Button';
 import { promptOpen } from './htmlPrompt';
 import { loginBusy } from './login';
-import { header, popOut, txt } from './text';
+import { header, onTap, popOut, txt } from './text';
 import { DUR, EASE, decorative, dur } from './tokens';
 import { type UstaYuz, ustaBust, ustaTam } from './ustaCiz';
 
@@ -178,15 +178,15 @@ export function ustaGeri(s: Phaser.Scene): boolean {
   return true;
 }
 
-/** İlk açılış: Usta el sallar, iki yol sunar. */
-export function ustaKarsilama(s: Phaser.Scene, o: { ogret: () => void; gec: () => void }) {
+/** İlk açılış: Usta el sallar, iki yol sunar. `getir`: oyunun yeni adresinde, eski hesabını getirecek oyuncuya alt satır. */
+export function ustaKarsilama(s: Phaser.Scene, o: { ogret: () => void; gec: () => void; getir?: () => void }) {
   const { c, ic } = sahne(s, 0.62);
   const x = 478;
   const y = 176;
   const w = 780;
   const h = 384;
   const g = s.add.graphics();
-  kutu(g, x, y, w, h, y + 124);
+  kutu(g, x, y, w, o.getir ? h + 54 : h, y + 124);
   ic.add([ustaTam(s, 226, 692, 1.1, 'selam', 'neseli', decorative()), g]);
   ic.add(header(s, x + w / 2, y + 2, 'HOŞ GELDİN!').setScale(1.45));
   ic.add(txt(s, x + 48, y + 70, 'Ben bu kıraathanenin ustasıyım.', 35, '#2b2118', 900));
@@ -195,5 +195,14 @@ export function ustaKarsilama(s: Phaser.Scene, o: { ogret: () => void; gec: () =
   const by = y + h - 76;
   ic.add(new Button(s, x + w / 2 - 128, by, 318, 80, 'Adım adım öğret', bitir(o.ogret), UI.green, 29));
   ic.add(new Button(s, x + w / 2 + 174, by, 246, 80, 'Oyuna geç', bitir(o.gec), UI.slate, 29));
+  if (o.getir) {
+    const soru = txt(s, 0, y + h + 8, 'Daha önce oynadın mı?', 26, '#5a4a38', 700).setOrigin(0, 0.5);
+    const bag = txt(s, 0, y + h + 8, 'Hesabını getir', 26, '#0f6a9c', 900).setOrigin(0, 0.5);
+    soru.setX(x + (w - soru.width - 12 - bag.width) / 2);
+    bag.setX(soru.x + soru.width + 12);
+    const alan = s.add.rectangle(bag.x + bag.width / 2, y + h + 8, bag.width + 60, 60, 0, 0).setInteractive({ useHandCursor: true });
+    onTap(alan, o.getir);
+    ic.add([soru, bag, s.add.rectangle(bag.x + bag.width / 2, y + h + 24, bag.width, 2, 0x0f6a9c), alan]);
+  }
   c.setData('ustaKapat', bitir(o.gec));
 }

@@ -15,6 +15,8 @@ import { GAME_H, GAME_W, RENDER_SCALE } from './layout';
 import { installPageBackdrop } from './pageBackdrop';
 import { setupNative } from './native';
 import { initAccount } from './account';
+import { adresAcilisi } from './adresTasima';
+import { guestProgress } from './ui/login';
 import { enableClientCap } from './net/connection';
 import { hesapKapisi } from './net/gizlilikKayit';
 import { GIZLILIK_YAYINDA, siradakiGizlilik } from './gizlilik';
@@ -84,6 +86,8 @@ void loadFonts().then(() => {
   enablePosta(); // posta kutusu ekranı var: davet ödülü ve KP'li kod kutuya düşer (N23)
   // yeni oyuncunun hesabı gizlilik bilgilendirmesinden sonra açılır (ekran: MenuScene)
   if (GIZLILIK_YAYINDA) hesapKapisi(() => siradakiGizlilik() === 'ilk');
+  // oyunun eski / yeni adresi: sunucu aktarmayı duyurmadıkça etkisiz
+  adresAcilisi(() => !!guestProgress());
   initAccount();
   // arkadaşlar: liste + çevrimiçi durum (§54 K8; eski sunucuda kendiliğinden kapalı kalır)
   initFriends();
