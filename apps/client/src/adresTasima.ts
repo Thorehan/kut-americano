@@ -113,7 +113,8 @@ export const ozetVar = (): boolean => !!ozet;
 /** Gelen hesabın özeti: oyun yüklenirken istenir, karar verilene dek saklanır; ulaşılamadıysa yeniden istenir. */
 export function hesapOzeti(): ReturnType<typeof tasiBilgi> {
   if (ozet) return ozet;
-  const p = tasiBilgi();
+  // yanıtın gövdesi yolda kesildiyse alanlar boş gelir: ekrana yazılmaz, ulaşılamadı sayılır
+  const p = tasiBilgi().then((r) => (r.ok && !(Number.isFinite(r.level) && Number.isFinite(r.kp)) ? { ok: false as const, status: 0, message: 'Sunucuya ulaşılamadı, internetini kontrol et.' } : r));
   ozet = p;
   void p.then((r) => {
     if (!r.ok && r.reason !== 'bitti' && ozet === p) ozet = null;

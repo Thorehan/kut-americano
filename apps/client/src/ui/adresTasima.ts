@@ -237,7 +237,8 @@ async function getirAkisi(m: AdresMenu): Promise<void | 'sonra'> {
       if (b.status === 404 || !(await yenidenDene(b.message))) return;
       continue;
     }
-    const r = await hesapOzeti();
+    const r = await ozetiBekle(m, burada, bagli);
+    if (r === 'kal') return vazgec();
     if (!m.acik()) return 'sonra';
     // yarıda kalanın bilgisi artık okunamayabilir, aynı anahtarla yine açılır
     const t = r.ok ? { name: r.name, had: satir(r) } : r.reason === 'bitti' && tasiYarim() ? { name: 'Eski hesabın', had: ['Taşımayı onayladığın hesap'] } : null;
@@ -252,6 +253,28 @@ async function getirAkisi(m: AdresMenu): Promise<void | 'sonra'> {
   }
 }
 
+/** Yanıt bu sürede gelirse bekleme penceresi hiç açılmaz. */
+const BEKLEME_MS = 200;
+/** Yalnız yer tutar, görünmez. */
+const YER: Tasinan = { name: 'Oyuncu 00000', had: ['Seviye 1', '100 KP'] };
+
+/** Hesabın özeti; yanıt gecikirse yerinde bekleme penceresi durur (boyu gelecek pencereninki). 'kal': beklemedi. */
+async function ozetiBekle(m: AdresMenu, burada: string[] | null, bagli: boolean): Promise<Awaited<ReturnType<typeof hesapOzeti>> | 'kal'> {
+  const soz = hesapOzeti();
+  const hemen = await Promise.race([soz, new Promise<null>((r) => setTimeout(() => r(null), BEKLEME_MS))]);
+  if (hemen || !m.acik()) return hemen ?? soz;
+  const s = await formWindow<'kal' | 'geldi'>('Hesabını getir', burada ? IKI_BOY : BOY, (w) => {
+    w.bekleme([al('Hesabın getiriliyor…'), '\n', 'Birkaç saniye sürebilir.'], () => (burada ? ikiHesapIci(w, YER, burada) : onayIci(w, YER, bagli)));
+    const b = w.button('Bekle…', 'green', () => {});
+    b.disabled = true;
+    b.classList.add('sol');
+    w.buttons(w.button('Şimdi değil', 'slate', () => w.done('kal'), 170), b);
+    w.onBack = () => w.done('kal');
+    void soz.then(() => w.done('geldi'));
+  });
+  return s === 'kal' ? s : soz;
+}
+
 type Sonuc = 'acildi' | 'kal' | 'bitti';
 
 /** Hesabı burada açan düğme. Yanıt gelmezse pencere durur; aynı düğme kaldığı yerden sürdürür. */
@@ -263,24 +286,34 @@ const acDugmesi = (w: FormWindow<Sonuc>, yazi: string) =>
     else w.message(r.reason === 'depo' ? 'Bu tarayıcı kayıt tutmuyor. Eski adreste oynamayı sürdür.' : r.message);
   });
 
+function onayIci<T>(w: FormWindow<T>, t: Tasinan, bagli: boolean) {
+  w.text([al(t.name), ' hesabı bu adreste açılsın mı?']);
+  w.chips(t.had);
+  w.text([`${t.name} senin hesabın değilse devam etme.`, ...(bagli ? ['\n', 'Buradaki hesabın kapanır, ona yine girebilirsin.'] : [])], true);
+}
+
 function onay(t: Tasinan, bagli: boolean): Promise<Sonuc> {
   return formWindow<Sonuc>('Hesabını getir', BOY, (w) => {
-    w.text([al(t.name), ' hesabı bu adreste açılsın mı?']);
-    w.chips(t.had);
-    w.text([`${t.name} senin hesabın değilse devam etme.`, ...(bagli ? ['\n', 'Buradaki hesabın kapanır, ona yine girebilirsin.'] : [])], true);
+    onayIci(w, t, bagli);
     w.messageRow();
     w.buttons(w.button('Şimdi değil', 'slate', () => w.done('kal'), 170), acDugmesi(w, 'Hesabımı aç'));
     w.onBack = () => w.done('kal');
   });
 }
 
+const IKI_BOY = { d: 600, t: 620 };
+
+function ikiHesapIci<T>(w: FormWindow<T>, t: Tasinan, burada: string[]) {
+  w.text(['Bu adreste de bir ilerlemen var. İkisi ', al('birleşmez'), '.']);
+  w.cards([
+    [{ t: 'Buradaki', b: true }, { t: burada.join(' · ') }, { t: 'Taşırsan bu adresten kalkar', tone: 'er' }],
+    [{ t: t.name, b: true }, { t: t.had.join(' · ') }, { t: 'Taşırsan burada açılır', tone: 'ok' }],
+  ]);
+}
+
 function ikiHesap(t: Tasinan, burada: string[]): Promise<Sonuc> {
-  return formWindow<Sonuc>('Hangi hesap kalsın?', { d: 600, t: 620 }, (w) => {
-    w.text(['Bu adreste de bir ilerlemen var. İkisi ', al('birleşmez'), '.']);
-    w.cards([
-      [{ t: 'Buradaki', b: true }, { t: burada.join(' · ') }, { t: 'Taşırsan bu adresten kalkar', tone: 'er' }],
-      [{ t: t.name, b: true }, { t: t.had.join(' · ') }, { t: 'Taşırsan burada açılır', tone: 'ok' }],
-    ]);
+  return formWindow<Sonuc>('Hangi hesap kalsın?', IKI_BOY, (w) => {
+    ikiHesapIci(w, t, burada);
     w.messageRow();
     w.buttons(w.button('Buradakiyle kal', 'slate', () => w.done('kal')), acDugmesi(w, `${t.name} ile devam et`));
     w.onBack = () => w.done('kal');

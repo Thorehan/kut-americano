@@ -344,6 +344,101 @@ describe('yeni adreste onayın zamanı', () => {
     expect([hesap.yenile, acilan(), hesapAcilir]).toEqual([yenile, ad, true]);
     expect(adresIsi()).toBe(null);
   });
+  /** Açılan pencereler: başlığı, yazdıkları ve düğmeleri (gerçek kurucular sahte pencereye karşı). */
+  const pencereler = () => {
+    const p: { ad: string; boy: unknown; yazi: string; bas: Record<string, () => void>; soluk: string[]; acik: boolean }[] = [];
+    pencere.mockImplementation((ad: string, boy: unknown, kur: (w: object) => void) => new Promise((bitir) => {
+      const x = { ad, boy, yazi: '', bas: {} as Record<string, () => void>, soluk: [] as string[], acik: true };
+      p.push(x);
+      const yaz = (ps: (string | { t: string })[]) => void (x.yazi += ps.map((y) => (typeof y === 'string' ? y : y.t)).join(''));
+      kur({
+        text: yaz,
+        chips: yaz,
+        cards: (l: { t: string }[][]) => l.forEach(yaz),
+        bekleme: (ps: (string | { t: string })[], yer: () => void) => (yer(), (x.yazi = ''), yaz(ps)),
+        messageRow: () => {},
+        button: (t: string, _: string, f: () => void) => ((x.bas[t] = f), { classList: { add: () => void x.soluk.push(t), remove: () => {} } }),
+        buttons: () => {},
+        done: (v: unknown) => x.acik && ((x.acik = false), bitir(v)),
+      });
+    }));
+    return p;
+  };
+  it('yanıt gecikirse bekleme penceresi çıkar, yanıt gelince yerini onaya bırakır', async () => {
+    const { adresIsi, cevapla } = await gel();
+    const p = pencereler();
+    void adresIsi()!(menu());
+    await vi.advanceTimersByTimeAsync(190);
+    expect(p).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(p.map((x) => [x.ad, x.yazi, x.soluk, Object.keys(x.bas)])).toEqual([['Hesabını getir', 'Hesabın getiriliyor…\nBirkaç saniye sürebilir.', ['Bekle…'], ['Bekle…', 'Şimdi değil']]]);
+    p[0].bas['Bekle…'](); // bir şey yapmaz
+    expect(p[0].acik).toBe(true);
+    cevapla(HESAP);
+    await dur();
+    expect(p.map((x) => [x.ad, x.acik])).toEqual([['Hesabını getir', false], ['Hesabını getir', true]]);
+    expect(p[1].yazi).toContain('A hesabı bu adreste açılsın mı?');
+    expect(p[1].boy).toEqual(p[0].boy);
+  });
+  it('yanıt hazırsa ya da hemen gelirse bekleme penceresi hiç çıkmaz', async () => {
+    const { adresIsi, cevapla } = await gel();
+    const p = pencereler();
+    void adresIsi()!(menu());
+    await vi.advanceTimersByTimeAsync(150);
+    cevapla(HESAP);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(p).toHaveLength(1);
+    expect(p[0].yazi).toContain('açılsın mı?');
+  });
+  it('beklerken "Şimdi değil": kod unutulur, hesap açılır, geç gelen yanıt pencere açmaz', async () => {
+    const { adresIsi, cevapla, hesapAcilir } = await gel();
+    const p = pencereler();
+    const is = adresIsi()!(menu());
+    await vi.advanceTimersByTimeAsync(300);
+    p[0].bas['Şimdi değil']();
+    await is;
+    expect([hesap.vazgec, hesapAcilir()]).toEqual([1, true]);
+    cevapla(HESAP);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(p).toHaveLength(1);
+  });
+  it('bekleme penceresi iki hesap sorulacaksa onun genişliğindedir; ulaşılamazsa yeniden denenirken yine çıkar', async () => {
+    const { adresIsi, cevapla } = await gel({ ilerleme: ['Seviye 3'] });
+    const p = pencereler();
+    void adresIsi()!(menu());
+    await vi.advanceTimersByTimeAsync(300);
+    cevapla(YOK);
+    await dur();
+    expect(p[1].yazi).toContain('Hesabın şu an açılamadı.');
+    let ikinci!: (r: unknown) => void;
+    hesap.bilgi = new Promise((r) => (ikinci = r));
+    p[1].bas['Yeniden dene']();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(p[2].yazi).toContain('Hesabın getiriliyor…');
+    ikinci(HESAP);
+    await dur();
+    expect(p[3].ad).toBe('Hangi hesap kalsın?');
+    expect(p[2].boy).toEqual(p[3].boy);
+  });
+  it('gövdesi yolda kesilen yanıt ekrana yazılmaz, yeniden denenebilir', async () => {
+    const { adresIsi } = await gel({ bilgi: { ok: true, name: 'undefined', level: NaN, kp: NaN, badges: NaN } });
+    const p = pencereler();
+    void adresIsi()!(menu());
+    await dur();
+    expect(p.map((x) => x.yazi)).toEqual(['Hesabın şu an açılamadı.\nSunucuya ulaşılamadı, internetini kontrol et.']);
+  });
+  it('bekleme süresi dolmadan oyuna girende bekleme penceresi de açılmaz', async () => {
+    const { adresIsi, cevapla } = await gel();
+    const p = pencereler();
+    const ilk = menude();
+    const is = adresIsi()!(ilk.is);
+    await dur();
+    ilk.m.acik = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    cevapla(HESAP);
+    await is;
+    expect(p).toHaveLength(0);
+  });
   it('Google girişi de oyunda açılmaz, menüde açılır', async () => {
     let duyur!: (y: string[]) => void;
     hesap.yetenek = new Promise((r) => (duyur = r)) as never;

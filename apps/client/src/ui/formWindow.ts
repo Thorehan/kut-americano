@@ -71,6 +71,7 @@ background:${star('rgba(255,255,255,.8)', 'left 14px top 12px / 14px 14px')},${s
 .kg .yedek{font-size:14px;color:#a9d2cb}.kg .yedek .lnk{font-size:14px}.kg .yedek .lnk::after{top:-9px;bottom:-17px}
 .kg .cip{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.kg .cip span{background:#0a2428;border-radius:12px;padding:8px 14px;font-size:16px;font-weight:900}
 .kg .krt{display:flex;gap:14px}.kg .krt div{flex:1;background:#0a2428;border-radius:14px;padding:14px 16px;border:2px solid #2a6a70}.kg .krt b{display:block;font-size:16px;margin-bottom:4px}.kg .krt span{display:block}
+.kg .yer{position:relative}.kg .yer .ana{visibility:hidden}.kg .yer .orta{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center}
 .kg .kod{position:relative;display:flex;gap:8px;justify-content:center;width:max-content;margin:0 auto}
 .kg .kod i{font:900 26px/50px ${FONT};width:46px;height:54px;border-radius:13px;border:2px solid #2a6a70;background:#06191b;text-align:center}
 .kg .kod i.on{border-color:#f6bd3a}.kg .kotu .kod i{border-color:#e8635a}
@@ -220,6 +221,16 @@ export class FormWindow<T> {
 
   chips(list: string[]) {
     this.main.append(div('cip', ...list.map((t) => pieces(document.createElement('span'), [t]))));
+  }
+
+  /** `yer`in kurduğu içerik kadar yer tutar ama onu göstermez; ortasında `ps` durur. Asıl pencere gelince boy değişmez. */
+  bekleme(ps: Piece[], yer: () => void) {
+    const n = this.main.childElementCount;
+    yer();
+    const bos = div('ana', ...(Array.from(this.main.children).slice(n) as HTMLElement[]));
+    bos.setAttribute('aria-hidden', 'true');
+    const p = this.text(ps);
+    this.main.append(div('yer', bos, div('orta', p)));
   }
 
   cards(list: Piece[][]) {
