@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 
 /** Sonunda `/` olmalı. */
-export const OYUN = 'https://thorehan.github.io/kut-americano/';
+export const OYUN = 'https://oyna.kuralokey.com/';
 
-/** Oyunun bugünkü, eski ve sonraki alan adları: sayfa kaynağına elle yazılmaz. */
+/** Oyunun bugünkü ve eski alan adı: sayfa kaynağına elle yazılmaz. */
 const ELLE = /(?:thorehan\.github\.io|oyna\.kuralokey\.com)/;
 
 /** Sayfa kaynağındaki yer tutucuyu adresle değiştirir; elle yazılmış oyun adresi görürse durur. */

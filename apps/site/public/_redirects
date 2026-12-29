@@ -5,11 +5,11 @@
 /oda/ / 302
 /davet / 302
 /davet/ / 302
-/oda/:kod https://thorehan.github.io/kut-americano/?oda=:kod 302
-/oda/:kod/ https://thorehan.github.io/kut-americano/?oda=:kod 302
+/oda/:kod https://oyna.kuralokey.com/?oda=:kod 302
+/oda/:kod/ https://oyna.kuralokey.com/?oda=:kod 302
 /oda/:kod/:fazla / 302
 /oda/:kod/:fazla/* / 302
-/davet/:kod https://thorehan.github.io/kut-americano/?davet=:kod 302
-/davet/:kod/ https://thorehan.github.io/kut-americano/?davet=:kod 302
+/davet/:kod https://oyna.kuralokey.com/?davet=:kod 302
+/davet/:kod/ https://oyna.kuralokey.com/?davet=:kod 302
 /davet/:kod/:fazla / 302
 /davet/:kod/:fazla/* / 302

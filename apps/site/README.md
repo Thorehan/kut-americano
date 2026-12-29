@@ -403,6 +403,6 @@ Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan
 1. Workers & Pages → Create → Import a repository → `Thorehan/kut-americano`; yukarıdaki ayarlar. **Root directory `apps/site`** (uyarıya bak). Var olan `kut-americano` Worker'ına dokunulmaz.
 2. Kök alan adının eski GitHub Pages DNS kayıtları (`@` A/AAAA, `www` CNAME) silinir. **`api` kaydına dokunulmaz.**
 3. `kut-site` → Domains & Routes → Custom domain: `kuralokey.com` (ve `www.kuralokey.com`).
-4. GitHub → Settings → Pages → Custom domain boş kalmalı; yoksa github.io adresi kuralokey.com'a yönlenir ve oyun açılmaz.
+4. GitHub → Settings → Pages → Custom domain boş kalmalı. Oyun `oyna.kuralokey.com` adresinde (`kut-oyna` Worker'ı, `apps/client/wrangler.jsonc`); eski github.io adresi de açık kalmalı, çünkü eski oyuncuların hesabı ve ilerlemesi oradan yeni adrese aktarılır (`apps/client/src/adresTasima.ts`). Alan adı yazılırsa github.io başka adrese yönlenebilir ve aktarma çalışmaz.
 5. Deneme: `https://kuralokey.com/`, `/kut-elleri`, bilinmeyen adres (404), "Hemen oyna" oyunu açmalı; `api.kuralokey.com` yukarıdaki gibi.
 6. İsteğe bağlı: Google Search Console → `sitemap.xml`.
