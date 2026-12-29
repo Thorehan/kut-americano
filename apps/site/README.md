@@ -3,7 +3,7 @@
 `kuralokey.com` için düz sayfalardan oluşan rehber sitesi: 9 sayfa, 404, `sitemap.xml`, `robots.txt`.
 
 - Oyun paketini yüklemez, betik çalıştırmaz.
-- Oyunun adresi değişmez: "Hemen oyna" düğmeleri `https://thorehan.github.io/kut-americano/` adresine gider.
+- "Hemen oyna" düğmeleri oyunun adresine gider. Adres yalnız `adres.mjs` içindeki `OYUN` sabitinde yazılır; sayfa kaynaklarında yerine `{{OYUN}}` durur.
 
 Kararlar (ISTISARE "Durum + kararlar §78"):
 - adres kuralokey.com;
@@ -23,6 +23,7 @@ Kararlar (ISTISARE "Durum + kararlar §78"):
 | `src/*.html` | Sayfa parçaları. İlk satır `<!--{"title":…,"description":…}-->`, sonrası sayfanın `<main>` bölümü. |
 | `build.mjs` | Parçalara ortak üst çubuğu, alt bilgiyi, "Kuralları oyunda dene" kutusunu, sonraki sayfa bağlantılarını ve telefondaki alt çubuğu ekler. `public/` altına yazar; `sitemap.xml` ve `robots.txt`'yi de üretir. Bağımlılık yok. |
 | `sahne.mjs` | Elle oynatılan parçalar (§78 ek): sahneler (`<!--sahne:KİMLİK-->`), 15 el şeridi (`<!--serit:eller-->`, Eller sayfası), dizilen ıstaka (`<!--istaka:dizilir-->`, Nasıl oynanır sayfası). Parçaya işaret yazılınca `build.mjs` yerine sahneyi koyar; adımların taş konumlarını sayfanın `<head>` bölümüne `<style>` olarak ekler. Betik yok: adımlar gizli radyo düğmeleriyle değişir (dokunma, fare, klavyede ok tuşları). Ortak görünüm `site.css`'te (`.sahne`, `.masa`, `.kontrol`). Hareketi azalt ayarında geçişler kapanır. |
+| `adres.mjs` | Oyunun adresi (`OYUN`) ve denetimleri: kaynakta elle yazılmış oyun adresi ya da `_redirects`'te farklı bir hedef varsa derleme durur. |
 | `public/sahne.js` | N32: sahnelerde taşı basılı tutup sürükleyerek oynatma (bağımlılıksız, ~4,3 KB, gzip ~1,7 KB). Yalnız sürüklemeli sahnesi olan sayfaya `defer` ile yüklenir. Adımlar yine radyo düğmelerindedir; betik yalnız doğru yere bırakılan (ya da dokunulan) taşla bir sonraki adımı seçer. Betik yüklenmezse (`onerror`), hareketi azalt açıksa ya da tarayıcıda PointerEvent yoksa sahne düğmelerle ve ok tuşlarıyla aynen oynanır. `<html class="surukle">` sayfa başında konur, ipucu satırı sonradan eklenip sayfayı kaydırmaz. |
 | `public/` | Yayınlanan dosyalar: üretilmiş HTML, `site.css` (elle yazılır), `taslar/` (oyunun klasik taş çizimi, 54 PNG), `fonts/` (Nunito 600–900, latin + latin-ext). |
 | `wrangler.jsonc` | Yalnız düz dosya sunan Worker (`kut-site`). `html_handling: auto-trailing-slash` → `/kut-elleri` adresi `kut-elleri.html` dosyasını açar. Bilinmeyen adres → `404.html`. |
@@ -50,7 +51,7 @@ Oda daveti ve arkadaş ekleme ayrı iki adrestir; ikisi de `public/_redirects` i
 - **Sonunda `/`** olan adres de çalışır. Adresin arkasına başka uygulamanın eklediği sorgu (`?…`) oyuna taşınmaz.
 - **Kodun biçimi burada denetlenmez** (`_redirects` desen desteklemez). Denetimi oyun yapar: `packages/core/src/protocol.ts` `normalizeCode`, `apps/client/src/scenes/MenuScene.ts` (`oda`, `davet`).
 - **Paylaşım kartı** oyun sayfasından gelir (`apps/client/index.html` `og:` etiketleri).
-- `sitemap.xml`'e girmez. Oyunun adresi değişirse `build.mjs` içindeki `GAME` ile birlikte bu dosya da değişir.
+- `sitemap.xml`'e girmez. Oyunun adresi değişirse `adres.mjs` içindeki `OYUN` ile birlikte bu dosyanın dört satırı da değişir; ikisi ayrı kalırsa `npm run site` hata verip durur.
 
 ## Sayfalar
 
@@ -359,7 +360,7 @@ metinle aynı kalmalıdır.
 
 ## Hazırlık notu: mağaza yayını (iş yok, kullanıcı 2026-12-14)
 Kullanıcı: uygulama mağazalara (App Store, Google Play) çıkınca telefondan gelen ziyaretçi mağazaya yönlendirilmeli. Mağaza yayınında elden geçecekler:
-- "Hemen oyna" düğmeleri (hepsi `GAME` adresine gidiyor):
+- "Hemen oyna" düğmeleri (hepsi `OYUN` adresine gidiyor):
   - üst çubuk: `build.mjs` üst çubuk;
   - alttaki yapışkan çubuk: `build.mjs` `.dock`;
   - sayfa sonu çağrısı: `build.mjs` `.cta-box`;
