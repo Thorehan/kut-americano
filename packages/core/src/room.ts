@@ -5,7 +5,7 @@
 import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
-import { cleanTable, type RoomPlayer } from './match';
+import { cleanTable, type MasaId, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
@@ -18,7 +18,9 @@ import { BOT_EMOTE_MAX, EmoteLimiter, ifadeAcik } from './emotes';
 import { cleanAvatar, yuzAcik } from './yuzler';
 import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
-import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroSure, kadroTempo, kararAgirligi } from './kadro';
+import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroSure, kadroTempo } from './kadro';
+import { KADRO_MASALARI } from './kadroAyar';
+import { KadroRitmi, hamleParcala, hamleTuru, hamleZorlugu } from './kadroZaman';
 import type { OkeyMail } from './posta';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
@@ -26,7 +28,7 @@ import type { KutuOyun, KutuYok } from './parca';
 import { ucretliKart } from './ucretliPass';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
-import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
+import { kadroHesabi, type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
@@ -408,6 +410,12 @@ export class Room {
   private kadroClock: { key: string; at: number } | null = null;
   /** Son otomatik hamlenin sırası: aynı turda ikinci hamle daha çabuk gelir. */
   private kadroSon = '';
+  /** Koltuğun tempo durumu. Kayda yazılmaz: geri yüklenen odada el çarpanı yeniden seçilir. */
+  private ritimler: (KadroRitmi | undefined)[] = [];
+  /** Bu oyunda kadro oturmuş koltuklar (oyun bitince ayrılanlar da). */
+  private kadroOturan = new Set<number>();
+  /** Kadro koltuğunun kararlaştırılmış, henüz oynanmamış hamleleri (`key` sırasında). */
+  private kadroPlan: { key: string; hamleler: Action[] } | null = null;
   /** El sonunda kadro koltuklarının hazır vereceği anlar (yalnız `round` elinin sonunda). */
   private kadroHazir: { round: number; timers: ReturnType<typeof setTimeout>[] } | null = null;
 
@@ -532,6 +540,7 @@ export class Room {
    * Herkes biletle bağlanınca oyun başlar; `joinMs` içinde gelmeyenin yerine bot oynar.
    */
   prepareMatch(players: RoomPlayer[], length: GameLength, joinMs: number, fixedOrder?: number[], fee = 0, table = '', tempo: KadroTempo | null = null): string[] {
+    if (!KADRO_MASALARI.includes(table as MasaId)) tempo = null;
     this.isMatch = true;
     this.fee = fee;
     this.table = table;
@@ -1053,6 +1062,9 @@ export class Room {
     this.lateDraw = -1;
     this.kadroClock = null;
     this.kadroSon = '';
+    this.kadroPlan = null;
+    this.ritimler = [];
+    this.kadroOturan.clear();
     this.clearKadroHazir();
     this.pause = null;
     this.endVote();
@@ -1123,7 +1135,8 @@ export class Room {
     if (!s.acct) return void reply('hesap');
     if (this.reportBusy.has(seat)) return void reply('bekle');
     const r = this.seats[(seat + rel) % SEATS];
-    const target = r?.acct && r.acct !== s.acct ? { acct: r.acct, ad: r.name } : null;
+    const kadro = !!r && !r.human && !r.acct && (r.kadro !== undefined || this.kadroOturan.has((seat + rel) % SEATS));
+    const target = kadro ? { acct: kadroHesabi(r.name), ad: r.name } : r?.acct && r.acct !== s.acct ? { acct: r.acct, ad: r.name } : null;
     this.reportBusy.add(seat);
     void send(s.acct, target, neden, this.code)
       .catch((): BildirHak => 'hata')
@@ -1169,14 +1182,15 @@ export class Room {
 
   /**
    * Oyun bitti: pot (ücreti kesilen oyuncuların girişleri) bu oyuncular arasında en düşük puanı
-   * alanındır (botlar pot kazanmaz; eşitlikte bölünür). Diğerlerine "kaybettin" bildirilir.
+   * alanındır (botlar pot kazanmaz; eşitlikte bölünür). Diğerlerine "kaybettin" bildirilir. Eşleşme kadrosu da ücretini
+   * ödemiş sayılır: pota katılır ve potu alabilir.
    */
   private payOut() {
     this.countGame();
     const g = this.game;
     if (this.paidOut || !g || g.state.phase !== 'gameOver' || this.fee <= 0 || !this.charged.length) return;
     this.paidOut = true;
-    const pot = this.fee * this.charged.length;
+    const pot = this.fee * this.potOrtaklari().length;
     const winners = this.potWinners(g);
     const share = Math.floor(pot / winners.length);
     for (const i of this.charged) {
@@ -1192,7 +1206,7 @@ export class Room {
     const accts = this.seats.flatMap((s) => (s?.guest ? [s.guest] : []));
     for (const s of this.seats) if (s) s.guest = undefined;
     this.requestPersist();
-    if (this.seats.filter((s) => s?.human).length < 2) return;
+    if (this.seats.filter((s) => s?.human).length + this.kadroKoltuklari().length < 2) return;
     try {
       this.onGuestGame?.([...new Set(accts)], newToken());
     } catch {
@@ -1200,16 +1214,22 @@ export class Room {
     }
   }
 
-  /** Potu alan koltuklar: ücreti kesilenler içinde en düşük puan (eşitlikte hepsi). */
+  /** Potta payı olan koltuklar: ücreti kesilenler ve oyunun başından beri oturan kadro. */
+  private potOrtaklari(): number[] {
+    return [...this.charged, ...this.kadroKoltuklari()];
+  }
+
+  /** Potu alan koltuklar: pottaki en düşük puan (eşitlikte hepsi). */
   private potWinners(g: Game): number[] {
     const score = (i: number) => g.state.players[i].score;
-    const best = Math.min(...this.charged.map(score));
-    return this.charged.filter((i) => score(i) === best);
+    const pot = this.potOrtaklari();
+    const best = Math.min(...pot.map(score));
+    return pot.filter((i) => score(i) === best);
   }
 
   /**
    * Koltuğun online masa sayacına yazılacak özeti (masa.ts). Yalnız eşleşmeyle kurulmuş masanın ilk oyunu ve
-   * masaya başka bir gerçek oyuncu da oturduysa; yoksa undefined.
+   * masaya başka bir oyuncu da oturduysa; yoksa undefined.
    */
   private masaGame(g: Game, seat: number, place: number): MasaGame | undefined {
     if (!this.table || !this.masaSayilir(seat)) return undefined;
@@ -1219,11 +1239,11 @@ export class Room {
     return { id: newToken(), table: cleanTable(this.table), win: this.potWinners(g).includes(seat), xp: onlineGameXp({ hands, won, place, okeyXp: okeyReward(okeys, cifts, eli).xp }) };
   }
 
-  /** Eşleşmeyle kurulmuş masanın ilk oyunu ve masaya başka hesaplı bir gerçek oyuncu da oturdu. */
+  /** Eşleşmeyle kurulmuş masanın ilk oyunu ve masaya başka hesaplı bir gerçek oyuncu ya da eşleşme kadrosu da oturdu. */
   private masaSayilir(seat: number): boolean {
     if (!this.isMatch || this.paidOut || !this.charged.includes(seat)) return false;
     const acct = this.seats[seat]?.acct;
-    return this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct);
+    return this.kadroKoltuklari().length > 0 || this.charged.some((j) => j !== seat && this.seats[j]?.acct !== acct);
   }
 
   /**
@@ -1372,9 +1392,18 @@ export class Room {
     return this.kadroMu().flatMap((x, i) => (x ? [i] : []));
   }
 
-  /** Tarzın tempo düzeyine göre süre çarpanı. */
-  private kadroHizi(seat: number): number {
-    return this.tempo!.hiz[(this.seats[seat]!.kadro! >> 3) & 1];
+  private ritim(seat: number): KadroRitmi {
+    const s = this.seats[seat]!;
+    return (this.ritimler[seat] ??= new KadroRitmi(this.tempo!, s.kadro!, s.name, secureRand));
+  }
+
+  /** Kadro koltuğunun sıradaki hamlesi; art arda dizilecek perler teker teker çıkar. */
+  private kadroHamlesi(seat: number, oyna: boolean): Action {
+    const g = this.game!;
+    const key = this.turnKey();
+    if (this.kadroPlan?.key !== key || !this.kadroPlan.hamleler.length) this.kadroPlan = { key, hamleler: hamleParcala(g, seat, decideBotAction(g, seat, this.seats[seat]!.kadro)) };
+    const h = this.kadroPlan.hamleler;
+    return oyna ? h.shift()! : h[0];
   }
 
   /**
@@ -1382,15 +1411,16 @@ export class Room {
    * yeniden kurdurmaz. Oyuncu süresini hiçbir zaman aşmaz.
    */
   private kadroGecikme(seat: number, now: number, hold: number): number {
-    const t = this.tempo!;
     const g = this.game!;
     const sc = this.timing.scale;
     const key = this.turnKey();
     if (this.kadroClock?.key !== key) {
-      const phase = g.state.phase;
-      const a = phase === 'claim' ? t.istek : phase === 'draw' ? t.cek : this.kadroSon === key ? t.devam : t.oyna;
-      const at = now + hold + kadroSure(a, this.kadroHizi(seat), kararAgirligi(g, seat), secureRand) * sc;
-      this.kadroClock = { key, at: Math.min(at, this.turnClock!.at - 0.1 * this.phaseMs(seat) * sc) };
+      const a = this.kadroHamlesi(seat, false);
+      const faz = this.phaseMs(seat);
+      const gecen = Math.max(0, faz - (this.turnClock!.at - now - hold) / sc);
+      const per = a.type === 'lay' ? a.melds.length : 1;
+      const ms = this.ritim(seat).hamle(hamleTuru(g, seat, a, this.kadroSon === key), hamleZorlugu(g, seat, a), g.state.roundIndex, faz, gecen, this.kadroSon !== key, per);
+      this.kadroClock = { key, at: now + hold + ms * sc };
     }
     return Math.max(0, this.kadroClock.at - now);
   }
@@ -1402,9 +1432,8 @@ export class Room {
 
   /** El sonu: kadro koltukları, öbür oyuncular gibi, kısa bir süre sonra hazır verir. */
   private armKadroHazir() {
-    const tempo = this.tempo;
     const round = this.game!.state.roundIndex;
-    if (!tempo || this.kadroHazir?.round === round) return;
+    if (!this.tempo || this.kadroHazir?.round === round) return;
     this.clearKadroHazir();
     const sc = this.timing.scale;
     const ver = (seat: number, ms: number): ReturnType<typeof setTimeout> =>
@@ -1415,7 +1444,24 @@ export class Room {
         if (this.pause) return void this.kadroHazir?.timers.push(ver(seat, 1000 * sc));
         this.setRoundReady(seat, true);
       }, ms);
-    this.kadroHazir = { round, timers: this.kadroKoltuklari().map((i) => ver(i, kadroSure(tempo.hazir, this.kadroHizi(i), 0.5, secureRand) * sc)) };
+    this.kadroHazir = { round, timers: this.kadroKoltuklari().map((i) => ver(i, this.ritim(i).hazir(round) * sc)) };
+  }
+
+  /** Oyun bitti: kadro koltukları, öbür oyuncular gibi, bir süre sonra masadan ayrılır. */
+  private armKadroCikis() {
+    const game = this.game;
+    if (!this.tempo || this.kadroHazir) return;
+    const timers = this.kadroKoltuklari().map((i) =>
+      setTimeout(() => {
+        if (this.game !== game) return;
+        this.racks[i] = this.racksOut()[i];
+        this.seats[i]!.kadro = undefined;
+        this.kadroOturan.add(i);
+        this.broadcastPresence();
+        this.broadcastLobby();
+      }, this.ritim(i).cikis() * this.timing.scale),
+    );
+    this.kadroHazir = { round: -1, timers };
   }
 
   /** Oyunculara giden ıstakalar: kadro koltuğunun dizilimi elinden kurulur. */
@@ -1518,7 +1564,7 @@ export class Room {
       this.clearKadroHazir();
     }
 
-    if (s.phase === 'gameOver') return;
+    if (s.phase === 'gameOver') return this.armKadroCikis();
     if (s.phase === 'roundOver' || s.current !== this.lateDraw) this.lateDraw = -1;
     const now = Date.now();
     // dağıtma sürüyor: kimse oynamaz; dağıtan dokunmazsa (ya da bağlantısı koparsa) kalan kendiliğinden dağıtılır
@@ -1893,9 +1939,10 @@ export class Room {
     // yeniden kurulmaz. İstek sorusunda "hayır". Yalnız zorunlu hamle: çek ve okey olmayan bir taş at (timeoutAction;
     // kullanıcı: "okeyse elde bulundurmaya devam etsin"). Per açılmaz, işlenmez, okey alınmaz.
     if (human && s.phase !== 'claim') return this.playOutTurn(seat);
-    const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : decideBotAction(g, seat, this.seats[seat]?.kadro);
+    const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : this.tempo && this.seats[seat]?.kadro !== undefined ? this.kadroHamlesi(seat, true) : decideBotAction(g, seat);
     const r = g.act(seat, action);
     if (!r.ok) {
+      this.kadroPlan = null;
       const fallback: Action =
         s.phase === 'draw'
           ? { type: 'drawDeck' }

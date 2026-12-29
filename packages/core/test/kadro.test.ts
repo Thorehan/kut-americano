@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, Client, KadroTempo, Room, RoomPlayer, RoomSnapshot, ServerMsg, dizGroups, kadroDizilimi, kadroSure, kadroTempo, createTileSet } from '../src';
+import { GameOverResult, newAccountCredentials, CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, Client, KadroTempo, Room, RoomPlayer, RoomSnapshot, ServerMsg, dizGroups, kadroDizilimi, kadroHesabi, kadroSure, kadroTempo, createTileSet } from '../src';
 
 /** Eşleşme kadrosu: kadro koltuğu oyunculara öbür koltuklarla aynı alanlarla gider. Süreler ve adlar örnektir. */
 
@@ -15,7 +15,8 @@ class FakeClient implements Client {
 }
 
 const T = { scale: 1, turnMs: 4000, claimMs: 1000, nextRoundMs: 25_000, roundHoldMs: 100, disconnectGraceMs: 500, restoreGraceMs: 500 };
-const ORNEK: KadroTempo = { istek: [10, 50], cek: [10, 50], oyna: [20, 90], devam: [10, 20], hazir: [100, 900], hiz: [1.5, 0.5] };
+const HIZLI = [10, 60] as const;
+const ORNEK: KadroTempo = { istek: HIZLI, yan: HIZLI, cek: HIZLI, ac: HIZLI, isle: HIZLI, ara: [5, 20], at: HIZLI, bak: HIZLI, hazir: [100, 900], cikis: [2000, 6000], hiz: [1.1, 0.8], kisi: 0.1, el: 0.1, uzun: [0.1, 1.5], an: [0.1, 1], son: 0, ust: 3000 };
 const kart = { level: 3, badges: 1, games: 9, wins: 2 };
 const kisi = (n: number, kadro?: number): RoomPlayer => ({ name: `Örnek ${n}`, avatar: '🦊', color: 0x336699, card: kart, ...(kadro !== undefined ? { kadro } : {}) });
 const CAPS = [CAP_PAUSE, CAP_GIFT, CAP_CUSTOM, CAP_OKEY_MAIL];
@@ -27,13 +28,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mac(players: RoomPlayer[], tempo: KadroTempo | null) {
+function mac(players: RoomPlayer[], tempo: KadroTempo | null, table = 'caylak') {
   const room = new Room('KADR', 'solo', 'classic', T);
   rooms.push(room);
   const izleyen = new FakeClient();
   const ozet: unknown[] = [];
   room.onUpdate = () => ozet.push(room.summary());
-  const biletler = room.prepareMatch(players, 'short', 20_000, undefined, 100, 'caylak', tempo);
+  const biletler = room.prepareMatch(players, 'short', 20_000, undefined, 100, table, tempo);
   const cs = players.flatMap((p, i) => {
     if (p.kadro !== undefined) return [];
     const c = new FakeClient();
@@ -96,6 +97,9 @@ describe('eşleşme kadrosu: oyunculara giden iletiler', () => {
     const kadrolu = mac([kisi(1), kisi(2, 3), kisi(3, 12), kisi(4, 15)], ORNEK);
     // el sonu ıstakası ve hazırları iki masada da görülsün
     for (const m of [dolu, kadrolu]) bitir(m.room, m.cs);
+    // oyun bitince öbür oyuncular masadan ayrılır
+    dolu.cs.slice(1).forEach((c) => dolu.room.handle(c, { t: 'leave' }));
+    vi.advanceTimersByTime(20_000);
     const bilinen = yollar(dolu.cs[0].msgs);
     // oyunun gidişine bağlı alanlar (hangi hamle yapıldı) bu denetimin dışında
     const oyun = /^state\.(events|ciftOkey|ciftEliOkey|view\.(?!players)|view\.players\[\]\.(hand|discards|opened|openedThisTurn|ciftOkey))|^emote/;
@@ -127,7 +131,8 @@ describe('eşleşme kadrosu: oyunculara giden iletiler', () => {
   });
 
   it('sırası gelen kadro koltuğunun kalan süresi görünür; hamle süreyi aşmaz ve yeniden bağlanmakla değişmez', () => {
-    const yavas: KadroTempo = { ...ORNEK, istek: [60_000, 60_000], cek: [60_000, 60_000], oyna: [60_000, 60_000], devam: [60_000, 60_000] };
+    const UZUN = [60_000, 60_000] as const;
+    const yavas: KadroTempo = { ...ORNEK, istek: UZUN, yan: UZUN, cek: UZUN, ac: UZUN, isle: UZUN, ara: UZUN, at: UZUN, son: 0.5 };
     const { room, cs, biletler } = mac([kisi(1), kisi(2, 0), kisi(3, 1), kisi(4, 2)], yavas);
     let bakilan = 0;
     let c = cs[0];
@@ -163,6 +168,95 @@ describe('eşleşme kadrosu: oyunculara giden iletiler', () => {
   });
 });
 
+describe('pot, sayaç ve maç sonu', () => {
+  const HESAP = Array.from({ length: 2 }, () => newAccountCredentials().id);
+  function bitmis(players: RoomPlayer[], tempo: KadroTempo | null, puanlar: number[], table = 'caylak') {
+    const { room, cs } = mac(players, tempo, table);
+    const oyunlar: GameOverResult[] = [];
+    const kutular: string[] = [];
+    room.onGameOver = (r) => oyunlar.push(...r);
+    room.onKutu = async (acct) => (kutular.push(acct), null);
+    cs.forEach((c, i) => room.markAccount(c, { id: HESAP[i] }));
+    if (!room.game) vi.advanceTimersByTime(20_001);
+    const s = room.game!.state;
+    s.players.forEach((p, i) => (p.score = puanlar[i]));
+    s.phase = 'gameOver';
+    (room as unknown as { payOut(): void; schedule(): void }).payOut();
+    (room as unknown as { schedule(): void }).schedule();
+    const para = cs.map((c) => c.msgs.flatMap((m) => (m.t === 'economy' && m.kind !== 'fee' ? [[m.kind, m.amount]] : []))[0]);
+    return { room, cs, para, oyunlar, kutular };
+  }
+  const uc = [kisi(1), kisi(2, 0), kisi(3, 9), kisi(4, 6)];
+
+  it('kadro ücretini ödemiş sayılır: pot dört kişilik, en iyi puan alır, maç sayaca ve kutuya sayılır', () => {
+    const k = bitmis(uc, ORNEK, [10, 20, 30, 40]);
+    expect(k.para).toEqual([['pot', 400]]);
+    expect(k.oyunlar[0].masa).toMatchObject({ table: 'caylak', win: true });
+    expect(k.kutular).toEqual([HESAP[0]]);
+    const y = bitmis(uc, ORNEK, [20, 10, 30, 40]);
+    expect(y.para).toEqual([['lost', 100]]);
+    expect(y.oyunlar[0].masa).toMatchObject({ win: false });
+    expect(bitmis(uc, ORNEK, [10, 10, 30, 40]).para).toEqual([['pot', 200]]); // eşitlikte bölünür
+  });
+
+  it('iki gerçek oyuncu ve kadro: pot yine dört kişilik', () => {
+    expect(bitmis([kisi(1), kisi(2), kisi(3, 9), kisi(4, 6)], ORNEK, [10, 20, 30, 40]).para).toEqual([['pot', 400], ['lost', 100]]);
+  });
+
+  it('kadro yokken eski kural: pot yalnız ücreti kesilenlerin; tek oyuncunun maçı sayılmaz', () => {
+    const iki = bitmis([kisi(1), kisi(2)], null, [20, 10, 1, 1]);
+    expect(iki.para).toEqual([['lost', 100], ['pot', 200]]);
+    const tek = bitmis([kisi(1)], null, [40, 10, 10, 10]);
+    expect(tek.para).toEqual([['pot', 100]]);
+    expect(tek.oyunlar[0].masa).toBeUndefined();
+    expect(tek.kutular).toEqual([]);
+  });
+
+  it('üst masada kadro oturmaz: koltuk bugünkü bot koltuğudur', () => {
+    const { cs, para } = bitmis(uc, ORNEK, [40, 10, 20, 30], 'usta');
+    expect(cs[0].last('state')!.view.players.map((p) => p.isBot)).toEqual([false, true, true, true]);
+    expect(para).toEqual([['pot', 100]]);
+  });
+
+  it('misafirin maçı kadroyla da sayılır', () => {
+    const { room, cs } = mac([{ ...kisi(1), guest: HESAP[0] }, kisi(2, 0), kisi(3, 1), kisi(4, 2)], ORNEK);
+    const sayilan: string[] = [];
+    room.onGuestGame = (a) => sayilan.push(...a);
+    bitir(room, cs);
+    expect(sayilan).toEqual([HESAP[0]]);
+  });
+
+  it('şikâyet: yanıt aynı, bildirim kadro kimliğiyle gider; oyun bitip ayrıldıktan sonra da', async () => {
+    const { room, cs } = mac(uc, ORNEK);
+    room.markAccount(cs[0], { id: HESAP[0] });
+    const hedef: unknown[] = [];
+    room.onReport = async (_f, t) => (hedef.push(t), 'ok');
+    const bildir = async () => {
+      room.handle(cs[0], { t: 'report', to: 1, neden: 'hile' });
+      await vi.advanceTimersByTimeAsync(1);
+    };
+    await bildir();
+    bitir(room, cs);
+    vi.advanceTimersByTime(20_000);
+    await bildir();
+    expect(hedef).toEqual(Array(2).fill({ acct: kadroHesabi('Örnek 2'), ad: 'Örnek 2' }));
+    expect(cs[0].msgs.filter((m) => m.t === 'reported').map((m) => (m as { ok: boolean }).ok)).toEqual([true, true]);
+  });
+
+  it('oyun bitince kadro farklı anlarda ayrılır, ıstakası sonuç ekranında kalır', () => {
+    const { room, cs } = mac(uc, ORNEK);
+    bitir(room, cs);
+    const c = cs[0];
+    expect(c.last('state')!.online).toEqual([true, true, true, true]);
+    const n = c.msgs.length;
+    vi.advanceTimersByTime(20_000);
+    const kalan = c.msgs.slice(n).flatMap((m) => (m.t === 'state' ? [m.online.filter(Boolean).length] : []));
+    expect(kalan).toEqual([3, 2, 1]);
+    expect(c.last('state')!.racks!.slice(1).every((r) => r)).toBe(true);
+    expect(c.last('state')!.view.players.map((p) => p.name)).toContain('Örnek 2');
+  });
+});
+
 describe('eşleşme kadrosu yokken', () => {
   it('süre ayarı yoksa kadro koltuğu bugünkü bot koltuğudur ve kayda hiçbir alan girmez', () => {
     const { room, cs } = mac([kisi(1), kisi(2), kisi(3, 2), kisi(4, 3)], null);
@@ -178,7 +272,7 @@ describe('eşleşme kadrosu yokken', () => {
 describe('eşleşme kadrosu yardımcıları', () => {
   it('bozuk süre ayarı hiç kullanılmaz', () => {
     expect(kadroTempo(ORNEK)).toEqual(ORNEK);
-    for (const x of [null, 'x', {}, { ...ORNEK, cek: [5, 1] }, { ...ORNEK, oyna: [0, 1e9] }, { ...ORNEK, hiz: [0, 1] }, { ...ORNEK, hazir: ['1', 2] }]) expect(kadroTempo(x)).toBeNull();
+    for (const x of [null, 'x', {}, { ...ORNEK, cek: [5, 1] }, { ...ORNEK, at: [0, 1e9] }, { ...ORNEK, uzun: [2, 1] }, { ...ORNEK, kisi: undefined }, { ...ORNEK, ust: 0 }, { ...ORNEK, hiz: [0, 1] }, { ...ORNEK, hazir: ['1', 2] }]) expect(kadroTempo(x)).toBeNull();
   });
 
   it('süre aralıkta kalır; zor kararda ortalama uzar', () => {

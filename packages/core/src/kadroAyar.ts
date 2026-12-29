@@ -1,8 +1,8 @@
 import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
 import type { PlayerCard } from './game';
 import { type Aralik, type KadroTempo, kadroTempo } from './kadro';
-import { type MasaId, type RoomPlayer, TUM_MASALAR } from './match';
-import { NAME_MAX, isBadName, isReservedName, nameKey } from './nametext';
+import type { MasaId, RoomPlayer } from './match';
+import { checkNameText, nameKey } from './nametext';
 import { cleanAvatar, isPassYuzu } from './yuzler';
 import { TARZ_SAYISI } from './bot';
 
@@ -19,7 +19,7 @@ export interface EslesmeEk {
   bekle: Aralik;
   /** Aramanın kadrodan dolma olasılığı. */
   oran: number;
-  /** Yalnız bu masalarda; öbürlerinde eski kural. */
+  /** Yalnız bu masalarda (KADRO_MASALARI içinden); öbürlerinde eski kural. */
   masalar: readonly MasaId[];
   /** "Maç bulundu" sorusunda hazır olma süresi. */
   hazir: Aralik;
@@ -41,6 +41,9 @@ export interface KadroUyesi {
   tarz: number;
 }
 
+/** Kadronun oturabileceği masalar. Ayarda başka masa yazılıysa ayarın tamamı kapalıdır: üst masalarda KP yoktan oluşmasın. */
+export const KADRO_MASALARI: readonly MasaId[] = ['caylak', 'esnaf'];
+
 const SURE_UST = 10 * 60_000;
 const GUN = 86_400_000;
 
@@ -51,7 +54,8 @@ const aralik = (v: unknown): Aralik | null => (Array.isArray(v) && v.length === 
 function uye(v: unknown): KadroUyesi | null {
   if (!Array.isArray(v) || v.length !== 10) return null;
   const [ad, resim, renk, istaka, cerceve, seviye, oyun, galibiyet, rozet, tarz] = v as unknown[];
-  if (typeof ad !== 'string' || !ad || ad !== ad.trim() || ad.length > NAME_MAX || /[\u0000-\u001f<>]/.test(ad) || isReservedName(ad) || isBadName(ad)) return null;
+  const m = typeof ad === 'string' ? checkNameText(ad) : null;
+  if (!m?.ok || m.name !== ad) return null; // oyuncuların uyduğu ad kuralı
   const r = cleanAvatar(resim);
   const i = cleanRackId(istaka);
   const c = cleanFrameId(cerceve);
@@ -76,7 +80,7 @@ export function eslesmeEkOku(ek: string | undefined | null, kadro: string | unde
   const hazir = aralik(e.hazir);
   const tempo = kadroTempo(e.tempo);
   if (!bekle || !hazir || !tempo || !sayi(e.oran, 0, 1)) return null;
-  if (!Array.isArray(e.masalar) || !e.masalar.every((m) => TUM_MASALAR.some((x) => x.id === m))) return null;
+  if (!Array.isArray(e.masalar) || !e.masalar.every((m) => KADRO_MASALARI.includes(m))) return null;
   let artis: EslesmeEk['artis'] = null;
   if (e.artis !== undefined) {
     const a = e.artis;
@@ -90,6 +94,9 @@ export function eslesmeEkOku(ek: string | undefined | null, kadro: string | unde
   if (new Set(list.map((u) => nameKey(u.ad))).size !== list.length) return null;
   return { bekle, oran: e.oran, masalar: e.masalar as MasaId[], hazir, tempo, artis, kadro: list };
 }
+
+/** Ad kadroda mı: gerçek oyuncu bu adı yeni alamaz. */
+export const kadroAdiMi = (ek: EslesmeEk | null, key: string): boolean => !!ek?.kadro.some((u) => nameKey(u.ad) === key);
 
 /** Üyenin masadaki görünümü. İstatistik yalnız güne bağlıdır: aynı gün aynı, hiç azalmaz. */
 export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: number): RoomPlayer & { kadro: number } {

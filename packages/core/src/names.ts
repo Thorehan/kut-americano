@@ -264,7 +264,7 @@ export async function syncName(store: AccountStore, selfId: string, env: SocialE
     const next = await assignDefault(store, selfId, env, rec, now, isDefault ? undefined : '');
     return next ? nameBody(next) : {};
   }
-  const c = await env.names.claim(key, { id: selfId, created: rec.createdAt, display: want, legacy: !isDefault });
+  const c: NameClaim = env.names.ayrilmis?.(key) ? { r: 'taken' } : await env.names.claim(key, { id: selfId, created: rec.createdAt, display: want, legacy: !isDefault });
   if (c.r === 'ok' || c.r === 'stolen') {
     if (c.r === 'stolen') await env.peer(c.loser, { k: 'nameLost', key }).catch(() => null);
     rec = await commitName(store, selfId, env, want, 0, now);
@@ -309,7 +309,7 @@ export async function checkName(store: AccountStore, selfId: string, env: Social
   const wait = pick(body).gift === true && nickRight(rec) ? 0 : waitLeft(rec, now, pick(body).free === true);
   if (wait > 0) return ok({ ok: false, reason: 'wait', message: waitText(wait), wait });
   const cur = await env.names.lookup(key);
-  if (nameFreeFor(cur, selfId, now)) return ok({ ok: true, name: t.name });
+  if (nameFreeFor(cur, selfId, now) && !env.names.ayrilmis?.(key)) return ok({ ok: true, name: t.name });
   return ok({ ok: false, reason: 'taken', message: 'Bu ad alınmış', suggestions: await suggest(env, selfId, t.name, now) });
 }
 
@@ -351,7 +351,7 @@ export async function setName(store: AccountStore, selfId: string, env: SocialEn
   }
   const wait = right ? 0 : waitLeft(rec, now, free);
   if (wait > 0) return err(429, waitText(wait), { reason: 'wait', wait });
-  const c = await env.names.claim(key, { id: selfId, created: rec.createdAt, display: t.name, legacy: false });
+  const c: NameClaim = env.names.ayrilmis?.(key) ? { r: 'taken' } : await env.names.claim(key, { id: selfId, created: rec.createdAt, display: t.name, legacy: false });
   if (c.r !== 'ok') return err(409, 'Bu ad alınmış', { reason: 'taken', suggestions: await suggest(env, selfId, t.name, now) });
   const next = await commitName(store, selfId, env, t.name, free || suggested ? 0 : now, now, nick);
   return ok({ name: next.nameReg!.display });

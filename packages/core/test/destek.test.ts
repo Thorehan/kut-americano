@@ -18,6 +18,7 @@ import {
   createAccount,
   destekGonder,
   destekOpOf,
+  kadroHesabi,
   kutuBildir,
   kutuForget,
   kutuIsle,
@@ -223,6 +224,18 @@ describe('gelen kutusu', () => {
     for (const x of [u, v]) expect(json).not.toContain(x.id);
     for (const is of w.kutu.map.values()) if (is.k === 'bildirim') expect(json).not.toContain(is.by[0].h);
     expect((await w.list(o, { tur: 'mesaj' })).list.map((x) => x.k)).toEqual(['mesaj']);
+  });
+
+  it('kadrodaki ad yapımcıya işaretli görünür; kutudan düşmez, hesap işlemi yapılmaz', async () => {
+    const w = world();
+    const o = await w.user('Yapan Kişi');
+    const u = await w.user('Ayşegül');
+    await kutuBildir(w.kutu, { from: u.id, acct: kadroHesabi('Örnek 1'), ad: 'Örnek 1', neden: 'bekletme', oda: 'ABCD' });
+    for (let i = 0; i < 2; i++) expect((await w.list(o)).list).toMatchObject([{ ad: 'Örnek 1 (kadro)', kisi: 1 }]);
+    const { ref } = (await w.list(o)).list[0];
+    expect((await w.own(o, 'ad', { ref })).status).toBe(400);
+    expect((await w.own(o, 'yanit', { ref, text: 'x', key: 'abcdefgh' })).status).toBe(400);
+    expect((await w.own(o, 'durum', { ref, durum: 'kapali' })).body).toMatchObject({ is: { durum: 'kapali', ad: 'Örnek 1 (kadro)' } });
   });
 
   it('sayfalar: yeniden eskiye, tekrar ve atlama yok; kapanan iş yalnız istenince', async () => {

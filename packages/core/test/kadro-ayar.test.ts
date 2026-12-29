@@ -3,7 +3,7 @@ import { EslesmeEk, KadroDefteri, MMClient, MMServerMsg, MasaId, Matchmaker, Roo
 
 /** Eşleşme kadrosu ayarı ve eşleştirmesi. Buradaki adlar ve süreler örnektir. */
 
-const TEMPO = { istek: [1, 2], cek: [1, 2], oyna: [1, 2], devam: [1, 2], hazir: [1, 2], hiz: [1, 1] };
+const TEMPO = { istek: [1, 2], yan: [1, 2], cek: [1, 2], ac: [1, 2], isle: [1, 2], ara: [1, 2], at: [1, 2], bak: [1, 2], hazir: [1, 2], cikis: [1, 2], hiz: [1, 1], kisi: 0, el: 0, uzun: [0, 1], an: [0, 1], son: 0, ust: 100 };
 const EK = { bekle: [5000, 5000], oran: 1, masalar: ['caylak'], hazir: [100, 3000], tempo: TEMPO };
 const satir = (n: number) => [`Örnek ${n}`, '🦊', 0x336699, 'rack-ceviz', 'frame-yok', 3, 40, 10, 1, n % 16];
 const KADRO = Array.from({ length: 7 }, (_, i) => satir(i + 1));
@@ -19,7 +19,7 @@ describe('ayarın okunması', () => {
     expect(eslesmeEkOku(undefined, JSON.stringify(KADRO))).toBeNull();
     expect(eslesmeEkOku(JSON.stringify(EK), '')).toBeNull();
     expect(eslesmeEkOku('{', JSON.stringify(KADRO))).toBeNull();
-    for (const x of [{ bekle: [2, 1] }, { oran: 2 }, { masalar: ['yok'] }, { masalar: undefined }, { tempo: {} }, { hazir: 5 }, { artis: [1, 0.2, 10] }, { artis: [1, 2, 10], basla: '2026-01-01' }]) expect(oku(x), JSON.stringify(x)).toBeNull();
+    for (const x of [{ bekle: [2, 1] }, { oran: 2 }, { masalar: ['yok'] }, { masalar: ['caylak', 'usta'] }, { masalar: undefined }, { tempo: {} }, { hazir: 5 }, { artis: [1, 0.2, 10] }, { artis: [1, 2, 10], basla: '2026-01-01' }]) expect(oku(x), JSON.stringify(x)).toBeNull();
     const bozuk = (i: number, v: unknown) => [...KADRO.slice(1), satir(1).map((x, k) => (k === i ? v : x))];
     for (const [i, v] of [[0, ''], [0, 'Örnek 2'], [0, 'örnek 2'], [0, 'x'.repeat(17)], [0, 'admin'], [1, '🤖'], [1, '👳'], [2, -1], [3, 'yok'], [4, 'yok'], [5, 0], [7, 41], [9, 16]] as const) expect(oku({}, bozuk(i, v)), `${i} ${v}`).toBeNull();
     expect(oku({}, KADRO.slice(0, 2))).toBeNull();

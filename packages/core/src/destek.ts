@@ -57,6 +57,11 @@ export type IsDurum = (typeof IS_DURUM)[number];
 
 export const isBildirNeden = (x: unknown): x is BildirNeden => BILDIR_NEDEN.includes(x as BildirNeden);
 
+const KADRO_ONEK = 'kadro:';
+/** Eşleşme kadrosundaki adın bildirim kimliği: hesap değildir, kutuda yalnız yapımcıya işaretli görünür. */
+export const kadroHesabi = (ad: string): string => KADRO_ONEK + nameKey(ad);
+const kadroIsi = (is: { acct: string }): boolean => is.acct.startsWith(KADRO_ONEK);
+
 /** Hesap kaydındaki sıklık sayacı: mesaj anahtarları ve bildirim anları (son bir gün). */
 export interface DestekData {
   m?: { key: string; at: number }[];
@@ -389,7 +394,7 @@ export interface KutuListe {
 }
 
 export function isView(is: IsRec, name?: string): IsView {
-  const base: IsOrtak = { ref: is.ref, durum: is.durum, at: is.at, ad: is.ad, short: testerShortId(is.acct), ...(name && name !== is.ad ? { simdi: name } : {}) };
+  const base: IsOrtak = { ref: is.ref, durum: is.durum, at: is.at, ad: kadroIsi(is) ? `${is.ad} (kadro)` : is.ad, short: testerShortId(is.acct), ...(name && name !== is.ad ? { simdi: name } : {}) };
   if (is.k === 'mesaj') return { ...base, k: 'mesaj', tur: is.tur, text: is.text, surum: is.surum, cihaz: is.cihaz, ...(is.yanit ? { yanit: is.yanit } : {}), ...(is.son ? { son: is.son } : {}) };
   const nedenler: BildirimView['nedenler'] = {};
   for (const x of is.by) nedenler[x.neden] = (nedenler[x.neden] ?? 0) + 1;
@@ -451,7 +456,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
     });
     const accts = [...new Set(p.list.map((x) => x.acct))];
     // ulaşılamayan hesap (hata) satırı düşürmez; olmayan hesap (null) düşürür ve kutudan silinir
-    const names = new Map(await Promise.all(accts.map(async (a) => [a, await env.peek(a).catch(() => undefined)] as const)));
+    const names = new Map(await Promise.all(accts.map(async (a) => [a, kadroIsi({ acct: a }) ? undefined : await env.peek(a).catch(() => undefined)] as const)));
     const gone = accts.filter((a) => names.get(a) === null);
     for (const a of gone) await env.forget(a).catch(() => {});
     const yeni = { ...p.yeni };
@@ -468,12 +473,13 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
       const cur = (await store.load()) ?? rec;
       await store.save(addOwnerLog(cur, { at: now, op: log }));
     }
-    const who = await env.peek(next.acct).catch(() => null);
+    const who = kadroIsi(next) ? null : await env.peek(next.acct).catch(() => null);
     return { status: 200, body: { ok: true, is: isView(next, who?.name) } };
   };
   if (op === 'durum') return IS_DURUM.includes(b.durum as IsDurum) ? done({ ne: 'durum', durum: b.durum as IsDurum }) : err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const is = await env.get(ref);
   if (!is) return err(404, IS_GONE);
+  if (kadroIsi(is)) return err(400, 'Bu ad kadrodan: hesabı yok, adı panelden değiştir.');
   const lost = async (): Promise<ApiResult> => {
     await env.forget(is.acct).catch(() => {});
     return err(404, IS_GONE);

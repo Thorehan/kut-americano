@@ -141,7 +141,7 @@ try {
     await asama(`genel istek sınırı: ${ad}`, adim, { GENEL_SINIR: JSON.stringify(x) }, ['sinir'], { HESAPLAR: hesaplar[0] });
   for (const [ad, adim, x] of [['açık', 'acik', {}], ['kapalı', 'dur', { EK_MASA: 'dur' }]]) await asama(`ek masalar: ${ad}`, adim, x, ['ekmasa']);
   // adlar ve süreler uydurmadır, yalnız bu deneme içindir
-  const EK = { bekle: [1500, 1500], oran: 1, masalar: ['caylak'], hazir: [100, 900], tempo: { istek: [50, 200], cek: [50, 200], oyna: [50, 200], devam: [50, 100], hazir: [100, 500], hiz: [1, 1] } };
+  const EK = { bekle: [1500, 1500], oran: 1, masalar: ['caylak'], hazir: [100, 900], tempo: { ...Object.fromEntries(['istek', 'yan', 'cek', 'ac', 'isle', 'ara', 'at', 'bak', 'hazir', 'cikis'].map((k) => [k, [50, 200]])), hiz: [1, 1], kisi: 0.1, el: 0.1, uzun: [0.1, 2], an: [0.1, 1], son: 0, ust: 2000 } };
   const KADRO = JSON.stringify([1, 2, 3].map((n) => [`Örnek ${n}`, '🦊', 0x336699, 'rack-ceviz', 'frame-yok', 2, 9, 2, 0, n]));
   for (const [ad, adim, ek] of [['açık', 'acik', EK], ['bozuk ayar', 'kapali', { ...EK, oran: 'x' }]])
     await asama(`eşleşme kadrosu: ${ad}`, adim, { ESLESME_EK: JSON.stringify(ek), ESLESME_KADRO: KADRO }, ['kadro']);

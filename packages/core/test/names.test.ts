@@ -366,3 +366,18 @@ describe('uygunsuz ad süzgeci (§64 R3)', () => {
     for (let i = 0; i < 300; i++) expect(isBadName(defaultName(i % 6, Math.random)), 'varsayılan').toBe(false);
   });
 });
+
+describe('sunucu ayarında tutulan ad', () => {
+  it('yeni alınamaz, adla istek almaz; zaten sahibi olan etkilenmez', async () => {
+    const w = world();
+    await w.user('a', 'Örnek 1');
+    await w.user('b', 'Deneme');
+    w.env.names!.ayrilmis = (key) => [nameKey('Örnek 1'), nameKey('Örnek 2')].includes(key);
+    expect((await w.nm('b', 'check', { name: 'ÖRNEK 2' })).body).toMatchObject({ ok: false, reason: 'taken' });
+    expect((await w.nm('b', 'set', { name: 'Örnek 2' })).status).toBe(409);
+    expect((await w.nm('a', 'check', { name: 'Örnek 1' })).body).toMatchObject({ ok: true, mine: true });
+    expect((await w.fr('b', 'request', { name: 'Örnek 2' })).status).toBe(403);
+    expect((await w.fr('b', 'request', { name: 'Örnek 1' })).body).toMatchObject({ state: 'sent' });
+    expect((await w.fr('b', 'request', { name: 'Örnek 3' })).status).toBe(404);
+  });
+});

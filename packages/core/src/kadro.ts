@@ -1,4 +1,4 @@
-import type { Game, GameState } from './game';
+import type { GameState } from './game';
 import type { Contract } from './contracts';
 import { dizGroups, type DizBy } from './diz';
 import type { RackLayout } from './spectate';
@@ -13,54 +13,71 @@ import type { Tile } from './tiles';
 /** En kısa ve en uzun süre (ms). */
 export type Aralik = readonly [number, number];
 
-/** Kadro koltuğunun hamle süreleri; sunucu ayarından gelir. */
+/** Kadro koltuklarının temposu (kadroZaman.ts); sunucu ayarından gelir. Süreler ms. */
 export interface KadroTempo {
-  /** Yan taş sorusuna cevap. */
+  /** Yan taş isteği sorusuna cevap. */
   istek: Aralik;
-  /** Yandan alma ya da ortadan çekme. */
+  /** Yandan alma kararı (almayıp ortadan çekse de). */
+  yan: Aralik;
+  /** Düşünmeden ortadan çekme. */
   cek: Aralik;
-  /** Turdaki ilk oynama. */
-  oyna: Aralik;
-  /** Aynı turdaki sonraki oynamalar. */
-  devam: Aralik;
+  /** Kuralı açma. */
+  ac: Aralik;
+  /** Sıradaki ilk dizme ya da işleme. */
+  isle: Aralik;
+  /** Art arda dizme ve işlemelerin arası. */
+  ara: Aralik;
+  /** Taş atma. */
+  at: Aralik;
+  /** Elin ilk hamlesinden önce ıstakaya bakma. */
+  bak: Aralik;
   /** El sonunda hazır verme. */
   hazir: Aralik;
+  /** Oyun bitince masada kalma. */
+  cikis: Aralik;
   /** Tempo düzeyinin çarpanı (ağır, hızlı). */
   hiz: readonly [number, number];
+  /** Kişiden kişiye ve elden ele yayılım (0–1). */
+  kisi: number;
+  el: number;
+  /** Uzun düşünme ve hemen oynama: [olasılık, çarpan]. */
+  uzun: readonly [number, number];
+  an: readonly [number, number];
+  /** Süresinin sonuna kadar bekleme olasılığı. */
+  son: number;
+  /** Bir kararda rakipleri en çok bekletme süresi. */
+  ust: number;
 }
 
 const TEMPO_UST = 60_000;
-const ARALIKLAR = ['istek', 'cek', 'oyna', 'devam', 'hazir'] as const;
+const ARALIKLAR = ['istek', 'yan', 'cek', 'ac', 'isle', 'ara', 'at', 'bak', 'hazir', 'cikis'] as const;
 
-/** Sunucu ayarındaki süreleri doğrular; bir alan bile bozuksa null (kadro kullanılmaz). */
+/** Sunucu ayarındaki tempoyu doğrular; bir alan bile bozuksa null (kadro kullanılmaz). */
 export function kadroTempo(raw: unknown): KadroTempo | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
-  const cift = (v: unknown, lo: number, hi: number): [number, number] | null =>
-    Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi) ? [v[0], v[1]] : null;
+  const sayi = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const cift = (v: unknown, a: [number, number], b: [number, number]): [number, number] | null =>
+    Array.isArray(v) && v.length === 2 && sayi(v[0], ...a) && sayi(v[1], ...b) ? [v[0], v[1]] : null;
   const out: Record<string, Aralik> = {};
   for (const k of ARALIKLAR) {
-    const a = cift(o[k], 0, TEMPO_UST);
+    const a = cift(o[k], [0, TEMPO_UST], [0, TEMPO_UST]);
     if (!a || a[0] > a[1]) return null;
     out[k] = a;
   }
-  const hiz = cift(o.hiz, 0.1, 10);
-  return hiz ? ({ ...out, hiz } as unknown as KadroTempo) : null;
+  const hiz = cift(o.hiz, [0.1, 10], [0.1, 10]);
+  const uzun = cift(o.uzun, [0, 1], [1, 10]);
+  const an = cift(o.an, [0, 1], [0, 1]);
+  if (!hiz || !uzun || !an || !sayi(o.kisi, 0, 1) || !sayi(o.el, 0, 1) || !sayi(o.son, 0, 1) || !sayi(o.ust, 1, TEMPO_UST)) return null;
+  return { ...out, hiz, uzun, an, kisi: o.kisi, el: o.el, son: o.son, ust: o.ust } as unknown as KadroTempo;
 }
 
 /**
- * Aralıktan bir süre: çoğu alt uca yakın, seyrek olarak uzun. `agirlik` (0..1) kararın zorluğudur: zor kararda uzun
- * süreler sıklaşır.
+ * Aralıktan bir süre: çoğu alt uca yakın, seyrek olarak uzun. `agirlik` (0..1) büyüdükçe uzun süreler sıklaşır.
  */
 export function kadroSure(a: Aralik, carpan: number, agirlik: number, rand: () => number): number {
   const us = 3 - 1.5 * Math.min(1, Math.max(0, agirlik));
   return (a[0] + (a[1] - a[0]) * rand() ** us) * carpan;
-}
-
-/** Oyuncunun önündeki kararın zorluğu (0..1): açmış oyuncu ve elin sonu daha çok düşündürür. */
-export function kararAgirligi(game: Game, seat: number): number {
-  const s = game.state;
-  return (s.players[seat].opened ? 0.5 : 0.2) + (s.deck.length <= 20 ? 0.4 : 0);
 }
 
 const SATIR = 15;

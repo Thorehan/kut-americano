@@ -17,6 +17,7 @@ import {
   Matchmaker,
   KADRO_DONUS_MS,
   eslesmeEkOku,
+  kadroAdiMi,
   Room,
   RoomTiming,
   ServerMsg,
@@ -260,7 +261,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
-  const names = memoryNames();
+  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
+  const names = Object.assign(memoryNames(), { ayrilmis: (key: string) => kadroAdiMi(eslesme, key) });
   const ownerIds = opts.ownerIds ?? [];
   const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds, notify: (to, from, n) => presence.request(to, from, n) };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
@@ -695,7 +697,6 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   // Maç bulma: tek sıra; maç kurulunca bellekte bir maç odası açılır
-  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
   const matchmaker = new Matchmaker(async (players, pref, table, tempo) => {
     const code = makeCode((c) => rooms.has(c));
     const room = wireRoom(new Room(code, 'solo', 'classic', timing, removeRoom));
