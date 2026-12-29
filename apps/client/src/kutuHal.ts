@@ -1,5 +1,6 @@
 import { type Balon, balon } from './balon';
 import { PARCA_GEREK, gunKutusuVar, parcaView, toplananlar, videoGunu } from './parca';
+import { postaList } from './posta';
 import { DAILY_REWARDS, KP, dailyAvailable, profile } from './profile';
 import type { IconName } from './ui/icons';
 
@@ -11,11 +12,31 @@ export interface KartHal {
   rozet: Balon;
 }
 
-/** null: mekanik kapalı, kart çizilmez. */
-export function kartHal(): KartHal | null {
+/** Açılmaya hazır kutular; KP ile kutu ancak hiçbiri kalmayınca alınır. */
+export interface HazirKutu {
+  sayi: number;
+  /** Sıradaki kutu. `posta`: Posta'daki mesajın kimliği, kutu önce oradan alınır. */
+  ilk: { id: string; posta: boolean };
+  /** Hepsi Posta'da duruyor. */
+  yalnizPosta: boolean;
+}
+
+/** Sıra: bekleyen bedava kutu, Posta'daki kutu, en son KP ile alınıp açılmamış kutu. Hazır kutu yoksa null. */
+export function hazirKutu(): HazirKutu | null {
   const v = parcaView();
   if (!v) return null;
-  const n = v.kutular.length;
+  const bekleyen = (kp: boolean) => v.kutular.filter((k) => (k.k === 'kp') === kp).map((k) => ({ id: k.id, posta: false }));
+  const posta = postaList()
+    .filter((m) => m.kutu && m.reward === 'al')
+    .map((m) => ({ id: m.id, posta: true }));
+  const sira = [...bekleyen(false), ...posta, ...bekleyen(true)];
+  return sira.length ? { sayi: sira.length, ilk: sira[0], yalnizPosta: !v.kutular.length } : null;
+}
+
+/** null: mekanik kapalı, kart çizilmez. */
+export function kartHal(): KartHal | null {
+  if (!parcaView()) return null;
+  const n = hazirKutu()?.sayi ?? 0;
   const rozet = n || (balon('parca') === 'nokta' ? 'nokta' : 0);
   if (n) return { yazi: n === 1 ? 'Kutun var · Aç' : `${n} kutun var · Aç`, vurgu: true, rozet };
   const esya = toplananlar();

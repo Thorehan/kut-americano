@@ -2222,6 +2222,7 @@ export class MenuScene extends Phaser.Scene {
   /** Parça kutusu (K15): sol üst kart, Küt Pass kartının karşısı; mekanik kapalıysa çizilmez. */
   private buildKutu() {
     this.paintKutu();
+    const offPosta = onPosta(() => this.sys.isActive() && this.paintKutu()); // Posta'daki kutu da kartta sayılır
     // kutu menüdeyken gelir ya da açılırsa (günün kutusu da sunucudan gelir)
     const off = onParca(() => {
       if (!this.sys.isActive()) return;
@@ -2230,6 +2231,7 @@ export class MenuScene extends Phaser.Scene {
     });
     this.events.once('shutdown', () => {
       off();
+      offPosta();
       this.kutuKart = null; // sonraki kuruluşta üst çubuk kartı erken çizmesin
     });
   }
