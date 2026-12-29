@@ -14,11 +14,15 @@ const P = await import('../src/profile');
 const M = await import('../src/parca');
 const B = await import('../src/balon');
 const K = await import('../src/kutuHal');
+const Po = await import('../src/posta');
 
 const [A, C] = P.THEMES.filter((t) => t.kind === 'rack' && t.price > 0).map((t) => t.id);
 const TAM = [1, 2, 3, 4, 5, 6, 7];
 const kutular = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `k${i}`, k: 'oyun' }));
 const gor = (o: Record<string, unknown> = {}) => M.applyParca({ sahip: {}, acik: [], kutular: [], biten: [], gunAcik: false, gunAcilir: 0, ...o });
+/** Posta'daki mesajlar: kutulu, alınmış kutulu, KP'li. */
+const posta = (...l: ('kutu' | 'alindi' | 'kp')[]) =>
+  Po.applyMailReply('h1', { mail: { since: 0, items: l.map((x, i) => ({ id: `m${i}`, k: 'bilgi', title: 't', text: 'y', at: 100 - i, ...(x === 'kp' ? { kp: 50 } : { kutu: true }), ...(x === 'alindi' ? { taken: true } : {}) })), gen: [], receipts: [] } });
 const durum = (ad: string) => K.kaynaklar().find((x) => x.ad.includes(ad))!;
 
 beforeEach(() => {
@@ -26,6 +30,8 @@ beforeEach(() => {
   P.resetProfile();
   M.bindParca({ id: () => 'h1', api: async () => null, flush: async () => undefined, ode: () => undefined, dereceler: {} });
   M.forgetParca();
+  Po.bindPosta({ id: () => 'h1', api: async () => null, flush: async () => undefined, refresh: async () => undefined });
+  Po.forgetPosta();
 });
 
 describe('ana menüdeki parça kutusu kartı', () => {
@@ -69,6 +75,35 @@ describe('ana menüdeki parça kutusu kartı', () => {
     expect(K.kartHal()!.rozet).toBe('nokta');
     B.sawBalon('parca');
     expect(K.kartHal()!.rozet).toBe(0);
+  });
+});
+
+describe('açılmaya hazır kutu', () => {
+  it('yoksa null: KP ile alma ancak o zaman görünür', () => {
+    M.applyParca(undefined);
+    posta('kutu');
+    expect(K.hazirKutu()).toBeNull(); // mekanik kapalı
+    gor();
+    posta('alindi', 'kp');
+    expect(K.hazirKutu()).toBeNull();
+    expect(K.kartHal()!.vurgu).toBe(false);
+  });
+
+  it("yalnız Posta'daki kutu da hazır sayılır, kartta yazar", () => {
+    gor({ al: { fiyat: 10, kalan: 2 } });
+    posta('kp', 'kutu');
+    expect(K.hazirKutu()).toEqual({ sayi: 1, ilk: { id: 'm1', posta: true }, yalnizPosta: true });
+    expect(K.kartHal()).toEqual({ yazi: 'Kutun var · Aç', vurgu: true, rozet: 1 });
+  });
+
+  it("sıra: bekleyen bedava, Posta, en son KP ile alınan", () => {
+    posta('kutu');
+    gor({ kutular: [{ id: 'p', k: 'kp' }, { id: 'o', k: 'oyun' }] });
+    expect(K.hazirKutu()).toEqual({ sayi: 3, ilk: { id: 'o', posta: false }, yalnizPosta: false });
+    gor({ kutular: [{ id: 'p', k: 'kp' }] });
+    expect(K.hazirKutu()).toMatchObject({ sayi: 2, ilk: { id: 'm0', posta: true } });
+    posta('alindi');
+    expect(K.hazirKutu()).toMatchObject({ sayi: 1, ilk: { id: 'p', posta: false } });
   });
 });
 
