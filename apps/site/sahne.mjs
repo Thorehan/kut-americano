@@ -5,7 +5,8 @@
 //
 // Konumlar: x = masa genişliğinin yüzdesi (cqw), y = masa yüksekliğinin yüzdesi. Taş genişliği 9cqw.
 
-const GAME = 'https://thorehan.github.io/kut-americano/';
+import { OYUN } from './adres.mjs';
+
 const C = { K: 'red', Y: 'yellow', M: 'blue', S: 'black' };
 const AD = { K: 'kırmızı', Y: 'sarı', M: 'mavi', S: 'siyah' };
 const src = (t) => (t === 'O' ? '/taslar/joker.png' : t === 'B' ? '/taslar/back.png' : `/taslar/${C[t[0]]}-${t.slice(1)}.png`);
@@ -296,7 +297,7 @@ export function renderSahne(id, { baslik } = {}) {
     .map((st, i) => {
       const k = i + 1;
       const geri = k > 1 ? `<label class="dug geri" for="${r(k - 1)}">Geri</label>` : '';
-      const ileri = k < n ? `<label class="dug ileri" for="${r(k + 1)}">${st.ileri}</label>` : `<label class="dug ileri" for="${r(1)}">Baştan oynat</label><a class="play" href="${GAME}">Kendin oyna</a>`;
+      const ileri = k < n ? `<label class="dug ileri" for="${r(k + 1)}">${st.ileri}</label>` : `<label class="dug ileri" for="${r(1)}">Baştan oynat</label><a class="play" href="${OYUN}">Kendin oyna</a>`;
       return `<div class="dugmeler b${k}">${geri}${ileri}</div>`;
     })
     .join('');

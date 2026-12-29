@@ -16,7 +16,7 @@ import { IconName, icon } from './icons';
 import { showNotice } from './notice';
 import { linkedProviders, shownProviders } from './saglayici';
 import { settingList } from './settingRows';
-import { type KutuSatiri, type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
+import { type KutuSatiri, type SettingsHooks, TELIF, aboutRows, accountDoor, accountRows, helpRows } from './settingsPlan';
 import { cilaIcGolge, cilaVar, cilaYuva } from './cila';
 import { fitText, header, panel, popIn, popOut, pressable, txt } from './text';
 import { DUR, dur } from './tokens';
@@ -52,6 +52,8 @@ const SERIT_IKI_H = 78;
 const LIST_W = 640;
 const LIST_TOP = 110;
 const PAD = 24;
+/** Hakkında'da telif satırının listenin altında tuttuğu yer. */
+const TELIF_H = 36;
 /** Başlık şeridi pencerenin üstüne taşar: en uzun liste de ekranda kalır. */
 const LIST_MAX = GAME_H - 64 - LIST_TOP - PAD;
 
@@ -231,7 +233,10 @@ export function openSettings(scene: Phaser.Scene, k: SettingsHooks): SettingsWin
         return;
       }
       const rows = page === 'hesap' ? accountRows(k, () => show('hesabim')) : page === 'yardim' ? helpRows(k, tipsAgain, destek && GIZLILIK_YAYINDA) : aboutRows(k, kutu, GIZLILIK_YAYINDA ? () => gizlilikMetni(scene) : null);
-      resize(settingList(scene, at, 0, 0, w, rows, LIST_MAX));
+      const alt = page === 'hakkinda' ? TELIF_H : 0;
+      const h = settingList(scene, at, 0, 0, w, rows, LIST_MAX - alt);
+      if (alt) at.add(txt(scene, w / 2, h + 14, TELIF, 20, UI.muted, 700).setOrigin(0.5, 0));
+      resize(h + alt);
     });
   };
 

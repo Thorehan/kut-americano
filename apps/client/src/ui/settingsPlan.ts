@@ -128,6 +128,9 @@ export function helpRows(k: SettingsHooks, tipsAgain: () => void, yaz = false): 
   ];
 }
 
+/** Hakkında listesinin altındaki telif satırı. */
+export const TELIF = '© 2026 Küt: Kural Okey · Tüm hakları saklıdır';
+
 export interface KutuSatiri {
   /** Bakılmamış iş; null: sayı okunamadı. */
   yeni: number | null;
