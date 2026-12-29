@@ -254,7 +254,7 @@ export class MenuScene extends Phaser.Scene {
     createTextures(this, { tableBg: false });
     this.time.delayedCall(1800, () => createTextures(this));
     sfx.loadEmoteVoices(); // K22 emote ön sesleri: tarayıcı boştayken iner (K31 ilk açılış bütçesine girmez)
-    holdBanners(this); // oyun sonunda pencere açıkken gösterilemeyen rozet şeritleri burada iner
+    holdBanners(this, promptOpen); // oyun sonunda pencere açıkken gösterilemeyen rozet şeritleri burada iner
     menuBackdrop(this, true); // çini deseni çok yavaş kayar (§26 G2)
     this.input.on('pointerdown', () => sfx.unlock());
     this.overlay = null;
@@ -377,12 +377,17 @@ export class MenuScene extends Phaser.Scene {
     }).then(() => (burada ? undefined : new Promise<void>(() => {})));
   }
 
+  /** Açılış bildirimleri HTML penceresinin arkasında kaybolmaz: pencere kapanınca çıkar. */
+  private pencereBitince(ms: number, fn: () => void) {
+    this.time.delayedCall(ms, () => (promptOpen() ? this.pencereBitince(100, fn) : fn()));
+  }
+
   private acilisPencereleri() {
     // "Güncellendi ✓" (§36 B6): kartın yerinde, üst çubuğun boşluğunda kısa bildirim
     if (consumeJustUpdated()) {
-      this.time.delayedCall(500, () => showNotice(this, 'success', 'Güncellendi'));
+      this.pencereBitince(500, () => showNotice(this, 'success', 'Güncellendi'));
     }
-    this.time.delayedCall(600, () => {
+    this.pencereBitince(600, () => {
       const not = kutuNotuAl();
       if (not) showNotice(this, 'info', not);
       // yarıda bırakılan elde tamamlanan görevler
@@ -396,7 +401,7 @@ export class MenuScene extends Phaser.Scene {
       const tkp = grantTesterKp();
       if (tkp) {
         this.refreshVideo();
-        this.time.delayedCall(700, () => showNotice(this, 'success', `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`));
+        this.pencereBitince(700, () => showNotice(this, 'success', `Test oyuncusu: +${tkp.toLocaleString('tr')} ${KP}`));
       }
     };
     giveTesterKp();
@@ -409,7 +414,7 @@ export class MenuScene extends Phaser.Scene {
       // açılıştaki pencereler (günlük ödül, devam et, nasıl oynanır) kapanınca göster — üst üste binmesin
       const showTea = () => {
         const modalOpen = this.children.list.some((o) => o instanceof Phaser.GameObjects.Container && o.active && o.depth >= 1000 && o.depth < 9500 && !o.getData('notice'));
-        if (modalOpen || this.gunlukSirada) return void this.time.delayedCall(400, showTea);
+        if (modalOpen || promptOpen() || this.gunlukSirada) return void this.time.delayedCall(400, showTea);
         releaseKp(this, tea);
         showGain(this, { kp: tea, xp: 0, badges: [] });
         showNotice(this, 'success', `Çay parası! KP'n azalmıştı: +${tea} ${KP} (günde bir kez)`);
