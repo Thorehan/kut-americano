@@ -85,6 +85,7 @@ Yalnız bugün doğru olanlar yazılır. Kaynak: origin/main 86b3272 ve oyunun `
 |---|---|
 | Sağ üstteki dişli, Hesap, "Hesabı sil" satırında Sil | `apps/client/src/scenes/MenuScene.ts:597`; `apps/client/src/ui/settingsPlan.ts` `accountRows` (8eab7c3) |
 | `?hesap=sil` silme penceresini açar, kendi başına silmez; oynanmamış tarayıcıda "Burada oynanmış bir oyun görünmüyor" | `apps/client/src/silBaglanti.ts`; `MenuScene.ts:952-999` (8eab7c3) |
+| Oyunun adresi değişti; hesabını geçirmeyen, ilk açılıştaki "Hesabını getir"e dokunur (metin kullanıcı onaylı, 2026-12-29) | `apps/client/src/ui/adresTasima.ts:323-343` `getirSatiri`, `hesabiniGetir`; `apps/client/src/ui/anlatici.ts:200` (a5b1840) |
 | Kalıcı Olarak Sil, sonra oyun adını aynen yazma; hata yazıları; bitince oyun baştan açılır | `apps/client/src/scenes/MenuScene.ts:949-1022` |
 | Sunucuya ulaşılamazsa ya da sunucu hesabı tanımazsa (401) hiçbir şey silinmez; "Hesap silinemedi" penceresi, Yeniden dene, Yalnız bu cihazdan sil | `apps/client/src/silSonuc.ts`; `apps/client/src/ui/silinemedi.ts`; `apps/client/src/account.ts:1200-1209` (40f05fe) |
 | Cihazdan silinenler | `apps/client/src/profile.ts` `resetProfile` |
