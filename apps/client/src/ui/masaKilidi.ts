@@ -100,7 +100,7 @@ export function kilitPenceresi(s: Phaser.Scene, table: MasaId, lock: LockState, 
   const { c, close, x0, y0 } = pencere(s, H, `${masaAdi(table).toLocaleUpperCase('tr')} MASASI`, depth, onClose);
   c.add(txt(s, GAME_W / 2, y0 + 58, 'Bu masa ikisi de dolunca açılır', 19, '#ffffff', 900).setOrigin(0.5));
   kosullar(table, lock, masalar()).forEach((k, i) => kosulSatiri(s, c, x0 + 60, y0 + 104 + i * 52, 440, k.uzun, k, 18, 8));
-  c.add(txt(s, GAME_W / 2, y0 + 212, 'Yalnız online oyunlar sayılır, botlarla oynanan oyunlar sayılmaz.', 15, UI.muted, 800).setOrigin(0.5));
+  c.add(txt(s, GAME_W / 2, y0 + 212, "Yalnız online oyunlar sayılır, Botlarla Oyna'dakiler sayılmaz.", 15, UI.muted, 800).setOrigin(0.5));
   c.add(new Button(s, GAME_W / 2, y0 + H - 56, 220, 60, 'Tamam', close, UI.green, 22));
   popIn(s, c);
   return { c, close };
