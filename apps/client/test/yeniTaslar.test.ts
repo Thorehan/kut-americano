@@ -32,19 +32,19 @@ const enAz = (st: (typeof TILE_STYLES)[string]) => Math.min(...Object.values(st.
 describe('yeni taşlar ve taş arkaları', () => {
   it('on biri de onaylanan ad ve fiyatla, ucuzdan pahalıya, var olanların arkasında', () => {
     expect(yeni('tile').map((t) => [t.id, t.name, t.price])).toEqual([
-      ['tile-kundekari', 'Kündekâri', 3500],
-      ['tile-telkari', 'Telkâri', 4500],
-      ['tile-firuze', 'Firuze', 5500],
-      ['tile-kehribar', 'Kehribar', 5500],
-      ['tile-samanyolu', 'Samanyolu', 9000],
+      ['tile-kundekari', 'Kündekâri', 12000],
+      ['tile-telkari', 'Telkâri', 18000],
+      ['tile-firuze', 'Firuze', 22000],
+      ['tile-kehribar', 'Kehribar', 22000],
+      ['tile-samanyolu', 'Samanyolu', 36000],
     ]);
     expect(yeni('back').map((t) => [t.id, t.name, t.price])).toEqual([
-      ['back-kundekari', 'Kündekâri', 1800],
-      ['back-kilim', 'Kilim', 2000],
-      ['back-telkari', 'Telkâri', 2200],
-      ['back-ebru', 'Ebru', 2500],
-      ['back-koy', 'Turkuaz Koy', 2800],
-      ['back-samanyolu', 'Samanyolu', 4500],
+      ['back-kundekari', 'Kündekâri', 7000],
+      ['back-kilim', 'Kilim', 7500],
+      ['back-telkari', 'Telkâri', 8000],
+      ['back-ebru', 'Ebru', 8500],
+      ['back-koy', 'Turkuaz Koy', 9500],
+      ['back-samanyolu', 'Samanyolu', 18000],
     ]);
     for (const kind of ['tile', 'back'] as const) expect(THEMES.filter((t) => t.kind === kind).slice(-yeni(kind).length)).toEqual(yeni(kind));
   });

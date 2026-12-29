@@ -155,12 +155,12 @@ describe('süreli satış', () => {
   });
 
   it('satıştayken başta durur, KP ile alınır; süre bitince alan oyuncuda kalır', () => {
-    P.profile().kp = 10_000;
+    P.profile().kp = 30_000;
     N.applySureli([{ id: 'rack-gol-kiyisi', son, kalan: 60_000 }]);
     expect(ist()[0]).toBe('rack-gol-kiyisi');
     expect(ist()).not.toContain('rack-sabah-buzu');
     expect(P.buyTheme('rack-gol-kiyisi')).toBe('ok');
-    expect(P.profile().kp).toBe(3000);
+    expect(P.profile().kp).toBe(2000);
     N.applySureli([]);
     expect(ist()).toContain('rack-gol-kiyisi');
     expect(P.profile().rackTheme).toBe('rack-gol-kiyisi');

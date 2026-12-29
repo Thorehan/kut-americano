@@ -9,20 +9,20 @@ describe('yeni ıstakalar', () => {
 
   it('on dördü de onaylanan ad ve fiyatla, ucuzdan pahalıya, var olan ıstakaların arkasında', () => {
     expect(satilan.map((t) => [t.id, t.name, t.price])).toEqual([
-      ['rack-zeytin', 'Zeytin Kökü', 3500],
-      ['rack-hasir', 'Hasır Örgü', 3500],
-      ['rack-mermer', 'Kara Mermer', 4500],
-      ['rack-kundekari', 'Kündekâri', 4500],
-      ['rack-celik', 'Su Deseni Çelik', 5500],
-      ['rack-kilim', 'Kilim', 5500],
-      ['rack-telkari', 'Gümüş Telkâri', 7000],
-      ['rack-ebru', 'Ebru', 7000],
-      ['rack-kehribar', 'Kehribar', 9000],
-      ['rack-turkuaz', 'Turkuaz Koy', 9000],
-      ['rack-zumrut', 'Zümrüt Mine', 12000],
-      ['rack-tombak', 'Tombak', 12000],
-      ['rack-yakut', 'Yakut Hazine', 16000],
-      ['rack-samanyolu', 'Samanyolu', 20000],
+      ['rack-zeytin', 'Zeytin Kökü', 12000],
+      ['rack-hasir', 'Hasır Örgü', 12000],
+      ['rack-mermer', 'Kara Mermer', 18000],
+      ['rack-kundekari', 'Kündekâri', 18000],
+      ['rack-celik', 'Su Deseni Çelik', 22000],
+      ['rack-kilim', 'Kilim', 22000],
+      ['rack-telkari', 'Gümüş Telkâri', 28000],
+      ['rack-ebru', 'Ebru', 28000],
+      ['rack-kehribar', 'Kehribar', 36000],
+      ['rack-turkuaz', 'Turkuaz Koy', 36000],
+      ['rack-zumrut', 'Zümrüt Mine', 50000],
+      ['rack-tombak', 'Tombak', 50000],
+      ['rack-yakut', 'Yakut Hazine', 65000],
+      ['rack-samanyolu', 'Samanyolu', 80000],
     ]);
     expect(satilan.every((t) => !t.requires && !t.usta && !t.pass)).toBe(true);
     expect(THEMES.filter((t) => t.kind === 'rack').slice(-14)).toEqual(satilan);

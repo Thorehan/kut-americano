@@ -51,13 +51,13 @@ describe('alım anı başlamadan kayıt tamdır', () => {
   });
 
   it('tek parça: KP ve parça hemen yazılır, ikinci dokunuş ödetmez', () => {
-    mem.set('kut-profile', JSON.stringify({ badgeVersion: 2, kp: 5000 }));
+    mem.set('kut-profile', JSON.stringify({ badgeVersion: 2, kp: 10000 }));
     expect(P.buyTheme('rack-abanoz')).toBe('ok');
     const kayit = JSON.parse(mem.get('kut-profile')!);
-    expect(kayit.kp).toBe(5000 - 1600);
+    expect(kayit.kp).toBe(10000 - 6500);
     expect(kayit.ownedThemes).toContain('rack-abanoz');
     expect(kayit.rackTheme).toBe('rack-abanoz');
     expect(P.buyTheme('rack-abanoz')).toBe('owned');
-    expect(P.profile().kp).toBe(5000 - 1600);
+    expect(P.profile().kp).toBe(10000 - 6500);
   });
 });
