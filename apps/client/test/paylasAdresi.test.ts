@@ -5,17 +5,24 @@ import { paylasAdresi } from '../src/paylasAdresi';
 
 const yer = (u: string) => new URL(u) as unknown as Location;
 const CANLI = yer('https://thorehan.github.io/kut-americano/');
+const YENI = yer('https://oyna.kuralokey.com/');
 const YEREL = yer('http://localhost:5173/');
 const kok = join(__dirname, '..');
 
 describe('paylaşım adresleri', () => {
   it('canlı oyunda kısa adres; oda ile arkadaş ayrı kalır', () => {
-    expect(paylasAdresi('oda', 'ABCD', CANLI, false)).toBe('https://kuralokey.com/oda/ABCD');
-    expect(paylasAdresi('davet', 'KOD23456', CANLI, false)).toBe('https://kuralokey.com/davet/KOD23456');
+    for (const adres of [CANLI, YENI]) {
+      expect(paylasAdresi('oda', 'ABCD', adres, false)).toBe('https://kuralokey.com/oda/ABCD');
+      expect(paylasAdresi('davet', 'KOD23456', adres, false)).toBe('https://kuralokey.com/davet/KOD23456');
+    }
   });
 
   it('telefon uygulamasında da kısa adres (sayfanın adresi telefonun içini gösterir)', () => {
     expect(paylasAdresi('oda', 'ABCD', yer('https://localhost/'), true)).toBe('https://kuralokey.com/oda/ABCD');
+  });
+
+  it('benzer alan adı canlı sayılmaz', () => {
+    expect(paylasAdresi('oda', 'ABCD', yer('https://oyna.kuralokey.com.ornek.test/'), false)).toBe('https://oyna.kuralokey.com.ornek.test/?oda=ABCD');
   });
 
   it('yerel denemede ve ağdaki telefonda sayfanın kendi adresi', () => {
@@ -25,7 +32,7 @@ describe('paylaşım adresleri', () => {
 
   it('site iki yolu da oyunun okuduğu adrese çevirir', () => {
     const y = readFileSync(join(kok, '../site/public/_redirects'), 'utf8');
-    for (const t of ['oda', 'davet']) expect(y).toMatch(new RegExp(`^/${t}/:kod ${CANLI.href}\\?${t}=:kod 302\\r?$`, 'm'));
+    for (const t of ['oda', 'davet']) expect(y).toMatch(new RegExp(`^/${t}/:kod (${CANLI.href}|${YENI.href})\\?${t}=:kod 302\\r?$`, 'm'));
     const menu = readFileSync(join(kok, 'src/scenes/MenuScene.ts'), 'utf8');
     expect(menu).toContain(".get('oda')");
     expect(menu).toContain("params.get('davet') ?? params.get('arkadas')");
