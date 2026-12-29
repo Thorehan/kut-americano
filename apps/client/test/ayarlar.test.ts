@@ -15,7 +15,7 @@ vi.mock('../src/profile', () => ({ profile: () => ({ tester: d.tester }) }));
 vi.mock('../src/update', () => ({ VERSION_LABEL: 'v0' }));
 vi.mock('../src/ui/saglayici', () => ({ linkedProviders: () => d.linked, shownProviders: () => d.shown, providerName: (p: string) => (p === 'google' ? 'Google' : 'Apple') }));
 
-import { type SettingsHooks, aboutRows, accountDoor, accountRows, helpRows, listHeights } from '../src/ui/settingsPlan';
+import { type SettingsHooks, TELIF, aboutRows, accountDoor, accountRows, helpRows, listHeights } from '../src/ui/settingsPlan';
 
 const cagri: string[] = [];
 const k = new Proxy({}, { get: (_, ad: string) => () => void cagri.push(ad) }) as SettingsHooks;
@@ -64,6 +64,12 @@ describe('Ayarlar: hiçbir satır kaybolmaz', () => {
     expect(adlar(satirlar)).toEqual(['Sürüm', 'Gizlilik metni', 'Test araçları']);
     satirlar[1].run!();
     expect(ac).toHaveBeenCalledOnce();
+  });
+
+  it('telif satırı yalnız oyunun adını taşır, Hakkında listesine satır eklemez', () => {
+    expect(TELIF).toBe('© 2026 Küt: Kural Okey · Tüm hakları saklıdır');
+    expect(adlar(aboutRows(k))).not.toContain(TELIF);
+    expect(readFileSync(new URL('../src/ui/settings.ts', import.meta.url), 'utf8')).toContain("page === 'hakkinda' ? TELIF_H : 0");
   });
 
   it('her satır kendi işini açar', () => {
