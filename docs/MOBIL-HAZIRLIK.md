@@ -255,7 +255,7 @@ Google Cloud Console → tek proje → [Google Auth Platform](https://console.cl
 |---|---|
 | Branding | Uygulama adı "Küt: Kural Okey", destek e-postası, ana sayfa `https://kuralokey.com`, gizlilik politikası adresi, yetkili alan `kuralokey.com` |
 | Audience | Harici (External); canlıya açılmadan önce "Publish app". Yalnız temel bilgiler (openid, e-posta, profil) istenir |
-| Clients → Web | Authorized JavaScript origins: `https://kuralokey.com`, `https://thorehan.github.io`, deneme için `http://localhost` ve `http://localhost:5173`. Yönlendirme adresi gerekmez |
+| Clients → Web | Authorized JavaScript origins: `https://oyna.kuralokey.com`, `https://kuralokey.com`, `https://thorehan.github.io`, deneme için `http://localhost` ve `http://localhost:5173`. Yönlendirme adresi gerekmez |
 | Clients → Android | Paket adı `com.kuralokey.app` + SHA-1 parmak izi. Her imza için ayrı istemci: Play'in uygulama imzası (Play Console → uygulama imzalama sayfası), kendi yükleme anahtarımız (`keytool -list -v -keystore <dosya>`), istenirse deneme imzası |
 | Clients → iOS | Paket kimliği `com.kuralokey.app`; App Store kimliği ve Team ID varsa eklenir |
 

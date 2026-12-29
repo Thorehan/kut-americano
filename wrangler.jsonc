@@ -31,7 +31,7 @@
   ],
   "vars": {
     // Virgülle ayrılmış izinli kökenler (boşsa hepsi). Yerel geliştirme için localhost da açık.
-    "ALLOWED_ORIGINS": "https://thorehan.github.io,https://kuralokey.com,http://localhost:5173,capacitor://localhost,https://localhost",
+    "ALLOWED_ORIGINS": "https://thorehan.github.io,https://oyna.kuralokey.com,https://kuralokey.com,http://localhost:5173,capacitor://localhost,https://localhost",
     // Google ile giriş: izinli istemci kimlikleri, virgülle (gizli değil; ilki web). Tek başına bir şey açmaz.
     "GOOGLE_CLIENT_IDS": "950235565501-aoho1s5op0hpgku8cr3h0f6os59bcht5.apps.googleusercontent.com"
   },
