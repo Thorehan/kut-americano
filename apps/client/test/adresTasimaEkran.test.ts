@@ -10,6 +10,7 @@ const hesap = vi.hoisted(() => ({
   yarim: false,
   ilerleme: null as string[] | null,
   bilgi: null as unknown,
+  soruldu: 0,
   bitir: null as unknown,
   vazgec: 0,
   yenile: 0,
@@ -30,7 +31,12 @@ vi.mock('../src/account', () => ({
   tasiKodu: (c: string) => void (hesap.kodlar.push(c), (hesap.bekliyor = true)),
   tasiBekliyor: () => hesap.bekliyor,
   tasiBasla: vi.fn(async () => ({ ok: true, code: KOD, validMs: 1000 })),
-  tasiBilgi: async () => hesap.bilgi,
+  tasiBilgi: async () => {
+    hesap.soruldu++;
+    const r = (await hesap.bilgi) as { reason?: string };
+    if (r.reason === 'bitti' && !hesap.yarim) hesap.bekliyor = false; // account.ts gibi: geçersiz kod unutulur
+    return r;
+  },
   tasiBitir: async () => hesap.bitir,
   tasiVazgec: () => void hesap.vazgec++,
   tasiYarim: () => hesap.yarim,
@@ -83,7 +89,7 @@ const menu = () => ({ acik: () => true, bosalinca: async () => {}, oda: false, o
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(hesap, { yetenek: null, id: null, bekliyor: false, bagli: false, tasindi: false, yarim: false, ilerleme: null, bilgi: null, bitir: null, vazgec: 0, yenile: 0, kodlar: [], bekleyen: [], surum: 0 });
+  Object.assign(hesap, { yetenek: null, id: null, bekliyor: false, bagli: false, tasindi: false, yarim: false, ilerleme: null, bilgi: { ok: false, status: 0, message: '' }, soruldu: 0, bitir: null, vazgec: 0, yenile: 0, kodlar: [], bekleyen: [], surum: 0 });
   vi.stubGlobal('localStorage', depo());
   vi.stubGlobal('sessionStorage', depo());
 });
@@ -241,6 +247,118 @@ describe('yarıda kalan aktarma', () => {
   it('onaydan önce vazgeçen: kod unutulur', async () => {
     expect(await ackAc({ bilgi: { ok: true, name: 'A', level: 1, kp: 1, badges: 0 } }, 'kal')).toEqual(['Hesabını getir']);
     expect(hesap.vazgec).toBe(1);
+  });
+});
+
+describe('yeni adreste onayın zamanı', () => {
+  const HESAP = { ok: true, name: 'A', level: 1, kp: 1, badges: 0 };
+  const BITTI = { ok: false, status: 410, reason: 'bitti', message: '' };
+  const YOK = { ok: false, status: 0, message: 'yok' };
+  /** Bağlantıyla açılış; dönen `cevapla` sunucunun yanıtını verir. */
+  const gel = async (d: object = {}) => {
+    let cevapla!: (r: unknown) => void;
+    Object.assign(hesap, { yetenek: ['adresTasima'], bilgi: new Promise((r) => (cevapla = r)) }, d);
+    await ac(`${YENI}#aktar=${KOD}`);
+    pencere.mockResolvedValue('kal');
+    const { adresIsi } = await import('../src/ui/adresTasima');
+    let hesapAcilir = false;
+    void hesap.bekleyen[0].then(() => (hesapAcilir = true));
+    return { adresIsi, cevapla, hesapAcilir: () => hesapAcilir };
+  };
+  const menude = (m = { acik: true }) => ({ m, is: { ...menu(), acik: () => m.acik } });
+  const acilan = () => pencere.mock.calls.map((c) => c[0] as string);
+  const dur = () => vi.advanceTimersByTimeAsync(1);
+
+  it('özet menü çizilmeden istenir, pencere menüyle açılır ve ikinci kez istenmez', async () => {
+    const { adresIsi, cevapla } = await gel();
+    expect(hesap.soruldu).toBe(1);
+    cevapla(HESAP);
+    await dur();
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual(['Hesabını getir']);
+    expect(hesap.soruldu).toBe(1);
+  });
+  it('kod menüden önce geçersiz çıksa da oyuncuya söylenir ve hesap açılabilir', async () => {
+    const { adresIsi, cevapla, hesapAcilir } = await gel();
+    cevapla(BITTI);
+    await dur();
+    expect(hesap.bekliyor).toBe(false);
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual(['Bağlantı geçersiz']);
+    expect(hesapAcilir()).toBe(true);
+    expect(adresIsi()).toBe(null);
+  });
+  it('yüklenirken ulaşılamadıysa menüde yeniden istenir', async () => {
+    const { adresIsi, cevapla } = await gel();
+    cevapla(YOK);
+    await dur();
+    hesap.bilgi = HESAP;
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual(['Hesabını getir']);
+    expect(hesap.soruldu).toBe(2);
+  });
+  it.each([['özet', HESAP, 'Hesabını getir'], ['geçersiz kod', BITTI, 'Bağlantı geçersiz']])('oyuna giren oyuncuda açılmaz, menüye dönünce açılır (%s)', async (_, r, ad) => {
+    const { adresIsi, cevapla, hesapAcilir } = await gel();
+    const ilk = menude();
+    const is = adresIsi()!(ilk.is);
+    await dur();
+    ilk.m.acik = false; // masaya girdi
+    cevapla(r);
+    await is;
+    expect(acilan()).toEqual([]);
+    expect(hesapAcilir()).toBe(false); // karar bekliyor: boşuna hesap açılmaz
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual([ad]);
+    expect(hesapAcilir()).toBe(true);
+    expect(hesap.soruldu).toBe(1);
+  });
+  it('oyundayken ilerleyen oyuncuya dönünce hangi hesabın kalacağı sorulur', async () => {
+    const { adresIsi, cevapla } = await gel();
+    const ilk = menude();
+    const is = adresIsi()!(ilk.is);
+    await dur();
+    ilk.m.acik = false;
+    cevapla(HESAP);
+    await is;
+    hesap.ilerleme = ['Seviye 2'];
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual(['Hangi hesap kalsın?']);
+  });
+  it.each([['açıldı', { ok: true }, 1, []], ['geçersiz çıktı', BITTI, 0, ['Bağlantı geçersiz']]])('yarıda kalan aktarmanın sonucu oyunda değil menüde işlenir (%s)', async (_, r, yenile, ad) => {
+    let bitir!: (r: unknown) => void;
+    Object.assign(hesap, { yetenek: ['adresTasima'], bekliyor: true, yarim: true, bitir: new Promise((r) => (bitir = r)) });
+    await ac(YENI);
+    expect(hesap.soruldu).toBe(0);
+    const { adresIsi } = await import('../src/ui/adresTasima');
+    const ilk = menude();
+    const is = adresIsi()!(ilk.is);
+    await dur();
+    ilk.m.acik = false;
+    Object.assign(hesap, { bekliyor: false, yarim: false });
+    bitir(r);
+    await is;
+    expect([hesap.yenile, acilan()]).toEqual([0, []]);
+    let hesapAcilir = false;
+    void hesap.bekleyen[0].then(() => (hesapAcilir = true));
+    await adresIsi()!(menu());
+    expect([hesap.yenile, acilan(), hesapAcilir]).toEqual([yenile, ad, true]);
+    expect(adresIsi()).toBe(null);
+  });
+  it('Google girişi de oyunda açılmaz, menüde açılır', async () => {
+    let duyur!: (y: string[]) => void;
+    hesap.yetenek = new Promise((r) => (duyur = r)) as never;
+    await ac(`${YENI}#giris=1`);
+    pencere.mockResolvedValue(false);
+    const { adresIsi } = await import('../src/ui/adresTasima');
+    const ilk = menude();
+    const is = adresIsi()!(ilk.is);
+    await dur();
+    ilk.m.acik = false;
+    duyur(['adresTasima']);
+    await is;
+    expect(acilan()).toEqual([]);
+    await adresIsi()!(menu());
+    expect(acilan()).toEqual(['Hesabını getir']);
   });
 });
 

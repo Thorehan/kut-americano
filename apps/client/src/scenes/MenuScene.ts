@@ -361,8 +361,11 @@ export class MenuScene extends Phaser.Scene {
   private adresBak(): Promise<void> | null {
     const is = adresIsi();
     if (!is) return null;
+    // sahne nesnesi hep aynı: menüden çıkıp dönen için eski işin süreni geçersizdir, yeni menü kendi işini başlatır
+    let burada = true;
+    this.events.once('shutdown', () => (burada = false));
     return is({
-      acik: () => this.sys.isActive(),
+      acik: () => burada,
       bosalinca: () => new Promise((r) => this.whenFree(300, r)),
       oda: normalizeCode(new URLSearchParams(location.search).get('oda') ?? '').length === 4 && !this.registry.get('inviteUsed'),
       oyunaDon: () => {
@@ -371,7 +374,7 @@ export class MenuScene extends Phaser.Scene {
         this.registry.set('resumeOffered', true);
         this.resume(s.state);
       },
-    });
+    }).then(() => (burada ? undefined : new Promise<void>(() => {})));
   }
 
   private acilisPencereleri() {

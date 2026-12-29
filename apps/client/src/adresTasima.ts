@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { CAP_TASI } from '@kut/core';
-import { accountId, hesapBeklesin, movePending, providerLinked, surumYetenek, tasiBekliyor, tasiKodu } from './account';
+import { accountId, hesapBeklesin, movePending, providerLinked, surumYetenek, tasiBekliyor, tasiBilgi, tasiKodu, tasiYarim } from './account';
 import { paketCoz, paketKodla, paketTopla, paketYaz } from './adresPaketi';
 import { loadSave } from './savegame';
 
@@ -107,8 +107,23 @@ export const getirBitti = () => void (getir = false);
 /** Yeni adreste Google / Apple ile giriş bekleniyor. */
 export const girisBekliyor = (): boolean => taraf === 'yeni' && oturum.al(GIRIS_KEY) === '1';
 
+let ozet: ReturnType<typeof tasiBilgi> | null = null;
+/** Gelen hesabın özeti karar bekliyor. Kod geçersizse `tasiBekliyor` artık false'tur ama oyuncuya söylenmemiştir. */
+export const ozetVar = (): boolean => !!ozet;
+/** Gelen hesabın özeti: oyun yüklenirken istenir, karar verilene dek saklanır; ulaşılamadıysa yeniden istenir. */
+export function hesapOzeti(): ReturnType<typeof tasiBilgi> {
+  if (ozet) return ozet;
+  const p = tasiBilgi();
+  ozet = p;
+  void p.then((r) => {
+    if (!r.ok && r.reason !== 'bitti' && ozet === p) ozet = null;
+  });
+  return p;
+}
+
 /** Yeni adresteki karar verildi (açıldı ya da vazgeçildi): hesabı olmayana hesap açılabilir. */
 export function kararVerildi() {
+  ozet = null;
   oturum.yaz(GIRIS_KEY, null);
   hesapAc();
 }
@@ -179,5 +194,8 @@ export function adresAcilisi(ilerleme: () => boolean) {
     yereliYerlestir();
     oturum.yaz(GIRIS_KEY, null);
   }
-  if ((tasiBekliyor() || girisBekliyor()) && !movePending()) hesapBeklesin(new Promise<void>((r) => (hesapAc = r)));
+  if (movePending()) return;
+  if (tasiBekliyor() || girisBekliyor()) hesapBeklesin(new Promise<void>((r) => (hesapAc = r)));
+  // pencere menüyle birlikte açılabilsin; onaylanmış ama yarıda kalmışta özet gerekmeyebilir
+  if (tasiBekliyor() && !tasiYarim()) void hesapOzeti();
 }

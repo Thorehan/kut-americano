@@ -1,5 +1,5 @@
-import { accountId, authStatus, movePending, movedAway, sessionDropped, signInWith, tasiBasla, tasiBekliyor, tasiBilgi, tasiBitir, tasiVazgec, tasiYarim, tasindiMi } from '../account';
-import { YENI, adresTarafi, aktarmaDuyuldu, aktarmaDuyurusu, eskiAdreseDon, getirBitti, getirIstendi, girisBekliyor, iphoneSimgesi, kararVerildi, yeniAdresAcik, yeniAdreseGec, yereliUnut, yereliYerlestir } from '../adresTasima';
+import { accountId, authStatus, movePending, movedAway, sessionDropped, signInWith, tasiBasla, tasiBekliyor, tasiBitir, tasiVazgec, tasiYarim, tasindiMi } from '../account';
+import { YENI, adresTarafi, aktarmaDuyuldu, aktarmaDuyurusu, eskiAdreseDon, getirBitti, getirIstendi, girisBekliyor, hesapOzeti, iphoneSimgesi, kararVerildi, ozetVar, yeniAdresAcik, yeniAdreseGec, yereliUnut, yereliYerlestir } from '../adresTasima';
 import { saglayiciAdlari } from '../koruKural';
 import { connection } from '../net/connection';
 import { matchQueue } from '../net/matchmaking';
@@ -22,6 +22,7 @@ import { drawable, linkedProviders, providerName, shownProviders } from './sagla
 export interface AdresMenu {
   /** Ekran boşalınca true; menüden çıkıldıysa çözülmez. */
   bosalinca: () => Promise<void>;
+  /** Oyuncu hâlâ bu menüde mi; çıkıp dönünce yeni menü sayılır. */
   acik: () => boolean;
   /** Sayfa oda bağlantısıyla açıldı ve oda henüz açılmadı. */
   oda: boolean;
@@ -56,7 +57,7 @@ const sorulduYaz = () => {
 export function adresIsi(): ((m: AdresMenu) => Promise<void>) | null {
   const t = adresTarafi();
   if (t === 'eski') return aktarmaDuyuldu() === false ? null : eskiAdres;
-  if (t === 'yeni' && !movePending() && (tasiBekliyor() || girisBekliyor())) return yeniAdres;
+  if (t === 'yeni' && !movePending() && (tasiBekliyor() || ozetVar() || girisBekliyor() || bitenYarim)) return yeniAdres;
   return null;
 }
 
@@ -177,16 +178,26 @@ function hesabinOrada(): Promise<void> {
 
 // ------------------------------------------------------------ yeni adres
 
+/** Yarıda kalan aktarmanın sonucu oyuncu oyundayken geldi: menüye dönünce işlenir (account.ts artık bir iş görmez). */
+let bitenYarim: 'acildi' | 'bitti' | null = null;
+
+/** Sunucu beklenirken oyuna girilirse hiçbir şey açılmaz, iş menüye dönünce baştan ele alınır. */
 async function yeniAdres(m: AdresMenu): Promise<void> {
   await m.bosalinca();
+  let sonra = false;
   try {
     await alone(async () => {
-      if (tasiBekliyor()) await getirAkisi();
-      else if ((await aktarmaDuyurusu()) || aktarmaDuyuldu() === null) await girisPenceresi();
+      const biten = bitenYarim;
+      bitenYarim = null;
+      if (biten) return biten === 'acildi' ? acildi() : gecersiz();
+      if (tasiBekliyor() || ozetVar()) return void (sonra = (await getirAkisi(m)) === 'sonra');
+      const on = (await aktarmaDuyurusu()) || aktarmaDuyuldu() === null;
+      if (!m.acik()) sonra = true;
+      else if (on) await girisPenceresi();
       else yereliUnut();
     });
   } finally {
-    kararVerildi(); // her çıkışta: yoksa yeni oyuncuya hesap açılmaz
+    if (!sonra) kararVerildi(); // karar verilen her çıkışta: yoksa yeni oyuncuya hesap açılmaz
   }
 }
 
@@ -210,19 +221,24 @@ const acildi = () => {
   reloadGame();
 };
 
-async function getirAkisi(): Promise<void> {
+async function getirAkisi(m: AdresMenu): Promise<void | 'sonra'> {
   const bagli = linkedProviders().length > 0 || authStatus() === 'registered';
   const burada = bagli ? null : guestProgress();
   for (;;) {
     // oyuncu daha önce onayladı, yanıt yarıda kaldı: burada ezilecek ilerleme yoksa sormadan sürer
     if (tasiYarim() && !burada) {
       const b = await tasiBitir();
+      if (!m.acik()) {
+        bitenYarim = b.ok ? 'acildi' : b.reason === 'bitti' ? 'bitti' : null;
+        return 'sonra';
+      }
       if (b.ok) return acildi();
       if (b.reason === 'bitti') return gecersiz();
       if (b.status === 404 || !(await yenidenDene(b.message))) return;
       continue;
     }
-    const r = await tasiBilgi();
+    const r = await hesapOzeti();
+    if (!m.acik()) return 'sonra';
     // yarıda kalanın bilgisi artık okunamayabilir, aynı anahtarla yine açılır
     const t = r.ok ? { name: r.name, had: satir(r) } : r.reason === 'bitti' && tasiYarim() ? { name: 'Eski hesabın', had: ['Taşımayı onayladığın hesap'] } : null;
     if (t) {
