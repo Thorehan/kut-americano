@@ -83,6 +83,8 @@ export interface Profile {
   tasks: { day: string; daily: TaskProgress[]; week: string; weekly: TaskProgress[] };
   daily: { last: string; streak: number };
   videos: { day: string; count: number };
+  /** Bugün video ile alınan ücret iadeleri (net/economy.ts); günü video sayacınınki (videoDay). */
+  feeRefunds?: { day: string; count: number };
   /** Online maçtan çıkış cezaları: art arda çıkışlarda ceza büyür, 24 saat temiz kalınca sıfırlanır. */
   leaves: { count: number; last: number; lockUntil: number; firstHandAt?: number; selfTest?: boolean };
   /** İsim: ilk belirleme ücretsiz; sonraki değişiklikler video ister (1, 2, en fazla 3). */
