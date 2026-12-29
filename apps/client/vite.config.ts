@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -103,6 +104,19 @@ function baslikDosyasi(): Plugin {
   };
 }
 
+/** Oyunla dağıtılan yazı tiplerinin lisans metinleri (OFL, metnin yazı tipiyle birlikte dağıtılmasını ister). Uygulamaya da girer. */
+function yaziTipiLisanslari(): Plugin {
+  return {
+    name: 'kut-yazi-tipi-lisanslari',
+    generateBundle() {
+      const nunito = createRequire(import.meta.url).resolve('@fontsource/nunito/LICENSE');
+      const caveat = fileURLToPath(new URL('./src/fonts/Caveat-OFL.txt', import.meta.url));
+      const source = [['Nunito', nunito], ['Caveat', caveat]].map(([ad, yol]) => `==== ${ad} ====\n\n${readFileSync(yol, 'utf8').trim()}\n`).join('\n\n');
+      this.emitFile({ type: 'asset', fileName: 'yazi-tipi-lisanslari.txt', source });
+    },
+  };
+}
+
 // base './' sayesinde build çıktısı GitHub Pages alt klasöründe de çalışır.
 export default defineConfig({
   base: './',
@@ -112,5 +126,5 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(BUILD.id),
     __APP_BUILT_AT__: JSON.stringify(BUILD.builtAt),
   },
-  plugins: [versionFile(), pwaFiles(), baslikDosyasi()],
+  plugins: [versionFile(), pwaFiles(), baslikDosyasi(), yaziTipiLisanslari()],
 });
