@@ -79,7 +79,7 @@ import { KAZANIM, kazanimCiz } from '../ui/kazanimCiz';
 import { ESLESME_MS, eslesmeKisileri, eslesmeVar } from '../eslesme';
 import { TEKRAR_KEY, sonArama } from '../tekrarAra';
 import { eslesmeKart } from '../ui/eslesmeKart';
-import { claimHalfRefund, refundableFee, tableName, takeEconomyNotices } from '../net/economy';
+import { REFUND_DAILY, claimHalfRefund, refundableFee, refundsLeft, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
   DECK,
@@ -7483,20 +7483,41 @@ export class TableScene extends Phaser.Scene {
       c.add(txt(this, cx, top + H - 122, 'Özel elli oyun: istatistik, rozet, görev ve sıralamaya sayılmadı', 18, '#cfe6ff', 800).setOrigin(0.5));
     }
 
-    // online masada kaybettin: video izle, giriş ücretinin yarısı geri (oyun başına bir kez)
+    // online masada kaybettin: video izle, giriş ücretinin bir kısmı geri (oyun başına bir kez, günde üç); altında kalan hak
     const half = this.ctrl.online ? refundableFee() : 0;
     if (half > 0) {
-      const rb = new Button(this, cx + W / 2 - 150, top + 44, 260, 50, `Ücretin yarısı · +${fmt(half)}`, async () => {
+      const rx = cx + W / 2 - 150;
+      const hak = txt(this, rx, top + 86, '', 15, UI.cream, 800).setOrigin(0.5);
+      let alindi = false;
+      const yaz = () => {
+        const n = refundsLeft();
+        hak.setText(n ? `Bugün ${n} iade hakkın ${alindi ? 'kaldı' : 'var'}` : `Bugünkü ${REFUND_DAILY} iade hakkın bitti`);
+        rb.setLabel(alindi ? 'İade alındı ✓' : n ? `Ücret iadesi · +${fmt(half)}` : 'Ücret iadesi');
+        return n;
+      };
+      const ciz = () => {
+        const n = yaz();
+        if (alindi) rb.setColor(UI.amber).setEnabled(false).setAlpha(0.42);
+        else if (n) rb.setColor(UI.amber).setAlpha(1).setShine('video'); // "2×" etiketi burada yanlış anlam verir: yalnız ışık
+        else rb.setShine(null).setColor(NET_GRI).setAlpha(NET_SOLUK);
+      };
+      const rb = new Button(this, rx, top + 44, 260, 50, '', async () => {
+        if (!refundsLeft()) {
+          ciz();
+          return showNotice(this, 'info', `Günde ${REFUND_DAILY} kez iade alabilirsin; hakkın gece yarısı yenilenir.`);
+        }
         if (netYok(this)) return;
         const ok = await playRewardedVideo(this, `+${fmt(half)} ${KP} iade`);
         if (!ok) return;
         const got = claimHalfRefund();
+        alindi = got > 0;
         if (got) showGain(this, { kp: got, xp: 0, badges: [] });
-        rb.setLabel('İade alındı ✓').setEnabled(false);
+        if (rb.active) ciz();
       }, UI.amber, 16);
       rb.setIcon(icon('video'), 22);
-      netButton(rb, () => rb.setColor(UI.amber).setShine('video')); // "2×" etiketi burada yanlış anlam verir: yalnız ışık
-      c.add(rb);
+      netButton(rb, ciz);
+      yaz(); // internet yokken de tutar ve hak okunur
+      c.add([rb, hak]);
     }
 
     // kazanımlar sırayla: KP kutusu (kürsüyle birlikte) → sayaçlar → parça kutusu; boş yere dokununca hepsi hemen görünür
@@ -7541,7 +7562,7 @@ export class TableScene extends Phaser.Scene {
   }
 
   /**
-   * Oyun sonu penceresinin sol üst köşesi (K15): "Kutu kazandın · Aç", sağdaki "Ücretin yarısı"nın aynası. Açılınca
+   * Oyun sonu penceresinin sol üst köşesi (K15): "Kutu kazandın · Aç", sağdaki "Ücret iadesi"nin aynası. Açılınca
    * yerinde sonuç kalır. Açılmadan çıkılırsa kutu ana menüde bekler. Kutu verilemediyse aynı yerde nedeni
    * yazar (basılmaz). `bekle`: kürsü ve sayaçlar bitsin diye geçen süre. Dönen: beklemeden gösterir.
    */

@@ -1,5 +1,5 @@
 import { TUM_MASALAR } from '@kut/core';
-import { profile, saveProfile } from '../profile';
+import { profile, saveProfile, videoDay } from '../profile';
 import { connection } from './connection';
 
 /**
@@ -18,7 +18,11 @@ export interface EconomyNotice {
 }
 
 const queue: EconomyNotice[] = [];
-/** Son kaybedilen maçın ücreti (oyun sonunda video ile yarısı geri alınabilir). */
+/** Video ile ücret iadesi: ücretin yarısı, en çok bu kadar KP; günde en çok bu kadar kez. */
+export const REFUND_MAX = 500;
+export const REFUND_DAILY = 3;
+
+/** Son kaybedilen maçın ücreti (oyun sonunda video ile bir kısmı geri alınabilir). */
 let lostFee: { amount: number; claimed: boolean } | null = null;
 let started = false;
 
@@ -47,16 +51,24 @@ export function takeEconomyNotices(): EconomyNotice[] {
   return queue.splice(0, queue.length);
 }
 
-/** Kaybedilen maçın video ile yarı iadesi (oyun başına bir kez). */
+/** Kaybedilen maçın iade tutarı (oyun başına bir kez); günlük hak bitse de tutarı söyler. */
 export function refundableFee(): number {
-  return lostFee && !lostFee.claimed ? Math.floor(lostFee.amount / 2) : 0;
+  return lostFee && !lostFee.claimed ? Math.min(REFUND_MAX, Math.floor(lostFee.amount / 2)) : 0;
+}
+
+/** Bugün kalan iade hakkı. Video hakkından ayrı sayılır, onunla aynı anda yenilenir. */
+export function refundsLeft(): number {
+  const f = profile().feeRefunds;
+  return f?.day === videoDay() ? Math.max(0, REFUND_DAILY - f.count) : REFUND_DAILY;
 }
 
 export function claimHalfRefund(): number {
   const half = refundableFee();
-  if (!half) return 0;
+  const left = refundsLeft();
+  if (!half || !left) return 0;
   lostFee!.claimed = true;
   const p = profile();
+  p.feeRefunds = { day: videoDay(), count: REFUND_DAILY - left + 1 };
   p.kp += half;
   saveProfile();
   return half;
