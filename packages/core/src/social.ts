@@ -26,6 +26,7 @@
  */
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
+import { kadroHesabi } from './kadro';
 import { nameKey } from './nametext';
 import { cleanAvatar } from './yuzler';
 import { applyHazir, pruneHazir } from './hazirmesaj';
@@ -352,17 +353,14 @@ export interface NameIndexRec {
   until?: number;
 }
 
-/** Sunucu ayarında tutulan adın hedefi: hesap kimliği değildir. */
-const AYRILMIS = 'ayrilmis';
-
 export type NameClaim = { r: 'ok' } | { r: 'taken' } | { r: 'stolen'; loser: string };
 
 export interface NamesEnv {
   /** legacy: Faz A'dan önce seçilmiş ad (çakışmada eski hesap kazanır). */
   claim(key: string, a: { id: string; created: number; display: string; legacy: boolean }): Promise<NameClaim>;
   lookup(key: string): Promise<NameIndexRec | null>;
-  /** Sunucu ayarında tutulan ad (kadroAyar.ts): yeni alınamaz, adla istek almaz. Zaten sahibi varsa etkilenmez. */
-  ayrilmis?(key: string): boolean;
+  /** Sunucu ayarında tutulan adın kartı (kadroAyar.ts): yeni alınamaz, gelen istek yanıtsız kalır. Zaten sahibi varsa etkilenmez. */
+  ayrilmis?(key: string): PublicCard | null;
   /** Ad bu hesabınsa bırakılır (30 gün kimseye verilmez). */
   release(key: string, id: string): Promise<void>;
   /** N40: kayıt bu hesabınsa (ya da bu hesaptan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
@@ -497,6 +495,7 @@ export async function friendsRequest(
       // §61: oyun adıyla (anahtar: Türkçe harf / büyük-küçük / boşluk farkı yok) ya da davet koduyla
       const byName = typeof b.name === 'string';
       let target: string | null = null;
+      let ayrilmis: PublicCard | null = null;
       if (byName) {
         const tries = now - s.nameTries.since < SOCIAL_LIMITS.nameTryMs ? s.nameTries : { count: 0, since: now };
         if (tries.count >= SOCIAL_LIMITS.nameTries) return err(429, 'Çok fazla ad denedin, biraz sonra yeniden dene.');
@@ -504,7 +503,8 @@ export async function friendsRequest(
         const key = nameKey(String(b.name).slice(0, 40));
         const hit = key.length >= 2 && env.names ? await env.names.lookup(key) : null;
         target = hit?.owner ?? null;
-        if (!target && env.names?.ayrilmis?.(key)) target = AYRILMIS;
+        if (!target) ayrilmis = env.names?.ayrilmis?.(key) ?? null;
+        if (ayrilmis) target = kadroHesabi(ayrilmis.name);
         if (!target) {
           await commit();
           return err(404, 'Bu adla oyuncu yok · adı tam yaz (büyük/küçük harf, boşluk fark etmez)');
@@ -539,7 +539,7 @@ export async function friendsRequest(
       if (sent.n >= SOCIAL_LIMITS.requestsPerDay) return save(err(429, `Günde en çok ${SOCIAL_LIMITS.requestsPerDay} istek gönderebilirsin.`));
       if ((rec0.card?.games ?? 0) < 1 && !isTesterRecord(rec0)) return save(err(403, 'İstek göndermek için önce bir oyun bitir.'));
       const ref = newRef();
-      const reply: Awaited<ReturnType<typeof env.peer>> | null = target === AYRILMIS ? { r: 'noname' } : await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null, via: byName ? 'name' : 'code' }).catch(() => null);
+      const reply: PeerReply | null = ayrilmis ? { r: 'quiet', card: ayrilmis } : await env.peer(target, { k: 'req', from: selfId, ref, card: rec0.card ?? null, via: byName ? 'name' : 'code' }).catch(() => null);
       if (!reply) return save(err(503, 'Şu an gönderilemedi, biraz sonra yeniden dene.'));
       if (reply.r === 'noname') return save(err(403, 'Bu oyuncu adla istek almıyor · davet bağlantısı iste'));
       s.sent = { day: sent.day, n: sent.n + 1 };

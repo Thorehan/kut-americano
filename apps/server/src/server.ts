@@ -17,7 +17,7 @@ import {
   Matchmaker,
   KADRO_DONUS_MS,
   eslesmeEkOku,
-  kadroAdiMi,
+  kadroKarti,
   Room,
   RoomTiming,
   ServerMsg,
@@ -262,7 +262,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
   const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
-  const names = Object.assign(memoryNames(), { ayrilmis: (key: string) => kadroAdiMi(eslesme, key) });
+  const names = Object.assign(memoryNames(), { ayrilmis: (key: string) => kadroKarti(eslesme, key) });
   const ownerIds = opts.ownerIds ?? [];
   const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds, notify: (to, from, n) => presence.request(to, from, n) };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)

@@ -18,6 +18,7 @@
  *   POST /v1/owner/kutu/ad { ref }                     → { ok, is }        (yalnız bildirimde)
  */
 import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, addOwnerLog, secretMatches, sha256Hex } from './account';
+import { KADRO_ONEK } from './kadro';
 import { nameKey } from './nametext';
 import { POSTA, addMail, plainText } from './posta';
 import { isTesterRecord } from './spectate';
@@ -57,9 +58,6 @@ export type IsDurum = (typeof IS_DURUM)[number];
 
 export const isBildirNeden = (x: unknown): x is BildirNeden => BILDIR_NEDEN.includes(x as BildirNeden);
 
-const KADRO_ONEK = 'kadro:';
-/** Eşleşme kadrosundaki adın bildirim kimliği: hesap değildir, kutuda yalnız yapımcıya işaretli görünür. */
-export const kadroHesabi = (ad: string): string => KADRO_ONEK + nameKey(ad);
 const kadroIsi = (is: { acct: string }): boolean => is.acct.startsWith(KADRO_ONEK);
 
 /** Hesap kaydındaki sıklık sayacı: mesaj anahtarları ve bildirim anları (son bir gün). */

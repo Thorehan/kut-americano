@@ -2,6 +2,7 @@ import { FrameId, RackId, cleanFrameId, cleanRackId } from './cosmetics';
 import type { PlayerCard } from './game';
 import { type Aralik, type KadroTempo, kadroTempo } from './kadro';
 import type { MasaId, RoomPlayer } from './match';
+import type { PublicCard } from './social';
 import { checkNameText, nameKey } from './nametext';
 import { cleanAvatar, isPassYuzu } from './yuzler';
 import { TARZ_SAYISI } from './bot';
@@ -95,8 +96,6 @@ export function eslesmeEkOku(ek: string | undefined | null, kadro: string | unde
   return { bekle, oran: e.oran, masalar: e.masalar as MasaId[], hazir, tempo, artis, kadro: list };
 }
 
-/** Ad kadroda mı: gerçek oyuncu bu adı yeni alamaz. */
-export const kadroAdiMi = (ek: EslesmeEk | null, key: string): boolean => !!ek?.kadro.some((u) => nameKey(u.ad) === key);
 
 /** Üyenin masadaki görünümü. İstatistik yalnız güne bağlıdır: aynı gün aynı, hiç azalmaz. */
 export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: number): RoomPlayer & { kadro: number } {
@@ -132,4 +131,12 @@ export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: 
   const sira = bos.map((u) => ({ u, z: rand() })).sort((a, b) => son(a.u) - son(b.u) || a.z - b.z).map((x) => x.u);
   const havuz = sira.slice(0, Math.max(n, Math.ceil(sira.length / 2)));
   return Array.from({ length: n }, () => havuz.splice(Math.floor(rand() * havuz.length), 1)[0]);
+}
+
+/** Ad kadrodaysa kartı: gerçek oyuncu bu adı yeni alamaz. */
+export function kadroKarti(ek: EslesmeEk | null, key: string, now = Date.now()): PublicCard | null {
+  const u = ek?.kadro.find((x) => nameKey(x.ad) === key);
+  if (!u) return null;
+  const { card, name, avatar, color } = kadroOyuncusu(u, ek!.artis, now);
+  return { name, avatar, color, level: card!.level, badges: card!.badges, games: card!.games, wins: card!.wins };
 }

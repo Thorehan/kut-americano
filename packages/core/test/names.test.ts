@@ -368,16 +368,26 @@ describe('uygunsuz ad süzgeci (§64 R3)', () => {
 });
 
 describe('sunucu ayarında tutulan ad', () => {
-  it('yeni alınamaz, adla istek almaz; zaten sahibi olan etkilenmez', async () => {
+  it('yeni alınamaz, gelen istek öbürleri gibi yanıtsız bekler; zaten sahibi olan etkilenmez', async () => {
     const w = world();
     await w.user('a', 'Örnek 1');
     await w.user('b', 'Deneme');
-    w.env.names!.ayrilmis = (key) => [nameKey('Örnek 1'), nameKey('Örnek 2')].includes(key);
+    w.env.names!.ayrilmis = (key) => { const name = ['Örnek 1', 'Örnek 2'].find((x) => nameKey(x) === key); return name ? { name, level: 3, badges: 1, games: 9, wins: 2 } : null; };
     expect((await w.nm('b', 'check', { name: 'ÖRNEK 2' })).body).toMatchObject({ ok: false, reason: 'taken' });
     expect((await w.nm('b', 'set', { name: 'Örnek 2' })).status).toBe(409);
     expect((await w.nm('a', 'check', { name: 'Örnek 1' })).body).toMatchObject({ ok: true, mine: true });
-    expect((await w.fr('b', 'request', { name: 'Örnek 2' })).status).toBe(403);
-    expect((await w.fr('b', 'request', { name: 'Örnek 1' })).body).toMatchObject({ state: 'sent' });
+    const tut = (await w.fr('b', 'request', { name: 'örnek 2' })).body as { state: string; ref: string };
+    expect(tut).toMatchObject({ state: 'sent', card: { name: 'Örnek 2', level: 3 } });
+    const liste = async () => (await w.fr('b', 'list')).body as { outgoing: { ref: string }[] };
+    expect((await liste()).outgoing.map((x) => x.ref)).toEqual([tut.ref]);
+    expect((await w.fr('b', 'request', { name: 'Örnek 2' })).body).toMatchObject({ state: 'sent' });
+    expect((await liste()).outgoing).toHaveLength(1);
+    expect(JSON.stringify(await liste())).not.toContain('kadro');
+    await w.fr('b', 'withdraw', { ref: tut.ref });
+    expect((await liste()).outgoing).toHaveLength(0);
+    const asil = (await w.fr('b', 'request', { name: 'Örnek 1' })).body;
+    expect({ ...(asil as object), ref: '', card: null }).toEqual({ ...tut, ref: '', card: null });
+    expect((await w.fr('a', 'list')).body).toMatchObject({ incoming: [{}] });
     expect((await w.fr('b', 'request', { name: 'Örnek 3' })).status).toBe(404);
   });
 });

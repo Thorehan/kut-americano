@@ -18,7 +18,7 @@ import { BOT_EMOTE_MAX, EmoteLimiter, ifadeAcik } from './emotes';
 import { cleanAvatar, yuzAcik } from './yuzler';
 import { botRack, cleanFeltId } from './cosmetics';
 import { isAccountId } from './account';
-import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroSure, kadroTempo } from './kadro';
+import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroHesabi, kadroSure, kadroTempo } from './kadro';
 import { KADRO_MASALARI } from './kadroAyar';
 import { KadroRitmi, hamleParcala, hamleTuru, hamleZorlugu } from './kadroZaman';
 import type { OkeyMail } from './posta';
@@ -28,7 +28,7 @@ import type { KutuOyun, KutuYok } from './parca';
 import { ucretliKart } from './ucretliPass';
 import { secureRand } from './rng';
 import { GiftLimiter, GiftResult, giftById } from './gifts';
-import { kadroHesabi, type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
+import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './destek';
 
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {

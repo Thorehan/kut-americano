@@ -27,7 +27,7 @@ import {
   type KadroTempo,
   KADRO_DONUS_MS,
   eslesmeEkOku,
-  kadroAdiMi,
+  kadroKarti,
   Room,
   ServerMsg,
   accountRequest,
@@ -1676,7 +1676,7 @@ export class AccountDO extends DurableObject<Env> {
         claim: (key, a) => acc(`name:${key}`).nameClaim(a),
         lookup: (key) => acc(`name:${key}`).nameLookup(),
         release: (key, id) => acc(`name:${key}`).nameRelease(id),
-        ayrilmis: (key) => kadroAdiMi(eslesmeOf(this.env), key),
+        ayrilmis: (key) => kadroKarti(eslesmeOf(this.env), key),
       },
       // kart iletimi: bu nesnenin alarmı 20'şerli parçalarla gönderir (Free: çağrı başına 50 alt istek)
       schedule: async () => {

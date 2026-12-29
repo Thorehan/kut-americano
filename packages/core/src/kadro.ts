@@ -1,6 +1,7 @@
 import type { GameState } from './game';
 import type { Contract } from './contracts';
 import { dizGroups, type DizBy } from './diz';
+import { nameKey } from './nametext';
 import type { RackLayout } from './spectate';
 import type { Tile } from './tiles';
 
@@ -12,6 +13,10 @@ import type { Tile } from './tiles';
 
 /** En kısa ve en uzun süre (ms). */
 export type Aralik = readonly [number, number];
+
+export const KADRO_ONEK = 'kadro:';
+/** Kadrodaki adın istek ve bildirim kayıtlarındaki kimliği: hesap değildir. */
+export const kadroHesabi = (ad: string): string => KADRO_ONEK + nameKey(ad);
 
 /** Kadro koltuklarının temposu (kadroZaman.ts); sunucu ayarından gelir. Süreler ms. */
 export interface KadroTempo {
