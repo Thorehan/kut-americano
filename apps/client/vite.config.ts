@@ -6,9 +6,11 @@ import { defineConfig, type Plugin } from 'vite';
 /**
  * Sürüm kimliği (İstişare §36 A1): commit kısa kimliği + derleme zamanı.
  * KUT_BUILD_ID verilirse commit kimliği yerine o kullanılır (yerelde iki derlemeyle güncelleme denemesi için).
+ * Cloudflare derlemesi commit'i WORKERS_CI_COMMIT_SHA ile verir.
  */
 function commitHash(): string {
   if (process.env.KUT_BUILD_ID) return process.env.KUT_BUILD_ID;
+  if (/^[0-9a-f]{40}$/.test(process.env.WORKERS_CI_COMMIT_SHA ?? '')) return process.env.WORKERS_CI_COMMIT_SHA!.slice(0, 7);
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev';
   } catch {
@@ -86,6 +88,21 @@ function pwaFiles(): Plugin {
   };
 }
 
+/**
+ * Cloudflare'in okuduğu başlık dosyası (wrangler.jsonc). Adında içerik özeti olan dosyalar uzun süre saklanır; geri kalan
+ * her açılışta sorulur. version.json'ı eski adres de okur (yeni adres açık mı). GitHub Pages bu dosyayı yok sayar.
+ */
+function baslikDosyasi(): Plugin {
+  return {
+    name: 'kut-basliklar',
+    generateBundle() {
+      if (process.env.KUT_HEDEF === 'native') return;
+      const source = ['/*', '  X-Content-Type-Options: nosniff', '/assets/*', '  Cache-Control: public, max-age=31536000, immutable', '/version.json', '  Cache-Control: no-store', '  Access-Control-Allow-Origin: *', ''].join('\n');
+      this.emitFile({ type: 'asset', fileName: '_headers', source });
+    },
+  };
+}
+
 // base './' sayesinde build çıktısı GitHub Pages alt klasöründe de çalışır.
 export default defineConfig({
   base: './',
@@ -95,5 +112,5 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(BUILD.id),
     __APP_BUILT_AT__: JSON.stringify(BUILD.builtAt),
   },
-  plugins: [versionFile(), pwaFiles()],
+  plugins: [versionFile(), pwaFiles(), baslikDosyasi()],
 });

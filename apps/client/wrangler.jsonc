@@ -1,0 +1,14 @@
+// Küt: Kural Okey web oyunu (oyna.kuralokey.com): yalnız derlenmiş dosyaları sunan Worker. Sunucu kodu ve Durable Object yok.
+// Yayın Cloudflare Workers Builds ile (kök dizin apps/client; önce `npm run build` dist/ klasörünü üretir). Elle yayınlanmaz.
+// Oyun sunucusunun ayarı depo kökündeki wrangler.jsonc'dir; bu dosya ona dokunmaz.
+// Önbellek ve paylaşım başlıkları: vite.config.ts → baslikDosyasi (dist/_headers).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "kut-oyna",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./dist" },
+  // tek adres oyna.kuralokey.com olsun: hesap verisi adrese bağlı durur
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "oyna.kuralokey.com", "custom_domain": true }]
+}

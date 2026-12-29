@@ -45,6 +45,9 @@ jobs:
           test -z "$(git status --porcelain -- apps/site)"
       - name: Sunucu kuru denemesi
         run: npx wrangler deploy --dry-run
+      - name: Web oyunu kuru denemesi
+        run: npx wrangler deploy --dry-run
+        working-directory: apps/client
 
   # Yayındaki sürümün yazdığı hesaplar bu sürümle açılabiliyor mu (yerel workerd, gerçek sunucuya istek gitmez).
   yukseltme:
