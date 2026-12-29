@@ -14,7 +14,7 @@ Aşağıdakiler bu bildirimin dışındadır ve kendi lisanslarıyla kullanılı
 | Parça | Yer | Lisans |
 |---|---|---|
 | Caveat yazı tipi | `apps/client/src/fonts/` | SIL Open Font License 1.1 ([metin](apps/client/src/fonts/Caveat-OFL.txt)) |
-| Nunito yazı tipi | `apps/site/public/fonts/` ve `@fontsource/nunito` paketi | SIL Open Font License 1.1 |
+| Nunito yazı tipi | `apps/site/public/fonts/` ve `@fontsource/nunito` paketi | SIL Open Font License 1.1 ([metin](apps/site/public/fonts/Nunito-OFL.txt)) |
 | Gradle Wrapper | `apps/client/android/gradlew`, `gradlew.bat`, `gradle/wrapper/` | Apache License 2.0 |
 | Capacitor'ın ürettiği proje iskeleti | `apps/client/android/` ve `apps/client/ios/` içindeki şablon dosyaları | MIT |
 | npm paketleri (Phaser ve ötekiler) | Depoda durmaz; `package-lock.json` listeler | Her paketin kendi lisansı |
