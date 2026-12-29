@@ -1,5 +1,6 @@
-import { GameEvent, GameState, PlayerState, RoundResult, SEATS } from './game';
-import { Tile } from './tiles';
+import { type ClaimState, type GameEvent, type GameState, type PendingDiscard, type PlayerState, type RoundResult, SEATS } from './game';
+import type { Meld } from './melds';
+import type { Tile } from './tiles';
 
 /**
  * Online oyunda bir oyuncuya gönderilecek görünüm:
@@ -7,7 +8,84 @@ import { Tile } from './tiles';
  * - Başkalarının eli ve destedeki taşlar gizlenir (sadece sayıları gider).
  *   Taş kimlikleri (id) renk/sayıya bağlı olduğu için gerçek id'ler de gönderilmez.
  * - El bitince (roundOver/gameOver) herkesin eli açılır (sonuç ekranı için).
+ * - Yalnız aşağıdaki listelerde 1 olan alanlar olduğu gibi gider. 0: değerini görünüm kendisi kurar.
+ *   Duruma yeni alan eklenince listeye yazılmadan derlenmez (test/gorunum.test.ts de düşer).
  */
+
+type Alanlar<T> = { readonly [K in keyof Required<T>]: 0 | 1 };
+
+const DURUM: Alanlar<GameState> = {
+  mode: 1,
+  jokerCount: 1,
+  ruleOrder: 1,
+  length: 1,
+  customContracts: 1,
+  firstRound: 1,
+  lastRound: 1,
+  roundIndex: 1,
+  phase: 1,
+  extraTile: 1,
+  sideTaken: 1,
+  laidThisTurn: 1,
+  addsThisTurn: 1,
+  finishTiles: 1,
+  masa: 1,
+  seed: 0,
+  contractOrder: 0,
+  players: 0,
+  deck: 0,
+  melds: 0,
+  starter: 0,
+  current: 0,
+  pendingDiscard: 0,
+  claim: 0,
+  turnJokers: 0,
+  extraPenalties: 0,
+  penaltyParts: 0,
+  history: 0,
+  log: 0,
+};
+const OYUNCU: Alanlar<PlayerState> = {
+  name: 1,
+  isBot: 1,
+  avatar: 1,
+  color: 1,
+  card: 1,
+  owner: 1,
+  ciftOkey: 1,
+  ciftOkeyMor: 1,
+  opened: 1,
+  openedThisTurn: 1,
+  score: 1,
+  seat: 0,
+  hand: 0,
+  discards: 0,
+};
+const PER: Alanlar<Meld> = { id: 1, kind: 1, color: 1, value: 1, foreignJokers: 1, tiles: 0, owner: 0 };
+const YAN_TAS: Alanlar<PendingDiscard> = { tile: 1, from: 0, declined: 0 };
+const ISTEK: Alanlar<ClaimState> = { tile: 1, pair: 1, from: 0, queue: 0 };
+const SONUC: Alanlar<RoundResult> = {
+  roundIndex: 1,
+  contractName: 1,
+  finishType: 1,
+  multiplier: 1,
+  ciftEli: 1,
+  custom: 1,
+  winner: 0,
+  penalties: 0,
+  held: 0,
+  extras: 0,
+  extraParts: 0,
+  deltas: 0,
+};
+const OLAY: Alanlar<GameEvent> = { type: 1, text: 1, tile: 1, pair: 1, seat: 0, target: 0 };
+
+/** Listede 1 olan alanlar; kaynakta olmayan alan eklenmez. 0 olanları çağıran yazar. */
+function sec<T extends object>(o: T, alanlar: Alanlar<T>): T {
+  const out: Partial<T> = {};
+  for (const k of Object.keys(alanlar) as (keyof T)[]) if (alanlar[k] && k in o) out[k] = o[k];
+  return out as T;
+}
 
 const hidden = (n: number, salt: number): Tile[] =>
   Array.from({ length: n }, (_, i) => ({ id: -(salt * 1000 + i + 1), color: null, value: 0, joker: false }));
@@ -23,7 +101,7 @@ function rotate<T>(arr: readonly T[], me: number): T[] {
 
 function rotateResult(r: RoundResult, me: number): RoundResult {
   return {
-    ...r,
+    ...sec(r, SONUC),
     winner: r.winner === null ? null : toView(r.winner, me),
     penalties: rotate(r.penalties, me),
     ...(r.held ? { held: rotate(r.held, me) } : {}),
@@ -36,30 +114,31 @@ function rotateResult(r: RoundResult, me: number): RoundResult {
 }
 
 export function rotateEvents(events: readonly GameEvent[], me: number): GameEvent[] {
-  return events.map((e) => ({ ...e, seat: toView(e.seat, me), target: e.target === undefined ? undefined : toView(e.target, me) }));
+  return events.map((e) => ({ ...sec(e, OLAY), seat: toView(e.seat, me), target: e.target === undefined ? undefined : toView(e.target, me) }));
 }
 
 /** @param revealAll Yapımcının izlemesi: herkesin eli açık. */
 export function viewFor(state: GameState, me: number, revealAll = false): GameState {
   const reveal = revealAll || state.phase === 'roundOver' || state.phase === 'gameOver';
   const players: PlayerState[] = rotate(state.players, me).map((p, v) => ({
-    ...p,
+    ...sec(p, OYUNCU),
     seat: v,
     hand: v === 0 || reveal ? p.hand.slice() : hidden(p.hand.length, v),
     discards: p.discards.slice(),
   }));
   return {
-    ...state,
+    ...sec(state, DURUM),
     seed: 0,
     players,
     deck: hidden(state.deck.length, 9),
-    melds: state.melds.map((m) => ({ ...m, owner: toView(m.owner, me), tiles: m.tiles.slice() })),
+    melds: state.melds.map((m) => ({ ...sec(m, PER), owner: toView(m.owner, me), tiles: m.tiles.slice() })),
     starter: toView(state.starter, me),
     current: toView(state.current, me),
-    pendingDiscard: state.pendingDiscard ? { ...state.pendingDiscard, from: toView(state.pendingDiscard.from, me), declined: state.pendingDiscard.declined === undefined ? undefined : toView(state.pendingDiscard.declined, me) } : null,
+    pendingDiscard: state.pendingDiscard ? { ...sec(state.pendingDiscard, YAN_TAS), from: toView(state.pendingDiscard.from, me), declined: state.pendingDiscard.declined === undefined ? undefined : toView(state.pendingDiscard.declined, me) } : null,
     claim: state.claim
-      ? { ...state.claim, from: toView(state.claim.from, me), queue: state.claim.queue.map((q) => toView(q, me)) }
+      ? { ...sec(state.claim, ISTEK), from: toView(state.claim.from, me), queue: state.claim.queue.map((q) => toView(q, me)) }
       : null,
+    turnJokers: reveal || (state.phase === 'action' && state.current === me) ? state.turnJokers : 0,
     extraPenalties: rotate(state.extraPenalties, me),
     ...(state.penaltyParts ? { penaltyParts: { islek: rotate(state.penaltyParts.islek, me), okeyTaken: rotate(state.penaltyParts.okeyTaken, me) } } : {}),
     history: state.history.map((r) => rotateResult(r, me)),
