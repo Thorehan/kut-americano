@@ -302,7 +302,7 @@ Hepsi `ui/videoAd.ts` `playRewardedVideo()`; 15 sn, "simülasyon" yazılı.
 | 1 | Menü üst çubuğu video düğmesi (`MenuScene.watchVideo`) | günlük KP |
 | 2 | Profil: KP sekmesi "İzle · +N" ve günlük video satırı (`ProfileScene` iki yer) | günlük KP (`VIDEO_DAILY_LIMIT`) |
 | 3 | Oyun sonu "2 Kat" (`TableScene`) | kazanılan KP iki katı |
-| 4 | Online kayıp: "Ücretin yarısı" (`TableScene`) | giriş ücretinin yarısı iade (oyun başına bir) |
+| 4 | Online kayıp: "Ücret iadesi · +N" (`TableScene`) | giriş ücretinin bir kısmı iade (üst tutarı ve günlük hakkı var, oyun başına bir) |
 | 5 | Günlük giriş ödülü "2 Kat" (`ui/rewards.ts`) | günlük ödül iki katı |
 | 6 | İsim değiştirme (`ui/rename.ts`) | N video = bir değişiklik (günlük haktan düşmez) |
 
@@ -647,7 +647,7 @@ Bu bölüm yalnız plandır; hiçbir kod, paket ya da ayar değişmedi. Taban: `
 | `kp` | Menü + Profil "İzle" (`VIDEO_REWARDS` 100/120/150/180/220) | günün kaçıncı videosuysa o | günde 5 (İstanbul günü; sayaç `ads.day/count`) |
 | `giris2x` | Günlük giriş ödülü 2 Kat | günlük ödül tablosundan (tablo core'a taşınır) | günde 1; o günün ödülü alınmış olmalı |
 | `oyun2x` | Oyun sonu 2 Kat | **istemcinin bildirdiği kazanç, üst sınırla** | oyun başına 1; yerel oyunu sunucu görmez → üst sınır şart (soru 2) |
-| `iade` | Online kayıpta ücretin yarısı | masa ücretinin yarısı (masa tablosu core'da) | sunucu o hesabın son online kaybını bilir (`onGameOver` → hesaba `lastLoss` yazılır); oyun başına 1 |
+| `iade` | Online kayıpta ücretin bir kısmı | masa ücretinden hesaplanır, üst tutarla sınırlı (bugün istemcide, `net/economy.ts`; sunucuya taşınır) | sunucu o hesabın son online kaybını bilir (`onGameOver` → hesaba `lastLoss` yazılır); oyun başına 1, günlük hak sınırlı |
 | `isim` | N video = ad değişikliği | KP yok; `ads.renameVideos` sayacı | `/v1/name` bugünkü `free` yolu bu sayaca bakar |
 
 **Ayrıntılar**
