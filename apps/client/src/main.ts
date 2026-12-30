@@ -112,4 +112,6 @@ void loadFonts().then(() => {
     // K25a ekran denetimi: HTML pencereleri derlenmiş sürümde de açabilsin (yalnız yerel deneme derlemesi)
     (window as unknown as { __kutPrompt: typeof promptText }).__kutPrompt = promptText;
   }
+  // Cihaz testi: oyun kendi kendine oynar. Bayrağı yalnız sanal telefon iş akışı verir; yayın derlemesinde ne satır ne dosya bulunur.
+  if (import.meta.env.VITE_KENDI_OYNA) void import('./kendiOyna').then((m) => m.basla(game));
 });
