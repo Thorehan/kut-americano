@@ -3,7 +3,7 @@ import type { AccountStore } from './account';
 /**
  * Görünen galibiyet serisi: üst üste kazanılan Maç Ara oyunları ve en yüksek seri. Yalnız sunucu sayar, herkes sıfırdan
  * başlar. Masa sayacının saydığı oyunlar sayılır (masa.ts); arkadaş odası ve botlarla oyun seriyi değiştirmez.
- * Potu kazanan +1 (paylaşan da), kazanamayan 0; oyunu yarıda bırakanın ve çoğunu kopuk geçirenin (kopukOdul.ts) serisi 0.
+ * Potu kazanan +1 (paylaşan da), kazanamayan 0; oyunu yarıda bırakanın (ilk elde çıkıp maçı bozan dahil) ve çoğunu kopuk geçirenin (kopukOdul.ts) serisi 0.
  * En yüksek seri hiç düşmez.
  */
 export interface SeriData {

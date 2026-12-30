@@ -150,6 +150,19 @@ describe('yarıda kalan oyun', () => {
     expect([await d.seri(0), await d.seri(1)]).toEqual([{ simdi: 0, en: 2 }, { simdi: 1, en: 1 }]);
   });
 
+  it('ilk el bitmeden çıkan maçı bozar: yalnız onun serisi 0, öbürlerininki değişmez', async () => {
+    const d = await dunya();
+    await d.kazan(1, 1);
+    await d.kazan(0, 2);
+    await d.acc.store(d.h[1].id).save({ ...(await d.acc.store(d.h[1].id).load())!, seri: { n: 3, en: 3 } });
+    const { room, c } = await d.mac();
+    room.leave(c[0]);
+    await bekle();
+    expect(c[1].msgs.some((m) => m.t === 'cancelled')).toBe(true);
+    expect(await d.seri(0)).toEqual({ simdi: 0, en: 2 });
+    expect((await d.acc.store(d.h[1].id).load())!.seri).toEqual({ n: 3, en: 3 });
+  });
+
   it('kısa kopma etkilemez; masa boşalıp dönülürse sonuç normal sayılır', async () => {
     const d = await dunya();
     await d.kazan(0, 2);

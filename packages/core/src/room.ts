@@ -748,6 +748,7 @@ export class Room {
     if (seat < 0) return;
     // Maç odası, ilk el bitmeden çıkış: maç bozulur, diğerleri sıraya döner (C6)
     if (this.isMatch && this.game && this.game.state.history.length === 0 && this.game.state.phase !== 'roundOver') {
+      this.seriBildir(seat); // yalnız çıkanın serisi biter, öbürlerininki değişmez
       // maç bozuldu: herkesin giriş ücreti iade (çıkan dahil — bağlantısı kesilmeden önce)
       if (this.fee > 0) for (const i of this.charged) this.kpGonder(i, 'refund', this.fee);
       this.charged = [];
