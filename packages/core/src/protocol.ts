@@ -79,6 +79,8 @@ export const CAP_PAUSE = 'durdur';
 
 /** Hediyeleri bilir (gifts.ts): gönderir, alır, gösterir. Bilmeyen (eski) istemciye hediye iletisi gitmez, ona hediye gönderilemez. */
 export const CAP_GIFT = 'hediye';
+/** "Hediyeleri kapat" tercihi masaya giriş iletisiyle birlikte gelir (ikisinden biri). Eski sunucu yok sayar, `giftPref` bekler. */
+export const CAP_GIFT_PREF = { acik: 'hediyeAcik', kapali: 'hediyeKapali' } as const;
 
 /** Sunucu arkadaşlık isteğini alıcıya anında bildirir (presence.ts `friendRequest`). Yalnız sürüm yanıtında görünür; odada bildirilmez. */
 export const CAP_FRIEND_LIVE = 'istekCanli';

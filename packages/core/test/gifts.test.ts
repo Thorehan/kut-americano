@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CAP_GIFT, Client, GIFTS, Room, SERVER_CAPS, ServerMsg, accountRequest, createAccount, giftCharge, memoryAccounts, newAccountCredentials } from '../src';
+import { CAP_GIFT, CAP_GIFT_PREF, Client, GIFTS, Room, SERVER_CAPS, ServerMsg, accountRequest, createAccount, giftCharge, memoryAccounts, newAccountCredentials } from '../src';
 
 // Hediyeler: gönderenin KP'si hesapta düşer, alıcıya KP gitmez, masaya yayınlanır; kapatma ayarı; eski istemci.
 class C implements Client {
@@ -15,7 +15,9 @@ class C implements Client {
 const T = { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundHoldMs: 3_500, disconnectGraceMs: 4_000 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-async function world(kp = 1000, caps = [[CAP_GIFT], [CAP_GIFT], [CAP_GIFT]]) {
+const YENI = [CAP_GIFT, CAP_GIFT_PREF.acik];
+
+async function world(kp = 1000, caps: string[][] = [YENI, YENI, YENI]) {
   const accounts = memoryAccounts();
   const room = new Room('HEDY', 'solo', 'classic', T);
   room.onGiftCharge = (acct, key, n) => giftCharge(accounts.store(acct), key, n, Date.now());
@@ -97,7 +99,7 @@ describe('masada hediye', () => {
   });
 
   it('eski istemci: hediye iletisi gitmez, ona gönderilemez, kendisi gönderemez', async () => {
-    const { room, cs, prof } = await world(1000, [[CAP_GIFT], [], [CAP_GIFT]]);
+    const { room, cs, prof } = await world(1000, [YENI, [], YENI]);
     room.handle(cs[0], { t: 'gift', to: 1, id: 'cay' });
     room.handle(cs[1], { t: 'gift', to: 1, id: 'cay' });
     room.handle(cs[0], { t: 'gift', to: 2, id: 'simit' });
