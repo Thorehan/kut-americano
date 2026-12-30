@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pencereSeridi } from '../src/view/seritYeri';
 
-describe('el sonu penceresinde görev şeridi', () => {
+describe('el sonu penceresinde masa şeridi', () => {
   it('el sonu ve oyun sonunda düğmelerin altında, ekranın içinde', () => {
     // düğmelerin alt kenarı: takım el sonu 690 − 24, tekli 670 − 24, oyun sonu 680 − 24
     for (const p of ['round', 'final']) {

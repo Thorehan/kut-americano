@@ -1,7 +1,7 @@
 import { type TaskDef, refreshTasks, taskDef } from './progress';
 import { profile } from './profile';
 
-/** "Görev tamamlandı" bildirimi: masada ve (masada gösterilemediyse) dönülen ekranda aynı yazı. */
+/** "Görev tamamlandı" bildirimi: masada kart olarak gösterilemediyse dönülen ekranda bu yazıyla çıkar (kart: ui/gorevKarti.ts). */
 export const gorevYazisi = (t: Pick<TaskDef, 'text'>): string => `Görev tamamlandı: ${t.text} · ödülünü Görevler'den al`;
 
 let kalan: string[] = [];
