@@ -98,6 +98,8 @@ export interface HediyeYeri {
   sag?: boolean;
   /** Yalnız simge ve ×N (yer dar: pano altında "bağlantı koptu" gibi bir yazı var). */
   dar?: boolean;
+  /** `dar` etiket oyuncu kartının içinde: ×N simgenin yanında. */
+  kartta?: boolean;
   /** Bana gelen: üstte "Sana hediye", altında gönderen (yanındaki oyuncunun hediyesi sanılmasın). */
   sana?: boolean;
 }
@@ -109,6 +111,12 @@ export interface HediyeYeri {
 export function hediyeEtiketi(scene: Phaser.Scene, id: string, ad: string, n: number, yer: HediyeYeri): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
   const adet = n > 1 ? `×${n > 99 ? '99+' : n}` : '';
+  if (yer.kartta) {
+    // oyuncu kartının içi: sayı simgenin altında değil yanında (altta puan şeridi var)
+    const c = scene.add.container(yer.x, yer.y, [g, hediyeCiz(scene, id, 0, 0, 11)]);
+    const say = txt(scene, 14, 0, adet, 13, UI.goldHex, 900).setOrigin(0, 0.5);
+    return c.add(say).setData('kutu', { x: yer.x - 12, y: yer.y - 12, w: adet ? 26 + say.width : 24, h: 24 });
+  }
   if (yer.dar) {
     const c = scene.add.container(yer.x, yer.y, [g, hediyeCiz(scene, id, 0, 0, 14)]);
     if (adet) c.add(txt(scene, 0, 20, adet, 13, UI.goldHex, 900).setOrigin(0.5));

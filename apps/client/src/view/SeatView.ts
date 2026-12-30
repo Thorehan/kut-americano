@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GameMode, PlayerState, ciftOkeyOn, teamOf } from '@kut/core';
 import { RENDER_SCALE, UI } from '../layout';
 import { fitName, fitText, pressable, txt } from '../ui/text';
-import { bakeTexture, panelImage, repaintPanel } from '../ui/bake';
+import { bakeTexture, bakedImage, panelImage, repaintPanel } from '../ui/bake';
 import { ownerSeal } from '../ui/ownerMark';
 import { ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { TEAMS, teamBadge } from '../ui/team';
@@ -13,10 +13,15 @@ import { faceTexture } from '../ui/yuzCiz';
 import { decorative } from '../ui/tokens';
 import { KART_ALTI, RUTIN_BALON } from '../ui/masaBildirim';
 import { adHarfi } from './koltukAdi';
+import { HALKA_R, UST, YAN } from './koltukYer';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
 
-/** Rakip oyuncu kartı: avatar, ad, taş sayısı, kural rozeti, puan ve sıra halkası. */
+/**
+ * Rakip oyuncu kartı: avatar, taş sayısı, kural rozeti, ad, puan ve sıra halkası.
+ * Yandakiler: üstte avatar ile yanında taş ve AÇTI/AÇMADI, ortada ad (çift okey rozeti altında), altta puan şeridi.
+ * Üstteki: avatar, taş ve AÇTI/AÇMADI, ad ve puan soldan sağa.
+ */
 export class SeatView {
   readonly root: Phaser.GameObjects.Container;
   /** K27: kart zemini tek görüntü (panel() çizimi bir kez dokuya pişirilir). */
@@ -56,11 +61,12 @@ export class SeatView {
     y: number,
     private vertical: boolean,
   ) {
-    this.w = vertical ? 140 : 290;
+    const yer = vertical ? YAN : UST;
+    this.w = yer.w;
     // K9: dikey kart 146 → 152 (mini ıstaka, AÇMADI rozeti ve puan arası en az 4 px)
     // K9 sonrası: 152 → 154, yalnız alta uzar (merkez 1 px aşağı; üst kenar ve üstten konumlanan her şey yerinde):
     // "p" alt çizgisi turuncu/turkuaz alt kenara 0,7 px'e iniyordu; şimdi rozete ve kenara ≥ 4 px
-    this.h = vertical ? 154 : 62;
+    this.h = yer.h;
     const { w, h } = this;
     this.root = scene.add.container(x, vertical ? y + 1 : y).setDepth(50);
     this.ring = scene.add.graphics();
@@ -71,8 +77,7 @@ export class SeatView {
     this.at = { x: this.root.x, y: this.root.y };
     this.bg = panelImage(scene, -w / 2, -h / 2, w, h, { r: 16 }, this.at);
 
-    const ax = vertical ? 0 : -w / 2 + 30;
-    const ay = vertical ? -h / 2 + 30 : 0;
+    const { x: ax, y: ay } = yer.avatar;
     // K27: avatar dairesi renk başına bir kez dokuya pişirilir
     const av = scene.add.image(0, 0, '__DEFAULT').setOrigin(0).setScale(1 / RENDER_SCALE);
     this.setAvatar(av, ax, ay, AVATAR_COLORS[seat % 4], false);
@@ -84,27 +89,28 @@ export class SeatView {
     this.root.setData('av', av);
     this.root.setData('avPos', { x: ax, y: ay });
 
-    // K8 N11: ad alanı (dikey: kart içi; yatay: avatardan taş sırtlarına kadar)
-    this.nameMaxW = vertical ? w - 16 : w - 180;
+    // K8 N11: ad alanı (dikey: kart içi; yatay: taş ve durumdan kartın sağına kadar)
+    this.nameMaxW = yer.ad.enCok;
+    const alt: Phaser.GameObjects.Image[] = [];
     if (vertical) {
-      this.nameT = txt(scene, 0, -h / 2 + 54, '', 18, '#fff', 900).setOrigin(0.5, 0);
-      this.countT = txt(scene, 8, -h / 2 + 89, '', 17, UI.cream, 900).setOrigin(0, 0.5);
-      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(-22 + i * 5, -h / 2 + 89, 'tile-back').setScale(0.18));
-      this.badgeBg = scene.add.graphics();
-      this.badgeT = txt(scene, 0, -h / 2 + 119, '', 13, '#fff', 900).setOrigin(0.5);
-      this.scoreT = txt(scene, 0, h / 2 - 5.5, '', 14, UI.goldHex, 900).setOrigin(0.5, 1);
+      // puan şeridi: kartın alt kenarında, köşeleri kartla aynı
+      alt.push(bakedImage(scene, 'koltuk-serit', { x: -w / 2, y: 40, w, h: 38 }, (g) => {
+        g.fillStyle(0x06191b, 0.55);
+        g.fillRoundedRect(-w / 2 + 3, YAN.serit.y, w - 6, YAN.serit.h, { tl: 0, tr: 0, bl: 13, br: 13 });
+      }, this.at));
+      this.nameT = txt(scene, 0, YAN.ad.bos, '', 18, '#fff', 900).setOrigin(0.5, 0);
+      this.scoreT = txt(scene, YAN.puan.x, YAN.puan.y, '', YAN.puan.boy, UI.goldHex, 900).setOrigin(0.5);
     } else {
-      this.nameT = txt(scene, -w / 2 + 60, -h / 2 + 6, '', 18, '#fff', 900);
-      this.scoreT = txt(scene, -w / 2 + 60, -h / 2 + 33, '', 14, UI.goldHex, 900);
-      // K9: taş sırtları biraz küçük ve yukarıda, mini ıstaka altlarında; AÇMADI rozetine ve puan yazısına 4 px+
-      this.countT = txt(scene, w / 2 - 72, -16, '', 17, UI.cream, 900).setOrigin(0, 0.5);
-      for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(w / 2 - 100 + i * 5, -16, 'tile-back').setScale(0.15));
-      this.badgeBg = scene.add.graphics();
-      this.badgeT = txt(scene, w / 2 - 52, 17, '', 14, '#fff', 900).setOrigin(0.5);
+      this.nameT = txt(scene, UST.ad.x, UST.ad.y, '', 18, '#fff', 900);
+      this.scoreT = txt(scene, UST.puan.x, UST.puan.y, '', UST.puan.boy, UI.goldHex, 900);
     }
+    this.countT = txt(scene, yer.sayi.x, yer.sayi.y, '', yer.sayi.boy, UI.cream, 900).setOrigin(0, 0.5);
+    for (let i = 0; i < 3; i++) this.backs.push(scene.add.image(yer.sirt.x + i * 5, yer.sirt.y, 'tile-back').setScale(yer.sirt.olcek));
+    this.badgeBg = scene.add.graphics();
+    this.badgeT = txt(scene, yer.rozet.x, yer.rozet.y, '', 13, '#fff', 900).setOrigin(0.5);
     this.thinkT = txt(scene, 0, h / 2 + 8, '', 14, UI.cream, 800).setOrigin(0.5, 0).setAlign('center').setLineSpacing(-3).setStroke('#06191b', 4);
     this.clock = scene.add.graphics();
-    this.root.add([this.ring, this.bg, av, this.clock, initial, face, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
+    this.root.add([this.ring, this.bg, ...alt, av, this.clock, initial, face, this.nameT, this.countT, ...this.backs, this.badgeBg, this.badgeT, this.scoreT, this.thinkT]);
     scene.events.once('shutdown', () => this.clockEvt?.remove());
   }
 
@@ -132,11 +138,27 @@ export class SeatView {
   private paintStrip(rack: string) {
     this.stripId = rack;
     this.strip?.destroy();
-    const { w, h } = this;
-    // dikey kartta 60×12 (taş sayısının soluna kadar), yatay kartta 40×12 (ad ve puan yazısına girmez)
-    const box = this.vertical ? { x: -52, y: -h / 2 + 91, w: 56, h: 12 } : { x: w / 2 - 116, y: -12, w: 40, h: 12 };
+    // süre halkasının (avatar + 30) sağından taş sayısının soluna kadar
+    const box = this.yer.istaka;
     this.strip = rackImage(this.scene, rack, box.x, box.y, box.w, box.h, [], 4);
     this.root.addAt(this.strip, this.root.getIndex(this.backs[0]));
+  }
+
+  private get yer() {
+    return this.vertical ? YAN : UST;
+  }
+
+  /** Yan kartta adın altındaki sıra doluysa ad yukarıda, boşsa ortada. */
+  private adYeri() {
+    if (this.vertical) this.nameT.setY(this.hediye || this.ciftMark?.visible ? YAN.ad.dolu : YAN.ad.bos);
+  }
+
+  private hediye = false;
+  /** Küçük hediye etiketi kartın üstünde (adın altındaki sıranın sağında) duruyor. */
+  hediyeVar(v: boolean) {
+    if (v === this.hediye) return;
+    this.hediye = v;
+    this.adYeri();
   }
 
   /** Oyuncu kartına dokununca (profil penceresi). */
@@ -186,16 +208,17 @@ export class SeatView {
       this.root.add(this.ownerMark);
     }
     this.ownerMark?.setVisible(!!p.owner);
-    // haftalık çift okey rozeti avatarın sol altında (mühür sol üstte, takım rozeti sağ altta)
+    // haftalık çift okey rozeti: yan kartta adın altındaki sırada, üstteki kartta avatarın sol altında
     const cift = ciftOkeyOn(p.ciftOkey);
     const mor = !!ciftOkeyOn(p.ciftOkeyMor); // Çift Eli'nde kazanılan rozet mor çerçeveli
     if (cift && (!this.ciftMark || this.ciftMark.getData('mor') !== mor)) {
       this.ciftMark?.destroy();
       const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-      this.ciftMark = ciftOkeySeal(this.scene, x - 20, y + 11, 9.5, undefined, mor).setData('mor', mor);
+      this.ciftMark = ciftOkeySeal(this.scene, this.vertical ? 0 : x - 20, this.vertical ? YAN.sira.y : y + 11, 9.5, undefined, mor).setData('mor', mor);
       this.root.add(this.ciftMark);
     }
     this.ciftMark?.setVisible(!!cift);
+    this.adYeri();
     this.countT.setText(`${p.hand.length}`);
     // yan kartlarda uzun durum iki satır: tek satırda ekranın kenarından taşıyordu
     this.thinking = thinking;
@@ -203,10 +226,9 @@ export class SeatView {
 
     const opened = p.opened;
     this.badgeT.setText(opened ? 'AÇTI ✓' : 'AÇMADI');
-    // K9: uzun puan (Takım B · 1234 puan) kartta / rozetin solunda kalır: 14 → 13 px, sığmazsa …
-    const scoreMax = this.vertical ? this.w - 12 : this.badgeT.x - (this.badgeT.width + 16) / 2 - 1.5 - 4 - this.scoreT.x;
-    fitText(this.scoreT, `${team ? `Takım ${team} · ` : ''}${score} puan`, scoreMax, 14, 13);
-    const bw = this.badgeT.width + 16;
+    // eşlide "Takım B · 1234": "puan" yazılırsa dört haneli puan yan karta sığmıyor
+    fitText(this.scoreT, team ? `Takım ${team} · ${score}` : `${score} puan`, this.yer.puan.enCok, this.yer.puan.boy, 13);
+    const bw = this.badgeT.width + this.yer.rozet.pay;
     const bx = this.badgeT.x - bw / 2;
     const by = this.badgeT.y - 10;
     this.badgeBg.clear();
@@ -220,7 +242,7 @@ export class SeatView {
       // takım rozeti avatarın sağ altında (§26 E2: her yerde aynı renk ve harf)
       if (!this.teamTag) {
         const { x, y } = this.root.getData('avPos') as { x: number; y: number };
-        this.teamTag = teamBadge(this.scene, x + 19, y + 18, teamOf(p.seat), 9, 13, 2);
+        this.teamTag = teamBadge(this.scene, x + this.yer.takim.dx, y + this.yer.takim.dy, teamOf(p.seat), 9, 13, 2);
         this.root.add(this.teamTag);
       }
     }
@@ -265,11 +287,11 @@ export class SeatView {
       const g = this.clock;
       g.clear();
       g.lineStyle(5, 0x06191b, 0.85);
-      g.strokeCircle(x, y, 28);
+      g.strokeCircle(x, y, HALKA_R);
       if (f <= 0) return;
       g.lineStyle(4, left <= 10_000 ? 0xff5a4a : UI.gold, 1);
       g.beginPath();
-      g.arc(x, y, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false);
+      g.arc(x, y, HALKA_R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false);
       g.strokePath();
     };
     draw();

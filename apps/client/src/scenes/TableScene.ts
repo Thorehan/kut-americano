@@ -139,6 +139,7 @@ import { showFinishView } from '../ui/finishView';
 import { cardDescription, resultName, tightName } from '../ui/roomRules';
 import { flatRack, noWinnerLine, okeyHeldPenalty, roundMult, roundNote, penaltyRows, seatPoints } from '../view/finishPlan';
 import { SeatView, showBubble } from '../view/SeatView';
+import { YAN } from '../view/koltukYer';
 import { ciftHand, groupOk, splitStage, stagePairs } from '../view/layRules';
 import { shortStatus } from '../view/statusShort';
 import { siraUyarisi } from '../view/siraUyari';
@@ -2353,7 +2354,8 @@ export class TableScene extends Phaser.Scene {
 
   /**
    * Alıcının yanındaki hediye etiketinin yeri: hep masanın dışında (taş, per, atma yeri, deste ve durum yazısı örtülmez).
-   * Ben: profil düğmemin altı; yan oyuncular: panonun altı; üstteki: panonun solu. Kural kartı açıkken orası kartın
+   * Ben: profil düğmemin altı; yan oyuncular: panonun altı (orada durum yazısı varsa panoda adın altındaki sıra, küçük);
+   * üstteki: panonun solu. Kural kartı açıkken orası kartın
    * altında kalır: etiket küçük hâliyle bekleyen yığınlarla ifade düğmesinin arasına geçer.
    */
   private giftSpot(seat: number): HediyeYeri {
@@ -2361,7 +2363,7 @@ export class TableScene extends Phaser.Scene {
     const r = this.seats[seat].root;
     if (seat === 2 && !this.ruleCollapsed && !this.mode.tutorial) return { x: 952, y: 34, maxW: 34, dar: true };
     if (seat === 2) return { x: r.x - 153, y: SEAT_ANCHOR[2].y, maxW: 144, sag: true };
-    return this.seats[seat].noted ? { x: r.x + 49, y: r.y - 55, maxW: 34, dar: true } : { x: r.x, y: r.y + 97, maxW: 140 };
+    return this.seats[seat].noted ? { x: r.x + YAN.sira.hediyeX, y: r.y + YAN.sira.hediyeY, maxW: 34, dar: true, kartta: true } : { x: r.x, y: r.y + 97, maxW: 140 };
   }
 
   /**
@@ -2397,11 +2399,13 @@ export class TableScene extends Phaser.Scene {
     const ad = this.s.players[tag.from]?.name ?? '';
     tag.c?.destroy();
     tag.dar = !!yer.dar;
+    if (seat % 2) this.seats[seat]?.hediyeVar(tag.dar);
     tag.c = hediyeEtiketi(this, tag.id, ad, tag.n, yer).setDepth(55);
     if (keep) return;
     tag.timer?.remove(false);
     tag.timer = this.time.delayedCall(2600, () => {
       this.giftTags[seat] = null;
+      this.seats[seat]?.hediyeVar(false);
       const c = tag.c;
       if (c?.active) this.tweens.add({ targets: c, alpha: 0, duration: dur(160), onComplete: () => c.destroy() });
     });
