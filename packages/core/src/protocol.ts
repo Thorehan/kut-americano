@@ -173,8 +173,10 @@ export type ServerMsg =
    * doğrulanmamış, özel elli oyun, o ay Pass yok ya da eski sunucu). Puanın kendisi profil yanıtındaki `pass` ile gelir.
    * passSinir / okeySinir: yalnız oyun bitince ve yalnız günlük ödül sınırı (odulSinir.ts) bu oyunun puanını / okey KP'sini
    * azalttıysa ya da sıfırladıysa; passPts ve okeyMail azalmış hâliyle gelir (puan kalmadıysa passPts yok). Eski istemci yok sayar.
+   * odulYok: yalnız oyun bitince ve yalnız oyunun çoğu kopuk geçtiyse (kopukOdul.ts): oyun sonu ödülü (XP, derece KP'si, "oyunu bitir /
+   * kazan" görevleri, pot) yok; okeyMail / okeyXp gelirse bağlıyken bitirdiği elin ödülüdür, verilir. Eski istemci yok sayar.
    */
-  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; passPts?: number; passSinir?: true; okeySinir?: true }
+  | { t: 'state'; view: GameState; events: GameEvent[]; online: boolean[]; racks?: (RackLayout | null)[]; turnLeft?: number; nextLeft?: number; nextReady?: boolean[]; nextGo?: boolean; deal?: DealInfo; pause?: PauseInfo; pauseVote?: PauseVoteInfo; pauseCan?: PauseCan; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; passPts?: number; passSinir?: true; okeySinir?: true; odulYok?: true }
   /** Gizli izleyici görünümü: gerçek koltuk sırası, herkesin eli ve ıstaka dizilimi açık. */
   | { t: 'spectate'; code: string; view: GameState; events: GameEvent[]; online: boolean[]; racks: (RackLayout | null)[]; pause?: PauseInfo }
   /** Gizli izleyici, oyun başlamamış (ya da bitmiş) odada: bekleme ekranı. Oyun başlayınca 'spectate' gelir. yourSeat -1. */

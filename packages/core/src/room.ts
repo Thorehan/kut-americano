@@ -6,6 +6,7 @@ import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type MasaId, type RoomPlayer } from './match';
+import { KOPUK_KAPSAM, type KopukOdul, type KopukTur, kopukGecti, kopukTurOku } from './kopukOdul';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
@@ -265,6 +266,8 @@ export interface RoomSnapshot {
   passPts?: number[];
   /** Kopuk oyuncunun yerine botun okeyle bitirdiği eller (oyun geçmişindeki sıra; yalnız varsa). */
   awayWins?: number[];
+  /** Koltuk başına tamamlanan ve kopukken tamamlanan turlar (kopukOdul.ts; yalnız ayar açıkken başlayan oyunda). */
+  turlar?: KopukTur[];
   ready: number[];
   racks: (RackLayout | null)[];
   game: GameState | null;
@@ -333,6 +336,10 @@ export class Room {
   private passPts: number[] = [];
   /** Kopuk oyuncunun yerine botun okeyle bitirdiği eller (`history` sırası): okey ödülü verilmez. */
   private awayWins: number[] = [];
+  /** Oyunun çoğunu kopuk geçirene ödül verilmez (kopukOdul.ts). Yoksa (ayar kapalı) kural da sayaç da yok. */
+  kopukOdul: KopukOdul | null = null;
+  /** Oyun ayar açıkken baştan sayıldıysa koltuk başına turlar; yoksa null ve kural o oyunda çalışmaz. */
+  private turlar: KopukTur[] | null = null;
   /**
    * §61 Faz B: online oyun bitti — koltuğu insan olan, hesabı sunucuda doğrulanmış oyuncuların kimlikleri
    * (davet ödülü sayacı) ve §72 B pass puanı için oyun özeti. Worker'da AccountDO'ya, yerel sunucuda
@@ -1118,6 +1125,7 @@ export class Room {
     this.odulKalan.clear();
     this.odulSoruldu = false;
     this.awayWins = [];
+    this.turlar = this.kopukOdul ? this.seats.map(() => ({ top: 0, kopuk: 0 })) : null;
     this.checkpointKey = '';
     this.pinned = null;
     this.turnClock = null;
@@ -1255,10 +1263,11 @@ export class Room {
     this.paidOut = true;
     const pot = this.fee * this.potOrtaklari().length;
     const winners = this.potWinners(g);
-    const share = Math.floor(pot / winners.length);
+    const share = Math.floor(pot / Math.max(1, winners.length));
     for (const i of this.charged) {
       if (winners.includes(i)) this.kpGonder(i, 'pot', share);
-      else this.seats[i]?.client?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
+      // "kaybettin" bildirimi ücretin bir kısmını geri alma hakkı da açar
+      else if (!KOPUK_KAPSAM.pot || !this.kopukKaldi(i)) this.seats[i]?.client?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
     }
   }
 
@@ -1281,10 +1290,10 @@ export class Room {
     return [...this.charged, ...this.kadroKoltuklari()];
   }
 
-  /** Potu alan koltuklar: pottaki en düşük puan (eşitlikte hepsi). */
+  /** Potu alan koltuklar: pottaki en düşük puan (eşitlikte hepsi). Oyunun çoğunu kopuk geçiren alamaz; kimse kalmazsa boş. */
   private potWinners(g: Game): number[] {
     const score = (i: number) => g.state.players[i].score;
-    const pot = this.potOrtaklari();
+    const pot = this.potOrtaklari().filter((i) => !KOPUK_KAPSAM.pot || !this.kopukKaldi(i));
     const best = Math.min(...pot.map(score));
     return pot.filter((i) => score(i) === best);
   }
@@ -1294,7 +1303,7 @@ export class Room {
    * masaya başka bir oyuncu da oturduysa; yoksa undefined.
    */
   private masaGame(g: Game, seat: number, place: number): MasaGame | undefined {
-    if (!this.table || !this.masaSayilir(seat)) return undefined;
+    if (!this.table || !this.masaSayilir(seat) || (KOPUK_KAPSAM.masa && this.kopukKaldi(seat))) return undefined;
     const { okeys, cifts, eli } = this.ownOkeys(seat);
     const hands = g.state.history.length;
     const won = g.state.history.filter((r) => r.winner === seat).length;
@@ -1319,6 +1328,7 @@ export class Room {
     this.seats.forEach((s, i) => {
       const acct = s?.human ? s.acct : undefined;
       if (!acct || this.seats.findIndex((x) => x?.human && x.acct === acct) !== i) return;
+      if (KOPUK_KAPSAM.kutu && this.kopukKaldi(i)) return;
       const mac = !ozelEl && this.masaSayilir(i);
       if (!mac && (this.isMatch || !s!.tester)) return;
       const score = g.state.players[i].score;
@@ -1348,6 +1358,7 @@ export class Room {
       if (!r || this.seats.findIndex((x) => x?.human && x.acct === s!.acct) !== i) return;
       const masa = this.masaGame(g, i, r.place);
       if (masa) r.masa = masa;
+      if (this.kopukKaldi(i)) r.kopuk = true;
       if (this.onOdulKalan) r.odul = { id: newToken(), tur: this.oyunTuru(i) };
       const { okeys, cifts, eli } = this.ownOkeys(i);
       if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts, ...(eli ? { eli } : {}) };
@@ -1394,6 +1405,7 @@ export class Room {
     if (!g || g.state.phase !== 'gameOver' || isCustomGame(g.state) || !passThemeOf(passMonthKey(Date.now()))) return [];
     const results = this.results(g);
     return this.seats.map((s, i) => {
+      if (KOPUK_KAPSAM.pass && this.kopukKaldi(i)) return 0;
       const r = s?.human && s.acct ? results.find((x) => x.id === s.acct) : undefined;
       return r && this.seats.findIndex((x) => x?.human && x.acct === r.id) === i ? passGamePoints(r) : 0;
     });
@@ -1433,6 +1445,20 @@ export class Room {
       ...((this.passHam()[seat] ?? 0) > (this.passPts[seat] ?? 0) ? { passSinir: true } : {}),
       ...(okey >= 0 && okeyReward(okeys, cifts, eli).kp > okey ? { okeySinir: true } : {}),
     };
+  }
+
+  /** Bu koltuktaki oyuncu oyunun çoğunu kopuk mu geçirdi (yalnız ayar açıkken başlamış oyunda). */
+  private kopukKaldi(seat: number): boolean {
+    return !!this.kopukOdul && !!this.seats[seat]?.human && kopukGecti(this.turlar?.[seat], this.kopukOdul);
+  }
+
+  /** Koltuk bir turunu tamamladıysa sayılır; bağlı değilken sunucunun bitirdiği tur kopuktur. Yayından önce çağrılır. */
+  private turSay(seat: number, events: readonly GameEvent[]) {
+    const t = this.turlar?.[seat];
+    const s = this.seats[seat];
+    if (!t || !s?.human || !events.some((e) => (e.type === 'discard' || e.type === 'roundEnd') && e.seat === seat)) return;
+    t.top++;
+    if (!s.client) t.kopuk++;
   }
 
   /** Oyun sonu durumunda Küt Pass puanı; yazılmadıysa alan yok. */
@@ -1606,6 +1632,7 @@ export class Room {
       return;
     }
     this.pinned = null;
+    this.turSay(seat, r.events);
     if (r.events.some((e) => e.type === 'roundStart')) this.roundStarted();
     this.broadcast(r.events);
     this.payOut();
@@ -2069,6 +2096,7 @@ export class Room {
 
   /** Bu hamleyi kopuk oyuncunun yerine bot yaptı ve eli bitirdi: okeyle bitişin ödülü verilmez. */
   private noteAway(seat: number, events: readonly GameEvent[]) {
+    this.turSay(seat, events);
     const s = this.seats[seat];
     if (s?.human && !s.client && events.some((e) => e.type === 'roundEnd')) this.awayWins.push(this.game!.state.history.length - 1);
   }
@@ -2128,7 +2156,7 @@ export class Room {
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
       ...(ph === 'gameOver' && s.okeyPosta ? this.okeyFields(seat) : {}),
-      ...(ph === 'gameOver' ? { ...this.passField(seat), ...this.sinirAlanlari(seat) } : {}),
+      ...(ph === 'gameOver' ? { ...this.passField(seat), ...this.sinirAlanlari(seat), ...(this.kopukKaldi(seat) && !isCustomGame(this.game.state) ? { odulYok: true as const } : {}) } : {}),
       ...this.pauseFields(seat),
     });
   }
@@ -2356,6 +2384,7 @@ export class Room {
       okeyMail: this.okeyMail.some((n) => n >= 0) ? this.okeyMail : undefined,
       passPts: this.passPts.some((n) => n > 0) ? this.passPts : undefined,
       awayWins: this.awayWins.length ? [...this.awayWins] : undefined,
+      ...(this.turlar ? { turlar: this.turlar.map((t) => ({ ...t })) } : {}),
       ready: [...this.ready].sort((a, b) => a - b),
       racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots], ...(r.step ? { step: [...r.step] } : {}) } : null)),
       game: this.game ? (JSON.parse(JSON.stringify(this.game.state)) as GameState) : null,
@@ -2415,6 +2444,7 @@ export class Room {
     room.okeyMail = snap.okeyMail ?? [];
     room.passPts = snap.passPts ?? [];
     room.awayWins = snap.awayWins ?? [];
+    room.turlar = snap.turlar ?? null;
     room.ready = new Set(snap.ready);
     room.racks = snap.racks;
     room.lastActive = snap.lastActive;
@@ -2564,6 +2594,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     okeyMail: Array.isArray(raw.okeyMail) ? raw.okeyMail.slice(0, SEATS).map((n) => num(n, -1)) : undefined,
     passPts: Array.isArray(raw.passPts) ? raw.passPts.slice(0, SEATS).map((n) => Math.max(0, num(n))) : undefined,
     awayWins: intList(raw.awayWins) ?? undefined,
+    turlar: kopukTurOku(raw.turlar, SEATS) ?? undefined,
     ready: (intList(raw.ready) ?? []).filter(seatIdx),
     racks,
     game,
@@ -2645,6 +2676,8 @@ export interface GameOverResult {
   odul?: OdulOyunu;
   /** Masadaki öbür doğrulanmış hesaplar (yalnız sunucu içinde: arkadaşla biten oyun sayacı; oyunculara gitmez). */
   mates?: string[];
+  /** Oyunun çoğunu kopuk geçirdi: KOPUK_KAPSAM'daki ödüller yazılmaz (yalnız sunucu içinde). */
+  kopuk?: true;
 }
 
 /**

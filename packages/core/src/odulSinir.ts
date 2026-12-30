@@ -1,5 +1,6 @@
 import type { AccountRecord } from './account';
 import { okeyReward } from './ciftOkey';
+import { KOPUK_KAPSAM } from './kopukOdul';
 import { PASS, type PassGame, passGamePoints, passOf, trDayNum } from './pass';
 import type { OkeyMail } from './posta';
 
@@ -79,10 +80,10 @@ export interface OdulOyunu {
 }
 
 /** Biten oyunun ödülünü sınıra göre keser ve sayar (çağıran kaydeder). Oyun önceden sayıldıysa null. */
-export function odulSay(rec: AccountRecord, o: OdulOyunu, game: PassGame, mail: OkeyMail | undefined, a: OdulSinir, now: number): { rec: AccountRecord; pass: number; okey: number } | null {
+export function odulSay(rec: AccountRecord, o: OdulOyunu, game: PassGame & { kopuk?: true }, mail: OkeyMail | undefined, a: OdulSinir, now: number): { rec: AccountRecord; pass: number; okey: number } | null {
   if (rec.odul?.son.includes(o.id)) return null;
   const s = sayacOf(rec, trDayNum(now));
-  const v = odulKes(o.tur, passGamePoints(game), mail ? okeyReward(mail.okeys, mail.cifts, mail.eli).kp : 0, odulKalan(rec, a, now), now);
+  const v = odulKes(o.tur, game.kopuk && KOPUK_KAPSAM.pass ? 0 : passGamePoints(game), mail ? okeyReward(mail.okeys, mail.cifts, mail.eli).kp : 0, odulKalan(rec, a, now), now);
   const mac = o.tur === 'mac';
   return { rec: { ...rec, odul: { d: s.d, oda: s.oda + (o.tur === 'oda' ? v.pass : 0), okey: s.okey + (mac ? 0 : v.okey), son: [...s.son, o.id].slice(-SON) } }, ...v };
 }

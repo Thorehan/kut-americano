@@ -50,6 +50,7 @@ import {
   hesapKarti,
   friendsOpOf,
   ipDigest,
+  type KopukOdul,
   type OdulSinir,
   odulKalan,
   onlineGameDone,
@@ -206,6 +207,8 @@ export interface ServerOptions {
   bildir?: boolean;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (Worker'daki ODUL_SINIR); verilmezse sınır yok. */
   odulSinir?: OdulSinir;
+  /** Oyunun çoğunu kopuk geçirene oyun sonu ödülü yok (Worker'daki KOPUK_ODUL); verilmezse kural yok. */
+  kopukOdul?: KopukOdul;
   /** Maç Ara sırasında hesap başına tek yer (Worker'daki SIRA_TEK); verilmezse kapalı. */
   siraTek?: boolean;
   /** KP hareketleri (Worker'daki KP_DEFTER); verilmezse yazılmaz. */
@@ -731,6 +734,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       for (const id of accts) void guestGameDone(accounts.store(id), game).catch(() => {});
     };
     if (opts.kpDefter) room.onKp = (acct, x) => void kpOyunYaz(accounts.store(acct), x, Date.now()).catch(() => {});
+    room.kopukOdul = opts.kopukOdul ?? null;
     const sinir = opts.odulSinir;
     if (sinir)
       room.onOdulKalan = async (acct) => {

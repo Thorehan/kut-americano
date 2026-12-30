@@ -23,6 +23,7 @@ import { type AccountRecord, type AccountStore, type ApiResult, bumpCount, sha25
 import { adin } from './tiles';
 import { addOkeyMail, type OkeyMail } from './posta';
 import { type OdulOyunu, type OdulSinir, odulSay } from './odulSinir';
+import { KOPUK_KAPSAM } from './kopukOdul';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
 import { applyMasaGame, type MasaGame } from './masa';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
@@ -303,7 +304,7 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu }, sinir: OdulSinir | null = null): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu; kopuk?: true }, sinir: OdulSinir | null = null): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // online masa sayacı (aynı yazma); bu oyun zaten sayıldıysa bildirim ikinci kez gelmiştir
@@ -329,12 +330,14 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
     const ciftOkeyMor = game.mor ? ciftOkey : rec0.ciftOkeyMor;
     rec0 = { ...rec0, ciftOkey, ...(ciftOkeyMor ? { ciftOkeyMor } : {}), ...(rec0.card ? { card: ciftOkeyCard(ciftOkey, rec0.card, now, ciftOkeyMor) } : {}) };
   }
+  // oyunun çoğunu kopuk geçiren (kopukOdul.ts): sayaçlar ve pass puanı artmaz
+  const sayilir = !(game?.kopuk && KOPUK_KAPSAM.sayac);
   // rozet sayacı: masada en az bir arkadaşla biten oyun (arkadaş sayısı ne olursa olsun bir)
-  if (game?.mates?.some((m) => rec0!.social?.friends.some((f) => f.id === m))) rec0 = bumpCount(rec0, 'friendGames');
+  if (sayilir && game?.mates?.some((m) => rec0!.social?.friends.some((f) => f.id === m))) rec0 = bumpCount(rec0, 'friendGames');
   let r = referralOf(rec0);
-  r = { ...r, online: Math.min(r.online + 1, 1e6) };
+  if (sayilir) r = { ...r, online: Math.min(r.online + 1, 1e6) };
   // §72 B: çevrimiçi oyunun pass puanı aynı yazmayla (sunucu sayar; istemci çağıramaz)
-  const pass = game ? applyPassGame(passOf(rec0.pass, now), game, odul?.pass, odul && game.odul?.tur === 'bot' ? trDayNum(now) : undefined) : rec0.pass;
+  const pass = game && !(game.kopuk && KOPUK_KAPSAM.pass) ? applyPassGame(passOf(rec0.pass, now), game, odul?.pass, odul && game.odul?.tur === 'bot' ? trDayNum(now) : undefined) : rec0.pass;
   await store.save({ ...rec0, referral: r, ...(pass ? { pass } : {}) });
   if (!r.by || r.done || r.online < REFERRAL.games) return;
   const by = r.by;

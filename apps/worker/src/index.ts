@@ -209,6 +209,7 @@ import {
   ipDigest,
   type OdulKalan,
   type OdulOyunu,
+  type KopukOdul,
   type OdulSinir,
   odulKalan,
   odulSinirOku,
@@ -277,6 +278,7 @@ import {
   giftCharge,
   type GiftResult,
   kpDefterAcik,
+  kopukOdulOku,
   kpOyunYaz,
   type KpOyunu,
 } from '@kut/core';
@@ -377,6 +379,8 @@ export interface Env extends SsvEnv {
   GENEL_SINIR?: string;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (JSON; core/odulSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ODUL_SINIR?: string;
+  /** Oyunun çoğunu kopuk geçirene oyun sonu ödülü verilmez (JSON; core/kopukOdul.ts). Yoksa ya da bozuksa kural yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
+  KOPUK_ODUL?: string;
   /** '1': Maç Ara sırasında hesap başına tek yer; yeni arama öncekini bitirir. Yoksa denetlenmez. Gizli değişken olarak girilir. */
   SIRA_TEK?: string;
   /** '1': KP hareketleri hesap kaydına yazılır, yolda kaybolan pot ve Pass KP'si fişle ulaşır (core/kpDefter.ts). Yoksa hiçbir şey yazılmaz. Gizli değişken olarak girilir. */
@@ -501,6 +505,18 @@ function odulSinirOf(env: Env): OdulSinir | null {
     if (!odulAyar.ayar) console.error('ODUL_SINIR okunamadı: sınır kapalı');
   }
   return odulAyar.ayar;
+}
+
+// Kopuk geçen oyunun ödül ayarı: değişmedikçe bir kez okunur.
+let kopukAyar: { raw: string; ayar: KopukOdul | null } | null = null;
+function kopukOdulOf(env: Env): KopukOdul | null {
+  const raw = env.KOPUK_ODUL;
+  if (!raw) return null;
+  if (kopukAyar?.raw !== raw) {
+    kopukAyar = { raw, ayar: kopukOdulOku(raw) };
+    if (!kopukAyar.ayar) console.error('KOPUK_ODUL okunamadı: kural kapalı');
+  }
+  return kopukAyar.ayar;
 }
 
 // Eşleşme kadrosu ayarı: değişmedikçe bir kez okunur.
@@ -1077,6 +1093,7 @@ export class RoomDO extends DurableObject<Env> {
         if (hak === 'ok' && target) await kutuStub(this.env).kutuBildir({ from, ...target, neden, oda });
         return hak;
       };
+    room.kopukOdul = kopukOdulOf(this.env);
     if (odulSinirOf(this.env)) room.onOdulKalan = (acct) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).odulKalan();
     if (kpDefterAcik(this.env))
       room.onKp = (acct, x) => {
@@ -1837,7 +1854,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu }): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu; kopuk?: true }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game, odulSinirOf(this.env));
   }
 
