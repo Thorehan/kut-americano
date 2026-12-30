@@ -1,7 +1,7 @@
 import { GAME_W } from '../layout';
 
 /**
- * El sonu ve oyun sonu penceresi açıkken masa şeridinin ("Görev tamamlandı…") yeri: ekranın en altı. Masadaki yerinde
+ * El sonu ve oyun sonu penceresi açıkken masa şeridinin ("Pot senin!" gibi) yeri: ekranın en altı. Masadaki yerinde
  * kalsaydı tablonun bir satırını örterdi. Pencerelerin düğmeleri en altta 666'da biter; şerit tek satırda 678–718.
  * Öbür pencerelerde ve pencere yokken null: şerit masadaki yerini arar.
  * `yolda`: el bitti, pencere birazdan açılacak; şerit doğrudan alttaki yerinde belirir, pencereyle birlikte zıplamaz.
