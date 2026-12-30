@@ -5,6 +5,8 @@ import { fitName, fitText, pressable, txt } from '../ui/text';
 import { bakeTexture, bakedImage, panelImage, repaintPanel } from '../ui/bake';
 import { ownerSeal } from '../ui/ownerMark';
 import { ciftOkeySeal } from '../ui/ciftOkeyRozet';
+import { seriIsareti } from '../ui/seriIsareti';
+import { siraYerleri } from '../seri';
 import { TEAMS, teamBadge } from '../ui/team';
 import { icon } from '../ui/icons';
 import { botFace } from '../ui/badgeIcons';
@@ -16,6 +18,8 @@ import { adHarfi } from './koltukAdi';
 import { HALKA_R, UST, YAN } from './koltukYer';
 
 const AVATAR_COLORS = [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a];
+/** Çift okey rozetinin (r 9,5) kapladığı genişlik. */
+const CIFT_W = 22;
 
 /**
  * Rakip oyuncu kartı: avatar, taş sayısı, kural rozeti, ad, puan ve sıra halkası.
@@ -148,9 +152,18 @@ export class SeatView {
     return this.vertical ? YAN : UST;
   }
 
-  /** Yan kartta adın altındaki sıra doluysa ad yukarıda, boşsa ortada. */
-  private adYeri() {
-    if (this.vertical) this.nameT.setY(this.hediye || this.ciftMark?.visible ? YAN.ad.dolu : YAN.ad.bos);
+  private seriMark: { n: number | undefined; c: Phaser.GameObjects.Container | null } | null = null;
+
+  /** Yan kartta adın altındaki sırayı dizer; sıra doluysa ad yukarıda, boşsa ortada. */
+  private siraDiz() {
+    if (!this.vertical) return;
+    const seri = this.seriMark?.c;
+    const cift = this.ciftMark?.visible ? this.ciftMark : null;
+    this.nameT.setY(this.hediye || seri || cift ? YAN.ad.dolu : YAN.ad.bos);
+    const w = [...(seri ? [seri.getData('w') as number] : []), ...(cift ? [CIFT_W] : [])];
+    const x = siraYerleri(w, YAN.sira.ara, this.hediye ? YAN.sira.sinir : undefined);
+    seri?.setX(x[0]);
+    cift?.setX(x[x.length - 1] + CIFT_W / 2);
   }
 
   private hediye = false;
@@ -158,7 +171,7 @@ export class SeatView {
   hediyeVar(v: boolean) {
     if (v === this.hediye) return;
     this.hediye = v;
-    this.adYeri();
+    this.siraDiz();
   }
 
   /** Oyuncu kartına dokununca (profil penceresi). */
@@ -185,7 +198,8 @@ export class SeatView {
   update(p: PlayerState, active: boolean, mode: GameMode, thinking: string, score = p.score) {
     const team = mode === 'team' ? (teamOf(p.seat) === 0 ? 'A' : 'B') : '';
     const rack = p.card?.rack ?? 'rack-ceviz';
-    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner, !!ciftOkeyOn(p.ciftOkey), !!ciftOkeyOn(p.ciftOkeyMor)].join('|');
+    const seriN = p.isBot ? undefined : p.seri;
+    const sig = [p.name, p.hand.length, p.opened, score, active, team, thinking, rack, !!p.owner, !!ciftOkeyOn(p.ciftOkey), !!ciftOkeyOn(p.ciftOkeyMor), seriN].join('|');
     if (sig === this.last) return;
     this.last = sig;
     if (rack !== this.stripId) this.paintStrip(rack);
@@ -218,7 +232,14 @@ export class SeatView {
       this.root.add(this.ciftMark);
     }
     this.ciftMark?.setVisible(!!cift);
-    this.adYeri();
+    // galibiyet serisi: yan kartta adın altındaki sırada, üstteki kartta sağ altta (yalnız sunucunun yazdığı sayı)
+    if (!this.seriMark || this.seriMark.n !== seriN) {
+      this.seriMark?.c?.destroy();
+      const c = seriIsareti(this.scene, UST.seri.x, this.vertical ? YAN.sira.y : UST.seri.y, this.yer.seriR, seriN, 'sag');
+      if (c) this.root.add(c);
+      this.seriMark = { n: seriN, c };
+    }
+    this.siraDiz();
     this.countT.setText(`${p.hand.length}`);
     // yan kartlarda uzun durum iki satır: tek satırda ekranın kenarından taşıyordu
     this.thinking = thinking;
@@ -227,7 +248,11 @@ export class SeatView {
     const opened = p.opened;
     this.badgeT.setText(opened ? 'AÇTI ✓' : 'AÇMADI');
     // eşlide "Takım B · 1234": "puan" yazılırsa dört haneli puan yan karta sığmıyor
-    fitText(this.scoreT, team ? `Takım ${team} · ${score}` : `${score} puan`, this.yer.puan.enCok, this.yer.puan.boy, 13);
+    const seriW = this.vertical || !this.seriMark?.c ? 0 : (this.seriMark.c.getData('w') as number);
+    const puanW = seriW ? UST.seri.x - seriW - 4 - UST.puan.x : this.yer.puan.enCok;
+    fitText(this.scoreT, team ? `Takım ${team} · ${score}` : `${score} puan`, puanW, this.yer.puan.boy, 13, false);
+    // üstteki kartta "99+" seriyle dört haneli puan: puan kesilmesin, takım yalnız harfiyle yazılır
+    if (team && this.scoreT.width > puanW) fitText(this.scoreT, `${team} · ${score}`, puanW, this.yer.puan.boy, 13);
     const bw = this.badgeT.width + this.yer.rozet.pay;
     const bx = this.badgeT.x - bw / 2;
     const by = this.badgeT.y - 10;

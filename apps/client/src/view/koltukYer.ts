@@ -15,8 +15,9 @@ export const YAN = {
   rozet: { x: 31, y: -26, pay: 10 },
   /** Adın üst kenarı: altındaki sıra boşken ortalanır, doluyken yukarı çıkar. */
   ad: { bos: 4, dolu: -8, enCok: 124 },
-  /** Adın altındaki sıranın ortası: çift okey rozeti ortada, küçük hediye (simge + ×N) onun sağında. */
-  sira: { y: 28, hediyeX: 26, hediyeY: 29 },
+  /** Adın altındaki sıranın ortası: seri simgesi ve çift okey rozeti (seri.ts siraYerleri), küçük hediye (simge + ×N) sağda. */
+  sira: { y: 28, ara: 9, hediyeX: 26, hediyeY: 29, sinir: 11 },
+  seriR: 9,
   serit: { y: 44, h: 30 },
   puan: { x: 0, y: 59, boy: 16, enCok: 124 },
   takim: { dx: 15, dy: 21 },
@@ -32,5 +33,8 @@ export const UST = {
   rozet: { x: -46, y: 14, pay: 12 },
   ad: { x: -2, y: -26, enCok: 138 },
   puan: { x: -2, y: 3, boy: 14, enCok: 138 },
+  /** Seri simgesi: sağ altta, puanın sağında (sağ kenarı). */
+  seri: { x: 137, y: 14 },
+  seriR: 9,
   takim: { dx: 19, dy: 18 },
 };

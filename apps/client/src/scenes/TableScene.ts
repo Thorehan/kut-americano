@@ -83,6 +83,8 @@ import { KAZANIM, kazanimCiz } from '../ui/kazanimCiz';
 import { ESLESME_MS, eslesmeKisileri, eslesmeVar } from '../eslesme';
 import { TEKRAR_KEY, sonArama } from '../tekrarAra';
 import { eslesmeKart } from '../ui/eslesmeKart';
+import { seriIsareti } from '../ui/seriIsareti';
+import { masaSerisi } from '../seri';
 import { REFUND_DAILY, claimHalfRefund, refundableFee, refundsLeft, tableName, takeEconomyNotices } from '../net/economy';
 import {
   BTN,
@@ -146,7 +148,7 @@ import { siraUyarisi } from '../view/siraUyari';
 import { type MasaDugmesi, sonukNeden } from '../view/sonukNeden';
 import { pauseMenuRow } from '../view/pauseText';
 import { PauseView } from '../ui/pauseView';
-import { accountToken, botOkeyReward } from '../account';
+import { accountToken, botOkeyReward, galibiyetSerisi } from '../account';
 import { keepRail, manualRack, railAfterMove, railLocked, railRestore, railSave } from '../view/railKeep';
 import { kindNote, kindNoteSize, kindTitle, kindsField } from '../view/meldKind';
 import { layWaitText } from '../view/layHint';
@@ -1470,7 +1472,7 @@ export class TableScene extends Phaser.Scene {
       this.eslesmeSonra = null;
       sonra?.();
     };
-    this.eslesme = eslesmeKart(this, eslesmeKisileri(s.players, (i) => this.frameOf(i), playerCard().level), kapat);
+    this.eslesme = eslesmeKart(this, eslesmeKisileri(s.players, (i) => this.frameOf(i), playerCard().level, galibiyetSerisi()), kapat);
     this.time.delayedCall(ESLESME_MS, kapat);
   }
 
@@ -7991,6 +7993,10 @@ export class TableScene extends Phaser.Scene {
     c.add(g);
     const col = p.color ?? [0x3b8fe6, 0xd9534f, 0x8e5bd6, 0xe0962a][seat % 4];
     c.add(avatar(this, g, cx - W / 2 + 70, top + 70, 40, col, p.avatar ?? adHarfi(p.name), this.frameOf(seat)));
+    // galibiyet serisi: resmin sağ üstünde, addan önce biter
+    const seri = masaSerisi(p, this.mode.vitrin ? null : galibiyetSerisi());
+    const seriHap = seriIsareti(this, cx - W / 2 + 123, top + 37, 13, seri?.simdi, 'sag');
+    if (seriHap) c.add(seriHap);
     // sağ üst köşe hediye düğmesine ayrıldı: ad ve haplar oraya girmez
     const sag = cx + W / 2 - 200;
     const nameT = fitText(txt(this, cx - W / 2 + 128, top + 40, p.name, 28, '#fff', 900), p.name, sag - (cx - W / 2 + 128), 28, 16, false);
@@ -8044,6 +8050,8 @@ export class TableScene extends Phaser.Scene {
           ['Oyun', `${human.games}`],
           ['Galibiyet', `${human.wins}`],
           ['Oran', human.games ? `%${Math.round((human.wins / human.games) * 100)}` : '—'],
+          // sunucu seriyi yazdıysa iki kutu daha
+          ...(seri ? ([['Seri', `${seri.simdi}`], ['En yüksek', `${seri.en}`]] as [string, string][]) : []),
         ]
       : p.isBot
         ? [
@@ -8051,18 +8059,19 @@ export class TableScene extends Phaser.Scene {
             ['Zorluk', 'Normal'],
           ]
         : []; // kartı gelmemiş oyuncu: yalnız bu oyun
-    // ikişerli kutular
-    const cw = (lw - 8) / 2;
+    // ikişerli kutular; seriyle altı kutu üçerli: iki sıra kalır, vitrin ve "BU OYUN" yerinden oynamaz
+    const su = cells.length > 4 ? 3 : 2;
+    const cw = (lw - 8 * (su - 1)) / su;
     cells.forEach(([k, v], i) => {
-      const x = x0 + (i % 2) * (cw + 8);
-      const y = by + Math.floor(i / 2) * 76;
+      const x = x0 + (i % su) * (cw + 8);
+      const y = by + Math.floor(i / su) * 76;
       g.fillStyle(0x06191b, 0.7);
       g.fillRoundedRect(x, y, cw, 68, 14);
       c.add(txt(this, x + cw / 2, y + 9, k, 14, UI.muted, 900).setOrigin(0.5, 0));
-      c.add(fitText(txt(this, x + cw / 2, y + 45, v, 24, UI.goldHex, 900).setOrigin(0.5), v, cw - 24, 24, 17, false));
+      c.add(fitText(txt(this, x + cw / 2, y + 45, v, 24, UI.goldHex, 900).setOrigin(0.5), v, cw - (su === 3 ? 16 : 24), 24, 17, false));
     });
     // bu oyun: kutuların altında kalan yer (botta tek sıra kutu var, bilgiler alt alta)
-    const gy = by + Math.ceil(cells.length / 2) * 76;
+    const gy = by + Math.ceil(cells.length / su) * 76;
     const gh = by + 268 - gy;
     g.fillStyle(0x06191b, 0.7);
     g.fillRoundedRect(x0, gy, lw, gh, 14);

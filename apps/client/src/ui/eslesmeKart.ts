@@ -3,6 +3,7 @@ import type { EslesmeKisi } from '../eslesme';
 import { GAME_H, GAME_W, UI } from '../layout';
 import { ciftOkeySeal } from './ciftOkeyRozet';
 import { avatar } from './hud';
+import { seriIsareti } from './seriIsareti';
 import { fitName, header, panel, popIn, txt } from './text';
 
 const W = 960;
@@ -29,6 +30,8 @@ export function eslesmeKart(s: Phaser.Scene, kisiler: readonly EslesmeKisi[], ka
     c.add(ag);
     c.add(avatar(s, ag, x, y, R, k.renk, k.resim, k.cerceve));
     if (k.cift) c.add(ciftOkeySeal(s, x - R * 0.78, y + R * 0.78, 14, undefined, k.ciftMor));
+    const seri = seriIsareti(s, x + R * 0.74 - 14, y - R * 0.74, 14, k.seri, 'sol'); // galibiyet serisi, resmin sağ üstü
+    if (seri) c.add(seri);
     c.add(fitName(txt(s, x, y + R + 34, '', 21, k.ben ? UI.goldHex : '#ffffff', 900).setOrigin(0.5), k.ad, 200, 21));
     if (k.seviye !== null) c.add(txt(s, x, y + R + 61, `Seviye ${k.seviye}`, 16, UI.muted, 800).setOrigin(0.5));
   });

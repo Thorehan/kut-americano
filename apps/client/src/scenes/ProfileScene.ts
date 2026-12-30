@@ -1,7 +1,7 @@
 import { balon, sawBalon } from '../balon';
 import { balonCiz } from '../ui/balonCiz';
 import Phaser from 'phaser';
-import { FREE_SET_TIERS } from '@kut/core';
+import { FREE_SET_TIERS, type SeriView } from '@kut/core';
 import { GAME_H, GAME_W, RENDER_SCALE, UI } from '../layout';
 import { DUR, HAPTIC, applyMotion, fadeDur, motionReduced } from '../ui/tokens';
 import {
@@ -62,10 +62,12 @@ import { netButton, netYok } from '../ui/internetsiz';
 import { IconName, icon } from '../ui/icons';
 import { BadgeIcon, badgeIcon } from '../ui/badgeIcons';
 import { avatar, creamTile, groove, kpPill, sectionTitle, menuBackdrop } from '../ui/hud';
-import { canPlayOnline, ciftOkeyMorUntil, ciftOkeyUntil, isOwnerAccount, onCiftOkey, onOnlineProgress, onlineProgress } from '../account';
+import { canPlayOnline, ciftOkeyMorUntil, ciftOkeyUntil, galibiyetSerisi, isOwnerAccount, onCiftOkey, onGalibiyetSerisi, onOnlineProgress, onlineProgress } from '../account';
 import { MASA_SEVIYE } from '../view/masaKilit';
 import { ciftOkeyLabel, ciftOkeyPill, ciftOkeySeal } from '../ui/ciftOkeyRozet';
 import { ownerPill, ownerPillWidth, ownerSeal } from '../ui/ownerMark';
+import { seriIsareti } from '../ui/seriIsareti';
+import { seriYazi } from '../seri';
 import { showNotice } from '../ui/notice';
 import type { TableData, Vitrin } from './MenuScene';
 import { infoBadge } from '../ui/handsInfo';
@@ -278,9 +280,11 @@ export class ProfileScene extends Phaser.Scene {
     // haftalık çift okey rozeti sunucunun profil yanıtıyla gelir: değişince profil sekmesi yeniden çizilir
     const offCift = onCiftOkey(() => this.sys.isActive() && this.tab === 0 && this.redraw());
     const offMasa = onOnlineProgress(() => this.sys.isActive() && this.tab === 0 && this.redraw());
+    const offSeri = onGalibiyetSerisi(() => this.sys.isActive() && this.tab === 0 && this.redraw());
     this.events.once('shutdown', () => {
       offCift();
       offMasa();
+      offSeri();
       if (!this.pv) return;
       this.pv = null;
       this.scene.stop('table');
@@ -445,6 +449,8 @@ export class ProfileScene extends Phaser.Scene {
     // §64: yapımcı (sunucu doğruladıysa) — avatarda taç mührü, isim altında altın hap
     const owner = isOwnerAccount();
     if (owner) c.add(ownerSeal(this, cx - 52, 160, 15, true));
+    const seriHap = seriIsareti(this, cx + 38, 156, 17, galibiyetSerisi()?.simdi, 'sol'); // galibiyet serisi: avatarın sağ üstü
+    if (seriHap) c.add(seriHap);
     const cift = ciftOkeyUntil();
     if (cift) c.add(ciftOkeySeal(this, cx - 58, 266, 22, cift, !!ciftOkeyMorUntil())); // haftalık çift okey rozeti: avatarın sol altı
     // test oyuncusu ve yapımcı etiketleri isim altında yan yana, ortalı (dokununca açıklama). Yapımcı hapı
@@ -569,13 +575,29 @@ export class ProfileScene extends Phaser.Scene {
     ];
     const tg = this.add.graphics();
     c.add(tg);
+    // galibiyet serisi şeridi: sunucu sayıyı bildirdiyse (0 da yazılır); kutular o zaman biraz alçalır
+    const seri = galibiyetSerisi();
+    if (seri) this.seriSeridi(c, tg, seri);
+    const o = seri ? { y0: 276, adim: 132, h: 112, v: 42, k: 81 } : { y0: 196, adim: 160, h: 138, v: 54, k: 100 };
     stats.forEach(([v, k], i) => {
       const x = 490 + (i % 4) * 184;
-      const y = 196 + Math.floor(i / 4) * 160;
-      creamTile(tg, x, y, 168, 138, 18, 8);
-      c.add(fitText(txt(this, x + 84, y + 54, '', 34, DARK, 900).setOrigin(0.5), v, 144, 34, 16, false));
-      c.add(txt(this, x + 84, y + 100, k, 16, SOFT, 900).setOrigin(0.5));
+      const y = o.y0 + Math.floor(i / 4) * o.adim;
+      creamTile(tg, x, y, 168, o.h, 18, 8);
+      c.add(fitText(txt(this, x + 84, y + o.v, '', 34, DARK, 900).setOrigin(0.5), v, 144, 34, 16, false));
+      c.add(txt(this, x + 84, y + o.k, k, 16, SOFT, 900).setOrigin(0.5));
     });
+  }
+
+  /** "Galibiyet serisi | En yüksek seri": alev, simge resimde görünürken renkli. */
+  private seriSeridi(c: Phaser.GameObjects.Container, g: Phaser.GameObjects.Graphics, s: SeriView) {
+    const y = 224;
+    creamTile(g, 490, 196, 720, 62, 18, 6);
+    g.fillStyle(0x123c41, 0.18).fillRect(859, y - 16, 2, 32);
+    c.add(this.add.image(524, y, icon('flame')).setDisplaySize(34, 34).setTint(seriYazi(s.simdi) ? 0xd9622a : 0xa9a08c));
+    for (const [ad, n, x0, x1] of [['Galibiyet serisi', s.simdi, 550, 836], ['En yüksek seri', s.en, 884, 1186]] as const) {
+      const t = txt(this, x0, y, ad, 18, SOFT, 900).setOrigin(0, 0.5);
+      c.add([t, fitText(txt(this, x1, y, '', 30, DARK, 900).setOrigin(1, 0.5), `${n}`, x1 - x0 - t.width - 12, 30, 16, false)]);
+    }
   }
 
   /** Kural bazında istatistik: her kuralda oynanan, açılan, bitirilen el (kayan kartlar). */

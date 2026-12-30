@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { CONTRACTS, CUSTOM_BASE, type CustomContract, contractOf, FULL_ORDER, SHORT_ORDER, GameLength, GameMode, GameState, RuleOrder, SPECIAL_ORDER, normalizeCode, roundsFor } from '@kut/core';
 import { checkGrants, claimReferral, onGrants, takeGrants, checkOwnerOnce, deleteAccountWith, isOwnerAccount, nameLostFlag, onNameState, onOwnerState, onSessionDropped, onTesterState, ownerNewTesters, redeemCode, requestPersistentStorage, sessionDropped, authStatus, canPlayOnline, guestMatches, loginName, movePending, movedAway, onAuthState, nickRight, testerConfirmed, onOnlineProgress } from '../account';
 import { ownerSeal } from '../ui/ownerMark';
+import { seriIsareti } from '../ui/seriIsareti';
+import { galibiyetSerisi, onGalibiyetSerisi } from '../account';
 import type { OnlineController } from '../controller';
 import { connection } from '../net/connection';
 import { QueueEvent, matchQueue } from '../net/matchmaking';
@@ -658,6 +660,16 @@ export class MenuScene extends Phaser.Scene {
       if (seal.active) seal.setVisible(isOwnerAccount());
     });
     this.events.once('shutdown', offOwner);
+    // galibiyet serisi: avatarın sağ üstünde, addan önce biter (sunucunun sayısı; yanıt gelince yenilenir)
+    let seri = seriIsareti(this, 87, 27, 9, galibiyetSerisi()?.simdi, 'sag');
+    const seriYeri = this.add.container(0, 0, seri ? [seri] : []);
+    const offSeri = onGalibiyetSerisi(() => {
+      if (!seriYeri.active) return;
+      seri?.destroy();
+      seri = seriIsareti(this, 87, 27, 9, galibiyetSerisi()?.simdi, 'sag');
+      if (seri) seriYeri.add(seri);
+    });
+    this.events.once('shutdown', offSeri);
     // seviye: safran çini yıldızı
     const st = this.add.graphics();
     st.fillStyle(0x06191b, 1);
