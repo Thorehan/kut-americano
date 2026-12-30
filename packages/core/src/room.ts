@@ -642,7 +642,10 @@ export class Room {
       if (s.client && s.client !== client) s.client.close();
       s.client = client;
       s.durdur = hasCap(look.caps, CAP_PAUSE);
+      s.okeyPosta = hasCap(look.caps, CAP_OKEY_MAIL) || undefined;
+      s.hediye = hasCap(look.caps, CAP_GIFT) || undefined;
       s.kpFis = hasCap(look.caps, CAP_KP_FIS) || undefined;
+      s.giftOff = undefined;
       client.send({ t: 'joined', code: this.code, token: s.token, seat });
       this.touch();
       if (this.game) {
