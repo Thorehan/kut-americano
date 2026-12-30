@@ -81,8 +81,9 @@ describe('kendi kendine oynama (yalnız deneme derlemesi)', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+  /** Oynatıcının kendi adımıyla (250 ms) ilerler: koşul sağlandığı anda durur. */
   const ilerle = (sart: () => boolean, enCokSn = 1800) => {
-    for (let i = 0; i < enCokSn && !sart(); i++) vi.advanceTimersByTime(1000);
+    for (let i = 0; i < enCokSn * 4 && !sart(); i++) vi.advanceTimersByTime(250);
   };
 
   it('pencereleri geçer, Kısa oyunu sonuna kadar oynar, Sonuçlar göründükten sonra biter', () => {
