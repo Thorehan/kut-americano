@@ -12,6 +12,7 @@ import { PlayerCard, cleanCard } from './game';
 import { cleanAvatar } from './yuzler';
 import { NAME_MAX_TESTER } from './nametext';
 import type { MasaView } from './masa';
+import { seriAlan, type SeriAlan, type SeriView } from './seri';
 import type { GuestView } from './misafir';
 import { type EslesmeEk, KADRO_TUTMA_MS, type KadroDefteri, kadroOyuncusu, kadroSec } from './kadroAyar';
 import type { KadroAdlari } from './kadroAd';
@@ -32,7 +33,7 @@ export interface RoomPlayer extends MatchPlayer {
   kadro?: number;
 }
 
-export interface MatchSeat extends MatchPlayer {
+export interface MatchSeat extends MatchPlayer, SeriAlan {
   /** null: henüz cevap yok. */
   accepted: boolean | null;
   bot?: boolean;
@@ -134,6 +135,8 @@ interface Entry extends RoomPlayer {
   client: MMClient;
   /** Kapının doğruladığı hesap; yalnız SIRA_TEK açıkken. Bellekte durur, odaya ve oyunculara gitmez. */
   acct?: string;
+  /** Hesabın galibiyet serisi (kapı hesabı okuduysa); eşleşme penceresinde görünür. */
+  seri?: SeriView;
   since: number;
   /** Boş koltukların eşleşme kadrosundan dolacağı an (ayar kapalıyken ya da bu arama seçilmediyse yok). */
   ekAt?: number;
@@ -207,8 +210,8 @@ export class Matchmaker {
     }
   }
 
-  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı · `acct`: sırada tek yeri olacak hesap (QueueGate). */
-  handle(client: MMClient, msg: MMClientMsg, guest?: string, acct?: string) {
+  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı · `acct`: sırada tek yeri olacak hesap (QueueGate) · `seri`: hesabın galibiyet serisi. */
+  handle(client: MMClient, msg: MMClientMsg, guest?: string, acct?: string, seri?: SeriView) {
     switch (msg.t) {
       case 'ping':
         client.send({ t: 'pong' });
@@ -216,7 +219,7 @@ export class Matchmaker {
       case 'queue': {
         if (this.find(client)) return;
         if (acct) this.tekYer(acct);
-        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, ekAt: this.ekZamani(cleanTable(msg.table)) });
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, seri, ekAt: this.ekZamani(cleanTable(msg.table)) });
         if (this.ek()?.masalar.includes(cleanTable(msg.table))) void this.adlar?.denetle();
         this.broadcastQueue();
         this.tick();
@@ -341,7 +344,7 @@ export class Matchmaker {
 
   private sendMatch(p: Pending) {
     const seats: MatchSeat[] = [
-      ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i] })),
+      ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i], ...seriAlan(e.seri) })),
       ...(p.kadro?.players ?? []).map((k, i) => ({ name: k.name, avatar: k.avatar, color: k.color, accepted: p.kadro!.hazir[i] || null })),
       ...Array.from({ length: p.bots }, () => ({ name: 'Bot', avatar: '🤖', accepted: true, bot: true })),
     ];

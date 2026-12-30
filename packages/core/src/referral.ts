@@ -24,6 +24,7 @@ import { adin } from './tiles';
 import { addOkeyMail, type OkeyMail } from './posta';
 import { type OdulOyunu, type OdulSinir, odulSay } from './odulSinir';
 import { KOPUK_KAPSAM } from './kopukOdul';
+import { applySeri, seriCard, type SeriOyunu } from './seri';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
 import { applyMasaGame, type MasaGame } from './masa';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
@@ -304,13 +305,17 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu; kopuk?: true }, sinir: OdulSinir | null = null): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu }, sinir: OdulSinir | null = null): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // online masa sayacı (aynı yazma); bu oyun zaten sayıldıysa bildirim ikinci kez gelmiştir
   if (game?.masa) {
     if (rec0.masa?.last === game.masa.id) return;
     rec0 = { ...rec0, masa: applyMasaGame(rec0.masa, game.masa) };
+  }
+  if (game?.seri) {
+    const seri = applySeri(rec0.seri, game.seri);
+    rec0 = { ...rec0, seri, ...(rec0.card ? { card: seriCard(seri, rec0.card, now) } : {}) };
   }
   // günlük ödül sınırı (yalnız ayar açıkken): sayaç aynı yazmayla
   const odul = sinir && game?.odul ? odulSay(rec0, game.odul, game, game.mail, sinir, now) : undefined;

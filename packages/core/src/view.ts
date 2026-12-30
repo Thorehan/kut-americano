@@ -54,6 +54,8 @@ const OYUNCU: Alanlar<PlayerState> = {
   owner: 1,
   ciftOkey: 1,
   ciftOkeyMor: 1,
+  seri: 1,
+  enSeri: 1,
   opened: 1,
   openedThisTurn: 1,
   score: 1,

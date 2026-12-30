@@ -210,6 +210,9 @@ import {
   type OdulKalan,
   type OdulOyunu,
   type KopukOdul,
+  type SeriOyunu,
+  type SeriView,
+  type SeriYarim,
   type OdulSinir,
   odulKalan,
   odulSinirOku,
@@ -279,6 +282,7 @@ import {
   type GiftResult,
   kpDefterAcik,
   kopukOdulOku,
+  seriYarim,
   kpOyunYaz,
   type KpOyunu,
 } from '@kut/core';
@@ -889,13 +893,13 @@ async function testerPass(env: Env, auth: string | null, pass: unknown, ip: stri
  * Hesap anahtarı doğrulanırsa odaya giden bilgiler (§64 R1): test oyuncusu mu, oyunun yapımcısı mı
  * (OWNER_IDS), kayıtlı oyun adı. Anahtar tutmazsa null.
  */
-async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] } | null> {
+async function accountFacts(env: Env, auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView } | null> {
   const tok = parseToken(auth);
   if (!tok) return null;
   const r = (await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(tok.id)).request('tester', tok.secret, null)) as ApiResult;
   if (r.status !== 200) return null;
-  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] };
-  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz };
+  const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView };
+  return { tester: !!b.tester, owner: ownerIdsOf(env.OWNER_IDS).includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz, seri: b.seri };
 }
 
 function newCode(): string {
@@ -1100,11 +1104,15 @@ export class RoomDO extends DurableObject<Env> {
         const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).kpOyun(x);
         this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez yazılmaz
       };
+    room.onSeri = (acct, x) => {
+      const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).seriYarim(x);
+      this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez sayılmaz
+    };
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
         // okey ödülü, masa sayacı ya da ödül sınırı varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
-        void send().catch(() => (game.mail || game.masa || game.odul ? send() : undefined)).catch(() => {});
+        void send().catch(() => (game.mail || game.masa || game.odul || game.seri ? send() : undefined)).catch(() => {});
       }
     };
     return room;
@@ -1854,8 +1862,13 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu; kopuk?: true }): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game, odulSinirOf(this.env));
+  }
+
+  /** Yalnız RoomDO'dan: bu hesabın Maç Ara oyunu yarıda kaldı (core/seri.ts). */
+  async seriYarim(x: SeriYarim): Promise<void> {
+    await seriYarim(this.store(), x);
   }
 
   /** Yalnız RoomDO'dan: bugün kalan ödül hakkı (ayar kapalıysa ya da hesap yoksa null). */
@@ -2233,7 +2246,7 @@ export class MatchmakerDO extends DurableObject<Env> {
       tekYer: this.env.SIRA_TEK === '1',
       facts: (t) => accountFacts(this.env, `Bearer ${t}`),
       alive: () => !closed,
-      run: (m, guest, acct) => this.mm.handle(client, m, guest, acct),
+      run: (m, guest, acct, seri) => this.mm.handle(client, m, guest, acct, seri),
       send: client.send,
     });
     const sayac = new IletiSayaci();

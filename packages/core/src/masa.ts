@@ -9,6 +9,7 @@
  */
 import { TUM_MASALAR, cleanTable, ekMasaMi, type EkMasaId, type MMClientMsg, type MMServerMsg, type MasaId, type TableId } from './match';
 import { NEED_ACCOUNT } from './auth';
+import type { SeriView } from './seri';
 import { isPassYuzu, yuzAcik } from './yuzler';
 import { GUEST_NO_ACCOUNT, GUEST_OVER, guestView } from './misafir';
 
@@ -154,10 +155,10 @@ export class QueueGate {
       /** Sırada hesap başına tek yer (SIRA_TEK): her masada hesap okunur. */
       tekYer?: boolean;
       /** Hesap anahtarı → kayıt durumu ve sayaçlar (tutmazsa null). */
-      facts(token: string): Promise<{ id?: string; registered: boolean; masa?: MasaView; guestGames?: number; yuz?: string[] } | null>;
+      facts(token: string): Promise<{ id?: string; registered: boolean; masa?: MasaView; guestGames?: number; yuz?: string[]; seri?: SeriView } | null>;
       alive(): boolean;
-      /** `guest`: maçı hakkından sayılacak misafir hesabı · `acct`: yalnız `tekYer` açıkken, doğrulanmış hesap. */
-      run(m: MMClientMsg, guest?: string, acct?: string): void;
+      /** `guest`: maçı hakkından sayılacak misafir hesabı · `acct`: yalnız `tekYer` açıkken, doğrulanmış hesap · `seri`: hesap okunduysa. */
+      run(m: MMClientMsg, guest?: string, acct?: string, seri?: SeriView): void;
       send(m: MMServerMsg): void;
     },
   ) {}
@@ -171,8 +172,8 @@ export class QueueGate {
     }
     const job = (this.chain ?? Promise.resolve())
       .then(async () => {
-        const go: { m: MMClientMsg; guest?: string; acct?: string } | null = check ? await this.allowed(m as Queue, kapi) : { m };
-        if (go && this.o.alive()) this.o.run(go.m, go.guest, go.acct);
+        const go: { m: MMClientMsg; guest?: string; acct?: string; seri?: SeriView } | null = check ? await this.allowed(m as Queue, kapi) : { m };
+        if (go && this.o.alive()) this.o.run(go.m, go.guest, go.acct, go.seri);
       })
       .catch((e) => console.error('mesaj hatası', e))
       .finally(() => {
@@ -182,7 +183,7 @@ export class QueueGate {
     return job;
   }
 
-  private async allowed(gelen: Queue, kapi: boolean): Promise<{ m: Queue; guest?: string; acct?: string } | null> {
+  private async allowed(gelen: Queue, kapi: boolean): Promise<{ m: Queue; guest?: string; acct?: string; seri?: SeriView } | null> {
     let m = gelen;
     const table = cleanTable(m.table);
     if (ekMasaMi(table) && this.o.ekMasa === false) {
@@ -193,7 +194,7 @@ export class QueueGate {
     const f = typeof m.acc === 'string' && m.acc ? await this.o.facts(m.acc).catch(() => ((failed = true), null)) : null;
     if (!this.o.alive()) return null;
     if (isPassYuzu(m.avatar) && !yuzAcik(m.avatar, f?.yuz)) m = { ...m, avatar: undefined };
-    const acct = this.o.tekYer && f?.id ? { acct: f.id } : {}; // hesap okunamadıysa arama yine sürer
+    const acct = { ...(this.o.tekYer && f?.id ? { acct: f.id } : {}), ...(f?.seri ? { seri: f.seri } : {}) }; // hesap okunamadıysa arama yine sürer
     if (!kapi) return { m, ...acct };
     const no = (message: string, more: object = {}) => {
       this.o.send({ t: 'matchFailed', requeued: false, message, ...more });

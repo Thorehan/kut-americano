@@ -51,6 +51,8 @@ import {
   friendsOpOf,
   ipDigest,
   type KopukOdul,
+  type SeriView,
+  seriYarim,
   type OdulSinir,
   odulKalan,
   onlineGameDone,
@@ -703,13 +705,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null, Date.now(), undefined, undefined, undefined, null, ucretli);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz, seri: b.seri };
   }
 
   const wss = new WebSocketServer({
@@ -741,6 +743,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const rec = await accounts.store(acct).load();
         return rec && odulKalan(rec, sinir, Date.now());
       };
+    room.onSeri = (acct, x) => void seriYarim(accounts.store(acct), x).catch(() => {});
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game, opts.odulSinir).catch(() => {});
     };
@@ -822,7 +825,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         tekYer: opts.siraTek,
         facts: (t) => accountFacts(`Bearer ${t}`),
         alive: () => ws.readyState === WebSocket.OPEN,
-        run: (m, guest, acct) => matchmaker.handle(mmc, m, guest, acct),
+        run: (m, guest, acct, seri) => matchmaker.handle(mmc, m, guest, acct, seri),
         send: mmc.send,
       });
       ws.on('message', (data) => {
