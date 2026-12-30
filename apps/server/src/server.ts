@@ -202,6 +202,8 @@ export interface ServerOptions {
   bildir?: boolean;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (Worker'daki ODUL_SINIR); verilmezse sınır yok. */
   odulSinir?: OdulSinir;
+  /** Maç Ara sırasında hesap başına tek yer (Worker'daki SIRA_TEK); verilmezse kapalı. */
+  siraTek?: boolean;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
   /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
@@ -792,9 +794,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         login: fullLogin,
         guests,
         ekMasa,
+        tekYer: opts.siraTek,
         facts: (t) => accountFacts(`Bearer ${t}`),
         alive: () => ws.readyState === WebSocket.OPEN,
-        run: (m, guest) => matchmaker.handle(mmc, m, guest),
+        run: (m, guest, acct) => matchmaker.handle(mmc, m, guest, acct),
         send: mmc.send,
       });
       ws.on('message', (data) => {

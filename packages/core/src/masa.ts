@@ -151,26 +151,28 @@ export class QueueGate {
       guests?: number;
       /** Ek masalar açık mı (ekMasaAcik); verilmezse açık. */
       ekMasa?: boolean;
+      /** Sırada hesap başına tek yer (SIRA_TEK): her masada hesap okunur. */
+      tekYer?: boolean;
       /** Hesap anahtarı → kayıt durumu ve sayaçlar (tutmazsa null). */
       facts(token: string): Promise<{ id?: string; registered: boolean; masa?: MasaView; guestGames?: number; yuz?: string[] } | null>;
       alive(): boolean;
-      /** `guest`: maçı hakkından sayılacak misafir hesabı. */
-      run(m: MMClientMsg, guest?: string): void;
+      /** `guest`: maçı hakkından sayılacak misafir hesabı · `acct`: yalnız `tekYer` açıkken, doğrulanmış hesap. */
+      run(m: MMClientMsg, guest?: string, acct?: string): void;
       send(m: MMServerMsg): void;
     },
   ) {}
 
   receive(m: MMClientMsg): Promise<void> {
     const kapi = m.t === 'queue' && (this.o.login || !!this.o.guests || !!TABLE_LOCKS[cleanTable(m.table)]);
-    const check = kapi || (m.t === 'queue' && isPassYuzu(m.avatar));
+    const check = kapi || (m.t === 'queue' && (isPassYuzu(m.avatar) || !!this.o.tekYer));
     if (!check && !this.chain) {
       this.o.run(m);
       return Promise.resolve();
     }
     const job = (this.chain ?? Promise.resolve())
       .then(async () => {
-        const go: { m: MMClientMsg; guest?: string } | null = check ? await this.allowed(m as Queue, kapi) : { m };
-        if (go && this.o.alive()) this.o.run(go.m, go.guest);
+        const go: { m: MMClientMsg; guest?: string; acct?: string } | null = check ? await this.allowed(m as Queue, kapi) : { m };
+        if (go && this.o.alive()) this.o.run(go.m, go.guest, go.acct);
       })
       .catch((e) => console.error('mesaj hatası', e))
       .finally(() => {
@@ -180,7 +182,7 @@ export class QueueGate {
     return job;
   }
 
-  private async allowed(gelen: Queue, kapi: boolean): Promise<{ m: Queue; guest?: string } | null> {
+  private async allowed(gelen: Queue, kapi: boolean): Promise<{ m: Queue; guest?: string; acct?: string } | null> {
     let m = gelen;
     const table = cleanTable(m.table);
     if (ekMasaMi(table) && this.o.ekMasa === false) {
@@ -191,7 +193,8 @@ export class QueueGate {
     const f = typeof m.acc === 'string' && m.acc ? await this.o.facts(m.acc).catch(() => ((failed = true), null)) : null;
     if (!this.o.alive()) return null;
     if (isPassYuzu(m.avatar) && !yuzAcik(m.avatar, f?.yuz)) m = { ...m, avatar: undefined };
-    if (!kapi) return { m };
+    const acct = this.o.tekYer && f?.id ? { acct: f.id } : {}; // hesap okunamadıysa arama yine sürer
+    if (!kapi) return { m, ...acct };
     const no = (message: string, more: object = {}) => {
       this.o.send({ t: 'matchFailed', requeued: false, message, ...more });
       return null;
@@ -203,7 +206,7 @@ export class QueueGate {
       const misafir = guestView(limit, f.guestGames);
       if (!f.registered && !misafir.left) return no(GUEST_OVER, { reason: 'kayit', misafir });
     } else if (this.o.login && !f?.registered) return no(NEED_ACCOUNT, { reason: 'kayit' });
-    const go = limit && !f!.registered ? { m, guest: f!.id } : { m };
+    const go = limit && !f!.registered ? { m, guest: f!.id, ...acct } : { m, ...acct };
     if (!TABLE_LOCKS[table]) return go;
     if (failed) return no(LOCK_CHECK_FAILED);
     const masa = f?.masa ?? masaView(undefined);

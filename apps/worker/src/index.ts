@@ -368,6 +368,8 @@ export interface Env extends SsvEnv {
   GENEL_SINIR?: string;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (JSON; core/odulSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ODUL_SINIR?: string;
+  /** '1': Maç Ara sırasında hesap başına tek yer; yeni arama öncekini bitirir. Yoksa denetlenmez. Gizli değişken olarak girilir. */
+  SIRA_TEK?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ESLESME_EK?: string;
   ESLESME_KADRO?: string;
@@ -2161,9 +2163,10 @@ export class MatchmakerDO extends DurableObject<Env> {
       login: loginOpen(this.env),
       guests: guestLimit(this.env),
       ekMasa: ekMasaAcik(this.env.EK_MASA),
+      tekYer: this.env.SIRA_TEK === '1',
       facts: (t) => accountFacts(this.env, `Bearer ${t}`),
       alive: () => !closed,
-      run: (m, guest) => this.mm.handle(client, m, guest),
+      run: (m, guest, acct) => this.mm.handle(client, m, guest, acct),
       send: client.send,
     });
     const sayac = new IletiSayaci();

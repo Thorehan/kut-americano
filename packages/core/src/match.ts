@@ -131,6 +131,8 @@ export type CreateMatchRoom = (players: RoomPlayer[], pref: MatchPref, table: Ma
 
 interface Entry extends RoomPlayer {
   client: MMClient;
+  /** Kapının doğruladığı hesap; yalnız SIRA_TEK açıkken. Bellekte durur, odaya ve oyunculara gitmez. */
+  acct?: string;
   since: number;
   /** Boş koltukların eşleşme kadrosundan dolacağı an (ayar kapalıyken ya da bu arama seçilmediyse yok). */
   ekAt?: number;
@@ -151,6 +153,9 @@ interface Pending {
 }
 
 const SEATS = 4;
+
+/** Aynı hesap başka bir yerden sıraya girince önceki aramaya gider. */
+export const SIRA_BASKA_YER = 'Bu hesapla başka bir yerde maç aranıyor. Buradaki arama durdu.';
 
 export class Matchmaker {
   queue: Entry[] = [];
@@ -190,15 +195,25 @@ export class Matchmaker {
     return this.now() + ek.bekle[0] + (ek.bekle[1] - ek.bekle[0]) * secureRand();
   }
 
-  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı (QueueGate). */
-  handle(client: MMClient, msg: MMClientMsg, guest?: string) {
+  /** Hesabın önceki araması biter, yenisi geçerli olur: kopup dönen oyuncu eski bağlantısına takılmaz. Kurulmakta olan maça dokunulmaz. */
+  private tekYer(acct: string) {
+    const eski = [...this.queue, ...this.pending.flatMap((p) => (p.starting ? [] : p.entries))].filter((e) => e.acct === acct);
+    for (const { client } of eski) {
+      this.remove(client);
+      client.send({ t: 'matchFailed', requeued: false, message: SIRA_BASKA_YER });
+    }
+  }
+
+  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı · `acct`: sırada tek yeri olacak hesap (QueueGate). */
+  handle(client: MMClient, msg: MMClientMsg, guest?: string, acct?: string) {
     switch (msg.t) {
       case 'ping':
         client.send({ t: 'pong' });
         return;
       case 'queue': {
         if (this.find(client)) return;
-        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, ekAt: this.ekZamani(cleanTable(msg.table)) });
+        if (acct) this.tekYer(acct);
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, ekAt: this.ekZamani(cleanTable(msg.table)) });
         this.broadcastQueue();
         this.tick();
         this.ensureTimer();
