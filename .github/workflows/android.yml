@@ -56,6 +56,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - name: Yayın derlemesinde kendi kendine oynama kodu yok
+        run: node apps/client/tools/cihaz-testi/paket-denetle.mjs yok apps/client/dist
       - name: Web derlemesini uygulamaya kopyala
         working-directory: apps/client
         run: npx cap sync android

@@ -1,0 +1,88 @@
+name: Sanal telefonda oyun testi (Android)
+
+# Oyun, GitHub makinesindeki sanal Android telefonlarında kendi kendine bir Botlarla Oyna Kısa oyunu oynar.
+# YALNIZ elle başlar: Actions → Sanal telefonda oyun testi (Android) → Run workflow. Hesap, anahtar ve kota istemez.
+# Sonuç koşu özetinde; ekran görüntüleri ve kayıtlar koşunun eklerinde ("goruntuler-...").
+#
+# Buradaki APK oyun sunucusuna BAĞLANMAZ (VITE_SERVER_URL çözülmeyen bir ad). Kendi kendine oynama kodu yalnız
+# VITE_KENDI_OYNA ile derlenir; bu bayrağı başka hiçbir iş akışı vermez, yayın derlemeleri paket-denetle.mjs ile denetlenir.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanal-telefon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Web derlemesi (sunucusuz, kendi kendine oynar)
+        run: npm run build
+        env:
+          VITE_SERVER_URL: wss://cihaz-testi.invalid
+          VITE_KENDI_OYNA: '1'
+          KUT_HEDEF: native
+      - name: Kendi kendine oynama kodu pakette mi
+        run: node apps/client/tools/cihaz-testi/paket-denetle.mjs var apps/client/dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Deneme ve test APK'ları
+        run: |
+          cd apps/client
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deneme-apk
+          path: |
+            apps/client/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/client/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          retention-days: 3
+
+  telefon:
+    needs: derle
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        profil: [eski-kucuk, uzun-telefon, yeni-tablet]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: deneme-apk
+          path: apk
+      - name: Sanal telefon hızlandırması
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Oyunu oynat
+        run: node apps/client/tools/cihaz-testi/sanal.mjs ${{ matrix.profil }} apk/debug/app-debug.apk apk/androidTest/debug/app-debug-androidTest.apk cikti
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goruntuler-${{ matrix.profil }}
+          path: cikti
+          retention-days: 14

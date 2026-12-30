@@ -58,6 +58,8 @@ jobs:
           VITE_ADMOB_REWARDED_IOS: ${{ vars.VITE_ADMOB_REWARDED_IOS }}
           VITE_STORE: ${{ vars.VITE_STORE }}
           VITE_RC_KEY_IOS: ${{ vars.VITE_RC_KEY_IOS }}
+      - name: Yayın derlemesinde kendi kendine oynama kodu yok
+        run: node apps/client/tools/cihaz-testi/paket-denetle.mjs yok apps/client/dist
       - name: Web derlemesini uygulamaya kopyala
         working-directory: apps/client
         run: npx cap sync ios

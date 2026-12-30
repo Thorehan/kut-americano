@@ -30,6 +30,8 @@ jobs:
           # Online sunucu adresi (ör. wss://kut-server.onrender.com). Depo ayarlarında
           # Settings → Secrets and variables → Actions → Variables altında VITE_SERVER_URL olarak tanımlanır.
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+      - name: Yayın derlemesinde kendi kendine oynama kodu yok
+        run: node apps/client/tools/cihaz-testi/paket-denetle.mjs yok apps/client/dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

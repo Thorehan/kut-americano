@@ -128,6 +128,12 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 - Robo tuvaldeki düğmeleri göremez, yarı rastgele dokunur: çökme ve açılış denetimidir, oyun denetimi değil.
 - Test Lab 30 Eylül 2027'de kapanıyor; yerine gelen Developer Device Platform faturalı hesap ister ([SSS](https://firebase.google.com/docs/test-lab/migrate-faq)).
 
+### Sanal telefonda oyun testi
+- `.github/workflows/sanal-telefon.yml`: yalnız elle başlar. Hesap, anahtar, kota istemez. Oyun üç sanal Android telefonunda kendi kendine bir Botlarla Oyna Kısa oyunu oynar; görüntüler ve kayıtlar koşunun eklerindedir.
+- Geçme ölçütü: oyun baştan sona biter, sayfada yakalanmamış hata yok, uygulama kapanmaz, uzun süre hamlesiz kalmaz.
+- Kendi kendine oynama kodu yalnız `VITE_KENDI_OYNA` ile derlenir. Yayın derlemelerinde bulunmadığını `tools/cihaz-testi/paket-denetle.mjs` her koşuda denetler.
+- Yakalamadıkları: gerçek ekran kartı ve sürücü hataları, gerçek hız, ısınma ve pil, üretici arayüzleri (Samsung, Xiaomi), çentik ve yuvarlak köşe, parmakla sürükleme, titreşim ve ses, arama ya da uygulama değiştirme, zayıf mobil bağlantı, online oyun, reklam, mağaza, iPhone.
+
 ### Android paketi
 
 | Konu | Durum | Nerede / not |
