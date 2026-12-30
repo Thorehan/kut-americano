@@ -531,6 +531,8 @@ export class OnlineController implements GameController {
   /** Oyun bitince: günlük ödül sınırı bu oyunun Pass puanını / okey KP'sini azalttı (yalnız sunucu ayarı açıkken gelir; metinler: sinirNotu.ts). */
   passSinir: true | undefined;
   okeySinir: true | undefined;
+  /** Oyunun çoğu kopuk geçti: oyun sonu ödülü yok (yalnız oyun bitince; kopukSonu.ts). */
+  odulYok: true | undefined;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -566,6 +568,7 @@ export class OnlineController implements GameController {
         this.passPts = m.passPts;
         this.passSinir = m.passSinir;
         this.okeySinir = m.okeySinir;
+        this.odulYok = m.odulYok;
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {

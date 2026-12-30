@@ -68,6 +68,7 @@ import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
 import { gorevBirakildi } from '../gorevNotu';
 import { GorevSirasi, bilgiSirasi } from '../view/gorevSirasi';
+import { ODUL_YOK_METNI, kopukOyunuKapat } from '../kopukSonu';
 import { sinirGoruldu, sinirMetni } from '../sinirNotu';
 import { bilgiKarti, gorevKarti, gorevKartiSondur } from '../ui/gorevKarti';
 import { kutuBirakildi, kutuYokYazi } from '../kutuNotu';
@@ -6175,6 +6176,7 @@ export class TableScene extends Phaser.Scene {
     }
     if ((s.phase === 'roundOver' || s.phase === 'gameOver') && this.roundShown < s.history.length) {
       this.roundShown = s.history.length;
+      if (this.odulYok) kopukOyunuKapat(gameKey(s));
       this.pencereYolda = !this.tutorial;
       this.sonTastanSonra(this.resultDelay, () => {
         this.pencereYolda = false;
@@ -7153,29 +7155,12 @@ export class TableScene extends Phaser.Scene {
       const s = this.s;
       const my = s.players[0].score;
       const place = s.mode === 'team' ? (my <= s.players[1].score ? 0 : 2) : s.players.filter((x) => x.seat !== 0 && x.score < my).length;
-      st.gamesPlayed++;
-      tasks.push(...record('gameDone'));
-      if (place === 0) {
-        st.gamesWon++;
-        badges.push(award('firstWin'));
-        tasks.push(...record('gameWon'));
-        if (s.mode === 'team') st.teamWins++;
-        if (s.length === 'short') badges.push(award('shortWin'));
-        if (s.length === 'special') badges.push(award('specialWin'));
-        if (this.ctrl.online) st.onlineWins++;
-      }
-      // Temiz Masa ve Seri Galip (kademeleri checkBadges verir)
-      if (this.islekThisGame === 0) st.cleanGames++;
-      st.winStreak = place === 0 ? st.winStreak + 1 : 0;
+      const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
+      // çoğu kopuk geçen oyun sayılmaz: galibiyet eklenmez, seri olduğu gibi kalır (kopukSonu.ts)
+      if (!oc?.odulYok) this.biteniSay(place, my, badges, tasks);
       delete p.openGame;
       clearIslek();
-      st.bestScore = st.bestScore === null ? my : Math.min(st.bestScore, my);
-      if (this.ctrl.online) {
-        st.onlineGames++;
-        badges.push(award('online'));
-      }
-      const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
-      const all = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, okeySinir: oc?.okeySinir, botOkey: botOkeyReward() });
+      const all = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, okeySinir: oc?.okeySinir, odulYok: oc?.odulYok, botOkey: botOkeyReward() });
       // internetsiz bot oyunu (K36): KP günün toplamına yazılır, internet gelince posta kutusuna düşer; XP hemen
       const pay = this.ctrl.online ? null : botKp(all.kp + all.okeyKp);
       const mailed = !!pay && pay.now !== all.kp + all.okeyKp;
@@ -7196,6 +7181,36 @@ export class TableScene extends Phaser.Scene {
     // görev tamamlandı: kısa kart (ödül Profil → Görevler'den alınır)
     // el ortasında tamamlanan görev el bitince bildirilir (gorevBekleme): elin ortasında kart çıkmaz
     this.gorevSirasi.ekle(this.gorevBekleme.olay(e.type, tasks));
+  }
+
+  /** Biten oyunun sayaçları, görevleri ve rozetleri. */
+  private biteniSay(place: number, my: number, badges: (Badge | null)[], tasks: TaskDef[]) {
+    const s = this.s;
+    const st = profile().stats;
+    st.gamesPlayed++;
+    tasks.push(...record('gameDone'));
+    if (place === 0) {
+      st.gamesWon++;
+      badges.push(award('firstWin'));
+      tasks.push(...record('gameWon'));
+      if (s.mode === 'team') st.teamWins++;
+      if (s.length === 'short') badges.push(award('shortWin'));
+      if (s.length === 'special') badges.push(award('specialWin'));
+      if (this.ctrl.online) st.onlineWins++;
+    }
+    // Temiz Masa ve Seri Galip (kademeleri checkBadges verir)
+    if (this.islekThisGame === 0) st.cleanGames++;
+    st.winStreak = place === 0 ? st.winStreak + 1 : 0;
+    st.bestScore = st.bestScore === null ? my : Math.min(st.bestScore, my);
+    if (this.ctrl.online) {
+      st.onlineGames++;
+      badges.push(award('online'));
+    }
+  }
+
+  /** Oyunun çoğunu kopuk geçirdim: ödül şeridinin yerinde nedeni yazar. */
+  private get odulYok(): boolean {
+    return this.ctrl instanceof OnlineController && this.ctrl.odulYok === true;
   }
 
   /**
@@ -7239,6 +7254,27 @@ export class TableScene extends Phaser.Scene {
   /** Maç Ara maçının sonu: "Yeniden ara" ile iki sıra düğme. Kürsü alçalır, altındakiler yukarı kayar, pencere biraz uzar. */
   private get ikiSira(): boolean {
     return !!this.ctrl.online && !!this.mode.match;
+  }
+
+  /** Ödül şeridinin yeri ve boyuyla neden satırı; bağlıyken okeyle bitirdiği elin ödülü varsa altında yazar. */
+  private odulYokSeridi(c: Phaser.GameObjects.Container, cx: number, ry: number) {
+    const fg = this.finalGain;
+    const g = this.add.graphics();
+    g.fillStyle(0x06191b, 0.85);
+    g.fillRoundedRect(cx - 330, ry - 30, 660, 60, 26);
+    g.lineStyle(2, UI.stroke, 1);
+    g.strokeRoundedRect(cx - 330, ry - 30, 660, 60, 26);
+    const alt = fg ? [okeyRewardLine(fg, KP, fg.levelKp > 0), fg.levelKp ? `Seviye ${fg.level}: ${fmt(fg.levelKp)} ${KP}` : ''].filter(Boolean).join(' · ') : '';
+    const t = fitText(txt(this, 0, alt ? ry - 11 : ry, '', 19, UI.cream, 800).setOrigin(0, 0.5), ODUL_YOK_METNI, 580, 19, 15, false);
+    const sol = cx - (t.width + 34) / 2;
+    t.setX(sol + 34);
+    g.fillStyle(0x4cc0b2, 1);
+    g.fillCircle(sol + 12, t.y, 12);
+    c.add([g, txt(this, sol + 12, t.y - 1, 'i', 17, '#ffffff', 900).setOrigin(0.5), t]);
+    if (alt) c.add(fitText(txt(this, cx, ry + 14, '', 16, UI.goldHex, 800).setOrigin(0.5), alt, 580, 16, 13));
+    if (!fg || fg.shown) return;
+    fg.shown = true;
+    if (fg.levelKp) this.time.delayedCall(500, () => showGain(this, { kp: fg.levelKp, xp: 0, levelUp: fg.level || undefined, badges: [] }, cx - 298, ry));
   }
 
   /** Oyun sonu penceresinin yüksekliği. */
@@ -7451,8 +7487,9 @@ export class TableScene extends Phaser.Scene {
 
     // ödül şeridi
     const fg = this.finalGain;
-    if (fg) {
-      const ry = top + H - (ikiSira ? 181 : 122);
+    const ry = top + H - (ikiSira ? 181 : 122);
+    if (this.odulYok) this.odulYokSeridi(c, cx, ry);
+    else if (fg) {
       const rg = this.add.graphics();
       rg.fillStyle(0x06191b, 0.85);
       rg.fillRoundedRect(cx - 330, ry - 30, 660, 60, 26);

@@ -656,9 +656,11 @@ export type EndReward = ReturnType<typeof gameReward> & {
 export function endReward(
   history: Parameters<typeof gameReward>[0],
   place: number,
-  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; okeySinir?: boolean; botOkey: boolean },
+  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; okeySinir?: boolean; odulYok?: boolean; botOkey: boolean },
 ): EndReward {
-  const r = gameReward(history, place);
+  const ham = gameReward(history, place);
+  // oyunun çoğu kopuk geçti: derece KP'si ve XP yok; bağlıyken okeyle bitirilen elin ödülü (okeyMail/okeyXp) aşağıda durur
+  const r = o.odulYok ? { ...ham, kp: 0, okeyKp: 0, xp: 0 } : ham;
   if (o.online) {
     if (o.okeyMail === undefined) return { ...r, mailKp: 0, okeyXp: 0, card: null };
     // sayıları sunucu verir (kopukken botun bitirdiği el sayılmaz): XP'den tek okeyli el sayısı çıkar

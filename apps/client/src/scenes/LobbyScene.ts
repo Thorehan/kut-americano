@@ -20,6 +20,8 @@ import { renamePlayer } from '../ui/rename';
 import { noticeOpen, showNotice } from '../ui/notice';
 import { HAZIR_BEKLE_MS, HazirBasis, hazirOda } from '../hazirBasis';
 import { gorevNotlariAl } from '../gorevNotu';
+import { kopukOyunuKapat } from '../kopukSonu';
+import { gameKey } from '../oyunIzi';
 import { kutuNotuAl } from '../kutuNotu';
 import { icon } from '../ui/icons';
 import { paylasAdresi } from '../paylasAdresi';
@@ -312,6 +314,7 @@ export class LobbyScene extends Phaser.Scene {
     } else if (m.t === 'state') {
       // Oyun başladı (ya da oyuna geri dönüldü)
       if (m.view.phase === 'gameOver') {
+        if (m.odulYok) kopukOyunuKapat(gameKey(m.view));
         // biten oyunun son durumu: arkadaş odasında lobide kal
         if (this.lobby?.match) this.macBitti();
         return;
