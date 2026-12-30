@@ -9,7 +9,7 @@ import { cleanTable, type MasaId, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { CAP_CUSTOM, CAP_GIFT, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
+import { CAP_CUSTOM, CAP_GIFT, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
@@ -22,6 +22,7 @@ import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroHesabi, kadroSure, 
 import { KADRO_MASALARI } from './kadroAyar';
 import { KadroRitmi, hamleParcala, hamleTuru, hamleZorlugu } from './kadroZaman';
 import type { OkeyMail } from './posta';
+import { KP_FIS_IADE, KP_FIS_POT, type KpOyunu } from './kpDefter';
 import { type OdulKalan, type OdulOyunu, type OyunTuru, odulKes } from './odulSinir';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
@@ -82,6 +83,8 @@ interface Seat {
   durdur?: boolean;
   /** İstemcisi hediyeleri biliyor (CAP_GIFT). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   hediye?: boolean;
+  /** İstemcisi pot ve iadeyi fişle işliyor (CAP_KP_FIS). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
+  kpFis?: boolean;
   /** "Hediyeleri kapat" (giftPref). Kayda yazılmaz; istemci masaya her girişte bildirir. */
   giftOff?: boolean;
   /** Eşleşme kadrosundan oturan koltuğun tarzı (kadro.ts). İstemciye gitmez. */
@@ -248,6 +251,8 @@ export interface RoomSnapshot {
   /** Eşleşme kadrosunun süreleri (yalnız odada kadro koltuğu varsa). */
   tempo?: KadroTempo;
   charged: number[];
+  /** KP hareketlerinin kimlik kökü (defter açıkken). */
+  kpNo?: string;
   paidOut: boolean;
   /** Bu oyunun sonu hesaplara sayıldı (§61 Faz B; eski kayıtlarda yok). */
   counted?: boolean;
@@ -338,6 +343,11 @@ export class Room {
   onOdulKalan: ((acct: string) => Promise<OdulKalan | null>) | null = null;
   private odulKalan = new Map<string, OdulKalan>();
   private odulSoruldu = false;
+  /** KP hareketi (kpDefter.ts): masa ücreti, pot, iade. Yoksa (ayar kapalı) bildirilmez. */
+  onKp: ((acct: string, x: KpOyunu) => void) | null = null;
+  /** Hareket kimliklerinin maça özel kökü: kayıttan dönen odada da aynıdır. */
+  private kpNo = '';
+  private kpUcret = new Set<number>();
   /** Misafirlerin bu maçı haklarından sayılır (misafir.ts); `game`: maçın tekil kimliği. */
   onGuestGame: ((accts: string[], game: string) => void) | null = null;
   /** Arkadaş odası kuruldu ya da birine katılındı (hesap doğrulandı; test oyuncusu ve yapımcı hariç). Günlük sayaç. */
@@ -585,8 +595,41 @@ export class Room {
     // giriş ücreti yalnız masaya gelenlerden (gelmeyenin yerine bot oynar, ücret alınmaz)
     if (this.fee > 0) {
       this.charged = this.seats.map((s, i) => (s?.human && s.client ? i : -1)).filter((i) => i >= 0);
-      for (const i of this.charged) this.seats[i]!.client!.send({ t: 'economy', kind: 'fee', amount: this.fee, table: this.table });
+      if (this.onKp) this.kpNo = newToken();
+      for (const i of this.charged) {
+        this.seats[i]!.client!.send({ t: 'economy', kind: 'fee', amount: this.fee, table: this.table });
+        this.ucretYaz(i);
+      }
     }
+  }
+
+  /** Hareketi hesaba bildirir; hesap doğrulanmamışsa ya da defter kapalıysa null, yoksa hareketin kimliği. */
+  private kpBildir(seat: number, k: 'ucret' | 'pot' | 'iade', kp: number, fis?: string): string | null {
+    const acct = this.seats[seat]?.acct;
+    if (!acct || !this.kpNo || !this.onKp) return null;
+    const id = `kp:${k}:${this.kpNo}:${seat}`;
+    try {
+      this.onKp(acct, { id, k, kp, ...(fis ? { fis } : {}) });
+    } catch {
+      return null; // defter oyunu etkilemez
+    }
+    return id;
+  }
+
+  /** Pot ve iade. Fişi bilmeyen bağlı istemciye fiş açılmaz (KP'yi bildirimle ekler); bağlı olmayana KP fişle ulaşır. */
+  private kpGonder(seat: number, kind: 'pot' | 'refund', amount: number) {
+    const s = this.seats[seat];
+    const fisli = !s?.client || !!s.kpFis;
+    // maçtan çıkanın koltuğu bottadır: ona yazılmaz
+    const id = s?.human ? this.kpBildir(seat, kind === 'pot' ? 'pot' : 'iade', amount, fisli ? (kind === 'pot' ? KP_FIS_POT : KP_FIS_IADE) : undefined) : null;
+    s?.client?.send({ t: 'economy', kind, amount, table: this.table, ...(id && fisli ? { fis: id } : {}) });
+  }
+
+  /** Kesilen ücret; hesap sonradan doğrulanırsa o anda yazılır. */
+  private ucretYaz(seat: number) {
+    if (!this.charged.includes(seat) || !this.seats[seat]?.acct || this.kpUcret.has(seat)) return;
+    this.kpUcret.add(seat);
+    this.kpBildir(seat, 'ucret', -this.fee);
   }
 
   /** Lobiye katıl: ilk boş koltuğa oturur (maç odasında bilete göre). */
@@ -599,6 +642,7 @@ export class Room {
       if (s.client && s.client !== client) s.client.close();
       s.client = client;
       s.durdur = hasCap(look.caps, CAP_PAUSE);
+      s.kpFis = hasCap(look.caps, CAP_KP_FIS) || undefined;
       client.send({ t: 'joined', code: this.code, token: s.token, seat });
       this.touch();
       if (this.game) {
@@ -615,7 +659,7 @@ export class Room {
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
     const token = newToken();
-    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined };
+    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined, kpFis: hasCap(look.caps, CAP_KP_FIS) || undefined };
     if (this.humans === 1) this.hostSeat = seat;
     this.seats[seat]!.giris = this.humans === 1 ? 'oda' : 'katilan';
     client.send({ t: 'joined', code: this.code, token, seat });
@@ -640,6 +684,7 @@ export class Room {
     s.okeyPosta = hasCap(caps, CAP_OKEY_MAIL) || undefined;
     s.durdur = hasCap(caps, CAP_PAUSE);
     s.hediye = hasCap(caps, CAP_GIFT) || undefined;
+    s.kpFis = hasCap(caps, CAP_KP_FIS) || undefined;
     s.giftOff = undefined;
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
@@ -676,7 +721,7 @@ export class Room {
     // Maç odası, ilk el bitmeden çıkış: maç bozulur, diğerleri sıraya döner (C6)
     if (this.isMatch && this.game && this.game.state.history.length === 0 && this.game.state.phase !== 'roundOver') {
       // maç bozuldu: herkesin giriş ücreti iade (çıkan dahil — bağlantısı kesilmeden önce)
-      if (this.fee > 0) for (const i of this.charged) this.seats[i]?.client?.send({ t: 'economy', kind: 'refund', amount: this.fee, table: this.table });
+      if (this.fee > 0) for (const i of this.charged) this.kpGonder(i, 'refund', this.fee);
       this.charged = [];
       client.send({ t: 'left', firstHand: true });
       this.seats[seat]!.client = null;
@@ -875,6 +920,7 @@ export class Room {
     if (facts.id && isAccountId(facts.id) && s.acct !== facts.id) {
       s.acct = facts.id;
       this.requestPersist();
+      this.ucretYaz(seat);
     }
     if (facts.id && s.giris) {
       if (!facts.tester && !facts.owner) this.onGiris?.(s.giris);
@@ -1204,9 +1250,8 @@ export class Room {
     const winners = this.potWinners(g);
     const share = Math.floor(pot / winners.length);
     for (const i of this.charged) {
-      const c = this.seats[i]?.client;
-      if (winners.includes(i)) c?.send({ t: 'economy', kind: 'pot', amount: share, table: this.table });
-      else c?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
+      if (winners.includes(i)) this.kpGonder(i, 'pot', share);
+      else this.seats[i]?.client?.send({ t: 'economy', kind: 'lost', amount: this.fee, table: this.table });
     }
   }
 
@@ -2298,6 +2343,7 @@ export class Room {
       table: this.table,
       ...(this.tempo ? { tempo: this.tempo } : {}),
       charged: [...this.charged],
+      ...(this.kpNo ? { kpNo: this.kpNo } : {}),
       paidOut: this.paidOut,
       counted: this.counted || undefined,
       okeyMail: this.okeyMail.some((n) => n >= 0) ? this.okeyMail : undefined,
@@ -2356,6 +2402,7 @@ export class Room {
     room.table = snap.table;
     room.tempo = snap.tempo ?? null;
     room.charged = snap.charged;
+    room.kpNo = snap.kpNo ?? '';
     room.paidOut = snap.paidOut;
     room.counted = snap.counted === true;
     room.okeyMail = snap.okeyMail ?? [];
@@ -2504,6 +2551,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     table: typeof raw.table === 'string' ? raw.table : '',
     ...(tempo ? { tempo } : {}),
     charged: (intList(raw.charged) ?? []).filter(seatIdx),
+    ...(typeof raw.kpNo === 'string' && raw.kpNo ? { kpNo: raw.kpNo } : {}),
     paidOut: raw.paidOut === true,
     counted: raw.counted === true || undefined,
     okeyMail: Array.isArray(raw.okeyMail) ? raw.okeyMail.slice(0, SEATS).map((n) => num(n, -1)) : undefined,

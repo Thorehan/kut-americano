@@ -1,5 +1,6 @@
 import { CAP_TASI, VERSION_PATH, newAccountCredentials, type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
+import { kpFisleri, passYaniti } from './net/economy';
 import { payGiftDebits } from './net/hediye';
 import { bindGizlilikGonder, gizlilikKalsin, gizlilikUnut, gizlilikYaniti, kapidaBekle, kapiyiAc } from './net/gizlilikKayit';
 import { bindProbe, reportNet } from './net/online';
@@ -363,6 +364,14 @@ function applyMail(body: Record<string, unknown>) {
   if (!got) return applyGrants(body.grants);
   if (!got.length) return;
   grantQueue.push(...got.map(({ kp, title, text, gain }) => ({ kp, title, text, gain })));
+  for (const l of [...grantListeners]) l();
+}
+
+/** Yolda kaybolan pot, iade ve Pass KP'si; ödül kartıyla gösterilir. */
+function applyKpFis(raw: unknown) {
+  const got = kpFisleri(raw);
+  if (!got.length) return;
+  grantQueue.push(...got);
   for (const l of [...grantListeners]) l();
 }
 
@@ -795,6 +804,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyCounts(p.body);
   applyMasa(p.body.masa);
   applyMail(p.body);
+  applyKpFis(p.body.kpFis);
   payGiftDebits(p.body.giftDebits);
   applyParca(p.body.parca); // buluttaki profil yerine konduktan sonra: işlenmemiş KP'yi de ekler
   applyPassView(p.body.pass);
@@ -1363,6 +1373,7 @@ async function sync(): Promise<void> {
         applyCounts(r.body);
         applyMasa(r.body.masa);
         applyMail(r.body);
+        applyKpFis(r.body.kpFis);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
         applyParca(r.body.parca);
         applyAuthReply(r.body, true);
@@ -1557,7 +1568,11 @@ export function publicCard() {
   return { name: p.name, avatar: p.avatar, color: p.color, ...playerCard() };
 }
 
-bindPassApi((m, p, b) => accountApi(m, p, b));
+bindPassApi(async (m, p, b) => {
+  if (p !== '/v1/pass/claim') return accountApi(m, p, b);
+  const r = await accountApi(m, p, { ...(b as object), fis: 1 }); // eski sunucu yok sayar
+  return r?.status === 200 ? { ...r, body: passYaniti(r.body) } : r;
+});
 bindTesterPass(async (pass) => (await checkTesterPass(pass)).ok);
 bindOfflineKp(() => (acc && !halted() ? acc.id : null));
 // bağlantı yokken (yalnız bu bilgi kullanılıyorsa) olağan eşitleme denenir; oturum düşmüşse yalnız ulaşılıyor mu bakılır

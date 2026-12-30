@@ -182,6 +182,7 @@ import {
   createAccount,
   newAccountCredentials,
   giftCharge,
+  kpOyunYaz,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -204,6 +205,8 @@ export interface ServerOptions {
   odulSinir?: OdulSinir;
   /** Maç Ara sırasında hesap başına tek yer (Worker'daki SIRA_TEK); verilmezse kapalı. */
   siraTek?: boolean;
+  /** KP hareketleri (Worker'daki KP_DEFTER); verilmezse yazılmaz. */
+  kpDefter?: boolean;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
   /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
@@ -615,7 +618,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
                   : nameOp
                     ? await nameRequest(accounts.store(tok.id), tok.id, tok.secret, nameOp, nameOp === 'check' ? { name: q.get('name') ?? '', free: q.get('free') === '1', gift: q.get('gift') === '1' } : body, envFor(tok.id), secretMatches)
                     : isPut
-                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b), undefined, parca, ucretli, ilk)
+                      ? await accountRequest(accounts.store(tok.id), 'put', tok.secret, body, Date.now(), undefined, (b) => syncName(accounts.store(tok.id), tok.id, envFor(tok.id), b), undefined, parca, ucretli, ilk, opts.kpDefter)
                       : ((await deleteStop(tok.id, tok.secret, body)) ??
                         (await accountRequest(accounts.store(tok.id), 'delete', tok.secret, body, Date.now(), async (rec) => {
                           await dropTesterDir(rec, tok.id, testers).catch(() => {});
@@ -635,7 +638,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const posta = path === '/v1/profile' && req.method === 'GET' ? postaVersion(new URL(req.url ?? '/', 'http://x').searchParams.get('posta')) : null;
         if (posta !== null) body = { posta: 1, ...(new URL(req.url ?? '/', 'http://x').searchParams.get('parca') === '1' ? { parca: 1 } : {}) };
         const run = async (): Promise<ApiResult> =>
-          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli, ilk)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
+          (await routeAccountApi(req.method ?? 'GET', path, req.headers.authorization ?? null, body, (id) => accounts.store(id), Date.now(), opts.test, parca, ucretli, ilk, opts.kpDefter)) ?? { status: 404, body: { error: 'Bulunamadı.' } };
         const r = tok && path === '/v1/redeem' && req.method === 'POST' ? await limitedTry(testTries, 'kod', req.socket.remoteAddress ?? 'yerel', run) : await run();
         if (opts.denemeMasa && path === '/v1/account' && r.status === 201) {
           const st = accounts.store((r.body as { id: string }).id);
@@ -711,6 +714,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     room.onGuestGame = (accts, game) => {
       for (const id of accts) void guestGameDone(accounts.store(id), game).catch(() => {});
     };
+    if (opts.kpDefter) room.onKp = (acct, x) => void kpOyunYaz(accounts.store(acct), x, Date.now()).catch(() => {});
     const sinir = opts.odulSinir;
     if (sinir)
       room.onOdulKalan = async (acct) => {

@@ -270,6 +270,9 @@ import {
   versionInfo,
   giftCharge,
   type GiftResult,
+  kpDefterAcik,
+  kpOyunYaz,
+  type KpOyunu,
 } from '@kut/core';
 import { DERLEME } from './derleme';
 
@@ -370,6 +373,8 @@ export interface Env extends SsvEnv {
   ODUL_SINIR?: string;
   /** '1': Maç Ara sırasında hesap başına tek yer; yeni arama öncekini bitirir. Yoksa denetlenmez. Gizli değişken olarak girilir. */
   SIRA_TEK?: string;
+  /** '1': KP hareketleri hesap kaydına yazılır, yolda kaybolan pot ve Pass KP'si fişle ulaşır (core/kpDefter.ts). Yoksa hiçbir şey yazılmaz. Gizli değişken olarak girilir. */
+  KP_DEFTER?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ESLESME_EK?: string;
   ESLESME_KADRO?: string;
@@ -1067,6 +1072,11 @@ export class RoomDO extends DurableObject<Env> {
         return hak;
       };
     if (odulSinirOf(this.env)) room.onOdulKalan = (acct) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).odulKalan();
+    if (kpDefterAcik(this.env))
+      room.onKp = (acct, x) => {
+        const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).kpOyun(x);
+        this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez yazılmaz
+      };
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
@@ -1253,6 +1263,7 @@ export class AccountDO extends DurableObject<Env> {
       parcaOf(this.env),
       ucretliAyarOf(this.env),
       ilkOf(this.env),
+      kpDefterAcik(this.env),
     );
     // K10 dizini: test kodu kabulünde hemen; profil yazımında ad değiştiyse ya da saatte bir
     if (id && r.status === 200 && (op === 'put' || op === 'redeem')) {
@@ -1827,6 +1838,11 @@ export class AccountDO extends DurableObject<Env> {
   /** Yalnız RoomDO'dan: misafirin maçı hakkından sayılır (`game` tekil; istemci çağıramaz). */
   async guestGame(game: string): Promise<void> {
     await guestGameDone(this.store(), game);
+  }
+
+  /** Yalnız RoomDO'dan: masa ücreti, pot, iade (istemci çağıramaz). */
+  async kpOyun(x: KpOyunu): Promise<void> {
+    if (kpDefterAcik(this.env)) await kpOyunYaz(this.store(), x, Date.now());
   }
 
   /** Yalnız RoomDO'dan: masada gönderilen hediyenin KP'si (istemci çağıramaz; anahtar tekil). */

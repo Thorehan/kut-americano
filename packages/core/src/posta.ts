@@ -134,7 +134,7 @@ function pruneMail(m: MailData, now: number): MailData {
   return { items, gen: (m.gen ?? []).filter((g) => !g.closed || g.until === undefined || now < g.until) };
 }
 
-function openReceipts(rec: AccountRecord): Receipt[] {
+export function openReceipts(rec: AccountRecord): Receipt[] {
   const open = [
     ...(rec.referral?.grants ?? []).filter((g) => g.taken),
     ...(rec.mail?.items ?? []).filter((x) => x.kp && x.taken && !x.closed),
@@ -293,7 +293,7 @@ export async function postaTake(
   if (typeof id !== 'string' || !id || id.length > 60) return err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const give = (kp: number): ApiResult => ({ status: 200, body: { receipt: { id, kp } } });
   const already: ApiResult = { status: 200, body: { already: true } };
-  const full = (r: AccountRecord) => (openReceipts(r).length >= POSTA.openMax ? err(409, 'Önceki ödüllerin henüz kaydedilmedi, biraz sonra yeniden dene.', { reason: 'sync' }) : null);
+  const full = (r: AccountRecord) => (openReceipts(r).length + (r.kpFis?.length ?? 0) >= POSTA.openMax ? err(409, 'Önceki ödüllerin henüz kaydedilmedi, biraz sonra yeniden dene.', { reason: 'sync' }) : null);
 
   const grant = rec.referral?.grants?.find((g) => g.id === id);
   if (grant) {

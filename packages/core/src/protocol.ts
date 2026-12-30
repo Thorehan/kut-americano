@@ -68,6 +68,8 @@ export interface LobbyInfo {
 
 /** İstemci yeteneği (§82): özel elleri bilir. Yollamayan (eski) istemci özel el tanımlı odaya alınmaz. */
 export const CAP_CUSTOM = 'ozelEl';
+/** İstemci pot ve iadeyi fiş kimliğiyle bir kez işler (kpDefter.ts): bildirim yolda kaybolursa KP profil yanıtıyla gelir. */
+export const CAP_KP_FIS = 'kpFis';
 
 /** Okeyle bitiş ödülünü posta kutusundan alır: `state.okeyMail` gelince KP'yi kendisi eklemez. Bilmeyen istemciye posta yazılmaz. */
 export const CAP_OKEY_MAIL = 'okeyPosta';
@@ -185,7 +187,7 @@ export type ServerMsg =
    * refund = ücret iade (maç bozuldu) · lost = kaybettin (video ile bir kısmı geri alınabilir).
    * KP cihazdaki profile işlenir.
    */
-  | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string }
+  | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string; /** Pot ve iadenin fişi (yalnız CAP_KP_FIS bildirene). */ fis?: string }
   /** Maç bozuldu (biri ilk elde çıktı): oyuncular sıraya döner. */
   | { t: 'cancelled'; message: string }
   /**

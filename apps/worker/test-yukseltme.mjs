@@ -38,7 +38,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro', 'odul', 'siratek'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro', 'odul', 'siratek', 'kpdefter'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -141,6 +141,7 @@ try {
   for (const [ad, adim, x] of [['açık', 'acik', DENEME], ['izleme', 'izle', { ...DENEME, izle: true }], ['bozuk ayar', 'izle', { ...DENEME, istek: 'x' }]])
     await asama(`genel istek sınırı: ${ad}`, adim, { GENEL_SINIR: JSON.stringify(x) }, ['sinir'], { HESAPLAR: hesaplar[0] });
   for (const [ad, adim, x] of [['açık', 'acik', { ODUL_SINIR: '{"oda":50,"okey":70}' }], ['kapalı', 'kapali', {}], ['bozuk ayar', 'kapali', { ODUL_SINIR: '{"oda":50}' }]]) await asama(`günlük ödül sınırı: ${ad}`, adim, x, ['odul']);
+  for (const [ad, adim, x] of [['açık', 'acik', { KP_DEFTER: '1' }], ['kapalı', 'kapali', {}]]) await asama(`KP hareketleri: ${ad}`, adim, x, ['kpdefter']);
   for (const [ad, adim, x] of [['açık', 'acik', { SIRA_TEK: '1' }], ['kapalı', 'kapali', {}]]) await asama(`sırada tek yer: ${ad}`, adim, x, ['siratek']);
   for (const [ad, adim, x] of [['açık', 'acik', {}], ['kapalı', 'dur', { EK_MASA: 'dur' }]]) await asama(`ek masalar: ${ad}`, adim, x, ['ekmasa']);
   // adlar ve süreler uydurmadır, yalnız bu deneme içindir

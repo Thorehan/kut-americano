@@ -16,6 +16,7 @@
  *   POST   /v1/pass/claim { lane: 'free', tier } → 200 { reward, pass, already? } · 403 ulaşılmadı / pass yolu
  */
 import type { OdulSayaci } from './odulSinir';
+import { type KpDefteri, type KpFisi, KP_FIS_PASS, kpFisEkle, kpFisKapat, kpKapananlar, kpYaz, passFisId } from './kpDefter';
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, type RedeemReward } from './redeem';
 import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
@@ -56,6 +57,10 @@ export interface AccountRecord {
   masa?: MasaData;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sayacı (odulSinir.ts). Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
   odul?: OdulSayaci;
+  /** KP hareketleri (kpDefter.ts): yalnız kayıt, bakiye değildir. Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
+  kpDefter?: KpDefteri;
+  /** Cihaza ulaşmamış olabilecek KP (kpDefter.ts): profile işlenince kapanır. */
+  kpFis?: KpFisi[];
   /** Misafirin sayılan online maçları (yalnız MISAFIR_MAC açıkken yazılır). */
   guest?: GuestData;
   /** Misafir hesabın son açılışı ve silme uyarısı (hareketsiz.ts); kayıtlı hesapta durmaz. */
@@ -349,6 +354,8 @@ export async function accountRequest(
   ucretli: UcretliAyar | null = null,
   /** İlk oyuncu ödülünün ayarı; null: program kapalı. */
   ilk: IlkAyar | null = null,
+  /** KP hareketleri yazılsın mı (kpDefter.ts). */
+  kpDefter = false,
 ): Promise<ApiResult> {
   let rec = await store.load();
   if (!rec || !(await secretMatches(rec, secret, now))) return authFail(rec, rec?.tasindi ? await sha256Hex(secret) : undefined);
@@ -406,7 +413,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.kpFis?.length ? { kpFis: rec.kpFis } : {}), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca, ucretli), ...ilkField(rec, ilk, now) } };
@@ -418,7 +425,7 @@ export async function accountRequest(
     return { status: 200, body: { pass: passViewOf(r.rec, now, parca, ucretli) } };
   }
   if (op === 'passClaim') {
-    const b = (body ?? {}) as { lane?: unknown; tier?: unknown };
+    const b = (body ?? {}) as { lane?: unknown; tier?: unknown; fis?: unknown };
     if (b.lane === 'paid' && ucretliAcik(rec, ucretli)) {
       const u = ucretliAl(rec, b.tier, now);
       if (!u.ok) return err(u.status, u.error);
@@ -428,11 +435,18 @@ export async function accountRequest(
     const r = claimPass(passOf(rec.pass, now), rec.passItems ?? [], b.lane, b.tier);
     if (!r.ok) return err(r.status, r.error);
     // kademede parça kutusu da varsa aynı yazmayla bekleyenlere eklenir
-    const next = passKutulari(r.already ? rec : { ...rec, pass: r.pass, passItems: r.items }, parca, now);
+    let next = passKutulari(r.already ? rec : { ...rec, pass: r.pass, passItems: r.items }, parca, now);
+    // KP ödülü deftere yazılır; fişi bilen istemciye fiş de açılır: yanıt yolda kaybolursa KP sonra ulaşır
+    const fisId = passFisId(r.pass.m, b.tier as number);
+    if (kpDefter && !r.already && r.reward.kind === 'kp') {
+      next = kpYaz(next, [{ id: fisId, k: 'pass', kp: r.reward.kp }], now);
+      if (b.fis) next = kpFisEkle(next, { id: fisId, kp: r.reward.kp, text: KP_FIS_PASS });
+    }
+    const fis = b.fis && next.kpFis?.some((x) => x.id === fisId) ? { fis: fisId } : {};
     if (next !== rec) await store.save(next);
     const alan = parcaField(next, parca, now);
     const kutu = alan.parca?.kutular.find((x) => x.id === passKutuId(r.pass.m, b.tier as number))?.id;
-    return { status: 200, body: { reward: r.reward, pass: passViewOf(next, now, parca, ucretli), ...(r.already ? { already: true } : {}), ...(kutu ? { kutu } : {}), ...alan } };
+    return { status: 200, body: { reward: r.reward, pass: passViewOf(next, now, parca, ucretli), ...(r.already ? { already: true } : {}), ...fis, ...(kutu ? { kutu } : {}), ...alan } };
   }
   if (op === 'delete') {
     await beforeDelete?.(rec).catch(() => {});
@@ -482,7 +496,8 @@ export async function accountRequest(
   const pass = b.passEvents ? applyPassEvents(passOf(rec.pass, now), b.passEvents, now) : rec.pass;
   // posta: bu profilin taşıdığı ödüllerin fişi kapanır (aynı yazma)
   // parça: satın alınan eşyanın parçaları KP'ye döner
-  const closed = parcaYaz(closeGiftDebits(closeReceipts(rec, b.profile, now), b.profile), b.profile, parca, now);
+  const kapali = kpFisKapat(parcaYaz(closeGiftDebits(closeReceipts(rec, b.profile, now), b.profile), b.profile, parca, now), b.profile);
+  const closed = kpDefter ? kpYaz(kapali, kpKapananlar(rec, kapali), now) : kapali;
   // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
   const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
   const next: AccountRecord = ilkHak({ ...pruneReferral(off?.rec ?? closed, now), profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) }, ilk, now);
@@ -521,6 +536,7 @@ export async function routeAccountApi(
   parca: ParcaAyar | null = null,
   ucretli: UcretliAyar | null = null,
   ilk: IlkAyar | null = null,
+  kpDefter = false,
 ): Promise<ApiResult | null> {
   if (path === '/v1/account' && method === 'POST') {
     const { id, secret } = newAccountCredentials();
@@ -533,7 +549,7 @@ export async function routeAccountApi(
   if (!isProfile && !isDelete && !isRedeem && !pass) return null;
   const tok = parseToken(auth);
   if (!tok) return err(401, 'Hesabın okunamadı, oyunu kapatıp yeniden aç.');
-  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets, parca, ucretli, ilk);
+  return accountRequest(storeFor(tok.id), pass ?? (isRedeem ? 'redeem' : isDelete ? 'delete' : method === 'GET' ? 'get' : 'put'), tok.secret, body, now, undefined, undefined, secrets, parca, ucretli, ilk, kpDefter);
 }
 
 /** §72 B: pass uçları → işlem (Worker ve yerel sunucu aynı eşlemeyi kullanır). */

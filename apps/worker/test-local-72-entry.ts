@@ -20,6 +20,11 @@ export default {
       await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).gameDone(id, game);
       return new Response('ok');
     }
+    if (u.pathname === '/__yerel/kpOyun') {
+      const id = u.searchParams.get('id') ?? '';
+      await env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).kpOyun({ id: u.searchParams.get('hareket') ?? '', k: 'pot', kp: Number(u.searchParams.get('kp')), fis: 'Deneme' });
+      return new Response('ok');
+    }
     return worker.fetch(req, env);
   },
 };
