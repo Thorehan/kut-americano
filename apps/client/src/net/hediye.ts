@@ -1,8 +1,8 @@
-import { CAP_GIFT, GIFTS_DONE_KEEP, VERSION_PATH } from '@kut/core';
+import { CAP_GIFT, CAP_GIFT_PREF, GIFTS_DONE_KEEP, VERSION_PATH } from '@kut/core';
 import { accountApi, syncState, refreshAccount } from '../account';
 import { flushProfile } from '../posta';
 import { profile, saveProfile } from '../profile';
-import { connection } from './connection';
+import { bindJoinCaps, connection } from './connection';
 
 /**
  * Masada hediye, istemci tarafı. KP kararı sunucuda: gönderen `giftPaid` gelince öder. Dinleyici uygulama
@@ -10,14 +10,19 @@ import { connection } from './connection';
  */
 let started = false;
 let known = false;
+/** Bu masada sunucuya son bildirilen tercih. */
+let bildirilen: boolean | null = null;
 
 export function initGifts() {
   if (started) return;
   started = true;
+  // tercih giriş iletisiyle gider: koltuk, tercihi bilinmeden hediye almaz
+  bindJoinCaps(() => [giftsOn() ? CAP_GIFT_PREF.acik : CAP_GIFT_PREF.kapali]);
   connection.on((m) => {
     if (m.t === 'giftPaid') payGift(m.kp, m.key);
-    // yeniden bağlanan koltuğun ayarı sunucuda sıfırlanır
-    else if (m.t === 'joined' && known) sendGiftPref();
+    // giriş iletisindeki tercihi bilmeyen sunucu için ayrıca, sürüm sorgusu beklenmeden bildirilir (tanımayan sunucu iletiyi geçer);
+    // sorgu yanıtlanmadan masada değişen tercih de sıradaki durumla gider
+    else if (m.t === 'joined' || (m.t === 'state' && bildirilen !== giftsOn())) sendGiftPref();
   });
 }
 
@@ -66,7 +71,8 @@ export function giftsOn(): boolean {
 }
 
 export function sendGiftPref() {
-  connection.send({ t: 'giftPref', off: !giftsOn() });
+  bildirilen = giftsOn();
+  connection.send({ t: 'giftPref', off: !bildirilen });
 }
 
 /** Hediyeyi gönderir. Yedeklenmemiş KP sunucuda görünmez: önce profil yazılır. */

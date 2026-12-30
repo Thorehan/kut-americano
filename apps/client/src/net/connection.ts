@@ -61,6 +61,12 @@ export function clientCaps(): string[] {
   return [...CAPS];
 }
 
+/** Yalnız odaya giriş iletilerine eklenen yetenekler: gönderildiği andaki tercih (net/hediye.ts). */
+let girisCaps: () => string[] = () => [];
+export function bindJoinCaps(fn: () => string[]) {
+  girisCaps = fn;
+}
+
 /**
  * Giriş sistemi açıkken odaya / sıraya giriş iletileri hesap anahtarını taşır (sunucu kayıtlı mı diye bakar).
  * account.ts bağlar; kayıtsız hesapta ya da giriş sistemi kapalıyken null döner ve alan hiç gitmez.
@@ -291,8 +297,9 @@ export class Connection {
     if (m.t === 'join') this.biletli = m.ticket ? m.code : null;
     else if (m.t === 'create') this.biletli = null;
     // §82: odaya giriş iletileri istemci yeteneklerini taşır (liste boşken alan hiç gitmez)
-    const caps = clientCaps();
-    const out = caps.length && (m.t === 'create' || m.t === 'join' || m.t === 'rejoin' || m.t === 'spectate') ? { ...m, caps } : m;
+    const giris = m.t === 'create' || m.t === 'join' || m.t === 'rejoin';
+    const caps = giris ? [...clientCaps(), ...girisCaps()] : clientCaps();
+    const out = caps.length && (giris || m.t === 'spectate') ? { ...m, caps } : m;
     this.ws.send(JSON.stringify(m.t === 'create' || m.t === 'join' ? withAccount(out) : out));
   }
 

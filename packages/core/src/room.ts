@@ -9,7 +9,7 @@ import { cleanTable, type MasaId, type RoomPlayer } from './match';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { CAP_CUSTOM, CAP_GIFT, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
+import { CAP_CUSTOM, CAP_GIFT, CAP_GIFT_PREF, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
@@ -85,7 +85,7 @@ interface Seat {
   hediye?: boolean;
   /** İstemcisi pot ve iadeyi fişle işliyor (CAP_KP_FIS). Kayda yazılmaz; yeniden bağlanan yeniden bildirir. */
   kpFis?: boolean;
-  /** "Hediyeleri kapat" (giftPref). Kayda yazılmaz; istemci masaya her girişte bildirir. */
+  /** "Hediyeleri kapat" (CAP_GIFT_PREF, giftPref). Kayda yazılmaz; istemci masaya her girişte bildirir. undefined: henüz bildirmedi, hediye teslim edilmez. */
   giftOff?: boolean;
   /** Eşleşme kadrosundan oturan koltuğun tarzı (kadro.ts). İstemciye gitmez. */
   kadro?: number;
@@ -96,6 +96,9 @@ interface Seat {
  * başladı mı, bilet hiç geçerli oldu mu ayrılmaz: hepsinde aynı yazı.
  */
 export const MATCH_LATE_TEXT = 'Maça yetişemedin, yeniden ara.';
+
+/** Giriş iletisindeki hediye tercihi; eski istemci bildirmez (undefined). */
+const giftOffOf = (caps: unknown): boolean | undefined => (hasCap(caps, CAP_GIFT_PREF.kapali) ? true : hasCap(caps, CAP_GIFT_PREF.acik) ? false : undefined);
 
 /** Bağlanılmak istenen oda yok. */
 export const noRoomText = (ticket: unknown): string => (typeof ticket === 'string' && ticket ? MATCH_LATE_TEXT : 'Böyle bir oda yok. Kodu kontrol et.');
@@ -645,7 +648,7 @@ export class Room {
       s.okeyPosta = hasCap(look.caps, CAP_OKEY_MAIL) || undefined;
       s.hediye = hasCap(look.caps, CAP_GIFT) || undefined;
       s.kpFis = hasCap(look.caps, CAP_KP_FIS) || undefined;
-      s.giftOff = undefined;
+      s.giftOff = giftOffOf(look.caps);
       client.send({ t: 'joined', code: this.code, token: s.token, seat });
       this.touch();
       if (this.game) {
@@ -662,7 +665,7 @@ export class Room {
     const seat = this.seats.findIndex((s) => s === null);
     if (seat < 0) return 'Oda dolu.';
     const token = newToken();
-    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined, kpFis: hasCap(look.caps, CAP_KP_FIS) || undefined };
+    this.seats[seat] = { name: cleanName(name, seat), token, client, human: true, ...cleanLook(look), ...(ozelEl ? { ozelEl } : {}), durdur: hasCap(look.caps, CAP_PAUSE), okeyPosta: hasCap(look.caps, CAP_OKEY_MAIL) || undefined, hediye: hasCap(look.caps, CAP_GIFT) || undefined, kpFis: hasCap(look.caps, CAP_KP_FIS) || undefined, giftOff: giftOffOf(look.caps) };
     if (this.humans === 1) this.hostSeat = seat;
     this.seats[seat]!.giris = this.humans === 1 ? 'oda' : 'katilan';
     client.send({ t: 'joined', code: this.code, token, seat });
@@ -688,7 +691,7 @@ export class Room {
     s.durdur = hasCap(caps, CAP_PAUSE);
     s.hediye = hasCap(caps, CAP_GIFT) || undefined;
     s.kpFis = hasCap(caps, CAP_KP_FIS) || undefined;
-    s.giftOff = undefined;
+    s.giftOff = giftOffOf(caps);
     client.send({ t: 'joined', code: this.code, token, seat });
     this.touch();
     this.broadcastLobby();
@@ -878,7 +881,7 @@ export class Room {
         return;
       case 'giftPref': {
         const s = this.seats[seat];
-        if (s) s.giftOff = msg.off === true || undefined;
+        if (s) s.giftOff = msg.off === true;
         return;
       }
       case 'dealTap': {
@@ -1167,6 +1170,7 @@ export class Room {
     if (!r && !this.game.state.players[to]) return;
     const no = (reason: Exclude<GiftResult, 'ok'>) => this.seats[seat]?.client?.send({ t: 'giftNo', id: def.id, to: rel, reason });
     if (r?.human && (!r.hediye || r.giftOff)) return no('kapali');
+    if (r?.human && r.giftOff === undefined) return no('bekle');
     if (this.giftBusy.has(seat) || !this.giftLimit.allow(seat, Date.now())) return no('bekle');
     const charge = this.onGiftCharge;
     if (!s.acct || !charge) return no('hesap');

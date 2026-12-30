@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CAP_GIFT,
+  CAP_GIFT_PREF,
   CAP_OKEY_MAIL,
   type Client,
   GIFT_RATE,
@@ -33,7 +34,8 @@ const T = { scale: 1, turnMs: 45_000, claimMs: 8_000, nextRoundMs: 6_000, roundH
 const H = [10, 60] as const;
 /** Süreler uydurma. */
 const ORNEK: KadroTempo = { istek: H, yan: H, cek: H, ac: H, isle: H, ara: [5, 20], at: H, bak: H, hazir: [100, 900], cikis: [2000, 6000], hiz: [1.1, 0.8], kisi: 0.1, el: 0.1, uzun: [0.1, 1.5], an: [0.1, 1], son: 0, ust: 3000 };
-const YENI = [CAP_OKEY_MAIL, CAP_GIFT];
+const YENI = [CAP_OKEY_MAIL, CAP_GIFT, CAP_GIFT_PREF.acik];
+const KAPALI = [CAP_OKEY_MAIL, CAP_GIFT, CAP_GIFT_PREF.kapali];
 const rooms: Room[] = [];
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -135,6 +137,42 @@ describe('Maç Ara: hediye', () => {
     d.room.handle(d.c[0], { t: 'gift', to: 1, id: 'cay' });
     await bekle();
     expect(d.c[0].of('giftNo')).toHaveLength(3);
+  });
+
+  it('tercih girişle gelir: ayrıca bildirim hiç ulaşmasa da "Hediyeleri kapat" geçerli; yeniden bağlanınca da', async () => {
+    const d = await mac([YENI, KAPALI, YENI, YENI]);
+    const gonder = async () => {
+      d.room.handle(d.c[0], { t: 'gift', to: 1, id: 'cay' });
+      await bekle();
+      return d.c[0].of('giftNo').at(-1)?.reason;
+    };
+    expect(await gonder()).toBe('kapali');
+    const token = d.c[1].of('joined')[0].token;
+    d.room.disconnect(d.c[1]);
+    d.room.rejoin(d.c[1], token, KAPALI);
+    expect(await gonder()).toBe('kapali');
+    expect(d.c.flatMap((x) => x.of('gift'))).toEqual([]);
+    expect((await d.rec(0)).giftDebits).toBeUndefined();
+    // kapalıyken bağlanan, masada açınca alır; yeniden kapatınca almaz
+    d.room.handle(d.c[1], { t: 'giftPref', off: false });
+    await gonder();
+    expect(d.c[1].of('gift')).toHaveLength(1);
+    d.room.handle(d.c[1], { t: 'giftPref', off: true });
+    await gonder();
+    expect(d.c[1].of('gift')).toHaveLength(1);
+  });
+
+  it('girişte tercihini bildirmeyen eski istemci: bildirene dek hediye gitmez ve KP düşmez, bildirince gider', async () => {
+    const d = await mac([YENI, [CAP_OKEY_MAIL, CAP_GIFT], YENI, YENI]);
+    d.room.handle(d.c[0], { t: 'gift', to: 1, id: 'cay' });
+    await bekle();
+    expect(d.c[0].of('giftNo')).toMatchObject([{ reason: 'bekle' }]);
+    expect(d.c[1].of('gift')).toEqual([]);
+    expect((await d.rec(0)).giftDebits).toBeUndefined();
+    d.room.handle(d.c[1], { t: 'giftPref', off: false });
+    d.room.handle(d.c[0], { t: 'gift', to: 1, id: 'cay' });
+    await bekle();
+    expect(d.c[1].of('gift')).toHaveLength(1);
   });
 
   it('sıklık sınırı işler: fazlası yanıtlanır, KP düşmez', async () => {
