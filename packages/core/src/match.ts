@@ -31,6 +31,8 @@ export interface RoomPlayer extends MatchPlayer {
   guest?: string;
   /** Eşleşme kadrosundan oturan oyuncunun tarzı (kadro.ts; oyunculara gitmez). */
   kadro?: number;
+  /** Kadro oyuncusunun galibiyet serisi; gerçek oyuncununkini oda hesaptan alır. */
+  seri?: SeriView;
 }
 
 export interface MatchSeat extends MatchPlayer, SeriAlan {
@@ -135,8 +137,6 @@ interface Entry extends RoomPlayer {
   client: MMClient;
   /** Kapının doğruladığı hesap; yalnız SIRA_TEK açıkken. Bellekte durur, odaya ve oyunculara gitmez. */
   acct?: string;
-  /** Hesabın galibiyet serisi (kapı hesabı okuduysa); eşleşme penceresinde görünür. */
-  seri?: SeriView;
   since: number;
   /** Boş koltukların eşleşme kadrosundan dolacağı an (ayar kapalıyken ya da bu arama seçilmediyse yok). */
   ekAt?: number;
@@ -304,7 +304,7 @@ export class Matchmaker {
     if (!uyeler) return null;
     for (const u of uyeler) this.defter[u.ad] = { son: now, bitis: now + KADRO_TUTMA_MS };
     this.onDefter?.(this.defter);
-    return { uyeler: uyeler.map((u) => u.ad), players: uyeler.map((u) => kadroOyuncusu({ ...u, ad: this.adlar?.ad(u) ?? u.ad }, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
+    return { uyeler: uyeler.map((u) => u.ad), players: uyeler.map((u) => kadroOyuncusu({ ...u, ad: this.adlar?.ad(u) ?? u.ad, asil: u.ad }, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
   }
 
   /** Kadro oyuncuları "maç bulundu"da farklı anlarda hazır olur; kabul süresini aşmaz. */
@@ -345,7 +345,7 @@ export class Matchmaker {
   private sendMatch(p: Pending) {
     const seats: MatchSeat[] = [
       ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i], ...seriAlan(e.seri) })),
-      ...(p.kadro?.players ?? []).map((k, i) => ({ name: k.name, avatar: k.avatar, color: k.color, accepted: p.kadro!.hazir[i] || null })),
+      ...(p.kadro?.players ?? []).map((k, i) => ({ name: k.name, avatar: k.avatar, color: k.color, accepted: p.kadro!.hazir[i] || null, ...seriAlan(k.seri) })),
       ...Array.from({ length: p.bots }, () => ({ name: 'Bot', avatar: '🤖', accepted: true, bot: true })),
     ];
     const msLeft = Math.max(0, p.deadline - this.now());

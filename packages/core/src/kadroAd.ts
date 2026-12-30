@@ -52,7 +52,7 @@ export class KadroAdlari {
   bul(key: string): KadroUyesi | null {
     for (const u of this.ek()?.kadro ?? []) {
       const ad = this.ad(u);
-      if (ad !== null && nameKey(ad) === key) return { ...u, ad };
+      if (ad !== null && nameKey(ad) === key) return ad === u.ad ? u : { ...u, ad, asil: u.ad };
     }
     return null;
   }

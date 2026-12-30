@@ -391,6 +391,8 @@ export interface Env extends SsvEnv {
   KP_DEFTER?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ESLESME_EK?: string;
+  /** Kadronun galibiyet serisinin başladığı gün (YYYY-AA-GG; core/kadroAyar.ts). Yoksa seri görünmez. Gizli değişken olarak girilir. */
+  ESLESME_SERI?: string;
   ESLESME_KADRO?: string;
   /** '1': günlük toplam sayaçlar (core/sayac.ts). Yoksa hiçbir şey yazılmaz, uç 404. Gizli değişken olarak girilir. */
   GUNLUK_SAYAC?: string;
@@ -524,12 +526,12 @@ function kopukOdulOf(env: Env): KopukOdul | null {
 }
 
 // Eşleşme kadrosu ayarı: değişmedikçe bir kez okunur.
-let eslesmeAyar: { ek: string; kadro: string; ayar: EslesmeEk | null } | null = null;
+let eslesmeAyar: { ek: string; kadro: string; seri?: string; ayar: EslesmeEk | null } | null = null;
 function eslesmeOf(env: Env): EslesmeEk | null {
-  const { ESLESME_EK: ek, ESLESME_KADRO: kadro } = env;
+  const { ESLESME_EK: ek, ESLESME_KADRO: kadro, ESLESME_SERI: seri } = env;
   if (!ek || !kadro) return null;
-  if (eslesmeAyar?.ek !== ek || eslesmeAyar.kadro !== kadro) {
-    eslesmeAyar = { ek, kadro, ayar: eslesmeEkOku(ek, kadro) };
+  if (eslesmeAyar?.ek !== ek || eslesmeAyar.kadro !== kadro || eslesmeAyar.seri !== seri) {
+    eslesmeAyar = { ek, kadro, seri, ayar: eslesmeEkOku(ek, kadro, seri) };
     if (!eslesmeAyar.ayar) console.error('ESLESME_EK / ESLESME_KADRO okunamadı: kapalı');
   }
   return eslesmeAyar.ayar;

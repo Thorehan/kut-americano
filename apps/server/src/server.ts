@@ -227,8 +227,8 @@ export interface ServerOptions {
   ucretliPass?: string;
   /** İlk oyuncu ödülü (Worker'daki ILK_ODUL, ILK_ODUL_AYAR); verilmezse kapalı. */
   ilk?: IlkEnv;
-  /** Eşleşme kadrosu (Worker'daki ESLESME_EK, ESLESME_KADRO); verilmezse kapalı. */
-  eslesme?: { ESLESME_EK?: string; ESLESME_KADRO?: string };
+  /** Eşleşme kadrosu (Worker'daki ESLESME_EK, ESLESME_KADRO, ESLESME_SERI); verilmezse kapalı. */
+  eslesme?: { ESLESME_EK?: string; ESLESME_KADRO?: string; ESLESME_SERI?: string };
   /** Süreli satış tarihleri (Worker'daki SURELI_SATIS); verilmezse hiçbiri satılmaz. */
   sureliSatis?: string;
   /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
@@ -286,7 +286,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
-  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
+  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO, opts.eslesme?.ESLESME_SERI);
   const dizin = memoryNames();
   const adlar = eslesme && new KadroAdlari(() => eslesme, async (key) => nameFreeFor(await dizin.lookup(key), '', Date.now()));
   const names: NamesEnv & typeof dizin = {

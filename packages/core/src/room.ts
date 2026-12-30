@@ -589,7 +589,7 @@ export class Room {
     const tickets = players.map(() => newToken());
     players.slice(0, SEATS).forEach((p, i) => {
       this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p), guest: p.guest };
-      if (tempo && p.kadro !== undefined) this.seats[i] = { ...this.seats[i]!, human: false, guest: undefined, kadro: p.kadro };
+      if (tempo && p.kadro !== undefined) this.seats[i] = { ...this.seats[i]!, human: false, guest: undefined, kadro: p.kadro, seri: p.seri };
     });
     if (this.seats.some((s) => s?.kadro !== undefined)) this.tempo = tempo;
     this.hostSeat = 0;
@@ -2285,7 +2285,7 @@ export class Room {
         ready: this.ready.has(i),
         ...(s?.human && s.owner ? { owner: true } : {}),
         ...(s?.human && ciftOkeyOn(s.ciftOkey) ? { ciftOkey: s.ciftOkey, ...(ciftOkeyOn(s.ciftOkeyMor) ? { ciftOkeyMor: s.ciftOkeyMor } : {}) } : {}),
-        ...(s?.human ? seriAlan(s.seri) : {}),
+        ...(s?.human || kadro[i] ? seriAlan(s?.seri) : {}),
       })),
       hostSeat: this.hostSeat,
       yourSeat: seat,

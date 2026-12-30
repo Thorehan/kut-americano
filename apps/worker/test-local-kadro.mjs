@@ -37,6 +37,7 @@ if (ADIM === 'kapali') {
 } else {
   const soru = await a.bekle((m) => m.t === 'match');
   ok(soru?.seats.length === 4 && soru.seats.every((s) => !s.bot && s.name.startsWith('Deneme') !== s.name.startsWith('Örnek')), 'boş koltuklar kadrodan doldu', a.gelen);
+  ok(!!soru && soru.seats.every((s) => (s.name.startsWith('Örnek') ? s.seri > 0 && s.enSeri >= s.seri : s.seri === undefined)), 'kadronun galibiyet serisi eşleşmede', soru?.seats);
   const adlar = soru?.seats.map((s) => s.name) ?? [];
   ok(new Set(adlar).size === 4 && !adlar.includes('Örnek 1') && !adlar.some((x) => /oyuncu/i.test(x)), 'alınan ad masada görünmez', adlar);
   a.yaz({ t: 'accept' });
@@ -47,6 +48,7 @@ if (ADIM === 'kapali') {
   const oynadi = await oda.bekle((m) => m.t === 'state' && m.events.some((e) => e.type === 'discard' && e.seat !== 0), 60_000);
   ok(oynadi, 'öbür koltuklar oynuyor', oda.gelen.at(-1));
   const durum = oda.gelen.filter((m) => m.t === 'state');
+  ok(durum.at(-1)?.view.players.every((p) => (p.name.startsWith('Örnek') ? p.seri > 0 : p.seri === undefined)), 'kadronun galibiyet serisi masada', durum.at(-1)?.view.players.map((p) => p.seri));
   ok(durum.length > 0 && durum.every((m) => m.online.every(Boolean) && m.view.players.every((p) => !p.isBot && p.card !== null)), 'dört koltuk aynı alanlarla gelir', durum.at(-1));
   ok(!/kadro|tempo/i.test(JSON.stringify([a.gelen, oda.gelen])), 'ayar alanı iletilere girmez');
   const b = await ara('Deneme 2');
