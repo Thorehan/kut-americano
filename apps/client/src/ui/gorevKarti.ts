@@ -28,12 +28,33 @@ export function gorevKarti(scene: Phaser.Scene, gorev: string): Phaser.GameObjec
   const tekSatir = baslik.height * 1.5;
   for (let f = 16; f >= 14 && ad.height > tekSatir; f--) ad.setFontSize(f);
   const odul = txt(scene, cx, ad.y + ad.height + 1, "Ödülünü\nGörevler'den al", 14, UI.muted, 800).setOrigin(0.5, 0).setAlign('center');
-  const h = odul.y + odul.height + PAD - 2 - y;
+  zeminCiz(g, odul.y + odul.height + PAD - 2 - y, SERIT.renk.success);
+  return belir(scene, [g, ic, baslik, ad, odul]);
+}
+
+/** Aynı yerde tek bir bilgi metni (günlük sınır: sinirNotu.ts). */
+export function bilgiKarti(scene: Phaser.Scene, metin: string): Phaser.GameObjects.Container {
+  const { x, y, w } = GOREV_KARTI;
+  const cx = x + w / 2;
+  const g = scene.add.graphics();
+  const ic = txt(scene, cx, y - 1, 'i', 16, '#ffffff', 900).setOrigin(0.5);
+  const t = txt(scene, cx, y + 17, metin, 15, '#ffffff', 800, { wordWrap: { width: w - 16, useAdvancedWrap: true } })
+    .setOrigin(0.5, 0)
+    .setAlign('center');
+  zeminCiz(g, t.y + t.height + PAD - 2 - y, SERIT.renk.info);
+  return belir(scene, [g, ic, t]);
+}
+
+function zeminCiz(g: Phaser.GameObjects.Graphics, h: number, renk: number) {
+  const { x, y, w } = GOREV_KARTI;
   g.fillStyle(0x000000, 0.35).fillRoundedRect(x, y + 3, w, h, 16);
   g.fillStyle(SERIT.zemin, 0.97).fillRoundedRect(x, y, w, h, 16);
   g.lineStyle(SERIT.cerceveKalin, SERIT.cerceve, 1).strokeRoundedRect(x, y, w, h, 16);
-  g.fillStyle(SERIT.renk.success, 1).fillCircle(cx, y, SIMGE_R);
-  const c = scene.add.container(0, 0, [g, ic, baslik, ad, odul]).setDepth(4100).setAlpha(0);
+  g.fillStyle(renk, 1).fillCircle(x + w / 2, y, SIMGE_R);
+}
+
+function belir(scene: Phaser.Scene, parcalar: Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
+  const c = scene.add.container(0, 0, parcalar).setDepth(4100).setAlpha(0);
   scene.tweens.add({ targets: c, alpha: 1, duration: 150 });
   return c;
 }

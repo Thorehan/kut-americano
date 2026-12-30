@@ -637,6 +637,8 @@ export interface OkeyCard {
    * mor çerçeveli. Online'da sayı sunucudan (`ciftEliOkey`); ek ödül `kp` toplamının içindedir.
    */
   ciftEli?: number;
+  /** Günlük sınır okey KP'sini azalttı ya da sıfırladı (yalnız online, yalnız sunucu ayarı açıkken). */
+  sinir?: true;
 }
 
 export type EndReward = ReturnType<typeof gameReward> & {
@@ -654,7 +656,7 @@ export type EndReward = ReturnType<typeof gameReward> & {
 export function endReward(
   history: Parameters<typeof gameReward>[0],
   place: number,
-  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; botOkey: boolean },
+  o: { online: boolean; okeyMail?: number; okeyXp?: number; ciftOkey?: number; ciftEliOkey?: number; okeySinir?: boolean; botOkey: boolean },
 ): EndReward {
   const r = gameReward(history, place);
   if (o.online) {
@@ -664,7 +666,7 @@ export function endReward(
     const ox = Math.max(0, o.okeyXp ?? 0);
     const tek = Math.max(0, Math.round((ox - cift * CIFT_OKEY.xp) / OKEY_XP));
     const eli = Math.min(cift, Math.max(0, o.ciftEliOkey ?? 0));
-    const card = o.okeyMail > 0 || ox > 0 ? { tek, cift, kp: o.okeyMail, xp: ox, rozet: cift > 0, posta: true, ...(eli ? { ciftEli: eli } : {}) } : null;
+    const card = o.okeyMail > 0 || ox > 0 ? { tek, cift, kp: o.okeyMail, xp: ox, rozet: cift > 0, posta: true, ...(eli ? { ciftEli: eli } : {}), ...(o.okeySinir ? { sinir: true as const } : {}) } : null;
     return { ...r, okeyKp: 0, mailKp: o.okeyMail, okeyXp: ox, xp: r.xp + ox, card };
   }
   if (!o.botOkey) return { ...r, okeyKp: 0, mailKp: 0, okeyXp: 0, card: null };

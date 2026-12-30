@@ -528,6 +528,9 @@ export class OnlineController implements GameController {
   ciftEliOkey: number | undefined;
   /** Oyun bitince: hesaba yazılan Küt Pass puanı (yalnız gösterilir, puana eklenmez: puan profil yanıtındaki `pass` ile gelir); yazılmadıysa yok. */
   passPts: number | undefined;
+  /** Oyun bitince: günlük ödül sınırı bu oyunun Pass puanını / okey KP'sini azalttı (yalnız sunucu ayarı açıkken gelir; metinler: sinirNotu.ts). */
+  passSinir: true | undefined;
+  okeySinir: true | undefined;
   private listeners = new Set<ChangeListener>();
   private errorListeners = new Set<ErrorListener>();
   private unsub: () => void;
@@ -561,6 +564,8 @@ export class OnlineController implements GameController {
         this.ciftOkey = m.ciftOkey;
         this.ciftEliOkey = m.ciftEliOkey;
         this.passPts = m.passPts;
+        this.passSinir = m.passSinir;
+        this.okeySinir = m.okeySinir;
         this.racks = m.racks ?? null;
         for (const l of this.listeners) l(m.events);
       } else if (m.t === 'error') {

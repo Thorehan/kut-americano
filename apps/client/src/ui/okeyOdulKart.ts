@@ -47,11 +47,16 @@ const coin = (scene: Phaser.Scene, x: number, y: number, size: number) => {
   return img.setScale(size / img.height);
 };
 
-/** Kartın içeriği `c`'ye eklenir (pencere merkezi cx, üst kenarı top). Dönen ışın ve parıltı tween'leri döner. */
-export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Container, card: OkeyCard, cx: number, top: number): Phaser.Tweens.Tween[] {
+/**
+ * Kartın içeriği `c`'ye eklenir (pencere merkezi cx, üst kenarı top). Dönen ışın ve parıltı tween'leri döner.
+ * `sinirYazi`: günlük sınır metni, notun altında ikinci satır.
+ */
+export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Container, card: OkeyCard, cx: number, top: number, sinirYazi: string | null = null): Phaser.Tweens.Tween[] {
   const H = okeyCardHeight(card);
   const tweens: Phaser.Tweens.Tween[] = [];
   const grand = card.cift > 0;
+  // günlük sınır KP'yi sıfırladıysa kartta yalnız gerçekten kazanılanlar durur ("+0 KP" yazılmaz)
+  const kpsiz = !!card.sinir && !card.kp;
   const rowY = top + (card.rozet ? 250 : 214);
   // Çift Eli'nde çift okey: mor zemin, altın + açık mor çift çerçeve, köşe yıldızları, mor/altın ışın ve konfeti
   const ce = grand && (card.ciftEli ?? 0) > 0;
@@ -116,26 +121,36 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
   c.add(g);
   if (card.rozet) {
     // üç ödül taşı: KP | altın rozet taşı (1 adet) | XP
-    stone(g, cx - 238, rowY + 8, 210, 124);
-    c.add(coin(scene, cx - 238, rowY - 18, 46));
-    c.add(txt(scene, cx - 238, rowY + 36, `+${fmt(card.kp)} ${KP}`, 32, '#5a3300', 900).setOrigin(0.5));
+    const rx = kpsiz ? cx - 119 : cx;
+    const xx = kpsiz ? cx + 119 : cx + 238;
+    if (!kpsiz) {
+      stone(g, cx - 238, rowY + 8, 210, 124);
+      c.add(coin(scene, cx - 238, rowY - 18, 46));
+      c.add(txt(scene, cx - 238, rowY + 36, `+${fmt(card.kp)} ${KP}`, 32, '#5a3300', 900).setOrigin(0.5));
+    }
     // karışık oyunda toplamın hepsi iki kat değil: etiket yalnız tek başına Çift Eli çift okeyinde
-    if (tekCe) {
+    if (tekCe && !card.sinir) {
       g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 238 - 74, rowY - 76, 148, 34, 17);
       g.fillStyle(0xb06cff, 1).fillRoundedRect(cx - 238 - 71, rowY - 73, 142, 28, 14);
       c.add(txt(scene, cx - 238, rowY - 59, 'Çift Eli 2 kat', 17, '#ffffff', 900).setOrigin(0.5));
     }
-    stone(g, cx + 238, rowY + 8, 210, 124);
-    c.add(xpStar(scene, cx + 238, rowY - 18, 22));
-    c.add(txt(scene, cx + 238, rowY + 36, `+${fmt(card.xp)} XP`, 32, '#0f4f7a', 900).setOrigin(0.5));
+    stone(g, xx, rowY + 8, 210, 124);
+    c.add(xpStar(scene, xx, rowY - 18, 22));
+    c.add(txt(scene, xx, rowY + 36, `+${fmt(card.xp)} XP`, 32, '#0f4f7a', 900).setOrigin(0.5));
     if (ce) {
-      g.fillStyle(0xb06cff, 0.9).fillRoundedRect(cx - 124, rowY - 86, 248, 178, 24);
-      g.fillStyle(0x06191b, 1).fillRoundedRect(cx - 119, rowY - 81, 238, 168, 22);
+      g.fillStyle(0xb06cff, 0.9).fillRoundedRect(rx - 124, rowY - 86, 248, 178, 24);
+      g.fillStyle(0x06191b, 1).fillRoundedRect(rx - 119, rowY - 81, 238, 168, 22);
     }
-    stone(g, cx, rowY, 228, 156, true);
-    c.add(ciftOkeySeal(scene, cx, rowY - 34, 30, undefined, ce));
-    c.add(txt(scene, cx, rowY + 30, 'ÇİFT OKEY ROZETİ', 19, '#5a2b00', 900).setOrigin(0.5));
-    c.add(txt(scene, cx, rowY + 54, '1 hafta profilinde', 16, '#5a2b00', 800).setOrigin(0.5));
+    stone(g, rx, rowY, 228, 156, true);
+    c.add(ciftOkeySeal(scene, rx, rowY - 34, 30, undefined, ce));
+    c.add(txt(scene, rx, rowY + 30, 'ÇİFT OKEY ROZETİ', 19, '#5a2b00', 900).setOrigin(0.5));
+    c.add(txt(scene, rx, rowY + 54, '1 hafta profilinde', 16, '#5a2b00', 800).setOrigin(0.5));
+  } else if (kpsiz) {
+    const xpT = txt(scene, 0, rowY + 1, `+${fmt(card.xp)} XP`, 38, '#0f4f7a', 900).setOrigin(0, 0.5);
+    const xw = 50 + 10 + xpT.width;
+    stone(g, cx, rowY, Math.max(250, xw + 56), 104);
+    c.add(xpStar(scene, cx - xw / 2 + 25, rowY, 23));
+    c.add(xpT.setX(cx - xw / 2 + 60));
   } else {
     // tek ödül taşı: KP | XP yan yana
     // her yarıda simge + 10 px + tutar, yarının ortasına; çizgi ortada (tutar uzadıkça taş genişler)
@@ -152,7 +167,8 @@ export function drawOkeyCard(scene: Phaser.Scene, c: Phaser.GameObjects.Containe
     c.add(xpStar(scene, cx + half / 2 - xw / 2 + 25, rowY, 23));
     c.add(xpT.setX(cx + half / 2 - xw / 2 + 60));
   }
-  const note = card.posta ? `${KP} posta kutunda, oradan al · XP hesabına eklendi` : `${KP} ve XP hesabına eklendi`;
-  c.add(txt(scene, cx, top + H - 118, note, 18, '#cfe9e4', 800).setOrigin(0.5));
+  const note = kpsiz ? 'XP hesabına eklendi' : card.posta ? `${KP} posta kutunda, oradan al · XP hesabına eklendi` : `${KP} ve XP hesabına eklendi`;
+  c.add(txt(scene, cx, top + H - (sinirYazi ? 132 : 118), note, 18, '#cfe9e4', 800).setOrigin(0.5));
+  if (sinirYazi) c.add(txt(scene, cx, top + H - 106, sinirYazi, 17, '#fff1c2', 800).setOrigin(0.5));
   return tweens;
 }

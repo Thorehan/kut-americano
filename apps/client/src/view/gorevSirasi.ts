@@ -12,6 +12,12 @@ export const GOREV_SIRA_MS = 1600;
 export const GOREV_SON_MS = 4000;
 
 export class GorevSirasi<T> {
+  constructor(
+    private enAz = GOREV_EN_AZ_MS,
+    private siraMs = GOREV_SIRA_MS,
+    private sonMs = GOREV_SON_MS,
+  ) {}
+
   private sira: T[] = [];
   private acik: { gorev: T; an: number } | null = null;
 
@@ -25,7 +31,7 @@ export class GorevSirasi<T> {
     if (a && !pencere) {
       this.sira = this.kalan(an);
       this.acik = null;
-    } else if (a && an - a.an >= (this.sira.length ? GOREV_SIRA_MS : GOREV_SON_MS)) this.acik = null;
+    } else if (a && an - a.an >= (this.sira.length ? this.siraMs : this.sonMs)) this.acik = null;
     if (!this.acik && pencere && this.sira.length) this.acik = { gorev: this.sira.shift()!, an };
     return this.acik?.gorev ?? null;
   }
@@ -33,6 +39,11 @@ export class GorevSirasi<T> {
   /** Oyuncunun henüz okuyamadıkları, tamamlanma sırasıyla. */
   kalan(an: number): T[] {
     const a = this.acik;
-    return a && an - a.an < GOREV_EN_AZ_MS ? [a.gorev, ...this.sira] : [...this.sira];
+    return a && an - a.an < this.enAz ? [a.gorev, ...this.sira] : [...this.sira];
   }
 }
+
+/** Görev kartlarından sonra aynı yerde çıkan bilgi: uzun cümledir, daha uzun durur (test: test/sinirNotu.test.ts). */
+export const BILGI_EN_AZ_MS = 2500;
+export const BILGI_MS = 6500;
+export const bilgiSirasi = () => new GorevSirasi<string>(BILGI_EN_AZ_MS, BILGI_MS, BILGI_MS);

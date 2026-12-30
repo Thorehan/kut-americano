@@ -67,8 +67,9 @@ import { masaMesajSayisi } from '../ui/mesajDugme';
 import { PARCA_GEREK, type KutuSonuc, parcaAcik } from '../parca';
 import { oyunKutusu } from '../parcaBag';
 import { gorevBirakildi } from '../gorevNotu';
-import { GorevSirasi } from '../view/gorevSirasi';
-import { gorevKarti, gorevKartiSondur } from '../ui/gorevKarti';
+import { GorevSirasi, bilgiSirasi } from '../view/gorevSirasi';
+import { sinirGoruldu, sinirMetni } from '../sinirNotu';
+import { bilgiKarti, gorevKarti, gorevKartiSondur } from '../ui/gorevKarti';
 import { kutuBirakildi, kutuYokYazi } from '../kutuNotu';
 import { kapaliDoku, kapaliKutu } from '../ui/parcaCiz';
 import { bildirKoltuk } from '../net/destek';
@@ -806,6 +807,7 @@ export class TableScene extends Phaser.Scene {
     this.gorevSirasi = new GorevSirasi<TaskDef>();
     this.gorevGorunen = null;
     this.gorevKap = null;
+    this.bilgiSirasi = bilgiSirasi();
     this.artEmotes = [null, null, null, null];
     this.actStamp = [0, 0, 0, 0];
     this.myTurnStamp = -1;
@@ -7051,18 +7053,25 @@ export class TableScene extends Phaser.Scene {
   private gorevBekleme = new GorevBekleme<TaskDef>();
   /** El bitti, kartı sonuç penceresiyle birlikte çıkacak görevler. */
   private gorevSirasi = new GorevSirasi<TaskDef>();
-  private gorevGorunen: TaskDef | null = null;
+  private gorevGorunen: TaskDef | string | null = null;
   private gorevKap: Phaser.GameObjects.Container | null = null;
+  /** Oyun sonunda görev kartlarından sonra aynı yerde çıkan bilgi (günlük Pass sınırı). */
+  private bilgiSirasi = bilgiSirasi();
 
   /** Görev kartı el ve oyun sonu penceresiyle (ve oradan açılan Tablo'yla) durur; "Biten el" onu örter, o sırada bekler. */
   private gorevKartiBak() {
     const { phase } = this.s;
     const pencere = ['round', 'final', 'scores'].includes(this.overlayKind) && (phase === 'roundOver' || phase === 'gameOver') && !this.finishView?.active;
-    const t = this.gorevSirasi.bak(this.time.now, pencere);
+    const an = this.time.now;
+    const gorev = this.gorevSirasi.bak(an, pencere);
+    const bilgi = this.bilgiSirasi.bak(an, pencere && !gorev);
+    const t = gorev ?? bilgi;
+    // okunacak kadar göründü: bugün bir daha çıkmaz
+    if (bilgi && !this.bilgiSirasi.kalan(an).length) sinirGoruldu('pass');
     if (t === this.gorevGorunen) return;
     this.gorevGorunen = t;
     if (this.gorevKap) gorevKartiSondur(this, this.gorevKap);
-    this.gorevKap = t && gorevKarti(this, t.text);
+    this.gorevKap = !t ? null : typeof t === 'string' ? bilgiKarti(this, t) : gorevKarti(this, t.text);
   }
 
   /** Oyundaki olaylardan istatistik, XP, Küt Puanı ve rozet üretir. */
@@ -7166,7 +7175,7 @@ export class TableScene extends Phaser.Scene {
         badges.push(award('online'));
       }
       const oc = this.ctrl instanceof OnlineController ? this.ctrl : null;
-      const all = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, botOkey: botOkeyReward() });
+      const all = endReward(s.history, place, { online: !!this.ctrl.online, okeyMail: oc?.okeyMail, okeyXp: oc?.okeyXp, ciftOkey: oc?.ciftOkey, ciftEliOkey: oc?.ciftEliOkey, okeySinir: oc?.okeySinir, botOkey: botOkeyReward() });
       // internetsiz bot oyunu (K36): KP günün toplamına yazılır, internet gelince posta kutusuna düşer; XP hemen
       const pay = this.ctrl.online ? null : botKp(all.kp + all.okeyKp);
       const mailed = !!pay && pay.now !== all.kp + all.okeyKp;
@@ -7178,6 +7187,8 @@ export class TableScene extends Phaser.Scene {
       const pass = this.ctrl.online ? (oc?.passPts ?? 0) : passBotPoints(PASS.game + (place === 0 ? PASS.first : 0), key);
       const sayac = [seviyeSayaci(xpOnce, r.xp), passSayaci(passToplam(pass, !!this.ctrl.online), pass), gorevSayaci(p, this.gorevBasta)].filter((x): x is Sayac => !!x);
       this.finalGain = { ...r, sayac, level: g.levelUp ?? 0, levelKp: g.kp - now, mailed, pass, doubled: false, shown: false, cardShown: false };
+      const sinir = sinirMetni('pass', oc?.passSinir);
+      if (sinir) this.bilgiSirasi.ekle([sinir]);
     }
     badges.push(...checkBadges());
     saveProfile();
@@ -7197,7 +7208,9 @@ export class TableScene extends Phaser.Scene {
     const cx = GAME_W / 2;
     const top = GAME_H / 2 - H / 2;
     const c = this.openOverlay('final', W, H, true);
-    this.overlayTimers.push(...drawOkeyCard(this, c, card, cx, top));
+    const sinir = sinirMetni('okey', card.sinir);
+    if (sinir) sinirGoruldu('okey');
+    this.overlayTimers.push(...drawOkeyCard(this, c, card, cx, top, sinir));
     let gone = false;
     const next = () => {
       if (gone || this.overlay !== c) return;
