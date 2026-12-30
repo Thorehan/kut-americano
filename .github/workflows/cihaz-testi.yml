@@ -1,0 +1,91 @@
+name: Cihaz testi (Android)
+
+# Deneme APK'sını Firebase Test Lab'deki telefonlarda açıp kendi kendine gezdirir (Robo).
+# YALNIZ elle başlar: Actions → Cihaz testi (Android) → Run workflow. Ücretsiz günlük hak sınırlı, push'ta çalışmaz.
+#
+# Settings → Secrets and variables → Actions → Secrets (ikisi de yoksa iş hata vermeden atlanır):
+#   KUT_TESTLAB_ANAHTAR  hizmet hesabının JSON anahtarı
+#   KUT_TESTLAB_PROJE    Firebase proje kimliği
+#
+# Buradaki APK oyun sunucusuna BAĞLANMAZ (VITE_SERVER_URL çözülmeyen bir ad): rastgele dokunuşlar canlıda
+# hesap açmaz, gerçek oyuncuların masasına girmez. Mağaza ve reklam da kapalıdır.
+#
+# Test Lab 30 Eylül 2027'de kapanıyor: https://firebase.google.com/docs/test-lab/migrate-faq
+
+on:
+  workflow_dispatch:
+    inputs:
+      cihazlar:
+        description: "otomatik = 1 gerçek + 1 sanal telefon; ya da model:sürüm, virgülle (en çok 4)"
+        default: otomatik
+        required: true
+      sure:
+        description: Cihaz başına süre (dakika)
+        type: choice
+        options: ['2', '3', '5', '10']
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cihaz-testi
+  cancel-in-progress: false
+
+jobs:
+  cihaz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      HAZIR: ${{ secrets.KUT_TESTLAB_ANAHTAR != '' && secrets.KUT_TESTLAB_PROJE != '' }}
+    steps:
+      - name: Anahtar yoksa atla
+        if: env.HAZIR != 'true'
+        run: |
+          echo "::notice::Cihaz testi atlandı: Firebase anahtarı ya da proje kimliği girilmemiş."
+          echo "### Cihaz testi atlandı" >> "$GITHUB_STEP_SUMMARY"
+          echo "KUT_TESTLAB_ANAHTAR ve KUT_TESTLAB_PROJE gizli değerlerinin ikisi de girilince çalışır." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: env.HAZIR == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAZIR == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      # yanlış yazılmış girdi uzun derlemeden önce anlaşılsın
+      - name: Girdileri denetle
+        if: env.HAZIR == 'true'
+        run: node apps/client/tools/cihaz-testi/kos.mjs --denetle
+        env:
+          CIHAZLAR: ${{ inputs.cihazlar }}
+          SURE: ${{ inputs.sure }}
+      - run: npm ci
+        if: env.HAZIR == 'true'
+      - name: Web derlemesi (sunucusuz)
+        if: env.HAZIR == 'true'
+        run: npm run build
+        env:
+          VITE_SERVER_URL: wss://cihaz-testi.invalid
+          KUT_HEDEF: native
+      - uses: actions/setup-java@v4
+        if: env.HAZIR == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Deneme APK'sı
+        if: env.HAZIR == 'true'
+        run: |
+          cd apps/client
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Telefonlarda çalıştır
+        if: env.HAZIR == 'true'
+        run: node apps/client/tools/cihaz-testi/kos.mjs apps/client/android/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          CIHAZLAR: ${{ inputs.cihazlar }}
+          SURE: ${{ inputs.sure }}
+          KUT_TESTLAB_ANAHTAR: ${{ secrets.KUT_TESTLAB_ANAHTAR }}
+          KUT_TESTLAB_PROJE: ${{ secrets.KUT_TESTLAB_PROJE }}

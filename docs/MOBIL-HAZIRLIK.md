@@ -122,6 +122,12 @@ Kilit dosyasına yalnız bu üçü ve kendi bağımlılıkları eklendi (+136 sa
 
 ## (a) §13'ün 8 adımı: koddaki gerçek durum
 
+### Cihaz testi (Firebase Test Lab)
+- `.github/workflows/cihaz-testi.yml`: yalnız elle başlar (Actions → Cihaz testi (Android) → Run workflow). `KUT_TESTLAB_ANAHTAR` ve `KUT_TESTLAB_PROJE` gizli değerleri yoksa hata vermeden atlanır.
+- Kendi deneme APK'sını derler; bu APK oyun sunucusuna bağlanmaz, mağaza ve reklam kapalıdır.
+- Robo tuvaldeki düğmeleri göremez, yarı rastgele dokunur: çökme ve açılış denetimidir, oyun denetimi değil.
+- Test Lab 30 Eylül 2027'de kapanıyor; yerine gelen Developer Device Platform faturalı hesap ister ([SSS](https://firebase.google.com/docs/test-lab/migrate-faq)).
+
 ### Android paketi
 
 | Konu | Durum | Nerede / not |
