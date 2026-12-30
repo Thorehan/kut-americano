@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EslesmeEk, KadroDefteri, MMClient, MMServerMsg, MasaId, Matchmaker, RoomPlayer, cleanCard, eslesmeEkOku, kadroOyuncusu, kadroSec } from '../src';
+import { EslesmeEk, KadroDefteri, MMClient, MMServerMsg, MasaId, Matchmaker, RoomPlayer, cleanCard, eslesmeEkOku, kadroKarti, kadroOyuncusu, kadroSec, kadroSerisi } from '../src';
 
 /** Eşleşme kadrosu ayarı ve eşleştirmesi. Buradaki adlar ve süreler örnektir. */
 
@@ -49,6 +49,51 @@ describe('ayarın okunması', () => {
       once = c;
     }
     expect(once.games).toBeGreaterThan(40);
+  });
+});
+
+describe('galibiyet serisi', () => {
+  const GUN = 86_400_000;
+  const bas = Date.parse('2026-02-01');
+  const ayar = (seri?: string, artis: number[] = [3, 0.4, 10]) => eslesmeEkOku(JSON.stringify({ ...EK, artis, basla: '2026-01-01' }), JSON.stringify(KADRO), seri)!;
+
+  it('gün yoksa ya da bozuksa yalnız seri yok; artış yoksa da yok', () => {
+    for (const x of [undefined, '', 'yarın', '2026-2-1', '2026-13-01']) {
+      const ek = ayar(x);
+      expect(ek.kadro).toHaveLength(7);
+      expect('seri' in kadroOyuncusu(ek.kadro[0], ek.artis, bas + 90 * GUN)).toBe(false);
+    }
+    const ek = eslesmeEkOku(JSON.stringify(EK), JSON.stringify(KADRO), '2026-02-01')!;
+    expect('seri' in kadroOyuncusu(ek.kadro[0], ek.artis, bas)).toBe(false);
+  });
+
+  it('sıfırdan başlar, aynı gün aynıdır, en yüksek azalmaz ve galibiyet artışını geçmez; ad değişse de sürer', () => {
+    const ek = ayar('2026-02-01');
+    const kazandi = new Set<number>();
+    for (const u of ek.kadro) {
+      const ilk = kadroOyuncusu(u, ek.artis, bas).card!.wins;
+      expect(kadroSerisi(u, ek.artis, bas - 5 * GUN)).toEqual({ simdi: 0, en: 0 });
+      expect(kadroSerisi(u, ek.artis, bas + GUN - 1)).toEqual({ simdi: 0, en: 0 });
+      let en = 0;
+      for (let g = 1; g < 120; g++) {
+        const s = kadroSerisi(u, ek.artis, bas + g * GUN)!;
+        expect(kadroSerisi(u, ek.artis, bas + (g + 1) * GUN - 1)).toEqual(s);
+        expect(s.en >= en && s.simdi <= s.en && s.en <= kadroOyuncusu(u, ek.artis, bas + g * GUN).card!.wins - ilk).toBe(true);
+        en = s.en;
+      }
+      expect(en).toBeGreaterThan(1);
+      kazandi.add(kadroSerisi(u, ek.artis, bas + 50 * GUN)!.simdi);
+      expect(kadroSerisi({ ...u, ad: 'Başka Ad', asil: u.ad }, ek.artis, bas + 60 * GUN)).toEqual(kadroSerisi(u, ek.artis, bas + 60 * GUN));
+    }
+    expect(kazandi.size).toBeGreaterThan(1);
+  });
+
+  it('arkadaş kartında da aynı', () => {
+    const ek = ayar('2026-02-01');
+    const an = bas + 80 * GUN;
+    const s = kadroSerisi(ek.kadro[0], ek.artis, an)!;
+    const k = kadroKarti(ek, ek.kadro[0], an);
+    expect([k.seri ?? 0, k.enSeri ?? 0]).toEqual([s.simdi, s.en]);
   });
 });
 

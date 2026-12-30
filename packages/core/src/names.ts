@@ -18,6 +18,7 @@
 import { nickRight, type AccountRecord, type AccountStore, type ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { ciftOkeyCard } from './ciftOkey';
+import { seriCard } from './seri';
 import { nameDroppable } from './ownerRemove';
 import { DEFAULT_NAME_RE, SUGGESTED_NAME_RE, checkNameText, defaultName, nameCandidates, nameKey, suggestedName } from './nametext';
 import { SOCIAL_LIMITS, pruneSocial, socialOf, type NameClaim, type NameIndexRec, type PublicCard, type SocialData, type SocialEnv } from './social';
@@ -126,7 +127,7 @@ export class RateWindow {
 
 /** Kayıtlı ad varsa kart onunla, çift okey rozeti de hesaptaki hâliyle gider (istemci başka değer gönderse de). */
 export function regCard(rec: AccountRecord, raw: PublicCard | null): PublicCard | null {
-  const card = raw && ciftOkeyCard(rec.ciftOkey, raw, Date.now(), rec.ciftOkeyMor);
+  const card = raw && seriCard(rec.seri, ciftOkeyCard(rec.ciftOkey, raw, Date.now(), rec.ciftOkeyMor));
   if (!card || !rec.nameReg) return card;
   return card.name === rec.nameReg.display ? card : { ...card, name: rec.nameReg.display };
 }

@@ -51,6 +51,8 @@ import {
   friendsOpOf,
   ipDigest,
   type KopukOdul,
+  type SeriView,
+  seriYarim,
   type OdulSinir,
   odulKalan,
   onlineGameDone,
@@ -225,8 +227,8 @@ export interface ServerOptions {
   ucretliPass?: string;
   /** İlk oyuncu ödülü (Worker'daki ILK_ODUL, ILK_ODUL_AYAR); verilmezse kapalı. */
   ilk?: IlkEnv;
-  /** Eşleşme kadrosu (Worker'daki ESLESME_EK, ESLESME_KADRO); verilmezse kapalı. */
-  eslesme?: { ESLESME_EK?: string; ESLESME_KADRO?: string };
+  /** Eşleşme kadrosu (Worker'daki ESLESME_EK, ESLESME_KADRO, ESLESME_SERI); verilmezse kapalı. */
+  eslesme?: { ESLESME_EK?: string; ESLESME_KADRO?: string; ESLESME_SERI?: string };
   /** Süreli satış tarihleri (Worker'daki SURELI_SATIS); verilmezse hiçbiri satılmaz. */
   sureliSatis?: string;
   /** Gizlilik bilgilendirmesi görüldü kaydı (Worker'daki GIZLILIK_KAYIT); verilmezse kapalı. */
@@ -284,7 +286,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Arkadaşlar (§54 K8): aynı çekirdek mantık; karşı hesap ve kod dizini bellekte
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
-  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
+  const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO, opts.eslesme?.ESLESME_SERI);
   const dizin = memoryNames();
   const adlar = eslesme && new KadroAdlari(() => eslesme, async (key) => nameFreeFor(await dizin.lookup(key), '', Date.now()));
   const names: NamesEnv & typeof dizin = {
@@ -703,13 +705,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   /** Hesap anahtarı tutarsa odaya giden bilgiler (§64 R1); tutmazsa null. */
-  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] } | null> {
+  async function accountFacts(auth: string | null): Promise<{ tester: boolean; owner: boolean; name: string | null; id: string; registered: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView } | null> {
     const tok = parseToken(auth);
     if (!tok) return null;
     const r = await accountRequest(accounts.store(tok.id), 'tester', tok.secret, null, Date.now(), undefined, undefined, undefined, null, ucretli);
     if (r.status !== 200) return null;
-    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] };
-    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz };
+    const b = r.body as { tester?: boolean; name?: string; registered?: boolean; masa?: MasaView; guestGames?: number; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView };
+    return { tester: !!b.tester, owner: ownerIds.includes(tok.id), name: typeof b.name === 'string' ? b.name : null, id: tok.id, registered: !!b.registered, masa: b.masa, guestGames: b.guestGames, ciftOkey: b.ciftOkey, ciftOkeyMor: b.ciftOkeyMor, ucretli: b.ucretli, ifade: b.ifade, yuz: b.yuz, seri: b.seri };
   }
 
   const wss = new WebSocketServer({
@@ -741,6 +743,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const rec = await accounts.store(acct).load();
         return rec && odulKalan(rec, sinir, Date.now());
       };
+    room.onSeri = (acct, x) => void seriYarim(accounts.store(acct), x).catch(() => {});
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game, opts.odulSinir).catch(() => {});
     };
@@ -822,7 +825,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         tekYer: opts.siraTek,
         facts: (t) => accountFacts(`Bearer ${t}`),
         alive: () => ws.readyState === WebSocket.OPEN,
-        run: (m, guest, acct) => matchmaker.handle(mmc, m, guest, acct),
+        run: (m, guest, acct, seri) => matchmaker.handle(mmc, m, guest, acct, seri),
         send: mmc.send,
       });
       ws.on('message', (data) => {

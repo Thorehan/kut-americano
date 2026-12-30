@@ -16,7 +16,9 @@ async function bagla(yol) {
   };
   return { ws, gelen, bekle, yaz: (m) => ws.send(JSON.stringify(m)) };
 }
-const masaOf = async (h) => (await (await fetch(`${BASE}/v1/profile`, { headers: { authorization: `Bearer ${h.token}` } })).json()).masa;
+const profil = async (h) => (await fetch(`${BASE}/v1/profile`, { headers: { authorization: `Bearer ${h.token}` } })).json();
+const masaOf = async (h) => (await profil(h)).masa;
+const seriOf = async (h) => (await profil(h)).seri;
 const ver = (h, table, n, xp) => fetch(`${BASE}/__yerel/masa?id=${h.id}&table=${table}&n=${n}&xp=${xp}`);
 
 const h = [];
@@ -34,6 +36,7 @@ async function kapi(x, table) {
 
 async function mac(table, ucret) {
   const once = await Promise.all(h.map(masaOf));
+  const seriOnce = await Promise.all(h.map(seriOf));
   const mm = await Promise.all(h.map(() => bagla('/mm')));
   mm.forEach((s, i) => s.yaz({ t: 'queue', name: `P${i}`, pref: 'short', table, acc: h[i].token }));
   const soru = await Promise.all(mm.map((s) => s.bekle((m) => m.t === 'match')));
@@ -55,6 +58,14 @@ async function mac(table, ucret) {
   const son = await Promise.all(h.map(masaOf));
   const say = (v) => v.tables[table] ?? { games: 0, wins: 0 };
   ok(son.every((v, i) => say(v).games === say(once[i]).games + 1 && say(v).wins === say(once[i]).wins + (kazanan[i] ? 1 : 0) && v.xp > once[i].xp), `${table}: hesap sayaçları`, son);
+  const seri = await Promise.all(h.map(seriOf));
+  ok(seri.every((v, i) => v.simdi === (kazanan[i] ? seriOnce[i].simdi + 1 : 0) && v.en === Math.max(seriOnce[i].en, v.simdi)), `${table}: galibiyet serisi`, seri);
+  // eşleşme penceresi ve masa: herkesin maçtan önceki serisi, 0 ise alan yok
+  const alan = (x) => [x.seri ?? 0, x.enSeri ?? 0].join('/');
+  const bek = seriOnce.map((v) => `${v.simdi}/${v.en}`);
+  const ad = (l) => Object.fromEntries(l.map((x) => [x.name, alan(x)]));
+  const masada = oda[0].gelen.filter((m) => m.t === 'state').at(-1).view.players;
+  ok([soru[0].seats, masada].every((l) => bek.every((b, i) => ad(l)[`P${i}`] === b)), `${table}: seri eşleşmede ve masada`, [bek, soru[0].seats.map(alan), masada.map(alan)]);
   for (const s of [...mm, ...oda]) s.ws.close();
   return kazanan;
 }

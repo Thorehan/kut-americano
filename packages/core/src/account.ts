@@ -34,6 +34,7 @@ import { applyPassEvents, claimPass, eksikEsyalar, passOf, passView, type PassDa
 import { type ParcaAyar, type ParcaData, karsilamaKutusu, parcaField, parcaYaz, passKutuId, passKutuKademe, passKutulari } from './parca';
 import type { AuthData } from './auth';
 import { masaView, type MasaData } from './masa';
+import { seriCard, seriView, type SeriData } from './seri';
 import type { GorulmeData } from './hareketsiz';
 import type { GuestData } from './misafir';
 import type { DestekData } from './destek';
@@ -55,6 +56,8 @@ export interface AccountRecord {
   counts?: { friendGames?: number; gifts?: number };
   /** Online masa kilidinin sayaçları: online XP, masa başına oyun / galibiyet (yalnız sunucu yazar). */
   masa?: MasaData;
+  /** Görünen galibiyet serisi (seri.ts; yalnız sunucu yazar). */
+  seri?: SeriData;
   /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sayacı (odulSinir.ts). Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
   odul?: OdulSayaci;
   /** KP hareketleri (kpDefter.ts): yalnız kayıt, bakiye değildir. Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
@@ -371,7 +374,7 @@ export async function accountRequest(
   // §64 R1: oda koltuğu için kayıtlı oyun adı da döner (istemcinin gönderdiği adın yerine)
   const ifade = op === 'tester' ? passIfadeleri(rec.passItems, isTesterRecord(rec)) : [];
   const yuz = op === 'tester' ? passYuzleri(rec.passItems, isTesterRecord(rec)) : [];
-  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ifade.length ? { ifade } : {}), ...(yuz.length ? { yuz } : {}), ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
+  if (op === 'tester') return { status: 200, body: { tester: isTesterRecord(rec), masa: masaView(rec.masa), seri: seriView(rec.seri, now), ...guestField(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...ciftField, ...(ifade.length ? { ifade } : {}), ...(yuz.length ? { yuz } : {}), ...(ucretli ? { ucretli: ucretliSahip(rec) } : {}) } };
   if (op === 'testerPass') {
     if (!isTesterRecord(rec)) return err(403, 'Bunu yapma yetkin yok.');
     const good = await testPassMatches((body as { pass?: unknown } | null)?.pass, secrets);
@@ -413,7 +416,7 @@ export async function accountRequest(
     return {
       status: 200,
       // §64 R2: test oyuncusu mu (hesap kaydındaki kod; istemci yerel işaretini buna göre düzeltir)
-      body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.kpFis?.length ? { kpFis: rec.kpFis } : {}), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
+      body: { profile: ucretli ? ucretliSuz(rec, rec.profile) : rec.profile, rev: rec.rev, updatedAt: rec.updatedAt, tester: isTesterRecord(rec), ...(rec.nameReg ? { name: rec.nameReg.display } : {}), ...(rec.nameLost !== undefined ? { nameLost: true } : {}), ...((body as { posta?: unknown } | null)?.posta ? { mail: mailView(rec, now, kutulu) } : rec.referral?.grants?.length ? { grants: grantsView(rec) } : {}), ...(isRegistered(rec) ? { registered: true } : {}), ...(rec.auth?.ids?.length ? { providers: rec.auth.ids.map((x) => x.p) } : {}), ...(right ? { nick: right } : {}), ...ciftField, pass: passViewOf(rec, now, parca, ucretli), counts: countsView(rec), masa: masaView(rec.masa), seri: seriView(rec.seri, now), ...guestField(rec), ...parcaField(rec, parca, now), ...ilkField(rec, ilk, now), ...(rec.kpFis?.length ? { kpFis: rec.kpFis } : {}), ...(rec.giftDebits?.length ? { giftDebits: rec.giftDebits.map(({ key, kp }) => ({ key, kp })) } : {}) },
     };
   }
   if (op === 'pass') return { status: 200, body: { pass: passViewOf(rec, now, parca, ucretli), ...ilkField(rec, ilk, now) } };
@@ -500,10 +503,10 @@ export async function accountRequest(
   const closed = kpDefter ? kpYaz(kapali, kpKapananlar(rec, kapali), now) : kapali;
   // K36: internetsiz bot oyununun KP'si aynı yazmayla kutuya düşer (alan yoksa hiçbir şey değişmez)
   const off = applyOffline(closed, b.offlineKp, `i:${rec.rev + 1}`, now);
-  const next: AccountRecord = ilkHak({ ...pruneReferral(off?.rec ?? closed, now), profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor) } : {}), ...(pass ? { pass } : {}) }, ilk, now);
+  const next: AccountRecord = ilkHak({ ...pruneReferral(off?.rec ?? closed, now), profile, rev: rec.rev + 1, updatedAt: now, ...(card ? { card: seriCard(rec.seri, ciftOkeyCard(rec.ciftOkey, card, now, rec.ciftOkeyMor), now) } : {}), ...(pass ? { pass } : {}) }, ilk, now);
   await store.save(next);
   const extra = afterPut ? await afterPut(b as Record<string, unknown>).catch(() => ({})) : {};
-  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now, parca, ucretli), counts: countsView(next), masa: masaView(next.masa), ...guestField(next), ...parcaField(next, parca, now), ...ilkField(next, ilk, now), ...(off ? { offlineKp: off.reply } : {}) } };
+  return { status: 200, body: { ...extra, rev: next.rev, tester: isTesterRecord(next), ...ciftField, pass: passViewOf(next, now, parca, ucretli), counts: countsView(next), masa: masaView(next.masa), seri: seriView(next.seri, now), ...guestField(next), ...parcaField(next, parca, now), ...ilkField(next, ilk, now), ...(off ? { offlineKp: off.reply } : {}) } };
 }
 
 /** Bellekte hesap deposu (yerel geliştirme sunucusu ve testler için). */

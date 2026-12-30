@@ -25,6 +25,9 @@ export interface LobbySeat {
   ciftOkey?: number;
   /** Rozet Çift Eli'nde kazanıldı (mor çerçeve): bu an geçene kadar. */
   ciftOkeyMor?: number;
+  /** Galibiyet serisi ve en yüksek seri (seri.ts; yalnız sunucu yazar, 0 ise yok). */
+  seri?: number;
+  enSeri?: number;
 }
 
 export interface LobbyInfo {

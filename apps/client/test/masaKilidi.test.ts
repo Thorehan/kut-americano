@@ -128,3 +128,18 @@ it('sınır yoksa hak bilinmez; giriş sistemi açıkken misafir giremez', async
   cloud = { login: true };
   expect((await open()).A.canPlayOnline()).toBe(false);
 });
+
+it('galibiyet serisi: sunucunun sayısı saklanır ve duyurulur; bilmeyen sunucuda null', async () => {
+  cloud = { seri: { simdi: 4, en: 7 } };
+  const { A } = await open();
+  expect(A.galibiyetSerisi()).toEqual({ simdi: 4, en: 7 });
+  const haber = vi.fn();
+  A.onGalibiyetSerisi(haber);
+  cloud = { seri: { simdi: 0, en: 7 } };
+  await A.refreshAccount();
+  expect(A.galibiyetSerisi()).toEqual({ simdi: 0, en: 7 });
+  expect(haber).toHaveBeenCalledTimes(1);
+  cloud = {};
+  await A.refreshAccount();
+  expect(A.galibiyetSerisi()).toBeNull();
+});

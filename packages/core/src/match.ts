@@ -12,6 +12,7 @@ import { PlayerCard, cleanCard } from './game';
 import { cleanAvatar } from './yuzler';
 import { NAME_MAX_TESTER } from './nametext';
 import type { MasaView } from './masa';
+import { seriAlan, type SeriAlan, type SeriView } from './seri';
 import type { GuestView } from './misafir';
 import { type EslesmeEk, KADRO_TUTMA_MS, type KadroDefteri, kadroOyuncusu, kadroSec } from './kadroAyar';
 import type { KadroAdlari } from './kadroAd';
@@ -30,9 +31,11 @@ export interface RoomPlayer extends MatchPlayer {
   guest?: string;
   /** Eşleşme kadrosundan oturan oyuncunun tarzı (kadro.ts; oyunculara gitmez). */
   kadro?: number;
+  /** Kadro oyuncusunun galibiyet serisi; gerçek oyuncununkini oda hesaptan alır. */
+  seri?: SeriView;
 }
 
-export interface MatchSeat extends MatchPlayer {
+export interface MatchSeat extends MatchPlayer, SeriAlan {
   /** null: henüz cevap yok. */
   accepted: boolean | null;
   bot?: boolean;
@@ -207,8 +210,8 @@ export class Matchmaker {
     }
   }
 
-  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı · `acct`: sırada tek yeri olacak hesap (QueueGate). */
-  handle(client: MMClient, msg: MMClientMsg, guest?: string, acct?: string) {
+  /** `guest`: kapının doğruladığı, hakkından sayılacak misafir hesabı · `acct`: sırada tek yeri olacak hesap (QueueGate) · `seri`: hesabın galibiyet serisi. */
+  handle(client: MMClient, msg: MMClientMsg, guest?: string, acct?: string, seri?: SeriView) {
     switch (msg.t) {
       case 'ping':
         client.send({ t: 'pong' });
@@ -216,7 +219,7 @@ export class Matchmaker {
       case 'queue': {
         if (this.find(client)) return;
         if (acct) this.tekYer(acct);
-        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, ekAt: this.ekZamani(cleanTable(msg.table)) });
+        this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, seri, ekAt: this.ekZamani(cleanTable(msg.table)) });
         if (this.ek()?.masalar.includes(cleanTable(msg.table))) void this.adlar?.denetle();
         this.broadcastQueue();
         this.tick();
@@ -301,7 +304,7 @@ export class Matchmaker {
     if (!uyeler) return null;
     for (const u of uyeler) this.defter[u.ad] = { son: now, bitis: now + KADRO_TUTMA_MS };
     this.onDefter?.(this.defter);
-    return { uyeler: uyeler.map((u) => u.ad), players: uyeler.map((u) => kadroOyuncusu({ ...u, ad: this.adlar?.ad(u) ?? u.ad }, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
+    return { uyeler: uyeler.map((u) => u.ad), players: uyeler.map((u) => kadroOyuncusu({ ...u, ad: this.adlar?.ad(u) ?? u.ad, asil: u.ad }, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
   }
 
   /** Kadro oyuncuları "maç bulundu"da farklı anlarda hazır olur; kabul süresini aşmaz. */
@@ -341,8 +344,8 @@ export class Matchmaker {
 
   private sendMatch(p: Pending) {
     const seats: MatchSeat[] = [
-      ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i] })),
-      ...(p.kadro?.players ?? []).map((k, i) => ({ name: k.name, avatar: k.avatar, color: k.color, accepted: p.kadro!.hazir[i] || null })),
+      ...p.entries.map((e, i) => ({ name: e.name, avatar: e.avatar, color: e.color, accepted: p.accepted[i], ...seriAlan(e.seri) })),
+      ...(p.kadro?.players ?? []).map((k, i) => ({ name: k.name, avatar: k.avatar, color: k.color, accepted: p.kadro!.hazir[i] || null, ...seriAlan(k.seri) })),
       ...Array.from({ length: p.bots }, () => ({ name: 'Bot', avatar: '🤖', accepted: true, bot: true })),
     ];
     const msLeft = Math.max(0, p.deadline - this.now());

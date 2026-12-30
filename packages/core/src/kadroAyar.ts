@@ -7,6 +7,7 @@ import type { PublicCard } from './social';
 import { checkNameText, nameKey } from './nametext';
 import { cleanAvatar, isPassYuzu } from './yuzler';
 import { TARZ_SAYISI } from './bot';
+import { seriAlan, type SeriView } from './seri';
 
 /**
  * Eşleşme kadrosu ayarı. İki gizli değişkenden gelir; değerleri ve adları depoya yazılmaz. Biri yoksa ya da herhangi bir
@@ -27,12 +28,14 @@ export interface EslesmeEk {
   /** "Maç bulundu" sorusunda hazır olma süresi. */
   hazir: Aralik;
   tempo: KadroTempo;
-  artis: { gunde: number; galibiyet: number; seviye: number; basla: number } | null;
+  artis: { gunde: number; galibiyet: number; seviye: number; basla: number; /** Galibiyet serisinin sıfırdan başladığı gün; yoksa seri görünmez. */ seri?: number } | null;
   kadro: readonly KadroUyesi[];
 }
 
 export interface KadroUyesi {
   ad: string;
+  /** Ayardaki adı; yalnız başka adla görünüyorsa (kadroAd.ts). */
+  asil?: string;
   resim: string;
   renk: number;
   istaka: RackId;
@@ -73,8 +76,13 @@ function uye(v: unknown): KadroUyesi | null {
   return { ad, resim: r, renk, istaka: i, cerceve: c, seviye, oyun, galibiyet, rozet, tarz, tas: t, arka: b, ortu: f };
 }
 
-/** Ayar yoksa ya da bozuksa null. */
-export function eslesmeEkOku(ek: string | undefined | null, kadro: string | undefined | null): EslesmeEk | null {
+const gunOku = (v: unknown): number => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) : NaN);
+
+/**
+ * Ayar yoksa ya da bozuksa null. `seri` (ESLESME_SERI, isteğe bağlı, 'YYYY-AA-GG'): galibiyet serisinin başladığı gün;
+ * yoksa, bozuksa ya da `artis` yoksa yalnız seri görünmez.
+ */
+export function eslesmeEkOku(ek: string | undefined | null, kadro: string | undefined | null, seri?: string | null): EslesmeEk | null {
   if (!ek || !kadro) return null;
   let e: Record<string, unknown>;
   let k: unknown;
@@ -93,9 +101,10 @@ export function eslesmeEkOku(ek: string | undefined | null, kadro: string | unde
   let artis: EslesmeEk['artis'] = null;
   if (e.artis !== undefined) {
     const a = e.artis;
-    const basla = typeof e.basla === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.basla) ? Date.parse(e.basla) : NaN;
+    const basla = gunOku(e.basla);
+    const seriGun = gunOku(seri?.trim());
     if (!Array.isArray(a) || a.length !== 3 || !sayi(a[0], 0, 100) || !sayi(a[1], 0, 1) || !sayi(a[2], 1, 1e6) || !Number.isFinite(basla)) return null;
-    artis = { gunde: a[0], galibiyet: a[1], seviye: a[2], basla };
+    artis = { gunde: a[0], galibiyet: a[1], seviye: a[2], basla, ...(Number.isFinite(seriGun) ? { seri: seriGun } : {}) };
   }
   const uyeler = k.map(uye);
   if (uyeler.length < 3 || uyeler.some((u) => !u)) return null;
@@ -105,9 +114,33 @@ export function eslesmeEkOku(ek: string | undefined | null, kadro: string | unde
 }
 
 
+/** Artışla o güne dek eklenen oyun. */
+const ekOyun = (a: NonNullable<EslesmeEk['artis']>, now: number) => Math.floor(Math.max(0, Math.floor((now - a.basla) / GUN)) * a.gunde);
+
+/** Üyenin galibiyet serisi. Yalnız güne bağlıdır: aynı gün aynı; en yüksek seri azalmaz ve karttaki galibiyet artışını geçmez. */
+export function kadroSerisi(u: KadroUyesi, a: EslesmeEk['artis'], now: number): SeriView | undefined {
+  if (!a || a.seri === undefined) return undefined;
+  const bas = ekOyun(a, a.seri);
+  const son = ekOyun(a, now);
+  const artan = Math.floor(son * a.galibiyet) - Math.floor(bas * a.galibiyet);
+  let tohum = 2166136261;
+  for (const c of u.asil ?? u.ad) tohum = Math.imul(tohum ^ c.codePointAt(0)!, 16777619);
+  let n = 0;
+  let en = 0;
+  for (let i = bas; i < son; i++) {
+    let x = Math.imul(tohum ^ i, 0x9e3779b1);
+    x = Math.imul(x ^ (x >>> 15), 0x85ebca6b);
+    x ^= x >>> 13;
+    n = (x >>> 0) / 2 ** 32 < a.galibiyet ? n + 1 : 0;
+    en = Math.max(en, n);
+  }
+  return { simdi: Math.max(0, Math.min(n, artan)), en: Math.max(0, Math.min(en, artan)) };
+}
+
 /** Üyenin masadaki görünümü. İstatistik yalnız güne bağlıdır: aynı gün aynı, hiç azalmaz. */
 export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: number): RoomPlayer & { kadro: number } {
-  const ek = artis ? Math.floor(Math.max(0, Math.floor((now - artis.basla) / GUN)) * artis.gunde) : 0;
+  const ek = artis ? ekOyun(artis, now) : 0;
+  const seri = kadroSerisi(u, artis, now);
   const card: PlayerCard = {
     level: Math.min(999, u.seviye + (artis ? Math.floor(ek / artis.seviye) : 0)),
     badges: u.rozet,
@@ -119,7 +152,7 @@ export function kadroOyuncusu(u: KadroUyesi, artis: EslesmeEk['artis'], now: num
     back: u.arka,
     felt: u.ortu,
   };
-  return { name: u.ad, avatar: u.resim, color: u.renk, card, kadro: u.tarz };
+  return { name: u.ad, avatar: u.resim, color: u.renk, card, kadro: u.tarz, ...(seri ? { seri } : {}) };
 }
 
 /** Kadro üyelerinin kullanımı: ad → son oturduğu an ve hâlâ masadaysa oda kodu ile en geç bırakılacağı an. */
@@ -153,6 +186,6 @@ export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: 
 
 /** Üyenin herkese açık kartı (arkadaşlık isteği gönderenin listesinde görünür). */
 export function kadroKarti(ek: EslesmeEk, u: KadroUyesi, now = Date.now()): PublicCard {
-  const { card, name, avatar, color } = kadroOyuncusu(u, ek.artis, now);
-  return { name, avatar, color, level: card!.level, badges: card!.badges, games: card!.games, wins: card!.wins };
+  const { card, name, avatar, color, seri } = kadroOyuncusu(u, ek.artis, now);
+  return { name, avatar, color, level: card!.level, badges: card!.badges, games: card!.games, wins: card!.wins, ...seriAlan(seri) };
 }

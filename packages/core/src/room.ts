@@ -7,6 +7,7 @@ import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHO
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type MasaId, type RoomPlayer } from './match';
 import { KOPUK_KAPSAM, type KopukOdul, type KopukTur, kopukGecti, kopukTurOku } from './kopukOdul';
+import { type SeriOyunu, type SeriView, type SeriYarim, seriAlan } from './seri';
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
@@ -74,6 +75,8 @@ interface Seat {
   ciftOkey?: number;
   /** Rozet Çift Eli'nde kazanıldı (mor): o rozetin bittiği an. */
   ciftOkeyMor?: number;
+  /** Doğrulanmış hesabın galibiyet serisi (seri.ts). */
+  seri?: SeriView;
   /** Doğrulanmış hesabın ücretli eşyaları (`ucretliDenetim` açıkken; kart buna göre süzülür). */
   ucretli?: string[];
   /** Doğrulanmış hesabın kazandığı Pass ifadeleri (emotes.ts). */
@@ -200,6 +203,8 @@ export interface SeatSnapshot {
   ciftOkey?: number;
   /** Mor (Çift Eli'nde kazanılan) rozetin bittiği an. */
   ciftOkeyMor?: number;
+  /** Doğrulanmış hesabın galibiyet serisi (seri.ts). */
+  seri?: SeriView;
   /** Doğrulanmış hesabın ücretli eşyaları (ucretliPass.ts). */
   ucretli?: string[];
   /** Doğrulanmış hesabın kazandığı Pass ifadeleri (emotes.ts). */
@@ -266,6 +271,8 @@ export interface RoomSnapshot {
   passPts?: number[];
   /** Kopuk oyuncunun yerine botun okeyle bitirdiği eller (oyun geçmişindeki sıra; yalnız varsa). */
   awayWins?: number[];
+  /** Maç Ara oyununun kimliği (seri.ts; yalnız maç odasında). */
+  seriNo?: string;
   /** Koltuk başına tamamlanan ve kopukken tamamlanan turlar (kopukOdul.ts; yalnız ayar açıkken başlayan oyunda). */
   turlar?: KopukTur[];
   ready: number[];
@@ -340,6 +347,11 @@ export class Room {
   kopukOdul: KopukOdul | null = null;
   /** Oyun ayar açıkken baştan sayıldıysa koltuk başına turlar; yoksa null ve kural o oyunda çalışmaz. */
   private turlar: KopukTur[] | null = null;
+  /** Maç Ara oyunu yarıda kaldı (seri.ts): oyuncu çıktı ya da masada bağlı kimse kalmadı. */
+  onSeri: ((acct: string, x: SeriYarim) => void) | null = null;
+  /** Oyunun hesaplardaki kimliği: kayıttan dönen odada da aynıdır. */
+  private seriNo = '';
+  private askida = false;
   /**
    * §61 Faz B: online oyun bitti — koltuğu insan olan, hesabı sunucuda doğrulanmış oyuncuların kimlikleri
    * (davet ödülü sayacı) ve §72 B pass puanı için oyun özeti. Worker'da AccountDO'ya, yerel sunucuda
@@ -577,7 +589,7 @@ export class Room {
     const tickets = players.map(() => newToken());
     players.slice(0, SEATS).forEach((p, i) => {
       this.seats[i] = { name: cleanName(p.name, i), token: tickets[i], client: null, human: true, ...cleanLook(p), guest: p.guest };
-      if (tempo && p.kadro !== undefined) this.seats[i] = { ...this.seats[i]!, human: false, guest: undefined, kadro: p.kadro };
+      if (tempo && p.kadro !== undefined) this.seats[i] = { ...this.seats[i]!, human: false, guest: undefined, kadro: p.kadro, seri: p.seri };
     });
     if (this.seats.some((s) => s?.kadro !== undefined)) this.tempo = tempo;
     this.hostSeat = 0;
@@ -724,7 +736,10 @@ export class Room {
       this.broadcastPresence();
       this.schedule();
     }
-    if (this.connected === 0) this.onEmpty(this);
+    if (this.connected === 0) {
+      this.seriAski();
+      this.onEmpty(this);
+    }
   }
 
   /** Bilerek ayrıldı: lobide koltuk boşalır, oyunda bot devralır. */
@@ -733,6 +748,7 @@ export class Room {
     if (seat < 0) return;
     // Maç odası, ilk el bitmeden çıkış: maç bozulur, diğerleri sıraya döner (C6)
     if (this.isMatch && this.game && this.game.state.history.length === 0 && this.game.state.phase !== 'roundOver') {
+      this.seriBildir(seat); // yalnız çıkanın serisi biter, öbürlerininki değişmez
       // maç bozuldu: herkesin giriş ücreti iade (çıkan dahil — bağlantısı kesilmeden önce)
       if (this.fee > 0) for (const i of this.charged) this.kpGonder(i, 'refund', this.fee);
       this.charged = [];
@@ -751,6 +767,7 @@ export class Room {
     client.send({ t: 'left' });
     if (this.game) {
       const s = this.seats[seat]!;
+      this.seriBildir(seat);
       s.client = null;
       s.human = false;
       s.token = newToken();
@@ -769,7 +786,36 @@ export class Room {
     this.broadcastLobby();
     // oyunda çıkanın jetonu değişti: eski jetonla geri dönülemesin (kayıt da güncellenir)
     this.requestPersist();
-    if (this.connected === 0) this.onEmpty(this);
+    if (this.connected === 0) {
+      this.seriAski();
+      this.onEmpty(this);
+    }
+  }
+
+  /** Süren Maç Ara oyunu bu koltuğun hesabı için yarıda kaldı: çıktı (`until` yok) ya da oyun askıda. */
+  private seriBildir(seat: number, until?: number) {
+    const s = this.seats[seat];
+    if (!this.onSeri || !s?.human || !s.acct || this.game?.state.phase === 'gameOver' || !this.masaSayilir(seat)) return;
+    try {
+      this.onSeri(s.acct, { id: this.seriKimlik(), ...(until ? { until } : {}) });
+    } catch {
+      /* sayaç oyunu etkilemez */
+    }
+  }
+
+  /** Masada bağlı kimse kalmadı: oyun bitmeyebilir. Oyun başına bir kez yazılır; oyun biterse sonucu geçerlidir. */
+  private seriAski() {
+    if (this.askida || !this.isMatch || !this.game) return;
+    this.askida = true;
+    this.seats.forEach((_, i) => this.seriBildir(i, Date.now() + ROOM_SUMMARY_TTL_MS));
+  }
+
+  private seriKimlik(): string {
+    if (!this.seriNo) {
+      this.seriNo = newToken();
+      this.requestPersist();
+    }
+    return this.seriNo;
   }
 
   seatOf(client: Client): number {
@@ -925,7 +971,7 @@ export class Room {
    * oyunun yapımcısı (OWNER_IDS) ve kayıtlı oyun adı. Bayraklar yalnız buradan gelir; istemcinin gönderdiği ad
    * kayıtlı adla ezilir. Oyun sürüyorsa oyuncu adı/işareti oyunda da güncellenir.
    */
-  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[] }) {
+  markAccount(client: Client, facts: { tester?: boolean; owner?: boolean; name?: string | null; id?: string; ciftOkey?: number; ciftOkeyMor?: number; ucretli?: string[]; ifade?: string[]; yuz?: string[]; seri?: SeriView }) {
     const seat = this.seatOf(client);
     const s = seat >= 0 ? this.seats[seat] : null;
     if (!s) return;
@@ -961,6 +1007,10 @@ export class Room {
       s.ciftOkeyMor = facts.ciftOkeyMor;
       changed = true;
     }
+    if (facts.id && facts.seri && (facts.seri.simdi !== (s.seri?.simdi ?? 0) || facts.seri.en !== (s.seri?.en ?? 0))) {
+      s.seri = facts.seri;
+      changed = true;
+    }
     const name = facts.name ? cleanName(facts.name, seat, true) : null;
     if (name && name !== s.name) {
       s.name = name;
@@ -975,6 +1025,9 @@ export class Room {
       if (s.owner) p.owner = true;
       if (s.ciftOkey) p.ciftOkey = s.ciftOkey;
       if (s.ciftOkeyMor) p.ciftOkeyMor = s.ciftOkeyMor;
+      delete p.seri;
+      delete p.enSeri;
+      Object.assign(p, seriAlan(s.seri));
       if (this.pause) this.schedule(); // tester geri geldi: bekleme durur
       this.broadcast([]);
     } else if (!this.playing) this.broadcastLobby();
@@ -1109,7 +1162,7 @@ export class Room {
     // K11: bot koltuğu katalogdan rastgele ıstaka alır (koltuğa sabit; kart yalnız ıstakayı taşır)
     const profiles = this.seats.map((s, i) =>
       s && (s.human || s.kadro !== undefined)
-        ? { avatar: yuzAcik(s.avatar, s.yuz), color: s.color, card: this.kartOf(s), owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey), ciftOkeyMor: ciftOkeyOn(s.ciftOkeyMor) }
+        ? { avatar: yuzAcik(s.avatar, s.yuz), color: s.color, card: this.kartOf(s), owner: s.owner, ciftOkey: ciftOkeyOn(s.ciftOkey), ciftOkeyMor: ciftOkeyOn(s.ciftOkeyMor), ...seriAlan(s.seri) }
         : { avatar: BOT_AVATARS[i % BOT_AVATARS.length], color: 0x4a4f57, card: { level: 1, badges: 0, games: 0, wins: 0, rack: botRack(secureRand()) } },
     );
     // gelişmiş el seçimi (serbest sıra, tekrarlı) Game fixedOrder ile oynanır; seçili eller customOrder ile (§28 B4)
@@ -1125,6 +1178,8 @@ export class Room {
     this.odulKalan.clear();
     this.odulSoruldu = false;
     this.awayWins = [];
+    this.seriNo = this.isMatch ? newToken() : '';
+    this.askida = false;
     this.turlar = this.kopukOdul ? this.seats.map(() => ({ top: 0, kopuk: 0 })) : null;
     this.checkpointKey = '';
     this.pinned = null;
@@ -1359,6 +1414,7 @@ export class Room {
       const masa = this.masaGame(g, i, r.place);
       if (masa) r.masa = masa;
       if (this.kopukKaldi(i)) r.kopuk = true;
+      if (this.table && this.masaSayilir(i)) r.seri = { id: this.seriKimlik(), win: !r.kopuk && this.potWinners(g).includes(i) };
       if (this.onOdulKalan) r.odul = { id: newToken(), tur: this.oyunTuru(i) };
       const { okeys, cifts, eli } = this.ownOkeys(i);
       if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts, ...(eli ? { eli } : {}) };
@@ -2229,6 +2285,7 @@ export class Room {
         ready: this.ready.has(i),
         ...(s?.human && s.owner ? { owner: true } : {}),
         ...(s?.human && ciftOkeyOn(s.ciftOkey) ? { ciftOkey: s.ciftOkey, ...(ciftOkeyOn(s.ciftOkeyMor) ? { ciftOkeyMor: s.ciftOkeyMor } : {}) } : {}),
+        ...(s?.human || kadro[i] ? seriAlan(s?.seri) : {}),
       })),
       hostSeat: this.hostSeat,
       yourSeat: seat,
@@ -2362,7 +2419,7 @@ export class Room {
       v: ROOM_SNAPSHOT_VERSION,
       savedAt: now,
       code: this.code,
-      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, ucretli: s.ucretli, ifade: s.ifade, yuz: s.yuz, kadro: s.kadro } : null)),
+      seats: this.seats.map((s) => (s ? { name: s.name, token: s.token, human: s.human, avatar: s.avatar, color: s.color, card: s.card, tester: s.tester || undefined, owner: s.owner || undefined, acct: s.acct || undefined, guest: s.guest, ozelEl: s.ozelEl || undefined, okeyPosta: s.okeyPosta || undefined, ciftOkey: s.ciftOkey, ciftOkeyMor: s.ciftOkeyMor || undefined, seri: s.seri, ucretli: s.ucretli, ifade: s.ifade, yuz: s.yuz, kadro: s.kadro } : null)),
       hostSeat: this.hostSeat,
       mode: this.mode,
       ruleOrder: this.ruleOrder,
@@ -2384,6 +2441,7 @@ export class Room {
       okeyMail: this.okeyMail.some((n) => n >= 0) ? this.okeyMail : undefined,
       passPts: this.passPts.some((n) => n > 0) ? this.passPts : undefined,
       awayWins: this.awayWins.length ? [...this.awayWins] : undefined,
+      ...(this.seriNo ? { seriNo: this.seriNo } : {}),
       ...(this.turlar ? { turlar: this.turlar.map((t) => ({ ...t })) } : {}),
       ready: [...this.ready].sort((a, b) => a - b),
       racks: this.racks.map((r) => (r ? { cols: r.cols, slots: [...r.slots], ...(r.step ? { step: [...r.step] } : {}) } : null)),
@@ -2445,6 +2503,7 @@ export class Room {
     room.passPts = snap.passPts ?? [];
     room.awayWins = snap.awayWins ?? [];
     room.turlar = snap.turlar ?? null;
+    room.seriNo = snap.seriNo ?? '';
     room.ready = new Set(snap.ready);
     room.racks = snap.racks;
     room.lastActive = snap.lastActive;
@@ -2529,7 +2588,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
   const seats: (SeatSnapshot | null)[] = Array.from({ length: SEATS }, (_, i) => {
     const s = seatsRaw[i];
     if (!isObj(s) || typeof s.token !== 'string' || !s.token) return null;
-    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined, ifade: Array.isArray(s.ifade) ? s.ifade.filter((x): x is string => typeof x === 'string') : undefined, yuz: Array.isArray(s.yuz) ? s.yuz.filter((x): x is string => typeof x === 'string') : undefined, ...(tempo && s.human === false && Number.isInteger(s.kadro) ? { kadro: s.kadro as number } : {}) };
+    return { name: typeof s.name === 'string' ? s.name : `Oyuncu ${i + 1}`, token: s.token, human: s.human !== false, ...cleanLook(s), tester: s.tester === true || undefined, owner: s.owner === true || undefined, acct: typeof s.acct === 'string' && isAccountId(s.acct) ? s.acct : undefined, guest: typeof s.guest === 'string' && isAccountId(s.guest) ? s.guest : undefined, ozelEl: s.ozelEl === true || undefined, okeyPosta: s.okeyPosta === true || undefined, ciftOkey: num(s.ciftOkey) || undefined, ciftOkeyMor: num(s.ciftOkeyMor) || undefined, seri: isObj(s.seri) ? { simdi: Math.max(0, num(s.seri.simdi)), en: Math.max(0, num(s.seri.en)) } : undefined, ucretli: Array.isArray(s.ucretli) ? s.ucretli.filter((x): x is string => typeof x === 'string') : undefined, ifade: Array.isArray(s.ifade) ? s.ifade.filter((x): x is string => typeof x === 'string') : undefined, yuz: Array.isArray(s.yuz) ? s.yuz.filter((x): x is string => typeof x === 'string') : undefined, ...(tempo && s.human === false && Number.isInteger(s.kadro) ? { kadro: s.kadro as number } : {}) };
   });
   let game: GameState | null = null;
   if (raw.game != null) {
@@ -2595,6 +2654,7 @@ export function readRoomSnapshot(raw: unknown, now = Date.now()): RoomSnapshot |
     passPts: Array.isArray(raw.passPts) ? raw.passPts.slice(0, SEATS).map((n) => Math.max(0, num(n))) : undefined,
     awayWins: intList(raw.awayWins) ?? undefined,
     turlar: kopukTurOku(raw.turlar, SEATS) ?? undefined,
+    ...(typeof raw.seriNo === 'string' && raw.seriNo ? { seriNo: raw.seriNo } : {}),
     ready: (intList(raw.ready) ?? []).filter(seatIdx),
     racks,
     game,
@@ -2672,6 +2732,8 @@ export interface GameOverResult {
   mor?: boolean;
   /** Eşleşmeli masa oyunu: online XP ve masa galibiyeti (yalnız sunucu içinde). */
   masa?: MasaGame;
+  /** Görünen galibiyet serisine etkisi; masa sayacının saydığı oyunlarda (yalnız sunucu içinde). */
+  seri?: SeriOyunu;
   /** Günlük ödül sınırı açıksa oyunun kimliği ve türü (yalnız sunucu içinde). */
   odul?: OdulOyunu;
   /** Masadaki öbür doğrulanmış hesaplar (yalnız sunucu içinde: arkadaşla biten oyun sayacı; oyunculara gitmez). */

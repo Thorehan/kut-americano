@@ -1,4 +1,4 @@
-import { CAP_TASI, VERSION_PATH, newAccountCredentials, type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
+import { CAP_TASI, VERSION_PATH, newAccountCredentials, type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type SeriView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
 import { kpFisleri, passYaniti } from './net/economy';
 import { payGiftDebits } from './net/hediye';
@@ -231,6 +231,43 @@ export function applyMasa(v: unknown) {
     /* depolama kapalı */
   }
   for (const l of [...masaListeners]) l();
+}
+
+// ------------------------------------------------------------ galibiyet serisi
+
+const SERI_KEY = 'kut-seri';
+const seriListeners = new Set<() => void>();
+
+/** Sunucunun saydığı galibiyet serisi ve en yüksek seri (son bilinen değer cihazda da durur). null: henüz bilinmiyor. */
+export function galibiyetSerisi(): SeriView | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(SERI_KEY) ?? 'null') as { id?: string; v?: SeriView } | null;
+    if (c && acc && c.id === acc.id && typeof c.v?.simdi === 'number' && typeof c.v.en === 'number') return c.v;
+  } catch {
+    /* depolama kapalı ya da bozuk */
+  }
+  return null;
+}
+
+/** Seri değişti (sunucu yanıtı geldi); dönen işlev dinlemeyi bırakır. */
+export function onGalibiyetSerisi(fn: () => void): () => void {
+  seriListeners.add(fn);
+  return () => void seriListeners.delete(fn);
+}
+
+/** Yanıtta yoksa sunucu seriyi bilmiyordur: değer bilinmiyor sayılır. */
+function applySeriYaniti(v: unknown) {
+  if (!acc) return;
+  const o = v as Partial<SeriView> | null | undefined;
+  const next = typeof o?.simdi === 'number' && typeof o.en === 'number' ? { simdi: o.simdi, en: o.en } : null;
+  if (JSON.stringify(next) === JSON.stringify(galibiyetSerisi())) return;
+  try {
+    if (next) localStorage.setItem(SERI_KEY, JSON.stringify({ id: acc.id, v: next }));
+    else localStorage.removeItem(SERI_KEY);
+  } catch {
+    /* depolama kapalı */
+  }
+  for (const l of [...seriListeners]) l();
 }
 
 function applyCiftOkey(body: { ciftOkey?: unknown; ciftOkeyMor?: unknown }) {
@@ -803,6 +840,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   applyCiftOkey(p.body);
   applyCounts(p.body);
   applyMasa(p.body.masa);
+  applySeriYaniti(p.body.seri);
   applyMail(p.body);
   applyKpFis(p.body.kpFis);
   payGiftDebits(p.body.giftDebits);
@@ -1372,6 +1410,7 @@ async function sync(): Promise<void> {
         applyCiftOkey(r.body);
         applyCounts(r.body);
         applyMasa(r.body.masa);
+        applySeriYaniti(r.body.seri);
         applyMail(r.body);
         applyKpFis(r.body.kpFis);
         payGiftDebits(r.body.giftDebits); // masada ödenemeyen hediye (eski sunucu göndermez)
@@ -1453,6 +1492,7 @@ async function upload(keepalive: boolean): Promise<boolean> {
     applyCiftOkey(r.body);
     applyCounts(r.body);
     applyMasa(r.body.masa);
+    applySeriYaniti(r.body.seri);
     applyTesterReply(r.body); // yeni açılan hesapta GET olmadan da düzelir
     applyPassView(r.body.pass);
     applyParca(r.body.parca);

@@ -86,6 +86,9 @@ export interface PlayerState {
   ciftOkey?: number;
   /** Rozet Çift Eli'nde kazanıldı (mor çerçeve): bu an geçene kadar (yalnız sunucu yazar). */
   ciftOkeyMor?: number;
+  /** Galibiyet serisi ve en yüksek seri (seri.ts; yalnız sunucu yazar, 0 ise yok). Botlarla oyunda yok. */
+  seri?: number;
+  enSeri?: number;
   hand: Tile[];
   /** Bu elin kuralı açıldı mı (kural kilidi). */
   opened: boolean;
@@ -300,7 +303,7 @@ export interface GameOptions {
   names?: string[];
   bots?: boolean[];
   /** Koltuk başına avatar/renk (görünüm). */
-  profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean; ciftOkey?: number; ciftOkeyMor?: number }[];
+  profiles?: { avatar?: string; color?: number; card?: PlayerCard; owner?: boolean; ciftOkey?: number; ciftOkeyMor?: number; seri?: number; enSeri?: number }[];
   seed?: number;
   /** Online oda: karma ve kural sırası kriptografik rastgelelik kullanır (`seed` yok sayılır). */
   secure?: boolean;
@@ -487,6 +490,8 @@ export class Game {
         ...(opts.profiles?.[seat]?.owner ? { owner: true } : {}),
         ...(opts.profiles?.[seat]?.ciftOkey ? { ciftOkey: opts.profiles[seat].ciftOkey } : {}),
         ...(opts.profiles?.[seat]?.ciftOkey && opts.profiles[seat].ciftOkeyMor ? { ciftOkeyMor: opts.profiles[seat].ciftOkeyMor } : {}),
+        ...(opts.profiles?.[seat]?.seri ? { seri: opts.profiles[seat].seri } : {}),
+        ...(opts.profiles?.[seat]?.enSeri ? { enSeri: opts.profiles[seat].enSeri } : {}),
         hand: [],
         opened: false,
         openedThisTurn: false,

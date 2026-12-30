@@ -24,6 +24,7 @@
  * §61 Faz A: arkadaş kodu ekranda gösterilmez; aynı kod hesabın davet anahtarıdır (`?davet=KOD`,
  * yenilenebilir). Ad değişince kart arkadaşlara parça parça iletilir (`push`, DO alarmı).
  */
+import type { SeriAlan } from './seri';
 import type { AccountRecord, AccountStore, ApiResult } from './account';
 import { isTesterRecord } from './spectate';
 import { kadroHesabi } from './kadro';
@@ -33,7 +34,7 @@ import { applyHazir, pruneHazir } from './hazirmesaj';
 import { applyRefDone, applyRefJoin, forgetReferral, refDoneReply, referralView } from './referral';
 
 /** Herkese açık oyuncu özeti (profil yazılırken istemcinin gönderdiği; sunucu temizler). */
-export interface PublicCard {
+export interface PublicCard extends SeriAlan {
   name: string;
   avatar?: string;
   color?: number;
