@@ -23,6 +23,13 @@ const ara = async (name) => {
   return s;
 };
 
+// bir hesap kadrodaki adı alır: engellenmez, masada artık o ad görünmez
+if (ADIM === 'acik') {
+  const { token: alan } = await (await fetch(`${BASE}/v1/account`, { method: 'POST' })).json();
+  const al = await fetch(`${BASE}/v1/name`, { method: 'POST', headers: { authorization: `Bearer ${alan}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Örnek 1' }) });
+  ok(al.status === 200, 'ad alınabilir', al.status);
+  await dur(500);
+}
 const a = await ara('Deneme 1');
 if (ADIM === 'kapali') {
   await dur(5000);
@@ -30,6 +37,8 @@ if (ADIM === 'kapali') {
 } else {
   const soru = await a.bekle((m) => m.t === 'match');
   ok(soru?.seats.length === 4 && soru.seats.every((s) => !s.bot && s.name.startsWith('Deneme') !== s.name.startsWith('Örnek')), 'boş koltuklar kadrodan doldu', a.gelen);
+  const adlar = soru?.seats.map((s) => s.name) ?? [];
+  ok(new Set(adlar).size === 4 && !adlar.includes('Örnek 1') && !adlar.some((x) => /oyuncu/i.test(x)), 'alınan ad masada görünmez', adlar);
   a.yaz({ t: 'accept' });
   const hazir = await a.bekle((m) => m.t === 'matchReady');
   const oda = await bagla(`/ws?code=${hazir?.code}`);

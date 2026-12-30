@@ -24,6 +24,7 @@ export * from './match';
 export * from './kadro';
 export * from './kadroZaman';
 export * from './kadroAyar';
+export * from './kadroAd';
 export * from './masa';
 export * from './hareketsiz';
 export * from './misafir';

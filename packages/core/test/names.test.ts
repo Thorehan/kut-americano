@@ -367,14 +367,12 @@ describe('uygunsuz ad süzgeci (§64 R3)', () => {
   });
 });
 
-describe('sunucu ayarında tutulan ad', () => {
-  it('yeni alınamaz, gelen istek öbürleri gibi yanıtsız bekler; zaten sahibi olan etkilenmez', async () => {
+describe('sahibi olmayan ama Maç Ara\'da görünen ad', () => {
+  it('gelen istek öbürleri gibi yanıtsız bekler; ad alınabilir, alınınca istek sahibine gider', async () => {
     const w = world();
     await w.user('a', 'Örnek 1');
     await w.user('b', 'Deneme');
-    w.env.names!.ayrilmis = (key) => { const name = ['Örnek 1', 'Örnek 2'].find((x) => nameKey(x) === key); return name ? { name, level: 3, badges: 1, games: 9, wins: 2 } : null; };
-    expect((await w.nm('b', 'check', { name: 'ÖRNEK 2' })).body).toMatchObject({ ok: false, reason: 'taken' });
-    expect((await w.nm('b', 'set', { name: 'Örnek 2' })).status).toBe(409);
+    w.env.names!.ayrilmis = async (key) => { const name = ['Örnek 1', 'Örnek 2'].find((x) => nameKey(x) === key); return name ? { name, level: 3, badges: 1, games: 9, wins: 2 } : null; };
     expect((await w.nm('a', 'check', { name: 'Örnek 1' })).body).toMatchObject({ ok: true, mine: true });
     const tut = (await w.fr('b', 'request', { name: 'örnek 2' })).body as { state: string; ref: string };
     expect(tut).toMatchObject({ state: 'sent', card: { name: 'Örnek 2', level: 3 } });
@@ -389,5 +387,12 @@ describe('sunucu ayarında tutulan ad', () => {
     expect({ ...(asil as object), ref: '', card: null }).toEqual({ ...tut, ref: '', card: null });
     expect((await w.fr('a', 'list')).body).toMatchObject({ incoming: [{}] });
     expect((await w.fr('b', 'request', { name: 'Örnek 3' })).status).toBe(404);
+    // yeni hesap ilk adı olarak alır: engel yok, "yeni ad seç" sorulmaz
+    await w.user('c', 'Örnek 2');
+    expect((await w.nm('c', 'check', { name: 'örnek 2' })).body).toMatchObject({ ok: true, mine: true });
+    await w.fr('b', 'request', { name: 'Örnek 2' });
+    expect((await w.fr('c', 'list')).body).toMatchObject({ incoming: [{}] });
+    // başkası artık alamaz
+    expect((await w.nm('a', 'check', { name: 'Örnek 2' })).body).toMatchObject({ ok: false, reason: 'taken' });
   });
 });

@@ -23,6 +23,12 @@ import {
   MatchPlayer,
   Matchmaker,
   type EslesmeEk,
+  DEFAULT_NAME_RE,
+  SUGGESTED_NAME_RE,
+  nameFreeFor,
+  type PublicCard,
+  type KadroAdKaydi,
+  KadroAdlari,
   type KadroDefteri,
   type KadroTempo,
   KADRO_DONUS_MS,
@@ -1738,10 +1744,17 @@ export class AccountDO extends DurableObject<Env> {
       },
       // §61 ad dizini: anahtar başına tek kayıt (yeni sınıf / göç yok)
       names: {
-        claim: (key, a) => acc(`name:${key}`).nameClaim(a),
+        claim: async (key, a) => {
+          const r = await acc(`name:${key}`).nameClaim(a);
+          if (r.r !== 'taken' && eslesmeOf(this.env) && !DEFAULT_NAME_RE.test(key) && !SUGGESTED_NAME_RE.test(key)) {
+            const haber = () => this.env.MATCH.get(this.env.MATCH.idFromName('global')).adAlindi(key);
+            this.ctx.waitUntil(haber().catch(haber).catch(() => {}));
+          }
+          return r;
+        },
         lookup: (key) => acc(`name:${key}`).nameLookup(),
         release: (key, id) => acc(`name:${key}`).nameRelease(id),
-        ayrilmis: (key) => kadroKarti(eslesmeOf(this.env), key),
+        ayrilmis: async (key) => (eslesmeOf(this.env) ? this.env.MATCH.get(this.env.MATCH.idFromName('global')).adKarti(key) : null),
       },
       // kart iletimi: bu nesnenin alarmı 20'şerli parçalarla gönderir (Free: çağrı başına 50 alt istek)
       schedule: async () => {
@@ -2061,6 +2074,8 @@ export class PresenceDO extends DurableObject<Env> {
 
 /** Eşleşme kadrosunun kullanım kaydı (KadroDefteri). */
 const DEFTER_KEY = 'kadro';
+/** Kadronun görünen adları (KadroAdKaydi). */
+const AD_KEY = 'kadroAd';
 
 /** Maç bulma sırası: tek bir küresel Durable Object (bağlantılar açık kaldıkça bellekte). */
 export class MatchmakerDO extends DurableObject<Env> {
@@ -2079,8 +2094,15 @@ export class MatchmakerDO extends DurableObject<Env> {
     super(ctx, env);
     if (!eslesmeOf(env)) return; // ayar yokken depoya hiç bakılmaz
     this.mm.onDefter = (d) => void ctx.storage.put(DEFTER_KEY, d).catch(() => {});
+    const adlar = new KadroAdlari(
+      () => eslesmeOf(this.env),
+      async (key) => nameFreeFor(await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(`name:${key}`)).nameLookup(), '', Date.now()),
+    );
+    adlar.onKayit = (k) => void ctx.storage.put(AD_KEY, k).catch(() => {});
+    this.mm.adlar = adlar;
     void ctx.blockConcurrencyWhile(async () => {
       this.mm.defter = (await ctx.storage.get<KadroDefteri>(DEFTER_KEY)) ?? {};
+      adlar.kayit = (await ctx.storage.get<KadroAdKaydi>(AD_KEY)) ?? {};
     });
   }
 
@@ -2096,6 +2118,18 @@ export class MatchmakerDO extends DurableObject<Env> {
       this.rooms = new Map([...stored.values()].map((v) => [v.code, v]));
     }
     return this.rooms;
+  }
+
+  /** Yalnız AccountDO'dan: bir hesap bu adı aldı. */
+  async adAlindi(key: string): Promise<void> {
+    await this.mm.adlar?.alindi(key);
+  }
+
+  /** Yalnız AccountDO'dan: sahibi olmayan ama Maç Ara'da görünen adın kartı. */
+  async adKarti(key: string): Promise<PublicCard | null> {
+    const ek = eslesmeOf(this.env);
+    const u = this.mm.adlar?.bul(key);
+    return ek && u ? kadroKarti(ek, u) : null;
   }
 
   async listRoom(sm: RoomSummary) {

@@ -18,6 +18,9 @@ import {
   KADRO_DONUS_MS,
   eslesmeEkOku,
   kadroKarti,
+  KadroAdlari,
+  nameFreeFor,
+  type NamesEnv,
   Room,
   RoomTiming,
   ServerMsg,
@@ -279,7 +282,20 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const codes = memoryCodes();
   // §61 oyun adı dizini (Worker'daki `name:<anahtar>` kayıtlarının yerel eşi)
   const eslesme = eslesmeEkOku(opts.eslesme?.ESLESME_EK, opts.eslesme?.ESLESME_KADRO);
-  const names = Object.assign(memoryNames(), { ayrilmis: (key: string) => kadroKarti(eslesme, key) });
+  const dizin = memoryNames();
+  const adlar = eslesme && new KadroAdlari(() => eslesme, async (key) => nameFreeFor(await dizin.lookup(key), '', Date.now()));
+  const names: NamesEnv & typeof dizin = {
+    ...dizin,
+    claim: async (key, a) => {
+      const r = await dizin.claim(key, a);
+      if (r.r !== 'taken') void adlar?.alindi(key);
+      return r;
+    },
+    ayrilmis: async (key) => {
+      const u = adlar?.bul(key);
+      return eslesme && u ? kadroKarti(eslesme, u) : null;
+    },
+  };
   const ownerIds = opts.ownerIds ?? [];
   const social: SocialEnv = { peer: (id, op) => applyPeerOp(accounts.store(id), op), codes, names, owners: ownerIds, notify: (to, from, n) => presence.request(to, from, n) };
   // K10 test oyuncusu dizini (Worker'daki MatchmakerDO `tester:<id>` kayıtlarının yerel eşi)
@@ -746,6 +762,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     const o = prefGameOptions(pref);
     return { code, tickets: room.prepareMatch(players, o.length, MATCH_JOIN_MS, o.fixedOrder, tableFee(table), table, tempo) };
   }, opts.matchTiming, undefined, () => eslesme);
+  matchmaker.adlar = adlar;
 
   // Çevrimiçi durum (§54 K8): Worker'daki PresenceDO'nun yerel eşi
   type PresenceWs = WebSocket & { __att?: PresenceAtt | null };

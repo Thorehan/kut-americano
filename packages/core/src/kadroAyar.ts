@@ -2,6 +2,7 @@ import { BackId, FeltId, FrameId, RackId, TileId, cleanBackId, cleanFeltId, clea
 import type { PlayerCard } from './game';
 import { type Aralik, type KadroTempo, kadroTempo } from './kadro';
 import type { MasaId, RoomPlayer } from './match';
+import type { KadroAdlari } from './kadroAd';
 import type { PublicCard } from './social';
 import { checkNameText, nameKey } from './nametext';
 import { cleanAvatar, isPassYuzu } from './yuzler';
@@ -131,11 +132,18 @@ export const KADRO_DONUS_MS = 30 * 60_000;
 
 /**
  * Boştaki üyelerden `n` tanesi; yetmezse null. Bir ad aynı anda iki masada olmaz ve `disla` içindeki adlar (masadaki
- * oyuncular) seçilmez. Uzun süredir oturmayanlar yeğlenir.
+ * oyuncular) seçilmez. Uzun süredir oturmayanlar yeğlenir. `adlar` (kadroAd.ts): üyelerin şimdiki adları; asıl adını bir
+ * oyuncunun aldığı üye yeni adıyla da o oyuncunun masasına oturmaz, adına dizinde bakılmış üyeler yetiyorsa yalnız onlar seçilir.
  */
-export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: readonly string[], now: number, rand: () => number): KadroUyesi[] | null {
+export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: readonly string[], now: number, rand: () => number, adlar?: Pick<KadroAdlari, 'ad' | 'denetli'> | null): KadroUyesi[] | null {
   const yok = new Set(disla.map(nameKey));
-  const bos = ek.kadro.filter((u) => !yok.has(nameKey(u.ad)) && !((defter[u.ad]?.bitis ?? 0) > now));
+  const gorunen = (u: KadroUyesi) => (adlar ? adlar.ad(u) : u.ad);
+  let bos = ek.kadro.filter((u) => {
+    const ad = gorunen(u);
+    return ad !== null && !yok.has(nameKey(u.ad)) && !yok.has(nameKey(ad)) && !((defter[u.ad]?.bitis ?? 0) > now);
+  });
+  const denetli = adlar ? bos.filter((u) => adlar.denetli(u)) : bos;
+  if (denetli.length >= n) bos = denetli;
   if (bos.length < n) return null;
   const son = (u: KadroUyesi) => defter[u.ad]?.son ?? 0;
   const sira = bos.map((u) => ({ u, z: rand() })).sort((a, b) => son(a.u) - son(b.u) || a.z - b.z).map((x) => x.u);
@@ -143,10 +151,8 @@ export function kadroSec(ek: EslesmeEk, defter: KadroDefteri, n: number, disla: 
   return Array.from({ length: n }, () => havuz.splice(Math.floor(rand() * havuz.length), 1)[0]);
 }
 
-/** Ad kadrodaysa kartı: gerçek oyuncu bu adı yeni alamaz. */
-export function kadroKarti(ek: EslesmeEk | null, key: string, now = Date.now()): PublicCard | null {
-  const u = ek?.kadro.find((x) => nameKey(x.ad) === key);
-  if (!u) return null;
-  const { card, name, avatar, color } = kadroOyuncusu(u, ek!.artis, now);
+/** Üyenin herkese açık kartı (arkadaşlık isteği gönderenin listesinde görünür). */
+export function kadroKarti(ek: EslesmeEk, u: KadroUyesi, now = Date.now()): PublicCard {
+  const { card, name, avatar, color } = kadroOyuncusu(u, ek.artis, now);
   return { name, avatar, color, level: card!.level, badges: card!.badges, games: card!.games, wins: card!.wins };
 }

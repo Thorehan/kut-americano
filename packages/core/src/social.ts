@@ -359,8 +359,8 @@ export interface NamesEnv {
   /** legacy: Faz A'dan önce seçilmiş ad (çakışmada eski hesap kazanır). */
   claim(key: string, a: { id: string; created: number; display: string; legacy: boolean }): Promise<NameClaim>;
   lookup(key: string): Promise<NameIndexRec | null>;
-  /** Sunucu ayarında tutulan adın kartı (kadroAyar.ts): yeni alınamaz, gelen istek yanıtsız kalır. Zaten sahibi varsa etkilenmez. */
-  ayrilmis?(key: string): PublicCard | null;
+  /** Sahibi olmayan ama Maç Ara'da görünen adın kartı (kadroAd.ts): gelen istek yanıtsız kalır. Ad alınmasını engellemez. */
+  ayrilmis?(key: string): Promise<PublicCard | null>;
   /** Ad bu hesabınsa bırakılır (30 gün kimseye verilmez). */
   release(key: string, id: string): Promise<void>;
   /** N40: kayıt bu hesabınsa (ya da bu hesaptan yeni bırakıldıysa) tamamen kaldırılır; ad hemen alınabilir. */
@@ -503,7 +503,7 @@ export async function friendsRequest(
         const key = nameKey(String(b.name).slice(0, 40));
         const hit = key.length >= 2 && env.names ? await env.names.lookup(key) : null;
         target = hit?.owner ?? null;
-        if (!target) ayrilmis = env.names?.ayrilmis?.(key) ?? null;
+        if (!target) ayrilmis = (await env.names?.ayrilmis?.(key).catch(() => null)) ?? null;
         if (ayrilmis) target = kadroHesabi(ayrilmis.name);
         if (!target) {
           await commit();

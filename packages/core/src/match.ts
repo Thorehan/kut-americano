@@ -14,6 +14,7 @@ import { NAME_MAX_TESTER } from './nametext';
 import type { MasaView } from './masa';
 import type { GuestView } from './misafir';
 import { type EslesmeEk, KADRO_TUTMA_MS, type KadroDefteri, kadroOyuncusu, kadroSec } from './kadroAyar';
+import type { KadroAdlari } from './kadroAd';
 import { type KadroTempo, kadroSure } from './kadro';
 import { secureRand } from './rng';
 
@@ -147,7 +148,7 @@ interface Pending {
   accepted: (boolean | null)[];
   bots: number;
   /** Eşleşme kadrosundan oturanlar (yalnız varsa). */
-  kadro?: { players: (RoomPlayer & { kadro: number })[]; hazir: boolean[]; timers: ReturnType<typeof setTimeout>[]; tempo: KadroTempo };
+  kadro?: { uyeler: string[]; players: (RoomPlayer & { kadro: number })[]; hazir: boolean[]; timers: ReturnType<typeof setTimeout>[]; tempo: KadroTempo };
   deadline: number;
   starting: boolean;
 }
@@ -173,6 +174,8 @@ export class Matchmaker {
   /** Kadro adlarının kullanımı; sunucu kabı kalıcı kılmak isterse okur, yükler ve değişince haber alır. */
   defter: KadroDefteri = {};
   onDefter: ((d: KadroDefteri) => void) | null = null;
+  /** Kadronun görünen adları (kadroAd.ts); verilmezse ayardaki adlar olduğu gibi görünür. */
+  adlar: KadroAdlari | null = null;
 
   /** Oda kapandı: oradaki kadro adları boşa çıkar. `sure`: oda kapanmadı ama masada bağlı kimse yok, en geç bu kadar sonra. */
   birak(oda: string, sure = 0) {
@@ -214,6 +217,7 @@ export class Matchmaker {
         if (this.find(client)) return;
         if (acct) this.tekYer(acct);
         this.queue.push({ client, since: this.now(), pref: cleanPref(msg.pref), table: cleanTable(msg.table), ...cleanPlayer(msg), guest, acct, ekAt: this.ekZamani(cleanTable(msg.table)) });
+        if (this.ek()?.masalar.includes(cleanTable(msg.table))) void this.adlar?.denetle();
         this.broadcastQueue();
         this.tick();
         this.ensureTimer();
@@ -293,11 +297,11 @@ export class Matchmaker {
     const ek = this.ek();
     if (!ek || !ek.masalar.includes(table)) return null;
     const now = this.now();
-    const uyeler = kadroSec(ek, this.defter, SEATS - entries.length, entries.map((e) => e.name), now, secureRand);
+    const uyeler = kadroSec(ek, this.defter, SEATS - entries.length, entries.map((e) => e.name), now, secureRand, this.adlar);
     if (!uyeler) return null;
     for (const u of uyeler) this.defter[u.ad] = { son: now, bitis: now + KADRO_TUTMA_MS };
     this.onDefter?.(this.defter);
-    return { players: uyeler.map((u) => kadroOyuncusu(u, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
+    return { uyeler: uyeler.map((u) => u.ad), players: uyeler.map((u) => kadroOyuncusu({ ...u, ad: this.adlar?.ad(u) ?? u.ad }, ek.artis, now)), hazir: uyeler.map(() => false), timers: [], tempo: ek.tempo };
   }
 
   /** Kadro oyuncuları "maç bulundu"da farklı anlarda hazır olur; kabul süresini aşmaz. */
@@ -318,7 +322,7 @@ export class Matchmaker {
   private kadroBirak(p: Pending) {
     if (!p.kadro) return;
     p.kadro.timers.forEach(clearTimeout);
-    for (const x of p.kadro.players) if (this.defter[x.name]) this.defter[x.name] = { son: this.defter[x.name].son };
+    for (const ad of p.kadro.uyeler) if (this.defter[ad]) this.defter[ad] = { son: this.defter[ad].son };
     this.onDefter?.(this.defter);
   }
 
@@ -376,7 +380,7 @@ export class Matchmaker {
         ...(p.kadro ? [p.kadro.tempo] : []),
       );
       if (p.kadro) {
-        for (const x of p.kadro.players) if (this.defter[x.name]) this.defter[x.name].oda = code;
+        for (const ad of p.kadro.uyeler) if (this.defter[ad]) this.defter[ad].oda = code;
         this.onDefter?.(this.defter);
       }
       p.entries.forEach((e, i) => e.client.send({ t: 'matchReady', code, ticket: tickets[i] }));
