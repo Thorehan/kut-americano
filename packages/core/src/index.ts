@@ -27,6 +27,7 @@ export * from './kadroAyar';
 export * from './masa';
 export * from './hareketsiz';
 export * from './misafir';
+export * from './odulSinir';
 export * from './redeem';
 export * from './spectate';
 export * from './gizlilikKayit';

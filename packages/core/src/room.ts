@@ -22,6 +22,7 @@ import { type KadroTempo, kadroDizilimi, kadroGorunumu, kadroHesabi, kadroSure, 
 import { KADRO_MASALARI } from './kadroAyar';
 import { KadroRitmi, hamleParcala, hamleTuru, hamleZorlugu } from './kadroZaman';
 import type { OkeyMail } from './posta';
+import { type OdulKalan, type OdulOyunu, type OyunTuru, odulKes } from './odulSinir';
 import { passGamePoints, passMonthKey, passThemeOf } from './pass';
 import { ciftOkeyEnd, ciftOkeyOn, okeyReward } from './ciftOkey';
 import type { KutuOyun, KutuYok } from './parca';
@@ -330,6 +331,13 @@ export class Room {
    * bellekteki hesaba gider.
    */
   onGameOver: ((results: GameOverResult[]) => void) | null = null;
+  /**
+   * Günlük ödül sınırı (odulSinir.ts): hesabın bugün kalan hakkı. Oyun sonunda gösterilen sayı hesaba yazılanla aynı
+   * olsun diye son elde sorulur; asıl sınırı hesap uygular. Yoksa (ayar kapalı) sınır yok.
+   */
+  onOdulKalan: ((acct: string) => Promise<OdulKalan | null>) | null = null;
+  private odulKalan = new Map<string, OdulKalan>();
+  private odulSoruldu = false;
   /** Misafirlerin bu maçı haklarından sayılır (misafir.ts); `game`: maçın tekil kimliği. */
   onGuestGame: ((accts: string[], game: string) => void) | null = null;
   /** Arkadaş odası kuruldu ya da birine katılındı (hesap doğrulandı; test oyuncusu ve yapımcı hariç). Günlük sayaç. */
@@ -1055,6 +1063,8 @@ export class Room {
     this.counted = false;
     this.okeyMail = [];
     this.passPts = [];
+    this.odulKalan.clear();
+    this.odulSoruldu = false;
     this.awayWins = [];
     this.checkpointKey = '';
     this.pinned = null;
@@ -1286,6 +1296,7 @@ export class Room {
       if (!r || this.seats.findIndex((x) => x?.human && x.acct === s!.acct) !== i) return;
       const masa = this.masaGame(g, i, r.place);
       if (masa) r.masa = masa;
+      if (this.onOdulKalan) r.odul = { id: newToken(), tur: this.oyunTuru(i) };
       const { okeys, cifts, eli } = this.ownOkeys(i);
       if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts, ...(eli ? { eli } : {}) };
       if (!cifts) return;
@@ -1322,6 +1333,11 @@ export class Room {
    */
   private passPtsNow(): number[] {
     if (this.counted) return this.passPts;
+    return this.passHam().map((n, i) => (n ? this.odulKesik(i, n, 0).pass : 0));
+  }
+
+  /** Koltuk başına Pass puanı, günlük sınırdan önce. */
+  private passHam(): number[] {
     const g = this.game;
     if (!g || g.state.phase !== 'gameOver' || isCustomGame(g.state) || !passThemeOf(passMonthKey(Date.now()))) return [];
     const results = this.results(g);
@@ -1329,6 +1345,42 @@ export class Room {
       const r = s?.human && s.acct ? results.find((x) => x.id === s.acct) : undefined;
       return r && this.seats.findIndex((x) => x?.human && x.acct === r.id) === i ? passGamePoints(r) : 0;
     });
+  }
+
+  /** Oyunun ödül sınırındaki türü. Çıkan ya da kopan oyuncunun hesabı da masada oturmuş sayılır. */
+  private oyunTuru(seat: number): OyunTuru {
+    if (this.masaSayilir(seat)) return 'mac';
+    const acct = this.seats[seat]?.acct;
+    return this.seats.some((s) => s?.acct && s.acct !== acct) ? 'oda' : 'bot';
+  }
+
+  private odulKesik(seat: number, pass: number, okey: number) {
+    if (!this.onOdulKalan) return { pass, okey };
+    return odulKes(this.oyunTuru(seat), pass, okey, this.odulKalan.get(this.seats[seat]?.acct ?? ''), Date.now());
+  }
+
+  /** Son el başlayınca (ya da oda son elde kayıttan dönünce) hesapların kalan hakkı bir kez sorulur. */
+  private odulSor() {
+    const s = this.game?.state;
+    const sor = this.onOdulKalan;
+    if (!sor || !s || this.odulSoruldu || s.phase === 'gameOver' || s.roundIndex !== s.lastRound || isCustomGame(s)) return;
+    this.odulSoruldu = true;
+    const accts = this.seats.flatMap((x, i) => (x?.human && x.acct && this.oyunTuru(i) !== 'mac' ? [x.acct] : []));
+    for (const acct of new Set(accts))
+      sor(acct)
+        .then((k) => k && this.game?.state === s && this.odulKalan.set(acct, k))
+        .catch(() => {});
+  }
+
+  /** Günlük sınır bu oyunun ödülünü azalttı mı (yalnız sayılmış oyunda, yalnız ayar açıkken). */
+  private sinirAlanlari(seat: number): { passSinir?: true; okeySinir?: true } {
+    if (!this.onOdulKalan || !this.counted) return {};
+    const okey = this.okeyMail[seat] ?? -1;
+    const { okeys, cifts, eli } = this.ownOkeys(seat);
+    return {
+      ...((this.passHam()[seat] ?? 0) > (this.passPts[seat] ?? 0) ? { passSinir: true } : {}),
+      ...(okey >= 0 && okeyReward(okeys, cifts, eli).kp > okey ? { okeySinir: true } : {}),
+    };
   }
 
   /** Oyun sonu durumunda Küt Pass puanı; yazılmadıysa alan yok. */
@@ -1350,7 +1402,7 @@ export class Room {
     return this.seats.map((s, i) => {
       if (!s?.okeyPosta || !accts[i] || accts.indexOf(accts[i]) !== i) return -1;
       const { okeys, cifts, eli } = this.ownOkeys(i);
-      return okeyReward(okeys, cifts, eli).kp;
+      return this.odulKesik(i, 0, okeyReward(okeys, cifts, eli).kp).okey;
     });
   }
 
@@ -2024,7 +2076,7 @@ export class Room {
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),
       ...(ph === 'gameOver' && s.okeyPosta ? this.okeyFields(seat) : {}),
-      ...(ph === 'gameOver' ? this.passField(seat) : {}),
+      ...(ph === 'gameOver' ? { ...this.passField(seat), ...this.sinirAlanlari(seat) } : {}),
       ...this.pauseFields(seat),
     });
   }
@@ -2065,6 +2117,7 @@ export class Room {
 
   private broadcast(events: GameEvent[]) {
     this.countGame(); // biten oyunda yeni rozet aynı yayınla görünsün
+    this.odulSor();
     for (const e of events) if (e.type === 'roundEnd' && e.seat >= 0) this.botCongrats(e.seat);
     for (let seat = 0; seat < SEATS; seat++) this.sendState(seat, events);
     for (const c of this.spectators) this.sendSpectator(c, events);
@@ -2533,6 +2586,8 @@ export interface GameOverResult {
   mor?: boolean;
   /** Eşleşmeli masa oyunu: online XP ve masa galibiyeti (yalnız sunucu içinde). */
   masa?: MasaGame;
+  /** Günlük ödül sınırı açıksa oyunun kimliği ve türü (yalnız sunucu içinde). */
+  odul?: OdulOyunu;
   /** Masadaki öbür doğrulanmış hesaplar (yalnız sunucu içinde: arkadaşla biten oyun sayacı; oyunculara gitmez). */
   mates?: string[];
 }

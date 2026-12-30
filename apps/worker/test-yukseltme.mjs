@@ -2,7 +2,8 @@
 // sonra parça kutularının ve ücretli Pass yolunun kapalı / test / açık / dur kipleri denenir
 // (adımlar: test-local-parca.mjs, test-local-ucretli.mjs); en sonda ilk oyuncu ödülü (test-local-ilk.mjs).
 // Arada: önceki sürümün sakladığı sağlayıcı adresi bu sürümde siliniyor mu (test-local-adres.mjs).
-// Arada: yalnız yapımcıya açık işler (test-local-yetki.mjs), günlük sayaçlar (test-local-sayac.mjs), genel istek sınırı (test-local-sinir.mjs).
+// Arada: yalnız yapımcıya açık işler (test-local-yetki.mjs), günlük sayaçlar (test-local-sayac.mjs), genel istek sınırı (test-local-sinir.mjs),
+// günlük ödül sınırı (test-local-odul.mjs).
 // Bulutta "Aday testi" koşar; elle: node apps/worker/test-yukseltme.mjs [önceki sürüm, varsayılan origin/main]
 // Sürüm AYNI klasörde değiştirilir: @kut/core bağlantısı klasöre göredir, yan yana kopyada eski sürüm yeni çekirdeği
 // kullanırdı. Bu yüzden kaydedilmemiş değişiklik varken çalışmaz; bitince başlangıçtaki dala döner.
@@ -37,7 +38,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro', 'odul'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -139,6 +140,7 @@ try {
   const DENEME = { istek: [25, 900], hesap: [2, 900], baglanti: [3, 900], ileti: [5, 900] };
   for (const [ad, adim, x] of [['açık', 'acik', DENEME], ['izleme', 'izle', { ...DENEME, izle: true }], ['bozuk ayar', 'izle', { ...DENEME, istek: 'x' }]])
     await asama(`genel istek sınırı: ${ad}`, adim, { GENEL_SINIR: JSON.stringify(x) }, ['sinir'], { HESAPLAR: hesaplar[0] });
+  for (const [ad, adim, x] of [['açık', 'acik', { ODUL_SINIR: '{"oda":50,"okey":70}' }], ['kapalı', 'kapali', {}], ['bozuk ayar', 'kapali', { ODUL_SINIR: '{"oda":50}' }]]) await asama(`günlük ödül sınırı: ${ad}`, adim, x, ['odul']);
   for (const [ad, adim, x] of [['açık', 'acik', {}], ['kapalı', 'dur', { EK_MASA: 'dur' }]]) await asama(`ek masalar: ${ad}`, adim, x, ['ekmasa']);
   // adlar ve süreler uydurmadır, yalnız bu deneme içindir
   const EK = { bekle: [1500, 1500], oran: 1, masalar: ['caylak'], hazir: [100, 900], tempo: { ...Object.fromEntries(['istek', 'yan', 'cek', 'ac', 'isle', 'ara', 'at', 'bak', 'hazir', 'cikis'].map((k) => [k, [50, 200]])), hiz: [1, 1], kisi: 0.1, el: 0.1, uzun: [0.1, 2], an: [0.1, 1], son: 0, ust: 2000 } };

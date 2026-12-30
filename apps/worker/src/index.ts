@@ -201,6 +201,11 @@ import {
   nameAuditRows,
   syncNameAudit,
   ipDigest,
+  type OdulKalan,
+  type OdulOyunu,
+  type OdulSinir,
+  odulKalan,
+  odulSinirOku,
   onlineGameDone,
   referralOpOf,
   passOpOf,
@@ -361,6 +366,8 @@ export interface Env extends SsvEnv {
   ADRES_TASIMA?: string;
   /** Genel istek sınırı (JSON; core/genelSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   GENEL_SINIR?: string;
+  /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (JSON; core/odulSinir.ts). Yoksa ya da bozuksa sınır yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
+  ODUL_SINIR?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ESLESME_EK?: string;
   ESLESME_KADRO?: string;
@@ -469,6 +476,18 @@ function sinirOf(env: Env): GenelSinir | null {
     if (!sinirAyar.ayar) console.error('GENEL_SINIR okunamadı: sınır kapalı');
   }
   return sinirAyar.ayar;
+}
+
+// Günlük ödül sınırı: değişmedikçe bir kez okunur.
+let odulAyar: { raw: string; ayar: OdulSinir | null } | null = null;
+function odulSinirOf(env: Env): OdulSinir | null {
+  const raw = env.ODUL_SINIR;
+  if (!raw) return null;
+  if (odulAyar?.raw !== raw) {
+    odulAyar = { raw, ayar: odulSinirOku(raw) };
+    if (!odulAyar.ayar) console.error('ODUL_SINIR okunamadı: sınır kapalı');
+  }
+  return odulAyar.ayar;
 }
 
 // Eşleşme kadrosu ayarı: değişmedikçe bir kez okunur.
@@ -1045,11 +1064,12 @@ export class RoomDO extends DurableObject<Env> {
         if (hak === 'ok' && target) await kutuStub(this.env).kutuBildir({ from, ...target, neden, oda });
         return hak;
       };
+    if (odulSinirOf(this.env)) room.onOdulKalan = (acct) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).odulKalan();
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
-        // okey ödülü ya da masa sayacı varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
-        void send().catch(() => (game.mail || game.masa ? send() : undefined)).catch(() => {});
+        // okey ödülü, masa sayacı ya da ödül sınırı varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
+        void send().catch(() => (game.mail || game.masa || game.odul ? send() : undefined)).catch(() => {});
       }
     };
     return room;
@@ -1791,8 +1811,15 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame }): Promise<void> {
-    await onlineGameDone(this.store(), id, this.social(), Date.now(), game);
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu }): Promise<void> {
+    await onlineGameDone(this.store(), id, this.social(), Date.now(), game, odulSinirOf(this.env));
+  }
+
+  /** Yalnız RoomDO'dan: bugün kalan ödül hakkı (ayar kapalıysa ya da hesap yoksa null). */
+  async odulKalan(): Promise<OdulKalan | null> {
+    const a = odulSinirOf(this.env);
+    const rec = a && (await this.store().load());
+    return a && rec ? odulKalan(rec, a, Date.now()) : null;
   }
 
   /** Yalnız RoomDO'dan: misafirin maçı hakkından sayılır (`game` tekil; istemci çağıramaz). */

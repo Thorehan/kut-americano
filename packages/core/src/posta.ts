@@ -168,9 +168,9 @@ export interface OkeyMail {
   eli?: number;
 }
 
-/** Biten oyunun okey ödülünü kutuya ekler. Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
-export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0, eli = 0 }: OkeyMail, now: number): AccountRecord {
-  const { kp } = okeyReward(okeys, cifts, eli);
+/** Biten oyunun okey ödülünü kutuya ekler; `enCok`: günlük sınırdan kalan KP (yoksa sınır yok). Tür `bilgi`: yayındaki kutu ekranı tanımadığı türü çizemez. */
+export function addOkeyMail(rec: AccountRecord, { id, okeys, cifts = 0, eli = 0 }: OkeyMail, now: number, enCok = Infinity): AccountRecord {
+  const kp = Math.min(okeyReward(okeys, cifts, eli).kp, enCok);
   if (!kp) return rec;
   const e = Math.min(cifts, eli);
   const n = [okeys > cifts ? `${okeys - cifts} eli okeyle` : '', cifts > e ? `${cifts - e} eli çift okeyle` : '', e ? `Çift Eli'nde ${e} eli çift okeyle` : ''].filter(Boolean).join(', ');

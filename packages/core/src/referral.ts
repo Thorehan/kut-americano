@@ -22,10 +22,11 @@
 import { type AccountRecord, type AccountStore, type ApiResult, bumpCount, sha256Hex } from './account';
 import { adin } from './tiles';
 import { addOkeyMail, type OkeyMail } from './posta';
+import { type OdulOyunu, type OdulSinir, odulSay } from './odulSinir';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
 import { applyMasaGame, type MasaGame } from './masa';
 import { type PeerOp, type PeerReply, type SocialEnv, isFriendCode, newRef, normalizeFriendCode, pruneSocial, socialOf, SOCIAL_LIMITS } from './social';
-import { applyPassGame, passOf, type PassGame } from './pass';
+import { applyPassGame, passOf, trDayNum, type PassGame } from './pass';
 
 const DAY = 86_400_000;
 
@@ -302,7 +303,7 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean }): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu }, sinir: OdulSinir | null = null): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // online masa sayacı (aynı yazma); bu oyun zaten sayıldıysa bildirim ikinci kez gelmiştir
@@ -310,11 +311,15 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
     if (rec0.masa?.last === game.masa.id) return;
     rec0 = { ...rec0, masa: applyMasaGame(rec0.masa, game.masa) };
   }
+  // günlük ödül sınırı (yalnız ayar açıkken): sayaç aynı yazmayla
+  const odul = sinir && game?.odul ? odulSay(rec0, game.odul, game, game.mail, sinir, now) : undefined;
+  if (odul === null) return;
+  if (odul) rec0 = odul.rec;
   // okeyle bitiş ödülü aynı yazmayla kutuya düşer; kutuda duran kimlik = bu oyun sayılmış (tekrar gelen bildirim)
   const mail = game?.mail;
   if (mail) {
     if (rec0.mail?.items?.some((x) => x.id === mail.id)) return;
-    rec0 = addOkeyMail(rec0, mail, now);
+    rec0 = addOkeyMail(rec0, mail, now, odul?.okey);
   }
   // çift okey rozeti: aynı yazma; kart da güncellenir ki yeni arkadaşa giden kopya doğru olsun
   if (game?.cifts) {
@@ -329,7 +334,7 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
   let r = referralOf(rec0);
   r = { ...r, online: Math.min(r.online + 1, 1e6) };
   // §72 B: çevrimiçi oyunun pass puanı aynı yazmayla (sunucu sayar; istemci çağıramaz)
-  const pass = game ? applyPassGame(passOf(rec0.pass, now), game) : rec0.pass;
+  const pass = game ? applyPassGame(passOf(rec0.pass, now), game, odul?.pass, odul && game.odul?.tur === 'bot' ? trDayNum(now) : undefined) : rec0.pass;
   await store.save({ ...rec0, referral: r, ...(pass ? { pass } : {}) });
   if (!r.by || r.done || r.online < REFERRAL.games) return;
   const by = r.by;

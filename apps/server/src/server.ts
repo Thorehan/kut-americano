@@ -47,6 +47,8 @@ import {
   hesapKarti,
   friendsOpOf,
   ipDigest,
+  type OdulSinir,
+  odulKalan,
   onlineGameDone,
   referralOpOf,
   referralRequest,
@@ -198,6 +200,8 @@ export interface ServerOptions {
   /** Yapımcıya mesaj formu / oyuncu bildirme (Worker'daki DESTEK ve BILDIR); verilmezse kapalı. */
   destek?: boolean;
   bildir?: boolean;
+  /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sınırı (Worker'daki ODUL_SINIR); verilmezse sınır yok. */
+  odulSinir?: OdulSinir;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
   /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
@@ -705,8 +709,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     room.onGuestGame = (accts, game) => {
       for (const id of accts) void guestGameDone(accounts.store(id), game).catch(() => {});
     };
+    const sinir = opts.odulSinir;
+    if (sinir)
+      room.onOdulKalan = async (acct) => {
+        const rec = await accounts.store(acct).load();
+        return rec && odulKalan(rec, sinir, Date.now());
+      };
     room.onGameOver = (results) => {
-      for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game).catch(() => {});
+      for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game, opts.odulSinir).catch(() => {});
     };
     return room;
   };

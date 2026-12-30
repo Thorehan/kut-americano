@@ -522,9 +522,10 @@ export function passGamePoints(g: PassGame): number {
   return hands * PASS.hand + PASS.game + (g.place === 1 ? PASS.first : 0) + okeys * PASS.okey;
 }
 
-export function applyPassGame(p0: PassData, g: PassGame): PassData {
+/** `n`: günlük sınırdan sonra kalan puan. `botGun`: verilirse puan o sunucu gününün bot puanına da yazılır. */
+export function applyPassGame(p0: PassData, g: PassGame, n = passGamePoints(g), botGun?: number): PassData {
   if (!passThemeOf(p0.m)) return p0;
-  const n = passGamePoints(g);
+  if (botGun !== undefined) p0 = p0.sday === botGun ? { ...p0, sBot: p0.sBot + n } : { ...p0, sday: botGun, sBot: n, sDaily: 0 };
   return { ...p0, pts: Math.min(1e6, p0.pts + n), online: Math.min(1e6, p0.online + n) };
 }
 

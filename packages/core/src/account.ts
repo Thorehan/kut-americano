@@ -15,6 +15,7 @@
  *   GET    /v1/pass     → 200 { pass }  (§72 B; profil yanıtında da var)
  *   POST   /v1/pass/claim { lane: 'free', tier } → 200 { reward, pass, already? } · 403 ulaşılmadı / pass yolu
  */
+import type { OdulSayaci } from './odulSinir';
 import { REDEEM_CODES, REDEEM_LOCK_MS, REDEEM_MAX_FAILS, normalizeRedeemCode, type RedeemReward } from './redeem';
 import { TESTER_MARK, TESTER_REVOKED_TEXT, isTesterRecord } from './spectate';
 import { TEST_LIMITS, TOO_MANY, addTry, testCodeMatches, testPassMatches, triesLeft, type TestSecrets, type TryCount } from './testGate';
@@ -53,6 +54,8 @@ export interface AccountRecord {
   counts?: { friendGames?: number; gifts?: number };
   /** Online masa kilidinin sayaçları: online XP, masa başına oyun / galibiyet (yalnız sunucu yazar). */
   masa?: MasaData;
+  /** Oda oyunlarının ve botlarla dolan online oyunların günlük ödül sayacı (odulSinir.ts). Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
+  odul?: OdulSayaci;
   /** Misafirin sayılan online maçları (yalnız MISAFIR_MAC açıkken yazılır). */
   guest?: GuestData;
   /** Misafir hesabın son açılışı ve silme uyarısı (hareketsiz.ts); kayıtlı hesapta durmaz. */
