@@ -37,6 +37,7 @@ import { openFriends } from '../ui/friends';
 import { parcaGeri } from '../ui/parcaGeri';
 import { DavetIzle } from '../ui/davetIzle';
 import { sekmeIzle } from '../ui/baskaSekme';
+import { yeniMactanOnce } from '../ui/surenKart';
 import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
 import { odaIpucu } from '../ustaIpucu';
@@ -46,6 +47,8 @@ import { friendsAvailable, setWhere } from '../net/friends';
 export interface LobbyData {
   /** Davet linkinden gelen oda kodu. */
   join?: string;
+  /** `join` bağlantıyla (?oda=) geldi: süren oyun sorulmadan girilir. */
+  baglanti?: true;
   /** Maç bulmadan gelen oda + bilet: doğrudan maç odasına girilir. */
   match?: { code: string; ticket: string };
 }
@@ -166,6 +169,7 @@ export class LobbyScene extends Phaser.Scene {
     this.pendingSince = 0;
     this.hazir.sil();
     this.swapCard = null;
+    this.surenSoru = null;
     this.handsPop = null;
     this.seatPop = null;
     this.prevLobby = null;
@@ -251,7 +255,8 @@ export class LobbyScene extends Phaser.Scene {
       go();
     } else if (code.length === 4) {
       this.showHome();
-      this.join(code);
+      if (data.baglanti) this.join(code);
+      else this.odayaGir(code);
     } else {
       this.showHome();
     }
@@ -376,6 +381,7 @@ export class LobbyScene extends Phaser.Scene {
   /** Android geri tuşu: açık pencere kapanır, bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
     if (this.sekme?.acik()) return true; // oyuncu düğmelerden seçer
+    if (this.surenSoru?.()) return true;
     if (formBack() || parcaGeri(this) || ustaGeri(this) || this.friendsWin?.geri()) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();
@@ -388,7 +394,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /** Karttan "Katıl": odadaysa önce o odadan çıkar (geri düğmesindeki gibi), sonra çağrıldığı odaya girer. */
   private davetKatil(code: string) {
-    if (!this.lobby) return this.join(code);
+    if (!this.lobby) return this.odayaGir(code);
     this.leaving = true;
     this.input.enabled = false;
     connection.leave(); // bağlantıyı 150 ms sonra kapatır: yenisi ondan sonra açılır
@@ -585,7 +591,7 @@ export class LobbyScene extends Phaser.Scene {
     setOrder(this.createOrder);
     setRules(this.createRules, this.createCustoms);
     c.add([solo, team, classic, random, all, pick]);
-    c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.createRoom(), UI.green, 22).setIcon(icon('plus'), 26));
+    c.add(new Button(this, 350, 540, 300, 72, 'Oda Kur', () => this.yeniOda('Oda kur', () => this.createRoom()), UI.green, 22).setIcon(icon('plus'), 26));
 
     // Katıl kartı
     c.add(header(this, 930, 110, 'ODAYA KATIL', UI.blue));
@@ -612,7 +618,21 @@ export class LobbyScene extends Phaser.Scene {
   private async askCode() {
     const v = await promptText({ title: 'Oda kodu', placeholder: 'ABCD', maxLength: 4, upper: true, okLabel: 'Katıl' });
     if (!v) return;
-    this.join(normalizeCode(v));
+    this.odayaGir(normalizeCode(v));
+  }
+
+  private surenSoru: (() => boolean) | null = null;
+
+  /** Süren oyun varsa önce sorulur; `yazi`: sorudaki alt düğme. */
+  private yeniOda(yazi: string, bas: () => void) {
+    this.surenSoru = yeniMactanOnce(this, 4200, { yazi, bas }, () => {
+      if (connection.surenDon()) this.scene.restart({} satisfies LobbyData);
+    });
+  }
+
+  private odayaGir(code: string) {
+    if (code.length !== 4) return this.join(code); // geçersiz kod uyarısı
+    this.yeniOda('Odaya gir', () => this.join(code));
   }
 
   /** Son girilmek istenen oda (kayıt istenirse sonrasında yeniden denenir). */

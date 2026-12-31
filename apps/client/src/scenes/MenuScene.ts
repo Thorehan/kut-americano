@@ -15,14 +15,15 @@ import { tableName } from '../net/economy';
 import { kilitPenceresi, yeniMasa, yeniMasaPenceresi } from '../ui/masaKilidi';
 import { dkSn } from '../sureYazi';
 import { onlineMacCiz, type OnlineMacPenceresi, type Secim } from '../ui/onlineMac';
+import { TUR_ADI } from '../view/surenKart';
 import { turElleri } from '../view/macAra';
 
 /** Online maç türleri (ad · ikon · tahmini süre, §53). */
 const PREF_INFO: Record<MatchPref, { name: string; ic: IconName; time: string }> = {
-  short: { name: 'Kısa Maç', ic: 'bolt', time: '~15 dk' },
-  full: { name: 'Tam Maç', ic: 'star', time: '~50 dk' },
-  elden: { name: 'Sadece Elden Bitme', ic: 'tilesCheck', time: '~12 dk' },
-  cift: { name: 'Sadece Çift Eli', ic: 'tilesPair', time: '~12 dk' },
+  short: { name: TUR_ADI.short, ic: 'bolt', time: '~15 dk' },
+  full: { name: TUR_ADI.full, ic: 'star', time: '~50 dk' },
+  elden: { name: TUR_ADI.elden, ic: 'tilesCheck', time: '~12 dk' },
+  cift: { name: TUR_ADI.cift, ic: 'tilesPair', time: '~12 dk' },
 };
 import { createTextures } from '../textures';
 import { kuralListesi } from '../ui/kurallar';
@@ -87,6 +88,7 @@ import { holdKp, releaseKp } from '../ui/kpFly';
 import { openFriends } from '../ui/friends';
 import { mesajlarDugmesi } from '../ui/mesajDugme';
 import { DavetIzle } from '../ui/davetIzle';
+import { SurenIzle, yeniMactanOnce } from '../ui/surenKart';
 import { showNameLost } from '../ui/nameLost';
 import { faceTexture } from '../ui/yuzCiz';
 import { isOldFace } from '../ui/yuzler';
@@ -274,7 +276,7 @@ export class MenuScene extends Phaser.Scene {
     // Giriş tek zamanlamada (GIRIS): açılışta logo inerken, dönüşte hemen
     this.giris = logoPlayed ? GIRIS.don : GIRIS.ac;
     if (logoPlayed) yumusakAc(this); // masadan, lobiden, profilden dönüş (ilk açılışın kendi girişi var)
-    stackNotices(this, () => this.modalOpen()); // bildirimler üst üste yığılır (yalnız ana menü)
+    stackNotices(this, () => this.modalOpen() || !!this.suren?.kart?.active); // süren oyun kartını örtmesinler; bildirimler üst üste yığılır (yalnız ana menü)
     const top = this.grab(() => this.buildTopBar());
     this.buildHero();
     const play = this.grab(() => this.buildPlayArea());
@@ -332,7 +334,7 @@ export class MenuScene extends Phaser.Scene {
       const git = () => {
         this.registry.set('inviteUsed', true);
         davetleGeldi(); // Usta'nın karşılaması menüye ilk dönüşte
-        this.time.delayedCall(250, () => this.scene.start('lobby', { join: invite }));
+        this.time.delayedCall(250, () => this.scene.start('lobby', { join: invite, baglanti: true }));
       };
       if (this.adres) void this.adres.then(() => this.sys.isActive() && git());
       else git();
@@ -941,6 +943,7 @@ export class MenuScene extends Phaser.Scene {
     if (formBack()) return true;
     if (parcaGeri(this)) return true;
     if (ustaGeri(this)) return true;
+    if (this.surenSoru?.()) return true;
     if (passGeri(this)) return true;
     if (this.prefInfo?.active) {
       if (this.prefInfoClose) this.prefInfoClose();
@@ -1540,8 +1543,23 @@ export class MenuScene extends Phaser.Scene {
     if (!this.sys.isActive() || matchQueue.active) return;
     if (this.modalOpen()) return this.whenFree(250, () => this.onlineTap({ pref, table })); // o arada açılan pencere kapanınca
     const t = masalar().find((m) => m.id === table);
-    if (t && t.fee <= profile().kp && masaKilidi(table).open) return this.aramaBaslat(pref, table);
+    if (t && t.fee <= profile().kp && masaKilidi(table).open) return this.yeniMac(() => this.aramaBaslat(pref, table));
     this.showOnlinePicker({ pref, table, adim: 'masa', secti: true }, true);
+  }
+
+  /** Menüdeki "Süren oyunun var" kartı (çağrı kartının yerinde; çağrı gelince o ekranın üstüne geçer). */
+  private suren: SurenIzle | null = null;
+  private surenSoru: (() => boolean) | null = null;
+
+  /** Süren oyun varsa önce sorulur. */
+  private yeniMac(ara: () => void) {
+    this.surenSoru = yeniMactanOnce(this, 1120, { yazi: 'Yeni maç ara', bas: ara }, () => this.surenDon());
+  }
+
+  private surenDon() {
+    if (!connection.surenDon()) return;
+    if (matchQueue.active) matchQueue.stop();
+    this.scene.start('lobby', {});
   }
 
   /** Sıraya girer; seçim cihazda saklanır. */
@@ -1597,8 +1615,10 @@ export class MenuScene extends Phaser.Scene {
           showNotice(this, 'warn', 'Bu masa için KP yetmiyor');
           return;
         }
-        close();
-        this.aramaBaslat(pr, tb);
+        this.yeniMac(() => {
+          close();
+          this.aramaBaslat(pr, tb);
+        });
       },
     });
     this.picker = pencere;
@@ -1738,7 +1758,7 @@ export class MenuScene extends Phaser.Scene {
     this.netFaded = off;
     this.botsBtn.setColor(off ? UI.green : UI.blue);
     for (const o of this.netLine) o.setVisible(off && !strip);
-    this.netKp.setVisible(off && !this.davet?.kart?.active); // çağrı kartı aynı bantta
+    this.netKp.setVisible(off && !this.davet?.kart?.active && !this.suren?.kart?.active); // çağrı ve süren oyun kartları aynı bantta
     const searching = matchQueue.active && left <= 0;
     this.onlineSub.setY(searching ? 264 : 278); // aranırken düğmenin ışık çerçevesi (üst çizgisi 280) yazıdan geçmesin
     if (searching && !this.searchOn) this.startSearchGlow();
@@ -2467,8 +2487,10 @@ export class MenuScene extends Phaser.Scene {
   private watchFriends() {
     this.davetSeridi();
     this.friendsWin = null;
+    this.surenSoru = null;
+    this.suren = connection.session ? null : new SurenIzle(this, () => this.surenDon()); // oturum varsa oyuna zaten kendiliğinden dönülür
     this.davet = new DavetIzle(this, {
-      ustte: () => this.modalOpen(),
+      ustte: () => this.modalOpen() || !!this.suren?.kart?.active,
       katil: (code) => {
         const go = () => this.scene.start('lobby', { join: code });
         if (!this.askAccount(go)) go();
