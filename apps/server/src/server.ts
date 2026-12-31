@@ -874,6 +874,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'ping':
         client.send({ t: 'pong' });
         return;
+      case 'oyunSor':
+        client.send({ t: 'oyunDurumu', ...(rooms.get(normalizeCode(String(msg.code ?? '')))?.oyunDurumu(msg.token) ?? { durum: 'yok' }) });
+        return;
       case 'create': {
         if (client.room) client.room.leave(client);
         if (rooms.size >= MAX_ROOMS) return client.send({ t: 'error', message: 'Sunucu dolu, biraz sonra yeniden dene.', fatal: true });

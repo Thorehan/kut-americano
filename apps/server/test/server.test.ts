@@ -210,6 +210,26 @@ describe('oyun', () => {
     b.close();
   });
 
+  it('süren oyun koltuk alınmadan sorulur', async () => {
+    const { a, b, code, tokenA } = await twoPlayerRoom();
+    const soran = await client();
+    const sor = async (c: string, token: string) => {
+      soran.msgs = [];
+      soran.send({ t: 'oyunSor', code: c, token });
+      return soran.wait('oyunDurumu');
+    };
+    expect(await sor(code, tokenA)).toEqual({ t: 'oyunDurumu', durum: 'lobi', bagli: true });
+    a.send({ t: 'start' });
+    await b.wait('state');
+    expect(await sor(code, tokenA)).toEqual({ t: 'oyunDurumu', durum: 'suruyor', bagli: true, el: 1, toplam: 15, uzunluk: 'full', esli: false });
+    expect(await sor(code, 'yanlis')).toEqual({ t: 'oyunDurumu', durum: 'yok' });
+    expect(await sor('ZZZZ', tokenA)).toEqual({ t: 'oyunDurumu', durum: 'yok' });
+    soran.close();
+    expect(a.ws.readyState).toBe(WebSocket.OPEN);
+    a.close();
+    b.close();
+  });
+
   it('geçersiz hamle hata döner, oyunu bozmaz', async () => {
     const { a, b } = await twoPlayerRoom();
     a.send({ t: 'start' });

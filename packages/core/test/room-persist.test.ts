@@ -465,3 +465,39 @@ describe('kalıcı oda: ne zaman yazılır (yazma kotası)', () => {
     expect(full.hands).toBe(15);
   }, 120_000);
 });
+
+describe('durum sorulan oda', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('bekletilerek yüklenir: soruldukça ilerlemez, uyandırılınca kaldığı yerden sürer', () => {
+    const { room, ta } = twoHumans();
+    const kayit = viaJson(room.snapshot());
+    room.dispose();
+    const back = Room.restore(kayit, T, () => {}, Date.now(), true)!;
+    const once = comparable(back.snapshot());
+    expect(back.oyunDurumu(ta)).toEqual({ durum: 'suruyor', bagli: false, el: 1, toplam: 15, uzunluk: 'full', esli: false });
+    vi.advanceTimersByTime(10 * 60_000);
+    back.oyunDurumu(ta);
+    expect(comparable(back.snapshot())).toEqual(once);
+    back.uyandir();
+    const c = new FakeClient();
+    expect(back.rejoin(c, ta)).toBe(0);
+    expect(back.oyunDurumu(ta)).toMatchObject({ durum: 'suruyor', bagli: true });
+    playUntil(back, [c], () => back.game!.state.phase === 'roundOver');
+    back.handle(c, { t: 'act', action: { type: 'nextRound' } });
+    vi.advanceTimersByTime(10_000); // hazır sayımı
+    expect(back.oyunDurumu(ta)).toMatchObject({ durum: 'suruyor', el: 2 });
+    back.dispose();
+  });
+
+  it('çıkan oyuncunun eski anahtarı ve biten oyun sürüyor görünmez', () => {
+    const { room, a, ta, tb } = twoHumans();
+    room.leave(a);
+    expect(room.oyunDurumu(ta)).toEqual({ durum: 'yok' });
+    room.game!.state.phase = 'gameOver';
+    expect(room.oyunDurumu(tb)).toEqual({ durum: 'bitti' });
+    for (const x of ['', undefined, null, 5]) expect(room.oyunDurumu(x)).toEqual({ durum: 'yok' });
+    room.dispose();
+  });
+});

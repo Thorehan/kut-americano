@@ -996,7 +996,7 @@ export class RoomDO extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       const raw = await ctx.storage.get(ROOM_KEY);
       if (raw === undefined) return;
-      const room = Room.restore(raw, DEFAULT_TIMING, () => this.unlist());
+      const room = Room.restore(raw, DEFAULT_TIMING, () => this.unlist(), Date.now(), true);
       if (!room) {
         // bilinmeyen sürüm / eski / bozuk kayıt: güvenle atılır
         await ctx.storage.delete(ROOM_KEY);
@@ -1147,7 +1147,11 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private onMessage(client: SocketClient, msg: ClientMsg) {
+    if (msg.t !== 'oyunSor' && msg.t !== 'ping') this.room?.uyandir();
     switch (msg.t) {
+      case 'oyunSor':
+        client.send({ t: 'oyunDurumu', ...(this.room?.oyunDurumu(msg.token) ?? { durum: 'yok' }) });
+        return;
       case 'spectate':
         void this.spectate(client, msg);
         return;

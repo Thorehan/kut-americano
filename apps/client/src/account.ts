@@ -1,5 +1,6 @@
 import { CAP_TASI, VERSION_PATH, newAccountCredentials, type AuthProvider, type OwnerTestersReply, type RoomSummary, type GuestView, type LockState, type MasaView, type SeriView, type TableId, bindTesterPass, ciftOkeyOn, tableLock } from '@kut/core';
 import { SERVER_URLS, bindAccountKey } from './net/connection';
+import { bindSurenHesap, surenUnut } from './net/surenOyun';
 import { kpFisleri, passYaniti } from './net/economy';
 import { payGiftDebits } from './net/hediye';
 import { bindGizlilikGonder, gizlilikKalsin, gizlilikUnut, gizlilikYaniti, kapidaBekle, kapiyiAc } from './net/gizlilikKayit';
@@ -825,6 +826,7 @@ async function adoptLogin(r: AuthResult<{ body: Record<string, unknown> }>, prov
   // aynı hesaba yeniden giriş ve bulut o günden beri değişmemiş: cihazda biriken ilerleme korunur
   const keep = prev?.id === id && prev.dirty && prev.rev === rev;
   if (prev && prev.id !== id) backupDropped(prev);
+  if (prev?.id !== id) surenUnut();
   if (!keep) {
     resetProfile();
     gizlilikKalsin();
@@ -1104,10 +1106,12 @@ function forgetAccount() {
   forgetPosta();
   forgetParca();
   forgetOfflineKp();
+  surenUnut();
 }
 
 // kayıtsız hesapta alan hiç gitmez (giriş sistemi kapalıyken iletiler bugünkünün aynısı)
 bindAccountKey(() => (acc?.registered && !acc.signedOut ? acc.token : null));
+bindSurenHesap(() => acc?.id ?? null);
 
 // ------------------------------------------------------------ N40: oturum düştü
 

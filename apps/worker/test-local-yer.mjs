@@ -30,6 +30,20 @@ for (let i = 1; i <= 2; i++) {
   ok(!yeni.kapanis, `${i}. geçiş: yeni bağlantı açık kaldı`, yeni.kapanis);
   eski = yeni;
 }
+// durum sorusu: koltuğu almaz
+const sor = async (token) => {
+  const s = await bagla(`/ws?code=${j.code}`, { t: 'oyunSor', code: j.code, token });
+  const y = await bekle(() => s.gelen.find((m) => m.t === 'oyunDurumu'));
+  s.ws.close();
+  return y;
+};
+ok((await sor(j.token))?.durum === 'lobi', 'bekleyen oda: lobi');
+eski.ws.send(JSON.stringify({ t: 'start' }));
+await bekle(() => eski.gelen.some((m) => m.t === 'state'));
+const d = await sor(j.token);
+ok(d?.durum === 'suruyor' && d.bagli && d.el === 1 && d.toplam === 15, 'başlayan oyun: sürüyor', d);
+ok((await sor('yanlis'))?.durum === 'yok', 'yanlış anahtar: yok');
+ok(!eski.kapanis, 'sorular koltuktaki bağlantıyı kapatmadı');
 eski.ws.close();
 console.log(bad ? `HATA: ${bad}` : 'Hepsi geçti');
 process.exit(bad ? 1 : 0);

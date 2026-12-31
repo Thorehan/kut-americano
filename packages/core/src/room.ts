@@ -11,7 +11,7 @@ import { type SeriOyunu, type SeriView, type SeriYarim, seriAlan } from './seri'
 import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
-import { CAP_CUSTOM, CAP_GIFT, CAP_GIFT_PREF, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, ServerMsg, hasCap } from './protocol';
+import { CAP_CUSTOM, CAP_GIFT, CAP_GIFT_PREF, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, OyunDurumu, ServerMsg, hasCap } from './protocol';
 import { rotateEvents, toView, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
@@ -2479,7 +2479,8 @@ export class Room {
    * yeniden bağlanma payı (restoreGraceMs) boyunca "kopmuş" sayılmaz, süresi zaten dolmuş sıra da
    * en az bu pay kadar bekler. Botlar ve sonraki el zamanlayıcısı kaldığı yerden sürer.
    */
-  static restore(raw: unknown, timing: RoomTiming = DEFAULT_TIMING, onEmpty: (room: Room) => void = () => {}, now = Date.now()): Room | null {
+  /** `beklet`: süreler işlemez, bot oynamaz; `uyandir` çağrılınca başlar (yalnız durum sorulan oda uyurken ilerlemesin). */
+  static restore(raw: unknown, timing: RoomTiming = DEFAULT_TIMING, onEmpty: (room: Room) => void = () => {}, now = Date.now(), beklet = false): Room | null {
     const snap = readRoomSnapshot(raw, now);
     if (!snap) return null;
     const room = new Room(snap.code, snap.mode, snap.ruleOrder, timing, onEmpty);
@@ -2512,8 +2513,28 @@ export class Room {
     room.game = snap.game ? Game.restore(snap.game, true) : null;
     room.pauseUsed = snap.pauseUsed ?? [];
     room.pauseRound = snap.pauseRound ?? null;
-    room.resume(snap, now);
+    if (beklet) room.uyku = snap;
+    else room.resume(snap, now);
     return room;
+  }
+
+  /** Bekletilerek yüklenen oda: ilk gerçek iletide kaldığı yerden sürer. */
+  uyandir(now = Date.now()) {
+    const snap = this.uyku;
+    this.uyku = null;
+    if (snap) this.resume(snap, now);
+  }
+  private uyku: RoomSnapshot | null = null;
+
+  /** Bu anahtarın oyunu sürüyor mu. Odanın hiçbir durumunu değiştirmez. */
+  oyunDurumu(token: unknown): OyunDurumu {
+    const s = typeof token === 'string' && token ? this.seats.find((x) => x?.human && x.token === token) : null;
+    if (!s) return { durum: 'yok' };
+    const g = this.game?.state;
+    if (this.cancelled || g?.phase === 'gameOver') return { durum: 'bitti' };
+    const bagli = !!s.client;
+    if (!g) return { durum: 'lobi', bagli };
+    return { durum: 'suruyor', bagli, el: g.roundIndex - g.firstRound + 1, toplam: g.lastRound - g.firstRound + 1, uzunluk: g.length ?? 'full', esli: g.mode === 'team', ...(g.masa?.seviye ? { masa: g.masa.seviye } : {}) };
   }
 
   private resume(snap: RoomSnapshot, now: number) {

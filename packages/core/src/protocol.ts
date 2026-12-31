@@ -6,6 +6,7 @@ import type { PauseCan, PauseInfo, PauseOp, PauseVoteInfo } from './pause';
 import type { GiftResult } from './gifts';
 import type { MsgPart } from './mesaj';
 import type { BildirNeden } from './destek';
+import type { MasaId } from './match';
 
 /** İstemci ↔ sunucu mesajları (JSON). */
 
@@ -111,12 +112,23 @@ export interface LobbySwap {
   left: number;
 }
 
+/**
+ * `oyunSor` yanıtı. yok: böyle bir oda ya da koltuk yok (süresi doldu, çıkılmış). lobi: oyun başlamadı.
+ * bagli: koltukta şu an açık bir bağlantı var (kapanan telefon bir süre daha bağlı görünebilir).
+ */
+export type OyunDurumu =
+  | { durum: 'yok' | 'bitti' }
+  | { durum: 'lobi'; bagli: boolean }
+  | { durum: 'suruyor'; bagli: boolean; el: number; toplam: number; uzunluk: GameLength; esli: boolean; masa?: MasaId };
+
 export type ClientMsg =
   /** custom / caps (§82): özel el tanımları ve istemci yetenekleri; eski sunucu yok sayar. */
   | { t: 'create'; name: string; mode: GameMode; ruleOrder: RuleOrder; avatar?: string; color?: number; card?: PlayerCard; rules?: number[] | null; custom?: CustomContract[]; caps?: string[]; /** Giriş sistemi açıkken hesap anahtarı (kayıtlı mı denetimi; odada saklanmaz). */ acc?: string }
   /** ticket: maç bulmadan gelen oyuncunun bileti (maç odasında koltuğunu belirler). */
   | { t: 'join'; code: string; name: string; avatar?: string; color?: number; card?: PlayerCard; ticket?: string; caps?: string[]; acc?: string }
   | { t: 'rejoin'; code: string; token: string; caps?: string[] }
+  /** Koltuğu almadan sorar: bu anahtarın oyunu sürüyor mu. Yanıt `oyunDurumu`; bilmeyen sunucu yanıt vermez. */
+  | { t: 'oyunSor'; code: string; token: string }
   /**
    * Kurucunun oda ayarları. length / order / maxRounds yeni istemciden gelir (§28 B): order bir dizi ise
    * gelişmiş el seçimi açıktır (serbest sıra, tekrarlı); yoksa kapalıdır. maxRounds yalnız test oyuncusu
@@ -202,6 +214,7 @@ export type ServerMsg =
    */
   | { t: 'economy'; kind: 'fee' | 'pot' | 'refund' | 'lost'; amount: number; table?: string; /** Pot ve iadenin fişi (yalnız CAP_KP_FIS bildirene). */ fis?: string }
   /** Maç bozuldu (biri ilk elde çıktı): oyuncular sıraya döner. */
+  | ({ t: 'oyunDurumu' } & OyunDurumu)
   | { t: 'cancelled'; message: string }
   /**
    * Hazır ifade (§54 K9): seat alıcının görünüm sırasıyla (0 = kendisi; gönderen de kendi balonunu bununla

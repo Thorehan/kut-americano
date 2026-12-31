@@ -1,5 +1,6 @@
-import { ClientMsg, KAPANIS_TASINDI, ServerMsg } from '@kut/core';
+import { ClientMsg, KAPANIS_TASINDI, OyunDurumu, ServerMsg } from '@kut/core';
 import { reportNet } from './online';
+import { surenAcik, surenBilgi, surenDurum, surenGiris, surenKapandi, surenKayit, surenUnut } from './surenOyun';
 
 /** Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda. Yedek adres yok. */
 export const PROD_SERVER_URL = 'wss://api.kuralokey.com';
@@ -31,6 +32,10 @@ export interface Session {
   /** Maç Ara odası (biletle girildi): odaya dönülemezse ana menüye gidilir. */
   mac?: true;
 }
+
+/** Süren oyunun durumu; ulasilamadi: internet yok ya da sunucu yanıt vermedi (kayıt durur). */
+export type SurenYanit = OyunDurumu | { durum: 'ulasilamadi' };
+const SOR_MS = 6000;
 
 export type ConnStatus = 'idle' | 'connecting' | 'open' | 'closed';
 type Listener = (m: ServerMsg) => void;
@@ -97,6 +102,8 @@ export class Connection {
   private lastRx = 0;
   /** Biletle girilmek istenen Maç Ara odasının kodu. */
   private biletli: string | null = null;
+  /** Son giriş isteği eski koltuğa dönüş müydü. */
+  private donuyor = false;
   status: ConnStatus = 'idle';
   private tasindiMi = false;
   private tasindiDinleyen = new Set<() => void>();
@@ -157,6 +164,62 @@ export class Connection {
     if (!this.tasindiMi || !s) return false;
     this.openRoom(s.code);
     return true;
+  }
+
+  /**
+   * "Oyuna Dön": cihazdaki kaydı bu sekmenin oturumu yapar. Bağlanmaz; ardından lobi sahnesi açılınca bugünkü dönüş
+   * yolu işler. Kayıt yoksa false.
+   */
+  surenDon(): boolean {
+    const k = surenKayit();
+    if (!k) return false;
+    this.setSession({ code: k.code, token: k.token, ...(k.mac ? { mac: true as const } : {}) });
+    return true;
+  }
+
+  /**
+   * Kayıttaki oyun sürüyor mu: koltuğu ALMADAN, ayrı kısa bir bağlantıyla sorar. Oyun bitmiş ya da yoksa kaydı siler,
+   * sürüyorsa kayıttaki bilgiyi tazeler. Sık sorulmamalı (menü açılınca, uygulama öne gelince).
+   */
+  surenSor(): Promise<SurenYanit> {
+    const k = surenKayit();
+    if (!k) return Promise.resolve({ durum: 'yok' });
+    return new Promise((bitir) => {
+      let ws: WebSocket | null = null;
+      const son = (y: SurenYanit) => {
+        clearTimeout(sure);
+        if (ws) {
+          ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+          try {
+            ws.close();
+          } catch {
+            /* zaten kapalı */
+          }
+        }
+        if (y.durum === 'yok' || y.durum === 'bitti') surenUnut(k.token);
+        if (y.durum === 'suruyor') surenBilgi(k.token, { el: y.el, toplam: y.toplam, uzunluk: y.uzunluk, ...(y.esli ? { esli: true as const } : {}), ...(y.masa ? { masa: y.masa } : {}) });
+        bitir(y);
+      };
+      const sure = setTimeout(() => son({ durum: 'ulasilamadi' }), SOR_MS);
+      try {
+        const s = new WebSocket(`${SERVER_URLS[this.urlIndex % SERVER_URLS.length].replace(/\/+$/, '')}/ws?code=${encodeURIComponent(k.code)}`);
+        ws = s;
+        s.onopen = () => s.send(JSON.stringify({ t: 'oyunSor', code: k.code, token: k.token } satisfies ClientMsg));
+        s.onmessage = (e) => {
+          try {
+            const m = JSON.parse(String(e.data)) as ServerMsg;
+            if (m.t !== 'oyunDurumu') return;
+            const { t: _t, ...y } = m;
+            son(y as OyunDurumu);
+          } catch {
+            /* bozuk ileti */
+          }
+        };
+        s.onclose = s.onerror = () => son({ durum: 'ulasilamadi' });
+      } catch {
+        son({ durum: 'ulasilamadi' });
+      }
+    });
   }
 
   private setStatus(s: ConnStatus) {
@@ -244,7 +307,10 @@ export class Connection {
       const q = this.queue;
       this.queue = [];
       q.forEach((m) => this.rawSend(m));
-      this.pingTimer = setInterval(() => this.rawSend({ t: 'ping' }), 25_000);
+      this.pingTimer = setInterval(() => {
+        this.rawSend({ t: 'ping' });
+        if (this.session) surenAcik(this.session.token);
+      }, 25_000);
     };
     ws.onmessage = (e) => {
       reportNet(true);
@@ -259,11 +325,18 @@ export class Connection {
         // jetonla dönüşte de 'joined' gelir: işaret eski oturumdan taşınır
         const eski = this.session;
         const mac = this.biletli === m.code || (eski?.code === m.code && eski.mac);
-        this.setSession({ code: m.code, token: m.token, ...(mac ? { mac: true as const } : {}) });
+        const yeni = { code: m.code, token: m.token, ...(mac ? { mac: true as const } : {}) };
+        this.setSession(yeni);
+        surenGiris(yeni, this.donuyor);
         this.target = { kind: 'code', code: m.code }; // yeniden bağlanırsa aynı odaya
         // dağıtma (§34): yeni sunucu bunu bilen istemciler için dağıtmayı oynatır; K23: her zaman kendiliğinden
         this.send({ t: 'dealPref', byHand: false });
       }
+      const simdi = this.session;
+      if (m.t === 'state' && simdi) surenDurum(simdi, m.view);
+      if (m.t === 'left' || m.t === 'cancelled') surenUnut(simdi?.token ?? '');
+      // başka odaya girişte gelen hata süren oyunun kaydını silmez
+      if (m.t === 'error' && m.fatal && this.donuyor) surenUnut(simdi?.token ?? '');
       if (m.t === 'left') this.setSession(null);
       if (m.t === 'error' && m.fatal) this.setSession(null);
       for (const l of this.listeners) l(m);
@@ -278,6 +351,7 @@ export class Connection {
         // yeniden bağlanırsa iki sekme koltuğu birbirinden alıp durur
         this.wanted = false;
         this.tasindiMi = true;
+        surenKapandi(); // öbür bağlantı bu tarayıcıdaysa işareti zaten kendisininkidir
         this.queue = [];
       }
       this.setStatus('closed');
@@ -327,6 +401,7 @@ export class Connection {
 
   private rawSend(m: ClientMsg) {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
+    if (m.t === 'create' || m.t === 'join' || m.t === 'rejoin') this.donuyor = m.t === 'rejoin';
     if (m.t === 'join') this.biletli = m.ticket ? m.code : null;
     else if (m.t === 'create') this.biletli = null;
     // §82: odaya giriş iletileri istemci yeteneklerini taşır (liste boşken alan hiç gitmez)
@@ -373,6 +448,7 @@ export class Connection {
 
   /** Bağlantıyı kapat (yeniden bağlanma yok). */
   close() {
+    if (this.wanted) surenKapandi();
     this.wanted = false;
     this.tasindiMi = false;
     this.target = null;
@@ -391,6 +467,8 @@ export class Connection {
   /** Odadan çık ve bağlantıyı kapat. */
   leave() {
     this.rawSend({ t: 'leave' });
+    // taşınan koltuk öbür sekmede sürüyor: kaydı onundur
+    if (!this.tasindiMi && this.session) surenUnut(this.session.token);
     this.setSession(null);
     setTimeout(() => this.close(), 150);
   }
