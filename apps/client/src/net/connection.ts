@@ -333,7 +333,7 @@ export class Connection {
         this.send({ t: 'dealPref', byHand: false });
       }
       const simdi = this.session;
-      if (m.t === 'state' && simdi) surenDurum(simdi, m.view);
+      if (m.t === 'state' && m.view && simdi) surenDurum(simdi, m.view);
       if (m.t === 'left' || m.t === 'cancelled') surenUnut(simdi?.token ?? '');
       // başka odaya girişte gelen hata süren oyunun kaydını silmez
       if (m.t === 'error' && m.fatal && this.donuyor) surenUnut(simdi?.token ?? '');
