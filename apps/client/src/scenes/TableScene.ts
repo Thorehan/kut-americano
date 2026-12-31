@@ -1586,6 +1586,17 @@ export class TableScene extends Phaser.Scene {
       istakaRow: (name) => (this.istakaMenu ? this.istakaRows[name] ?? null : null),
       claimButton: () => (this.overlayKind === 'claim' ? this.claimYesRect : null),
       idleMs: () => this.time.now - this.lastInputAt,
+      tutuyor: () => this.dragging || this.input.activePointer.isDown,
+      bosYuva: (x, y) => {
+        let en: { x: number; y: number; d: number } | null = null;
+        for (let i = 0; i < this.slots.length; i++) {
+          if (this.slots[i] !== null) continue;
+          const p = this.slotPos(i);
+          const d = p.row < RACK.rows ? Math.hypot(p.x - x, p.y - y) : Infinity;
+          if (d < (en?.d ?? Infinity)) en = { x: p.x, y: p.y, d };
+        }
+        return en && { x: en.x, y: en.y };
+      },
     };
   }
 

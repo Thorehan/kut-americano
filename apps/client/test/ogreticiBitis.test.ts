@@ -21,6 +21,7 @@ vi.mock('../src/ui/tasliYazi', () => ({ TasliYazi: class { constructor() { retur
 vi.mock('../src/ui/ustaCiz', () => ({ ustaBust: () => h.nesne() }));
 vi.mock('../src/ui/text', () => ({ panel: () => {}, txt: () => h.nesne() }));
 vi.mock('../src/ui/icons', () => ({ icon: (n: string) => n }));
+vi.stubGlobal('Path2D', class {}); // öğreticinin eli tuvalde çizilir
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 
 import { Game } from '@kut/core';
@@ -81,7 +82,7 @@ const kutu = { x: 100, y: 500, w: 80, h: 40 };
 const ctx = (): SpotCtx => ({
   tilePos: () => ({ x: 200, y: 560 }), button: () => kutu, meld: () => kutu, myZone: () => kutu, deck: () => ({ x: 640, y: 260 }), discardSpot: () => ({ x: 1000, y: 460 }),
   sideSpot: () => ({ x: 280, y: 460 }), rulePanel: () => kutu, partner: () => kutu, rack: () => kutu, selected: () => new Set(), stagedCount: () => 0, stagedIds: () => [], stagedGroups: () => [],
-  rotated: () => new Set(), rackMoves: () => 0, sorts: () => ({ seri: 0, kut: 0 }), istakaRow: () => null, claimButton: () => null, idleMs: () => 0,
+  rotated: () => new Set(), rackMoves: () => 0, sorts: () => ({ seri: 0, kut: 0 }), istakaRow: () => null, claimButton: () => null, idleMs: () => 0, tutuyor: () => false, bosYuva: (x, y) => ({ x, y }),
 });
 
 function ac(stage: TutorialStage, section = 0) {
