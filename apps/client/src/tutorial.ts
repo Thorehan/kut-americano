@@ -322,13 +322,13 @@ class Spotlight {
     const top = spots.some((s) => s.above);
     this.rings.setDepth(top ? 3350 : 1501);
     this.labels.forEach((l) => l.setDepth(top ? 3351 : 1502));
-    const pulse = 0.5 + 0.5 * Math.sin((this.scene.time.now / 1000) * 4);
     let li = 0;
+    // halkalar ve etiketler durur: ekranda kıpırdayan tek şey hareketi gösteren eldir
     for (const s of spots) {
       if (s.halkasiz) continue;
       const color = s.tone === 'no' ? 0xe0574a : UI.gold;
-      this.rings.lineStyle(3, color, (0.45 + 0.45 * pulse) * this.level);
-      this.rings.strokeEllipse(s.x, s.y, s.rx * 2 + 6 + pulse * 6, s.ry * 2 + 6 + pulse * 6);
+      this.rings.lineStyle(3, color, 0.8 * this.level);
+      this.rings.strokeEllipse(s.x, s.y, s.rx * 2 + 9, s.ry * 2 + 9);
       if (!s.label) continue;
       const l = this.label(li++);
       l.setText(s.label)
@@ -336,11 +336,11 @@ class Spotlight {
         .setAlpha(this.level)
         .setVisible(true);
       // üstte yer yoksa altına yaz (ya da istenirse sağına)
-      const above = s.y - s.ry - 10 - pulse * 3;
-      if (s.labelAt) l.setOrigin(0, 0).setPosition(s.labelAt.x, s.labelAt.y + pulse * 3);
-      else if (s.labelPos === 'right') l.setOrigin(0, 0.5).setPosition(s.x + s.rx + 10 + pulse * 3, s.y);
-      else if (s.labelPos === 'left') l.setOrigin(1, 0.5).setPosition(s.x - s.rx - 10 - pulse * 3, s.y);
-      else if (s.labelPos === 'below' || above - l.height < 6) l.setOrigin(0.5, 0).setPosition(s.x, s.y + s.ry + 10 + pulse * 3);
+      const above = s.y - s.ry - 12;
+      if (s.labelAt) l.setOrigin(0, 0).setPosition(s.labelAt.x, s.labelAt.y + 2);
+      else if (s.labelPos === 'right') l.setOrigin(0, 0.5).setPosition(s.x + s.rx + 12, s.y);
+      else if (s.labelPos === 'left') l.setOrigin(1, 0.5).setPosition(s.x - s.rx - 12, s.y);
+      else if (s.labelPos === 'below' || above - l.height < 6) l.setOrigin(0.5, 0).setPosition(s.x, s.y + s.ry + 12);
       else l.setOrigin(0.5, 1).setPosition(s.x, above);
     }
   }
