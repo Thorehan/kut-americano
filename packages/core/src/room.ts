@@ -37,6 +37,7 @@ import { type BildirHak, type BildirNeden, bildirYanit, isBildirNeden } from './
 /** Bir koltuğa bağlı istemci (WebSocket soyutlaması — testte sahte de olabilir). */
 export interface Client {
   send(msg: ServerMsg): void;
+  /** Koltuk başka bağlantıya geçti: soket KAPANIS_TASINDI nedeniyle kapatılır. */
   close(): void;
 }
 

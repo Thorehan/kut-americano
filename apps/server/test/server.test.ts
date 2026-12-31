@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { SERVER_CAPS, buildCode } from '@kut/core';
+import { KAPANIS_TASINDI, SERVER_CAPS, buildCode } from '@kut/core';
 import { Action, CONTRACTS, ClientMsg, Game, GameState, ServerMsg, decideBotAction } from '@kut/core';
 import { RunningServer, startServer } from '../src/server';
 
@@ -191,6 +191,21 @@ describe('oyun', () => {
     expect(st.view.players[0].hand).toHaveLength(15);
     expect(st.view.players[0].hand).toEqual(before.players[0].hand);
     expect(st.view.current).toBe(0);
+    a2.close();
+    b.close();
+  });
+
+  it('koltuk başka bağlantıya geçince eski bağlantı bunu kapanış nedeninden anlar', async () => {
+    const { a, b, code, tokenA } = await twoPlayerRoom();
+    const kapanis = new Promise<string>((r) => a.ws.once('close', (_k, neden) => r(String(neden))));
+    const a2 = await client();
+    a2.send({ t: 'rejoin', code, token: tokenA });
+    expect(await kapanis).toBe(KAPANIS_TASINDI);
+    // yeni bağlantı koltukta: eskinin kapanması onu düşürmez
+    a2.send({ t: 'start' });
+    expect((await b.wait('state')).online[3]).toBe(true);
+    expect((await a2.wait('state')).view.players[0].name).toBe('Ali');
+    expect(a2.ws.readyState).toBe(WebSocket.OPEN);
     a2.close();
     b.close();
   });

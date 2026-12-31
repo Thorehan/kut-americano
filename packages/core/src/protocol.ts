@@ -94,6 +94,12 @@ export const CAP_TABLE_LOCK = 'masaKilidi';
 /** Ek online masalar açık (match.ts `EK_MASALAR`): istemci onları yalnız bu duyurulursa gösterir. Yalnız sürüm yanıtında görünür. */
 export const CAP_EK_MASA = 'ekMasa';
 
+/**
+ * Oda bağlantısının kapanış nedeni (WebSocket close reason): koltuk aynı anahtarla başka bir bağlantıya geçti (ikinci
+ * sekme, başka cihaz). İstemci bunu kopma saymaz, kendiliğinden yeniden bağlanmaz. Bilmeyen istemci için sıradan kapanıştır.
+ */
+export const KAPANIS_TASINDI = 'replaced';
+
 export function hasCap(caps: unknown, cap: string): boolean {
   return Array.isArray(caps) && caps.includes(cap);
 }

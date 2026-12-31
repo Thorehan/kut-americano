@@ -285,6 +285,7 @@ import {
   seriYarim,
   kpOyunYaz,
   type KpOyunu,
+  KAPANIS_TASINDI,
 } from '@kut/core';
 import { DERLEME } from './derleme';
 
@@ -958,7 +959,7 @@ class SocketClient implements Client {
   }
   close() {
     try {
-      this.ws.close(1000, 'replaced');
+      this.ws.close(1000, KAPANIS_TASINDI);
     } catch {
       /* zaten kapalı */
     }

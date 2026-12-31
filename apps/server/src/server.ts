@@ -189,6 +189,7 @@ import {
   newAccountCredentials,
   giftCharge,
   kpOyunYaz,
+  KAPANIS_TASINDI,
 } from '@kut/core';
 
 export interface ServerOptions {
@@ -264,7 +265,7 @@ class WsClient implements Client {
   }
   close() {
     try {
-      this.ws.close();
+      this.ws.close(1000, KAPANIS_TASINDI);
     } catch {
       /* zaten kapalı */
     }

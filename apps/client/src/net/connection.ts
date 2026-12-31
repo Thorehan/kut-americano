@@ -1,4 +1,4 @@
-import { ClientMsg, ServerMsg } from '@kut/core';
+import { ClientMsg, KAPANIS_TASINDI, ServerMsg } from '@kut/core';
 import { reportNet } from './online';
 
 /** Yayındaki oyun sunucusu (Cloudflare Worker + Durable Objects), kendi alan adımızda. Yedek adres yok. */
@@ -98,6 +98,8 @@ export class Connection {
   /** Biletle girilmek istenen Maç Ara odasının kodu. */
   private biletli: string | null = null;
   status: ConnStatus = 'idle';
+  private tasindiMi = false;
+  private tasindiDinleyen = new Set<() => void>();
 
   get available(): boolean {
     return !!SERVER_URL;
@@ -135,6 +137,28 @@ export class Connection {
     return () => this.statusListeners.delete(fn);
   }
 
+  /**
+   * Koltuk başka bağlantıya geçti (ikinci sekme, başka cihaz): burada yeniden bağlanma durdu, gönderilenler atılır.
+   * Oturum kaydı durur; `geriAl()` ya da yeni bir `openRoom` / `openNew` koltuğu buraya döndürür / başka odaya geçer.
+   */
+  get tasindi(): boolean {
+    return this.tasindiMi;
+  }
+
+  /** Koltuk başka bağlantıya geçince bir kez çağrılır (durum 'closed' olduktan sonra). */
+  onTasindi(fn: () => void): () => void {
+    this.tasindiDinleyen.add(fn);
+    return () => this.tasindiDinleyen.delete(fn);
+  }
+
+  /** Oyuncu istedi: koltuğu bu bağlantıya geri al. Taşınma yoksa ya da oturum silindiyse false. */
+  geriAl(): boolean {
+    const s = this.session;
+    if (!this.tasindiMi || !s) return false;
+    this.openRoom(s.code);
+    return true;
+  }
+
   private setStatus(s: ConnStatus) {
     this.status = s;
     for (const l of this.statusListeners) l(s);
@@ -153,6 +177,7 @@ export class Connection {
   private retarget(t: Target) {
     const same = this.target && JSON.stringify(this.target) === JSON.stringify(t);
     this.target = t;
+    this.tasindiMi = false; // oyuncunun kendi isteği
     if (this.ws && !same) {
       // başka odaya geçiliyor: eski bağlantıyı kapat, yenisini aç
       const old = this.ws;
@@ -174,6 +199,7 @@ export class Connection {
   }
 
   connect() {
+    if (this.tasindiMi) return;
     this.wanted = true;
     const url = this.url();
     if (!url || this.ws || Date.now() < this.downUntil) return;
@@ -242,14 +268,21 @@ export class Connection {
       if (m.t === 'error' && m.fatal) this.setSession(null);
       for (const l of this.listeners) l(m);
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       clearTimeout(openTimer);
       if (!opened) failover();
       this.ws = null;
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = null;
+      if (e?.reason === KAPANIS_TASINDI) {
+        // yeniden bağlanırsa iki sekme koltuğu birbirinden alıp durur
+        this.wanted = false;
+        this.tasindiMi = true;
+        this.queue = [];
+      }
       this.setStatus('closed');
-      if (this.wanted) this.scheduleRetry();
+      if (this.tasindiMi) for (const l of [...this.tasindiDinleyen]) l();
+      else if (this.wanted) this.scheduleRetry();
     };
     ws.onerror = () => ws.close();
   }
@@ -306,7 +339,7 @@ export class Connection {
   /** Bağlantı açık değilse mesaj sıraya alınır ve açılınca gönderilir. */
   send(m: ClientMsg) {
     if (this.ws?.readyState === WebSocket.OPEN) this.rawSend(m);
-    else {
+    else if (!this.tasindiMi) {
       this.queue.push(m);
       this.connect();
     }
@@ -341,6 +374,7 @@ export class Connection {
   /** Bağlantıyı kapat (yeniden bağlanma yok). */
   close() {
     this.wanted = false;
+    this.tasindiMi = false;
     this.target = null;
     this.queue = [];
     const ws = this.ws;
