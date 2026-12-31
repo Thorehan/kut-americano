@@ -147,6 +147,13 @@ describe('adımın gösterdiği hareket', () => {
     expect((plan({ target: 'lay', basili: true }, 'long', 0, o) as Surukle).basili).toBe(true);
   });
 
+  it('iki kez dokunulacak taşta el, taş seçilip yükselince de taşın üstünde kalır', () => {
+    const p = plan({ target: 'rotate' }, 'long', 2, { tas: 'r4' }) as Dokun;
+    expect(p.kez).toBe(2);
+    const kalkis = 18; // ıstakadaki seçili taş bu kadar yükselir (üst sınır)
+    expect(p.yer[0].y + kalkis - 544).toBeLessThan(40);
+  });
+
   it('düğmeyle dizmede sıra: taşlar, Per Ekle, Yere Koy; numaralar 1-2-3', () => {
     const st = { target: 'lay', dugmeyle: true };
     const tas = 'r7 b7 k7';

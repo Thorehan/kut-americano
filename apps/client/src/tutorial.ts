@@ -1753,7 +1753,7 @@ export class TutorialRunner {
     const ids = [...this.highlights];
     const sel = c.selected();
     const secilecek = ids.filter((id) => !sel.has(id));
-    if (st.target === 'rotate') return dokun('cevir', [this.alt(ids[0])], { kez: 2 });
+    if (st.target === 'rotate') return dokun('cevir', [this.alt(ids[0], 14)], { kez: 2 });
     if (st.target === 'sort') {
       const satir = c.istakaRow('seri');
       return satir ? dugme('satir', satir, { kat: 3360 }) : dugme('istaka', c.button('sort'));
@@ -1816,10 +1816,10 @@ export class TutorialRunner {
     return surukle('diz', l, yerler[0] ?? null, 14, { ...hedef, basili: st.basili });
   }
 
-  /** Taşın alt yarısı (el sayısını örtmesin). */
-  private alt(id: number): Nokta | null {
+  /** Taşın alt yarısı (el sayısını örtmesin). İki kez dokunulacaksa daha yukarısı: ilk dokunuşta taş yükselir, ikincisi boşa gitmesin. */
+  private alt(id: number, dy = 28): Nokta | null {
     const p = this.ctx.tilePos(id);
-    return p && { x: p.x + 8, y: p.y + 28 };
+    return p && { x: p.x + 8, y: p.y + dy };
   }
 
   /** Düğmeyle per dizmenin sırası: 1 taşlar, 2 Per Ekle, 3 Yere Koy. */
