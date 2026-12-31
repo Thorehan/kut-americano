@@ -36,6 +36,7 @@ import { accountToken, isOwnerAccount } from '../account';
 import { openFriends } from '../ui/friends';
 import { parcaGeri } from '../ui/parcaGeri';
 import { DavetIzle } from '../ui/davetIzle';
+import { sekmeIzle } from '../ui/baskaSekme';
 import { DAVET_DERINLIK_EKRAN } from '../view/davetKarti';
 import { ustaGeri, ustaIpucu } from '../ui/anlatici';
 import { odaIpucu } from '../ustaIpucu';
@@ -213,9 +214,12 @@ export class LobbyScene extends Phaser.Scene {
         this.hazirUnut();
         if (st === 'connecting') this.setStatus('Sunucuya bağlanılıyor…');
         else if (st === 'open') this.setStatus('');
-        else if (st === 'closed' && !this.leaving) this.setStatus('Bağlantı koptu, yeniden deneniyor…', true);
+        else if (st === 'closed' && !this.leaving && !connection.tasindi) this.setStatus('Bağlantı koptu, yeniden deneniyor…', true);
       }),
     );
+
+    this.unsub.push(connection.onTasindi(() => this.hideBusy())); // "bağlanıyor" pencerenin üstünde kalmasın
+    this.sekme = sekmeIzle(this, 4700);
 
     // oda çağrısı kartı (menüdekinin aynısı) ekranın üstünde; odaya ya da maça bağlanılırken çıkmaz
     new DavetIzle(this, {
@@ -365,10 +369,13 @@ export class LobbyScene extends Phaser.Scene {
     this.scene.start('table', { mode: view.mode, ruleOrder: view.ruleOrder, online: ctrl, match: !!this.lobby?.match, roundStartAt: roundStart ? Date.now() : undefined });
   }
 
+  /** Koltuk başka sekmeye geçince açılan pencere. */
+  private sekme: ReturnType<typeof sekmeIzle> | null = null;
   private friendsWin: ReturnType<typeof openFriends> | null = null;
 
   /** Android geri tuşu: açık pencere kapanır, bağlanma penceresi açıksa iptal, değilse ana menü (odadaysa odadan çıkar). */
   onBack(): boolean {
+    if (this.sekme?.acik()) return true; // oyuncu düğmelerden seçer
     if (formBack() || parcaGeri(this) || ustaGeri(this) || this.friendsWin?.geri()) return true;
     if (this.handsInfo) this.closeHandsInfo();
     else if (this.seatPop) this.closeSeatPop();

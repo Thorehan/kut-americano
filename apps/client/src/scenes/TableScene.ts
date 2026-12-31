@@ -59,6 +59,7 @@ import { clearIslek, gameKey, gorevBasi, readIslek, writeIslek } from '../oyunIz
 import { clearSave, writeSave } from '../savegame';
 import { applyUpdate, checkUpdate, consumeJustUpdated, onUpdate, updatePending } from '../update';
 import { connection } from '../net/connection';
+import { sekmeIzle } from '../ui/baskaSekme';
 import { onOfflineChange } from '../net/online';
 import { botKp } from '../offlineKp';
 import { NET_GRI, NET_SOLUK, netButton, netYok, wifiYok } from '../ui/internetsiz';
@@ -827,6 +828,7 @@ export class TableScene extends Phaser.Scene {
     this.wasPaused = false;
     this.hadVote = false;
     this.netDownAt = 0;
+    this.sekme = null;
     this.bekleyen.birak();
     this.birakis = null;
     this.overlay = null;
@@ -984,7 +986,7 @@ export class TableScene extends Phaser.Scene {
     if (this.ctrl.online) {
       // kendi bağlantım: kopunca şerit, dönünce kendiliğinden kalkar (yeniden bağlanmayı connection yapar)
       const down = () => {
-        if (this.netDownAt) return;
+        if (this.netDownAt || connection.tasindi) return;
         this.netDownAt = Date.now();
         this.time.delayedCall(KOPUK_MS + 20, () => this.updateStatus());
       };
@@ -1018,6 +1020,7 @@ export class TableScene extends Phaser.Scene {
         this.time.delayedCall(4000, () => rx < t0 && down());
       });
       this.events.once('shutdown', () => (offConn(), offRx(), offNet()));
+      this.sekme = sekmeIzle(this, 4700);
     }
     if (this.ctrl.online) {
       const off = connection.on((m) => {
@@ -3542,6 +3545,8 @@ export class TableScene extends Phaser.Scene {
   }
   /** Online masada kendi bağlantımın koptuğu an (bağlıyken 0); çok kısa kopmada şerit çıkmaz. */
   private netDownAt = 0;
+  /** Koltuk başka sekmeye geçince açılan pencere (yalnız online masada). */
+  private sekme: ReturnType<typeof sekmeIzle> | null = null;
   private get netDown() {
     return this.netDownAt > 0 && Date.now() - this.netDownAt >= KOPUK_MS && !!connection.session;
   }
@@ -7895,6 +7900,7 @@ export class TableScene extends Phaser.Scene {
 
   /** Android geri tuşu: açık küçük pencereyi kapatır, yoksa oyun menüsünü açar (doğrudan çıkmaz). */
   onBack(): boolean {
+    if (this.sekme?.acik()) return true; // koltuk başka sekmede: oyuncu düğmelerden seçer
     if (parcaGeri(this)) return true;
     if (this.tutorial && ogreticiGeri(this)) return true;
     if (this.mode.vitrin) return false; // vitrin: geri tuşu mağaza penceresini kapatır
