@@ -1221,18 +1221,66 @@ export class TutorialRunner {
    * Masa sahnesi bildirir: bırakılan taş hiçbir yere gitmedi (ıstakaya döndü), ya da ıstakayı
    * düzenleme adımında taşlar toplu taşındı / taş aynı yuvaya bırakıldı (sayılmaz).
    */
-  note(kind: 'wrongDrop' | 'groupMove' | 'sameSlot') {
+  note(kind: 'wrongDrop' | 'groupMove' | 'sameSlot' | 'yanGeri' | 'anlatim') {
     if (this.finished) return;
     const st = this.steps[this.step];
+    // anlatım adımında taş sürüklenmeye çalışıldı: sessiz kalma
+    if (kind === 'anlatim') {
+      if (!st.info) return;
+      this.noteText = 'Önce kutudaki "Devam"a bas.';
+      this.noteUntil = this.scene.time.now + 3500;
+      return;
+    }
     if (!st.target || st.info) return;
-    if (kind !== 'wrongDrop' && st.target !== 'rack') return;
+    if (kind !== 'wrongDrop' && st.target !== (kind === 'yanGeri' ? 'side' : 'rack')) return;
     this.noteText =
       kind === 'groupMove'
         ? 'Taşları tek tek taşı: seçili taşlara dokunup bırak, sonra tek bir taşı sürükle.'
         : kind === 'sameSlot'
           ? 'Taş aynı yere döndü: onu başka bir boş yere bırak.'
-          : 'Taş geri döndü: ışıklı yere bırak.';
+          : kind === 'yanGeri'
+            ? 'Taş geri döndü: ıstakana bırak.'
+            : 'Taş geri döndü: ışıklı yere bırak.';
     this.noteUntil = this.scene.time.now + 3500;
+  }
+
+  /** "Istakanı düzenle" adımı mı: yalnız tek taş taşımak sayılır, basılı tutmak yan yana peri kaldırmaz. */
+  tekTas(): boolean {
+    return !this.finished && this.steps[this.step].target === 'rack';
+  }
+
+  /** Bu adımda taş kendi alanına per olarak hazırlanmaz: oraya bırakılan taş ıstakaya döner. */
+  hazirlikYok(): boolean {
+    const t = this.steps[this.step].target;
+    return !this.finished && (t === 'rack' || t === 'meld' || t === 'discard');
+  }
+
+  /**
+   * Işıklı taş ışığın içine bırakıldı mı: 'at' = atma yeri, sayı = işlenecek perin numarası. Işık hedefin kendisinden
+   * geniştir; içine bırakılan taş sayılır. Per kendi alanındaysa alanın neresine bırakılsa da o pere işlenir.
+   */
+  isikta(id: number, x: number, y: number, alanimda = false): 'at' | number | null {
+    const st = this.steps[this.step];
+    if (this.finished || !this.highlights.has(id)) return null;
+    const icinde = (e: Ellipse) => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= 1;
+    if (st.target === 'discard') return icinde(dot(this.ctx.discardSpot(), 52)) ? 'at' : null;
+    if (st.target !== 'meld') return null;
+    for (const m of st.melds ?? []) {
+      const r = this.ctx.meld(m);
+      const benim = this.getState().melds.some((q) => q.id === m && q.owner === 0);
+      if (r && (icinde(around(r, 10)) || (benim && alanimda))) return m;
+    }
+    return null;
+  }
+
+  /**
+   * Dizme adımında tek tek bırakılan ışıklı taşlar aynı perde toplanır (üçü per olunca dördüncüsü ayrı pere düşmesin).
+   * Eklenecek hazır grubun sırası; -1: yeni grup; null: öğretici karışmaz.
+   */
+  hazirGrup(id: number, gruplar: number[][]): number | null {
+    const t = this.steps[this.step].target;
+    if (this.finished || (t !== 'stage' && t !== 'lay') || !this.highlights.has(id)) return null;
+    return gruplar.findIndex((g) => g.every((q) => this.highlights.has(q)));
   }
 
   /** Kaydırma ipucu (parmak taştan hedefe kayar); sürüklemenin nasıl yapıldığını gösterir. */
@@ -1523,7 +1571,7 @@ export class TutorialRunner {
       // önceki adımda doğru konan per kalabilir; ışıklı taşlardan başka taş içeren grup yanlış
       const prev = this.expected().staged;
       const groups = c.stagedGroups().filter((g) => !sameSet(g, req) && !prev.some((e) => sameSet(g, e)));
-      if (groups.some((g) => g.some((id) => !req.includes(id))))
+      if (groups.some((g) => g.some((id) => !req.includes(id))) || (groups.length > 1 && req.every((id) => groups.some((g) => g.includes(id)))))
         return { text: "Bu per doğru değil: Geri Al'a bas, sonra yalnız ışıklı taşları kendi alanına bırak.", spots: [{ ...around(c.button('cancel'), 6), label: 'Geri Al' }] };
       const part = groups.flat();
       if (part.length) {

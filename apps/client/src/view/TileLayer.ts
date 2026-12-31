@@ -186,6 +186,11 @@ export class TileLayer {
       } else {
         // §49: sürüklenirken elden çıkan taş (sunucunun önceki atışı onaylaması, süre dolunca otomatik atış)
         // parmakta kalmaz; sürükleme bırakılır ve taş yeni yerine gider. Elde kalan taş sürüklenirken dokunulmaz.
+        // parmaktaki yan taş (view/yanSurukle) alınana ya da bırakılana dek yerine çekilmez
+        if (img.getData('yanda')) {
+          if (t.kind === 'discard') continue;
+          img.setData('yanda', false);
+        }
         if (img.getData('dragging') && t.kind !== 'rack') img.setData('dragging', false).setData('dragged', false);
         if (t.varis) {
           if (!img.getData('sonTas')) this.flyLast(img, key, t, null);

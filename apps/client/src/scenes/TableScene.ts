@@ -163,6 +163,7 @@ import { type CikisDurumu, cikisBilgisi } from '../ui/oyunMenuPlan';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
+import { YanSurukle } from '../view/yanSurukle';
 import { nextRoundView } from '../view/nextRound';
 import { pencereSeridi } from '../view/seritYeri';
 import { BEKLE_MS, BekleyenTas, type Yer } from '../view/bekleyenTas';
@@ -653,6 +654,10 @@ export class TableScene extends Phaser.Scene {
   private yerSlot = -1;
   /** Parmağın geçtiği yuva; orada YER_AC_MS durunca yerSlot olur (ıstakadan geçip giden taş ötekileri oynatmasın). */
   private yerAday = -1;
+  /** Soldaki yan taşı ıstakaya sürükleme. */
+  private yanSurukle: YanSurukle<Phaser.GameObjects.Image> | null = null;
+  /** Sürüklenerek alınan yan taşın bırakıldığı yuva: taş ele geçince oraya oturur. */
+  private yanYuva: { id: number; yuva: number } | null = null;
   /** Çevrim içi: yanıtı beklenen taşlar bırakıldıkları yerde durur (view/bekleyenTas). */
   private bekleyen = new BekleyenTas();
   /** Şu an işlenen bırakışta taşların yeri; bırakış dışında null (düğmeyle ya da pencereden yollanan hamle bekletmez). */
@@ -739,6 +744,7 @@ export class TableScene extends Phaser.Scene {
     this.mode = data;
     this.assist = !!data.tutorial;
     this.tutorial = null;
+    this.yanSurukle = null;
     this.seats = [];
     this.slots = new Array(RACK_SLOTS).fill(null);
     // her masa eklentisiz açılır; gerekirse ilk çizimde (sync) takılır
@@ -925,6 +931,8 @@ export class TableScene extends Phaser.Scene {
     }
     this.ctrl.onError((msg) => {
       this.bekleyen.birak(); // hamle reddedildi: taş ıstakaya döner
+      if (this.yanYuva) this.tiles.get(this.yanYuva.id)?.setData('yanda', false);
+      this.yanYuva = null;
       this.showError(msg);
       this.sync();
     });
@@ -1098,7 +1106,8 @@ export class TableScene extends Phaser.Scene {
       this.pinchDown();
       if (this.pinching()) return void this.cancelPress();
       const id = obj.getData?.('id');
-      if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep()) return;
+      // öğreticinin "tek taş taşı" adımında basılı tutmak per kaldırmaz: ağır basan da o tek taşı taşır
+      if (typeof id !== 'number' || !this.slots.includes(id) || this.tutorial?.infoStep() || this.tutorial?.tekTas()) return;
       this.cancelPress();
       if (this.bekleyen.var([id])) return;
       // geçerli bir yan yana perin içinde değilse hiçbir şey başlamaz (kısa dokunuş ve sürükleme aynı)
@@ -1125,7 +1134,7 @@ export class TableScene extends Phaser.Scene {
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
       this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy || this.pinching() || this.bekleyen.var([obj.getData('id') as number]);
-      if (this.dragBlocked) return;
+      if (this.dragBlocked) return void this.tutorial?.note('anlatim');
       this.dragging = true;
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
@@ -1199,6 +1208,7 @@ export class TableScene extends Phaser.Scene {
       this.birakis = null;
       if (railDrag) this.updateStep();
     });
+    this.installYan();
     // basılı tutma odağı her karede taşların yerini izler (sahne olayları yeniden açılışta kalıcı: kapanınca çıkar)
     const drawPress = () => this.drawPressFocus();
     this.events.on('update', this.stepRail, this);
@@ -1230,6 +1240,50 @@ export class TableScene extends Phaser.Scene {
     this.sync();
     this.dealing = false;
     if (!dealt) this.ctrl.hold(this.bannerMs + 100);
+  }
+
+  /** Soldaki yan taş ıstakaya sürüklenerek de alınır (dokunmak aynen sürer). */
+  private installYan() {
+    this.yanYuva = null;
+    const yerine = (img: Phaser.GameObjects.Image) => {
+      img.setData('yanda', false);
+      this.sync();
+    };
+    const y = (this.yanSurukle = new YanSurukle<Phaser.GameObjects.Image>(
+      {
+        tas: () => {
+          const t = this.myDraw && !this.paused && !this.pinching() ? this.s.pendingDiscard?.tile : null;
+          const img = t && this.tiles.get(t.id);
+          return img ? { id: t.id, img, x: img.x, y: img.y } : null;
+        },
+        kaldir: (img) => {
+          this.closeIstakaMenu();
+          this.tiles.halt(img);
+          img.setData('yanda', true).setDepth(5000);
+          this.tweens.add({ targets: img, scale: RACK.scale * 1.12, angle: 0, duration: 90 });
+        },
+        tasi: (img, px, py) => void img.setPosition(px, py),
+        yuva: (px, py) => this.slotAt(px, py),
+        al: (id, yuva) => {
+          this.yanYuva = { id, yuva };
+          const img = this.tiles.get(id);
+          if (!this.humanAct({ type: 'takeDiscard' })) {
+            this.yanYuva = null;
+            if (img) yerine(img);
+          } else if (img?.getData('yanda')) this.time.delayedCall(BEKLE_MS, () => img.active && img.getData('yanda') && yerine(img)); // çevrim içi: yanıt gelene dek bırakıldığı yerde
+        },
+        don: (img, bosa) => {
+          if (bosa) this.tutorial?.note('yanGeri');
+          yerine(img);
+        },
+      },
+      this.input.dragDistanceThreshold,
+    ));
+    this.discardHits[3].on('pointerdown', (p: Phaser.Input.Pointer) => y.basti(p.id, p.worldX, p.worldY));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => y.kaydi(p.id, p.worldX, p.worldY));
+    const kalkti = (p: Phaser.Input.Pointer) => y.birakti(p.id, p.worldX, p.worldY);
+    this.input.on('pointerup', kalkti);
+    this.input.on('pointerupoutside', kalkti);
   }
 
   /** §70 vitrin: kamera mağaza penceresindeki dikdörtgene sığar (masanın tamamı, küçültülmüş). */
@@ -3270,6 +3324,10 @@ export class TableScene extends Phaser.Scene {
       if (idx < 0) idx = Math.max(RACK_SLOTS, this.slots.length);
       while (this.slots.length < idx) this.slots.push(null);
       this.slots[idx] = t.id;
+      if (this.yanYuva?.id === t.id) {
+        this.moveToSlot(t.id, this.yanYuva.yuva);
+        this.yanYuva = null;
+      }
     }
     this.normSlots();
   }
@@ -4363,12 +4421,13 @@ export class TableScene extends Phaser.Scene {
       // Atma yalnızca atma yuvasının kendisine bırakınca (bir perin üstündeyse per önceliklidir):
       // işlek taşı pere götürürken yanlışlıkla atılmasın.
       !onMeld &&
-      (this.onDiscardSlot(x, y) || (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80))
+      (this.onDiscardSlot(x, y) || this.tutorial?.isikta(id, x, y) === 'at' || (this.me.hand.length === 1 && Phaser.Math.Distance.Between(x, y, DECK.x, DECK.y) < 80))
     ) {
       if (this.myAction) this.tryDiscard(id);
       else this.siraDegil('at');
     } else {
-      let hit = this.meldHits.find((h) => h.rect.contains(x, y));
+      const ders = this.tutorial?.isikta(id, x, y, this.isStageDrop(x, y));
+      let hit = this.meldHits.find((h) => (typeof ders === 'number' ? h.id === ders : h.rect.contains(x, y)));
       if (hit && dropped && this.isStageDrop(x, y) && !this.groupAddOrder([dropped], hit.id).order.length) {
         // bu sırada dizilen 5'li seriye uyan taş: yerde serinin yanında beklerse işlenmiş sanılır → ıstakada kalır
         if (this.freshBlocked(hit.id, [dropped])) return this.refuseFresh([id], hit.id);
@@ -4376,12 +4435,16 @@ export class TableScene extends Phaser.Scene {
       }
       if (hit && this.myAction) this.meldAction(id, hit.id, x);
       else if (hit) this.siraDegil('isle'); // çoklu taşla aynı (onGroupDrop)
+      // öğreticinin taşı taşıma, işleme ve atma adımlarında per hazırlanmaz: taş ıstakaya döner, nereye bırakılacağı söylenir
+      else if (this.tutorial?.hazirlikYok()) this.tutorial.note('wrongDrop');
       // §55 Ö4: hazırlama sıra dışında da olur (Per Ekle ve Öner gibi); yere indirme yalnız sırada (autoLay)
       else if (this.isStageDrop(x, y) && !this.dealBusy && this.ctrl.game.contract.mode !== 'eldenBitme') {
         // şeritte bir grubun üstüne bırakıldıysa o gruba, değilse eksik son gruba ya da yeni gruba
         const onGroup = this.stagedHits.find((h) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(h.rect), 10, 8).contains(x, y));
         const last = this.staged[this.staged.length - 1];
-        if (onGroup) this.addToStaged(onGroup.gi, id, x);
+        const birlik = this.tutorial?.hazirGrup(id, this.staged) ?? null; // öğretici: ışıklı taşlar tek perde toplanır
+        if (birlik !== null) birlik < 0 ? this.staged.push([id]) : this.addToStaged(birlik, id, x);
+        else if (onGroup) this.addToStaged(onGroup.gi, id, x);
         else if (this.onNewMeldSlot(x, y)) this.staged.push([id]);
         else if (last && !this.groupValid(last.map((i) => this.tileById(i)!))) last.splice(this.leftOfStaged(this.staged.length - 1, id, x) ? 0 : last.length, 0, id);
         else this.staged.push([id]);
@@ -4478,7 +4541,7 @@ export class TableScene extends Phaser.Scene {
       } else this.showError('Dağıtma bitince dizebilirsin.');
     } else if (this.onDiscardSlot(x, y)) {
       this.showError('Bir seferde tek taş atılır.', { tiles: ids });
-    }
+    } else this.tutorial?.note('wrongDrop');
     this.sync();
   }
 
@@ -5328,6 +5391,7 @@ export class TableScene extends Phaser.Scene {
   /** Tek giriş noktası: durumdan görünümü hesaplar, taşları hedeflerine kaydırır. */
   private sync() {
     if (!this.ctrl) return;
+    this.yanSurukle?.bak();
     this.normSlots();
     this.updateStep();
     this.saveRail();
