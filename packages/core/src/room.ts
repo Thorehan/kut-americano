@@ -6,6 +6,7 @@ import { decideBotAction, timeoutAction } from './bot';
 import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type MasaId, type RoomPlayer } from './match';
+import type { HamleSure } from './hamleSure';
 import { KOPUK_KAPSAM, type KopukOdul, type KopukTur, kopukGecti, kopukTurOku } from './kopukOdul';
 import { type SeriOyunu, type SeriView, type SeriYarim, seriAlan } from './seri';
 import { onlineGameXp, type MasaGame } from './masa';
@@ -51,6 +52,8 @@ interface Seat {
   card?: PlayerCard;
   token: string;
   client: Client | null;
+  /** Üst üste süresi dolan turları (hamleSure.ts). Kayda yazılmaz: sunucu yeniden başlarsa süre tam olur. */
+  dolan?: number;
   /** Bağlantısı kopsa da koltuk bu oyuncunun (yeniden bağlanabilir). */
   human: boolean;
   /** Hesabı sunucuda test oyuncusu olarak doğrulandı (kurucuysa toplam el sınırını yükseltebilir, §28 B3). */
@@ -346,6 +349,8 @@ export class Room {
   private awayWins: number[] = [];
   /** Oyunun çoğunu kopuk geçirene ödül verilmez (kopukOdul.ts). Yoksa (ayar kapalı) kural da sayaç da yok. */
   kopukOdul: KopukOdul | null = null;
+  /** Üst üste süresini dolduranın süresi kısalır (hamleSure.ts). Yoksa (ayar kapalı) süre hep aynı. */
+  hamleSure: HamleSure | null = null;
   /** Oyun ayar açıkken baştan sayıldıysa koltuk başına turlar; yoksa null ve kural o oyunda çalışmaz. */
   private turlar: KopukTur[] | null = null;
   /** Maç Ara oyunu yarıda kaldı (seri.ts): oyuncu çıktı ya da masada bağlı kimse kalmadı. */
@@ -1181,6 +1186,7 @@ export class Room {
     this.awayWins = [];
     this.seriNo = this.isMatch ? newToken() : '';
     this.askida = false;
+    for (const s of this.seats) if (s?.dolan) s.dolan = 0;
     this.turlar = this.kopukOdul ? this.seats.map(() => ({ top: 0, kopuk: 0 })) : null;
     this.checkpointKey = '';
     this.pinned = null;
@@ -1689,6 +1695,7 @@ export class Room {
       return;
     }
     this.pinned = null;
+    this.sureGeri(seat, action);
     this.turSay(seat, r.events);
     if (r.events.some((e) => e.type === 'roundStart')) this.roundStarted();
     this.broadcast(r.events);
@@ -2076,7 +2083,38 @@ export class Room {
   private phaseMs(seat: number): number {
     const t = this.timing;
     if (this.game!.state.phase !== 'action') return t.claimMs;
+    if (this.kisa(seat)) {
+      const ms = Math.min(t.turnMs, this.hamleSure!.sn * 1000);
+      return this.lateDraw === seat ? Math.max(Math.min(t.claimMs, ms), ms - t.claimMs) : ms;
+    }
     return this.lateDraw === seat ? Math.max(t.claimMs, t.turnMs - t.claimMs) : t.turnMs;
+  }
+
+  private kisa(seat: number): boolean {
+    return !!this.hamleSure && (this.seats[seat]?.dolan ?? 0) >= this.hamleSure.kez;
+  }
+
+  /** Oyuncu kendisi oynadı: tam süre geri gelir, süren turun bitişi de o kadar ileri gider. Yayından önce çağrılır. */
+  private sureGeri(seat: number, action: Action) {
+    const s = this.seats[seat];
+    // istek sorusunun süresi dolunca istemci "almıyorum" yollar: hamle sayılmaz
+    if (!s?.dolan || action.type === 'nextRound' || (action.type === 'claim' && !action.want)) return;
+    const once = this.phaseMs(seat);
+    s.dolan = 0;
+    const key = this.turnKey();
+    if (this.turnClock?.key !== key) return;
+    const d = (this.phaseMs(seat) - once) * this.timing.scale;
+    this.turnClock.at += d;
+    if (this.timerKey === key) this.deadline += d;
+  }
+
+  /** Kısalan sıranın süresi: istemci tam süre saymasın diye zamanlayıcı kurulmadan da bildirilir. */
+  private kisaKalan(): number | undefined {
+    const g = this.game;
+    const seat = this.turnSeat();
+    if (!g || g.state.phase !== 'action' || this.pause || !this.kisa(seat) || !this.seats[seat]?.client || (this.deal && !dealDone(this.deal))) return undefined;
+    const now = Date.now();
+    return Math.max(0, this.turnClock?.key === this.turnKey() ? this.turnClock.at - now : Math.max(0, this.holdUntil - now) + this.phaseMs(seat) * this.timing.scale);
   }
 
   /** Sırası olan koltuk (istek sorusunda sorulan; el sonunda -1). */
@@ -2126,7 +2164,11 @@ export class Room {
     // Süresi dolan insan (bağlı ya da kopmuş): turun kalanı hemen, tek seferde oynanır (§29 karar 4); süre
     // yeniden kurulmaz. İstek sorusunda "hayır". Yalnız zorunlu hamle: çek ve okey olmayan bir taş at (timeoutAction;
     // kullanıcı: "okeyse elde bulundurmaya devam etsin"). Per açılmaz, işlenmez, okey alınmaz.
-    if (human && s.phase !== 'claim') return this.playOutTurn(seat);
+    if (human && s.phase !== 'claim') {
+      const o = this.seats[seat]!;
+      if (this.hamleSure && o.client) o.dolan = (o.dolan ?? 0) + 1;
+      return this.playOutTurn(seat);
+    }
     const action: Action = human && s.phase === 'claim' ? { type: 'claim', want: false } : this.tempo && this.seats[seat]?.kadro !== undefined ? this.kadroHamlesi(seat, true) : decideBotAction(g, seat);
     const r = g.act(seat, action);
     if (!r.ok) {
@@ -2247,8 +2289,8 @@ export class Room {
   private turnLeftMs(): number | undefined {
     if (this.timerKind === 'bot' && this.kadroMu()[this.timerSeat] && this.game && this.timerKey === this.turnKey() && this.turnClock?.key === this.timerKey)
       return Math.max(0, this.turnClock.at - Date.now());
-    if (this.timerKind !== 'turn' && this.timerKind !== 'claim') return undefined;
-    if (!this.game || this.timerKey !== this.turnKey()) return undefined;
+    if (this.timerKind !== 'turn' && this.timerKind !== 'claim') return this.kisaKalan();
+    if (!this.game || this.timerKey !== this.turnKey()) return this.kisaKalan();
     return Math.max(0, this.deadline - Date.now());
   }
 

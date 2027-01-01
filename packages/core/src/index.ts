@@ -30,6 +30,7 @@ export * from './hareketsiz';
 export * from './misafir';
 export * from './odulSinir';
 export * from './kopukOdul';
+export * from './hamleSure';
 export * from './seri';
 export * from './kpDefter';
 export * from './redeem';

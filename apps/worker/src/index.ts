@@ -210,6 +210,7 @@ import {
   type OdulKalan,
   type OdulOyunu,
   type KopukOdul,
+  type HamleSure,
   type SeriOyunu,
   type SeriView,
   type SeriYarim,
@@ -282,6 +283,7 @@ import {
   type GiftResult,
   kpDefterAcik,
   kopukOdulOku,
+  hamleSureOku,
   seriYarim,
   kpOyunYaz,
   type KpOyunu,
@@ -386,6 +388,8 @@ export interface Env extends SsvEnv {
   ODUL_SINIR?: string;
   /** Oyunun çoğunu kopuk geçirene oyun sonu ödülü verilmez (JSON; core/kopukOdul.ts). Yoksa ya da bozuksa kural yok. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   KOPUK_ODUL?: string;
+  /** Üst üste süresini dolduranın hamle süresi kısalır (JSON; core/hamleSure.ts). Yoksa ya da bozuksa süre hep aynı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
+  HAMLE_SURE?: string;
   /** '1': Maç Ara sırasında hesap başına tek yer; yeni arama öncekini bitirir. Yoksa denetlenmez. Gizli değişken olarak girilir. */
   SIRA_TEK?: string;
   /** '1': KP hareketleri hesap kaydına yazılır, yolda kaybolan pot ve Pass KP'si fişle ulaşır (core/kpDefter.ts). Yoksa hiçbir şey yazılmaz. Gizli değişken olarak girilir. */
@@ -524,6 +528,18 @@ function kopukOdulOf(env: Env): KopukOdul | null {
     if (!kopukAyar.ayar) console.error('KOPUK_ODUL okunamadı: kural kapalı');
   }
   return kopukAyar.ayar;
+}
+
+// Hamle süresi ayarı: değişmedikçe bir kez okunur.
+let hamleAyar: { raw: string; ayar: HamleSure | null } | null = null;
+function hamleSureOf(env: Env): HamleSure | null {
+  const raw = env.HAMLE_SURE;
+  if (!raw) return null;
+  if (hamleAyar?.raw !== raw) {
+    hamleAyar = { raw, ayar: hamleSureOku(raw) };
+    if (!hamleAyar.ayar) console.error('HAMLE_SURE okunamadı: süre aynı kalır');
+  }
+  return hamleAyar.ayar;
 }
 
 // Eşleşme kadrosu ayarı: değişmedikçe bir kez okunur.
@@ -1101,6 +1117,7 @@ export class RoomDO extends DurableObject<Env> {
         return hak;
       };
     room.kopukOdul = kopukOdulOf(this.env);
+    room.hamleSure = hamleSureOf(this.env);
     if (odulSinirOf(this.env)) room.onOdulKalan = (acct) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).odulKalan();
     if (kpDefterAcik(this.env))
       room.onKp = (acct, x) => {
