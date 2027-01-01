@@ -215,6 +215,8 @@ export interface ServerOptions {
   kopukOdul?: KopukOdul;
   /** Üst üste süresini dolduranın hamle süresi kısalır (Worker'daki HAMLE_SURE); verilmezse süre hep aynı. */
   hamleSure?: HamleSure;
+  /** Çiftli elde yan taş sorusunun kime gittiği gizli (Worker'daki ADSIZ_SORU); verilmezse herkes görür. */
+  adsizSoru?: boolean;
   /** Maç Ara sırasında hesap başına tek yer (Worker'daki SIRA_TEK); verilmezse kapalı. */
   siraTek?: boolean;
   /** KP hareketleri (Worker'daki KP_DEFTER); verilmezse yazılmaz. */
@@ -742,6 +744,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (opts.kpDefter) room.onKp = (acct, x) => void kpOyunYaz(accounts.store(acct), x, Date.now()).catch(() => {});
     room.kopukOdul = opts.kopukOdul ?? null;
     room.hamleSure = opts.hamleSure ?? null;
+    room.adsizSoru = !!opts.adsizSoru;
     const sinir = opts.odulSinir;
     if (sinir)
       room.onOdulKalan = async (acct) => {

@@ -148,3 +148,21 @@ export function viewFor(state: GameState, me: number, revealAll = false): GameSt
     log: [],
   };
 }
+
+/**
+ * Çiftli elde (Çift Eli ve çift isteyen özel el) yan taş sorusunun kime gittiğini gizler. `view`, `viewFor`un sonucudur.
+ * Kural ve süreler değişmez; yalnız görünüm.
+ *
+ * - Sorulan: soruyu olduğu gibi görür, kendinden sonra kime sorulacağını görmez.
+ * - "Çifti bende" sorusunda sıradaki: adsız bir bekleme (sorulan yok, çift sorusu olduğu yazmaz).
+ * - Öbürleri: soru yokmuş gibi, sıradaki oyuncu yan taşa karar veriyor.
+ * - Sıradaki almayınca sorulan isteklerde herkes adsız beklemeyi görür. Önce sorulup almayan kimseye bildirilmez.
+ */
+export function adsizSoru(view: GameState): GameState {
+  const { claim: c, pendingDiscard: pd } = view;
+  if (pd) return { ...view, pendingDiscard: { tile: pd.tile, from: pd.from } };
+  if (!c) return view;
+  if (c.queue[0] === 0) return { ...view, claim: { ...c, queue: [0] } };
+  if (c.pair && view.current !== 0) return { ...view, phase: 'draw', claim: null, pendingDiscard: { tile: c.tile, from: c.from } };
+  return { ...view, claim: { tile: c.tile, from: c.from, queue: [] } };
+}

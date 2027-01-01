@@ -3,7 +3,7 @@
  * Cloudflare Durable Object (apps/worker) aynı Room sınıfını kullanır.
  */
 import { decideBotAction, timeoutAction } from './bot';
-import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, isCustomIndex, roundsFor } from './contracts';
+import { CustomContract, GameLength, ORDER_MAX, ORDER_MAX_TESTER, RuleOrder, SHORT_ORDER, cleanOrder, hasCift, isCustomIndex, roundsFor } from './contracts';
 import { cleanCustomContracts } from './custom';
 import { cleanTable, type MasaId, type RoomPlayer } from './match';
 import type { HamleSure } from './hamleSure';
@@ -13,7 +13,7 @@ import { onlineGameXp, type MasaGame } from './masa';
 import { Action, Game, GameEvent, GameMode, GameState, MasaGorunumu, PlayerCard, RoundResult, SEATS, cleanCard, cleanContractList, isCustomGame, teamOf } from './game';
 import { DEFAULT_NAME_RE, NAME_MAX, NAME_MAX_TESTER, isBadName, isReservedName, nameKey } from './nametext';
 import { CAP_CUSTOM, CAP_GIFT, CAP_GIFT_PREF, CAP_KP_FIS, CAP_OKEY_MAIL, CAP_PAUSE, ClientMsg, CODE_ALPHABET, CODE_LENGTH, LobbyInfo, LobbySwap, OyunDurumu, ServerMsg, hasCap } from './protocol';
-import { rotateEvents, toView, viewFor } from './view';
+import { rotateEvents, toView, adsizSoru, viewFor } from './view';
 import { ROOM_SUMMARY_TTL_MS, RackLayout, RoomSummary, cleanRack, rackForHand } from './spectate';
 import { DealState, dealAuto, dealDone, dealInfoFor, dealTail, dealTap, newDeal } from './deal';
 import { PAUSE_MAX_MS, PAUSE_REFRESH_MS, PAUSE_ROUND_MAX, PAUSE_STAFF_GONE_MS, PAUSE_STAFF_MAX_MS, PAUSE_TEAM_MAX, PAUSE_VOTE_MS, PauseCan, PauseInfo, PauseSnapshot, PauseVoteInfo, PauseWhy, pauseNeed } from './pause';
@@ -351,6 +351,8 @@ export class Room {
   kopukOdul: KopukOdul | null = null;
   /** Üst üste süresini dolduranın süresi kısalır (hamleSure.ts). Yoksa (ayar kapalı) süre hep aynı. */
   hamleSure: HamleSure | null = null;
+  /** Çiftli elde yan taş sorusunun kime gittiği öbür oyunculara bildirilmez (view.ts adsizSoru). Yoksa herkes görür. */
+  adsizSoru = false;
   /** Oyun ayar açıkken baştan sayıldıysa koltuk başına turlar; yoksa null ve kural o oyunda çalışmaz. */
   private turlar: KopukTur[] | null = null;
   /** Maç Ara oyunu yarıda kaldı (seri.ts): oyuncu çıktı ya da masada bağlı kimse kalmadı. */
@@ -1689,6 +1691,11 @@ export class Room {
     if (!g) return;
     // dağıtma sürerken gelen hamle (dağıtmayı bilmeyen eski istemci): kalanı hemen dağıtılır, hamle geçerli
     if (action.type !== 'nextRound' && this.deal && !dealDone(this.deal)) this.finishDeal(true);
+    // gördüğü durumda sıra başkasında: yanıt da ona göre
+    if (this.soruGizli() && g.state.claim?.pair && seat !== g.state.current && seat !== this.turnSeat()) {
+      client?.send({ t: 'error', message: 'Sıra sende değil.' });
+      return;
+    }
     const r = g.act(seat, action);
     if (!r.ok) {
       client?.send({ t: 'error', message: r.error, ...(r.parts ? { parts: r.parts } : {}) });
@@ -2117,6 +2124,12 @@ export class Room {
     return Math.max(0, this.turnClock?.key === this.turnKey() ? this.turnClock.at - now : Math.max(0, this.holdUntil - now) + this.phaseMs(seat) * this.timing.scale);
   }
 
+  /** Bu elde yan taş sorusunun kime gittiği gizli mi: yalnız eşi olana önce sorulan eller. */
+  private soruGizli(): boolean {
+    const c = this.game?.contract;
+    return this.adsizSoru && !!c && (c.mode === 'ciftEli' || hasCift(c));
+  }
+
   /** Sırası olan koltuk (istek sorusunda sorulan; el sonunda -1). */
   private turnSeat(): number {
     const s = this.game?.state;
@@ -2246,11 +2259,11 @@ export class Room {
     const racks = ph === 'roundOver' || ph === 'gameOver' ? this.racksOut() : undefined;
     s.client.send({
       t: 'state',
-      view: kadroGorunumu(viewFor(this.game.state, seat), this.kadroMu(), seat),
+      view: kadroGorunumu(this.soruGizli() ? adsizSoru(viewFor(this.game.state, seat)) : viewFor(this.game.state, seat), this.kadroMu(), seat),
       events: rotateEvents(events, seat),
       online: online.map((_, v) => online[(v + seat) % SEATS]),
       racks: racks?.map((_, v) => racks[(v + seat) % SEATS]),
-      turnLeft: this.turnLeftMs(),
+      turnLeft: this.soruGizli() && ph === 'claim' && this.turnSeat() !== seat ? undefined : this.turnLeftMs(),
       nextLeft: this.nextLeftMs(),
       ...(ph === 'roundOver' ? { nextReady: this.seats.map((_, v) => this.roundReady.has((v + seat) % SEATS)), nextGo: this.goAt > 0 } : {}),
       deal: this.dealInfo(seat),

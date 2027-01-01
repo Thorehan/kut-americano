@@ -390,6 +390,8 @@ export interface Env extends SsvEnv {
   KOPUK_ODUL?: string;
   /** Üst üste süresini dolduranın hamle süresi kısalır (JSON; core/hamleSure.ts). Yoksa ya da bozuksa süre hep aynı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   HAMLE_SURE?: string;
+  /** '1': çiftli elde yan taş sorusunun kime gittiği öbür oyunculara bildirilmez (core/view.ts adsizSoru). Yoksa herkes görür. Gizli değişken olarak girilir. */
+  ADSIZ_SORU?: string;
   /** '1': Maç Ara sırasında hesap başına tek yer; yeni arama öncekini bitirir. Yoksa denetlenmez. Gizli değişken olarak girilir. */
   SIRA_TEK?: string;
   /** '1': KP hareketleri hesap kaydına yazılır, yolda kaybolan pot ve Pass KP'si fişle ulaşır (core/kpDefter.ts). Yoksa hiçbir şey yazılmaz. Gizli değişken olarak girilir. */
@@ -1118,6 +1120,7 @@ export class RoomDO extends DurableObject<Env> {
       };
     room.kopukOdul = kopukOdulOf(this.env);
     room.hamleSure = hamleSureOf(this.env);
+    room.adsizSoru = this.env.ADSIZ_SORU === '1';
     if (odulSinirOf(this.env)) room.onOdulKalan = (acct) => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).odulKalan();
     if (kpDefterAcik(this.env))
       room.onKp = (acct, x) => {
