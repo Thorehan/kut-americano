@@ -163,6 +163,7 @@ import { type CikisDurumu, cikisBilgisi } from '../ui/oyunMenuPlan';
 import { showTesterTools, unlockTesterTools } from '../ui/tester';
 import { Origin, Point, Target, TileKind, TileLayer } from '../view/TileLayer';
 import { isOver, missedEvents, roundProgressed } from '../view/reconcile';
+import { CiftDokun } from '../view/ciftDokun';
 import { YanSurukle } from '../view/yanSurukle';
 import { nextRoundView } from '../view/nextRound';
 import { pencereSeridi } from '../view/seritYeri';
@@ -607,7 +608,7 @@ export class TableScene extends Phaser.Scene {
   private manualSlots: (number | null)[] | null = null;
   /** Oyuncunun kendi işareti olarak yan çevirdiği taşlar (oyun yorum yapmaz). */
   private rotated = new Set<number>();
-  private lastTap = { id: -1, at: 0 };
+  private readonly cift = new CiftDokun();
   /** Öğretici için: ıstakada elle taşıma ve "Seri/Küt diz" sayaçları, son dokunuş anı, İSTE butonu. */
   /** Tek taşı ıstakada başka bir yuvaya taşıma sayısı (öğretici için; toplu taşıma sayılmaz). */
   private rackMoveCount = 0;
@@ -769,7 +770,7 @@ export class TableScene extends Phaser.Scene {
     this.sortBy = 'seri';
     this.manualSlots = null;
     this.rotated = new Set();
-    this.lastTap = { id: -1, at: 0 };
+    this.cift.temizle();
     this.istakaMenu = null;
     // önceki masadan kalan "İSTEK YOK" rozeti yok edilmiş olur; duyuru yeni masada yine çıkmalı (§71)
     this.claimTag = null;
@@ -922,7 +923,7 @@ export class TableScene extends Phaser.Scene {
           this.cancelPress();
         }
         this.selected.clear();
-        this.lastTap = { id: -1, at: 0 };
+        this.cift.temizle();
         this.staged = this.staged.filter((g) => exp.staged.some((e) => e.length === g.length && e.every((id) => g.includes(id))));
         const inHand = new Set(this.me.hand.map((t) => t.id));
         this.rotated = new Set(exp.rotate.filter((id) => inHand.has(id)));
@@ -1095,10 +1096,13 @@ export class TableScene extends Phaser.Scene {
       sfx.unlock();
       this.lastInputAt = this.time.now;
       this.pinchDown();
+      const ust = over[0]?.getData?.('id');
+      const ustte = !over.length ? 'bos' : typeof ust === 'number' && this.slots.includes(ust) ? ust : this.railPull?.p === p.id ? 'tutamak' : 'baska';
+      const bekle = this.cift.basti(p.id, p.worldX, p.worldY, this.time.now, ustte);
       if (over.length > 0) return;
       // öğreticinin anlatım adımı: boş yere dokunmak "Devam" sayılır
       if (this.tutorial?.infoStep()) this.tutorial.tapAdvance();
-      else this.armTableTap(p);
+      else if (!bekle || this.pinch) this.armTableTap(p);
     });
     this.installOdak();
     // basılı tut → taşın içinde olduğu yan yana per birlikte kalkar (§26 F1). Önce kayarsa normal sürükleme.
@@ -1128,13 +1132,22 @@ export class TableScene extends Phaser.Scene {
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       this.endPress();
+      // çift dokunmanın ikincisi yükselen ya da inen taşın dışında kaldıysa yine o taşındır
+      const c = this.cift.birakti(p.id, p.worldX, p.worldY, this.time.now);
+      if (typeof c === 'number') {
+        if (this.slots.includes(c)) this.onTileTap(c, 'rack');
+      } else if (c && !this.pinching()) this.onTablePointer(c.x, c.y);
       this.onDealTap(p, over);
     });
-    this.input.on('pointerupoutside', () => this.endPress());
+    this.input.on('pointerupoutside', () => {
+      this.cift.vazgec();
+      this.endPress();
+    });
     this.input.on('dragstart', (_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.Image) => {
       // öğreticinin anlatım adımı: taş sürüklenmez (bırakınca dokunuş gibi "Devam" sayılır)
       this.dragBlocked = !!this.tutorial?.infoStep() || this.dealBusy || this.pinching() || this.bekleyen.var([obj.getData('id') as number]);
       if (this.dragBlocked) return void this.tutorial?.note('anlatim');
+      this.cift.vazgec();
       this.dragging = true;
       this.closeIstakaMenu();
       const id = obj.getData('id') as number;
@@ -3532,6 +3545,8 @@ export class TableScene extends Phaser.Scene {
     const up = (p: Phaser.Input.Pointer) => {
       const k = this.railPull;
       if (!k || p.id !== k.p) return;
+      // taşa çift dokunmanın ikincisi, inen taşın arkasından çıkan tutamağa denk geldi: ray açılmaz, dokunuş taşındır
+      if (!k.moved && this.cift.ikincisi(p.id, this.time.now)) return void (this.railPull = null);
       const open = k.moved ? k.t >= 0.5 : !this.stepOpen; // çekilmediyse dokunuş: açıksa kapanır, kapalıysa açılır
       if (open !== this.railHand) {
         sfx.select();
@@ -3975,6 +3990,7 @@ export class TableScene extends Phaser.Scene {
     const run = this.rackRun(id);
     if (!run) return;
     this.pressGroup = run;
+    this.cift.vazgec();
     // bırakınca "dokunma" sayılmasın (seçim ve yan çevirme değişmesin)
     this.tiles.get(id)?.setData('down', false);
     haptic(HAPTIC.medium);
@@ -4060,6 +4076,8 @@ export class TableScene extends Phaser.Scene {
 
   private onTileTap(id: number, kind: TileKind) {
     sfx.unlock();
+    if (kind === 'rack') id = this.cift.kime(id, this.time.now);
+    else this.cift.vazgec();
     if (this.pinching()) return;
     if (this.dealBusy) return;
     if (this.bekleyen.var([id])) return; // hamlesi yollandı, yanıtı bekleniyor
@@ -4070,9 +4088,7 @@ export class TableScene extends Phaser.Scene {
     }
     if (kind === 'rack') {
       // çift dokunuş: taşı yan çevir / düzelt (oyuncunun kendi işareti; ilk dokunuşun seçimi geri alınır)
-      const now = this.time.now;
-      const dbl = this.lastTap.id === id && now - this.lastTap.at < 320;
-      this.lastTap = dbl ? { id: -1, at: 0 } : { id, at: now };
+      const dbl = this.cift.dokundu(id, this.time.now, this.tiles.get(id)?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 });
       if (this.selected.has(id)) this.selected.delete(id);
       else this.selected.add(id);
       if (dbl) {
@@ -4141,6 +4157,7 @@ export class TableScene extends Phaser.Scene {
     const t = this.touches();
     if (t.length < 2 || this.pinch || this.dragging || this.mode.vitrin) return;
     this.cancelTableTap();
+    this.cift.vazgec();
     this.closePeek();
     this.cancelPress();
     this.pinch = { d0: Math.max(40, Phaser.Math.Distance.Between(t[0].x, t[0].y, t[1].x, t[1].y)), done: false };
