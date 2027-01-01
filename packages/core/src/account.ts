@@ -27,6 +27,7 @@ import { grantsView, pruneReferral, type ReferralData } from './referral';
 import { addMail, applyOffline, closeReceipts, mailView, type MailData, type OfflineDay } from './posta';
 import { ciftOkeyCard, ciftOkeyOn } from './ciftOkey';
 import type { GizlilikKaydi } from './gizlilikKayit';
+import type { OyunSayilari } from './oyunSayi';
 import type { SayacIsareti } from './sayac';
 import { type IlkAyar, type IlkData, ilkField, ilkHak } from './ilkOdul';
 import { type UcretliAyar, type UcretliPassData, ucretliAcik, ucretliAl, ucretliSahip, ucretliSuz, ucretliTest, ucretliView } from './ucretliPass';
@@ -104,6 +105,8 @@ export interface AccountRecord {
   gizlilik?: GizlilikKaydi;
   /** Günlük sayaçların işareti (sayac.ts): son sayılan ve son oynanan gün. Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
   sayac?: SayacIsareti;
+  /** Maç Ara maçlarının günlük sayıları (oyunSayi.ts; son 30 gün). Yalnız sunucu yazar; ayar kapalıyken oluşmaz. */
+  oyunSayi?: OyunSayilari;
   /** Parça kutuları (parca.ts): parçalar, bekleyen kutular, birleştirilen eşyalar. Yalnız sunucu yazar; özellik kapalıyken oluşmaz. */
   parca?: ParcaData;
   /** Posta kutusu: hesaba özel mesajlar ve alınmış genel ödüller (bkz. posta.ts). */

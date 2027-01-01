@@ -24,6 +24,7 @@ import { adin } from './tiles';
 import { addOkeyMail, type OkeyMail } from './posta';
 import { type OdulOyunu, type OdulSinir, odulSay } from './odulSinir';
 import { KOPUK_KAPSAM } from './kopukOdul';
+import { type BitenSayi, sayiEkle } from './oyunSayi';
 import { applySeri, seriCard, type SeriOyunu } from './seri';
 import { ciftOkeyCard, ciftOkeyEnd } from './ciftOkey';
 import { applyMasaGame, type MasaGame } from './masa';
@@ -305,7 +306,7 @@ export async function referralRequest(
  * Oda bir online oyunun bittiğini bildirdi (yalnız sunucu içinden; istemci çağıramaz): sayaç bir artar.
  * Davetle gelen koşulu tamamladıysa davet edene sorulur; ödendiyse gelen de ödülünü alır.
  */
-export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu }, sinir: OdulSinir | null = null): Promise<void> {
+export async function onlineGameDone(store: AccountStore, selfId: string, env: Pick<SocialEnv, 'peer'>, now = Date.now(), game?: PassGame & { mates?: string[]; masa?: MasaGame; mail?: OkeyMail; cifts?: number; mor?: boolean; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu; sayi?: BitenSayi }, sinir: OdulSinir | null = null): Promise<void> {
   let rec0 = await store.load();
   if (!rec0) return;
   // online masa sayacı (aynı yazma); bu oyun zaten sayıldıysa bildirim ikinci kez gelmiştir
@@ -338,7 +339,9 @@ export async function onlineGameDone(store: AccountStore, selfId: string, env: P
   // oyunun çoğunu kopuk geçiren (kopukOdul.ts): sayaçlar ve pass puanı artmaz
   const sayilir = !(game?.kopuk && KOPUK_KAPSAM.sayac);
   // rozet sayacı: masada en az bir arkadaşla biten oyun (arkadaş sayısı ne olursa olsun bir)
-  if (sayilir && game?.mates?.some((m) => rec0!.social?.friends.some((f) => f.id === m))) rec0 = bumpCount(rec0, 'friendGames');
+  const arkadasla = !!game?.mates?.some((m) => rec0!.social?.friends.some((f) => f.id === m));
+  if (sayilir && arkadasla) rec0 = bumpCount(rec0, 'friendGames');
+  if (game?.sayi) rec0 = sayiEkle(rec0, game.sayi, arkadasla, now);
   let r = referralOf(rec0);
   if (sayilir) r = { ...r, online: Math.min(r.online + 1, 1e6) };
   // §72 B: çevrimiçi oyunun pass puanı aynı yazmayla (sunucu sayar; istemci çağıramaz)

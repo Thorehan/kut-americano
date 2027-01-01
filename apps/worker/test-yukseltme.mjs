@@ -38,7 +38,7 @@ const DONUS = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd:
 const ESKI = git('rev-parse', `${process.argv[2] ?? 'origin/main'}^{commit}`);
 
 const dizin = mkdtempSync(join(tmpdir(), 'kut-yukseltme-'));
-const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro', 'odul', 'siratek', 'kpdefter'];
+const BETIKLER = ['parca', 'ucretli', 'ilk', 'gizlilik', 'adres', 'yetki', 'sayac', 'sinir', 'ekmasa', 'masamac', 'kadro', 'odul', 'siratek', 'kpdefter', 'oyunsayi'];
 const hesaplar = BETIKLER.map((b) => join(dizin, `${b}.json`));
 for (const b of BETIKLER) copyFileSync(join(KOK, `apps/worker/test-local-${b}.mjs`), join(dizin, `${b}.mjs`)); // eski sürüme geçince dosya değişebilir
 
@@ -150,6 +150,7 @@ try {
   for (const [ad, adim, ek] of [['açık', 'acik', EK], ['bozuk ayar', 'kapali', { ...EK, oran: 'x' }]])
     await asama(`eşleşme kadrosu: ${ad}`, adim, { ESLESME_EK: JSON.stringify(ek), ESLESME_KADRO: KADRO, ESLESME_SERI: '2026-01-01' }, ['kadro']);
   await asama('gerçek Ustabaşı ve Paşa maçı', 'mac', {}, ['masamac'], {}, 'test-local-masamac-entry.ts');
+  await asama('günlük oyun sayıları: süresi dolan silinir', 'acik', { OYUN_SAYI: '1' }, ['oyunsayi'], {}, 'test-local-oyunsayi-entry.ts');
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
     ...GOOGLE,
