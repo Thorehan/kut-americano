@@ -54,6 +54,7 @@ import {
   type HamleSure,
   type SeriView,
   seriYarim,
+  sayiCikis,
   type OdulSinir,
   odulKalan,
   onlineGameDone,
@@ -221,6 +222,8 @@ export interface ServerOptions {
   siraTek?: boolean;
   /** KP hareketleri (Worker'daki KP_DEFTER); verilmezse yazılmaz. */
   kpDefter?: boolean;
+  /** Günlük oyun sayıları (Worker'daki OYUN_SAYI); verilmezse yazılmaz ve gösterilmez. */
+  oyunSayi?: boolean;
   /** Arkadaşlar arası hazır mesajlar (Worker'daki HAZIR_MESAJ); verilmezse kapalı. */
   hazirMesaj?: boolean;
   /** Ek online masalar (Worker'daki EK_MASA): 'dur' kapatır; verilmezse açık. */
@@ -509,7 +512,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
               get: (ref) => kutu.get(ref),
               isle: (ref, x) => kutuIsle(kutu, ref, x),
               forget: (a) => kutuForget(kutu, a),
-              peek: (a) => kutuPeek(accounts.store(a)),
+              peek: (a, sayilar) => kutuPeek(accounts.store(a), sayilar && !!opts.oyunSayi && !!opts.bildir),
               mail: (a, item) => kutuMail(accounts.store(a), item),
               takeName: (a, key) => takeBackName(accounts.store(a), a, envFor(a), key),
             });
@@ -751,6 +754,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         const rec = await accounts.store(acct).load();
         return rec && odulKalan(rec, sinir, Date.now());
       };
+    if (opts.oyunSayi) room.onSayi = (acct, x) => void sayiCikis(accounts.store(acct), x).catch(() => {});
     room.onSeri = (acct, x) => void seriYarim(accounts.store(acct), x).catch(() => {});
     room.onGameOver = (results) => {
       for (const { id, ...game } of results) void onlineGameDone(accounts.store(id), id, social, Date.now(), game, opts.odulSinir).catch(() => {});

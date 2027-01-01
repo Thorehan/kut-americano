@@ -285,6 +285,13 @@ import {
   kopukOdulOku,
   hamleSureOku,
   seriYarim,
+  oyunSayiAcik,
+  sayiCikis,
+  sayiSonraki,
+  sayiTemizle,
+  type BitenSayi,
+  type CikisSayi,
+  type SayiView,
   kpOyunYaz,
   type KpOyunu,
   KAPANIS_TASINDI,
@@ -396,6 +403,8 @@ export interface Env extends SsvEnv {
   SIRA_TEK?: string;
   /** '1': KP hareketleri hesap kaydına yazılır, yolda kaybolan pot ve Pass KP'si fişle ulaşır (core/kpDefter.ts). Yoksa hiçbir şey yazılmaz. Gizli değişken olarak girilir. */
   KP_DEFTER?: string;
+  /** '1': Maç Ara maçlarının günlük sayıları hesaba yazılır, yapımcı bildirilen hesapta görür (core/oyunSayi.ts). Yoksa yazılmaz ve gösterilmez. Gizli değişken olarak girilir. */
+  OYUN_SAYI?: string;
   /** Maç Ara eşleşme ayarı ve kadrosu (JSON; core/kadroAyar.ts). Biri yoksa ya da bozuksa kapalı. Gizli değişken olarak girilir, değerleri depoya yazılmaz. */
   ESLESME_EK?: string;
   /** Kadronun galibiyet serisinin başladığı gün (YYYY-AA-GG; core/kadroAyar.ts). Yoksa seri görünmez. Gizli değişken olarak girilir. */
@@ -1127,6 +1136,11 @@ export class RoomDO extends DurableObject<Env> {
         const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).kpOyun(x);
         this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez yazılmaz
       };
+    if (oyunSayiAcik(this.env))
+      room.onSayi = (acct, x) => {
+        const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).sayiCikis(x);
+        this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez sayılmaz
+      };
     room.onSeri = (acct, x) => {
       const yaz = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(acct)).seriYarim(x);
       this.ctx.waitUntil(yaz().catch(yaz).catch(() => {})); // kimlikli: ikinci kez sayılmaz
@@ -1135,7 +1149,7 @@ export class RoomDO extends DurableObject<Env> {
       for (const { id, ...game } of results) {
         const send = () => this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName(id)).gameDone(id, game);
         // okey ödülü, masa sayacı ya da ödül sınırı varsa bildirim kimliklidir: ulaşmadıysa bir kez daha denenir, ikinci kez sayılmaz
-        void send().catch(() => (game.mail || game.masa || game.odul || game.seri ? send() : undefined)).catch(() => {});
+        void send().catch(() => (game.mail || game.masa || game.odul || game.seri || game.sayi ? send() : undefined)).catch(() => {});
       }
     };
     return room;
@@ -1439,15 +1453,15 @@ export class AccountDO extends DurableObject<Env> {
       get: (ref) => kutu.kutuGet(ref),
       isle: (ref, x) => kutu.kutuIsle(ref, x),
       forget: (a) => kutu.kutuForget(a),
-      peek: (a) => acc(a).kutuPeek(),
+      peek: (a, sayilar) => acc(a).kutuPeek(sayilar),
       mail: (a, item) => acc(a).kutuMail(item),
       takeName: (a, key) => acc(a).kutuAd(a, key),
     });
   }
 
   // Hedef hesabın tarafı: yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır.
-  async kutuPeek(): Promise<{ name: string } | null> {
-    return kutuPeek(this.store());
+  async kutuPeek(sayilar = false): Promise<{ name: string; sayi?: SayiView } | null> {
+    return kutuPeek(this.store(), sayilar && oyunSayiAcik(this.env) && this.env.BILDIR === '1');
   }
 
   async kutuMail(item: { id: string; title: string; text: string }): Promise<boolean> {
@@ -1835,9 +1849,11 @@ export class AccountDO extends DurableObject<Env> {
     const more = await pushCardBatch(this.store(), this.social());
     if (more) return this.ctx.storage.setAlarm(Date.now() + 1000);
     const d = await hareketsizDenet(this.store(), this.env.HAREKETSIZ_SIL === '1', ownerIdsOf(this.env.OWNER_IDS));
-    if (!d) return;
-    if ('sil' in d) return this.ownerWipe(d.sil);
-    await this.alarmAt(d.sonra);
+    if (d && 'sil' in d) return this.ownerWipe(d.sil);
+    // günlük oyun sayılarında süresi dolan satırlar; ayar kapansa da silinir
+    const sayi = await sayiTemizle(this.store());
+    const sonra = Math.min(d ? d.sonra : Infinity, sayi === null ? Infinity : sayi + 1000);
+    if (sonra !== Infinity) await this.alarmAt(sonra);
   }
 
   /** Nesnenin tek alarmı: daha erken kurulmuş bir alarm varsa ona dokunmaz (o çalışınca kalan işler yeniden bakılır). */
@@ -1889,8 +1905,21 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   /** §61 Faz B: yalnız RoomDO'dan — bu hesabın oturduğu online oyun bitti (istemci çağıramaz). §72 B: `game` pass puanı. */
-  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu }): Promise<void> {
+  async gameDone(id: string, game?: PassGame & { mail?: OkeyMail; cifts?: number; masa?: MasaGame; odul?: OdulOyunu; kopuk?: true; seri?: SeriOyunu; sayi?: BitenSayi }): Promise<void> {
     await onlineGameDone(this.store(), id, this.social(), Date.now(), game, odulSinirOf(this.env));
+    if (game?.sayi) await this.sayiAlarm();
+  }
+
+  /** Yalnız RoomDO'dan: oyuncu Maç Ara maçını yarıda bıraktı (core/oyunSayi.ts). */
+  async sayiCikis(x: CikisSayi): Promise<void> {
+    await sayiCikis(this.store(), x);
+    await this.sayiAlarm();
+  }
+
+  /** En eski günlük satırın silineceği an için alarm. */
+  private async sayiAlarm(): Promise<void> {
+    const t = sayiSonraki(await this.store().load());
+    if (t !== null) await this.alarmAt(t + 1000);
   }
 
   /** Yalnız RoomDO'dan: bu hesabın Maç Ara oyunu yarıda kaldı (core/seri.ts). */

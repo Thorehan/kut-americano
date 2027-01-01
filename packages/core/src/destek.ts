@@ -20,6 +20,7 @@
 import { type AccountRecord, type AccountStore, type ApiResult, type OwnerLogEntry, addOwnerLog, secretMatches, sha256Hex } from './account';
 import { KADRO_ONEK } from './kadro';
 import { nameKey } from './nametext';
+import { type SayiView, sayiView } from './oyunSayi';
 import { POSTA, addMail, plainText } from './posta';
 import { isTesterRecord } from './spectate';
 import { socialOf } from './social';
@@ -381,6 +382,8 @@ export interface BildirimView extends IsOrtak {
   /** Son bildirimler, yeniden eskiye. */
   son: { neden: BildirNeden; at: number; oda?: string }[];
   islem?: { ne: 'uyari' | 'ad'; at: number }[];
+  /** Bildirilen hesabın günlük oyun sayıları (oyunSayi.ts); ayar kapalıysa ya da sayı yoksa alan yok. */
+  sayi?: SayiView;
 }
 
 export type IsView = MesajView | BildirimView;
@@ -391,13 +394,13 @@ export interface KutuListe {
   yeni: { mesaj: number; bildirim: number };
 }
 
-export function isView(is: IsRec, name?: string): IsView {
+export function isView(is: IsRec, name?: string, sayi?: SayiView): IsView {
   const base: IsOrtak = { ref: is.ref, durum: is.durum, at: is.at, ad: kadroIsi(is) ? `${is.ad} (kadro)` : is.ad, short: testerShortId(is.acct), ...(name && name !== is.ad ? { simdi: name } : {}) };
   if (is.k === 'mesaj') return { ...base, k: 'mesaj', tur: is.tur, text: is.text, surum: is.surum, cihaz: is.cihaz, ...(is.yanit ? { yanit: is.yanit } : {}), ...(is.son ? { son: is.son } : {}) };
   const nedenler: BildirimView['nedenler'] = {};
   for (const x of is.by) nedenler[x.neden] = (nedenler[x.neden] ?? 0) + 1;
   const son = is.by.slice(-DESTEK.sonMax).reverse().map(({ neden, at, oda }) => ({ neden, at, ...(oda ? { oda } : {}) }));
-  return { ...base, k: 'bildirim', kisi: is.by.length, nedenler, son, ...(is.islem ? { islem: is.islem } : {}) };
+  return { ...base, k: 'bildirim', kisi: is.by.length, nedenler, son, ...(is.islem ? { islem: is.islem } : {}), ...(sayi ? { sayi } : {}) };
 }
 
 export type OwnerKutuOp = 'list' | 'durum' | 'yanit' | 'ad';
@@ -415,8 +418,8 @@ export interface OwnerKutuEnv {
   get(ref: string): Promise<IsRec | null>;
   isle(ref: string, x: KutuIslem): Promise<IsRec | null>;
   forget(acct: string): Promise<void>;
-  /** Hesabın bugünkü adı; hesap yoksa null. */
-  peek(acct: string): Promise<{ name: string } | null>;
+  /** Hesabın bugünkü adı; hesap yoksa null. `sayilar`: hesap bildirilmiş, oyun sayıları da istenir (ayar açıksa gelir). */
+  peek(acct: string, sayilar: boolean): Promise<{ name: string; sayi?: SayiView } | null>;
   /** Oyuncunun Posta kutusuna mesaj; hesap yoksa false. */
   mail(acct: string, item: { id: string; title: string; text: string }): Promise<boolean>;
   takeName(acct: string, key: string): Promise<'ok' | 'gone' | 'changed'>;
@@ -425,10 +428,11 @@ export interface OwnerKutuEnv {
 const IS_GONE = 'Bu kayıt artık yok, liste yenilendi.';
 export const AD_ALINDI = { title: 'Oyun adın kaldırıldı', text: 'Oyun adın kurallara uymadığı için kaldırıldı. Yeni bir ad seçebilirsin; ilerlemen aynen duruyor.' } as const;
 
-/** Hedef hesap tarafı: bugünkü ad. */
-export async function kutuPeek(store: AccountStore): Promise<{ name: string } | null> {
+/** Hedef hesap tarafı: bugünkü ad; `sayilar` (ayar açık) ise oyun sayıları da. */
+export async function kutuPeek(store: AccountStore, sayilar = false, now = Date.now()): Promise<{ name: string; sayi?: SayiView } | null> {
   const rec = await store.load();
-  return rec && { name: nameOf(rec) };
+  const sayi = rec && sayilar ? sayiView(rec, now) : undefined;
+  return rec && { name: nameOf(rec), ...(sayi ? { sayi } : {}) };
 }
 
 /** Hedef hesap tarafı: Posta kutusuna yapımcı mesajı (aynı kimlik ikinci kez eklenmez). */
@@ -453,13 +457,14 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
       ...(typeof b.sonra === 'string' ? { sonra: b.sonra } : {}),
     });
     const accts = [...new Set(p.list.map((x) => x.acct))];
+    const bildirilen = new Set(p.list.flatMap((x) => (x.k === 'bildirim' ? [x.acct] : [])));
     // ulaşılamayan hesap (hata) satırı düşürmez; olmayan hesap (null) düşürür ve kutudan silinir
-    const names = new Map(await Promise.all(accts.map(async (a) => [a, kadroIsi({ acct: a }) ? undefined : await env.peek(a).catch(() => undefined)] as const)));
+    const names = new Map(await Promise.all(accts.map(async (a) => [a, kadroIsi({ acct: a }) ? undefined : await env.peek(a, bildirilen.has(a)).catch(() => undefined)] as const)));
     const gone = accts.filter((a) => names.get(a) === null);
     for (const a of gone) await env.forget(a).catch(() => {});
     const yeni = { ...p.yeni };
     for (const x of p.list) if (gone.includes(x.acct) && x.durum === 'yeni') yeni[x.k] = Math.max(0, yeni[x.k] - 1);
-    const reply: KutuListe = { list: p.list.filter((x) => !gone.includes(x.acct)).map((x) => isView(x, names.get(x.acct)?.name)), ...(p.sonra ? { sonra: p.sonra } : {}), yeni };
+    const reply: KutuListe = { list: p.list.filter((x) => !gone.includes(x.acct)).map((x) => isView(x, names.get(x.acct)?.name, names.get(x.acct)?.sayi)), ...(p.sonra ? { sonra: p.sonra } : {}), yeni };
     return { status: 200, body: reply };
   }
   const ref = typeof b.ref === 'string' && /^[0-9a-f]{16}$/.test(b.ref) ? b.ref : '';
@@ -471,8 +476,8 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
       const cur = (await store.load()) ?? rec;
       await store.save(addOwnerLog(cur, { at: now, op: log }));
     }
-    const who = kadroIsi(next) ? null : await env.peek(next.acct).catch(() => null);
-    return { status: 200, body: { ok: true, is: isView(next, who?.name) } };
+    const who = kadroIsi(next) ? null : await env.peek(next.acct, next.k === 'bildirim').catch(() => null);
+    return { status: 200, body: { ok: true, is: isView(next, who?.name, who?.sayi) } };
   };
   if (op === 'durum') return IS_DURUM.includes(b.durum as IsDurum) ? done({ ne: 'durum', durum: b.durum as IsDurum }) : err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');
   const is = await env.get(ref);

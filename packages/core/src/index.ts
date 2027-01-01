@@ -33,6 +33,7 @@ export * from './kopukOdul';
 export * from './hamleSure';
 export * from './seri';
 export * from './kpDefter';
+export * from './oyunSayi';
 export * from './redeem';
 export * from './spectate';
 export * from './gizlilikKayit';
