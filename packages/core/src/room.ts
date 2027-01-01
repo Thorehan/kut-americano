@@ -829,7 +829,7 @@ export class Room {
     const t = this.sayimOf(seat);
     if (!t || this.game?.state.phase === 'gameOver') return;
     try {
-      this.onSayi!(this.seats[seat]!.acct!, { id: this.seriKimlik(), ilkEl, ...t });
+      this.onSayi!(this.seats[seat]!.acct!, { ilkEl, ...t });
     } catch {
       /* sayaç oyunu etkilemez */
     }
@@ -1214,7 +1214,7 @@ export class Room {
     this.askida = false;
     for (const s of this.seats) if (s?.dolan) s.dolan = 0;
     this.turlar = this.kopukOdul ? this.seats.map(() => ({ top: 0, kopuk: 0 })) : null;
-    this.sayim = this.onSayi && this.isMatch ? this.seats.map(() => ({ tur: 0, dolan: 0, kopuk: 0 })) : null;
+    this.sayim = this.onSayi && this.isMatch ? this.seats.map(() => ({ id: newToken(), tur: 0, dolan: 0, kopuk: 0 })) : null;
     this.checkpointKey = '';
     this.pinned = null;
     this.turnClock = null;
@@ -1450,7 +1450,7 @@ export class Room {
       if (this.kopukKaldi(i)) r.kopuk = true;
       if (this.table && this.masaSayilir(i)) r.seri = { id: this.seriKimlik(), win: !r.kopuk && this.potWinners(g).includes(i) };
       const sayim = this.sayimOf(i);
-      if (sayim) r.sayi = { id: this.seriKimlik(), galip: this.potWinners(g).includes(i), ...sayim };
+      if (sayim) r.sayi = { galip: this.potWinners(g).includes(i), ...sayim };
       if (this.onOdulKalan) r.odul = { id: newToken(), tur: this.oyunTuru(i) };
       const { okeys, cifts, eli } = this.ownOkeys(i);
       if (this.okeyMail[i] > 0) r.mail = { id: `o:${newToken()}`, okeys, cifts, ...(eli ? { eli } : {}) };

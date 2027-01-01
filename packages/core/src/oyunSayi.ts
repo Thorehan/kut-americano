@@ -23,12 +23,14 @@ export type SayiGunu = { g: number } & Partial<Record<SayiAlan, number>>;
 
 export interface OyunSayilari {
   gun: SayiGunu[];
-  /** Son sayılan maçın rastgele kimliği: aynı bildirim ikinci kez gelirse sayılmaz. */
+  /** Son sayılan maçın bu hesaba özel rastgele numarası (TurSayimi.id): aynı bildirim ikinci kez gelirse sayılmaz. */
   son?: string;
 }
 
 /** Bir koltuğun süren maçtaki turları. */
 export interface TurSayimi {
+  /** Maç başında her koltuğa ayrı üretilen rastgele numara: aynı maçtaki hesapların kayıtlarında ortak bir değer olmaz. */
+  id: string;
   tur: number;
   dolan: number;
   kopuk: number;
@@ -36,13 +38,11 @@ export interface TurSayimi {
 
 /** Oda → hesap: biten maç. */
 export interface BitenSayi extends TurSayimi {
-  id: string;
   galip: boolean;
 }
 
 /** Oda → hesap: yarıda bırakılan maç. */
 export interface CikisSayi extends TurSayimi {
-  id: string;
   ilkEl: boolean;
 }
 
@@ -120,5 +120,5 @@ export function sayiView(rec: AccountRecord, now = Date.now()): SayiView | undef
 export function turSayimiOku(raw: unknown, koltuk: number): TurSayimi[] | null {
   if (!Array.isArray(raw) || raw.length !== koltuk) return null;
   const say = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
-  return raw.every((t) => t && say(t.tur) && say(t.dolan) && say(t.kopuk)) ? raw.map((t) => ({ tur: t.tur, dolan: t.dolan, kopuk: t.kopuk })) : null;
+  return raw.every((t) => t && typeof t.id === 'string' && t.id && say(t.tur) && say(t.dolan) && say(t.kopuk)) ? raw.map((t) => ({ id: t.id, tur: t.tur, dolan: t.dolan, kopuk: t.kopuk })) : null;
 }

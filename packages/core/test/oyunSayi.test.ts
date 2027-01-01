@@ -50,7 +50,7 @@ const bekle = async () => {
   for (let i = 0; i < 40; i++) await Promise.resolve();
 };
 const kayitli = { ids: [{ p: 'google', sub: 'x' }], sessions: [] } as never;
-type Ic = { broadcast(e: unknown[]): void; payOut(): void; sayim: { tur: number; dolan: number; kopuk: number }[] | null };
+type Ic = { broadcast(e: unknown[]): void; payOut(): void; sayim: { id: string; tur: number; dolan: number; kopuk: number }[] | null };
 const ic = (r: Room) => r as unknown as Ic;
 
 /** Dört kayıtlı hesap, ücretli Maç Ara masası. */
@@ -104,7 +104,7 @@ describe('Maç Ara maçından hesaba', () => {
     const d = await mac();
     await d.yaz(0, { social: { friends: [{ id: d.ids[2] }] } as never });
     await d.yaz(3, { social: { friends: [{ id: d.ids[0] }] } as never });
-    ic(d.room).sayim![0] = { tur: 12, dolan: 3, kopuk: 2 };
+    ic(d.room).sayim![0] = { ...ic(d.room).sayim![0], tur: 12, dolan: 3, kopuk: 2 };
     await bitir(d.room);
     expect(say(await d.rec(0))).toEqual({ ...SIFIR, mac: 1, tur: 12, dolan: 3, kopuk: 2, ark: 1, arkGalip: 1 });
     expect(say(await d.rec(1))).toEqual({ ...SIFIR, mac: 1 });
@@ -116,14 +116,30 @@ describe('Maç Ara maçından hesaba', () => {
     for (const id of d.ids) expect(JSON.stringify(ham)).not.toContain(id);
   });
 
+  it('kayıtlar yan yana konunca aynı maç anlaşılmaz; yeniden gelen bildirim yine bir kez sayılır', async () => {
+    const d = await mac();
+    // biten maç, odanın kayıttan dönmesinden sonra da aynı numarayla bildirilir
+    const geri = Room.restore(JSON.parse(JSON.stringify(d.room.snapshot())), T, () => {})!;
+    kapat.push(geri);
+    expect(ic(geri).sayim!.map((t) => t.id)).toEqual(ic(d.room).sayim!.map((t) => t.id));
+    await bitir(d.room);
+    const kayit = await Promise.all([0, 1, 2, 3].map(async (i) => d.rec(i)));
+    const no = kayit.map((r) => r.oyunSayi!.son!);
+    expect(new Set(no).size).toBe(4);
+    // numara hesabın başka hiçbir alanında ve öbür hesaplarda geçmez
+    no.forEach((n, i) => kayit.forEach((r, j) => expect(JSON.stringify(r).split(n)).toHaveLength(i === j ? 2 : 1)));
+    for (const { id, ...g } of d.sonuc) await onlineGameDone(d.acc.store(id), id, { peer: async () => null } as never, Date.now(), g);
+    for (const i of [0, 1, 2, 3]) expect(say(await d.rec(i))!.mac).toBe(1);
+  });
+
   it('gerçek turlar: süresi dolan ve kopukken oynanan', async () => {
     const d = await mac();
     const ilk = d.room.game!.state.current;
     const iki = (ilk + 1) % 4;
     d.room.disconnect(d.c[iki]);
     for (let i = 0; i < 400 && !ic(d.room).sayim![iki].tur; i++) vi.advanceTimersByTime(500);
-    expect(ic(d.room).sayim![ilk]).toEqual({ tur: 1, dolan: 1, kopuk: 0 });
-    expect(ic(d.room).sayim![iki]).toEqual({ tur: 1, dolan: 0, kopuk: 1 });
+    expect(ic(d.room).sayim![ilk]).toMatchObject({ tur: 1, dolan: 1, kopuk: 0 });
+    expect(ic(d.room).sayim![iki]).toMatchObject({ tur: 1, dolan: 0, kopuk: 1 });
     // sunucu yeniden başlasa da sürer
     const geri = Room.restore(JSON.parse(JSON.stringify(d.room.snapshot())), T, () => {})!;
     kapat.push(geri);
