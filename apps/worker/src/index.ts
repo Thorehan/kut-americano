@@ -1450,15 +1450,15 @@ export class AccountDO extends DurableObject<Env> {
       get: (ref) => kutu.kutuGet(ref),
       isle: (ref, x) => kutu.kutuIsle(ref, x),
       forget: (a) => kutu.kutuForget(a),
-      peek: (a) => acc(a).kutuPeek(),
+      peek: (a, sayilar) => acc(a).kutuPeek(sayilar),
       mail: (a, item) => acc(a).kutuMail(item),
       takeName: (a, key) => acc(a).kutuAd(a, key),
     });
   }
 
   // Hedef hesabın tarafı: yalnız Worker içinden, yapımcı nesnesi yetkiyi denetledikten sonra çağrılır.
-  async kutuPeek(): Promise<{ name: string; sayi?: SayiView } | null> {
-    return kutuPeek(this.store(), oyunSayiAcik(this.env));
+  async kutuPeek(sayilar = false): Promise<{ name: string; sayi?: SayiView } | null> {
+    return kutuPeek(this.store(), sayilar && oyunSayiAcik(this.env) && this.env.BILDIR === '1');
   }
 
   async kutuMail(item: { id: string; title: string; text: string }): Promise<boolean> {

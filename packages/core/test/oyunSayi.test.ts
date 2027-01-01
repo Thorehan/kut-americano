@@ -12,7 +12,13 @@ import {
   TESTER_MARK,
   createAccount,
   isView,
+  type KutuListe,
+  kutuBildir,
+  kutuList,
+  kutuMesaj,
   kutuPeek,
+  memoryKutu,
+  ownerKutu,
   memoryAccounts,
   newAccountCredentials,
   onlineGameDone,
@@ -218,4 +224,28 @@ it('yapımcı: bildirilen hesabın sayıları yalnız ayar açıkken, yalnız bi
   const b = isView({ ...ortak, k: 'bildirim', by: [{ h: 'x', neden: 'hile', at: OCAK }] }, 'A', p.sayi);
   expect(b).toHaveProperty('sayi', p.sayi);
   expect(isView({ ...ortak, k: 'mesaj', tur: 'hata', text: 'x', surum: '', cihaz: 'telefon' }, 'A', p.sayi)).not.toHaveProperty('sayi');
+});
+
+it('yapımcı: yalnız bildirilen hesabın sayıları hesaptan istenir; mesaj yazanınki istenmez', async () => {
+  const d = await mac();
+  await bitir(d.room);
+  const kutu = memoryKutu();
+  const sahip = newAccountCredentials();
+  await createAccount(d.acc.store(sahip.id), sahip.id, sahip.secret, OCAK);
+  await kutuBildir(kutu, { from: d.ids[3], acct: d.ids[0], ad: 'A', neden: 'hile' }, OCAK);
+  await kutuMesaj(kutu, { k: 'mesaj', ref: 'b'.repeat(16), acct: d.ids[1], ad: 'B', at: OCAK, durum: 'yeni', tur: 'hata', text: 'x', surum: '', cihaz: 'telefon' });
+  const istek: [string, boolean][] = [];
+  const r = await ownerKutu(d.acc.store(sahip.id), sahip.id, sahip.secret, 'list', null, {
+    ownerIds: [sahip.id],
+    list: (f) => kutuList(kutu, f),
+    get: kutu.get,
+    isle: async () => null,
+    forget: async () => {},
+    peek: (a, s) => (istek.push([a, s]), kutuPeek(d.acc.store(a), s)),
+    mail: async () => false,
+    takeName: async () => 'gone',
+  });
+  expect(new Map(istek)).toEqual(new Map([[d.ids[0], true], [d.ids[1], false]]));
+  const { list } = r.body as KutuListe;
+  expect(list.map((x) => [x.k, 'sayi' in x]).sort()).toEqual([['bildirim', true], ['mesaj', false]]);
 });

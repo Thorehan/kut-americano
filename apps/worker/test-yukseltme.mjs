@@ -150,7 +150,8 @@ try {
   for (const [ad, adim, ek] of [['açık', 'acik', EK], ['bozuk ayar', 'kapali', { ...EK, oran: 'x' }]])
     await asama(`eşleşme kadrosu: ${ad}`, adim, { ESLESME_EK: JSON.stringify(ek), ESLESME_KADRO: KADRO, ESLESME_SERI: '2026-01-01' }, ['kadro']);
   await asama('gerçek Ustabaşı ve Paşa maçı', 'mac', {}, ['masamac'], {}, 'test-local-masamac-entry.ts');
-  await asama('günlük oyun sayıları: süresi dolan silinir', 'acik', { OYUN_SAYI: '1' }, ['oyunsayi'], {}, 'test-local-oyunsayi-entry.ts');
+  for (const [ad, adim, x] of [['bildirme açık', 'acik', { BILDIR: '1' }], ['bildirme kapalı', 'bildirimsiz', {}]])
+    await asama(`günlük oyun sayıları: ${ad}`, adim, { OYUN_SAYI: '1', ...x }, ['oyunsayi'], {}, 'test-local-oyunsayi-entry.ts');
   await asama('ilk oyuncu ödülü', 'ilk', {
     UCRETLI_PASS: '1', ILK_ODUL: '1', ILK_ODUL_AYAR: JSON.stringify({ bas: gun(-3), son: gun(3), gun: 30, seviye: 3 }),
     ...GOOGLE,

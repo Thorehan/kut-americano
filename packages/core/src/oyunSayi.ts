@@ -5,7 +5,8 @@ import { isTesterRecord } from './spectate';
 /**
  * Hesabın günlük oyun sayıları: yalnız Maç Ara maçlarından, yalnız sayı. Rakibin kimliği, ağ adresi, cihaz bilgisi ve el
  * içeriği yazılmaz. Hiçbir isteği geri çevirmez, hiçbir ödülü değiştirmez, oyuncuya gönderilmez; yapımcı, bildirilen
- * hesabın sayılarını gelen kutusunda görür. Ayar (OYUN_SAYI) yokken hiçbir şey yazılmaz ve gösterilmez.
+ * hesabın sayılarını gelen kutusunda görür (süren bildirimi olmayan hesabınki sunucudan da istenemez; oyuncu bildirme
+ * kapalıyken hiç okunmaz). Ayar (OYUN_SAYI) yokken hiçbir şey yazılmaz ve gösterilmez.
  *
  * - Yalnız kayıtlı hesap; misafir, test oyuncusu ve yapımcı hariç. Sayılan maç, galibiyet serisinin saydığı maçtır.
  * - Gün İstanbul takvimidir. Satır SAYI_GUN gün durur: süresi dolanı hesabın alarmı siler, hesap hiç açılmasa da.

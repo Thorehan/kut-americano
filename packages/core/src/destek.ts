@@ -418,8 +418,8 @@ export interface OwnerKutuEnv {
   get(ref: string): Promise<IsRec | null>;
   isle(ref: string, x: KutuIslem): Promise<IsRec | null>;
   forget(acct: string): Promise<void>;
-  /** Hesabın bugünkü adı ve (ayar açıksa) oyun sayıları; hesap yoksa null. */
-  peek(acct: string): Promise<{ name: string; sayi?: SayiView } | null>;
+  /** Hesabın bugünkü adı; hesap yoksa null. `sayilar`: hesap bildirilmiş, oyun sayıları da istenir (ayar açıksa gelir). */
+  peek(acct: string, sayilar: boolean): Promise<{ name: string; sayi?: SayiView } | null>;
   /** Oyuncunun Posta kutusuna mesaj; hesap yoksa false. */
   mail(acct: string, item: { id: string; title: string; text: string }): Promise<boolean>;
   takeName(acct: string, key: string): Promise<'ok' | 'gone' | 'changed'>;
@@ -457,8 +457,9 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
       ...(typeof b.sonra === 'string' ? { sonra: b.sonra } : {}),
     });
     const accts = [...new Set(p.list.map((x) => x.acct))];
+    const bildirilen = new Set(p.list.flatMap((x) => (x.k === 'bildirim' ? [x.acct] : [])));
     // ulaşılamayan hesap (hata) satırı düşürmez; olmayan hesap (null) düşürür ve kutudan silinir
-    const names = new Map(await Promise.all(accts.map(async (a) => [a, kadroIsi({ acct: a }) ? undefined : await env.peek(a).catch(() => undefined)] as const)));
+    const names = new Map(await Promise.all(accts.map(async (a) => [a, kadroIsi({ acct: a }) ? undefined : await env.peek(a, bildirilen.has(a)).catch(() => undefined)] as const)));
     const gone = accts.filter((a) => names.get(a) === null);
     for (const a of gone) await env.forget(a).catch(() => {});
     const yeni = { ...p.yeni };
@@ -475,7 +476,7 @@ export async function ownerKutu(store: AccountStore, id: string, secret: string,
       const cur = (await store.load()) ?? rec;
       await store.save(addOwnerLog(cur, { at: now, op: log }));
     }
-    const who = kadroIsi(next) ? null : await env.peek(next.acct).catch(() => null);
+    const who = kadroIsi(next) ? null : await env.peek(next.acct, next.k === 'bildirim').catch(() => null);
     return { status: 200, body: { ok: true, is: isView(next, who?.name, who?.sayi) } };
   };
   if (op === 'durum') return IS_DURUM.includes(b.durum as IsDurum) ? done({ ne: 'durum', durum: b.durum as IsDurum }) : err(400, 'Bir şeyler ters gitti, oyunu kapatıp yeniden aç.');

@@ -39,6 +39,7 @@ export default {
     if (ne === 'bitti') await h.gameDone(id, { hands: 5, place: 1, okeys: 0, sayi: { id: u.searchParams.get('mac')!, galip: true, ...t } });
     if (ne === 'cikti') await h.sayiCikis({ id: u.searchParams.get('mac')!, ilkEl: true, ...t });
     if (ne === 'eskit') await h.sayiEskit(Number(u.searchParams.get('gun')));
+    if (ne === 'oku') return Response.json(await h.kutuPeek(u.searchParams.get('sayilar') === '1'));
     return Response.json(await h.sayiBak());
   },
 };

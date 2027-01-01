@@ -510,7 +510,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
               get: (ref) => kutu.get(ref),
               isle: (ref, x) => kutuIsle(kutu, ref, x),
               forget: (a) => kutuForget(kutu, a),
-              peek: (a) => kutuPeek(accounts.store(a), !!opts.oyunSayi),
+              peek: (a, sayilar) => kutuPeek(accounts.store(a), sayilar && !!opts.oyunSayi && !!opts.bildir),
               mail: (a, item) => kutuMail(accounts.store(a), item),
               takeName: (a, key) => takeBackName(accounts.store(a), a, envFor(a), key),
             });
